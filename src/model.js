@@ -1,7 +1,7 @@
 // 纯函数：把导出的数据（形状见 README“数据形状”）变成页面要显示的内容。不碰 DOM。
 // 约定：任何栏目缺失或格式不对都得到安全的空值，不抛错；未知的 Station / harness / 决策种类原样显示。
 
-export const STATION_LABELS = { implement: "实现", review: "审查", check: "检查", land: "交付", pick: "选活", wait: "等决定" };
+export const STATION_LABELS = { implement: "实现", review: "审查", check: "检查", land: "交付", pick: "选活", wait: "等决定", triage: "分诊" };
 export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex" };
 export const CATEGORY_LABELS = { picking: "选活", line: "Line" };
 export const PAUSED_LABELS = { picking: "选活" };
@@ -28,6 +28,8 @@ export const LONG_LABEL_PCT = 16;
 export const MIN_MARK_PCT = 2;
 /** 同一 Run、同一 Station 的相邻段，间隔不超过它（毫秒）就合成一段 */
 export const MERGE_GAP_MS = 1000;
+/** 段画出来的最小宽度（占横轴百分比），再短的段被撑到这么宽（不盖住相邻的段，也不越过“现在”线） */
+export const MIN_SEG_PCT = 0.6;
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -94,11 +96,15 @@ export function toPct(ms, win) {
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-/** 一个段裁剪到窗口内；无效、完全在窗口外、零长度返回 null。 */
-export function clipSegment(seg, win) {
+/** 没有结束时间：缺、null 或空串。 */
+const noEnd = (seg) => seg.end === undefined || seg.end === null || seg.end === "";
+
+/** 一个段裁剪到窗口内；无效、完全在窗口外、零长度返回 null。
+ *  `live: true` 且没有 end 时，用 now（数据的 generated_at，毫秒）当结束；不是 live 又没有 end 的返回 null。 */
+export function clipSegment(seg, win, now = null) {
   if (!isObj(seg) || !win) return null;
   const s = toMs(seg.start);
-  const e = toMs(seg.end);
+  const e = seg.live === true && noEnd(seg) ? num(now) : toMs(seg.end);
   if (s === null || e === null || e <= s) return null;
   if (e <= win.start || s >= win.end) return null;
   const cs = Math.max(s, win.start);
@@ -163,10 +169,10 @@ export function stationLabel(st) {
 }
 export const isKnownStation = (st) => Object.hasOwn(STATION_LABELS, st);
 
-function cleanSegments(rawSegs, win) {
+function cleanSegments(rawSegs, win, now) {
   const rows = [];
   for (const raw of list(rawSegs)) {
-    const clip = clipSegment(raw, win);
+    const clip = clipSegment(raw, win, now);
     if (!clip) continue;
     rows.push({
       run: str(raw.run),
@@ -221,13 +227,42 @@ export function waitedText(sec) {
   return `等了 ${formatDuration(s * 1000)}`;
 }
 
-function buildSegments(rawSegs, win) {
-  const segs = cleanSegments(rawSegs, win);
+/** 很短的段（60 分钟窗口里的 30 秒只有几个像素）在画面上的最小宽度。只改画出来的位置，悬停里的起止时间仍是真实的。 */
+export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
+  const out = boxes.map((b) => ({ left: b.left, width: b.width }));
+  for (let i = 0; i < out.length; i++) {
+    const b = out[i];
+    if (b.width >= minPct) continue;
+    const next = out.slice(i + 1).find((x) => x.left >= b.left);
+    const right = Math.min(capRight, next ? next.left : capRight);
+    const prev = i > 0 ? out[i - 1] : null;
+    // 右边没有空隙就向左借：先用前一段后面的空隙，不够再从前一段自己身上匀（它至少留一个最小宽度）。
+    const adjacent = prev && prev.left + prev.width <= b.left + 1e-9;
+    const floor = adjacent ? prev.left + minPct : 0;
+    const newLeft = Math.max(floor, Math.min(b.left, right - minPct));
+    const newRight = Math.min(right, Math.max(b.left + b.width, newLeft + minPct));
+    if (newRight - newLeft > b.width) {
+      if (adjacent && newLeft < prev.left + prev.width) prev.width = round2(newLeft - prev.left);
+      b.left = round2(newLeft);
+      b.width = round2(newRight - newLeft);
+    }
+  }
+  return out;
+}
+
+function buildSegments(rawSegs, win, now) {
+  const segs = cleanSegments(rawSegs, win, now);
   const runs = [];
   const runIndex = new Map();
-  const items = segs.map((s) => {
-    const left = round2(toPct(s.startMs, win));
-    const width = round2(toPct(s.endMs, win) - left);
+  const boxes = applyMinWidth(
+    segs.map((s) => {
+      const left = round2(toPct(s.startMs, win));
+      return { left, width: round2(toPct(s.endMs, win) - left) };
+    }),
+    nowPct(now, win) ?? 100,
+  );
+  const items = segs.map((s, i) => {
+    const { left, width } = boxes[i];
     if (!runIndex.has(s.run)) {
       runIndex.set(s.run, runs.length);
       runs.push({ run: s.run, item: s.item, title: s.title, startMs: s.startMs, endMs: s.endMs });
@@ -372,7 +407,7 @@ export function buildSeat(raw, ctx) {
   const { win, now, releases } = ctx;
   const id = isObj(raw) ? raw.id : null;
   const busy = raw.state === "busy";
-  const { items, runSpans } = win ? buildSegments(raw.segments, win) : { items: [], runSpans: [] };
+  const { items, runSpans } = win ? buildSegments(raw.segments, win, now) :{ items: [], runSpans: [] };
   const marks = releases
     .filter((r) => r.seat !== null && String(r.seat) === String(id) && r.ms !== null && win && r.ms >= win.start && r.ms <= win.end)
     .map((r) => ({ version: r.version, left: round2(toPct(r.ms, win)), at: r.at }));
@@ -493,14 +528,20 @@ export function buildReleases(raw, limit = RELEASE_LIMIT) {
 /** 校验导出数据：只检查页面离不开的部分（window 与 seats）；其余栏目缺了只是显示空状态。 */
 export function validateData(raw) {
   const errors = [];
+  const warnings = [];
   if (!isObj(raw)) return { ok: false, errors: ["顶层不是对象"] };
   if (!parseWindow(raw.window)) errors.push("window 缺失，或起止时间无效");
   if (!Array.isArray(raw.seats)) errors.push("seats 缺失或不是列表");
   else
     raw.seats.forEach((s, i) => {
       if (!isObj(s) || (typeof s.id !== "number" && typeof s.id !== "string")) errors.push(`seats[${i}] 不是对象或缺 id`);
+      else
+        list(s.segments).forEach((g, j) => {
+          if (isObj(g) && g.live !== true && noEnd(g)) warnings.push(`seats[${i}].segments[${j}] 没有 end 且不是 live，已丢掉`);
+        });
     });
-  return { ok: errors.length === 0, errors };
+  // warnings 只在有内容时才出现：这类段被丢掉，但不让整份数据不合格。
+  return warnings.length ? { ok: errors.length === 0, errors, warnings } : { ok: errors.length === 0, errors };
 }
 
 /** 决定用哪份数据：live 合格用 live，否则退回样例并写明原因。 */

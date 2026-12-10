@@ -143,7 +143,6 @@ button { font: inherit; color: inherit; }
 }
 .seg {
   position: absolute; top: var(--space-0); height: var(--seg-height);
-  min-width: var(--seg-min-width);
   display: flex; align-items: center; gap: var(--space-1); padding: var(--space-0) var(--space-1);
   background: var(--st-unknown); color: var(--on-station);
   border-radius: var(--radius-xs);
@@ -159,6 +158,7 @@ button { font: inherit; color: inherit; }
 .st-land { background-color: var(--st-land); }
 .st-pick { background-color: var(--st-pick); }
 .st-wait { background-color: var(--st-wait); }
+.st-triage { background-color: var(--st-triage); }
 .st-unknown { background-color: var(--st-unknown); }
 .seg-mark { position: relative; z-index: 1; flex: none; display: inline-block; width: var(--mark-size); height: var(--mark-size); background: currentColor; color: var(--on-station); }
 .swatch .seg-mark { color: var(--on-station); }
@@ -167,6 +167,7 @@ button { font: inherit; color: inherit; }
 .st-land > .seg-mark { clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .st-pick > .seg-mark { background: transparent; border: var(--focus-width) solid currentColor; border-radius: var(--radius-pill); }
 .st-wait > .seg-mark { background: linear-gradient(90deg, currentColor 0 35%, transparent 35% 65%, currentColor 65% 100%); }
+.st-triage > .seg-mark, .swatch.st-triage .seg-mark { background: linear-gradient(180deg, currentColor 0 50%, transparent 50% 100%); border: var(--border-width) solid currentColor; }
 .st-unknown > .seg-mark { background: transparent; border: var(--border-width) dotted currentColor; }
 .swatch.st-review .seg-mark { border-radius: var(--radius-pill); }
 .swatch.st-check .seg-mark { transform: rotate(45deg) scale(0.8); }
@@ -220,6 +221,7 @@ button { font: inherit; color: inherit; }
 .st-land > .seg-notch { height: calc(var(--focus-width) * 4); }
 .st-pick > .seg-notch { height: calc(var(--focus-width) * 5); }
 .st-wait > .seg-notch { height: calc(var(--focus-width) * 6); }
+.st-triage > .seg-notch { height: calc(var(--focus-width) * 7); }
 .st-unknown > .seg-notch { background: transparent; border-top: var(--focus-width) dotted var(--on-station); }
 
 /* 悬停 / 聚焦给出完整信息：宽度由容器查询限制在本条道之内 */

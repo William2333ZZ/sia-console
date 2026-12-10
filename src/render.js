@@ -12,7 +12,7 @@ const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const empty = (text) => `<p class="empty">${esc(text)}</p>`;
 const itemRef = (id) => (id === null || id === undefined ? "" : `<span class="ref mono">#${esc(id)}</span>`);
 const verText = (v) => (typeof v === "number" ? `v${v}` : v === null || v === undefined || v === "" ? "—" : String(v));
-const STATION_CLASS = ["implement", "review", "check", "land", "pick", "wait"];
+const STATION_CLASS = ["implement", "review", "check", "land", "pick", "wait", "triage"];
 const stationClass = (s) => (s.known && STATION_CLASS.includes(s.station) ? `st-${s.station}` : "st-unknown");
 const DECISION_CLASS = ["thinking", "approved", "rejected", "answered"];
 const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` : "dk-unknown");
@@ -135,6 +135,7 @@ const LEGEND = [
   ["land", "交付"],
   ["pick", "选活"],
   ["wait", "等决定"],
+  ["triage", "分诊"],
 ];
 
 export function renderDecisions(d) {

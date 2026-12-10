@@ -50,7 +50,7 @@ test("窄屏“现在”线补段只在一栏时显示；很窄的段的刻痕�
   const css = app();
   assert.match(css, /\.now-top \{[^}]*position: absolute/);
   assert.match(css, /@media \(min-width: 48em\) \{[^@]*\.now-top \{ display: none; \}/);
-  for (const k of ["review", "check", "land", "pick", "wait", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-notch`), k);
+  for (const k of ["review", "check", "land", "pick", "wait", "triage", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-notch`), k);
 });
 
 test("悬停/聚焦时整条道抬高，提示框才不会被下一条道盖住", () => {
@@ -63,7 +63,7 @@ test("色块是实色：不再有斜条纹、点阵之类的纹理压在字上�
   const css = app();
   assert.doesNotMatch(css, /repeating-linear-gradient\([^)]*135deg/);
   assert.doesNotMatch(css, /radial-gradient\(var\(--stripe/);
-  for (const k of ["implement", "review", "check", "land", "pick", "wait", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-mark|\\.st-${k} \\{ background-color`), k);
+  for (const k of ["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-mark|\\.st-${k} \\{ background-color`), k);
   // 同一个 Run 的底带是淡的，不是实心黑线
   assert.match(css, /\.run-span \{[^}]*opacity: var\(--run-opacity\)/);
 });
@@ -153,7 +153,7 @@ test("明暗两套：正文/背景及关键组合对比度 >= 4.5", () => {
     ["ok", "surface"], ["warn", "surface"], ["danger", "surface"], ["warn", "bg"],
     ["on-station", "accent"],
     ["run-a", "surface"], ["run-b", "surface"],
-    ...["implement", "review", "check", "land", "pick", "wait", "unknown"].flatMap((k) => [[`st-${k}`, "surface"], ["on-station", `st-${k}`]]),
+    ...["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"].flatMap((k) => [[`st-${k}`, "surface"], ["on-station", `st-${k}`]]),
   ];
   const s = schemes();
   for (const name of ["light", "dark"]) {
@@ -165,10 +165,10 @@ test("明暗两套：正文/背景及关键组合对比度 >= 4.5", () => {
   }
 });
 
-test("六种 Station 的颜色互不相同（明暗两套）", () => {
+test("七种 Station 的颜色互不相同（明暗两套）", () => {
   const s = schemes();
   for (const name of ["light", "dark"]) {
-    const cols = ["implement", "review", "check", "land", "pick", "wait"].map((k) => s[name][`st-${k}`]);
+    const cols = ["implement", "review", "check", "land", "pick", "wait", "triage"].map((k) => s[name][`st-${k}`]);
     assert.equal(new Set(cols).size, cols.length, name);
   }
 });
