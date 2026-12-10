@@ -1,0 +1,341 @@
+"""tools/export_live.py 的测试：手写的 events.jsonl / config.json / inbox.json 作输入，断言导出的 JSON。
+跑法（仓库根目录）：python3 -B -m unittest discover -s tools -p "test_*.py"   （-B 不留 __pycache__；`npm test` 也会跑）
+只用标准库。"""
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+SCRIPT = Path(__file__).resolve().parent / "export_live.py"
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("export_live", SCRIPT)
+export_live = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(export_live)
+
+TZ = timezone(timedelta(hours=8))
+NOW = datetime(2026, 12, 10, 13, 0, 0, tzinfo=TZ)
+NOWI = "2026-12-10T13:00:00+08:00"
+
+
+def T(h, m, s=0):
+    return f"2026-12-10T{h:02d}:{m:02d}:{s:02d}+08:00"
+
+
+EVENTS = [
+    # a-0001：SIA 自己的 Run，产线 1。实现 -> (10 秒的检查，并进实现) -> 审查 -> 检查 -> 交付，换上第 7 版
+    {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 做点事"},
+    {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+    {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "claude-code"},
+    {"time": T(12, 20), "event": "call_finished", "attempt": "a-0001", "output": "做完了"},
+    {"time": T(12, 20), "event": "self_check_started", "attempt": "a-0001"},
+    {"time": T(12, 20, 10), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "adapter": "claude-code"},
+    {"time": T(12, 30), "event": "candidate_checks_started", "attempt": "a-0001"},
+    {"time": T(12, 35), "event": "landing_queued", "attempt": "a-0001"},
+    {"time": T(12, 39), "event": "version_installed", "attempt": "a-0001", "version": 7,
+     "change_note": "## 改了什么\n把 A 改成 B。其余略。"},
+    {"time": T(12, 40), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
+    # a-0004：分诊，产线 1
+    {"time": T(12, 45), "event": "attempt_started", "attempt": "a-0004", "request": "分诊"},
+    {"time": T(12, 45), "event": "programs_assigned", "attempt": "a-0004", "slot": 0, "programs": {}},
+    {"time": T(12, 45), "event": "call_started", "attempt": "a-0004", "role": "triage", "adapter": "claude-code"},
+    {"time": T(12, 50), "event": "attempt_ended", "attempt": "a-0004", "status": "succeeded"},
+    # a-0002：console 的 Run，产线 2，还在做
+    {"time": T(12, 50), "event": "attempt_started", "attempt": "a-0002", "request": "#9 [console] 加页面", "project": "console"},
+    {"time": T(12, 50), "event": "programs_assigned", "attempt": "a-0002", "slot": 1, "programs": {}},
+    {"time": T(12, 50), "event": "call_started", "attempt": "a-0002", "role": "implementer", "adapter": "claude-code"},
+    # a-0003：产线 3，等决定
+    {"time": T(12, 30), "event": "attempt_started", "attempt": "a-0003", "request": "#12 等人定"},
+    {"time": T(12, 30), "event": "programs_assigned", "attempt": "a-0003", "slot": 2, "programs": {}},
+    {"time": T(12, 30), "event": "call_started", "attempt": "a-0003", "role": "implementer", "adapter": "claude-code"},
+    {"time": T(12, 45), "event": "attempt_paused", "attempt": "a-0003", "status": "waiting", "reason": "要问一句"},
+]
+CONFIG = {"agent": {"slots": [{}, {}, {}, {}]}, "projects": {"console": {"repo": "owner/console"}}}
+INBOX = {"items": [
+    {"issue": 20, "status": "pending", "asked_at": T(12, 55)},
+    {"issue": 5, "status": "answered", "approved": True, "asked_at": T(12, 29), "answered_at": T(12, 30, 30)},
+    {"kind": "question", "question": "用哪个？", "status": "answered", "answer": "用 A", "asked_at": T(12, 20), "answered_at": T(12, 21)},
+    {"issue": 9, "status": "answered", "approved": False, "note": "不行", "asked_at": T(11, 0), "answered_at": T(11, 10)},
+    {"issue": 1, "status": "answered", "approved": True, "asked_at": "2026-12-09T10:00:00+08:00",
+     "answered_at": "2026-12-09T10:01:00+08:00"},  # 昨天的：不列
+]}
+PLAN = {"claude-code": {"windows": {"seven_day": {"used_percent": 55.4, "resets_at": 1796000000}}}}
+
+
+def make_home(events=EVENTS, config=CONFIG, inbox=INBOX, plan=PLAN):
+    """None = 不写这个文件；str = 原样写（用来造坏文件）；其余按 JSON 写。"""
+    tmp = tempfile.TemporaryDirectory()
+    home = Path(tmp.name)
+
+    def put(rel, content):
+        if content is None:
+            return
+        p = home / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False), encoding="utf-8")
+
+    put("kernel/records/events.jsonl",
+        events if isinstance(events, (str, type(None))) else "\n".join(json.dumps(e, ensure_ascii=False) for e in events) + "\n")
+    put("kernel/config.json", config)
+    put("kernel/channel/inbox.json", inbox)
+    put("kernel/state/plan.json", plan)
+    return tmp, home
+
+
+class ExportCase(unittest.TestCase):
+    def home(self, **kw):
+        tmp, home = make_home(**kw)
+        self.addCleanup(tmp.cleanup)
+        return home
+
+    def build(self, window=60, **kw):
+        return export_live.build(self.home(**kw), window, now=NOW)
+
+
+class Lines(ExportCase):
+    def setUp(self):
+        self.d = self.build()
+        self.seat = {s["id"]: s for s in self.d["seats"]}
+
+    def test_seat_names_are_production_lines_and_field_is_seats(self):
+        self.assertEqual([s["name"] for s in self.d["seats"]], ["产线 1", "产线 2", "产线 3", "产线 4"])
+        self.assertNotIn("席位", json.dumps(self.d, ensure_ascii=False))
+
+    def test_run_stations_in_order(self):
+        segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0001"]
+        self.assertEqual([(s["station"], s["start"], s["end"]) for s in segs], [
+            ("implement", T(12, 10), T(12, 20, 10)),
+            ("review", T(12, 20, 10), T(12, 30)),
+            ("check", T(12, 30), T(12, 35)),
+            ("land", T(12, 35), T(12, 40)),
+        ])
+        self.assertTrue(all(s["live"] is False for s in segs))
+        run = next(r for r in self.d["runs"] if r["id"] == "a-0001")
+        self.assertEqual([s["station"] for s in run["stations"]], ["implement", "review", "check", "land"])
+
+    def test_short_gap_merges_into_previous_without_renaming_it(self):
+        # 实现之后 10 秒的检查（短于 15 秒）：并进前一段，那一段仍然叫 implement，结束时间延到检查结束
+        segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0001"]
+        self.assertEqual(segs[0]["station"], "implement")
+        self.assertEqual(segs[0]["end"], T(12, 20, 10))
+        self.assertEqual(sum(1 for s in segs if s["station"] == "check"), 1)  # 只剩 12:30 那个真的检查
+        run = next(r for r in self.d["runs"] if r["id"] == "a-0001")
+        self.assertEqual(run["stations"][0], {"station": "implement", "start": T(12, 10), "end": T(12, 20, 10)})
+
+    def test_gap_of_exactly_min_seg_is_not_merged(self):
+        ev = [
+            {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+            {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+            {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer"},
+            {"time": T(12, 20), "event": "self_check_started", "attempt": "a-0001"},
+            {"time": T(12, 20, 15), "event": "call_started", "attempt": "a-0001", "role": "reviewer"},
+            {"time": T(12, 30), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
+        ]
+        d = self.build(events=ev)
+        self.assertEqual([s["station"] for s in d["seats"][0]["segments"]], ["implement", "check", "review"])
+
+    def test_live_segment_ends_now(self):
+        segs = self.seat[2]["segments"]
+        self.assertEqual(len(segs), 1)
+        self.assertEqual(segs[0]["station"], "implement")
+        self.assertIs(segs[0]["live"], True)
+        self.assertEqual(segs[0]["end"], NOWI)
+        self.assertEqual(self.seat[2]["state"], "busy")
+        self.assertEqual(self.seat[2]["current"]["run"], "a-0002")
+        self.assertEqual(self.seat[2]["agency"], "console")
+        self.assertEqual(self.d["window"]["end"], NOWI)
+        self.assertEqual(self.d["generated_at"], NOWI)
+
+    def test_waiting_segment(self):
+        segs = self.seat[3]["segments"]
+        self.assertEqual([s["station"] for s in segs], ["implement", "wait"])
+        self.assertIs(segs[0]["live"], False)
+        self.assertEqual(segs[1]["start"], T(12, 45))
+        self.assertIs(segs[1]["live"], True)
+        self.assertEqual(segs[1]["end"], NOWI)
+        self.assertEqual(self.seat[3]["state"], "waiting")
+        self.assertEqual(self.seat[3]["current"]["station"], "wait")
+        run = next(r for r in self.d["runs"] if r["id"] == "a-0003")
+        self.assertEqual(run["state"], "waiting")
+
+    def test_idle_line(self):
+        self.assertEqual(self.seat[4]["state"], "idle")
+        self.assertIsNone(self.seat[4]["current"])
+        self.assertEqual(self.seat[4]["segments"], [])
+        # 产线 1 的 Run 都做完了：也是空闲
+        self.assertEqual(self.seat[1]["state"], "idle")
+        self.assertIsNone(self.seat[1]["current"])
+
+    def test_triage_is_its_own_station(self):
+        segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0004"]
+        self.assertEqual([s["station"] for s in segs], ["triage"])
+        self.assertEqual(segs[0]["end"], T(12, 50))
+
+    def test_version_marker(self):
+        self.assertEqual(self.d["version"], {"current": 7, "today": 1})
+        self.assertEqual(len(self.d["releases"]), 1)
+        rel = self.d["releases"][0]
+        self.assertEqual((rel["version"], rel["at"], rel["seat"], rel["run"]), (7, T(12, 39), 1, "a-0001"))
+        dv = self.d["deliverables"][0]
+        self.assertEqual((dv["agency"], dv["kind"], dv["number"], dv["summary"]), ("sia", "version", 7, "把 A 改成 B。"))
+
+    def test_ticket_link_from_config_repo(self):
+        run = next(r for r in self.d["runs"] if r["id"] == "a-0002")
+        self.assertEqual(run["ref"], "https://github.com/owner/console/issues/9")
+
+    def test_capacity(self):
+        self.assertEqual(self.d["capacity"][0]["harness"], "claude-code")
+        self.assertEqual(self.d["capacity"][0]["percent"], 55)
+
+    def test_clean_input_has_empty_warnings(self):
+        self.assertEqual(self.d["warnings"], [])
+
+
+class Decisions(ExportCase):
+    def test_list(self):
+        ds = self.build()["decisions"]
+        # “在想”排最前，其余新的在上；昨天的不列
+        self.assertEqual([d["kind"] for d in ds], ["thinking", "approved", "answered", "rejected"])
+        thinking, approved, answered, rejected = ds
+        self.assertEqual(thinking["subject"], "#20")
+        self.assertEqual(thinking["at"], T(12, 55))
+        self.assertNotIn("waited_seconds", thinking)
+        self.assertEqual((approved["subject"], approved["at"], approved["waited_seconds"]), ("#5 做点事", T(12, 30, 30), 90))
+        self.assertEqual((answered["subject"], answered["reason"], answered["waited_seconds"]), ("用哪个？", "用 A", 60))
+        self.assertEqual((rejected["subject"], rejected["reason"], rejected["waited_seconds"]),
+                         ("#9 [console] 加页面", "不行", 600))
+        for d in ds:
+            self.assertEqual(d["by"], "decision-maker")
+
+    def test_empty_inbox(self):
+        self.assertEqual(self.build(inbox={"items": []})["decisions"], [])
+
+
+class Window(ExportCase):
+    def test_clip(self):
+        d = self.build(window=27)  # 窗口 12:33 起
+        self.assertEqual(d["window"], {"start": T(12, 33), "end": NOWI, "minutes": 27})
+        segs = [s for s in d["seats"][0]["segments"] if s["run"] == "a-0001"]
+        # 12:30 前结束的实现、审查被丢掉；跨窗口起点的检查被裁到 12:33；窗口内的交付原样
+        self.assertEqual([(s["station"], s["start"], s["end"]) for s in segs],
+                         [("check", T(12, 33), T(12, 35)), ("land", T(12, 35), T(12, 40))])
+
+    def test_run_out_of_window_not_listed(self):
+        d = self.build(window=15)  # 12:45 起：a-0001（12:40 结束）不在
+        self.assertNotIn("a-0001", [r["id"] for r in d["runs"]])
+        self.assertIn("a-0004", [r["id"] for r in d["runs"]])
+        self.assertEqual(d["seats"][0]["segments"][0]["station"], "triage")
+
+
+class Warnings(ExportCase):
+    def check(self, d, needle):
+        self.assertTrue(any(needle in w for w in d["warnings"]), d["warnings"])
+
+    def test_missing_events(self):
+        d = self.build(events=None)
+        self.check(d, "events.jsonl")
+        self.assertEqual(len(d["seats"]), 4)
+        self.assertEqual(d["seats"][0]["segments"], [])
+
+    def test_bad_lines_skipped(self):
+        text = "不是 json\n[1,2]\n" + json.dumps({"time": "坏时间", "event": "x"}) + "\n" + \
+            "\n".join(json.dumps(e) for e in EVENTS) + "\n"
+        d = self.build(events=text)
+        self.check(d, "3 行读不懂")
+        self.assertEqual(d["version"]["current"], 7)
+
+    def test_missing_config(self):
+        d = self.build(config=None)
+        self.check(d, "config.json")
+        self.assertEqual(d["seats"], [])
+
+    def test_corrupt_config(self):
+        d = self.build(config="{坏了")
+        self.check(d, "config.json")
+        self.assertEqual(d["seats"], [])
+
+    def test_missing_inbox(self):
+        d = self.build(inbox=None)
+        self.check(d, "inbox.json")
+        self.assertEqual(d["decisions"], [])
+        self.assertEqual(len(d["seats"]), 4)
+
+    def test_corrupt_inbox(self):
+        d = self.build(inbox="[[[")
+        self.check(d, "inbox.json")
+        self.assertEqual(d["decisions"], [])
+
+    def test_inbox_item_with_bad_time_skipped(self):
+        d = self.build(inbox={"items": [{"issue": 5, "status": "answered", "approved": True,
+                                         "asked_at": "坏", "answered_at": T(12, 0)}, "不是对象"]})
+        self.check(d, "inbox.json")
+        self.assertEqual(d["decisions"], [])
+
+    def test_missing_plan(self):
+        d = self.build(plan=None)
+        self.check(d, "plan.json")
+        self.assertEqual(d["capacity"], [])
+
+    def test_everything_missing_still_valid_output(self):
+        d = self.build(events=None, config=None, inbox=None, plan=None)
+        self.assertEqual(len(d["warnings"]), 4)
+        for k in ("seats", "runs", "decisions", "deliverables", "releases", "feed", "capacity"):
+            self.assertEqual(d[k], [])
+        json.dumps(d)
+
+
+class Writing(ExportCase):
+    def test_main_writes_file_with_warnings_and_no_tmp(self):
+        home = self.home(inbox=None)
+        out = home / "out" / "live.json"
+        out.parent.mkdir()
+        self.assertEqual(export_live.main(["x", str(home), str(out)]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertTrue(data["warnings"])
+        self.assertEqual(sorted(p.name for p in out.parent.iterdir()), ["live.json"])
+
+    def test_failed_write_keeps_old_file_and_leaves_no_tmp(self):
+        out = self.home() / "live.json"
+        out.write_text('{"old": true}', encoding="utf-8")
+        with mock.patch.object(export_live.os, "replace", side_effect=OSError("磁盘满")):
+            with self.assertRaises(OSError):
+                export_live.write_atomic({"new": 1}, out)
+        self.assertEqual(out.read_text(encoding="utf-8"), '{"old": true}')
+        self.assertEqual(sorted(p.name for p in out.parent.iterdir() if p.name.startswith("live")), ["live.json"])
+
+    def test_serialization_failure_writes_nothing(self):
+        out = self.home() / "live.json"
+        with self.assertRaises(TypeError):
+            export_live.write_atomic({"bad": object()}, out)
+        self.assertFalse(out.exists())
+        self.assertFalse(out.with_suffix(".json.tmp").exists())
+
+    def test_usage_without_args(self):
+        with mock.patch("builtins.print"):
+            self.assertEqual(export_live.main(["x"]), 2)
+
+
+class Hygiene(unittest.TestCase):
+    def test_script_has_no_machine_specific_text(self):
+        src = SCRIPT.read_text(encoding="utf-8")
+        for bad in ("/Users/", "/home/", "C:\\", "~/"):
+            self.assertNotIn(bad, src)
+
+    def test_stdlib_only(self):
+        import ast
+        std = set(sys.stdlib_module_names)
+        tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+        mods = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                mods |= {a.name.split(".")[0] for a in n.names}
+            elif isinstance(n, ast.ImportFrom):
+                mods.add((n.module or "").split(".")[0])
+        self.assertTrue(mods <= std, mods - std)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,7 +9,7 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 - **可用：静态服务**。在仓库根目录运行 `python3 -m http.server 8000`，打开 <http://127.0.0.1:8000/>。
 - **不可用：直接双击打开 `index.html`（`file://`）**。浏览器会拦截 `file://` 下的 ES 模块和 `fetch`。此时页面读不到任何数据，会显示空状态。
 
-页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就什么都不做；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由仓库外的导出脚本写，**不提交**（已在 `.gitignore`）。读不到（文件不存在、网络错误）或格式不对（见下面“校验”）时，退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；`live.json` 恢复后下一次轮询自动切回。
+页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就什么都不做；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由 `tools/export_live.py` 写（见下面“导出脚本”），**不提交**（已在 `.gitignore`）。读不到（文件不存在、网络错误）或格式不对（见下面“校验”）时，退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；`live.json` 恢复后下一次轮询自动切回。
 
 想看效果：`cp design/live-example.json data/live.json`。
 
@@ -20,6 +20,37 @@ npm test
 ```
 
 只用 Node 自带的 `node --test`，覆盖：时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
+
+导出脚本 `tools/export_live.py` 另有 Python `unittest` 测试 `tools/test_export_live.py`（只用标准库）；`npm test` 会一起跑，也可单独跑：
+
+```
+python3 -B -m unittest discover -s tools -p "test_*.py"
+```
+
+## 导出脚本（`tools/export_live.py`）
+
+把 SIA 的交付记录导出成页面读的 `data/live.json`。Python 3，只用标准库。
+
+**读哪些文件**（`<SIA 主目录>` 下，全是只读）：
+
+| 文件 | 用途 |
+| --- | --- |
+| `kernel/records/events.jsonl` | 事件记录：Run、各站分段、换版、PR 合并 |
+| `kernel/config.json` | 产线（`agent.slots`）、Agency（`projects`）、单链接用的仓库 |
+| `kernel/channel/inbox.json` | 决策栏：批准、没批、回答、在想（含 `waited_seconds`） |
+| `kernel/state/plan.json` | 套餐用量（`capacity`） |
+
+**运行**：
+
+```
+python3 tools/export_live.py <SIA 主目录> data/live.json --watch 5
+```
+
+可选参数：`--window 分钟`（时间线横轴，默认 60）、`--watch 秒`（每隔这么多秒重写一次；不给就只写一次）、`--sia-repo owner/name`（SIA 自己的 Run 的单链接来源，也可写在 config.json 顶层的 `sia_repo`）。
+
+**它只读不写 SIA 的任何东西**：对 SIA 主目录只打开读，不写、不改、不删，也不读任何凭据；唯一写的是命令行里给的输出文件（先写 `.tmp` 临时文件再改名，页面不会读到写了一半的文件）。
+
+**读不到或读坏输入文件时**：不崩，照常写出能导出的部分，并在输出的 `warnings` 数组里写明缺了什么（如“读不到 inbox.json”）；一切正常时 `warnings` 是空数组。分诊 Agent 的调用导出成 Station `triage`；产线的 `name` 写成“产线 N”（字段名 `seats` 不变）。
 
 ## 目录
 
@@ -33,6 +64,8 @@ src/styles/app.css    页面样式，只用变量
 data/sample.json      样例数据（回退用，由 design/live-example.json 裁小而来，其中产线 2 被改成“在忙”以展示 current 和进行中的段）
 data/live.json        实时数据（仓库外的脚本写，不提交）
 design/               需求方给的方向稿和数据样例，只是参考
+tools/export_live.py  导出脚本（SIA 交付记录 -> data/live.json）
+tools/test_export_live.py  导出脚本的测试
 test/                 node --test 测试
 ```
 
@@ -141,4 +174,4 @@ test/                 node --test 测试
 
 ## 没做
 
-无后端/登录、只有一页、没有任何写操作（批准、回答）；导出脚本不在本仓库。
+无后端/登录、只有一页、没有任何写操作（批准、回答）。
