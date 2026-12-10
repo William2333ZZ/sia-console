@@ -65,11 +65,11 @@ test/                 node --test 测试
   "runs": [                                     // 可缺。窗口内出现过的 Run，各一条；点时间线上的段，右侧栏顶部的“Run 详情”从这里取
     {
       "id": "a-0315",                           //   必需。与 seats[].segments[].run 对应；“a-0315”显示成“第 315 次 Run”
-      "item": 26, "ref": "https://…/issues/26", //   单号；ref 是单的链接（http/https，导出脚本在配置里有该 Agency 的 repo 时才拼，否则 null，只显示单号）
+      "item": 26, "ref": "https://…/issues/26", //   单号；ref 是单的链接（http/https，导出脚本在配置里有该 Agency 的 repo 时才拼；SIA 自己的 Run 用 `--sia-repo owner/name` 或 config.json 顶层的 `sia_repo`；都没有就是 null，只显示单号）
       "title": "…", "agency": "console",        //   标题；属于哪个 Agency
       "seat": 2,                                //   在哪条产线（对应 seats[].id，页面写“产线 2”）
-      "state": "succeeded",                     //   running 在做 | waiting 等决定 | succeeded 做完 | failed 没做成 | stopped 停下；其它值原样显示
-      "started": "…", "ended": null,            //   起止；进行中 ended 为 null
+      "state": "succeeded",                     //   running 在做 | waiting 等决定 | succeeded 做完 | failed 没做成 | stopped 停下；其它值（导出时 attempt_ended 的未知 status 原样带出）原样显示
+      "started": "…", "ended": null,            //   起止；进行中 ended 为 null；停下（stopped）的以暂停时刻为 ended
       "stations": [ { "station": "implement", "start": "…", "end": "…" } ], // 各站依次；end 缺 / null = 还在做，按 generated_at 算
       "result": "换上第 7 版：…",                //   结果的一句话；没有就空串
       "link": "https://…/pull/9"                //   交付：PR 地址、版本号（数字或 "v7"）或 null；非 http(s) 的地址不做成链接

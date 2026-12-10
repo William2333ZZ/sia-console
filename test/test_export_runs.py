@@ -14,8 +14,18 @@ sys.dont_write_bytecode = True
 spec.loader.exec_module(export_live)
 
 
+_KEEP = []  # 临时目录；整个模块跑完统一删掉，不在系统临时目录里留假的 sia-home
+
+
+def tearDownModule():
+    while _KEEP:
+        _KEEP.pop().cleanup()
+
+
 def make_home(events, projects=None):
-    home = Path(tempfile.mkdtemp())
+    tmp = tempfile.TemporaryDirectory()
+    _KEEP.append(tmp)
+    home = Path(tmp.name)
     (home / "kernel/records").mkdir(parents=True)
     (home / "kernel/config.json").write_text(
         json.dumps({"agent": {"slots": [{"implementer": "claude-code", "reviewer": "claude-code"}]},
@@ -84,6 +94,44 @@ class RunsExport(unittest.TestCase):
         ev = [{"time": self.t(5), "event": "attempt_started", "attempt": "a-0009", "request": "#5 x"}]
         data = export_live.build(make_home(ev, projects={}), 60)
         self.assertIsNone(data["runs"][0]["ref"])
+
+    def test_sia_run_ticket_url_from_sia_repo(self):
+        ev = [{"time": self.t(5), "event": "attempt_started", "attempt": "a-0009", "request": "#5 x"}]
+        data = export_live.build(make_home(ev, projects={}), 60, sia_repo="owner/sia")
+        self.assertEqual(data["runs"][0]["ref"], "https://github.com/owner/sia/issues/5")
+
+    def _one_run(self, extra):
+        t = self.t
+        ev = [{"time": t(10), "event": "attempt_started", "attempt": "a-0020", "request": "#20 x", "project": "console"},
+              {"time": t(10), "event": "programs_assigned", "attempt": "a-0020", "slot": 0, "programs": {}},
+              {"time": t(9), "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code"}] + extra
+        return {r["id"]: r for r in export_live.build(make_home(ev), 60)["runs"]}["a-0020"]
+
+    def test_short_open_station_is_not_merged_and_end_is_null(self):
+        now = datetime.now().astimezone().replace(microsecond=0)
+        start = (now - timedelta(seconds=5)).isoformat(timespec="seconds")
+        r = self._one_run([{"time": start, "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"}])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review"])
+        self.assertIsNotNone(r["stations"][0]["end"])
+        self.assertIsNone(r["stations"][1]["end"])
+
+    def test_short_finished_station_still_merges(self):
+        t = self.t
+        r = self._one_run([{"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                           {"time": (datetime.fromisoformat(t(5)) + timedelta(seconds=5)).isoformat(timespec="seconds"),
+                            "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code"}])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement"])
+
+    def test_stopped_run_ends_at_pause_time(self):
+        r = self._one_run([{"time": self.t(4), "event": "attempt_paused", "attempt": "a-0020", "status": "stopped", "reason": "x"}])
+        self.assertEqual(r["state"], "stopped")
+        self.assertEqual(r["ended"], self.t(4))
+
+    def test_unknown_end_status_is_exported_as_is(self):
+        r = self._one_run([{"time": self.t(4), "event": "attempt_ended", "attempt": "a-0020", "status": "cancelled"}])
+        self.assertEqual(r["state"], "cancelled")
+        r = self._one_run([{"time": self.t(4), "event": "attempt_ended", "attempt": "a-0020"}])
+        self.assertEqual(r["state"], "ended")
 
     def _dv(self, ev, projects=None, cfg_extra=None):
         home = make_home(ev, projects=projects)

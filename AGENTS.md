@@ -23,5 +23,5 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 - 版面主次：产线时间线占最大；其次决策与事件流，再次版本条。
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
-- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness；界面上一律叫“产线”，不叫“席位”（用户原话：“产线的进展（不叫席位）”）；数据里的字段名 `seats` 不改，残留的“席位”只在产线名字和事件文本这两个显示点用 `seatText()` 改成“产线”；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等原文不改字。
+- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness；界面上一律叫“产线”，不叫“席位”（用户原话：“产线的进展（不叫席位）”）；数据里的字段名 `seats` 不改，残留的“席位”只在这些显示点用 `seatText()` 改成“产线”：产线名字、事件文本、最近交付的说明、Run 详情的标题与结果（`test/run-detail.test.js` 断言了这一点）；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等其它原文不改字。新增显示点要先在这里登记。
 - 375 与 1440 宽度都不能出现横向滚动条。
