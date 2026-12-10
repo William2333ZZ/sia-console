@@ -67,6 +67,30 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(self.login()[0], 429)  # 即使口令对，仍被锁
         self.assertLessEqual(len(self.state.fails), serve.MAX_FAIL_ENTRIES + 1)
 
+    def test_all_locked_table_has_hard_cap(self):
+        n = serve.MAX_FAIL_ENTRIES
+        for i in range(n):  # 直接造出 n 个被锁的条目
+            self.state.fails[f"2001:db8::{i:x}"] = [0, self.now + serve.LOCK_SECONDS, self.now]
+        for i in range(n, n + 300):  # 更多新地址各错满次数
+            for _ in range(serve.MAX_FAILS):
+                s = self.login("wrong-passcode-x", addr=f"2001:db8::{i:x}")[0]
+            self.assertEqual(s, 429)
+        self.assertEqual(len(self.state.fails), n)
+        self.assertEqual(self.login()[0], 429)  # 新地址口令对也被拒；表不变
+        self.assertEqual(len(self.state.fails), n)
+        self.assertEqual(self.state.tokens, {})
+        self.now += serve.LOCK_SECONDS + 1  # 到期后恢复
+        self.assertEqual(self.login()[0], 303)
+
+    def test_unlocked_entries_evicted_before_rejecting(self):
+        n = serve.MAX_FAIL_ENTRIES
+        for i in range(n):
+            self.state.fails[f"a{i}"] = [1, 0, self.now]
+        self.login("wrong-passcode-x", addr="new")
+        self.assertEqual(len(self.state.fails), n)
+        self.assertIn("new", self.state.fails)
+        self.assertNotIn("a0", self.state.fails)
+
     def test_stale_fail_counts_expire(self):
         self.login("wrong-passcode-x")
         self.now += serve.LOCK_SECONDS + 1

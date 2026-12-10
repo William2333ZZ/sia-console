@@ -35,7 +35,7 @@ MAX_FAILS = 5            # 同一地址错这么多次
 LOCK_SECONDS = 60        # 就等这么久
 TOKEN_TTL = 12 * 3600    # 令牌有效期（秒）
 MAX_TOKENS = 64          # 同时有效的令牌上限（最老的先丢）
-MAX_FAIL_ENTRIES = 4096  # 错误计数表上限；满了只淘汰没被锁的
+MAX_FAIL_ENTRIES = 4096  # 错误计数表硬上限；满了先淘汰没被锁的，全是被锁的就拒绝新地址
 MAX_BODY = 1024         # 登录 POST 的正文上限
 EXPORT_EVERY = 5         # 秒
 COOKIE = "sia_console"
@@ -124,12 +124,19 @@ def _prune(state, now):
         del state.fails[a]
     while len(state.tokens) > MAX_TOKENS:
         del state.tokens[min(state.tokens, key=state.tokens.get)]
-    # 表满时只淘汰没被锁的（按插入顺序）；被锁的绝不挤掉
-    if len(state.fails) > MAX_FAIL_ENTRIES:
-        for a in [a for a, (_n, until, _s) in state.fails.items() if not until]:
-            if len(state.fails) <= MAX_FAIL_ENTRIES:
-                break
+    # 表的硬上限由 _login 在加新地址时保证（见 _make_room）
+
+
+def _make_room(state):
+    """给一个新地址腾位置。先淘汰最老的没被锁的；全是被锁的就返回 False（调用方拒绝）。
+    最多扫一遍表（≤ MAX_FAIL_ENTRIES），不建列表。"""
+    if len(state.fails) < MAX_FAIL_ENTRIES:
+        return True
+    for a, (_n, until, _s) in state.fails.items():
+        if not until:
             del state.fails[a]
+            return True
+    return False
 
 
 def token_valid(state, token, now):
@@ -198,6 +205,9 @@ def _login(state, headers, body, addr, now):
         if until and until > now:
             wait = int(until - now) + 1
             return login_page(429, f"错得太多，请 {wait} 秒后再试", {"Retry-After": str(wait)})
+        if addr not in state.fails and not _make_room(state):
+            # 表里全是被锁的条目：不再接受新地址的尝试，表不会超过上限
+            return login_page(429, f"错得太多，请 {LOCK_SECONDS} 秒后再试", {"Retry-After": str(LOCK_SECONDS)})
         if len(body) > MAX_BODY:
             return respond(413, "太大".encode())
         given = (parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True).get("passcode") or [""])[0]
