@@ -1,6 +1,6 @@
-/* 设计变量：全站唯一允许出现颜色字面值的文件。默认深色；系统偏好浅色时换浅色一套。 */
+/* 设计变量：全站唯一允许出现颜色字面值的文件。默认深色（不看系统偏好）；只有 <html data-theme="light"> 时换浅色一套，该属性由页面上的开关写入。 */
 :root {
-  color-scheme: dark light;
+  color-scheme: dark;
 
   /* 字体与字号阶梯 */
   --font-sans: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -40,18 +40,19 @@
   --dot-size: 0.5rem;
   --content-max: 90rem;
   --lane-label: 10.5rem;
-  --track-height: 1.75rem;
-  --seg-height: 1.25rem;
+  --track-height: 1.5rem;
+  --seg-height: 1.375rem;
   --seg-min-width: 0.1875rem;
-  --run-span-height: 0.1875rem;
+  --mark-size: 0.5rem;
+  --lane-min: 3.5rem;
+  --run-opacity: 0.3;
   --ship-width: 0.125rem;
-  --ship-height: 1.75rem;
+  --ship-height: 1.5rem;
   --now-width: 0.0625rem;
   --tip-width: 18rem;
-  --side-width: 22rem;
-  --feed-max: 18rem;
-  --decision-max: 26rem;
-  --stripe: 0.3125rem;
+  --side-width: 17rem;
+  --feed-max: 14rem;
+  --decision-max: 24rem;
   --glow: 0.75rem;
   --sweep-size: 3.75rem;
 
@@ -90,12 +91,11 @@
   --run-a: #8a93a1;
   --run-b: #b9c0cb;
   --sweep: rgba(255, 255, 255, 0.55);
-  --stripe-ink: rgba(0, 0, 0, 0.28);
   --shadow-tip: 0 0.25rem 1rem rgba(0, 0, 0, 0.7);
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
+:root[data-theme="light"] {
+    color-scheme: light;
     --bg: #f4f5f8;
     --bg-glow: rgba(190, 130, 30, 0.08);
     --surface: #ffffff;
@@ -125,7 +125,5 @@
     --run-a: #5f6877;
     --run-b: #14171d;
     --sweep: rgba(255, 255, 255, 0.6);
-    --stripe-ink: rgba(255, 255, 255, 0.3);
     --shadow-tip: 0 0.25rem 1rem rgba(20, 24, 35, 0.2);
-  }
 }

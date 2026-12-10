@@ -19,9 +19,9 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 ## 视觉规矩
 
 - 颜色、字号、间距、圆角、阴影、动画时长只在 `src/styles/tokens.css` 定义；`app.css` 只用 `var(--…)`，不写十六进制颜色、颜色函数和 `px`（测试会查）。媒体查询断点用 `em`。
-- 默认深色，`prefers-color-scheme: light` 换浅色；两套都要维护，文字/背景对比度 >= 4.5:1（测试会算）。新增颜色变量时同步加进 `test/style.test.js` 的组合表。
-- 版面主次：席位时间线占最大；其次决策与事件流，再次版本条。
+- 默认深色，**不看系统偏好**；只有用户用页面上的开关切到浅色（记在 localStorage，`<html data-theme="light">`）才换浅色。两套都要维护，文字/背景对比度 >= 4.5:1（测试会算）。新增颜色变量时同步加进 `test/style.test.js` 的组合表。
+- 版面主次：产线时间线占最大；其次决策与事件流，再次版本条。
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
-- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness；“席位”不译。
+- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness；界面上一律叫“产线”，不叫“席位”（用户原话：“产线的进展（不叫席位）”）；数据里的字段名 `seats` 不改，渲染时 `esc()` 会把残留的“席位”显示成“产线”。
 - 375 与 1440 宽度都不能出现横向滚动条。

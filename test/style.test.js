@@ -36,7 +36,47 @@ test("动画时长在 tokens.css 里，并且有 prefers-reduced-motion 分支�
   const m = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css);
   assert.ok(m, "应有减少动效分支");
   assert.match(m[1], /animation: none/);
-  for (const k of ["beat", "caret", "is-live::after"]) assert.ok(m[1].includes(k), `${k} 应在减少动效里停掉`);
+  for (const k of ["beat", "caret", "is-live::before", "is-live::after"]) assert.ok(m[1].includes(k), `${k} 应在减少动效里停掉`);
+  assert.match(m[1], /is-live::before \{ display: none/, "减少动效时扫光不显示");
+});
+
+test("扫光和亮边都是动画，且都用变量时长", () => {
+  const css = app();
+  assert.match(css, /\.seg\.is-live::before[^}]*animation: sweep var\(--dur-sweep\)/);
+  assert.match(css, /\.seg\.is-live::after[^}]*animation: edge var\(--dur-beat\)/);
+});
+
+test("色块是实色：不再有斜条纹、点阵之类的纹理压在字上；状态靠左端小图形", () => {
+  const css = app();
+  assert.doesNotMatch(css, /repeating-linear-gradient\([^)]*135deg/);
+  assert.doesNotMatch(css, /radial-gradient\(var\(--stripe/);
+  for (const k of ["implement", "review", "check", "land", "pick", "wait", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-mark|\\.st-${k} \\{ background-color`), k);
+  // 同一个 Run 的底带是淡的，不是实心黑线
+  assert.match(css, /\.run-span \{[^}]*opacity: var\(--run-opacity\)/);
+});
+
+test("默认深色且不看系统偏好：没有 prefers-color-scheme，浅色只由 data-theme=light 触发", () => {
+  const all = read("tokens.css") + app();
+  assert.doesNotMatch(all, /prefers-color-scheme/);
+  assert.match(read("tokens.css"), /:root\[data-theme="light"\]/);
+  assert.match(read("tokens.css"), /^:root \{\s+color-scheme: dark;/m);
+});
+
+test("布局：宽屏两栏的断点是 em，约 1100px；窄屏一栏", () => {
+  const css = app();
+  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.page \{ grid-template-columns: minmax\(0, 3fr\)/.exec(css);
+  assert.ok(m, "宽屏应是 3fr + 侧栏两栏");
+  assert.ok(Number(m[1]) * 16 >= 1050 && Number(m[1]) * 16 <= 1150, `断点 ${m[1]}em 应约 1100px`);
+  assert.match(css, /\.page \{\s*display: grid; gap: var\(--space-4\);\s*grid-template-columns: minmax\(0, 1fr\);/);
+});
+
+test("页面在画出来之前就设好主题：theme-init.js 是外部经典脚本，排在样式之后、模块之前", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const init = html.indexOf("theme-init.js");
+  assert.ok(init > html.indexOf("app.css") && init < html.indexOf('type="module"'));
+  assert.doesNotMatch(html, /<script[^>]*src="[^"]*theme-init\.js"[^>]*(defer|async|type="module")/);
+  const js = readFileSync(new URL("../src/theme-init.js", import.meta.url), "utf8");
+  assert.doesNotMatch(js, /matchMedia|prefers-color-scheme/);
 });
 
 test("页面没有外链资源、没有内联脚本", () => {
@@ -72,7 +112,7 @@ function vars(block) {
 }
 function schemes() {
   const css = read("tokens.css");
-  const lightStart = css.indexOf("prefers-color-scheme: light");
+  const lightStart = css.indexOf('[data-theme="light"]');
   assert.ok(lightStart > 0, "应有浅色配色");
   const dark = vars(css.slice(0, lightStart)); // 深色是默认
   assert.ok(dark.bg && dark.surface, "默认（深色）要定义 bg / surface");

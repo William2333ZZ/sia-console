@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,15 +8,19 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./src/styles/tokens.css">
   <link rel="stylesheet" href="./src/styles/app.css">
+  <script src="./src/theme-init.js"></script>
   <script type="module" src="./src/main.js"></script>
 </head>
 <body>
   <div class="wrap">
     <div data-slot="banner" hidden></div>
-    <header class="topbar" data-slot="header"><p class="empty">加载中…</p></header>
-    <section class="filters" data-slot="filters" aria-label="按标签选席位"></section>
+    <header class="topbar">
+      <div class="topbar-main" data-slot="header"><p class="empty">加载中…</p></div>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false"></button>
+    </header>
+    <section class="filters" data-slot="filters" aria-label="按标签选产线"></section>
     <main class="page">
-      <section class="card timeline" data-slot="timeline" aria-label="席位时间线"></section>
+      <section class="card timeline" data-slot="timeline" aria-label="产线时间线"></section>
       <aside class="side">
         <section class="card" data-slot="decisions"></section>
         <section class="card" data-slot="feed"></section>

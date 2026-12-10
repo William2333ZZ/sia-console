@@ -1,5 +1,6 @@
 import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection } from "./model.js";
 import { renderConsole } from "./render.js";
+import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
 const slots = ["banner", "header", "filters", "timeline", "decisions", "feed", "releases"];
@@ -62,7 +63,25 @@ async function tick() {
   paint();
 }
 
+let theme = loadTheme(globalThis.localStorage);
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  const btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  const b = themeButton(theme);
+  btn.textContent = b.text;
+  btn.setAttribute("aria-label", b.label);
+  btn.setAttribute("aria-pressed", String(b.pressed));
+}
+applyTheme();
+
 document.addEventListener("click", (e) => {
+  if (e.target.closest?.("#theme-toggle")) {
+    theme = toggleTheme(theme);
+    saveTheme(globalThis.localStorage, theme);
+    applyTheme();
+    return;
+  }
   const btn = e.target.closest?.("button[data-group], button[data-clear]");
   if (!btn || btn.disabled) return;
   selection = btn.dataset.clear ? clearSelection() : toggleSelection(selection, btn.dataset.group, btn.dataset.value);

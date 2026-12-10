@@ -24,6 +24,8 @@ export const THINKING_LIMIT = 6;
 /** 段宽占整条横轴的百分比低于它就不写文字 */
 export const MIN_LABEL_PCT = 6;
 export const LONG_LABEL_PCT = 16;
+/** 段宽低于它连状态的小图形也不画（只剩颜色和悬停信息） */
+export const MIN_MARK_PCT = 2;
 /** 同一 Run、同一 Station 的相邻段，间隔不超过它（毫秒）就合成一段 */
 export const MERGE_GAP_MS = 1000;
 
@@ -203,6 +205,22 @@ export function idleFor(rawSegs, now) {
   return { since: e, text: formatDuration(Math.max(0, n - e)) };
 }
 
+/** 空闲道上那一句：有空闲时长就写“空闲 12 分钟（13:20 起）”，没有任何活动就写“空闲 · 这一小时没有活”。 */
+export function idleSentence(idle, windowMinutes) {
+  if (idle && idle.text) return `空闲 ${idle.text}${idle.at ? `（${idle.at} 起）` : ""}`;
+  if (windowMinutes === 60) return "空闲 · 这一小时没有活";
+  if (typeof windowMinutes === "number" && windowMinutes > 0) return `空闲 · 这 ${formatDuration(windowMinutes * 60000)}没有活`;
+  return "空闲 · 窗口内没有活";
+}
+
+/** 等了多久才定：秒数 -> “等了 12 秒”；缺失、负数、非数字返回空串。 */
+export function waitedText(sec) {
+  if (num(sec) === null || sec < 0) return "";
+  const s = Math.round(sec);
+  if (s < 60) return `等了 ${s} 秒`;
+  return `等了 ${formatDuration(s * 1000)}`;
+}
+
 function buildSegments(rawSegs, win) {
   const segs = cleanSegments(rawSegs, win);
   const runs = [];
@@ -232,6 +250,7 @@ function buildSegments(rawSegs, win) {
       left,
       width,
       showText: width >= MIN_LABEL_PCT,
+      showMark: width >= MIN_MARK_PCT,
       showLong: width >= LONG_LABEL_PCT,
       timeText: `${formatClockMs(s.startMs, win)}–${formatClockMs(s.endMs, win)}（${formatDuration(s.endMs - s.startMs)}）`,
       clippedStart: s.clippedStart,
@@ -360,7 +379,7 @@ export function buildSeat(raw, ctx) {
   const idle = busy ? null : idleFor(raw.segments, now);
   return {
     id,
-    name: str(raw.name) || `席位 ${str(id)}`,
+    name: str(raw.name) || `产线 ${str(id)}`,
     harness: str(raw.harness),
     harnessLabel: raw.harness ? harnessLabel(raw.harness) : "",
     machine: str(raw.machine),
@@ -371,6 +390,7 @@ export function buildSeat(raw, ctx) {
     stateLabel: busy ? "在忙" : raw.state === "idle" || !raw.state ? "空闲" : str(raw.state),
     current: busy ? buildCurrent(raw.current, raw) : null,
     idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
+    idleLine: busy ? "" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),
     hasSegments: list(raw.segments).length > 0,
     segments: items,
     runSpans,
@@ -421,6 +441,7 @@ export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
         subject: str(d.subject),
         reason: str(d.reason),
         by: str(d.by),
+        waited: waitedText(d.waited_seconds),
         ts: toMs(d.at),
         at: formatClock(d.at),
         ago: elapsedSince(d.at, now),
@@ -521,6 +542,7 @@ export function buildConsole(data, opts = {}) {
     paused: buildPaused(d.paused),
     window: win ? { minutes: win.minutes, from: formatClockMs(win.start, win), to: formatClockMs(win.end, win) } : null,
     ticks: buildTicks(win),
+    nowPct: win ? nowPct(now, win) : null,
     filters,
     selection,
     selectedCount: Object.values(selection).reduce((n, a) => n + a.length, 0),
