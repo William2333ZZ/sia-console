@@ -95,6 +95,93 @@ test("validateData：warnings 总是返回；live 且 start 不早于 generated_
   assert.match(v.warnings[1], /generated_at/);
 });
 
+// 数据里不相交的两段，画出来也不能相交。
+const orig = (boxes) => boxes.map(([left, width]) => ({ left, right: left + width }));
+const disjointKept = (boxes, out) => {
+  const o = orig(boxes);
+  for (let i = 0; i < o.length; i++)
+    for (let j = i + 1; j < o.length; j++) {
+      if (o[i].right <= o[j].left + 1e-9) assert.ok(right(out[i]) <= out[j].left + 1e-9, `${i} 盖住了 ${j}：${JSON.stringify(out)}`);
+      else if (o[j].right <= o[i].left + 1e-9) assert.ok(right(out[j]) <= out[i].left + 1e-9, `${j} 盖住了 ${i}：${JSON.stringify(out)}`);
+    }
+};
+
+test("重叠判断看之前所有段：第三段与第一段重叠，不被推开", () => {
+  const boxes = [[10, 5], [11, 0.1], [11.2, 3]];
+  const out = run(boxes);
+  assert.deepEqual(out[2], { left: 11.2, width: 3 });
+  assert.deepEqual(out[0], { left: 10, width: 5 });
+  assert.ok(out[1].width >= M - 1e-9);
+  disjointKept(boxes, out);
+});
+
+test("第一段撑宽后不盖住原本不相交的第三段", () => {
+  const boxes = [[14.19, 0.08], [14.29, 0.43], [14.34, 0.47]];
+  const out = run(boxes);
+  disjointKept(boxes, out);
+  assert.ok(out[0].width >= M - 1e-9);
+});
+
+test("放不下：现在线太近时按比例压小最小宽度，不越过现在线、互不叠", () => {
+  const boxes = [[0, 0.1], [0.1, 0.1], [0.2, 0.1]];
+  const out = run(boxes, 0.3);
+  disjointKept(boxes, out);
+  out.forEach((b) => assert.ok(b.left >= 0 && right(b) <= 0.3 + 1e-9 && b.width > 0));
+  assert.equal(new Set(out.map((b) => b.left)).size, 3);
+});
+
+test("相邻两个 Run 的底带不叠在一起", () => {
+  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" };
+  const s = (r, a, b) => ({ run: r, item: 1, title: "t", station: "implement", start: a, end: b, live: false });
+  const vm = buildConsole({ window: w, generated_at: w.end, seats: [{ id: 1, segments: [s("A", "2026-12-10T10:12:00+08:00", "2026-12-10T10:12:07+08:00"), s("B", "2026-12-10T10:12:07+08:00", "2026-12-10T10:50:00+08:00")] }] }).seats[0];
+  const [a, b] = vm.runSpans;
+  assert.ok(a.left + a.width <= b.left + 1e-9, JSON.stringify(vm.runSpans));
+  for (const g of vm.segments) {
+    const sp = vm.runSpans.find((x) => x.run === g.run);
+    assert.ok(g.left >= sp.left - 1e-9 && g.left + g.width <= sp.left + sp.width + 1e-9);
+  }
+});
+
+test("连续短段把后面的段推开的距离有上界：n 个短段最多推 n×最小宽度", () => {
+  const boxes = [[10, 0.1], [10.1, 0.1], [10.2, 0.1], [10.3, 0.1], [10.4, 0.1], [10.5, 1]];
+  const out = run(boxes);
+  disjointKept(boxes, out);
+  assert.ok(out[5].left - 10.5 <= 5 * M + 1e-9);
+});
+
+test("只有会被内边距撑宽的段才 seg-thin；2%–3% 以上保留内边距", () => {
+  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
+  const s = (a, b) => ({ run: "r1", item: 1, title: "t", station: "implement", start: a, end: b, live: false });
+  // 1 分钟 = 1.67%（thin），3 分钟 = 5%（不 thin，6% 以下无文字但保留内边距和左对齐）
+  const vm = buildConsole({ window: w, generated_at: w.end, seats: [{ id: 1, segments: [s("2026-12-10T10:10:00+08:00", "2026-12-10T10:11:00+08:00"), s("2026-12-10T10:20:00+08:00", "2026-12-10T10:23:00+08:00")] }] }).seats[0];
+  assert.equal(vm.segments[0].thin, true);
+  assert.equal(vm.segments[1].thin, false);
+  assert.equal(vm.segments[1].showText, false);
+});
+
+test("validateData：live 的 start 无法解析、end 不晚于 start、start/end 无法解析、非对象都报；窗口外的不报", () => {
+  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
+  const T = (m) => `2026-12-10T10:${m}:00+08:00`;
+  const v = validateData({ window: w, generated_at: T("30"), seats: [{ id: 1, segments: [
+    { start: "不是时间", live: true },
+    { start: T("10"), end: T("10") },
+    { start: T("20"), end: T("10") },
+    { start: "坏", end: T("10") },
+    { start: T("10"), end: "坏" },
+    "不是对象",
+    { start: "2026-12-09T10:00:00+08:00", end: "2026-12-09T11:00:00+08:00" },
+    { start: T("10"), end: T("20") },
+  ] }] });
+  assert.equal(v.ok, true);
+  assert.equal(v.warnings.length, 6);
+  assert.match(v.warnings[0], /segments\[0\].*live.*start 无法解析/);
+  assert.match(v.warnings[1], /segments\[1\].*end 不晚于 start/);
+  assert.match(v.warnings[2], /segments\[2\].*end 不晚于 start/);
+  assert.match(v.warnings[3], /segments\[3\].*无法解析/);
+  assert.match(v.warnings[4], /segments\[4\].*无法解析/);
+  assert.match(v.warnings[5], /segments\[5\].*不是对象/);
+});
+
 test("resolveSource 把 warnings 带到来源提示，页面上读得到", () => {
   const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
   const live = { window: w, seats: [{ id: 1, segments: [{ start: "2026-12-10T10:00:00+08:00" }] }] };

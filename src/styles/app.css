@@ -149,8 +149,8 @@ button { font: inherit; color: inherit; }
   font-size: var(--text-2xs); font-weight: var(--weight-strong); white-space: nowrap;
   cursor: default;
 }
-/* 窄段（不到横轴的 6%）：border-box 下左右内边距会让色块至少有两倍间距那么宽，所以去掉内边距，图形随色块缩小 */
-.seg-thin { padding: var(--space-0); gap: var(--space-0); justify-content: center; }
+/* 窄段（不到横轴的 3%）：border-box 下左右内边距会让色块至少有两倍间距那么宽，所以去掉内边距，图形随色块缩小；图形仍靠左端 */
+.seg-thin { padding: var(--space-0); gap: var(--space-0); }
 .seg-thin > .seg-mark { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .seg-text { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: clip; }
 .seg-text .ref { color: inherit; font-weight: var(--weight-normal); }
