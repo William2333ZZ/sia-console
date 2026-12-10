@@ -46,6 +46,13 @@ test("扫光和亮边都是动画，且都用变量时长", () => {
   assert.match(css, /\.seg\.is-live::after[^}]*animation: edge var\(--dur-beat\)/);
 });
 
+test("窄屏“现在”线补段只在一栏时显示；很窄的段的刻痕每种 Station 深度不同", () => {
+  const css = app();
+  assert.match(css, /\.now-top \{[^}]*position: absolute/);
+  assert.match(css, /@media \(min-width: 48em\) \{[^@]*\.now-top \{ display: none; \}/);
+  for (const k of ["review", "check", "land", "pick", "wait", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-notch`), k);
+});
+
 test("色块是实色：不再有斜条纹、点阵之类的纹理压在字上；状态靠左端小图形", () => {
   const css = app();
   assert.doesNotMatch(css, /repeating-linear-gradient\([^)]*135deg/);
