@@ -1,143 +1,309 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildOverview, buildPending, buildReleases, buildSeats, buildCapacity, buildOrders, formatDuration, elapsedSince } from "../src/model.js";
-import { renderOverview, renderPending, renderSeats, renderReleases, renderCapacity, renderOrders, esc } from "../src/render.js";
+import {
+  buildConsole, parseWindow, toPct, clipSegment, mergeSegments, buildTicks, nowPct, idleFor, formatDuration,
+  deriveFilters, matchesSelection, filterSeats, toggleSelection, clearSelection, pruneSelection,
+  buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel,
+} from "../src/model.js";
 
-const data = JSON.parse(readFileSync(new URL("../data/sample.json", import.meta.url), "utf8"));
+const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
+const live = read("../design/live-example.json");
+const sample = read("../data/sample.json");
 
-test("package.json 没有任何依赖", () => {
-  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  for (const k of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
-    assert.equal(pkg[k], undefined, `${k} 应不存在`);
-  }
+const WIN = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" };
+const win = parseWindow(WIN);
+const seg = (start, end, extra = {}) => ({ run: "a-1", item: 5, title: "t", agency: "sia", category: "line", station: "implement", start, end, live: false, ...extra });
+
+test("package.json：无依赖，写明 Node 版本", () => {
+  const pkg = read("../package.json");
+  for (const k of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) assert.equal(pkg[k], undefined);
+  assert.match(pkg.engines.node, /22/);
 });
 
-test("示例数据符合 README 写的形状", () => {
-  assert.match(data.version, /^v\d/);
-  assert.ok(data.kernel_version);
-  assert.ok(!Number.isNaN(Date.parse(data.generated_at)));
-  const c = data.capacity;
-  assert.ok(c.used_percent >= 0 && c.used_percent <= 100);
-  assert.equal(c.window_days, 7);
-  assert.ok(!Number.isNaN(Date.parse(c.resets_at)));
-  assert.ok(data.seats.length >= 3);
-  assert.equal(data.seats.filter((s) => s.state === "busy").length, 3);
-  for (const s of data.seats) {
-    assert.ok(["busy", "idle"].includes(s.state));
-    if (s.state === "busy") {
-      assert.equal(typeof s.order.id, "number");
-      assert.ok(s.order.title);
-      assert.ok(["claude-code", "codex"].includes(s.program));
-      assert.ok(s.station);
-    }
-  }
-  assert.equal(data.pending.length, 4);
-  for (const p of data.pending) {
-    assert.ok(["approval", "question"].includes(p.kind));
-    assert.ok(p.title && !Number.isNaN(Date.parse(p.since)));
-  }
-  assert.equal(data.releases.length, 12);
-  for (const r of data.releases) {
-    assert.ok(r.version && r.summary && typeof r.order === "number" && !Number.isNaN(Date.parse(r.at)));
-  }
-  for (const k of ["p0", "p1", "p2"]) assert.ok(Number.isInteger(data.open_orders[k]));
+test("样例数据和设计参考数据都通过校验", () => {
+  assert.deepEqual(validateData(sample), { ok: true, errors: [] });
+  assert.equal(validateData(live).ok, true);
 });
 
-test("buildOverview：正常数据", () => {
-  const vm = buildOverview(data);
-  assert.equal(vm.version, "v0.14.2");
-  assert.equal(vm.capacity.percent, 63);
-  assert.equal(vm.capacity.level.label, "正常");
-  assert.equal(vm.seats.total, 5);
-  assert.equal(vm.seats.busy, 3);
-  assert.equal(vm.seats.items[1].program, "Codex");
-  assert.equal(vm.pending.count, 4);
-  assert.equal(vm.pending.items[0].id, "p-1"); // 最早的在最前
-  assert.equal(vm.pending.oldestWaited, "4 小时 20 分");
-  assert.equal(vm.releases.count, 12);
-  assert.equal(vm.releases.items[0].version, "v0.14.2");
-  assert.equal(vm.orders.total, 15);
+test("时间轴换算：窗口由数据定，不写死 60 分钟", () => {
+  assert.equal(win.minutes, 120);
+  assert.equal(toPct(win.start, win), 0);
+  assert.equal(toPct(win.end, win), 100);
+  assert.equal(toPct(Date.parse("2026-12-10T11:00:00+08:00"), win), 50);
+  const w4 = parseWindow(live.window);
+  assert.equal(w4.minutes, 240);
 });
 
-test("buildOverview：空列表", () => {
-  const vm = buildOverview({ seats: [], pending: [], releases: [], open_orders: { p0: 0, p1: 0, p2: 0 } });
-  assert.equal(vm.seats.total, 0);
-  assert.equal(vm.pending.count, 0);
-  assert.equal(vm.pending.oldestWaited, null);
-  assert.equal(vm.releases.count, 0);
-  const html = renderOverview(vm);
-  assert.match(html.pending, /没有等你处理/);
-  assert.match(html.seats, /还没有席位/);
-  assert.match(html.releases, /还没有换上过版本/);
+test("parseWindow：缺失、顺序反了、无效都返回 null", () => {
+  assert.equal(parseWindow(undefined), null);
+  assert.equal(parseWindow({ start: "x", end: "y" }), null);
+  assert.equal(parseWindow({ start: WIN.end, end: WIN.start }), null);
+  assert.equal(parseWindow([]), null);
 });
 
-test("buildOverview：缺栏目 / 垃圾输入不抛错", () => {
-  for (const bad of [{}, null, undefined, "x", { seats: "nope", pending: [null, 3], releases: {}, capacity: { used_percent: "a" } }]) {
-    const vm = buildOverview(bad);
-    assert.equal(vm.capacity, null);
-    assert.equal(vm.seats.total, 0);
-    assert.equal(vm.orders.known, false);
-    const html = renderOverview(vm);
-    assert.match(html.capacity, /暂无用量数据/);
-    assert.match(html.orders, /暂无工作项数据/);
-    assert.match(html.header, /版本未知/);
-  }
+test("clipSegment：窗口内、跨边界、窗口外、零长度、无效", () => {
+  const c = clipSegment(seg("2026-12-10T10:30:00+08:00", "2026-12-10T11:00:00+08:00"), win);
+  assert.deepEqual([c.left, c.width, c.clippedStart, c.clippedEnd], [25, 25, false, false]);
+  const l = clipSegment(seg("2026-12-10T09:00:00+08:00", "2026-12-10T10:30:00+08:00"), win);
+  assert.deepEqual([l.left, l.width, l.clippedStart], [0, 25, true]);
+  const r = clipSegment(seg("2026-12-10T11:30:00+08:00", "2026-12-10T13:00:00+08:00"), win);
+  assert.deepEqual([r.left, r.width, r.clippedEnd], [75, 25, true]);
+  assert.equal(clipSegment(seg("2026-12-10T08:00:00+08:00", "2026-12-10T09:00:00+08:00"), win), null);
+  assert.equal(clipSegment(seg("2026-12-10T12:30:00+08:00", "2026-12-10T13:00:00+08:00"), win), null);
+  assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", "2026-12-10T11:00:00+08:00"), win), null);
+  assert.equal(clipSegment(seg("坏", "坏"), win), null);
+  assert.equal(clipSegment(null, win), null);
+  assert.equal(clipSegment(seg(WIN.start, WIN.end), null), null);
 });
 
-test("版本发布最多取 limit 条并按时间倒序", () => {
-  const rs = Array.from({ length: 30 }, (_, i) => ({ version: `v${i}`, summary: "s", order: i, at: `2026-01-${String(i + 1).padStart(2, "0")}T00:00:00Z` }));
-  const out = buildReleases(rs);
-  assert.equal(out.count, 12);
-  assert.equal(out.items[0].version, "v29");
-  assert.ok(buildReleases(rs, 10).count === 10);
+test("mergeSegments：同 Run 同 Station 首尾相接的合并，不同的不合并", () => {
+  const mk = (run, station, s, e, live = false) => ({ run, station, item: 1, startMs: s, endMs: e, live, raw: 1 });
+  const out = mergeSegments([mk("a", "implement", 0, 1000), mk("a", "implement", 1500, 3000, true), mk("a", "review", 3000, 4000), mk("b", "review", 4000, 5000), mk("b", "review", 9000, 10000)]);
+  assert.equal(out.length, 4);
+  assert.deepEqual([out[0].startMs, out[0].endMs, out[0].live, out[0].raw], [0, 3000, true, 2]);
+  assert.deepEqual(mergeSegments([]), []);
 });
 
-test("时长格式化", () => {
-  assert.equal(formatDuration(30_000), "不到 1 分钟");
-  assert.equal(formatDuration(5 * 60_000), "5 分钟");
-  assert.equal(formatDuration(3 * 3600_000), "3 小时");
-  assert.equal(formatDuration(26 * 3600_000), "1 天 2 小时");
+test("buildConsole：窗口之外的段被丢掉，窗口里的段与数据对得上", () => {
+  const vm = buildConsole({
+    window: WIN, generated_at: WIN.end,
+    seats: [{ id: 1, state: "idle", segments: [seg("2026-12-10T08:00:00+08:00", "2026-12-10T09:00:00+08:00"), seg("2026-12-10T10:00:00+08:00", "2026-12-10T10:30:00+08:00", { station: "review" })] }],
+  });
+  assert.equal(vm.seats[0].segments.length, 1);
+  assert.equal(vm.seats[0].segments[0].width, 25);
+  assert.equal(vm.seats[0].segments[0].stationLabel, "审查");
+});
+
+test("很短的段不写字，宽的写字；同一 Run 有连续的 run 线", () => {
+  const vm = buildConsole({
+    window: WIN, generated_at: WIN.end,
+    seats: [{ id: 1, segments: [
+      seg("2026-12-10T10:00:00+08:00", "2026-12-10T10:01:00+08:00"),
+      seg("2026-12-10T10:01:00+08:00", "2026-12-10T10:40:00+08:00", { station: "review" }),
+      seg("2026-12-10T11:00:00+08:00", "2026-12-10T11:30:00+08:00", { run: "a-2" }),
+    ] }],
+  });
+  const s = vm.seats[0];
+  assert.equal(s.segments[0].showText, false);
+  assert.equal(s.segments[1].showText, true);
+  assert.equal(s.runSpans.length, 2);
+  assert.deepEqual([s.runSpans[0].left, s.runSpans[0].width], [0, 33.33]);
+  assert.notEqual(s.runSpans[0].tone, s.runSpans[1].tone);
+});
+
+test("刻度：按窗口长度选步长，落在整点/整刻，用数据里的时区", () => {
+  const t = buildTicks(win);
+  assert.deepEqual(t.map((x) => x.label), ["10:00", "10:30", "11:00", "11:30", "12:00"]);
+  assert.deepEqual(t.map((x) => x.pct), [0, 25, 50, 75, 100]);
+  const t4 = buildTicks(parseWindow(live.window));
+  assert.ok(t4.length >= 3 && t4.length <= 9);
+  assert.equal(t4[0].label.slice(3), "00");
+  assert.deepEqual(buildTicks(null), []);
+});
+
+test("“现在”线：在窗口内给位置，窗口外不画", () => {
+  assert.equal(nowPct(Date.parse("2026-12-10T11:00:00+08:00"), win), 50);
+  assert.equal(nowPct(Date.parse("2026-12-10T13:00:00+08:00"), win), null);
+  assert.equal(nowPct(null, win), null);
+});
+
+test("空闲时长：从最后一段的结束算（用原始数据，不受裁剪）", () => {
+  const now = Date.parse("2026-12-10T12:00:00+08:00");
+  const r = idleFor([seg("2026-12-10T09:00:00+08:00", "2026-12-10T10:00:00+08:00"), seg("2026-12-10T09:00:00+08:00", "2026-12-10T11:15:00+08:00")], now);
+  assert.equal(r.text, "45 分钟");
+  assert.equal(idleFor([], now), null);
+  assert.equal(idleFor(undefined, now), null);
+  assert.equal(idleFor([seg("x", "y")], now), null);
   assert.equal(formatDuration(-1), null);
-  assert.equal(elapsedSince("坏", 0), null);
+  assert.equal(formatDuration(30 * 1000), "不到 1 分钟");
+  assert.equal(formatDuration(3 * 3600 * 1000 + 20 * 60000), "3 小时 20 分");
 });
 
-test("Capacity 等级与夹取", () => {
-  assert.equal(buildCapacity({ used_percent: 95 }, 0).level.key, "critical");
-  assert.equal(buildCapacity({ used_percent: 75 }, 0).level.key, "high");
-  assert.equal(buildCapacity({ used_percent: 180 }, 0).percent, 100);
-  assert.equal(buildCapacity({ used_percent: 10 }, 0).resetsAt, null);
+test("空闲席位的“现在在做什么”：空闲多久；没有任何段则不给时长", () => {
+  const vm = buildConsole({
+    window: WIN, generated_at: WIN.end,
+    seats: [{ id: 1, state: "idle", segments: [seg("2026-12-10T10:00:00+08:00", "2026-12-10T11:30:00+08:00")] }, { id: 2, state: "idle", segments: [] }],
+  });
+  assert.equal(vm.seats[0].idle.text, "30 分钟");
+  assert.equal(vm.seats[1].idle, null);
+  assert.equal(vm.seats[1].hasSegments, false);
 });
 
-test("空闲席位不带工作信息；未知程序原样显示", () => {
-  const s = buildSeats([{ id: "a", state: "idle", order: { id: 1, title: "x" } }, { id: "b", state: "busy", program: "foo" }]);
-  assert.equal(s.items[0].orderId, null);
-  assert.equal(s.items[1].program, "foo");
-  assert.equal(s.busy, 1);
+test("在忙席位：current 的单号、标题、Station、模型、last_line；没写模型时按 Station 取角色模型", () => {
+  const vm = buildConsole({
+    window: WIN, generated_at: WIN.end,
+    seats: [
+      { id: 1, state: "busy", models: { implementer: "m-i", reviewer: "m-r" }, current: { item: 7, title: "活", station: "review", last_line: "跑测试" }, segments: [] },
+      { id: 2, state: "busy", current: { item: 8, title: "x", station: "implement", model: "mm" }, segments: [] },
+      { id: 3, state: "busy", current: null, segments: [] },
+    ],
+  });
+  const [a, b, c] = vm.seats;
+  assert.deepEqual([a.current.item, a.current.title, a.current.stationLabel, a.current.model, a.current.lastLine], [7, "活", "审查", "m-r", "跑测试"]);
+  assert.equal(b.current.model, "mm");
+  assert.equal(c.current, null);
+  assert.equal(vm.seatBusy, 3);
 });
 
-test("待处理：无效时间排到最后，kind 有文字标签", () => {
-  const p = buildPending([{ id: "x", kind: "question", title: "q", since: "坏" }, { id: "y", kind: "approval", title: "a", since: "2026-01-01T00:00:00Z" }], Date.parse("2026-01-01T01:00:00Z"));
-  assert.equal(p.items[0].id, "y");
-  assert.equal(p.oldestWaited, "1 小时");
-  assert.equal(p.items[1].kindLabel, "问题");
+test("发版标记：按 seat 和 at 放在对应席位的道上，窗口外的不画", () => {
+  const vm = buildConsole({
+    window: WIN, generated_at: WIN.end,
+    seats: [{ id: 1, segments: [] }, { id: 2, segments: [] }],
+    releases: [{ version: 9, at: "2026-12-10T11:00:00+08:00", seat: 2 }, { version: 8, at: "2026-12-10T05:00:00+08:00", seat: 2 }, { version: 7, at: "2026-12-10T11:00:00+08:00" }],
+  });
+  assert.equal(vm.seats[0].marks.length, 0);
+  assert.deepEqual(vm.seats[1].marks.map((m) => [m.version, m.left]), [[9, 50]]);
 });
 
-test("渲染会转义，并且状态有文字", () => {
-  assert.equal(esc('<a href="x">&'), "&lt;a href=&quot;x&quot;&gt;&amp;");
-  const html = renderPending(buildPending([{ id: "1", kind: "approval", title: "<img onerror=x>", since: "2026-01-01T00:00:00Z" }], 0));
-  assert.ok(!html.includes("<img"));
-  assert.match(html, /请批准/);
-  const seats = renderSeats(buildSeats(data.seats));
-  assert.match(seats, /在忙/);
-  assert.match(seats, /空闲/);
-  assert.match(seats, /Claude Code/);
-  assert.match(renderReleases(buildReleases(data.releases)), /v0\.14\.2/);
-  assert.match(renderCapacity(buildCapacity(data.capacity, Date.parse(data.generated_at))), /63/);
-  assert.match(renderOrders(buildOrders(data.open_orders)), /P0/);
+test("席位按 id 从小到大排，空闲的也在，不因忙闲调换", () => {
+  const vm = buildConsole({ window: WIN, seats: [{ id: 10, state: "busy" }, { id: 2, state: "idle" }, { id: 1, state: "busy" }, { id: 3, state: "idle" }] });
+  assert.deepEqual(vm.seats.map((s) => s.id), [1, 2, 3, 10]);
+  const l = buildConsole(live);
+  assert.deepEqual(l.seats.map((s) => s.id), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
-test("页面内容里没有表情符号", () => {
-  const all = Object.values(renderOverview(buildOverview(data))).join("");
-  assert.ok(!/\p{Extended_Pictographic}/u.test(all));
+test("标签：从数据里现算，不写死 harness / 机器的名字", () => {
+  const f = deriveFilters(live.seats);
+  const keys = f.map((g) => g.key);
+  assert.deepEqual(keys, ["harness", "model", "machine", "agency", "category"]);
+  const h = f.find((g) => g.key === "harness");
+  assert.deepEqual(h.options.map((o) => [o.value, o.count]), [["claude-code", 6], ["codex", 2]]);
+  assert.equal(f.find((g) => g.key === "machine").options.length, 1);
+});
+
+test("标签：数据里出现 opencode 和另一台机器，自己多出标签并能筛选", () => {
+  const seats = structuredClone(live.seats);
+  seats[3].harness = "opencode";
+  seats[3].machine = "mac-mini-2";
+  const f = deriveFilters(seats);
+  assert.ok(f.find((g) => g.key === "harness").options.some((o) => o.value === "opencode" && o.label === "opencode"));
+  assert.ok(f.find((g) => g.key === "machine").options.some((o) => o.value === "mac-mini-2"));
+  assert.deepEqual(filterSeats(seats, { harness: ["opencode"] }).map((s) => s.id), [4]);
+  assert.deepEqual(filterSeats(seats, { machine: ["mac-mini-2"] }).map((s) => s.id), [4]);
+});
+
+test("筛选：选 codex 只剩席位 7、8；同组或、不同组且、空选择=全部", () => {
+  assert.deepEqual(filterSeats(live.seats, { harness: ["codex"] }).map((s) => s.id), [7, 8]);
+  assert.deepEqual(filterSeats(live.seats, { harness: ["codex", "claude-code"] }).length, 8);
+  assert.deepEqual(filterSeats(live.seats, { harness: ["codex"], machine: ["nowhere"] }), []);
+  assert.deepEqual(filterSeats(live.seats, { harness: ["claude-code"], model: ["gpt-6.2-astra"] }), []);
+  assert.equal(filterSeats(live.seats, {}).length, 8);
+  assert.equal(filterSeats(live.seats, { harness: [] }).length, 8);
+  assert.equal(filterSeats(undefined, {}).length, 0);
+  const vm = buildConsole(live, { selection: { harness: ["codex"] } });
+  assert.deepEqual(vm.seats.map((s) => s.id), [7, 8]);
+  assert.equal(vm.hiddenSeats, 6);
+  assert.equal(vm.seatTotal, 8);
+});
+
+test("选择：切换、清除、数据变了以后去掉已不存在的选项", () => {
+  let s = toggleSelection({}, "harness", "codex");
+  s = toggleSelection(s, "harness", "claude-code");
+  assert.deepEqual(s, { harness: ["codex", "claude-code"] });
+  s = toggleSelection(s, "harness", "codex");
+  s = toggleSelection(s, "harness", "claude-code");
+  assert.deepEqual(s, {});
+  assert.deepEqual(clearSelection(), {});
+  const f = deriveFilters(live.seats);
+  assert.deepEqual(pruneSelection({ harness: ["codex", "gone"], machine: ["gone"] }, f), { harness: ["codex"] });
+  assert.equal(matchesSelection({ id: 1 }, null), true);
+});
+
+test("决策：在想排最前，其余按时间新的在上；未知种类原样显示", () => {
+  const d = buildDecisions([
+    { at: "2026-12-10T10:00:00+08:00", kind: "approved", subject: "A", by: "x" },
+    { at: "2026-12-10T09:00:00+08:00", kind: "thinking", subject: "B" },
+    { at: "2026-12-10T11:00:00+08:00", kind: "<怪>", subject: "C" },
+    { at: "2026-12-10T08:00:00+08:00", kind: "thinking", subject: "D" },
+  ], Date.parse("2026-12-10T12:00:00+08:00"));
+  assert.deepEqual(d.items.map((i) => i.subject), ["B", "D", "C", "A"]);
+  assert.equal(d.items[2].kindLabel, "<怪>");
+  assert.equal(d.items[2].known, false);
+  assert.equal(d.thinking, 2);
+  assert.equal(buildDecisions(undefined).total, 0);
+  assert.equal(buildDecisions([null, 3, "x"]).total, 0);
+  const big = buildDecisions(live.decisions);
+  assert.equal(big.items.length, 30);
+  assert.equal(big.items.filter((i) => i.kind === "thinking").length, 6);
+  assert.ok(big.items.some((i) => i.kind === "approved"));
+});
+
+test("事件流：新的在上，没有 seat 的也能显示", () => {
+  const f = buildFeed([{ at: "2026-12-10T10:00:00+08:00", seat: 1, kind: "end", text: "a" }, { at: "2026-12-10T11:00:00+08:00", seat: null, kind: "zzz", text: "b" }]);
+  assert.deepEqual(f.items.map((i) => i.text), ["b", "a"]);
+  assert.equal(f.items[0].seat, null);
+  assert.equal(f.items[0].kindLabel, "zzz");
+  assert.equal(buildFeed(undefined).count, 0);
+});
+
+test("版本条：新的在上，最多 12 条", () => {
+  const r = buildReleases(live.releases);
+  assert.equal(r.items.length, 12);
+  assert.equal(r.items[0].version, 203);
+  assert.equal(buildReleases([]).count, 0);
+  assert.equal(buildReleases("坏").count, 0);
+});
+
+test("套餐与暂停：按 harness 可有多个或没有；未知 harness 原样", () => {
+  assert.equal(buildCapacities(undefined).length, 0);
+  const c = buildCapacities([{ harness: "claude-code", percent: 55 }, { harness: "opencode", percent: 95 }, { percent: "x" }], Date.now());
+  assert.deepEqual(c.map((x) => [x.harnessLabel, x.level]), [["Claude Code", "normal"], ["opencode", "critical"]]);
+  assert.deepEqual(buildPaused(["picking", "别的", 3]).map((p) => p.label), ["选活", "别的"]);
+  assert.deepEqual(buildPaused(undefined), []);
+});
+
+test("顶栏数字：版本、今天几版、累计 Run、几个在忙", () => {
+  const vm = buildConsole(live);
+  assert.equal(vm.version, 203);
+  assert.equal(vm.versionToday, 100);
+  assert.equal(vm.runsTotal, 295);
+  assert.equal(vm.seatTotal, 8);
+  assert.equal(vm.seatBusy, 0);
+  assert.deepEqual(vm.paused.map((p) => p.key), ["picking"]);
+});
+
+test("未知 Station 原样显示；缺栏目、空对象、乱输入不抛错", () => {
+  assert.equal(stationLabel("review"), "审查");
+  assert.equal(stationLabel("teleport"), "teleport");
+  for (const bad of [undefined, null, 5, "x", [], {}, { seats: "x", window: 3, decisions: {}, feed: 1, releases: null }]) {
+    const vm = buildConsole(bad);
+    assert.equal(vm.seats.length, 0);
+    assert.equal(vm.window, null);
+  }
+  const vm = buildConsole({ window: WIN, seats: [{ id: 1, segments: [seg(WIN.start, "2026-12-10T10:30:00+08:00", { station: "teleport" })] }, null, 4] });
+  assert.equal(vm.seats[0].segments[0].known, false);
+  assert.equal(vm.seats[0].segments[0].stationLabel, "teleport");
+});
+
+test("校验：缺 window、seats 不是列表、席位缺 id 都报错", () => {
+  assert.equal(validateData(null).ok, false);
+  assert.equal(validateData({}).errors.length, 2);
+  assert.equal(validateData({ window: WIN, seats: [{ name: "x" }] }).ok, false);
+  assert.equal(validateData({ window: WIN, seats: [] }).ok, true);
+});
+
+test("回退：live 合格用 live；读不到或格式不对退回样例并写明原因", () => {
+  assert.equal(resolveSource({ live, sample }).source.kind, "live");
+  assert.equal(resolveSource({ live, sample }).data, live);
+  const a = resolveSource({ live: null, liveError: "HTTP 404", sample });
+  assert.equal(a.source.kind, "sample");
+  assert.equal(a.data, sample);
+  assert.match(a.source.reason, /HTTP 404/);
+  const b = resolveSource({ live: { seats: 1 }, sample });
+  assert.equal(b.source.kind, "sample");
+  assert.match(b.source.reason, /格式不对/);
+  assert.match(b.source.reason, /window/);
+  assert.equal(resolveSource({ live: "坏", sample }).source.kind, "sample");
+});
+
+test("用 design/live-example.json：8 个席位，段数与数据一致（窗口内、去掉零长度）", () => {
+  const vm = buildConsole(live);
+  const w = parseWindow(live.window);
+  for (const s of vm.seats) {
+    const raw = live.seats.find((x) => x.id === s.id);
+    const inWin = raw.segments.filter((g) => clipSegment(g, w));
+    const covered = s.segments.reduce((n, g) => n + g.parts, 0);
+    assert.equal(covered, inWin.length, `席位 ${s.id}`);
+  }
 });

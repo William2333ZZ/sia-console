@@ -1,15 +1,41 @@
-// 纯函数：把示例数据（形状见 README）变成页面要显示的内容。不碰 DOM。
+// 纯函数：把导出的数据（形状见 README“数据形状”）变成页面要显示的内容。不碰 DOM。
+// 约定：任何栏目缺失或格式不对都得到安全的空值，不抛错；未知的 Station / harness / 决策种类原样显示。
 
-export const PROGRAM_LABELS = { "claude-code": "Claude Code", codex: "Codex" };
-export const KIND_LABELS = { approval: "请批准", question: "问题" };
+export const STATION_LABELS = { implement: "实现", review: "审查", check: "检查", land: "交付", pick: "选活", wait: "等决定" };
+export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex" };
+export const CATEGORY_LABELS = { picking: "选活", line: "Line" };
+export const PAUSED_LABELS = { picking: "选活" };
+export const DECISION_LABELS = { thinking: "在想", approved: "已批准", rejected: "已拒绝", answered: "已回答" };
+export const DECISION_ORDER = ["thinking", "approved", "rejected", "answered"];
+export const FEED_LABELS = { end: "完成", release: "换版", review: "审查", deliver: "交付" };
+/** 哪个 Station 用哪个模型角色（current 没写模型时的兜底） */
+export const STATION_ROLE = { implement: "implementer", review: "reviewer" };
+export const FILTER_GROUPS = [
+  { key: "harness", label: "Harness" },
+  { key: "model", label: "模型" },
+  { key: "machine", label: "机器" },
+  { key: "agency", label: "Agency" },
+  { key: "category", label: "类别" },
+];
 export const RELEASE_LIMIT = 12;
+export const FEED_LIMIT = 30;
+export const DECISION_LIMIT = 30;
+export const THINKING_LIMIT = 6;
+/** 段宽占整条横轴的百分比低于它就不写文字 */
+export const MIN_LABEL_PCT = 6;
+export const LONG_LABEL_PCT = 16;
+/** 同一 Run、同一 Station 的相邻段，间隔不超过它（毫秒）就合成一段 */
+export const MERGE_GAP_MS = 1000;
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v) => (v === null || v === undefined ? "" : String(v));
 
-function toMs(iso) {
-  const t = Date.parse(iso);
+export function toMs(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const t = Date.parse(v);
   return Number.isNaN(t) ? null : t;
 }
 
@@ -25,118 +51,483 @@ export function formatDuration(ms) {
   return h % 24 ? `${d} 天 ${h % 24} 小时` : `${d} 天`;
 }
 
-/** 距 now 过去了多久；时间无效返回 null。 */
 export function elapsedSince(iso, now) {
   const t = toMs(iso);
-  const n = typeof now === "number" ? now : toMs(now);
-  if (t === null || n === null) return null;
-  return formatDuration(n - t);
+  const n = toMs(now);
+  return t === null || n === null ? null : formatDuration(n - t);
 }
 
-/** 距 now 还有多久（重置倒计时）。 */
 export function remainingUntil(iso, now) {
   const t = toMs(iso);
-  const n = typeof now === "number" ? now : toMs(now);
-  if (t === null || n === null) return null;
-  return formatDuration(t - n);
+  const n = toMs(now);
+  return t === null || n === null ? null : formatDuration(t - n);
 }
 
-/** 显示用时间：取 ISO 串里写明的本地时间，不依赖运行环境时区。 */
+/** 取 ISO 串里写明的本地时间 HH:MM，不依赖运行环境时区。 */
+export function formatClock(iso) {
+  const m = /T(\d{2}):(\d{2})/.exec(String(iso ?? ""));
+  return m ? `${m[1]}:${m[2]}` : null;
+}
+
 export function formatDateTime(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso ?? ""));
   return m ? `${Number(m[2])} 月 ${Number(m[3])} 日 ${m[4]}:${m[5]}` : null;
 }
 
-export function capacityLevel(percent) {
-  if (percent >= 90) return { key: "critical", label: "紧张" };
-  if (percent >= 70) return { key: "high", label: "偏高" };
-  return { key: "normal", label: "正常" };
+// ---------- 时间轴 ----------
+
+/** window -> {start, end, span}（毫秒）；起止无效或 end<=start 返回 null。 */
+export function parseWindow(raw) {
+  if (!isObj(raw)) return null;
+  const start = toMs(raw.start);
+  const end = toMs(raw.end);
+  if (start === null || end === null || end <= start) return null;
+  return { start, end, span: end - start, startIso: str(raw.start), minutes: Math.round((end - start) / 60000) };
 }
 
-export function buildCapacity(raw, now) {
+/** 时刻 -> 横轴上的百分比（不裁剪，可能 <0 或 >100）。 */
+export function toPct(ms, win) {
+  return ((ms - win.start) / win.span) * 100;
+}
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+/** 一个段裁剪到窗口内；无效、完全在窗口外、零长度返回 null。 */
+export function clipSegment(seg, win) {
+  if (!isObj(seg) || !win) return null;
+  const s = toMs(seg.start);
+  const e = toMs(seg.end);
+  if (s === null || e === null || e <= s) return null;
+  if (e <= win.start || s >= win.end) return null;
+  const cs = Math.max(s, win.start);
+  const ce = Math.min(e, win.end);
+  const left = round2(toPct(cs, win));
+  const width = round2(toPct(ce, win) - toPct(cs, win));
+  return { startMs: cs, endMs: ce, left, width, clippedStart: s < win.start, clippedEnd: e > win.end };
+}
+
+/** 同一 Run、同一 Station、首尾相接（间隔 <= MERGE_GAP_MS）的相邻段合并；输入需已按开始时间排序。 */
+export function mergeSegments(segs) {
+  const out = [];
+  for (const s of segs) {
+    const prev = out[out.length - 1];
+    if (prev && prev.run === s.run && prev.station === s.station && prev.item === s.item && s.startMs - prev.endMs <= MERGE_GAP_MS && s.startMs >= prev.startMs) {
+      prev.endMs = Math.max(prev.endMs, s.endMs);
+      prev.live = prev.live || s.live;
+      prev.raw = prev.raw + s.raw;
+    } else out.push({ ...s });
+  }
+  return out;
+}
+
+/** 刻度：选一个整点/整刻的步长，使刻度不超过 maxTicks 个。 */
+export function buildTicks(win, maxTicks = 6) {
+  if (!win) return [];
+  const steps = [1, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440];
+  const spanMin = win.span / 60000;
+  const step = (steps.find((s) => spanMin / s <= maxTicks) ?? 1440) * 60000;
+  const off = offsetMs(win.startIso);
+  const ticks = [];
+  for (let t = Math.ceil((win.start + off) / step) * step - off; t <= win.end; t += step) {
+    const pct = round2(toPct(t, win));
+    ticks.push({ pct, label: clockOf(t + off) });
+  }
+  return ticks;
+}
+
+function offsetMs(iso) {
+  const m = /([+-])(\d{2}):?(\d{2})$/.exec(String(iso ?? ""));
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60000 : 0;
+}
+function clockOf(shiftedMs) {
+  const d = new Date(shiftedMs);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+/** “现在”线位置；不在窗口内返回 null。 */
+export function nowPct(now, win) {
+  if (!win || num(now) === null) return null;
+  if (now < win.start || now > win.end) return null;
+  return round2(toPct(now, win));
+}
+
+// ---------- 席位 ----------
+
+export function harnessLabel(h) {
+  return HARNESS_LABELS[h] ?? str(h);
+}
+export function stationLabel(st) {
+  return STATION_LABELS[st] ?? str(st);
+}
+export const isKnownStation = (st) => Object.hasOwn(STATION_LABELS, st);
+
+function cleanSegments(rawSegs, win) {
+  const rows = [];
+  for (const raw of list(rawSegs)) {
+    const clip = clipSegment(raw, win);
+    if (!clip) continue;
+    rows.push({
+      run: str(raw.run),
+      item: num(raw.item),
+      title: str(raw.title),
+      agency: str(raw.agency),
+      category: str(raw.category),
+      station: str(raw.station),
+      live: raw.live === true,
+      startMs: clip.startMs,
+      endMs: clip.endMs,
+      clippedStart: clip.clippedStart,
+      clippedEnd: clip.clippedEnd,
+      raw: 1,
+    });
+  }
+  rows.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return mergeSegments(rows);
+}
+
+/** 最后一段的结束时间（用原始数据，不受窗口裁剪）。 */
+export function lastEnd(rawSegs) {
+  let best = null;
+  for (const s of list(rawSegs)) {
+    const e = isObj(s) ? toMs(s.end) : null;
+    if (e !== null && (best === null || e > best)) best = e;
+  }
+  return best;
+}
+
+/** 空闲了多久：从最后一段的结束算到 now。没有任何段返回 null。 */
+export function idleFor(rawSegs, now) {
+  const e = lastEnd(rawSegs);
+  const n = toMs(now);
+  if (e === null || n === null) return null;
+  return { since: e, text: formatDuration(Math.max(0, n - e)) };
+}
+
+function buildSegments(rawSegs, win) {
+  const segs = cleanSegments(rawSegs, win);
+  const runs = [];
+  const runIndex = new Map();
+  const items = segs.map((s) => {
+    const left = round2(toPct(s.startMs, win));
+    const width = round2(toPct(s.endMs, win) - left);
+    if (!runIndex.has(s.run)) {
+      runIndex.set(s.run, runs.length);
+      runs.push({ run: s.run, item: s.item, title: s.title, startMs: s.startMs, endMs: s.endMs });
+    }
+    const r = runs[runIndex.get(s.run)];
+    r.startMs = Math.min(r.startMs, s.startMs);
+    r.endMs = Math.max(r.endMs, s.endMs);
+    return {
+      run: s.run,
+      runTone: runIndex.get(s.run) % 2 ? "b" : "a",
+      item: s.item,
+      title: s.title,
+      station: s.station,
+      stationLabel: stationLabel(s.station),
+      known: isKnownStation(s.station),
+      category: s.category,
+      agency: s.agency,
+      live: s.live,
+      parts: s.raw,
+      left,
+      width,
+      showText: width >= MIN_LABEL_PCT,
+      showLong: width >= LONG_LABEL_PCT,
+      timeText: `${formatClockMs(s.startMs, win)}–${formatClockMs(s.endMs, win)}（${formatDuration(s.endMs - s.startMs)}）`,
+      clippedStart: s.clippedStart,
+      clippedEnd: s.clippedEnd,
+    };
+  });
+  const runSpans = runs.map((r) => {
+    const left = round2(toPct(r.startMs, win));
+    return { run: r.run, left, width: round2(toPct(r.endMs, win) - left), tone: runIndex.get(r.run) % 2 ? "b" : "a" };
+  });
+  return { items, runSpans };
+}
+
+function formatClockMs(ms, win) {
+  return clockOf(ms + offsetMs(win.startIso));
+}
+
+function modelsOf(raw) {
+  return isObj(raw) ? Object.entries(raw).filter(([, v]) => typeof v === "string" && v) : [];
+}
+
+export function buildCurrent(raw, seat) {
   if (!isObj(raw)) return null;
-  const used = num(raw.used_percent);
-  if (used === null) return null;
-  const percent = Math.min(100, Math.max(0, Math.round(used)));
+  const station = str(raw.station);
+  const role = STATION_ROLE[station];
+  const fallback = role && isObj(seat.models) ? str(seat.models[role]) : "";
   return {
-    percent,
-    windowDays: num(raw.window_days) ?? 7,
-    level: capacityLevel(percent),
-    resetsAt: formatDateTime(raw.resets_at),
-    resetsIn: remainingUntil(raw.resets_at, now),
+    item: num(raw.item ?? raw.order ?? raw.id),
+    title: str(raw.title),
+    station,
+    stationLabel: station ? stationLabel(station) : "",
+    model: str(raw.model) || fallback,
+    lastLine: str(raw.last_line),
   };
 }
 
-export function buildSeats(raw) {
-  const seats = list(raw).filter(isObj);
-  const items = seats.map((s) => {
-    const busy = s.state === "busy";
-    return {
-      id: String(s.id ?? ""),
-      name: String(s.name ?? s.id ?? "席位"),
-      busy,
-      stateLabel: busy ? "在忙" : "空闲",
-      orderId: busy && isObj(s.order) ? num(s.order.id) : null,
-      orderTitle: busy && isObj(s.order) ? String(s.order.title ?? "") : "",
-      program: busy ? (PROGRAM_LABELS[s.program] ?? (s.program ? String(s.program) : "")) : "",
-      station: busy && s.station ? String(s.station) : "",
-    };
-  });
-  return { total: items.length, busy: items.filter((i) => i.busy).length, items };
+/** 一个席位的筛选属性：每组是字符串数组。 */
+export function seatFacets(seat) {
+  const segs = list(seat?.segments).filter(isObj);
+  const uniq = (a) => [...new Set(a.filter((x) => x !== ""))];
+  return {
+    harness: uniq([str(seat?.harness)]),
+    model: uniq(modelsOf(seat?.models).map(([, v]) => v)),
+    machine: uniq([str(seat?.machine)]),
+    agency: uniq([str(seat?.agency), ...segs.map((s) => str(s.agency))]),
+    category: uniq(segs.map((s) => str(s.category))),
+  };
 }
 
-export function buildPending(raw, now) {
+export function facetLabel(group, value) {
+  if (group === "harness") return harnessLabel(value);
+  if (group === "category") return CATEGORY_LABELS[value] ?? value;
+  return value;
+}
+
+/** 从数据里现算标签：只列出现过的值，不写死任何名字。 */
+export function deriveFilters(seats) {
+  const groups = FILTER_GROUPS.map((g) => ({ ...g, options: new Map() }));
+  for (const seat of list(seats)) {
+    const f = seatFacets(seat);
+    for (const g of groups) for (const v of f[g.key]) g.options.set(v, (g.options.get(v) ?? 0) + 1);
+  }
+  return groups
+    .map((g) => ({
+      key: g.key,
+      label: g.label,
+      options: [...g.options.entries()]
+        .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([value, count]) => ({ value, label: facetLabel(g.key, value), count })),
+    }))
+    .filter((g) => g.options.length > 0);
+}
+
+/** 同组“或”、不同组“且”；空选择 = 全部。 */
+export function matchesSelection(seat, selection) {
+  const f = seatFacets(seat);
+  for (const [group, wanted] of Object.entries(isObj(selection) ? selection : {})) {
+    const w = list(wanted);
+    if (!w.length) continue;
+    const have = f[group] ?? [];
+    if (!w.some((v) => have.includes(v))) return false;
+  }
+  return true;
+}
+
+export function filterSeats(seats, selection) {
+  return list(seats).filter((s) => matchesSelection(s, selection));
+}
+
+export function toggleSelection(selection, group, value) {
+  const cur = list(selection?.[group]);
+  const next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
+  const out = { ...(isObj(selection) ? selection : {}), [group]: next };
+  if (!next.length) delete out[group];
+  return out;
+}
+
+export const clearSelection = () => ({});
+
+/** 数据刷新后，把已经不存在的选项从选择里去掉。 */
+export function pruneSelection(selection, filters) {
+  const out = {};
+  for (const g of filters) {
+    const keep = list(selection?.[g.key]).filter((v) => g.options.some((o) => o.value === v));
+    if (keep.length) out[g.key] = keep;
+  }
+  return out;
+}
+
+function compareId(a, b) {
+  const an = typeof a === "number";
+  const bn = typeof b === "number";
+  if (an && bn) return a - b;
+  if (an !== bn) return an ? -1 : 1;
+  return str(a) < str(b) ? -1 : str(a) > str(b) ? 1 : 0;
+}
+
+export function buildSeat(raw, ctx) {
+  const { win, now, releases } = ctx;
+  const id = isObj(raw) ? raw.id : null;
+  const busy = raw.state === "busy";
+  const { items, runSpans } = win ? buildSegments(raw.segments, win) : { items: [], runSpans: [] };
+  const marks = releases
+    .filter((r) => r.seat !== null && String(r.seat) === String(id) && r.ms !== null && win && r.ms >= win.start && r.ms <= win.end)
+    .map((r) => ({ version: r.version, left: round2(toPct(r.ms, win)), at: r.at }));
+  const idle = busy ? null : idleFor(raw.segments, now);
+  return {
+    id,
+    name: str(raw.name) || `席位 ${str(id)}`,
+    harness: str(raw.harness),
+    harnessLabel: raw.harness ? harnessLabel(raw.harness) : "",
+    machine: str(raw.machine),
+    agency: str(raw.agency),
+    models: modelsOf(raw.models).map(([role, model]) => ({ role, model })),
+    busy,
+    state: str(raw.state),
+    stateLabel: busy ? "在忙" : raw.state === "idle" || !raw.state ? "空闲" : str(raw.state),
+    current: busy ? buildCurrent(raw.current, raw) : null,
+    idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
+    hasSegments: list(raw.segments).length > 0,
+    segments: items,
+    runSpans,
+    marks,
+    now: win ? nowPct(now, win) : null,
+  };
+}
+
+// ---------- 顶栏 ----------
+
+export function buildCapacities(raw, now) {
+  return list(raw)
+    .filter(isObj)
+    .map((c) => {
+      const p = num(c.percent ?? c.used_percent);
+      if (p === null) return null;
+      const percent = Math.min(100, Math.max(0, Math.round(p)));
+      return {
+        harness: str(c.harness),
+        harnessLabel: c.harness ? harnessLabel(c.harness) : "套餐",
+        percent,
+        level: percent >= 90 ? "critical" : percent >= 70 ? "high" : "normal",
+        windowDays: num(c.window_days),
+        resetsAt: formatDateTime(c.resets_at),
+        resetsIn: remainingUntil(c.resets_at, now),
+      };
+    })
+    .filter(Boolean);
+}
+
+export function buildPaused(raw) {
+  return list(raw)
+    .filter((p) => typeof p === "string" && p)
+    .map((p) => ({ key: p, label: PAUSED_LABELS[p] ?? p }));
+}
+
+// ---------- 决策 / 事件流 / 版本 ----------
+
+export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
+  const all = list(raw)
+    .filter(isObj)
+    .map((d) => {
+      const kind = str(d.kind);
+      return {
+        kind,
+        known: Object.hasOwn(DECISION_LABELS, kind),
+        kindLabel: DECISION_LABELS[kind] ?? kind,
+        subject: str(d.subject),
+        reason: str(d.reason),
+        by: str(d.by),
+        ts: toMs(d.at),
+        at: formatClock(d.at),
+        ago: elapsedSince(d.at, now),
+      };
+    });
+  const rank = (k) => (k === "thinking" ? 0 : 1);
+  all.sort((a, b) => rank(a.kind) - rank(b.kind) || (b.ts ?? -Infinity) - (a.ts ?? -Infinity));
+  // “在想”排最前，但最多列最新的几条，免得历史上的“在想”把已有结论的决策全挤掉。
+  const thinking = all.filter((d) => d.kind === "thinking");
+  const rest = all.filter((d) => d.kind !== "thinking");
+  const items = [...thinking.slice(0, THINKING_LIMIT), ...rest].slice(0, limit);
+  return { total: all.length, thinking: thinking.length, items };
+}
+
+export function buildFeed(raw, limit = FEED_LIMIT) {
   const items = list(raw)
     .filter(isObj)
-    .map((p) => ({
-      id: String(p.id ?? ""),
-      kind: p.kind === "question" ? "question" : "approval",
-      kindLabel: KIND_LABELS[p.kind] ?? KIND_LABELS.approval,
-      title: String(p.title ?? ""),
-      orderId: num(p.order),
-      since: toMs(p.since),
-      waited: elapsedSince(p.since, now),
+    .map((e) => ({
+      kind: str(e.kind),
+      kindLabel: FEED_LABELS[e.kind] ?? str(e.kind),
+      seat: e.seat === null || e.seat === undefined ? null : e.seat,
+      text: str(e.text),
+      ts: toMs(e.at),
+      at: formatClock(e.at),
     }))
-    .sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity));
-  const oldest = items.find((i) => i.since !== null) ?? null;
-  return { count: items.length, items, oldestWaited: oldest ? oldest.waited : null };
+    .sort((a, b) => (b.ts ?? -Infinity) - (a.ts ?? -Infinity));
+  return { count: items.length, items: items.slice(0, limit) };
 }
 
 export function buildReleases(raw, limit = RELEASE_LIMIT) {
   const items = list(raw)
     .filter(isObj)
     .map((r) => ({
-      version: String(r.version ?? ""),
-      summary: String(r.summary ?? ""),
-      orderId: num(r.order),
-      at: formatDateTime(r.at),
-      ts: toMs(r.at),
+      version: num(r.version) ?? str(r.version),
+      summary: str(r.summary),
+      item: num(r.item),
+      run: str(r.run),
+      seat: r.seat === null || r.seat === undefined ? null : r.seat,
+      ms: toMs(r.at),
+      at: formatClock(r.at),
+      date: formatDateTime(r.at),
     }))
-    .sort((a, b) => (b.ts ?? -Infinity) - (a.ts ?? -Infinity))
-    .slice(0, limit);
-  return { count: items.length, items };
+    .sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity));
+  return { count: items.length, all: items, items: items.slice(0, limit) };
 }
 
-export function buildOrders(raw) {
-  const o = isObj(raw) ? raw : {};
-  const p0 = num(o.p0) ?? 0;
-  const p1 = num(o.p1) ?? 0;
-  const p2 = num(o.p2) ?? 0;
-  return { p0, p1, p2, total: p0 + p1 + p2, known: isObj(raw) };
+// ---------- 校验与回退 ----------
+
+/** 校验导出数据：只检查页面离不开的部分（window 与 seats）；其余栏目缺了只是显示空状态。 */
+export function validateData(raw) {
+  const errors = [];
+  if (!isObj(raw)) return { ok: false, errors: ["顶层不是对象"] };
+  if (!parseWindow(raw.window)) errors.push("window 缺失，或起止时间无效");
+  if (!Array.isArray(raw.seats)) errors.push("seats 缺失或不是列表");
+  else
+    raw.seats.forEach((s, i) => {
+      if (!isObj(s) || (typeof s.id !== "number" && typeof s.id !== "string")) errors.push(`seats[${i}] 不是对象或缺 id`);
+    });
+  return { ok: errors.length === 0, errors };
 }
 
-/** 总入口：任何缺失的栏目都得到安全的空值，不抛错。 */
-export function buildOverview(data) {
+/** 决定用哪份数据：live 合格用 live，否则退回样例并写明原因。 */
+export function resolveSource({ live, liveError, sample }) {
+  if (liveError) return { data: sample, source: { kind: "sample", reason: `读不到 data/live.json：${liveError}` } };
+  const v = validateData(live);
+  if (v.ok) return { data: live, source: { kind: "live", reason: "" } };
+  return { data: sample, source: { kind: "sample", reason: `data/live.json 格式不对：${v.errors.slice(0, 3).join("；")}` } };
+}
+
+// ---------- 总入口 ----------
+
+export function buildConsole(data, opts = {}) {
   const d = isObj(data) ? data : {};
-  const now = toMs(d.generated_at) ?? Date.now();
+  const win = parseWindow(d.window);
+  const now = toMs(d.generated_at) ?? (win ? win.end : Date.now());
+  const releases = buildReleases(d.releases);
+  const rawSeats = list(d.seats).filter(isObj);
+  const filters = deriveFilters(rawSeats);
+  const selection = pruneSelection(opts.selection, filters);
+  const ctx = { win, now, releases: releases.all };
+  const seats = rawSeats
+    .slice()
+    .sort((a, b) => compareId(a.id, b.id))
+    .map((s) => ({ seat: s, vm: buildSeat(s, ctx) }));
+  const shown = seats.filter(({ seat }) => matchesSelection(seat, selection)).map((x) => x.vm);
+  const ver = isObj(d.version) ? d.version : {};
+  const runs = isObj(d.runs) ? d.runs : {};
   return {
-    version: d.version ? String(d.version) : null,
-    kernelVersion: d.kernel_version ? String(d.kernel_version) : null,
+    source: opts.source ?? { kind: "live", reason: "" },
     asOf: formatDateTime(d.generated_at),
-    capacity: buildCapacity(d.capacity, now),
-    seats: buildSeats(d.seats),
-    pending: buildPending(d.pending, now),
-    releases: buildReleases(d.releases),
-    orders: buildOrders(d.open_orders),
+    version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
+    versionToday: num(ver.today),
+    runsTotal: num(runs.total),
+    runsActive: num(runs.active),
+    seatTotal: seats.length,
+    seatBusy: seats.filter((x) => x.vm.busy).length,
+    capacities: buildCapacities(d.capacity, now),
+    paused: buildPaused(d.paused),
+    window: win ? { minutes: win.minutes, from: formatClockMs(win.start, win), to: formatClockMs(win.end, win) } : null,
+    ticks: buildTicks(win),
+    filters,
+    selection,
+    selectedCount: Object.values(selection).reduce((n, a) => n + a.length, 0),
+    seats: shown,
+    hiddenSeats: seats.length - shown.length,
+    decisions: buildDecisions(d.decisions, now),
+    feed: buildFeed(d.feed),
+    releases: { count: releases.count, items: releases.items },
   };
 }
