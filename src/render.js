@@ -18,9 +18,12 @@ const DECISION_CLASS = ["thinking", "approved", "rejected", "answered"];
 const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` : "dk-unknown");
 
 export function renderSourceBanner(src) {
-  if (!src || src.kind === "live") return "";
+  if (!src) return "";
+  const warns = Array.isArray(src.warnings) ? src.warnings : [];
+  const warnLine = warns.length ? `<span class="banner-warn">数据有 ${warns.length} 处问题：${warns.slice(0, 3).map(esc).join("；")}${warns.length > 3 ? "……（全部见控制台）" : ""}</span>` : "";
+  if (src.kind === "live") return warns.length ? `<p class="banner" role="status"><strong>数据校验提示</strong>${warnLine}</p>` : "";
   if (src.kind === "none") return `<p class="banner" role="status"><strong>没有可显示的数据</strong><span>原因：${esc(src.reason || "未知")}</span></p>`;
-  return `<p class="banner" role="status"><strong>样例数据</strong><span>不是实时数据。原因：${esc(src.reason || "未知")}</span></p>`;
+  return `<p class="banner" role="status"><strong>样例数据</strong><span>不是实时数据。原因：${esc(src.reason || "未知")}</span>${warnLine}</p>`;
 }
 
 export function renderHeader(vm) {
@@ -79,7 +82,7 @@ function renderSegment(s) {
     s.live ? `<span>进行中</span>` : "",
   ].join("");
   const aria = `${s.stationLabel}${s.item !== null ? ` #${s.item}` : ""} ${s.title} ${s.timeText}${s.live ? " 进行中" : ""}`;
-  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}" style="left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}" data-run="${esc(s.run)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
+  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.thin ? " seg-thin" : ""}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}" style="left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}" data-run="${esc(s.run)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
 }
 
 function renderSay(seat) {
