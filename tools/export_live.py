@@ -18,6 +18,7 @@ MODELS = {("claude-code", "implementer"): "claude-sonnet-5-5", ("claude-code", "
           ("codex", "implementer"): "gpt-6.2-astra", ("codex", "reviewer"): "gpt-6.2-sol"}
 ROLE_STATION = {"implementer": "implement", "reviewer": "review"}
 MACHINE = "local"
+DELIVERABLE_LIMIT = 60  # “最近交付”最多导出多少条（新的在前）
 MIN_SEG = 15  # 秒：比这短的一下（两次调用之间的空隙那种）并进前一段；不改任何一段是哪一站
 
 
@@ -28,6 +29,23 @@ def ts(s):
 def short(s, n):
     s = re.sub(r"\s+", " ", str(s or "")).strip()
     return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def first_sentence(s, n=90):
+    """说明的第一句：到第一个句末标点或换行为止；再按 n 截断。"""
+    text = re.sub(r"^#+\s*改了什么\s*", "", str(s or "").strip())
+    text = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    m = re.search(r"[。！？!?]|\.(?:\s|$)", text)
+    if m:
+        text = text[: m.end()]
+    return short(text, n)
+
+
+def first_of(e, *keys):
+    for k in keys:
+        if e.get(k) not in (None, ""):
+            return e[k]
+    return None
 
 
 def load(home: Path):
@@ -53,7 +71,7 @@ def build(home: Path, window_min: int):
     runs = {}  # attempt -> info
     segs = []  # dict(seat, run, station, start, end)
     open_seg = {}  # attempt -> seg
-    releases, decisions, feed = [], [], []
+    releases, decisions, feed, deliverables = [], [], [], []
     thinking = {}  # key -> decision (未定的)
     version = None
     versions_today = 0
@@ -129,11 +147,27 @@ def build(home: Path, window_min: int):
             r = run(a)
             releases.append({"version": version, "at": t, "summary": short(note, 90), "run": a,
                              "item": r["item"], "seat": r["seat"]})
+            deliverables.append({"at": t, "agency": "sia", "kind": "version", "number": version,
+                                 "summary": first_sentence(note), "run": a, "seat": r["seat"],
+                                 "link": str(first_of(e, "link", "url") or "")})
             if ts(t) >= day0:
                 versions_today += 1
             feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"换上第 {version} 版"})
         elif k == "project_pr_merged":
             r = run(a)
+            link = str(first_of(e, "pr_url", "url", "link") or "")
+            number = first_of(e, "pr", "pr_number", "number")
+            if number is None:
+                m = re.search(r"/pull/(\d+)", link)
+                number = m.group(1) if m else None
+            try:
+                number = int(number) if number is not None else None
+            except (TypeError, ValueError):
+                number = None
+            agency = e.get("project") or r["agency"]
+            deliverables.append({"at": t, "agency": agency, "kind": "pr", "number": number,
+                                 "summary": short(first_of(e, "title", "pr_title") or r["title"], 90),
+                                 "run": a, "seat": r["seat"], "link": link})
             feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{r['agency']}：PR 已合并"})
         elif k == "attempt_ended":
             close(a, t)
@@ -251,6 +285,7 @@ def build(home: Path, window_min: int):
         "paused": sorted(set(p for p in paused if p)),
         "seats": seats,
         "releases": releases[-12:][::-1],
+        "deliverables": sorted(deliverables, key=lambda d: ts(d["at"]), reverse=True)[:DELIVERABLE_LIMIT],
         "decisions": (decisions[-40:] + pend)[::-1],
         "feed": [f for f in feed if f["at"] >= cut][-40:][::-1],
     }

@@ -1,6 +1,6 @@
 # SIA console
 
-SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**产线时间线**是主角，旁边是只读的决策栏和事件流，下面是最近换上的版本。零依赖：没有 `dependencies`，不需要 `npm install`。
+SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**产线时间线**是主角，旁边是只读的决策栏和事件流，下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
 
 ## 运行
 
@@ -43,6 +43,7 @@ test/                 node --test 测试
 - **标签**：时间线上方，分 Harness / 模型 / 机器 / Agency / 类别五组，选项从数据里现算（出现一个新 harness 或机器就多一个标签，代码里没有写死任何名字）。同一组内是“或”，不同组之间是“且”，“清除”去掉全部。整排收紧成一行（放不下才换行），选中的标签是实心高亮并带对勾，计数保留。被筛掉的产线隐藏，剩下的仍按 `id` 排。刷新数据后，已经不存在的选项会从选择里自动去掉。
 - **布局**：宽屏（≥ 69em，约 1100px）两栏：左边时间线（约 3/4），右边“决策”和“正在发生”，版本条在底部通栏；窄屏叠成一栏。
 - **窄屏（375 宽）**：产线名放在横道上方，横道占满宽度（不加横向滚动）；段按同样的比例缩小，窄的不写字，靠点按/聚焦看详情；提示框宽度限制在本条道之内。顶栏、标签、决策栏、版本条自动换行或叠成一列。
+- **最近交付**（页面最下面）：按时间倒序列出 `deliverables`，每条有时间、Agency 标记、“换上第 N 版”或“合并了 PR #N”、一句话说明、Run、产线、链接（只认 http(s)）。没有自己的筛选按钮：跟着上方标签栏的 Agency 走（选了 console 这里就只剩 console，并写明“只看 console”）；所选 Agency 没有交付时显示“X 今天没有交付”。顶栏“今天 +N”旁的小字是今天各 Agency 交付了几个（如“SIA 3 · console 9”），不受筛选影响；“今天”指 `generated_at` 所在那天（按它自带的时区），`agencies` 里列了但没交付的写 0。
 - **决策栏**只读：没有任何按钮或“等你处理”。“在想”排最前（最多列最新 6 条，免得历史记录把已有结论的挤掉），其余按时间新的在上；最多列 30 条。每条是“种类徽标 + 对象 + 时间 + 理由”，理由最多两行，悬停或聚焦看全；“在想”用实心徽标和左边的强调线；数据里有 `waited_seconds`（等了多久才定，秒）就显示“等了 12 秒”，没有或为负就不显示。
 - **深浅**：默认深色，**不看系统偏好**。右上角的开关切到浅色，选择记在 `localStorage`（键 `sia-theme`），刷新后保持；`theme-init.js` 在页面画出来之前就设好 `<html data-theme>`，避免闪一下。两套对比度都 >= 4.5。
 
@@ -93,8 +94,14 @@ test/                 node --test 测试
       ]
     }
   ],
-  "releases": [                                 // 可缺。换上的版本
+  "releases": [                                 // 可缺。换上的版本；页面只用它在时间线上画换版标记
     { "version": 203, "at": "...", "summary": "…", "run": "a-0295", "item": 568, "seat": 1 } // seat 对应 seats[].id，决定标记画在哪条道上；窗口外的不画；其余可缺
+  ],
+  "deliverables": [                             // 可缺。各 Agency 的交付，页面按 at 倒序重排；导出脚本最多给 60 条
+    { "at": "...", "agency": "sia", "kind": "version", "number": 203, "summary": "变更说明首句", "run": "a-0295", "seat": 1, "link": "" }
+    // kind："version"（SIA 换上第 number 版）| "pr"（项目合并了 PR #number）；其它原样显示 kind
+    // summary：版本是变更说明首句，PR 是 PR 标题；seat 对应 seats[].id（界面写“产线”）；link 可空，非 http(s) 的不当链接
+    // 导出脚本从 project_pr_merged 事件取 pr/pr_number/number（缺了从 url 里的 /pull/N 解析）、title、pr_url/url
   ],
   "decisions": [                                // 可缺。决策记录
     { "at": "...", "kind": "approved", "subject": "…", "reason": "…", "by": "decision-maker", "waited_seconds": 12 }

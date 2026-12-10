@@ -278,14 +278,16 @@ button { font: inherit; color: inherit; }
 .ev b { color: var(--text-muted); font-weight: var(--weight-normal); }
 .ev-kind { color: var(--accent); }
 
-/* 版本条 */
-.rel-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.rel { position: relative; padding: var(--space-2) var(--space-3); background: var(--surface-sunken); border: var(--border-width) solid var(--border); border-left: var(--focus-width) solid var(--accent); border-radius: var(--radius-sm); min-width: 0; }
-.rel b { display: block; font-size: var(--text-lg); }
-.rel p { font-size: var(--text-xs); color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rel.is-new { grid-column: 1 / -1; border-color: var(--accent); box-shadow: 0 0 var(--glow) var(--bg-glow); }
-.rel.is-new b { font-size: var(--text-xl); }
-.rel.is-new p { -webkit-line-clamp: 4; color: var(--text); }
+/* 最近交付 */
+.today-by { color: var(--text-muted); font-size: var(--text-2xs); }
+.dv-list { display: grid; gap: var(--space-2); }
+.dv { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface-sunken); border: var(--border-width) solid var(--border); border-left: var(--focus-width) solid var(--accent); border-radius: var(--radius-sm); min-width: 0; }
+.dv-at { font-size: var(--text-xs); color: var(--text-muted); }
+.dv-what { font-size: var(--text-sm); }
+.dv-sum { flex: 1 1 14em; min-width: 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.dv-meta { font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.dv-link { font-size: var(--text-xs); color: var(--accent); }
+.dv-filter { font-size: var(--text-xs); }
 
 :focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: var(--border-width); }
 
@@ -306,12 +308,10 @@ button { font: inherit; color: inherit; }
   .axis::before { content: ""; }
   .now-top { display: none; }
   .side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rel-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 69em) {
-  .page { grid-template-columns: minmax(0, 3fr) minmax(var(--side-width), 1fr); grid-template-areas: "timeline side" "releases releases"; align-items: start; }
+  .page { grid-template-columns: minmax(0, 3fr) minmax(var(--side-width), 1fr); grid-template-areas: "timeline side" "deliverables deliverables"; align-items: start; }
   .timeline { grid-area: timeline; }
   .side { grid-area: side; grid-template-columns: minmax(0, 1fr); }
-  .releases { grid-area: releases; }
-  .rel-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .deliverables { grid-area: deliverables; }
 }

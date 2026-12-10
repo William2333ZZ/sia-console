@@ -3,7 +3,7 @@ import { renderConsole } from "./render.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
-const slots = ["banner", "header", "filters", "timeline", "decisions", "feed", "releases"];
+const slots = ["banner", "header", "filters", "timeline", "decisions", "feed", "deliverables"];
 
 let selection = {};
 let lastText = null; // 上一次读到的原始文本；没变就什么都不做
