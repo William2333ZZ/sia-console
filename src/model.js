@@ -282,10 +282,10 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
   const disjoint = (i, j) => r[i] <= l[j] + E || r[j] <= l[i] + E;
   const inCap = (i) => r[i] <= capRight + E;
   // 数据里重叠的两段，后一段画出的左端至少比前一段晚这么多（最小宽度的四分之一，1440 宽约 2px），前一段才有可悬停的露出。
-  const gap = minPct / 4;
-
+  // 间隔跟着当前最小宽度走（压缩最小宽度时也等比变小），免得为守固定间隔把最小宽度压得比不要间隔时更窄。
   // 在给定最小宽度 minW 下排一遍；结果已取到 0.01。
-  function layout(minW) {
+  function layout(minW, gapRatio = 0.25) {
+    const gap = minW * gapRatio;
     const out = boxes.map((b) => ({ left: b.left, width: b.width }));
     const short = boxes.map((b) => b.width < minW);
     // 向右：短段撑到最小宽度。先看夹在“前面不相交的段的右端”和“后面不相交的段的左端 / 上限”之间放不放得下：
@@ -308,13 +308,29 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
         }
         if (overlapsLater) floor = Math.max(floor, l[i]);
         let left = hi - minW >= lo - E ? Math.max(floor, Math.min(l[i], hi - minW)) : l[i];
-        // 左端不到“可见间隔”就退回原位，免得前面重叠的段只露出一条缝。
+        // 左端不到“可见间隔”就先退回原位，免得前面重叠的段只露出一条缝。
         for (let k = 0; k < i; k++) if (!disjoint(i, k) && Math.abs(out[k].left - left) < gap) left = l[i];
         b.left = Math.max(lo, left);
         b.width = minW;
       } else if (lo > l[i]) {
         b.left = lo;
         b.width = Math.max(minW, r[i] - lo);
+      }
+      // 退回原位（或被前面不相交的段顶开）后左端仍和前面重叠的段的左端离得不到一个间隔：允许画得比真实开始晚（只晚不早），
+      // 晚到比它晚一个间隔；短段保持最小宽度，被顶开的长段保持右端。这样前一段总有可悬停的露出。
+      if (gap > 0 && (short[i] || Math.abs(b.left - l[i]) > E)) {
+        const end = b.left + b.width;
+        for (let pass = 0; pass <= i; pass++) {
+          let pushed = false;
+          for (let k = 0; k < i; k++) {
+            if (!disjoint(i, k) && Math.abs(out[k].left - b.left) < gap - E) {
+              b.left = out[k].left + gap;
+              pushed = true;
+            }
+          }
+          if (!pushed) break;
+        }
+        b.width = short[i] ? minW : Math.max(minW, end - b.left);
       }
     }
     // 向左：不越过上限（“现在”线或横轴右端）和后面不相交的段；先把长段削窄（不窄过最小宽度），不够再整体左移。
@@ -334,7 +350,7 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
       }
       // 只有后面重叠的段被上限挤得向左挪了（贴“现在”线 / 横轴右端放不下），短段才再往左让出可见间隔（保持宽度），不然会被盖住。
       // 上限离得远、没有谁被挤动时不动，所以不会早于真实开始。
-      if (short[i]) {
+      if (short[i] && gap > 0) {
         for (let m = i + 1; m < n; m++) {
           if (moved[m] && !disjoint(i, m) && b.left > out[m].left - gap + E && out[m].left - gap >= Math.min(l[i], 0)) b.left = out[m].left - gap;
         }
@@ -361,17 +377,45 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
     return true;
   }
 
+  // 可悬停：数据里重叠的两段，后一段若是短段或被挪动过，画出的左端和前一段的左端至少差一个间隔（取到 0.01 的误差内）。
+  function visible(out, minW) {
+    const gap = minW / 4;
+    for (let j = 0; j < n; j++) {
+      if (!(boxes[j].width < minW || Math.abs(out[j].left - l[j]) > 0.011)) continue;
+      for (let i = 0; i < j; i++) {
+        if (!disjoint(i, j) && Math.abs(out[j].left - out[i].left) < gap - 0.011) return false;
+      }
+    }
+    return true;
+  }
+  const good = (minW) => {
+    const out = layout(minW);
+    return fits(out) && visible(out, minW) ? out : null;
+  };
+
   const full = layout(minPct);
-  if (fits(full)) return full;
+  if (fits(full) && visible(full, minPct)) return full;
   // 退化规则：按最小宽度放不下（现在线太近、连续短段太密）时，把最小宽度压小到放得下的最大值（二分），最坏退回数据里的原位置。
+  // 先只看“放得下”（不带间隔）：间隔是尽力而为，不为它把最小宽度压得比不要间隔时更窄。
   let lo = 0;
   let hi = minPct;
   for (let it = 0; it < 40; it++) {
     const mid = (lo + hi) / 2;
-    if (fits(layout(mid))) lo = mid;
+    if (fits(layout(mid, 0))) lo = mid;
     else hi = mid;
   }
-  return layout(lo);
+  // 再看压小一点能不能换来可悬停（间隔跟着最小宽度变小）：换得来才压（最多压到一半），换不来就停在放得下的最大值。
+  let vlo = 0;
+  let vhi = minPct;
+  for (let it = 0; it < 40; it++) {
+    const mid = (vlo + vhi) / 2;
+    if (good(mid)) vlo = mid;
+    else vhi = mid;
+  }
+  const seen = vlo >= minPct / 2 ? good(vlo) : null;
+  if (seen) return seen;
+  const plain = layout(lo);
+  return fits(plain) ? plain : layout(lo, 0);
 }
 
 function buildSegments(rawSegs, win, now) {

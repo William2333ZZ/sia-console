@@ -166,6 +166,46 @@ test("上限离得远时重叠短段不早于真实开始，也不压小最小�
   assert.ok(c[1].left >= 10.1 - 1e-9, JSON.stringify(c));
 });
 
+test("真实开始相差不到间隔的重叠短段：后一段画得晚于真实开始，前一段露出一个间隔", () => {
+  const boxes = [[10, 0.3], [10.05, 0.05], [12, 1]];
+  const out = run(boxes);
+  assert.ok(out[1].left - out[0].left >= GAP - 1e-9, JSON.stringify(out));
+  assert.ok(out[1].left >= 10.05 - 1e-9);
+  assert.ok(out[1].width >= M - 1e-9);
+  disjointKept(boxes, out);
+});
+
+test("横轴起点的两个重叠短段：后一段晚于真实开始，不完全重合", () => {
+  const out = run([[0, 0.1], [0.05, 0.1]], 5);
+  assert.equal(out[0].left, 0);
+  assert.ok(out[1].left - out[0].left >= GAP - 1e-9, JSON.stringify(out));
+  assert.ok(out.every((b) => b.width >= M - 1e-9));
+  // 现在线更近、最小宽度要压小时，后一段仍不早于真实开始、不越过现在线
+  const tight = run([[0, 0.1], [0.05, 0.1]], 0.7);
+  assert.ok(tight[1].left >= 0.05 - 1e-9 && right(tight[1]) <= 0.7 + 1e-9, JSON.stringify(tight));
+});
+
+test("压缩最小宽度时间隔随最小宽度变小：要么不比基线（0.42）更窄，要么换来所有重叠段左端互不相同", () => {
+  const boxes = [[0.06, 0.31], [0.09, 0.27], [0.21, 0.3], [0.37, 0.19], [0.45, 0.15]];
+  const out = run(boxes, 0.84);
+  disjointKept(boxes, out);
+  assert.ok(out.every((b) => right(b) <= 0.84 + 1e-9));
+  assert.ok(out.every((b, i) => i === 0 || b.left > out[i - 1].left + 0.01), JSON.stringify(out));
+});
+
+test("横轴起点并压缩（上限 0.5）：后一段晚于真实开始，两段左端错开", () => {
+  const out = run([[0, 0.1], [0.05, 0.1]], 0.5);
+  assert.ok(out[1].left - out[0].left >= 0.05, JSON.stringify(out));
+  assert.ok(out[1].left >= 0.05 - 1e-9 && out.every((b) => right(b) <= 0.5 + 1e-9));
+});
+
+test("短段后面是长段：长段被顶开后左端也要与短段错开一个间隔", () => {
+  const out = run([[0, 0.1], [0.1, 0.1], [0.12, 2]]);
+  assert.ok(out[2].left - out[1].left >= GAP - 1e-9, JSON.stringify(out));
+  assert.ok(out[2].left >= 0.12 - 1e-9);
+  assert.ok(right(out[2]) >= 2.12 - 1e-9);
+});
+
 test("放不下：现在线太近时按比例压小最小宽度，不越过现在线、互不叠", () => {
   const boxes = [[0, 0.1], [0.1, 0.1], [0.2, 0.1]];
   const out = run(boxes, 0.3);
