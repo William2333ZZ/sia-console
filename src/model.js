@@ -268,6 +268,8 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
   // 数据里两段“不相交”（首尾相接也算）；只有这样的两段，画出来也必须不相交。数据里本来就相交的两段不互相避让。
   const disjoint = (i, j) => r[i] <= l[j] + E || r[j] <= l[i] + E;
   const inCap = (i) => r[i] <= capRight + E;
+  // 数据里重叠的两段，后一段画出的左端至少比前一段晚这么多（最小宽度的四分之一，1440 宽约 2px），前一段才有可悬停的露出。
+  const gap = minPct / 4;
 
   // 在给定最小宽度 minW 下排一遍；结果已取到 0.01。
   function layout(minW) {
@@ -283,7 +285,7 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
         let hi = inCap(i) ? capRight : Infinity;
         for (let m = i + 1; m < n; m++) if (disjoint(i, m)) hi = Math.min(hi, l[m]);
         // 和别的段在数据里重叠的短段：向左撑不早于它重叠的段的真实开始，也不早于自己的真实开始（若后面有段与它重叠）；
-        // 撑完左端若和前面重叠的段的左端重合（会完全盖住），就退回原位只向右撑。
+        // 撑完左端若比前面重叠的段的左端晚不到可见间隔（会盖住或只露一条缝），就退回原位只向右撑。
         let floor = lo;
         let overlapsLater = false;
         for (let k = 0; k < n; k++) {
@@ -293,7 +295,8 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
         }
         if (overlapsLater) floor = Math.max(floor, l[i]);
         let left = hi - minW >= lo - E ? Math.max(floor, Math.min(l[i], hi - minW)) : l[i];
-        for (let k = 0; k < i; k++) if (!disjoint(i, k) && Math.abs(out[k].left - left) < 0.01) left = l[i];
+        // 左端不到“可见间隔”就退回原位，免得前面重叠的段只露出一条缝。
+        for (let k = 0; k < i; k++) if (!disjoint(i, k) && Math.abs(out[k].left - left) < gap) left = l[i];
         b.left = Math.max(lo, left);
         b.width = minW;
       } else if (lo > l[i]) {
@@ -302,17 +305,28 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
       }
     }
     // 向左：不越过上限（“现在”线或横轴右端）和后面不相交的段；先把长段削窄（不窄过最小宽度），不够再整体左移。
+    const moved = boxes.map(() => false);
     for (let i = n - 1; i >= 0; i--) {
       if (!inCap(i)) continue;
       const b = out[i];
+      const before = b.left;
       let limit = capRight;
       for (let m = i + 1; m < n; m++) if (disjoint(i, m)) limit = Math.min(limit, out[m].left);
-      if (b.left + b.width <= limit + E) continue;
-      if (!short[i] && limit - b.left >= minW) b.width = limit - b.left;
-      else {
-        b.width = Math.max(minW, short[i] ? b.width : minW);
-        b.left = limit - b.width;
+      if (b.left + b.width > limit + E) {
+        if (!short[i] && limit - b.left >= minW) b.width = limit - b.left;
+        else {
+          b.width = Math.max(minW, short[i] ? b.width : minW);
+          b.left = limit - b.width;
+        }
       }
+      // 只有后面重叠的段被上限挤得向左挪了（贴“现在”线 / 横轴右端放不下），短段才再往左让出可见间隔（保持宽度），不然会被盖住。
+      // 上限离得远、没有谁被挤动时不动，所以不会早于真实开始。
+      if (short[i]) {
+        for (let m = i + 1; m < n; m++) {
+          if (moved[m] && !disjoint(i, m) && b.left > out[m].left - gap + E && out[m].left - gap >= Math.min(l[i], 0)) b.left = out[m].left - gap;
+        }
+      }
+      if (Math.abs(b.left - before) > E) moved[i] = true;
     }
     return out.map((b) => {
       const left = round2(b.left);
