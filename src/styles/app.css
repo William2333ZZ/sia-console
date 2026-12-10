@@ -206,6 +206,9 @@ button { font: inherit; color: inherit; }
 }
 /* 窄屏（一栏）：道名行里补一段，和下面的 .now 接上，线才贯穿每条道；两栏时不需要 */
 .who { position: relative; }
+/* .lane-body 是独立层叠上下文，提示框的 z-index 只在本道内有效：悬停/聚焦时把整条道抬到后面几条道之上 */
+.lane { position: relative; }
+.lane:hover, .lane:focus-within { z-index: 6; }
 .now-top {
   position: absolute; z-index: 2; pointer-events: none; width: var(--now-width); background: var(--live);
   top: calc((var(--space-2) + var(--border-width)) * -1); bottom: calc(var(--space-1) * -1);
@@ -244,6 +247,8 @@ button { font: inherit; color: inherit; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding: var(--space-2) var(--space-4) var(--space-1); border-top: var(--border-width) solid var(--border); color: var(--text-muted); font-size: var(--text-xs); }
 .legend li { display: flex; align-items: center; gap: var(--space-1); }
 .swatch { display: inline-flex; align-items: center; justify-content: center; width: var(--space-4); height: var(--space-3); border-radius: var(--radius-xs); }
+/* 图例里的刻痕样本：比标记样本高，装得下最深的刻痕（6 倍 focus-width），和上面的实际刻痕同一套规则 */
+.swatch-notch { position: relative; align-items: flex-start; height: calc(var(--focus-width) * 7); }
 .swatch-ship { display: inline-block; width: var(--ship-width); height: var(--space-3); background: var(--accent); }
 .swatch-now { display: inline-block; width: var(--now-width); height: var(--space-3); background: var(--live); }
 

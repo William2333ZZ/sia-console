@@ -53,6 +53,12 @@ test("窄屏“现在”线补段只在一栏时显示；很窄的段的刻痕�
   for (const k of ["review", "check", "land", "pick", "wait", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-notch`), k);
 });
 
+test("悬停/聚焦时整条道抬高，提示框才不会被下一条道盖住", () => {
+  const css = app();
+  assert.match(css, /\.lane \{ position: relative; \}/);
+  assert.match(css, /\.lane:hover, \.lane:focus-within \{ z-index: 6; \}/);
+});
+
 test("色块是实色：不再有斜条纹、点阵之类的纹理压在字上；状态靠左端小图形", () => {
   const css = app();
   assert.doesNotMatch(css, /repeating-linear-gradient\([^)]*135deg/);

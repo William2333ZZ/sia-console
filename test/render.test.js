@@ -164,7 +164,7 @@ test("每条道：左边两行（名字+状态点、程序·机器·Agency 小�
   assert.match(lane.match(/<p class="say">[\s\S]*?<\/p>/)[0], /opus-x/);
 });
 
-test("色块：左端有状态小图形，不再有纹理；很窄的段只有颜色和悬停信息；进行中的段有扫光层的类", () => {
+test("色块：左端有状态小图形，不再有纹理；很窄的段不画小图形、改留顶边刻痕，图例里每站都有刻痕样本；进行中的段有扫光层的类", () => {
   const vm = buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, state: "busy", segments: [
     { run: "r", station: "review", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:00:30+08:00" },
     { run: "r", station: "check", start: "2026-12-10T10:30:00+08:00", end: "2026-12-10T11:30:00+08:00" },
@@ -178,6 +178,8 @@ test("色块：左端有状态小图形，不再有纹理；很窄的段只有�
   assert.doesNotMatch(segs[1], /seg-notch/);
   assert.match(segs[1], /seg-mark[\s\S]*seg-text">检查/);
   assert.match(segs[2], /is-live/);
+  const legend = html.match(/<ul class="legend">[\s\S]*?<\/ul>/)[0];
+  for (const k of ["implement", "review", "check", "land", "pick", "wait"]) assert.match(legend, new RegExp(`swatch-notch st-${k}[^>]*><i class="seg-notch"`), `图例缺 ${k} 的刻痕样本`);
 });
 
 test("“现在”线：每条道一段、接成一条，轴上有“现在”两个字；不在窗口内就都不画", () => {
