@@ -24,6 +24,8 @@ export const THINKING_LIMIT = 6;
 /** 段宽占整条横轴的百分比低于它就不写文字 */
 export const MIN_LABEL_PCT = 6;
 export const LONG_LABEL_PCT = 16;
+/** 段宽低于它就去掉左右内边距（内边距合计约 8px，只有色块窄到这个程度才会把它撑宽：375 宽屏约 2.7%，1440 约 1%）；再宽的段保持内边距和左对齐 */
+export const THIN_PCT = 3;
 /** 段宽低于它连状态的小图形也不画（只剩颜色和悬停信息） */
 export const MIN_MARK_PCT = 2;
 /** 同一 Run、同一 Station 的相邻段，间隔不超过它（毫秒）就合成一段 */
@@ -231,39 +233,77 @@ export function waitedText(sec) {
 /** 很短的段（60 分钟窗口里的 30 秒只有几个像素）在画面上的最小宽度。只改画出来的位置，悬停里的起止时间仍是真实的。 */
 export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
   const E = 1e-9;
-  const out = boxes.map((b) => ({ left: b.left, width: b.width }));
-  const orig = boxes.map((b) => ({ left: b.left, right: b.left + b.width, short: b.width < minPct }));
-  // 向右：短段撑到最小宽度；后面原本不重叠的段被推开（保持右端不动，窄到最小宽度为止，再窄就整体顺延）。
-  let cursor = -Infinity;
-  for (let i = 0; i < out.length; i++) {
-    const b = out[i];
-    const overlapped = i > 0 && orig[i].left < orig[i - 1].right - E;
-    if (!overlapped && b.left < cursor) {
-      b.left = cursor;
-      b.width = orig[i].right - b.left;
+  const n = boxes.length;
+  const l = boxes.map((b) => b.left);
+  const r = boxes.map((b) => b.left + b.width);
+  // 数据里两段“不相交”（首尾相接也算）；只有这样的两段，画出来也必须不相交。数据里本来就相交的两段不互相避让。
+  const disjoint = (i, j) => r[i] <= l[j] + E || r[j] <= l[i] + E;
+  const inCap = (i) => r[i] <= capRight + E;
+
+  // 在给定最小宽度 minW 下排一遍；结果已取到 0.01。
+  function layout(minW) {
+    const out = boxes.map((b) => ({ left: b.left, width: b.width }));
+    const short = boxes.map((b) => b.width < minW);
+    // 向右：短段撑到最小宽度。先看夹在“前面不相交的段的右端”和“后面不相交的段的左端 / 上限”之间放不放得下：
+    // 放得下就在原位撑，不够右边的空位就向左撑；放不下就向右撑，后面不相交的段让出（保持右端，窄到最小宽度为止，再窄就整体顺延）。
+    for (let i = 0; i < n; i++) {
+      let lo = Math.min(l[i], 0); // 不挪到横轴起点的左边
+      for (let k = 0; k < i; k++) if (disjoint(i, k)) lo = Math.max(lo, out[k].left + out[k].width);
+      const b = out[i];
+      if (short[i]) {
+        let hi = inCap(i) ? capRight : Infinity;
+        for (let m = i + 1; m < n; m++) if (disjoint(i, m)) hi = Math.min(hi, l[m]);
+        b.left = Math.max(lo, hi - minW >= lo - E ? Math.min(l[i], hi - minW) : l[i]);
+        b.width = minW;
+      } else if (lo > l[i]) {
+        b.left = lo;
+        b.width = Math.max(minW, r[i] - lo);
+      }
     }
-    if (b.width < minPct) b.width = minPct;
-    cursor = b.left + b.width;
-  }
-  // 向左：不越过上限（“现在”线或横轴右端）；先把长段削窄（不窄过最小宽度），不够再整体左移。
-  let limit = capRight;
-  for (let i = out.length - 1; i >= 0; i--) {
-    const b = out[i];
-    if (orig[i].right > capRight + E) continue;
-    let moved = false;
-    if (b.left + b.width > limit + E) {
-      moved = true;
-      if (!orig[i].short && limit - b.left >= minPct) b.width = limit - b.left;
+    // 向左：不越过上限（“现在”线或横轴右端）和后面不相交的段；先把长段削窄（不窄过最小宽度），不够再整体左移。
+    for (let i = n - 1; i >= 0; i--) {
+      if (!inCap(i)) continue;
+      const b = out[i];
+      let limit = capRight;
+      for (let m = i + 1; m < n; m++) if (disjoint(i, m)) limit = Math.min(limit, out[m].left);
+      if (b.left + b.width <= limit + E) continue;
+      if (!short[i] && limit - b.left >= minW) b.width = limit - b.left;
       else {
-        b.width = Math.max(minPct, orig[i].short ? b.width : minPct);
+        b.width = Math.max(minW, short[i] ? b.width : minW);
         b.left = limit - b.width;
       }
     }
-    // 只有这一框被削窄或左移了，更早的框才要给它让位。
-    const overlapped = i > 0 && orig[i].left < orig[i - 1].right - E;
-    limit = moved && !overlapped ? b.left : capRight;
+    return out.map((b) => {
+      const left = round2(b.left);
+      return { left, width: round2(round2(b.left + b.width) - left) };
+    });
   }
-  return out.map((b) => ({ left: round2(Math.max(0, b.left)), width: round2(b.width) }));
+
+  // 排出来的结果是否守住：不越过上限和横轴起点、原本不相交的段仍不相交。
+  function fits(out) {
+    for (let i = 0; i < n; i++) {
+      if (out[i].left < Math.min(l[i], 0) - E) return false;
+      if (inCap(i) && out[i].left + out[i].width > capRight + E) return false;
+      for (let j = i + 1; j < n; j++) {
+        if (!disjoint(i, j)) continue;
+        const [a, c] = r[i] <= l[j] + E ? [out[i], out[j]] : [out[j], out[i]];
+        if (a.left + a.width > c.left + E) return false;
+      }
+    }
+    return true;
+  }
+
+  const full = layout(minPct);
+  if (fits(full)) return full;
+  // 退化规则：按最小宽度放不下（现在线太近、连续短段太密）时，把最小宽度压小到放得下的最大值（二分），最坏退回数据里的原位置。
+  let lo = 0;
+  let hi = minPct;
+  for (let it = 0; it < 40; it++) {
+    const mid = (lo + hi) / 2;
+    if (fits(layout(mid))) lo = mid;
+    else hi = mid;
+  }
+  return layout(lo);
 }
 
 function buildSegments(rawSegs, win, now) {
@@ -305,16 +345,17 @@ function buildSegments(rawSegs, win, now) {
       showText: width >= MIN_LABEL_PCT,
       showMark: width >= MIN_MARK_PCT,
       showLong: width >= LONG_LABEL_PCT,
-      thin: width < MIN_LABEL_PCT,
+      thin: width < THIN_PCT,
       timeText: `${formatClockMs(s.startMs, win)}–${formatClockMs(s.endMs, win)}（${formatDuration(s.endMs - s.startMs)}）`,
       clippedStart: s.clippedStart,
       clippedEnd: s.clippedEnd,
     };
   });
-  // 底带按真实时间画，但要把被撑宽、挪动过的框也包进来，免得框跑出底带。
+  // 底带取这个 Run 画出来的各个框的外包：框已经按“原本不相交的段仍不相交”排过，
+  // 所以时间上不相交的两个 Run，底带也不会叠在一起；框也不会跑出底带。
   const runSpans = runs.map((r) => {
-    let lo = round2(toPct(r.startMs, win));
-    let hi = round2(toPct(r.endMs, win));
+    let lo = Infinity;
+    let hi = -Infinity;
     items.forEach((it) => {
       if (it.run !== r.run) return;
       lo = Math.min(lo, it.left);
@@ -628,12 +669,18 @@ export function validateData(raw) {
       if (!isObj(s) || (typeof s.id !== "number" && typeof s.id !== "string")) errors.push(`seats[${i}] 不是对象或缺 id`);
       else
         list(s.segments).forEach((g, j) => {
-          if (!isObj(g) || !noEnd(g)) return;
-          if (g.live !== true) warnings.push(`seats[${i}].segments[${j}] 没有 end 且不是 live，已丢掉`);
-          else {
-            const st = toMs(g.start);
-            if (st !== null && now !== null && st >= now) warnings.push(`seats[${i}].segments[${j}] 是 live 但 start 不早于 generated_at，已丢掉`);
+          const at = `seats[${i}].segments[${j}]`;
+          if (!isObj(g)) return void warnings.push(`${at} 不是对象，已丢掉`);
+          const st = toMs(g.start);
+          if (noEnd(g)) {
+            if (g.live !== true) warnings.push(`${at} 没有 end 且不是 live，已丢掉`);
+            else if (st === null) warnings.push(`${at} 是 live 但 start 无法解析，已丢掉`);
+            else if (now !== null && st >= now) warnings.push(`${at} 是 live 但 start 不早于 generated_at，已丢掉`);
+            return;
           }
+          const en = toMs(g.end);
+          if (st === null || en === null) warnings.push(`${at} 的 start 或 end 无法解析，已丢掉`);
+          else if (en <= st) warnings.push(`${at} 的 end 不晚于 start，已丢掉`);
         });
     });
   // warnings 总是返回：这类段被丢掉，但不让整份数据不合格。
