@@ -1,26 +1,81 @@
-import { buildOverview } from "./model.js";
-import { renderOverview } from "./render.js";
+import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection } from "./model.js";
+import { renderConsole } from "./render.js";
 
-const slots = ["header", "pending", "seats", "capacity", "orders", "releases"];
+export const POLL_MS = 5000;
+const slots = ["banner", "header", "filters", "timeline", "decisions", "feed", "releases"];
 
-function paint(data) {
-  const html = renderOverview(buildOverview(data));
+let selection = {};
+let lastText = null; // 上一次读到的原始文本；没变就什么都不做
+let lastSource = null;
+let lastData = null;
+const painted = {}; // 每个区块上一次写进页面的 HTML；没变的区块不碰
+
+function paint() {
+  if (lastData === null) return;
+  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource }));
+  const active = document.activeElement;
+  const focusKey = active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
   for (const key of slots) {
+    if (painted[key] === html[key]) continue;
     const el = document.querySelector(`[data-slot="${key}"]`);
-    if (el) el.innerHTML = html[key];
+    if (!el) continue;
+    el.innerHTML = html[key];
+    painted[key] = html[key];
+    if (key === "banner") el.hidden = html[key] === "";
   }
+  if (focusKey) document.querySelector(focusKey)?.focus();
 }
 
-async function load() {
+async function fetchJson(url) {
+  const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  return { text, json: JSON.parse(text) };
+}
+
+async function tick() {
+  let live = null;
+  let liveError = "";
+  let text = "";
   try {
-    const res = await fetch("./data/sample.json");
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    paint(await res.json());
+    const r = await fetchJson("./data/live.json");
+    live = r.json;
+    text = r.text;
   } catch (err) {
-    document.querySelector('[data-slot="pending"]').innerHTML =
-      `<h2>数据加载失败</h2><p class="empty">请用静态服务打开本页（见 README），而不是直接双击 index.html。</p>`;
-    console.warn("加载示例数据失败：", err.message);
+    liveError = err.message;
+    text = `error:${err.message}`;
   }
+  if (text === lastText) return;
+  let sample = null;
+  // 只在 live 不可用（读不到或格式不对）时才读样例。
+  if (liveError || !validateData(live).ok) {
+    try {
+      sample = (await fetchJson("./data/sample.json")).json;
+    } catch (err) {
+      console.warn("样例数据也读不到：", err.message);
+    }
+  }
+  const { data, source } = resolveSource({ live, liveError, sample });
+  lastText = text;
+  lastData = data;
+  lastSource = source;
+  paint();
 }
 
-load();
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest?.("button[data-group], button[data-clear]");
+  if (!btn || btn.disabled) return;
+  selection = btn.dataset.clear ? clearSelection() : toggleSelection(selection, btn.dataset.group, btn.dataset.value);
+  paint();
+});
+
+async function loop() {
+  try {
+    await tick();
+  } catch (err) {
+    console.warn("刷新失败：", err.message);
+  }
+  setTimeout(loop, POLL_MS);
+}
+
+loop();

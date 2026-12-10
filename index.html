@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>SIA 总览</title>
+  <meta name="color-scheme" content="dark light">
+  <title>SIA 控制台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./src/styles/tokens.css">
   <link rel="stylesheet" href="./src/styles/app.css">
   <script type="module" src="./src/main.js"></script>
 </head>
 <body>
-  <header class="topbar" data-slot="header"></header>
-  <main class="page">
-    <section class="card hero" data-slot="pending" aria-live="polite"><p class="empty">加载中…</p></section>
-    <section class="card seats" data-slot="seats"></section>
-    <div class="side">
-      <section class="card" data-slot="capacity"></section>
-      <section class="card" data-slot="orders"></section>
-    </div>
-    <section class="card history" data-slot="releases"></section>
-  </main>
+  <div class="wrap">
+    <div data-slot="banner" hidden></div>
+    <header class="topbar" data-slot="header"><p class="empty">加载中…</p></header>
+    <section class="filters" data-slot="filters" aria-label="按标签选席位"></section>
+    <main class="page">
+      <section class="card timeline" data-slot="timeline" aria-label="席位时间线"></section>
+      <aside class="side">
+        <section class="card" data-slot="decisions"></section>
+        <section class="card" data-slot="feed"></section>
+      </aside>
+      <section class="card releases" data-slot="releases"></section>
+    </main>
+  </div>
 </body>
 </html>
