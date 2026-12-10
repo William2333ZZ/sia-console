@@ -71,6 +71,29 @@ def ticket_url(cfg, agency, item):
     return f"https://github.com/{repo}/issues/{item}"
 
 
+def pr_agency(e, r, projects):
+    """PR 属于哪个 Agency：事件自带 project > Run 已确定的项目 > 配置里只有一个项目就是它 > 空串（未知）。
+    合并的是项目的 PR，所以不会兜底成 sia。"""
+    if e.get("project"):
+        return e["project"]
+    if r.get("agency_known"):
+        return r["agency"]
+    return projects[0] if len(projects) == 1 else ""
+
+
+def version_link(e, r, cfg):
+    """SIA 换版条目的链接：事件自带 link/url > 事件带提交号且配置写了 SIA 仓库（顶层 repo 或 projects.sia.repo）时拼提交链接 > 空串。不借用同一 Run 合并的项目 PR（那不是 SIA 这一版的改动）。"""
+    link = first_of(e, "link", "url")
+    if link:
+        return str(link)
+    sha = first_of(e, "commit", "sha", "commit_sha")
+    proj = (cfg.get("projects") or {}).get("sia")
+    repo = cfg.get("repo") or (proj.get("repo") if isinstance(proj, dict) else None)
+    if sha and repo:
+        return f"https://github.com/{repo}/commit/{sha}"
+    return ""
+
+
 def run_stations(run_segs, nowi):
     """一次 Run 的各站：按开始时间排序，同一站接着做、或很短的一下并进前一站（和时间线同一规则）。"""
     out = []
@@ -157,8 +180,10 @@ def build(home: Path, window_min: int):
             r["item"], r["title"] = (int(m.group(1)), m.group(2)) if m else (None, req)
             if "[console]" in req or e.get("project"):
                 r["agency"] = e.get("project") or "console"
+                r["agency_known"] = True
         elif k == "project_started":
             run(a)["agency"] = e.get("project", "console")
+            run(a)["agency_known"] = True
         elif k == "picking_started":
             r = run(a)
             r["category"], r["title"] = "picking", "选活"
@@ -200,7 +225,7 @@ def build(home: Path, window_min: int):
                              "item": r["item"], "seat": r["seat"]})
             deliverables.append({"at": t, "agency": "sia", "kind": "version", "number": version,
                                  "summary": first_sentence(note), "run": a, "seat": r["seat"],
-                                 "link": str(first_of(e, "link", "url") or "")})
+                                 "link": version_link(e, r, cfg)})
             if ts(t) >= day0:
                 versions_today += 1
             feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"换上第 {version} 版"})
@@ -216,11 +241,11 @@ def build(home: Path, window_min: int):
                 number = int(number) if number is not None else None
             except (TypeError, ValueError):
                 number = None
-            agency = e.get("project") or r["agency"]
+            agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], 90),
                                  "run": a, "seat": r["seat"], "link": link})
-            feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{r['agency']}：PR 已合并"})
+            feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{agency or '项目'}：PR 已合并"})
         elif k == "attempt_ended":
             close(a, t)
             r = run(a)

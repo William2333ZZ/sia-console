@@ -115,6 +115,8 @@ test/                 node --test 测试
     { "at": "...", "agency": "sia", "kind": "version", "number": 203, "summary": "变更说明首句", "run": "a-0295", "seat": 1, "link": "" }
     // kind："version"（SIA 换上第 number 版）| "pr"（项目合并了 PR #number）；其它原样显示 kind
     // summary：版本是变更说明首句，PR 是 PR 标题；seat 对应 seats[].id（界面写“产线”）；link 可空，非 http(s) 的不当链接
+    // 版本的 link：取 version_installed 事件的 link / url；没有时，事件带 commit（sha）且 config 写了 SIA 仓库（顶层 repo 或 projects.sia.repo）就拼提交链接；再没有就是空（不借用项目 PR）
+    // PR 的 agency：事件 project > Run 已确定的项目 > config 里唯一的项目 > 空串（页面显示“未知”，不算 SIA）
     // 导出脚本从 project_pr_merged 事件取 pr/pr_number/number（缺了从 url 里的 /pull/N 解析）、title、pr_url/url
   ],
   "decisions": [                                // 可缺。决策记录

@@ -368,12 +368,15 @@ export function facetLabel(group, value) {
 }
 
 /** 从数据里现算标签：只列出现过的值，不写死任何名字。 */
-export function deriveFilters(seats) {
+export function deriveFilters(seats, extraAgencies = []) {
   const groups = FILTER_GROUPS.map((g) => ({ ...g, options: new Map() }));
   for (const seat of list(seats)) {
     const f = seatFacets(seat);
     for (const g of groups) for (const v of f[g.key]) g.options.set(v, (g.options.get(v) ?? 0) + 1);
   }
+  // 窗口里没有产线、但有交付 / 在册的 Agency 也要能选（产线数为 0）。
+  const ag = groups.find((g) => g.key === "agency");
+  if (ag) for (const a of list(extraAgencies)) if (str(a) && !ag.options.has(str(a))) ag.options.set(str(a), 0);
   return groups
     .map((g) => ({
       key: g.key,
@@ -750,7 +753,8 @@ export function buildConsole(data, opts = {}) {
   const now = toMs(d.generated_at) ?? (win ? win.end : Date.now());
   const releases = buildReleases(d.releases);
   const rawSeats = list(d.seats).filter(isObj);
-  const filters = deriveFilters(rawSeats);
+  const deliverAgencies = [...list(d.agencies), ...list(d.deliverables).filter(isObj).map((x) => x.agency)];
+  const filters = deriveFilters(rawSeats, deliverAgencies);
   const selection = pruneSelection(opts.selection, filters);
   const ctx = { win, now, releases: releases.all };
   const seats = rawSeats
