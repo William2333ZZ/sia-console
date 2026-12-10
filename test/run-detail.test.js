@@ -191,6 +191,8 @@ test("375 宽：详情只用 min-width:0 / 换行，不设固定宽度，也在 
   // 窄屏 .page 单列：timeline 在前，.side（含详情）在后
   const idx = (s) => read("../index.html").indexOf(s);
   assert.ok(idx('data-slot="timeline"') < idx('data-slot="detail"'));
+  // 详情紧接时间线，排在流水线区块之前（窄屏 DOM 顺序即显示顺序）
+  assert.ok(idx('data-slot="detail"') < idx('data-slot="pipelines"'));
 });
 
 test("导出脚本的 runs 测试（Python unittest，-B 不留 __pycache__）", () => {
