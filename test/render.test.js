@@ -206,10 +206,18 @@ test("“现在”标签：横排不折行、在刻度行里；贴右端时靠�
   // 按像素让位：窄屏多让、宽屏少让；任何宽度下都不叠字
   const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:58:00+08:00", seats: [{ id: 1 }] });
   const kept = (m) => [...renderTimeline(vm, m).match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1].matchAll(/<span style="left:([\d.]+)%">/g)].length;
-  for (const axisPx of [254, 343, 1024, 1400]) {
+  const labelsAt171 = (m) => labelsOf(m);
+  function labelsOf(m) { return [...renderTimeline(vm, m).match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1].matchAll(/<span style="left:([\d.]+)%">/g)].map((x) => Number(x[1])); }
+  for (const axisPx of [171, 254, 343, 1024, 1400]) {
     const m = { axisPx, fontPx: 11 };
+    // 让位下界本身不能比实际占宽小，与刻度恰好落在哪里无关
+    assert.ok(clashRange(nowPct, true, "11:30", m)[0] <= nowPct - ((2.6 * 11 + (5 * 0.6 * 11) / 2) / axisPx) * 100 + 1e-9, `${axisPx}px：左侧让位小于实际占宽`);
     const labels = [...renderTimeline(vm, m).match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1].matchAll(/<span style="left:([\d.]+)%">/g)].map((x) => Number(x[1]));
-    for (const p of labels) assert.ok(p <= nowPct - (30 / axisPx) * 100 || p >= nowPct + (17 / axisPx) * 100, `${axisPx}px：刻度 ${p}% 与“现在” ${nowPct}% 叠字`);
+    // 门槛按实际占宽算：“现在”左端离线约 2.6×字号（4.4px 右内边距 + 两字宽），再加刻度半宽（5 字符 × 0.6 × 字号 / 2）
+    const half = (5 * 0.6 * 11) / 2;
+    const leftPx = 2.6 * 11 + half; // ≈ 45px
+    if (axisPx === 171) assert.ok(!labelsAt171(m).includes(75), "11:30 离线约 40px，必须被让掉");
+    for (const p of labels) assert.ok(p <= nowPct - (leftPx / axisPx) * 100 || p >= nowPct + (half / axisPx) * 100, `${axisPx}px：刻度 ${p}% 与“现在” ${nowPct}% 叠字`);
   }
   assert.ok(kept({ axisPx: 1400, fontPx: 11 }) >= kept({ axisPx: 254, fontPx: 11 }), "宽屏不比窄屏多藏刻度");
   assert.ok(kept({ axisPx: 254, fontPx: 22 }) <= kept({ axisPx: 254, fontPx: 11 }), "字号变大要多让位");
