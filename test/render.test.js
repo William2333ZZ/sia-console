@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildConsole } from "../src/model.js";
-import { renderConsole, renderTimeline, renderFilters, renderDecisions, renderFeed, renderReleases, renderHeader, renderSourceBanner, esc } from "../src/render.js";
+import { renderConsole, renderLane, renderTimeline, renderFilters, renderDecisions, renderFeed, renderReleases, renderHeader, renderSourceBanner, esc } from "../src/render.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
 const live = read("../design/live-example.json");
@@ -101,14 +101,85 @@ test("正在进行的段带 is-live；很窄的段不写字但有完整提示", 
   assert.match(html, /ll/);
 });
 
-test("空闲席位显示空闲多久；没有活动的显示窗口内没有活动", () => {
+test("空闲产线只写一句：空闲多久（几点起）；没有活动写“这一小时没有活”", () => {
   const vm = buildConsole({ window: WIN, generated_at: WIN.end, seats: [
     { id: 1, state: "idle", segments: [{ run: "r", station: "review", start: WIN.start, end: "2026-12-10T11:00:00+08:00" }] },
     { id: 2, state: "idle", segments: [] },
   ] });
   const html = renderTimeline(vm);
-  assert.match(html, /空闲了 1 小时（自 11:00）/);
-  assert.match(html, /窗口内没有活动/);
+  assert.match(html, /<p class="say muted">空闲 1 小时（11:00 起）<\/p>/);
+  assert.match(html, /<p class="say muted">空闲 · 这 2 小时没有活<\/p>/);
+  assert.doesNotMatch(html, /空闲 · 空闲|空闲了|窗口内没有活动/);
+  const hour = buildConsole({ window: { start: "2026-12-10T11:00:00+08:00", end: "2026-12-10T12:00:00+08:00" }, seats: [{ id: 1, state: "idle" }] });
+  assert.match(renderTimeline(hour), /<p class="say muted">空闲 · 这一小时没有活<\/p>/);
+});
+
+test("叫法：页面上没有“席位”，数据里残留的旧名字显示成“产线”，数据字段名不变", () => {
+  const vm = buildConsole(live);
+  const all = Object.values(renderConsole(vm)).join("");
+  assert.doesNotMatch(all, /席位/);
+  assert.match(all, /产线 1/);
+  assert.match(all, /产线时间线/);
+  assert.match(all, /产线在忙/);
+  const bare = renderTimeline(buildConsole({ window: WIN, seats: [{ id: 3 }], feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }));
+  assert.match(bare, /产线 3/);
+  assert.match(renderFeed(buildConsole({ window: WIN, feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }).feed), /产线 3 · <\/span>产线 3 做完/);
+  assert.doesNotMatch(renderConsole(buildConsole({ window: WIN, seats: [{ id: 1 }], decisions: [{ at: WIN.start, kind: "approved", subject: "席位 1", reason: "席位" }] })).decisions, /席位/);
+});
+
+test("每条道：左边两行（名字+状态点、程序·机器·Agency 小字），模型只在悬停和当前活动那行", () => {
+  const vm = buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, name: "产线 1", state: "busy", harness: "claude-code", machine: "m1", agency: "ag", models: { implementer: "opus-x", reviewer: "sonnet-y" },
+    current: { item: 3, title: "T", station: "implement", last_line: "ll" }, segments: [] }] });
+  const lane = renderLane(vm.seats[0]);
+  const who = lane.match(/<div class="who"[^>]*>[\s\S]*?<\/div>/)[0];
+  assert.match(who, /Claude Code · m1 · ag/);
+  assert.equal([...who.matchAll(/<small/g)].length, 1, "小字只有一行");
+  assert.doesNotMatch(who.replace(/ title="[^"]*"/, ""), /opus-x|sonnet-y/);
+  assert.match(who, /title="[^"]*implementer: opus-x\nreviewer: sonnet-y"/);
+  assert.match(lane.match(/<p class="say">[\s\S]*?<\/p>/)[0], /opus-x/);
+});
+
+test("色块：左端有状态小图形，不再有纹理；很窄的段只有颜色和悬停信息；进行中的段有扫光层的类", () => {
+  const vm = buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, state: "busy", segments: [
+    { run: "r", station: "review", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:00:30+08:00" },
+    { run: "r", station: "check", start: "2026-12-10T10:30:00+08:00", end: "2026-12-10T11:30:00+08:00" },
+    { run: "r", station: "implement", start: "2026-12-10T11:30:00+08:00", end: "2026-12-10T12:00:00+08:00", live: true },
+  ] }] });
+  const html = renderTimeline(vm);
+  const segs = [...html.matchAll(/<li class="seg [\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.equal(segs.length, 3);
+  assert.doesNotMatch(segs[0], /seg-mark/);
+  assert.match(segs[1], /seg-mark[\s\S]*seg-text">检查/);
+  assert.match(segs[2], /is-live/);
+});
+
+test("“现在”线：每条道一段、接成一条，轴上有“现在”两个字；不在窗口内就都不画", () => {
+  const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:30:00+08:00", seats: [{ id: 1 }, { id: 2 }] });
+  const html = renderTimeline(vm);
+  assert.equal([...html.matchAll(/<i class="now" style="left:75%"/g)].length, 2);
+  assert.match(html, /<span class="now-label" style="left:75%">现在<\/span>/);
+  const out = renderTimeline(buildConsole({ window: WIN, generated_at: "2026-12-11T11:30:00+08:00", seats: [{ id: 1 }] }));
+  assert.doesNotMatch(out, /class="now"|now-label/);
+});
+
+test("决策栏：种类徽标 + 对象 + 时间 + 理由；等了多久有就显示、没有就不显示；“在想”最前且样式不同", () => {
+  const d = buildConsole({ window: WIN, generated_at: WIN.end, decisions: [
+    { at: "2026-12-10T10:10:00+08:00", kind: "approved", subject: "甲", reason: "理由很长".repeat(30), waited_seconds: 12 },
+    { at: "2026-12-10T10:20:00+08:00", kind: "rejected", subject: "乙", reason: "r" },
+    { at: "2026-12-10T11:58:00+08:00", kind: "thinking", subject: "丙", waited_seconds: 125 },
+    { at: "2026-12-10T10:30:00+08:00", kind: "answered", subject: "丁", waited_seconds: -3 },
+  ] }).decisions;
+  const html = renderDecisions(d);
+  assert.ok(html.indexOf("丙") < html.indexOf("甲"));
+  assert.match(html, /decision dk-thinking/);
+  assert.match(html, /已 2 分钟/);
+  assert.match(html, /等了 12 秒/);
+  assert.match(html, /等了 2 分钟/);
+  assert.equal([...html.matchAll(/class="d-waited/g)].length, 2, "只有甲和丙显示；乙缺失、丁是负数，都不显示");
+  const li = html.match(/<li class="decision dk-approved"[\s\S]*?<\/li>/)[0];
+  assert.match(li, /class="d-reason small muted" title="理由很长/);
+  assert.match(li, /<p class="d-subject">甲<\/p>/);
+  assert.doesNotMatch(html, /<(button|a)\b/);
 });
 
 test("发版标记出现在对应席位的道上", () => {
@@ -127,7 +198,7 @@ test("空数据：每个区块都是空状态而不是报错", () => {
   assert.match(html.releases, /还没有换上/);
   assert.match(html.header, /套餐用量：暂无/);
   const seatsEmpty = renderTimeline(buildConsole({ window: WIN, seats: [] }));
-  assert.match(seatsEmpty, /还没有席位/);
+  assert.match(seatsEmpty, /还没有产线/);
   const filteredOut = renderTimeline(buildConsole({ window: WIN, seats: [{ id: 1, harness: "a", machine: "m1" }, { id: 2, harness: "b", machine: "m2" }] }, { selection: { harness: ["a"], machine: ["m2"] } }));
   assert.match(filteredOut, /没有符合所选标签/);
 });

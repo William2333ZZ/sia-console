@@ -1,7 +1,10 @@
 // 纯函数：视图模型 -> HTML 字符串。所有文本都经过转义；数值一律先转成数字再写进样式。
 
+/** 转义；同时把数据里残留的旧叫法“席位”按用户的叫法写成“产线”（只改显示，不改数据）。 */
 export function esc(v) {
-  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  return String(v ?? "")
+    .replaceAll("席位", "产线")
+    .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -20,7 +23,7 @@ export function renderSourceBanner(src) {
 
 export function renderHeader(vm) {
   const stat = (value, label, extra = "") =>
-    `<div class="stat"><b class="num">${value}</b><span class="stat-label">${esc(label)}${extra}</span></div>`;
+    `<div class="stat"><span class="stat-value"><b class="num">${value}</b>${extra}</span><span class="stat-label">${esc(label)}</span></div>`;
   const ver = vm.version === null || vm.version === undefined ? "—" : esc(verText(vm.version));
   const today = vm.versionToday === null ? "" : `<em class="up num">今天 +${esc(vm.versionToday)}</em>`;
   const caps = vm.capacities.length
@@ -34,7 +37,7 @@ export function renderHeader(vm) {
   const paused = vm.paused.length
     ? `<div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>已暂停：${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join("、")}</span></div>`
     : "";
-  return `<div class="brand"><i class="beat" aria-hidden="true"></i><h1>SIA · Agency</h1></div>${stat(ver, "当前版本", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "累计 Run")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "席位在忙")}<div class="spacer"></div>${caps}${paused}`;
+  return `<div class="brand"><i class="beat" aria-hidden="true"></i><h1>SIA · Agency</h1></div>${stat(ver, "当前版本", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "累计 Run")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "产线在忙")}<div class="spacer"></div><div class="topbar-right">${caps}${paused}</div>`;
 }
 
 const svg = (body) =>
@@ -45,7 +48,7 @@ export const ICONS = {
 };
 
 export function renderFilters(vm) {
-  if (!vm.filters.length) return `<div class="filters-empty muted small">没有可选的席位标签。</div>`;
+  if (!vm.filters.length) return `<div class="filters-empty muted small">没有可选的产线标签。</div>`;
   const groups = vm.filters
     .map((g) => {
       const sel = vm.selection[g.key] ?? [];
@@ -59,11 +62,12 @@ export function renderFilters(vm) {
     })
     .join("");
   const clear = `<button type="button" class="chip clear" data-clear="1"${vm.selectedCount ? "" : " disabled"}>清除</button>`;
-  const status = vm.selectedCount ? `<span class="muted small" role="status">显示 <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> 个席位</span>` : "";
+  const status = vm.selectedCount ? `<span class="muted small" role="status">显示 <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> 条产线</span>` : "";
   return `${groups}<div class="fgroup fgroup-end">${clear}${status}</div>`;
 }
 
 function renderSegment(s) {
+  const mark = s.showMark ? `<i class="seg-mark" aria-hidden="true"></i>` : "";
   const lbl = s.showText ? `<span class="seg-text">${esc(s.stationLabel)}${s.showLong && s.item !== null ? ` ${itemRef(s.item)}` : ""}</span>` : "";
   const tipLines = [
     `<b>${esc(s.stationLabel)}${s.item !== null ? ` · #${esc(s.item)}` : ""}</b>`,
@@ -73,7 +77,7 @@ function renderSegment(s) {
     s.live ? `<span>进行中</span>` : "",
   ].join("");
   const aria = `${s.stationLabel}${s.item !== null ? ` #${s.item}` : ""} ${s.title} ${s.timeText}${s.live ? " 进行中" : ""}`;
-  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}" style="left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}" data-run="${esc(s.run)}">${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
+  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}" style="left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}" data-run="${esc(s.run)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
 }
 
 function renderSay(seat) {
@@ -89,8 +93,8 @@ function renderSay(seat) {
     ].filter(Boolean);
     return `<p class="say">${bits.join('<span class="sep" aria-hidden="true"> · </span>')}</p>`;
   }
-  const idle = seat.idle ? `空闲了 ${esc(seat.idle.text)}（自 ${esc(seat.idle.at)}）` : seat.hasSegments ? "空闲" : "空闲 · 窗口内没有活动";
-  return `<p class="say muted"><b>${esc(seat.stateLabel)}</b> · ${idle}</p>`;
+  const text = seat.state === "idle" || !seat.state ? seat.idleLine : `${seat.stateLabel} · ${seat.idleLine}`;
+  return `<p class="say muted">${esc(text)}</p>`;
 }
 
 export function renderLane(seat) {
@@ -99,20 +103,22 @@ export function renderLane(seat) {
   const marks = seat.marks
     .map((m) => `<li class="ship${m.left > 80 ? " ship-r" : ""}" style="left:${n(m.left)}%" data-v="${esc(verText(m.version))}" title="${esc(verText(m.version))} · ${esc(m.at ?? "")} 换上" aria-hidden="true"></li>`)
     .join("");
-  const now = seat.now === null ? "" : `<li class="now" style="left:${n(seat.now)}%" aria-hidden="true"></li>`;
-  const models = seat.models.map((m) => `<small class="mono" title="${esc(m.role)}">${esc(m.model)}</small>`).join("");
-  const meta = [seat.harnessLabel, seat.machine, seat.agency].filter(Boolean).map(esc).join(" · ");
-  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"><b><i class="dot" aria-hidden="true"></i>${esc(seat.name)}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small>${models}</div><div class="lane-body"><ul class="track">${segs}${runs}${marks}${now}</ul>${renderSay(seat)}</div></li>`;
+  const now = seat.now === null ? "" : `<i class="now" style="left:${n(seat.now)}%" aria-hidden="true"></i>`;
+  const metaParts = [seat.harnessLabel, seat.machine, seat.agency].filter(Boolean);
+  const meta = metaParts.map(esc).join(" · ");
+  const hover = [metaParts.join(" · "), ...seat.models.map((m) => `${m.role}: ${m.model}`)].filter(Boolean).join("\n");
+  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}><b><i class="dot" aria-hidden="true"></i>${esc(seat.name)}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
 }
 
 export function renderTimeline(vm) {
   const win = vm.window ? `${esc(vm.window.from)} – ${esc(vm.window.to)} · ${n(vm.window.minutes)} 分钟` : "时间窗口未知";
-  const head = `<div class="card-head"><h2>席位时间线</h2><p class="muted small">${win} · 每个色块是一站</p></div>`;
+  const head = `<div class="card-head"><h2>产线时间线</h2><p class="muted small">${win} · 每个色块是一站</p></div>`;
   if (!vm.window) return `${head}${empty("数据里没有有效的 window，画不出时间轴。")}`;
-  if (!vm.seatTotal) return `${head}${empty("还没有席位。")}`;
-  const ticks = vm.ticks.map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("");
-  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map(renderLane).join("")}</ul>` : empty("没有符合所选标签的席位。");
-  const legend = LEGEND.map(([k, label]) => `<li><i class="swatch st-${k}"></i>${esc(label)}</li>`).join("") + `<li><i class="swatch-ship"></i>换上新版本</li><li><i class="swatch-now"></i>现在</li>`;
+  if (!vm.seatTotal) return `${head}${empty("还没有产线。")}`;
+  const nowLabel = vm.nowPct === null || vm.nowPct === undefined ? "" : `<span class="now-label${vm.nowPct > 90 ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">现在</span>`;
+  const ticks = vm.ticks.filter((t) => vm.nowPct === null || vm.nowPct === undefined || Math.abs(t.pct - vm.nowPct) > 5).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
+  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map(renderLane).join("")}</ul>` : empty("没有符合所选标签的产线。");
+  const legend = LEGEND.map(([k, label]) => `<li><i class="swatch st-${k}"><i class="seg-mark"></i></i>${esc(label)}</li>`).join("") + `<li><i class="swatch-ship"></i>换上新版本</li><li><i class="swatch-now"></i>现在</li>`;
   return `${head}<div class="board"><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}<ul class="legend">${legend}</ul></div>`;
 }
 
@@ -129,10 +135,13 @@ export function renderDecisions(d) {
   const head = `<div class="card-head"><h2>决策</h2><p class="muted small">由决策 Agent 处理，你只看</p></div>`;
   if (!d.items.length) return `${head}${empty("还没有决策记录。")}`;
   const rows = d.items
-    .map(
-      (i) =>
-        `<li class="decision ${decisionClass(i)}"><span class="dk">${esc(i.kindLabel || "未知")}</span><div class="d-body"><p class="d-subject">${esc(i.subject)}</p><p class="small muted">${i.at ? `<span class="num">${esc(i.at)}</span>` : "时间未知"}${i.by ? ` · ${esc(i.by)}` : ""}${i.reason ? ` · 理由：${esc(i.reason)}` : ""}</p></div></li>`,
-    )
+    .map((i) => {
+      const when = i.kind === "thinking" && i.ago ? `已 ${i.ago}` : i.at ? i.at : "时间未知";
+      const waited = i.waited ? `<span class="d-waited num">${esc(i.waited)}</span>` : "";
+      const reason = i.reason ? `<p class="d-reason small muted" title="${esc(i.reason)}">${esc(i.reason)}</p>` : "";
+      const full = [i.subject, i.at, i.waited, i.reason, i.by].filter(Boolean).join("\n");
+      return `<li class="decision ${decisionClass(i)}" tabindex="0" title="${esc(full)}"><span class="dk">${esc(i.kindLabel || "未知")}</span><div class="d-body"><p class="d-subject">${esc(i.subject)}</p><p class="d-meta small muted"><span class="num">${esc(when)}</span>${waited}</p>${reason}</div></li>`;
+    })
     .join("");
   const more = d.total > d.items.length ? `<p class="small muted">另有 ${d.total - d.items.length} 条较早的记录未列出。</p>` : "";
   return `${head}<ul class="decision-list">${rows}</ul>${more}`;
@@ -142,7 +151,7 @@ export function renderFeed(f) {
   const head = `<div class="card-head"><h2>正在发生</h2><p class="muted small">新的在上</p></div>`;
   if (!f.count) return `${head}${empty("暂时没有事件。")}`;
   const rows = f.items
-    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">席位 ${esc(e.seat)} · </span>`}${esc(e.text)}</span></li>`)
+    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">产线 ${esc(e.seat)} · </span>`}${esc(e.text)}</span></li>`)
     .join("");
   return `${head}<ul class="feed-list">${rows}</ul>`;
 }
