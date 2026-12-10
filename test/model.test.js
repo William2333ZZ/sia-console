@@ -411,6 +411,29 @@ test("回退：live 与样例都不可用时给 none 来源、data 为 null 并�
   assert.equal(resolveSource({ live: null, liveParseError: "x", sample: null }).source.kind, "none");
 });
 
+test("段标识：第一小段滑出窗口后，合并段的 segId 不变", () => {
+  const raw = [
+    seg("2026-12-10T09:50:00+08:00", "2026-12-10T10:10:00+08:00"),
+    seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:30:00+08:00"),
+  ];
+  const mk = (w) => ({ ...live, window: w, generated_at: "2026-12-10T12:00:00+08:00", seats: [{ ...live.seats[0], segments: raw }] });
+  const ids = (w) => buildConsole(mk(w)).seats[0].segments.map((s) => s.segId);
+  const before = ids({ start: "2026-12-10T09:40:00+08:00", end: "2026-12-10T11:40:00+08:00" });
+  const after = ids({ start: "2026-12-10T10:15:00+08:00", end: "2026-12-10T12:15:00+08:00" });
+  assert.equal(before.length, 1);
+  assert.deepEqual(after, before);
+  assert.match(before[0], new RegExp(`\\|${Date.parse("2026-12-10T09:50:00+08:00")}$`));
+});
+
+test("样例 runs：有带 result 和 link 的、failed 的、running 的", () => {
+  for (const d of [sample, live]) {
+    assert.ok(d.runs.some((r) => r.result && r.link));
+    assert.ok(d.runs.some((r) => r.state === "failed" && r.result));
+  }
+  // running 的 Run 要与产线、live 段、current 一致，只在 sample 里放（live-example 取自一刻全空闲的导出）。
+  assert.ok(sample.runs.some((r) => r.state === "running"));
+});
+
 test("用 design/live-example.json：8 个席位，段数与数据一致（窗口内、去掉零长度）", () => {
   const vm = buildConsole(live);
   const w = parseWindow(live.window);

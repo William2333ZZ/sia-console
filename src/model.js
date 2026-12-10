@@ -171,8 +171,37 @@ export function stationLabel(st) {
 }
 export const isKnownStation = (st) => Object.hasOwn(STATION_LABELS, st);
 
+/** 裁剪之前先按“同 Run、同 Station、同 item、间隔 <= MERGE_GAP_MS”把原始小段串起来，
+ *  返回 原始段 -> 这一串最早的真实开始时间；段标识用它，第一小段滑出窗口也不变。 */
+function chainStarts(rawSegs, win, now) {
+  const items = [];
+  for (const raw of list(rawSegs)) {
+    if (!isObj(raw) || !win) continue;
+    const s = toMs(raw.start);
+    const e = raw.live === true && noEnd(raw) ? num(now) : toMs(raw.end);
+    if (s === null || e === null || e <= s) continue;
+    items.push({ raw, s, e });
+  }
+  items.sort((a, b) => a.s - b.s || a.e - b.e);
+  const out = new Map();
+  const last = new Map();
+  for (const it of items) {
+    const key = `${str(it.raw.run)}|${str(it.raw.station)}|${num(it.raw.item)}`;
+    const prev = last.get(key);
+    if (prev && it.s - prev.end <= MERGE_GAP_MS) {
+      prev.end = Math.max(prev.end, it.e);
+      out.set(it.raw, prev.start);
+    } else {
+      last.set(key, { start: it.s, end: it.e });
+      out.set(it.raw, it.s);
+    }
+  }
+  return out;
+}
+
 function cleanSegments(rawSegs, win, now) {
   const rows = [];
+  const starts = chainStarts(rawSegs, win, now);
   for (const raw of list(rawSegs)) {
     const clip = clipSegment(raw, win, now);
     if (!clip) continue;
@@ -188,7 +217,7 @@ function cleanSegments(rawSegs, win, now) {
       endMs: clip.endMs,
       clippedStart: clip.clippedStart,
       clippedEnd: clip.clippedEnd,
-      realStart: toMs(raw.start),
+      realStart: starts.get(raw) ?? toMs(raw.start),
       raw: 1,
     });
   }

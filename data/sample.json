@@ -110,17 +110,17 @@
      "end": "2026-12-10T10:54:42+08:00"
     }
    ],
-   "result": "",
-   "link": null
+   "result": "换上第 12 版：lessons.md 加一条退回理由引用规则",
+   "link": "https://github.com/William2333ZZ/sia/pull/326"
   },
   {
    "id": "a-0263",
    "item": 522,
-   "ref": null,
+   "ref": "https://github.com/William2333ZZ/sia/issues/522",
    "title": "修 #502 第 3 条：只改 sia/tests/test_triage_r…",
    "agency": "sia",
    "seat": 7,
-   "state": "succeeded",
+   "state": "failed",
    "started": "2026-12-10T10:38:05+08:00",
    "ended": "2026-12-10T10:38:46+08:00",
    "stations": [
@@ -130,7 +130,7 @@
      "end": "2026-12-10T10:38:46+08:00"
     }
    ],
-   "result": "",
+   "result": "没做成：测试没过，已退回",
    "link": null
   },
   {

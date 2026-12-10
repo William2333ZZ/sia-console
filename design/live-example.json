@@ -25,7 +25,7 @@
    "title": "选活",
    "agency": "sia",
    "seat": 1,
-   "state": "succeeded",
+   "state": "failed",
    "started": "2026-12-10T09:39:17+08:00",
    "ended": "2026-12-10T09:40:15+08:00",
    "stations": [
@@ -35,7 +35,7 @@
      "end": "2026-12-10T09:40:15+08:00"
     }
    ],
-   "result": "",
+   "result": "没做成：没有可选的活",
    "link": null
   },
   {
@@ -95,8 +95,8 @@
      "end": "2026-12-10T09:46:25+08:00"
     }
    ],
-   "result": "",
-   "link": null
+   "result": "做完：docs/agents/picking-work.md 已按答复改好",
+   "link": "https://github.com/William2333ZZ/sia/pull/487"
   },
   {
    "id": "a-0236",
@@ -2990,8 +2990,8 @@
      "end": "2026-12-10T13:20:36+08:00"
     }
    ],
-   "result": "",
-   "link": null
+   "result": "换上第 203 版：动手方和把关方的提示词里加了一条“用 file_issue 提后续单前先查重”的规矩，项目 Run 也一样带上，并有测试守住。 - `sia/workflow.py`：新增 `F…",
+   "link": 203
   }
  ],
  "capacity": [
