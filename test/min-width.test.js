@@ -132,6 +132,40 @@ test("数据里重叠的短段不向左撑，也不被完全盖住", () => {
   assert.ok(out.every((b) => b.width >= M - 1e-9));
 });
 
+const GAP = M / 4;
+test("贴现在线：两个重叠短段不完全重合，前一段露出至少一个间隔", () => {
+  const boxes = [[10, 0.1], [10.05, 0.1]];
+  const out = run(boxes, 10.5);
+  assert.ok(out[1].left - out[0].left >= GAP - 1e-9, JSON.stringify(out));
+  assert.ok(out.every((b) => b.width >= M - 1e-9 && right(b) <= 10.5 + 1e-9));
+});
+
+test("重叠短段左端只差一点也要露出一个间隔", () => {
+  const boxes = [[10, 0.3], [10.25, 0.05], [10.62, 2]];
+  const out = run(boxes);
+  assert.ok(out[1].left - out[0].left >= GAP - 1e-9, JSON.stringify(out));
+  disjointKept(boxes, out);
+});
+
+test("只与前面的段重叠的短段：向左撑不早于前一段的真实开始", () => {
+  const boxes = [[10, 1], [10.6, 0.1], [10.7, 2]];
+  const out = run(boxes);
+  assert.ok(out[1].left >= 10 - 1e-9);
+  assert.ok(out[1].left - out[0].left >= GAP - 1e-9);
+  disjointKept(boxes, out);
+});
+
+test("上限离得远时重叠短段不早于真实开始，也不压小最小宽度", () => {
+  const a = run([[10, 0.1], [10.05, 2]]);
+  assert.equal(a[0].left, 10);
+  const boxes = [[0, 0.1], [0.1, 0.1], [0.12, 2]];
+  const b = run(boxes);
+  assert.ok(b[0].width >= M - 1e-9 && b[1].width >= M - 1e-9, JSON.stringify(b));
+  disjointKept(boxes, b);
+  const c = run([[10, 0.1], [10.1, 0.1], [10.12, 2]]);
+  assert.ok(c[1].left >= 10.1 - 1e-9, JSON.stringify(c));
+});
+
 test("放不下：现在线太近时按比例压小最小宽度，不越过现在线、互不叠", () => {
   const boxes = [[0, 0.1], [0.1, 0.1], [0.2, 0.1]];
   const out = run(boxes, 0.3);
