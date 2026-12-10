@@ -1,0 +1,244 @@
+"""tools/serve.py 的测试：请求处理 handle() 不碰套接字，直接调它。
+跑法（仓库根目录）：python3 -B -m unittest discover -s tools -p "test_*.py"   （`npm test` 也会跑）"""
+import importlib.util
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "serve.py"
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("serve", SCRIPT)
+serve = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(serve)
+
+PASS = "correct-horse-battery"
+ADDR = "10.0.0.1"
+
+
+def cookie_of(headers):
+    sc = headers["Set-Cookie"]
+    return sc.split(";", 1)[0]
+
+
+class ServeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.root = t / "repo"
+        (self.root / "src" / "styles").mkdir(parents=True)
+        (self.root / "data").mkdir()
+        (self.root / "index.html").write_text("<html>INDEX</html>")
+        (self.root / "src" / "main.js").write_text("MAIN")
+        (self.root / "src" / "styles" / "app.css").write_text("CSS")
+        (self.root / "src" / "notes.txt").write_text("no")
+        (self.root / "data" / "sample.json").write_text("{}")
+        (t / "secret.txt").write_text("SECRET")
+        os.symlink(t / "secret.txt", self.root / "src" / "leak.js")
+        os.symlink(t, self.root / "src" / "linkdir")
+        self.live = t / "live.json"
+        self.live.write_text('{"generated_at": "x"}')
+        self.state = serve.State(PASS.encode(), serve.build_whitelist(self.root, self.live), self.live)
+        self.now = 1000.0
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def req(self, method, path, cookie=None, body=b"", addr=ADDR):
+        headers = {"Cookie": cookie} if cookie else {}
+        return serve.handle(self.state, method, path, headers, body, addr, self.now)
+
+    def login(self, passcode=PASS, addr=ADDR):
+        return self.req("POST", "/login", body=f"passcode={passcode}".encode(), addr=addr)
+
+    def authed(self):
+        status, headers, _ = self.login()
+        self.assertEqual(status, 303)
+        return cookie_of(headers)
+
+    # --- 没登录 ---
+    def test_unauthenticated_sees_only_login_page(self):
+        s, _, body = self.req("GET", "/")
+        self.assertEqual(s, 200)
+        self.assertIn("passcode".encode(), body)
+        self.assertNotIn(b"INDEX", body)
+        for p in ["/src/main.js", "/src/styles/app.css", "/data/live.json", "/nope", "/data/sample.json"]:
+            s, _, body = self.req("GET", p)
+            self.assertEqual(s, 401, p)
+            self.assertNotIn(b"MAIN", body)
+        s, _, body = self.req("HEAD", "/data/live.json")
+        self.assertEqual(s, 401)
+
+    # --- 登录后 ---
+    def test_authenticated_whitelist(self):
+        c = self.authed()
+        for p, want in [("/", b"INDEX"), ("/index.html", b"INDEX"), ("/src/main.js", b"MAIN"),
+                        ("/src/styles/app.css", b"CSS"), ("/data/live.json", b"generated_at"), ("/src/main.js?t=123", b"MAIN")]:
+            s, h, body = self.req("GET", p, c)
+            self.assertEqual(s, 200, p)
+            self.assertIn(want, body)
+            self.assertEqual(h["Cache-Control"], "no-store")
+        s, _, _ = self.req("HEAD", "/", c)
+        self.assertEqual(s, 200)
+
+    def test_live_json_missing_is_503(self):
+        c = self.authed()
+        self.live.unlink()
+        self.assertEqual(self.req("GET", "/data/live.json", c)[0], 503)
+
+    def test_paths_that_escape_or_are_not_listed(self):
+        c = self.authed()
+        bad = ["/../secret.txt", "/src/../../secret.txt", "/src/%2e%2e/%2e%2e/secret.txt", "/%2e%2e/secret.txt",
+               "/src/..%2fsecret.txt", "/src%2fmain.js", "/src/main.js%00", "/src/main.js/", "//src/main.js",
+               "/src\\main.js", "/src/leak.js", "/src/linkdir/secret.txt", "/src/linkdir", "/src", "/src/", "/src/styles",
+               "/src/notes.txt", "/data/", "/data", "/data/sample.json", "/design/live-example.json", "/.git/config",
+               "/INDEX.HTML", "/Src/main.js", "/index.html/", "", "*", "http://evil/", "/data/live.json/../sample.json"]
+        for p in bad:
+            s, _, body = self.req("GET", p, c)
+            self.assertEqual(s, 404, repr(p))
+            self.assertNotIn(b"SECRET", body)
+            self.assertNotIn(b"MAIN", body)
+
+    def test_symlink_swapped_in_after_start_is_not_served(self):
+        c = self.authed()
+        main = self.root / "src" / "main.js"
+        main.unlink()
+        os.symlink(self.root.parent / "secret.txt", main)
+        s, _, body = self.req("GET", "/src/main.js", c)
+        self.assertEqual(s, 404)
+        self.assertNotIn(b"SECRET", body)
+
+    def test_whitelist_contents(self):
+        keys = set(self.state.files)
+        self.assertEqual(keys, {"/", "/index.html", "/src/main.js", "/src/styles/app.css", "/data/live.json"})
+
+    # --- 方法 ---
+    def test_write_methods_are_405(self):
+        c = self.authed()
+        for m in ["POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "CONNECT", "FOO"]:
+            for cookie in (None, c):
+                for p in ["/", "/src/main.js", "/data/live.json", "/login2"]:
+                    s, h, _ = self.req(m, p, cookie)
+                    self.assertEqual(s, 405, (m, p))
+                    self.assertEqual(h["Allow"], "GET, HEAD")
+        # 登录 POST 以外的 POST，包括带 ? 之类的变体
+        self.assertEqual(self.req("POST", "/login/", body=b"passcode=" + PASS.encode())[0], 405)
+
+    # --- 口令 ---
+    def test_wrong_passcode_gets_no_cookie(self):
+        for i, p in enumerate(["", "x", PASS + "x", PASS[:-1], PASS.upper()]):
+            s, h, _ = self.login(p, addr=f"10.1.0.{i}")
+            self.assertEqual(s, 401)
+            self.assertNotIn("Set-Cookie", h)
+        self.assertEqual(self.req("POST", "/login", body=b"", addr="10.2.0.1")[0], 401)
+        self.assertEqual(self.req("POST", "/login", body=b"\xff\xfe", addr="10.2.0.2")[0], 401)
+
+    def test_cookie_attributes(self):
+        _, h, _ = self.login()
+        sc = h["Set-Cookie"]
+        self.assertIn("HttpOnly", sc)
+        self.assertIn("SameSite=Strict", sc)
+        self.assertEqual(h["Location"], "/")
+        tok = sc.split(";", 1)[0].split("=", 1)[1]
+        self.assertGreaterEqual(len(tok), 32)
+        self.assertNotEqual(tok, cookie_of(self.login()[1]).split("=", 1)[1])
+
+    def test_lockout_and_unlock(self):
+        for i in range(4):
+            self.assertEqual(self.login("wrong")[0], 401)
+        s, h, _ = self.login("wrong")  # 第 5 次
+        self.assertEqual(s, 429)
+        self.assertIn("Retry-After", h)
+        # 锁定期内：对的口令也不行，别的地址不受影响
+        self.now += 30
+        s, h, _ = self.login(PASS)
+        self.assertEqual(s, 429)
+        self.assertNotIn("Set-Cookie", h)
+        self.assertEqual(self.login(PASS, addr="10.0.0.2")[0], 303)
+        # 过了 1 分钟：解锁，错误次数重新数
+        self.now += 31
+        self.assertEqual(self.login("wrong")[0], 401)
+        self.assertEqual(self.login(PASS)[0], 303)
+
+    def test_success_resets_fail_count(self):
+        for _ in range(4):
+            self.login("wrong")
+        self.assertEqual(self.login(PASS)[0], 303)
+        for _ in range(4):
+            self.assertEqual(self.login("wrong")[0], 401)
+
+    def test_oversized_login_body(self):
+        self.assertEqual(self.req("POST", "/login", body=b"passcode=" + b"a" * 5000)[0], 413)
+
+    # --- 令牌 ---
+    def test_forged_tokens_rejected(self):
+        c = self.authed()
+        real = c.split("=", 1)[1]
+        forged = [f"{serve.COOKIE}=", f"{serve.COOKIE}=abc", f"{serve.COOKIE}={real}x", f"{serve.COOKIE}={real[:-1]}",
+                  f"{serve.COOKIE}={real[:-1]}{'A' if real[-1] != 'A' else 'B'}", f"other={real}", f"{real}",
+                  f"{serve.COOKIE}={real.upper()}" if real.upper() != real else "x=y", f"{serve.COOKIE}=é"]
+        for f in forged:
+            s, _, body = self.req("GET", "/data/live.json", f)
+            self.assertEqual(s, 401, f)
+        self.assertEqual(self.req("GET", "/data/live.json", c)[0], 200)
+
+    def test_token_expires_and_restart_invalidates(self):
+        c = self.authed()
+        self.now += serve.TOKEN_TTL + 1
+        self.assertEqual(self.req("GET", "/data/live.json", c)[0], 401)
+        # 重启 = 新 State：旧令牌作废
+        c2 = self.authed()
+        self.state = serve.State(PASS.encode(), self.state.files, self.live)
+        self.assertEqual(self.req("GET", "/data/live.json", c2)[0], 401)
+
+    def test_token_count_is_capped(self):
+        for _ in range(serve.MAX_TOKENS + 10):
+            self.login()
+        self.assertLessEqual(len(self.state.tokens), serve.MAX_TOKENS)
+
+    # --- 启动条件 ---
+    def test_passcode_file_checks(self):
+        t = Path(self.tmp.name)
+        f = t / "pass"
+        f.write_text(PASS + "\n")
+        os.chmod(f, 0o600)
+        self.assertEqual(serve.read_passcode(f), PASS.encode())
+        for mode in (0o644, 0o640, 0o400, 0o700, 0o660):
+            os.chmod(f, mode)
+            with self.assertRaises(ValueError, msg=oct(mode)):
+                serve.read_passcode(f)
+        os.chmod(f, 0o600)
+        f.write_text("short-pass\n")  # 10 个字符
+        with self.assertRaises(ValueError):
+            serve.read_passcode(f)
+        f.write_text("exactly12chr")
+        self.assertEqual(serve.read_passcode(f), b"exactly12chr")
+        with self.assertRaises(ValueError):
+            serve.read_passcode(t / "missing")
+
+    def test_main_refuses_to_start_on_bad_passcode_file(self):
+        f = Path(self.tmp.name) / "pass"
+        f.write_text(PASS)
+        os.chmod(f, 0o644)
+        self.assertEqual(serve.main(["serve.py", self.tmp.name, "--port", "0", "--passcode-file", str(f)]), 2)
+
+    # --- 日志 ---
+    def test_log_does_not_contain_passcode_or_cookie(self):
+        import io
+        from contextlib import redirect_stderr
+        buf = io.StringIO()
+        handler_cls = serve.make_handler(self.state)
+        h = handler_cls.__new__(handler_cls)
+        h.path, h.command, h.client_address = "/login?passcode=" + PASS, "POST", (ADDR, 1)
+        h.headers = {"Cookie": "sia_console=SECRETTOKEN"}
+        with redirect_stderr(buf):
+            h.log_request(401)
+            h.log_message("%s", "Cookie: SECRETTOKEN " + PASS)
+        self.assertNotIn(PASS, buf.getvalue())
+        self.assertNotIn("SECRETTOKEN", buf.getvalue())
+        self.assertIn("401", buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
