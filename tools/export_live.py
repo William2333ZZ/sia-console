@@ -548,36 +548,41 @@ def main(argv):
     every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
     sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
-        loaded = {name: load_pipeline(Path(p)) for name, p in pipelines}  # 每轮重读：流水线文件会随工作推进而变
-        # Line 名：--line 优先；没给的 Agency 取它 pipeline.json 里的 line（校验没过的文件也尽量取到它写的 line）
-        paths = dict(pipelines)
-        lines, notes = {}, []
-        for n, p in loaded.items():
-            broken = set(p) == {"error"}
-            own = raw_pipeline_line(Path(paths[n])) if broken else (p["line"].strip() if isinstance(p.get("line"), str) and p["line"].strip() else None)
-            if own:
-                lines[n] = own
-            elif broken and n not in explicit_lines:
-                notes.append(f"pipeline {n} 读坏了（{p['error']}），拿不到它的 line，该 Agency 的 Run 按默认产线显示")
-            # 区块标题只读 pipelines[名字].line（读坏的也一样）：自己的 line，没有就用 --line 的值补上
-            shown = own or explicit_lines.get(n)
-            if shown and not (isinstance(p.get("line"), str) and p["line"].strip()):
-                loaded[n] = {**p, "line": shown}
-        lines.update(explicit_lines)
-        data = build(home, window, sia_repo, lines=lines)
-        data["warnings"].extend(notes)
-        if line_file:  # 每轮重读；读不到时不写 line 键，页面和没给 --line 时一样
-            pkg = load_line_package(line_file, data["warnings"])
-            if pkg is not None:
-                data["line"] = pkg
-        if loaded:
-            data["pipelines"] = loaded
-        for n in sorted(set(paths) - set(data["agencies"])):
-            data["warnings"].append(f"pipeline 名 {n} 与任何 Agency 名都对不上，它的 line 不会用于 Run（pipeline 名必须等于 Agency 名）")
-        write_atomic(data, out)
+        export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_file)
         if not every:
             return 0
         time.sleep(every)
+
+
+def export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_file):
+    """导出一轮：读输入、build、原子写 out。main 的 --watch 和 tools/serve.py 都调它。"""
+    loaded = {name: load_pipeline(Path(p)) for name, p in pipelines}  # 每轮重读：流水线文件会随工作推进而变
+    # Line 名：--line 优先；没给的 Agency 取它 pipeline.json 里的 line（校验没过的文件也尽量取到它写的 line）
+    paths = dict(pipelines)
+    lines, notes = {}, []
+    for n, p in loaded.items():
+        broken = set(p) == {"error"}
+        own = raw_pipeline_line(Path(paths[n])) if broken else (p["line"].strip() if isinstance(p.get("line"), str) and p["line"].strip() else None)
+        if own:
+            lines[n] = own
+        elif broken and n not in explicit_lines:
+            notes.append(f"pipeline {n} 读坏了（{p['error']}），拿不到它的 line，该 Agency 的 Run 按默认产线显示")
+        # 区块标题只读 pipelines[名字].line（读坏的也一样）：自己的 line，没有就用 --line 的值补上
+        shown = own or explicit_lines.get(n)
+        if shown and not (isinstance(p.get("line"), str) and p["line"].strip()):
+            loaded[n] = {**p, "line": shown}
+    lines.update(explicit_lines)
+    data = build(home, window, sia_repo, lines=lines)
+    data["warnings"].extend(notes)
+    if line_file:  # 每轮重读；读不到时不写 line 键，页面和没给 --line 时一样
+        pkg = load_line_package(line_file, data["warnings"])
+        if pkg is not None:
+            data["line"] = pkg
+    if loaded:
+        data["pipelines"] = loaded
+    for n in sorted(set(paths) - set(data["agencies"])):
+        data["warnings"].append(f"pipeline 名 {n} 与任何 Agency 名都对不上，它的 line 不会用于 Run（pipeline 名必须等于 Agency 名）")
+    write_atomic(data, out)
 
 
 if __name__ == "__main__":

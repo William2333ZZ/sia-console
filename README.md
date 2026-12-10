@@ -48,6 +48,14 @@ python3 tools/export_live.py <SIA 主目录> data/live.json --watch 5
 
 可选参数：`--window 分钟`（时间线横轴，默认 60）、`--watch 秒`（每隔这么多秒重写一次；不给就只写一次）、`--sia-repo owner/name`（SIA 自己的 Run 的单链接来源，也可写在 config.json 顶层的 `sia_repo`）。
 
+**在服务器上开一个只读、带口令的端口**（`tools/serve.py`，只用标准库，测试 `tools/test_serve.py`）：
+
+```
+python3 tools/serve.py <SIA 主目录> --port N [--bind 地址] --passcode-file 文件 [--line …]
+```
+
+一个进程里每 5 秒调 `export_live` 的导出（写进私有临时目录，不碰仓库）并提供网页；`SIGTERM` 干净退出。只有 `GET` / `HEAD`，只给写死名单上的文件（页面、`src/` 下的 `.js` / `.css`、`live.json`），不解码路径、不列目录、不跟符号链接；其余方法 405（登录 `POST /login` 除外）。没登录只看得到口令页。口令文件权限必须是 600、口令至少 12 个字符，否则不启动；同一地址错 5 次等 1 分钟；登录后发随机令牌的 Cookie（`HttpOnly`、`SameSite=Strict`，存在内存里，重启失效，12 小时过期）。`--bind` 默认 `127.0.0.1`；写别的地址会提示：没有 HTTPS，口令在路上看得见，别和别处共用。日志只记地址、方法、路径、状态码，不记口令和 Cookie。`live.json` 内容与 `export_live.py` 导出的完全一致，不多给任何东西。
+
 **它只读不写 SIA 的任何东西**：对 SIA 主目录只打开读，不写、不改、不删，也不读任何凭据；唯一写的是命令行里给的输出文件（先写 `.tmp` 临时文件再改名，页面不会读到写了一半的文件）。
 
 **读不到或读坏输入文件时**：不崩，照常写出能导出的部分，并在输出的 `warnings` 数组里写明缺了什么（如“读不到 inbox.json”）；一切正常时 `warnings` 是空数组。分诊 Agent 的调用导出成 Station `triage`；时间线每行的 `name` 写成“N 号 Claude Code”（序号 + Harness 名；字段名 `seats` 不变）。
@@ -76,6 +84,8 @@ data/live.json        实时数据（仓库外的脚本写，不提交）
 design/               需求方给的方向稿和数据样例，只是参考
 tools/export_live.py  导出脚本（SIA 交付记录 -> data/live.json）
 tools/test_export_live.py  导出脚本的测试
+tools/serve.py         只读、带口令的网页服务（含导出）
+tools/test_serve.py    服务的测试
 test/                 node --test 测试
 ```
 
