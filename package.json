@@ -1,0 +1,10 @@
+{
+  "name": "sia-console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SIA 交互前端（零依赖）",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}
