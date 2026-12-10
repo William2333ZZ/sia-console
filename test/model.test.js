@@ -326,6 +326,22 @@ test("最近交付：倒序、按 Agency 筛、今天计数按 generated_at 所�
 });
 const toMsLocal = (s) => Date.parse(s);
 
+test("Agency 选项也含窗口里没有产线、但有交付 / 在册的 Agency；选择不会被悄悄清掉", () => {
+  const data = {
+    seats: [{ id: 1, agency: "sia", segments: [] }],
+    agencies: ["sia", "other"],
+    deliverables: [{ at: "2026-12-10T08:00:00+08:00", agency: "console", kind: "pr", number: 3 }],
+    generated_at: "2026-12-10T12:00:00+08:00",
+  };
+  const c = buildConsole(data, { selection: { agency: ["console"] } });
+  const opts = c.filters.find((g) => g.key === "agency").options.map((o) => o.value);
+  assert.deepEqual(opts, ["console", "other", "sia"]);
+  assert.deepEqual(c.selection, { agency: ["console"] });
+  assert.equal(c.deliverables.count, 1);
+  assert.deepEqual(deriveFilters([], ["a"]).find((g) => g.key === "agency").options.map((o) => o.value), ["a"]);
+  assert.deepEqual(deriveFilters([], [null, ""]), []);
+});
+
 test("套餐与暂停：按 harness 可有多个或没有；未知 harness 原样", () => {
   assert.equal(buildCapacities(undefined).length, 0);
   const c = buildCapacities([{ harness: "claude-code", percent: 55 }, { harness: "opencode", percent: 95 }, { percent: "x" }], Date.now());

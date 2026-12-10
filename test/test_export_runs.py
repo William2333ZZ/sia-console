@@ -85,6 +85,40 @@ class RunsExport(unittest.TestCase):
         data = export_live.build(make_home(ev, projects={}), 60)
         self.assertIsNone(data["runs"][0]["ref"])
 
+    def _dv(self, ev, projects=None, cfg_extra=None):
+        home = make_home(ev, projects=projects)
+        if cfg_extra:
+            p = home / "kernel/config.json"
+            c = json.loads(p.read_text(encoding="utf-8"))
+            c.update(cfg_extra)
+            p.write_text(json.dumps(c), encoding="utf-8")
+        return export_live.build(home, 60)["deliverables"]
+
+    def test_pr_without_project_uses_sole_configured_project(self):
+        ev = [{"time": self.t(5), "event": "attempt_started", "attempt": "a-1", "request": "#5 x"},
+              {"time": self.t(4), "event": "project_pr_merged", "attempt": "a-1", "pr_url": "https://github.com/owner/console/pull/3"}]
+        d = self._dv(ev)
+        self.assertEqual([(x["kind"], x["agency"]) for x in d], [("pr", "console")])
+
+    def test_pr_with_ambiguous_project_is_unknown_not_sia(self):
+        ev = [{"time": self.t(5), "event": "attempt_started", "attempt": "a-1", "request": "#5 x"},
+              {"time": self.t(4), "event": "project_pr_merged", "attempt": "a-1", "pr_url": "https://github.com/o/x/pull/3"}]
+        d = self._dv(ev, projects={"console": {"repo": "o/console"}, "other": {"repo": "o/other"}})
+        self.assertEqual(d[0]["agency"], "")
+
+    def test_version_link_sources(self):
+        base = [{"time": self.t(5), "event": "attempt_started", "attempt": "a-1", "request": "#5 x"}]
+        explicit = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1, "link": "https://e/x"}]
+        self.assertEqual(self._dv(explicit)[0]["link"], "https://e/x")
+        commit = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1, "commit": "abc"}]
+        self.assertEqual(self._dv(commit, cfg_extra={"repo": "o/sia"})[0]["link"], "https://github.com/o/sia/commit/abc")
+        bare = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1}]
+        self.assertEqual(self._dv(bare)[0]["link"], "")
+
+    def test_version_never_borrows_project_pr_link(self):
+        d = {x["kind"]: x for x in self.data["deliverables"]}
+        self.assertEqual(d["version"]["link"], "")
+
 
 if __name__ == "__main__":
     unittest.main()
