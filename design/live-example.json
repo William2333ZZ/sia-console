@@ -3008,7 +3008,7 @@
  "seats": [
   {
    "id": 1,
-   "name": "席位 1",
+   "name": "1 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -4365,7 +4365,7 @@
   },
   {
    "id": 2,
-   "name": "席位 2",
+   "name": "2 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -5227,7 +5227,7 @@
   },
   {
    "id": 3,
-   "name": "席位 3",
+   "name": "3 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -6419,7 +6419,7 @@
   },
   {
    "id": 4,
-   "name": "席位 4",
+   "name": "4 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -6995,7 +6995,7 @@
   },
   {
    "id": 5,
-   "name": "席位 5",
+   "name": "5 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -7428,7 +7428,7 @@
   },
   {
    "id": 6,
-   "name": "席位 6",
+   "name": "6 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -7586,7 +7586,7 @@
   },
   {
    "id": 7,
-   "name": "席位 7",
+   "name": "7 号 Codex",
    "harness": "codex",
    "machine": "local",
    "agency": "sia",
@@ -7612,7 +7612,7 @@
   },
   {
    "id": 8,
-   "name": "席位 8",
+   "name": "8 号 Codex",
    "harness": "codex",
    "machine": "local",
    "agency": "sia",
@@ -8586,7 +8586,8 @@
  "pipelines": {
   "harmony": {
    "agency": "harmony",
-   "title": "Android → HarmonyOS 自动化流水线",
+   "line": "android-to-harmony",
+   "title": "Android → HarmonyOS 自动化产线",
    "updated": "2026-12-10",
    "stages": [
     {"id": "0", "name": "用户级安装 + 免密钥自检", "done_when": "用户目录下装好工具链，不依赖任何密钥也能跑通自检", "who": ["repo", "server"], "status": "done", "blocked_by": "", "evidence": "docs/RECON.md 第 5 节"},
@@ -8602,9 +8603,9 @@
     {"id": "10", "name": "知识回流", "done_when": "本次转译的经验写回知识库，下一次能用上", "who": ["repo"], "status": "todo", "blocked_by": "", "evidence": ""}
    ],
    "flow": [
-    {"id": "intake", "name": "需求材料", "status": "ready", "needs_stage": ""},
-    {"id": "analysis", "name": "分析与人工确认", "status": "ready", "needs_stage": ""},
-    {"id": "code", "name": "编码、审查与构建", "status": "not_ready", "needs_stage": "6"},
+    {"id": "intake", "name": "需求材料", "status": "ready", "needs_stage": "", "who": "机器作业"},
+    {"id": "analysis", "name": "分析与人工确认", "status": "ready", "needs_stage": "", "who": "Agent"},
+    {"id": "code", "name": "编码、审查与构建", "status": "not_ready", "needs_stage": "6", "who": "Agent", "back_to": "analysis"},
     {"id": "device", "name": "设备结论", "status": "not_ready", "needs_stage": "7"},
     {"id": "handoff", "name": "开发复核提测", "status": "not_ready", "needs_stage": "8"},
     {"id": "merge", "name": "集成与人工合入", "status": "not_ready", "needs_stage": "9"},

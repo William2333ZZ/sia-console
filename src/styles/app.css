@@ -338,6 +338,9 @@ button { font: inherit; color: inherit; }
 .flow-step.is-ready .flow-state { color: var(--ok); }
 .flow-step.is-not-ready .flow-state { color: var(--text-muted); }
 .flow-needs { color: var(--text-muted); font-size: var(--text-xs); }
+.flow-who { align-self: flex-start; }
+.flow-back { color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.pipe-build > summary { cursor: pointer; font-size: var(--text-sm); padding: var(--space-2) 0; overflow-wrap: anywhere; }
 .flow-arrow { display: flex; justify-content: center; color: var(--text-muted); padding: var(--space-1) var(--space-0); }
 .flow-arrow .arr-h { display: none; }
 .pipe-summary { margin-top: var(--space-2); color: var(--text-muted); }

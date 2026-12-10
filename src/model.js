@@ -3,7 +3,19 @@
 
 export const STATION_LABELS = { implement: "实现", review: "审查", check: "检查", land: "交付", pick: "选活", wait: "等决定", triage: "分诊" };
 export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex" };
-export const CATEGORY_LABELS = { picking: "选活", line: "Line" };
+/** Line（产线）的中文名。数据里 line 为空或 default 是默认产线；picking（选活）不是产线，是 Kernel 的杂务。 */
+export const LINE_LABELS = { default: "默认产线", "android-to-harmony": "安卓转鸿蒙", picking: "选活" };
+/** 一段 / 一次 Run 属于哪条 Line：category 是 picking 就是选活；category 是别的非 line 的值原样保留；否则取 line 字段，空 = default。 */
+export function lineKey(category, line) {
+  const c = str(category);
+  if (c === "picking") return "picking";
+  if (c !== "" && c !== "line") return c;
+  const l = str(line).trim();
+  return l === "" ? "default" : l;
+}
+export const lineLabel = (key) => LINE_LABELS[key] ?? str(key);
+/** 时间线一行的名字：“1 号 Claude Code”（序号 + Harness 名）。 */
+export const seatLabel = (id, harness) => `${str(id)} 号${harness ? ` ${harnessLabel(harness)}` : ""}`;
 export const PAUSED_LABELS = { picking: "选活" };
 export const DECISION_LABELS = { thinking: "在想", approved: "已批准", rejected: "已拒绝", answered: "已回答" };
 export const DECISION_ORDER = ["thinking", "approved", "rejected", "answered"];
@@ -15,7 +27,7 @@ export const FILTER_GROUPS = [
   { key: "model", label: "模型" },
   { key: "machine", label: "机器" },
   { key: "agency", label: "Agency" },
-  { key: "category", label: "类别" },
+  { key: "category", label: "产线" },
 ];
 export const RELEASE_LIMIT = 12;
 export const FEED_LIMIT = 30;
@@ -211,6 +223,7 @@ function cleanSegments(rawSegs, win, now) {
       title: str(raw.title),
       agency: str(raw.agency),
       category: str(raw.category),
+      line: str(raw.line),
       station: str(raw.station),
       live: raw.live === true,
       startMs: clip.startMs,
@@ -390,6 +403,8 @@ function buildSegments(rawSegs, win, now) {
       stationLabel: stationLabel(s.station),
       known: isKnownStation(s.station),
       category: s.category,
+      lineKey: lineKey(s.category, s.line),
+      lineLabel: lineLabel(lineKey(s.category, s.line)),
       agency: s.agency,
       live: s.live,
       parts: s.raw,
@@ -453,13 +468,13 @@ export function seatFacets(seat) {
     model: uniq(modelsOf(seat?.models).map(([, v]) => v)),
     machine: uniq([str(seat?.machine)]),
     agency: uniq([str(seat?.agency), ...segs.map((s) => str(s.agency))]),
-    category: uniq(segs.map((s) => str(s.category))),
+    category: uniq(segs.map((s) => lineKey(s.category, s.line))),
   };
 }
 
 export function facetLabel(group, value) {
   if (group === "harness") return harnessLabel(value);
-  if (group === "category") return CATEGORY_LABELS[value] ?? value;
+  if (group === "category") return lineLabel(value);
   return value;
 }
 
@@ -539,7 +554,7 @@ export function buildSeat(raw, ctx) {
   const idle = busy ? null : idleFor(raw.segments, now);
   return {
     id,
-    name: str(raw.name) || `产线 ${str(id)}`,
+    name: seatLabel(id, raw.harness),
     harness: str(raw.harness),
     harnessLabel: raw.harness ? harnessLabel(raw.harness) : "",
     machine: str(raw.machine),
@@ -616,13 +631,14 @@ export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
   return { total: all.length, thinking: thinking.length, items };
 }
 
-export function buildFeed(raw, limit = FEED_LIMIT) {
+export function buildFeed(raw, limit = FEED_LIMIT, names = new Map()) {
   const items = list(raw)
     .filter(isObj)
     .map((e) => ({
       kind: str(e.kind),
       kindLabel: FEED_LABELS[e.kind] ?? str(e.kind),
       seat: e.seat === null || e.seat === undefined ? null : e.seat,
+      seatLabel: e.seat === null || e.seat === undefined ? "" : (names.get(str(e.seat)) ?? seatLabel(e.seat)),
       text: str(e.text),
       ts: toMs(e.at),
       at: formatClock(e.at),
@@ -664,7 +680,7 @@ export function dayStartMs(iso) {
   return toMs(`${m[1]}T00:00:00${m[2] ?? ""}`);
 }
 
-export function buildDeliverables(raw, { selection = {}, now = null, nowIso = "", agencies = [], limit = DELIVERABLE_LIMIT } = {}) {
+export function buildDeliverables(raw, { selection = {}, now = null, nowIso = "", agencies = [], limit = DELIVERABLE_LIMIT, names = new Map() } = {}) {
   const all = list(raw)
     .filter(isObj)
     .map((r) => {
@@ -683,6 +699,7 @@ export function buildDeliverables(raw, { selection = {}, now = null, nowIso = ""
         summary: str(r.summary),
         run: str(r.run),
         seat: r.seat === null || r.seat === undefined || r.seat === "" ? null : r.seat,
+        seatLabel: r.seat === null || r.seat === undefined || r.seat === "" ? "" : (names.get(str(r.seat)) ?? seatLabel(r.seat)),
         link: safeLink(r.link),
       };
     })
@@ -800,7 +817,7 @@ export function pickRun(current, clicked) {
 }
 
 /** 选中的 Run -> 详情视图模型。没选返回 null；runs 里找不到返回 {missing: true}。 */
-export function buildRunDetail(rawRuns, runId, now, win = null) {
+export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map()) {
   if (runId === null || runId === undefined || runId === "") return null;
   const id = str(runId);
   const raw = Array.isArray(rawRuns) ? rawRuns.find((r) => isObj(r) && str(r.id) === id) : null;
@@ -825,7 +842,7 @@ export function buildRunDetail(rawRuns, runId, now, win = null) {
   const spanEnd = e0 ?? num(now);
   const state = str(raw.state);
   const ref = str(raw.ref).trim();
-  const seat = raw.seat === null || raw.seat === undefined || raw.seat === "" ? "" : `产线 ${str(raw.seat)}`;
+  const seat = raw.seat === null || raw.seat === undefined || raw.seat === "" ? "" : (names.get(str(raw.seat)) ?? seatLabel(raw.seat));
   return {
     id,
     ordinal: runOrdinal(id),
@@ -835,6 +852,7 @@ export function buildRunDetail(rawRuns, runId, now, win = null) {
     ref: { text: ref, url: safeUrl(ref) },
     agency: str(raw.agency),
     seat,
+    line: lineLabel(lineKey(raw.category, raw.line)),
     state,
     stateLabel: RUN_STATE_LABELS[state] ?? (state || "状态未知"),
     stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
@@ -851,7 +869,7 @@ export function buildRunDetail(rawRuns, runId, now, win = null) {
 
 export const PIPE_STATUS_LABELS = { done: "已完成", doing: "进行中", blocked: "被卡住", todo: "未开始" };
 export const PIPE_WHO_LABELS = { repo: "仓库", server: "服务器", owner: "负责人" };
-export const FLOW_STATUS_LABELS = { ready: "走得到", not_ready: "走不到" };
+export const FLOW_STATUS_LABELS = { ready: "已开通", not_ready: "未开通" };
 
 const stageOrder = (a, b) => {
   const an = /^\d+$/.test(a.id);
@@ -863,7 +881,7 @@ const stageOrder = (a, b) => {
 
 /** 一个 Agency 的流水线 -> 视图模型。raw 是导出脚本放在 pipelines[名字] 下的东西；坏数据返回 { error }。 */
 export function buildPipeline(name, raw) {
-  const base = { name: str(name), agencyLabel: agencyLabel(name) };
+  const base = { name: str(name), agencyLabel: agencyLabel(name), lineLabel: lineLabel(lineKey("", isObj(raw) ? raw.line : "")) };
   if (!isObj(raw)) return { ...base, error: "格式不对" };
   if (raw.error !== undefined) return { ...base, error: str(raw.error) || "读不到" };
   if (!Array.isArray(raw.stages)) return { ...base, error: "缺少 stages 列表" };
@@ -900,6 +918,8 @@ export function buildPipeline(name, raw) {
         status: known ? status : "unknown",
         statusLabel: known ? FLOW_STATUS_LABELS[status] : status || "状态未知",
         needsStage: str(f.needs_stage),
+        backTo: str(f.back_to),
+        who: str(f.who),
       };
     });
   const needs = list(raw.owner_needs)
@@ -948,6 +968,7 @@ export function buildConsole(data, opts = {}) {
   const deliverAgencies = [...list(d.agencies), ...pipeNames, ...list(d.deliverables).filter(isObj).map((x) => x.agency)];
   const filters = deriveFilters(rawSeats, deliverAgencies);
   const selection = pruneSelection(opts.selection, filters);
+  const names = new Map(rawSeats.map((s) => [str(s.id), seatLabel(s.id, s.harness)]));
   const ctx = { win, now, releases: releases.all };
   const seats = rawSeats
     .slice()
@@ -960,7 +981,7 @@ export function buildConsole(data, opts = {}) {
   const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
     selectedRun,
-    detail: buildRunDetail(d.runs, selectedRun, now, win),
+    detail: buildRunDetail(d.runs, selectedRun, now, win, names),
     source: opts.source ?? { kind: "live", reason: "" },
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
@@ -981,8 +1002,8 @@ export function buildConsole(data, opts = {}) {
     hiddenSeats: seats.length - shown.length,
     pipelines: buildPipelines(d.pipelines, selection),
     decisions: buildDecisions(d.decisions, now),
-    feed: buildFeed(d.feed),
+    feed: buildFeed(d.feed, FEED_LIMIT, names),
     releases: { count: releases.count, items: releases.items },
-    deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies) }),
+    deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies), names }),
   };
 }

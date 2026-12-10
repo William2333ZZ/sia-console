@@ -30,7 +30,11 @@ test("取数：按 id 找到那次 Run，字段和各站用时都齐", () => {
   const d = buildRunDetail([run()], "a-0315", Date.parse(NOW));
   assert.equal(d.ordinal, "第 315 次 Run");
   assert.equal(d.item, 26);
-  assert.equal(d.seat, "产线 2");
+  assert.equal(d.seat, "2 号");
+  assert.equal(buildRunDetail([run()], "a-0315", Date.parse(NOW), null, new Map([["2", "2 号 Claude Code"]])).seat, "2 号 Claude Code");
+  assert.equal(d.line, "默认产线");
+  assert.equal(buildRunDetail([run({ line: "android-to-harmony" })], "a-0315", Date.parse(NOW)).line, "安卓转鸿蒙");
+  assert.equal(buildRunDetail([run({ category: "picking" })], "a-0315", Date.parse(NOW)).line, "选活");
   assert.deepEqual(d.stations.map((s) => s.durationText), ["20 分钟", "5 分钟", "4 分钟"]);
   assert.equal(d.stations[2].known, false);
   assert.equal(Math.round(d.stations.reduce((a, s) => a + s.pct, 0)), 100);
@@ -84,7 +88,9 @@ test("渲染：转义，单与交付是链接，没有任何按钮/表单，不�
   assert.ok(!html.includes("<img"));
   assert.doesNotMatch(html, /<(button|input|form|select|textarea)\b/i);
   assert.doesNotMatch(html, /席位/);
-  assert.match(html, /产线 3 做完/);
+  assert.match(html, /3 号 做完/);
+  assert.doesNotMatch(html, /产线 \d/);
+  assert.match(html, /<dt>产线<\/dt><dd>默认产线<\/dd>/);
   assert.doesNotMatch(html, /href="javascript/);
   const ok = renderDetail(buildRunDetail([run()], "a-0315", Date.parse(NOW)));
   assert.match(ok, /href="https:\/\/github.com\/o\/r\/issues\/26"/);

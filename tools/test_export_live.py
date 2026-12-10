@@ -100,8 +100,8 @@ class Lines(ExportCase):
         self.d = self.build()
         self.seat = {s["id"]: s for s in self.d["seats"]}
 
-    def test_seat_names_are_production_lines_and_field_is_seats(self):
-        self.assertEqual([s["name"] for s in self.d["seats"]], ["产线 1", "产线 2", "产线 3", "产线 4"])
+    def test_seat_names_are_ordinal_plus_harness_and_field_is_seats(self):
+        self.assertEqual([s["name"] for s in self.d["seats"]], ["1 号 Claude Code", "2 号 Claude Code", "3 号 Claude Code", "4 号 Claude Code"])
         self.assertNotIn("席位", json.dumps(self.d, ensure_ascii=False))
 
     def test_run_stations_in_order(self):
