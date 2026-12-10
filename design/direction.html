@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIA console · 方向稿</title>
+<style>
+:root{
+  --bg:#0a0b0d; --panel:#111317; --panel2:#15181d; --line:#1f242c; --line2:#2a313b;
+  --txt:#e8eaed; --dim:#8b94a1; --mute:#5b6470;
+  --gold:#e8b45a; --gold2:#f6d38a; --live:#4fe3b0; --spec:#8f9bff; --impl:#4fe3b0; --rev:#e8b45a; --chk:#5ac8fa; --land:#ff7ab6;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1200px 500px at 70% -10%,rgba(232,180,90,.08),transparent 60%),radial-gradient(900px 500px at 0% 0%,rgba(79,227,176,.06),transparent 60%)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 28px 40px}
+header{display:flex;align-items:center;gap:28px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.14em;font-size:13px}
+.brand i{width:9px;height:9px;border-radius:50%;background:var(--live);box-shadow:0 0 0 4px rgba(79,227,176,.15),0 0 18px var(--live);animation:beat 1.6s infinite}
+@keyframes beat{50%{transform:scale(.7);opacity:.6}}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font-size:26px;font-weight:600;line-height:1}
+.stat span{font-size:11px;color:var(--dim);letter-spacing:.08em}
+.stat .up{color:var(--live);font-size:11px;margin-left:6px}
+.spacer{flex:1}
+.quota{display:flex;align-items:center;gap:10px}
+.bar{width:150px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:45%;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.need{display:flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;border:1px solid rgba(232,180,90,.45);border-radius:999px;background:rgba(232,180,90,.08);color:var(--gold2);cursor:pointer}
+.need b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;background:var(--gold);color:#1a1204;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;margin-top:22px}
+h2{font-size:11px;letter-spacing:.16em;color:var(--dim);font-weight:600;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h2 em{font-style:normal;color:var(--mute);letter-spacing:0;font-weight:400}
+.board{background:linear-gradient(180deg,var(--panel),#0d0f12);border:1px solid var(--line);border-radius:14px;padding:18px 0 8px;position:relative;overflow:hidden}
+.axis{display:grid;grid-template-columns:150px 1fr;padding:0 18px;color:var(--mute);font-size:11px}
+.ticks{position:relative;height:18px}
+.ticks span{position:absolute;transform:translateX(-50%);font-family:var(--mono)}
+.lane{display:grid;grid-template-columns:150px 1fr;align-items:center;padding:10px 18px;border-top:1px solid var(--line)}
+.who{display:flex;flex-direction:column;gap:2px}
+.who b{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.who b i{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 10px var(--live)}
+.who small{color:var(--dim);font-size:11px}
+.idle .who b i{background:var(--mute);box-shadow:none}
+.idle{opacity:.45}
+.track{position:relative;height:44px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/12 - 1px),rgba(255,255,255,.035) calc(100%/12 - 1px) calc(100%/12))}
+.seg{position:absolute;top:6px;height:20px;border-radius:5px;display:flex;align-items:center;padding:0 8px;font-size:11px;font-weight:600;color:#0a0b0d;white-space:nowrap;overflow:hidden}
+.seg.spec{background:var(--spec)}.seg.impl{background:var(--impl)}.seg.rev{background:var(--rev)}.seg.chk{background:var(--chk)}.seg.land{background:var(--land)}
+.seg.old{opacity:.32}
+.seg.head{box-shadow:0 0 22px -2px currentColor;overflow:visible}
+.seg.head::after{content:"";position:absolute;inset:0;border-radius:5px;background:linear-gradient(90deg,transparent 0,rgba(255,255,255,.55) 50%,transparent 100%);background-size:60px 100%;background-repeat:no-repeat;animation:sweep 1.4s linear infinite}
+@keyframes sweep{from{background-position:-60px 0}to{background-position:calc(100% + 60px) 0}}
+.ship{position:absolute;top:2px;width:2px;height:28px;background:var(--gold)}
+.ship::after{content:attr(data-v);position:absolute;top:-2px;left:6px;font:600 10px var(--mono);color:var(--gold2);white-space:nowrap}
+.say{position:absolute;left:0;right:0;bottom:0;font:11px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.say b{color:var(--txt);font-weight:500}
+.say .car{display:inline-block;width:6px;height:11px;background:var(--live);vertical-align:-1px;margin-left:4px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.now{position:absolute;top:36px;bottom:0;width:1px;background:linear-gradient(var(--live),transparent);right:18px}
+.now::before{content:"现在";position:absolute;top:-16px;right:-12px;font-size:10px;color:var(--live);letter-spacing:.1em}
+.legend{display:flex;gap:16px;padding:12px 18px 6px;color:var(--dim);font-size:11px;border-top:1px solid var(--line)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+aside{display:flex;flex-direction:column;gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.q{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.q:first-of-type{border-top:0;padding-top:0}
+.q .t{font:600 10px var(--mono);padding:2px 6px;border-radius:4px;height:fit-content;white-space:nowrap}
+.q .t.a{background:rgba(143,155,255,.16);color:var(--spec)}.q .t.b{background:rgba(232,180,90,.16);color:var(--gold2)}
+.q p{margin:0;font-size:13px}.q small{color:var(--mute);font-size:11px}
+.q:hover p{color:var(--gold2)}
+.feed{font:12px var(--mono);max-height:230px;overflow:hidden;display:flex;flex-direction:column;gap:7px}
+.feed div{display:flex;gap:10px;color:var(--dim);animation:in .5s ease}
+.feed div b{color:var(--mute);font-weight:400}.feed div span{color:var(--txt)}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+.rel{margin-top:22px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.v{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative;overflow:hidden}
+.v::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--gold)}
+.v b{font-size:20px}.v small{display:block;color:var(--mute);font:11px var(--mono)}.v p{margin:6px 0 0;font-size:12px;color:var(--dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v.new{border-color:rgba(232,180,90,.5);box-shadow:0 0 30px -12px var(--gold)}
+@media(max-width:900px){main{grid-template-columns:1fr}.rel{grid-template-columns:repeat(2,1fr)}header{flex-wrap:wrap;gap:16px}.axis,.lane{grid-template-columns:96px 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><i></i>SIA · AGENCY</div>
+  <div class="stat"><b class="num" id="ver">193</b><span>当前版本<span class="up" id="today">今天 +21</span></span></div>
+  <div class="stat"><b class="num" id="runs">279</b><span>累计 RUN</span></div>
+  <div class="stat"><b class="num"><span id="busy">5</span><span style="color:var(--mute)">/8</span></b><span>席位在忙</span></div>
+  <div class="spacer"></div>
+  <div class="quota"><div class="stat"><b class="num" style="font-size:16px">45%</b><span>套餐用量 · 周六 22:00 重置</span></div><div class="bar"><i></i></div></div>
+  <div class="need"><b class="num">27</b>今天的决策</div>
+</header>
+
+<main>
+<section>
+  <h2>席位时间线 <em>最近 60 分钟 · 每个色块是一站</em></h2>
+  <div class="board">
+    <div class="axis"><div></div><div class="ticks" id="ticks"></div></div>
+    <div id="lanes"></div>
+    <div class="now"></div>
+    <div class="legend"><span><i style="background:var(--spec)"></i>规格</span><span><i style="background:var(--impl)"></i>实现</span><span><i style="background:var(--rev)"></i>审查</span><span><i style="background:var(--chk)"></i>检查</span><span><i style="background:var(--land)"></i>交付</span><span><i style="background:var(--gold);width:2px;height:11px"></i>换上新版本</span></div>
+  </div>
+  <div class="rel" id="rel"></div>
+</section>
+
+<aside>
+  <div class="card">
+    <h2>决策 <em>由决策 Agent 处理，你只看</em></h2>
+    <div class="q"><span class="t a">已批准</span><div><p>#545 被拒命令的去向按角色分开</p><small class="num">11:19 · 理由：不改 Kernel，改动小</small></div></div>
+    <div class="q"><span class="t b">已回答</span><div><p>#96 已不成立，关掉</p><small class="num">11:14 · 核对了三个文件都已删除</small></div></div>
+    <div class="q"><span class="t a">已拒绝</span><div><p>#551 与 #545 重复</p><small class="num">11:33 · 并入 #545</small></div></div>
+    <div class="q"><span class="t b">在想</span><div><p>#547 console 第一单的后续四项</p><small class="num">已 2 分钟 · 正在核对第 2 项</small></div></div>
+  </div>
+  <div class="card">
+    <h2>正在发生</h2>
+    <div class="feed" id="feed"></div>
+  </div>
+</aside>
+</main>
+</div>
+<script>
+const W=60;
+const seats=[
+ {n:"席位 1",p:"Claude Code",job:"#541 console 第一单",segs:[[2,9,"spec","规格"],[9,31,"impl","实现"],[31,44,"rev","审查"],[44,52,"impl","返工"],[52,60,"chk","检查"]],say:["npm test · <b>18/18</b> 通过","核对交付说明","准备推分支 sia/a-0277"]},
+ {n:"席位 2",p:"Claude Code",job:"#545 被拒命令的去向",segs:[[0,14,"rev","#535 审查",1],[14,18,"land","换上",1],[20,41,"impl","实现"],[41,60,"rev","审查"]],ship:[[18,"v192"]],say:["读 sia/workflow.py 第 249 行","跑 <b>test_tool_rule</b>","写变更说明"]},
+ {n:"席位 3",p:"Claude Code",job:"选活 · 第 280 轮",segs:[[5,22,"impl","#536 实现",1],[22,30,"rev","审查",1],[30,33,"land","换上",1],[47,60,"spec","选活"]],ship:[[33,"v193"]],say:["核对 #502 第 3 条","按 p0 → p1 → p2 排序","起草 <b>2</b> 张单"]},
+ {n:"席位 4",p:"Claude Code",job:"#522 测试类位置",segs:[[36,54,"impl","实现"],[54,60,"rev","审查"]],say:["扫描 sia/tests 下 <b>64</b> 个文件","挪动 FollowUps180"]},
+ {n:"席位 5",p:"空闲",idle:1,segs:[[3,20,"impl","#530",1],[20,27,"rev","审查",1]],ship:[[28,"v188"]],say:["等下一单"]},
+ {n:"席位 6",p:"Claude Code · 空闲",idle:1,segs:[],say:["等下一单"]},
+ {n:"席位 7",p:"Codex",job:"#546 已知缺口说明",segs:[[0,10,"impl","#534 实现",1],[10,17,"rev","审查",1],[40,60,"impl","实现"]],ship:[[19,"v190"]],say:["改 docs/target.md","补一条文档测试"]},
+ {n:"席位 8",p:"Codex · 空闲",idle:1,segs:[],say:["等下一单"]},
+];
+const tk=document.getElementById("ticks");
+for(let m=0;m<=60;m+=10){const s=document.createElement("span");s.style.left=(m/W*100)+"%";s.textContent=m==60?"":"-"+(60-m)+"′";tk.appendChild(s)}
+const L=document.getElementById("lanes");
+seats.forEach((s,i)=>{
+  const d=document.createElement("div");d.className="lane"+(s.idle?" idle":"");
+  let h=`<div class="who"><b><i></i>${s.n}</b><small>${s.p}</small></div><div class="track">`;
+  s.segs.forEach((g,j)=>{const last=j==s.segs.length-1&&!s.idle;h+=`<div class="seg ${g[2]} ${g[4]?"old":""} ${last?"head":""}" style="left:${g[0]/W*100}%;width:${(g[1]-g[0])/W*100}%;color:var(--${g[2]})"><span style="color:#0a0b0d">${g[3]}</span></div>`});
+  (s.ship||[]).forEach(v=>h+=`<div class="ship" data-v="${v[1]}" style="left:${v[0]/W*100}%"></div>`);
+  h+=`<div class="say" id="say${i}">${s.idle?"":"<b>"+s.job+"</b> · "}${s.say[0]}${s.idle?"":'<span class="car"></span>'}</div></div>`;
+  d.innerHTML=h;L.appendChild(d);
+});
+let t=0;
+setInterval(()=>{t++;seats.forEach((s,i)=>{if(s.idle)return;document.getElementById("say"+i).innerHTML="<b>"+s.job+"</b> · "+s.say[t%s.say.length]+'<span class="car"></span>'})},2600);
+const rels=[[193,"11:26","自定义 Line 的技能请求上限写进说明"],[192,"11:21","把关方先核对动手方做不做得到"],[191,"11:16","可关来源单的提示挪到审查之前"],[190,"11:11","教训第 8 条：提交会被压成一个"],[189,"11:06","“闭环”一词只留给整体条件"],[188,"11:02","选活规矩：交回去的东西写准"]];
+const R=document.getElementById("rel");
+function drawRel(){R.innerHTML=rels.slice(0,6).map((r,i)=>`<div class="v ${i==0?"new":""}"><small>${r[1]}</small><b class="num">v${r[0]}</b><p>${r[2]}</p></div>`).join("")}
+drawRel();
+const ev=["席位 1 · 检查通过，开始交付","席位 4 · 交给把关方","Kernel · 推分支 sia/a-0277","席位 2 · 审查：通过","Kernel · 防砖化检查通过","席位 3 · 选活交了 2 张草稿","席位 7 · 跑测试 412 项","Kernel · PR 已合并"];
+const F=document.getElementById("feed");let e=0,ver=193,runs=279;
+function push(){const d=new Date(),x=document.createElement("div");x.innerHTML=`<b>${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}:${String(d.getSeconds()).padStart(2,"0")}</b><span>${ev[e++%ev.length]}</span>`;F.prepend(x);while(F.children.length>8)F.lastChild.remove();
+  if(e%5==0){ver++;runs++;document.getElementById("ver").textContent=ver;document.getElementById("runs").textContent=runs;document.getElementById("today").textContent="今天 +"+(ver-172);rels.unshift([ver,x.querySelector("b").textContent.slice(0,5),"席位 2 的改动已换上"]);drawRel()}}
+for(let i=0;i<5;i++)push();setInterval(push,2200);
+</script>
+</body>
+</html>
