@@ -282,7 +282,19 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
       if (short[i]) {
         let hi = inCap(i) ? capRight : Infinity;
         for (let m = i + 1; m < n; m++) if (disjoint(i, m)) hi = Math.min(hi, l[m]);
-        b.left = Math.max(lo, hi - minW >= lo - E ? Math.min(l[i], hi - minW) : l[i]);
+        // 和别的段在数据里重叠的短段：向左撑不早于它重叠的段的真实开始，也不早于自己的真实开始（若后面有段与它重叠）；
+        // 撑完左端若和前面重叠的段的左端重合（会完全盖住），就退回原位只向右撑。
+        let floor = lo;
+        let overlapsLater = false;
+        for (let k = 0; k < n; k++) {
+          if (k === i || disjoint(i, k)) continue;
+          if (k < i) floor = Math.max(floor, l[k]);
+          else overlapsLater = true;
+        }
+        if (overlapsLater) floor = Math.max(floor, l[i]);
+        let left = hi - minW >= lo - E ? Math.max(floor, Math.min(l[i], hi - minW)) : l[i];
+        for (let k = 0; k < i; k++) if (!disjoint(i, k) && Math.abs(out[k].left - left) < 0.01) left = l[i];
+        b.left = Math.max(lo, left);
         b.width = minW;
       } else if (lo > l[i]) {
         b.left = lo;

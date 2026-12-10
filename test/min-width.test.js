@@ -122,6 +122,16 @@ test("第一段撑宽后不盖住原本不相交的第三段", () => {
   assert.ok(out[0].width >= M - 1e-9);
 });
 
+test("数据里重叠的短段不向左撑，也不被完全盖住", () => {
+  const boxes = [[10, 0.3], [10.2, 0.1], [10.3, 2]];
+  const out = run(boxes);
+  out.forEach((b, i) => assert.ok(b.left >= boxes[i][0] - 1e-9, `第 ${i} 段早于真实开始：${JSON.stringify(out)}`));
+  assert.notDeepEqual(out[0], out[1]);
+  assert.ok(out[0].left < out[1].left);
+  assert.ok(right(out[1]) <= out[2].left + 1e-9);
+  assert.ok(out.every((b) => b.width >= M - 1e-9));
+});
+
 test("放不下：现在线太近时按比例压小最小宽度，不越过现在线、互不叠", () => {
   const boxes = [[0, 0.1], [0.1, 0.1], [0.2, 0.1]];
   const out = run(boxes, 0.3);
