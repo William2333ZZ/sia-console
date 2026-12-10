@@ -192,21 +192,28 @@ function chainStarts(rawSegs, win, now) {
     const s = toMs(raw.start);
     const e = raw.live === true && noEnd(raw) ? num(now) : toMs(raw.end);
     if (s === null || e === null || e <= s) continue;
-    items.push({ raw, s, e });
+    // 排序与相邻判断用裁剪后的起止（与 cleanSegments 喂给 mergeSegments 的一致）；
+    // 窗口外的段不会画，只按原始起止参与串联，它们排在可见段之外，不会夹在两个可见段之间。
+    const clip = clipSegment(raw, win, now);
+    items.push({ raw, s, a: clip ? clip.startMs : s, b: clip ? clip.endMs : e, hidden: !clip });
   }
-  items.sort((a, b) => a.s - b.s || a.e - b.e);
+  items.sort((x, y) => x.a - y.a || x.b - y.b);
   const out = new Map();
-  const last = new Map();
+  // 与 mergeSegments 同一判断：只和排序后紧邻的上一串合并，中间夹了别的段就断开。
+  let prev = null;
   for (const it of items) {
-    const key = `${str(it.raw.run)}|${str(it.raw.station)}|${num(it.raw.item)}`;
-    const prev = last.get(key);
-    if (prev && it.s - prev.end <= MERGE_GAP_MS) {
-      prev.end = Math.max(prev.end, it.e);
-      out.set(it.raw, prev.start);
+    const run = str(it.raw.run);
+    const station = str(it.raw.station);
+    const item = num(it.raw.item);
+    // 前面全是窗口外的小段时，接上它的可见段按原始开始时间比（它在窗口左端被裁掉的那截不算间隔）。
+    const gap = (prev && prev.hidden ? it.s : it.a) - (prev ? prev.end : 0);
+    if (prev && prev.run === run && prev.station === station && prev.item === item && gap <= MERGE_GAP_MS) {
+      prev.end = Math.max(prev.end, it.b);
+      prev.hidden = prev.hidden && it.hidden;
     } else {
-      last.set(key, { start: it.s, end: it.e });
-      out.set(it.raw, it.s);
+      prev = { run, station, item, start: it.s, end: it.b, hidden: it.hidden };
     }
+    out.set(it.raw, prev.start);
   }
   return out;
 }
