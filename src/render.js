@@ -105,7 +105,7 @@ function renderSay(seat) {
 }
 
 export function renderLane(seat, selectedRun = null) {
-  const segs = seat.segments.map((s, i) => renderSegment(s, `${seat.id}:${i}`, selectedRun)).join("");
+  const segs = seat.segments.map((s, i) => renderSegment(s, `${seat.id}:${s.segId ?? i}`, selectedRun)).join("");
   const runs = seat.runSpans.map((r) => `<li class="run-span run-${esc(r.tone)}${selectedRun !== null && r.run === selectedRun ? " is-selected" : ""}" style="left:${n(r.left)}%;width:${n(r.width)}%" aria-hidden="true"></li>`).join("");
   const marks = seat.marks
     .map((m) => `<li class="ship${m.left > 80 ? " ship-r" : ""}" style="left:${n(m.left)}%" data-v="${esc(verText(m.version))}" title="${esc(verText(m.version))} · ${esc(m.at ?? "")} 换上" aria-hidden="true"></li>`)

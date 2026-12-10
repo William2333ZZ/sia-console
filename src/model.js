@@ -186,6 +186,7 @@ function cleanSegments(rawSegs, win, now) {
       endMs: clip.endMs,
       clippedStart: clip.clippedStart,
       clippedEnd: clip.clippedEnd,
+      realStart: toMs(raw.start),
       raw: 1,
     });
   }
@@ -297,6 +298,8 @@ function buildSegments(rawSegs, win, now) {
       agency: s.agency,
       live: s.live,
       parts: s.raw,
+      // 稳定标识：Run + Station + 数据里真实的开始时间（不受窗口裁剪、不随前面段的增减变化）。
+      segId: `${s.run}|${s.station}|${s.realStart}`,
       left,
       width,
       showText: width >= MIN_LABEL_PCT,

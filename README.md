@@ -4,7 +4,7 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 
 ## 运行
 
-需要 **Node 22 或更新**（`npm test` 用 `node --test` 的文件通配）；看页面需要任意静态服务（下面用 Python 举例）。
+需要 **Node 22 或更新**（`npm test` 用 `node --test` 的文件通配）；跑测试还需要 **python3**（只用标准库，不装任何包；有个用例会跑 `test/test_export_runs.py`，没有 python3 会报 ENOENT）；看页面需要任意静态服务（下面用 Python 举例）。
 
 - **可用：静态服务**。在仓库根目录运行 `python3 -m http.server 8000`，打开 <http://127.0.0.1:8000/>。
 - **不可用：直接双击打开 `index.html`（`file://`）**。浏览器会拦截 `file://` 下的 ES 模块和 `fetch`。此时页面读不到任何数据，会显示空状态。
