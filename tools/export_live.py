@@ -460,6 +460,16 @@ def load_pipeline(path: Path):
     return data
 
 
+def raw_pipeline_line(path: Path):
+    """校验没过的 pipeline 文件里，只要还能解析成对象，就取它顶层的 line；取不到返回 None。"""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ln = data.get("line") if isinstance(data, dict) else None
+    return ln.strip() if isinstance(ln, str) and ln.strip() else None
+
+
 def parse_pipeline_args(argv):
     """收集所有 --pipeline 名字=文件路径；格式不对（没有 = 或名字为空）抛 ValueError。"""
     specs = []
@@ -502,12 +512,27 @@ def main(argv):
     sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
         loaded = {name: load_pipeline(Path(p)) for name, p in pipelines}  # 每轮重读：流水线文件会随工作推进而变
-        # Line 名：--line 优先；没给的 Agency 取它 pipeline.json 里的 line
-        lines = {n: p["line"].strip() for n, p in loaded.items() if isinstance(p.get("line"), str) and p["line"].strip()}
+        # Line 名：--line 优先；没给的 Agency 取它 pipeline.json 里的 line（校验没过的文件也尽量取到它写的 line）
+        paths = dict(pipelines)
+        lines, notes = {}, []
+        for n, p in loaded.items():
+            broken = set(p) == {"error"}
+            own = raw_pipeline_line(Path(paths[n])) if broken else (p["line"].strip() if isinstance(p.get("line"), str) and p["line"].strip() else None)
+            if own:
+                lines[n] = own
+            elif broken and n not in explicit_lines:
+                notes.append(f"pipeline {n} 读坏了（{p['error']}），拿不到它的 line，该 Agency 的 Run 按默认产线显示")
+            # 区块标题只读 pipelines[名字].line（读坏的也一样）：自己的 line，没有就用 --line 的值补上
+            shown = own or explicit_lines.get(n)
+            if shown and not (isinstance(p.get("line"), str) and p["line"].strip()):
+                loaded[n] = {**p, "line": shown}
         lines.update(explicit_lines)
         data = build(home, window, sia_repo, lines=lines)
+        data["warnings"].extend(notes)
         if loaded:
             data["pipelines"] = loaded
+        for n in sorted(set(paths) - set(data["agencies"])):
+            data["warnings"].append(f"pipeline 名 {n} 与任何 Agency 名都对不上，它的 line 不会用于 Run（pipeline 名必须等于 Agency 名）")
         write_atomic(data, out)
         if not every:
             return 0
