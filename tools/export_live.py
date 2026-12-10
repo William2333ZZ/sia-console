@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""决定方用：把 SIA 的交付记录（events.jsonl）导出成 console 页面读的 live.json。
+
+只读记录，不碰 Kernel 的状态，不读任何凭据。console 项目读不到 Kernel 存储（ADR-0006），
+所以数据由这个脚本从外面导出；以后换成 Kernel 自己的导出命令，格式保持这一份。
+
+用法：console_export.py <sia-home> <输出文件> [--window 分钟] [--watch 秒]
+"""
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+MODELS = {("claude-code", "implementer"): "claude-sonnet-5-5", ("claude-code", "reviewer"): "claude-opus-5-5",
+          ("codex", "implementer"): "gpt-6.2-astra", ("codex", "reviewer"): "gpt-6.2-sol"}
+ROLE_STATION = {"implementer": "implement", "reviewer": "review"}
+MACHINE = "local"
+MIN_SEG = 15  # 秒：比这短的一下（两次调用之间的空隙那种）并进前一段；不改任何一段是哪一站
+
+
+def ts(s):
+    return datetime.fromisoformat(s)
+
+
+def short(s, n):
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def load(home: Path):
+    out = []
+    with open(home / "kernel/records/events.jsonl", encoding="utf-8") as f:
+        for line in f:
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    return out
+
+
+def build(home: Path, window_min: int):
+    ev = load(home)
+    cfg = json.loads((home / "kernel/config.json").read_text(encoding="utf-8"))
+    slots = cfg.get("agent", {}).get("slots") or []
+    projects = sorted((cfg.get("projects") or {}).keys())
+    now = datetime.now().astimezone()
+    start = now - timedelta(minutes=window_min)
+    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    runs = {}  # attempt -> info
+    segs = []  # dict(seat, run, station, start, end)
+    open_seg = {}  # attempt -> seg
+    releases, decisions, feed = [], [], []
+    thinking = {}  # key -> decision (未定的)
+    version = None
+    versions_today = 0
+    paused = []
+
+    def run(a):
+        return runs.setdefault(a, {"id": a, "seat": None, "item": None, "title": "", "agency": "sia", "category": "line",
+                                   "programs": {}, "state": "running", "last": "", "started": None, "ended": None})
+
+    def close(a, t):
+        s = open_seg.pop(a, None)
+        if s:
+            s["end"] = t
+
+    def begin(a, station, t, label=None):
+        r = run(a)
+        cur = open_seg.get(a)
+        if cur and cur["station"] == station:
+            return
+        close(a, t)
+        s = {"seat": r["seat"], "run": a, "station": station, "start": t, "end": None, "label": label}
+        open_seg[a] = s
+        segs.append(s)
+
+    for e in ev:
+        t, k, a = e["time"], e["event"], e.get("attempt")
+        if k == "attempt_started":
+            r = run(a)
+            r["started"] = t
+            req = str(e.get("request", ""))
+            m = re.match(r"#(\d+)\s*(.*)", req)
+            r["item"], r["title"] = (int(m.group(1)), m.group(2)) if m else (None, req)
+            if "[console]" in req or e.get("project"):
+                r["agency"] = e.get("project") or "console"
+        elif k == "project_started":
+            run(a)["agency"] = e.get("project", "console")
+        elif k == "picking_started":
+            r = run(a)
+            r["category"], r["title"] = "picking", "选活"
+            begin(a, "pick", t)
+        elif k == "programs_assigned":
+            r = run(a)
+            r["seat"] = int(e.get("slot", 0)) + 1
+            r["programs"] = e.get("programs") or {}
+            for s in segs:
+                if s["run"] == a and s["seat"] is None:
+                    s["seat"] = r["seat"]
+        elif k == "call_started":
+            r = run(a)
+            if r["category"] != "picking":
+                begin(a, ROLE_STATION.get(e.get("role"), "implement"), t)
+            r["role"] = e.get("role")
+            r["harness"] = e.get("adapter")
+        elif k == "call_finished":
+            run(a)["last"] = short(e.get("output"), 120)
+        elif k == "candidate_checks_started" or k == "self_check_started":
+            begin(a, "check", t)
+        elif k in ("landing_queued", "landing_turn"):
+            begin(a, "land", t)
+        elif k == "attempt_paused":
+            close(a, t)
+            r = run(a)
+            r["state"] = "waiting" if e.get("status") == "waiting" else "stopped"
+            r["last"] = short(e.get("reason"), 120)
+            if r["state"] == "waiting":
+                begin(a, "wait", t)
+        elif k == "attempt_resumed":
+            close(a, t)
+            run(a)["state"] = "running"
+        elif k == "version_installed":
+            version = int(e["version"])
+            note = re.sub(r"^#+\s*改了什么\s*", "", str(e.get("change_note", "")).strip())
+            r = run(a)
+            releases.append({"version": version, "at": t, "summary": short(note, 90), "run": a,
+                             "item": r["item"], "seat": r["seat"]})
+            if ts(t) >= day0:
+                versions_today += 1
+            feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"换上第 {version} 版"})
+        elif k == "project_pr_merged":
+            r = run(a)
+            feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{r['agency']}：PR 已合并"})
+        elif k == "attempt_ended":
+            close(a, t)
+            r = run(a)
+            r["state"], r["ended"] = e.get("status", "ended"), t
+            if r["category"] != "picking":
+                feed.append({"at": t, "seat": r["seat"], "kind": "end",
+                             "text": f"#{r['item']} " + ("做完" if e.get("status") == "succeeded" else "没做成")})
+        elif k == "segment_ended":
+            r = run(a)
+            feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(e.get("reason"), 60)})
+        elif k == "item_approved":
+            decisions.append({"at": t, "kind": "approved", "subject": f"#{e.get('issue')}", "reason": "", "by": "decision-maker"})
+        elif k == "label_rejected":
+            decisions.append({"at": t, "kind": "rejected", "subject": f"#{e.get('issue')}",
+                              "reason": short(e.get("note"), 100), "by": "decision-maker"})
+            thinking.pop(a, None)
+        elif k == "question_answered":
+            decisions.append({"at": t, "kind": "answered", "subject": f"第 {int(a[2:])} 次 Run 的提问",
+                              "reason": short(e.get("answer"), 100), "by": "decision-maker"})
+            thinking.pop(a, None)
+        elif k == "order_answered":
+            decisions.append({"at": t, "kind": "approved" if e.get("approved") else "rejected",
+                              "subject": f"#{e.get('issue')}", "reason": "选活提的单", "by": "decision-maker"})
+        elif k in ("kernel_op_waiting", "question_asked", "picking_ask"):
+            thinking[a] = {"at": t, "kind": "thinking",
+                           "subject": short(e.get("question") or e.get("text") or f"第 {int(a[2:])} 次 Run 在等决定", 60),
+                           "reason": "", "by": "decision-maker"}
+        elif k == "decision_traced":
+            thinking.pop(a, None)
+        elif k == "dispatch_paused":
+            paused.append(e.get("program"))
+        elif k in ("dispatch_unpaused", "dispatch_resumed"):
+            paused = [p for p in paused if p != e.get("program")]
+
+    titles = {r["item"]: r["title"] for r in runs.values() if r["item"]}
+    for d in decisions:
+        m = re.match(r"#(\d+)$", d["subject"])
+        if m and titles.get(int(m.group(1))):
+            d["subject"] += " " + short(titles[int(m.group(1))], 40)
+
+    nowi = now.isoformat(timespec="seconds")
+    seats = []
+    for i, sl in enumerate(slots):
+        sid = i + 1
+        harness = sl.get("implementer", "claude-code")
+        mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start]
+        live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
+        cur = max(live, key=lambda r: r["started"] or "") if live else None
+        seat = {"id": sid, "name": f"席位 {sid}", "harness": harness, "machine": MACHINE,
+                "agency": sl.get("agency", "sia"),
+                "models": {role: MODELS.get((sl.get(role, harness), role), "") for role in ("implementer", "reviewer")},
+                "state": "idle" if not cur else ("waiting" if cur["state"] == "waiting" else "busy"),
+                "current": None, "segments": []}
+        if cur:
+            role = cur.get("role", "implementer")
+            seat["agency"] = cur["agency"]
+            seat["current"] = {"run": cur["id"], "item": cur["item"], "title": short(cur["title"], 60),
+                               "category": cur["category"], "station": (open_seg.get(cur["id"]) or {}).get("station"),
+                               "model": MODELS.get((cur.get("harness", harness), role), ""), "since": cur["started"],
+                               "last_line": cur["last"]}
+        merged = []
+        for s in sorted(mine, key=lambda x: x["start"]):
+            p = merged[-1] if merged else None
+            dur = (ts(s["end"] or nowi) - ts(s["start"])).total_seconds()
+            if p and p["run"] == s["run"] and p["end"] and (p["station"] == s["station"] or (dur < MIN_SEG and s["end"])):
+                p["end"] = s["end"]  # 同一站接着做，或很短的一下：并进前一段
+                continue
+            merged.append(dict(s))
+        for s in merged:
+            r = runs[s["run"]]
+            seat["segments"].append({"run": s["run"], "item": r["item"], "title": short(r["title"], 40),
+                                     "agency": r["agency"], "category": r["category"], "station": s["station"],
+                                     "start": max(s["start"], start.isoformat(timespec="seconds")),
+                                     # 还在进行的一段：结束时间写成“现在”，页面才会把它画到“现在”线
+                                     "end": s["end"] or nowi, "live": s["end"] is None and r["state"] in ("running", "waiting")})
+        seats.append(seat)
+
+    cut = start.isoformat(timespec="seconds")
+    # 决策以决定方的待办记录为准（记录里有每一项问了什么、怎么答的、什么时候答的）。
+    decisions, pend = [], []
+    try:
+        inbox = json.loads((home / "kernel/channel/inbox.json").read_text(encoding="utf-8")).get("items") or []
+    except (OSError, ValueError):
+        inbox = []
+    for it in inbox:
+        issue = it.get("issue")
+        subject = (f"#{issue} " + short(titles.get(int(issue), ""), 40)).strip() if issue else \
+            short(it.get("question") or it.get("what") or it.get("content"), 60)
+        if it.get("status") == "pending":
+            pend.append({"at": it.get("asked_at"), "kind": "thinking", "subject": subject, "reason": "", "by": "decision-maker"})
+        elif it.get("status") == "answered" and (it.get("answered_at") or "") >= day0.isoformat():
+            kind = "answered" if it.get("kind") == "question" else ("approved" if it.get("approved") else "rejected")
+            decisions.append({"at": it["answered_at"], "kind": kind, "subject": subject,
+                              "reason": short(it.get("answer") or it.get("note"), 110), "by": "decision-maker",
+                              "waited_seconds": int((ts(it["answered_at"]) - ts(it["asked_at"])).total_seconds())})
+    decisions.sort(key=lambda d: d["at"])
+    usage = []
+    try:
+        plan = json.loads((home / "kernel/state/plan.json").read_text(encoding="utf-8"))
+        for prog, rec in sorted(plan.items()):
+            w = (rec.get("windows") or {}).get("seven_day") or {}
+            if "used_percent" in w:
+                usage.append({"harness": prog, "percent": round(w["used_percent"]), "window_days": 7,
+                              "resets_at": datetime.fromtimestamp(w["resets_at"]).astimezone().isoformat(timespec="minutes")})
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {
+        "generated_at": nowi,
+        "window": {"start": cut, "end": nowi, "minutes": window_min},
+        "agencies": ["sia"] + projects,
+        "version": {"current": version, "today": versions_today},
+        "runs": {"total": sum(1 for r in runs.values()), "active": sum(1 for s in seats if s["state"] != "idle")},
+        "capacity": usage,
+        "paused": sorted(set(p for p in paused if p)),
+        "seats": seats,
+        "releases": releases[-12:][::-1],
+        "decisions": (decisions[-40:] + pend)[::-1],
+        "feed": [f for f in feed if f["at"] >= cut][-40:][::-1],
+    }
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(__doc__)
+        return 2
+    home, out = Path(argv[1]), Path(argv[2])
+    window = int(argv[argv.index("--window") + 1]) if "--window" in argv else 60
+    every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
+    while True:
+        data = build(home, window)
+        tmp = out.with_suffix(out.suffix + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, out)
+        if not every:
+            return 0
+        time.sleep(every)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
