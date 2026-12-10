@@ -131,7 +131,25 @@ test("叫法：页面上没有“席位”，数据里残留的旧名字显示�
   const bare = renderTimeline(buildConsole({ window: WIN, seats: [{ id: 3 }], feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }));
   assert.match(bare, /产线 3/);
   assert.match(renderFeed(buildConsole({ window: WIN, feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }).feed), /产线 3 · <\/span>产线 3 做完/);
-  assert.doesNotMatch(renderConsole(buildConsole({ window: WIN, seats: [{ id: 1 }], decisions: [{ at: WIN.start, kind: "approved", subject: "席位 1", reason: "席位" }] })).decisions, /席位/);
+  // 决策理由等原文不改字
+  assert.match(renderConsole(buildConsole({ window: WIN, seats: [{ id: 1 }], decisions: [{ at: WIN.start, kind: "approved", subject: "席位 1", reason: "席位原因" }] })).decisions, /席位原因/);
+});
+
+test("esc 只转义；标签的 data-value 保留原值，含“席位”的值也能点回去", () => {
+  assert.equal(esc("席位<&>"), "席位&lt;&amp;&gt;");
+  const vm = buildConsole({ window: WIN, seats: [{ id: 1, machine: "席位机", name: "席位 1" }] });
+  const html = renderFilters(vm);
+  assert.match(html, /data-value="席位机"/);
+  assert.doesNotMatch(html, /data-value="产线机"/);
+  assert.match(renderLane(vm.seats[0]), /产线 1/);
+});
+
+test("窄屏“现在”线：道名行里有一段 now-top 和下面的 now 接上", () => {
+  const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:30:00+08:00", seats: [{ id: 1 }] });
+  const lane = renderLane(vm.seats[0]);
+  assert.match(lane, /<div class="who"[^>]*><i class="now-top" style="left:75%"/);
+  assert.match(lane, /<i class="now" style="left:75%"/);
+  assert.doesNotMatch(renderLane(buildConsole({ window: WIN, generated_at: "2026-12-11T11:30:00+08:00", seats: [{ id: 1 }] }).seats[0]), /now-top/);
 });
 
 test("每条道：左边两行（名字+状态点、程序·机器·Agency 小字），模型只在悬停和当前活动那行", () => {
@@ -156,6 +174,8 @@ test("色块：左端有状态小图形，不再有纹理；很窄的段只有�
   const segs = [...html.matchAll(/<li class="seg [\s\S]*?<\/li>/g)].map((m) => m[0]);
   assert.equal(segs.length, 3);
   assert.doesNotMatch(segs[0], /seg-mark/);
+  assert.match(segs[0], /seg-notch/, "很窄的段留刻痕，不只靠颜色");
+  assert.doesNotMatch(segs[1], /seg-notch/);
   assert.match(segs[1], /seg-mark[\s\S]*seg-text">检查/);
   assert.match(segs[2], /is-live/);
 });

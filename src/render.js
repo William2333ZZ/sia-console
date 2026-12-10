@@ -1,12 +1,13 @@
 // 纯函数：视图模型 -> HTML 字符串。所有文本都经过转义；数值一律先转成数字再写进样式。
 
-/** 转义；同时把数据里残留的旧叫法“席位”按用户的叫法写成“产线”（只改显示，不改数据）。 */
+/** 纯转义。不改写内容：它也用在 data-* 这类当标识的属性值上。 */
 export function esc(v) {
   return String(v ?? "")
-    .replaceAll("席位", "产线")
     .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+/** 显示用：把残留的旧叫法“席位”写成“产线”。只用在产线名字和事件文本这两处显示点，不用在标识和原文上。 */
+export const seatText = (v) => String(v ?? "").replaceAll("席位", "产线");
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const empty = (text) => `<p class="empty">${esc(text)}</p>`;
 const itemRef = (id) => (id === null || id === undefined ? "" : `<span class="ref mono">#${esc(id)}</span>`);
@@ -68,7 +69,7 @@ export function renderFilters(vm) {
 }
 
 function renderSegment(s) {
-  const mark = s.showMark ? `<i class="seg-mark" aria-hidden="true"></i>` : "";
+  const mark = s.showMark ? `<i class="seg-mark" aria-hidden="true"></i>` : `<i class="seg-notch" aria-hidden="true"></i>`;
   const lbl = s.showText ? `<span class="seg-text">${esc(s.stationLabel)}${s.showLong && s.item !== null ? ` ${itemRef(s.item)}` : ""}</span>` : "";
   const tipLines = [
     `<b>${esc(s.stationLabel)}${s.item !== null ? ` · #${esc(s.item)}` : ""}</b>`,
@@ -108,7 +109,7 @@ export function renderLane(seat) {
   const metaParts = [seat.harnessLabel, seat.machine, seat.agency].filter(Boolean);
   const meta = metaParts.map(esc).join(" · ");
   const hover = [metaParts.join(" · "), ...seat.models.map((m) => `${m.role}: ${m.model}`)].filter(Boolean).join("\n");
-  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}><b><i class="dot" aria-hidden="true"></i>${esc(seat.name)}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
+  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}>${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seatText(seat.name))}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
 }
 
 export function renderTimeline(vm) {
@@ -152,7 +153,7 @@ export function renderFeed(f) {
   const head = `<div class="card-head"><h2>正在发生</h2><p class="muted small">新的在上</p></div>`;
   if (!f.count) return `${head}${empty("暂时没有事件。")}`;
   const rows = f.items
-    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">产线 ${esc(e.seat)} · </span>`}${esc(e.text)}</span></li>`)
+    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">产线 ${esc(e.seat)} · </span>`}${esc(seatText(e.text))}</span></li>`)
     .join("");
   return `${head}<ul class="feed-list">${rows}</ul>`;
 }

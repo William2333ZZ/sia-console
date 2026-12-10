@@ -204,6 +204,20 @@ button { font: inherit; color: inherit; }
   top: calc((var(--space-2) + var(--border-width)) * -1); bottom: calc(var(--space-2) * -1);
   background: var(--live);
 }
+/* 窄屏（一栏）：道名行里补一段，和下面的 .now 接上，线才贯穿每条道；两栏时不需要 */
+.who { position: relative; }
+.now-top {
+  position: absolute; z-index: 2; pointer-events: none; width: var(--now-width); background: var(--live);
+  top: calc((var(--space-2) + var(--border-width)) * -1); bottom: calc(var(--space-1) * -1);
+}
+/* 很窄的段没有状态小图形：顶边留一道刻痕，深度随 Station 不同（不靠颜色） */
+.seg-notch { position: absolute; top: var(--space-0); left: var(--space-0); right: var(--space-0); height: var(--focus-width); background: var(--on-station); pointer-events: none; }
+.st-review > .seg-notch { height: calc(var(--focus-width) * 2); }
+.st-check > .seg-notch { height: calc(var(--focus-width) * 3); }
+.st-land > .seg-notch { height: calc(var(--focus-width) * 4); }
+.st-pick > .seg-notch { height: calc(var(--focus-width) * 5); }
+.st-wait > .seg-notch { height: calc(var(--focus-width) * 6); }
+.st-unknown > .seg-notch { background: transparent; border-top: var(--focus-width) dotted var(--on-station); }
 
 /* 悬停 / 聚焦给出完整信息：宽度由容器查询限制在本条道之内 */
 .seg-tip {
@@ -280,6 +294,7 @@ button { font: inherit; color: inherit; }
 @media (min-width: 48em) {
   .axis, .lane { grid-template-columns: var(--lane-label) minmax(0, 1fr); }
   .axis::before { content: ""; }
+  .now-top { display: none; }
   .side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rel-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
