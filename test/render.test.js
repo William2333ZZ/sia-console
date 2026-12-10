@@ -191,6 +191,21 @@ test("“现在”线：每条道一段、接成一条，轴上有“现在”�
   assert.doesNotMatch(out, /class="now"|now-label/);
 });
 
+test("“现在”标签：横排不折行、在刻度行里；贴右端时靠左放并让掉挤在一起的刻度；线画在色块下面", () => {
+  const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+  const rule = (sel) => css.match(new RegExp(`${sel.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule(".ticks span"), /white-space:\s*nowrap/);
+  assert.match(rule(".ticks .now-label-r"), /translateX\(-100%\)/);
+  assert.match(rule(".now"), /z-index:\s*-1/);
+  const html = renderTimeline(buildConsole({ window: WIN, generated_at: "2026-12-10T11:58:00+08:00", seats: [{ id: 1 }] }));
+  const ticks = html.match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1];
+  assert.match(ticks, /<span class="now-label now-label-r"[^>]*>现在<\/span>/);
+  assert.doesNotMatch(html.split('<ul class="lanes">')[1], /now-label/);
+  const labels = [...ticks.matchAll(/<span style="left:([\d.]+)%">/g)].map((m) => Number(m[1]));
+  const nowPct = Number(ticks.match(/now-label-r" style="left:([\d.]+)%/)[1]);
+  for (const p of labels) assert.ok(p <= nowPct - 16 || p >= nowPct + 6, `刻度 ${p}% 与“现在” ${nowPct}% 叠字`);
+});
+
 test("决策栏：种类徽标 + 对象 + 时间 + 理由；等了多久有就显示、没有就不显示；“在想”最前且样式不同", () => {
   const d = buildConsole({ window: WIN, generated_at: WIN.end, decisions: [
     { at: "2026-12-10T10:10:00+08:00", kind: "approved", subject: "甲", reason: "理由很长".repeat(30), waited_seconds: 12 },

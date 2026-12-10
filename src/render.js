@@ -117,8 +117,12 @@ export function renderTimeline(vm) {
   const head = `<div class="card-head"><h2>产线时间线</h2><p class="muted small">${win} · 每个色块是一站</p></div>`;
   if (!vm.window) return `${head}${empty("数据里没有有效的 window，画不出时间轴。")}`;
   if (!vm.seatTotal) return `${head}${empty("还没有产线。")}`;
-  const nowLabel = vm.nowPct === null || vm.nowPct === undefined ? "" : `<span class="now-label${vm.nowPct > 90 ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">现在</span>`;
-  const ticks = vm.ticks.filter((t) => vm.nowPct === null || vm.nowPct === undefined || Math.abs(t.pct - vm.nowPct) > 5).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
+  const hasNow = vm.nowPct !== null && vm.nowPct !== undefined;
+  const nowRight = hasNow && vm.nowPct > 90;
+  const nowLabel = hasNow ? `<span class="now-label${nowRight ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">现在</span>` : "";
+  // 刻度给“现在”让位：居中的标签占线两侧各约 10%；靠右的标签只占线左边约 16%、右边留 6%
+  const clashes = (pct) => (nowRight ? pct > vm.nowPct - 16 && pct < vm.nowPct + 6 : Math.abs(pct - vm.nowPct) <= 10);
+  const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t.pct)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
   const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map(renderLane).join("")}</ul>` : empty("没有符合所选标签的产线。");
   const legend = LEGEND.map(([k, label]) => `<li><i class="swatch st-${k}"><i class="seg-mark"></i></i><i class="swatch swatch-notch st-${k}" title="窄段刻痕：${esc(label)}"><i class="seg-notch"></i></i>${esc(label)}</li>`).join("") + `<li><i class="swatch-ship"></i>换上新版本</li><li><i class="swatch-now"></i>现在</li>`;
   return `${head}<div class="board"><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}<ul class="legend">${legend}</ul></div>`;
