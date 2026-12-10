@@ -289,6 +289,32 @@ button { font: inherit; color: inherit; }
 .dv-link { font-size: var(--text-xs); color: var(--accent); }
 .dv-filter { font-size: var(--text-xs); }
 
+/* 选中的 Run：色块加粗外框 + 底带描虚线（不只靠颜色），同一 Run 的各段一起亮 */
+.seg.is-selected { z-index: 2; outline: calc(var(--focus-width) * 2) solid var(--text); outline-offset: var(--border-width); box-shadow: 0 0 var(--glow) var(--accent); }
+.run-span.is-selected { opacity: 1; outline: var(--focus-width) dashed var(--text); }
+
+/* Run 详情（只读） */
+.detail { grid-column: 1 / -1; }
+.detail[hidden] { display: none; }
+.detail .card-head h2 { font-size: var(--text-md); }
+.kvs { display: grid; gap: var(--space-2); font-size: var(--text-sm); }
+.kv { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
+.kv dt { color: var(--text-muted); font-size: var(--text-xs); }
+.kv dd { min-width: 0; overflow-wrap: anywhere; }
+.run-state { display: inline-block; padding: var(--space-0) var(--space-2); border-radius: var(--radius-xs); border: var(--border-width) solid currentColor; font-weight: var(--weight-strong); font-size: var(--text-xs); }
+.rs-running { color: var(--live); }
+.rs-waiting { color: var(--st-wait); border-style: dashed; }
+.rs-succeeded { color: var(--ok); }
+.rs-failed { color: var(--danger); }
+.rs-stopped { color: var(--text-muted); border-style: double; }
+.rs-unknown { color: var(--text-muted); border-style: dotted; }
+.sub { margin-top: var(--space-3); margin-bottom: var(--space-1); font-size: var(--text-xs); color: var(--text-muted); font-weight: var(--weight-normal); }
+.stbar { display: flex; height: var(--space-3); border-radius: var(--radius-xs); overflow: hidden; background: var(--surface-sunken); }
+.stbar i { display: block; height: 100%; flex: none; min-width: var(--border-width); border-right: var(--border-width) solid var(--surface); }
+.stlist { display: grid; gap: var(--space-1); margin-top: var(--space-2); font-size: var(--text-xs); }
+.stlist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-2); align-items: center; }
+.stlist .swatch { display: inline-flex; }
+
 :focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: var(--border-width); }
 
 @keyframes sweep { from { background-position: calc(var(--sweep-size) * -1) 0; } to { background-position: calc(100% + var(--sweep-size)) 0; } }

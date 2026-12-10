@@ -1,0 +1,90 @@
+"""export_live.py 顶层 runs 数组：用手写事件做输入。跑法：python3 -B -m unittest discover -s test -p "test_*.py"（-B 不留 __pycache__）。"""
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("export_live", ROOT / "tools" / "export_live.py")
+export_live = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(export_live)
+
+
+def make_home(events, projects=None):
+    home = Path(tempfile.mkdtemp())
+    (home / "kernel/records").mkdir(parents=True)
+    (home / "kernel/config.json").write_text(
+        json.dumps({"agent": {"slots": [{"implementer": "claude-code", "reviewer": "claude-code"}]},
+                    "projects": projects or {"console": {"repo": "owner/console"}}}), encoding="utf-8")
+    with open(home / "kernel/records/events.jsonl", "w", encoding="utf-8") as f:
+        for e in events:
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    return home
+
+
+class RunsExport(unittest.TestCase):
+    def setUp(self):
+        now = datetime.now().astimezone().replace(microsecond=0)
+        self.t = lambda minutes: (now - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        t = self.t
+        ev = [
+            # a-0001：窗口之前就结束了，不该出现
+            {"time": t(500), "event": "attempt_started", "attempt": "a-0001", "request": "#1 很早以前"},
+            {"time": t(499), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
+            # a-0002：窗口内做完，有实现 / 审查 / 检查 / 交付，PR 合并并换上第 7 版
+            {"time": t(50), "event": "attempt_started", "attempt": "a-0002", "request": "#26 点开一次 Run 看详情", "project": "console"},
+            {"time": t(50), "event": "programs_assigned", "attempt": "a-0002", "slot": 0, "programs": {}},
+            {"time": t(49), "event": "call_started", "attempt": "a-0002", "role": "implementer", "adapter": "claude-code"},
+            {"time": t(30), "event": "call_started", "attempt": "a-0002", "role": "reviewer", "adapter": "claude-code"},
+            {"time": t(20), "event": "candidate_checks_started", "attempt": "a-0002"},
+            {"time": t(15), "event": "landing_queued", "attempt": "a-0002"},
+            {"time": t(12), "event": "project_pr_merged", "attempt": "a-0002", "pr_url": "https://github.com/owner/console/pull/9"},
+            {"time": t(11), "event": "version_installed", "attempt": "a-0002", "version": 7, "change_note": "# 改了什么\n详情栏"},
+            {"time": t(10), "event": "attempt_ended", "attempt": "a-0002", "status": "succeeded"},
+            # a-0003：还在做
+            {"time": t(5), "event": "attempt_started", "attempt": "a-0003", "request": "#27 另一件事", "project": "console"},
+            {"time": t(5), "event": "programs_assigned", "attempt": "a-0003", "slot": 0, "programs": {}},
+            {"time": t(4), "event": "call_started", "attempt": "a-0003", "role": "implementer", "adapter": "claude-code"},
+        ]
+        self.data = export_live.build(make_home(ev), 60)
+        self.runs = {r["id"]: r for r in self.data["runs"]}
+
+    def test_runs_is_a_list_with_only_window_runs(self):
+        self.assertIsInstance(self.data["runs"], list)
+        self.assertEqual(sorted(self.runs), ["a-0002", "a-0003"])
+
+    def test_counts_moved_to_run_stats(self):
+        self.assertEqual(self.data["run_stats"]["total"], 3)
+        self.assertEqual(self.data["run_stats"]["active"], 1)
+
+    def test_finished_run_fields(self):
+        r = self.runs["a-0002"]
+        self.assertEqual(set(r), {"id", "item", "ref", "title", "agency", "seat", "state", "started", "ended", "stations", "result", "link"})
+        self.assertEqual((r["item"], r["title"], r["agency"], r["seat"], r["state"]), (26, "点开一次 Run 看详情", "console", 1, "succeeded"))
+        self.assertEqual(r["ref"], "https://github.com/owner/console/issues/26")
+        self.assertEqual(r["link"], "https://github.com/owner/console/pull/9")
+        self.assertIn("第 7 版", r["result"])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "land"])
+        for s in r["stations"]:
+            self.assertTrue(s["start"] and s["end"])
+
+    def test_running_run(self):
+        r = self.runs["a-0003"]
+        self.assertEqual(r["state"], "running")
+        self.assertIsNone(r["ended"])
+        self.assertIsNone(r["link"])
+        self.assertEqual(r["result"], "")
+        self.assertEqual(r["stations"][-1]["station"], "implement")
+
+    def test_no_repo_means_no_ticket_url(self):
+        ev = [{"time": self.t(5), "event": "attempt_started", "attempt": "a-0009", "request": "#5 x"}]
+        data = export_live.build(make_home(ev, projects={}), 60)
+        self.assertIsNone(data["runs"][0]["ref"])
+
+
+if __name__ == "__main__":
+    unittest.main()

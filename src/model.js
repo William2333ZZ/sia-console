@@ -651,6 +651,94 @@ export function resolveSource({ live, liveError, liveParseError, sample }) {
   return { data: sample, source: { kind: "sample", reason, warnings: validateData(sample).warnings } };
 }
 
+// ---------- Run 详情 ----------
+
+/** Run 的状态：导出脚本写这五个值，其它值原样显示。 */
+export const RUN_STATE_LABELS = { running: "在做", waiting: "等决定", succeeded: "做完", failed: "没做成", stopped: "停下" };
+
+/** 秒级时长：不到 1 分钟写“N 秒”，其余同 formatDuration。 */
+export function formatSpan(ms) {
+  if (num(ms) === null || ms < 0) return null;
+  return ms < 60000 ? `${Math.round(ms / 1000)} 秒` : formatDuration(ms);
+}
+
+/** 只放行 http(s) 链接；其余（含 javascript:）当纯文本。 */
+export const safeUrl = (v) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim() : "");
+
+/** 交付链接的显示：PR 地址写“PR #N”，数字或 v 开头当版本号，其它原样。 */
+export function linkInfo(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return { text: `v${v}`, url: "" };
+  const s = str(v).trim();
+  if (!s) return null;
+  const url = safeUrl(s);
+  if (url) {
+    const pr = /\/pull\/(\d+)/.exec(url);
+    return { text: pr ? `PR #${pr[1]}` : url, url };
+  }
+  return { text: /^\d+$/.test(s) ? `v${s}` : s, url: "" };
+}
+
+/** Run 编号 a-0315 -> “第 315 次 Run”；不是这个格式就原样写“Run <id>”。 */
+export function runOrdinal(id) {
+  const m = /^a-0*(\d+)$/.exec(str(id));
+  return m ? `第 ${m[1]} 次 Run` : `Run ${str(id)}`;
+}
+
+/** 点了某一段：点的是已选中的 Run 就收起（null），点没有 Run 编号的段不动，否则选它。 */
+export function pickRun(current, clicked) {
+  const id = str(clicked);
+  if (id === "") return current ?? null;
+  return current === id ? null : id;
+}
+
+/** 选中的 Run -> 详情视图模型。没选返回 null；runs 里找不到返回 {missing: true}。 */
+export function buildRunDetail(rawRuns, runId, now, win = null) {
+  if (runId === null || runId === undefined || runId === "") return null;
+  const id = str(runId);
+  const raw = Array.isArray(rawRuns) ? rawRuns.find((r) => isObj(r) && str(r.id) === id) : null;
+  if (!raw) return { id, ordinal: runOrdinal(id), missing: true };
+  const clock = (iso) => formatClock(iso);
+  const rows = list(raw.stations)
+    .filter(isObj)
+    .map((s) => {
+      const st = toMs(s.start);
+      const en = noEnd(s) ? num(now) : toMs(s.end);
+      const ms = st !== null && en !== null && en >= st ? en - st : null;
+      return { station: str(s.station), label: stationLabel(s.station), known: isKnownStation(s.station), ms, startText: clock(s.start), endText: noEnd(s) ? "" : clock(s.end) };
+    });
+  const total = rows.reduce((a, r) => a + (r.ms ?? 0), 0);
+  const stations = rows.map((r) => ({
+    ...r,
+    durationText: r.ms === null ? "时长未知" : formatSpan(r.ms),
+    pct: total > 0 ? round2(((r.ms ?? 0) / total) * 100) : round2(100 / rows.length),
+  }));
+  const s0 = toMs(raw.started);
+  const e0 = toMs(raw.ended);
+  const spanEnd = e0 ?? num(now);
+  const state = str(raw.state);
+  const ref = str(raw.ref).trim();
+  const seat = raw.seat === null || raw.seat === undefined || raw.seat === "" ? "" : `产线 ${str(raw.seat)}`;
+  return {
+    id,
+    ordinal: runOrdinal(id),
+    missing: false,
+    item: num(raw.item),
+    title: str(raw.title),
+    ref: { text: ref, url: safeUrl(ref) },
+    agency: str(raw.agency),
+    seat,
+    state,
+    stateLabel: RUN_STATE_LABELS[state] ?? (state || "状态未知"),
+    stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
+    startText: clock(raw.started),
+    endText: e0 === null ? "" : clock(raw.ended),
+    totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
+    stations,
+    result: str(raw.result),
+    link: linkInfo(raw.link),
+  };
+}
+
 // ---------- 总入口 ----------
 
 export function buildConsole(data, opts = {}) {
@@ -668,8 +756,12 @@ export function buildConsole(data, opts = {}) {
     .map((s) => ({ seat: s, vm: buildSeat(s, ctx) }));
   const shown = seats.filter(({ seat }) => matchesSelection(seat, selection)).map((x) => x.vm);
   const ver = isObj(d.version) ? d.version : {};
-  const runs = isObj(d.runs) ? d.runs : {};
+  // 顶层 runs 现在是“窗口内出现过的 Run”列表；累计数放在 run_stats。旧数据里 runs 是 {total, active} 对象，仍认。
+  const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
+  const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
+    selectedRun,
+    detail: buildRunDetail(d.runs, selectedRun, now, win),
     source: opts.source ?? { kind: "live", reason: "" },
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),

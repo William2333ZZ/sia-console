@@ -1,11 +1,12 @@
-import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection } from "./model.js";
+import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
 import { renderConsole } from "./render.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
-const slots = ["banner", "header", "filters", "timeline", "decisions", "feed", "deliverables"];
+const slots = ["banner", "header", "filters", "timeline", "detail", "decisions", "feed", "deliverables"];
 
 let selection = {};
+let runId = null; // 选中的 Run；只有再点同一段或 Esc 才清掉，5 秒一次的刷新不动它
 let lastText = null; // 上一次读到的原始文本；没变就什么都不做
 let lastSource = null;
 let lastData = null;
@@ -22,16 +23,16 @@ function measureAxis() {
 function paint(retry = true) {
   if (lastSource === null) return;
   const measure = measureAxis();
-  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource }), measure);
+  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource, runId }), measure);
   const active = document.activeElement;
-  const focusKey = active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
+  const focusKey = active?.dataset?.seg ? `[data-seg="${CSS.escape(active.dataset.seg)}"]` : active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
   for (const key of slots) {
     if (painted[key] === html[key]) continue;
     const el = document.querySelector(`[data-slot="${key}"]`);
     if (!el) continue;
     el.innerHTML = html[key];
     painted[key] = html[key];
-    if (key === "banner") el.hidden = html[key] === "";
+    if (key === "banner" || key === "detail") el.hidden = html[key] === "";
   }
   if (focusKey) document.querySelector(focusKey)?.focus();
   // 第一次画时还没有时间轴可量；画完后宽度变了就按实际宽度再画一次
@@ -113,10 +114,30 @@ document.addEventListener("click", (e) => {
     applyTheme();
     return;
   }
+  const seg = e.target.closest?.(".seg[data-run]");
+  if (seg) {
+    runId = pickRun(runId, seg.dataset.run);
+    paint();
+    return;
+  }
   const btn = e.target.closest?.("button[data-group], button[data-clear]");
   if (!btn || btn.disabled) return;
   selection = btn.dataset.clear ? clearSelection() : toggleSelection(selection, btn.dataset.group, btn.dataset.value);
   paint();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && runId !== null) {
+    runId = null;
+    paint();
+    return;
+  }
+  const seg = e.target.closest?.(".seg[data-run]");
+  if (seg && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    runId = pickRun(runId, seg.dataset.run);
+    paint();
+  }
 });
 
 async function loop() {

@@ -1,0 +1,161 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { buildConsole, buildRunDetail, pickRun, linkInfo, runOrdinal } from "../src/model.js";
+import { renderConsole, renderDetail } from "../src/render.js";
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const WIN = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" };
+const NOW = "2026-12-10T12:00:00+08:00";
+const run = (over = {}) => ({
+  id: "a-0315", item: 26, ref: "https://github.com/o/r/issues/26", title: "点开详情", agency: "console", seat: 2, state: "succeeded",
+  started: "2026-12-10T10:00:00+08:00", ended: "2026-12-10T10:30:00+08:00",
+  stations: [
+    { station: "implement", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:20:00+08:00" },
+    { station: "review", start: "2026-12-10T10:20:00+08:00", end: "2026-12-10T10:25:30+08:00" },
+    { station: "mystery", start: "2026-12-10T10:25:30+08:00", end: "2026-12-10T10:30:00+08:00" },
+  ],
+  result: "换上第 7 版", link: "https://github.com/o/r/pull/9", ...over,
+});
+const data = (runs, extra = {}) => ({
+  generated_at: NOW,
+  window: WIN,
+  runs,
+  seats: [{ id: 2, state: "idle", segments: [{ run: "a-0315", item: 26, title: "点开详情", station: "implement", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:20:00+08:00" }] }],
+  ...extra,
+});
+
+test("取数：按 id 找到那次 Run，字段和各站用时都齐", () => {
+  const d = buildRunDetail([run()], "a-0315", Date.parse(NOW));
+  assert.equal(d.ordinal, "第 315 次 Run");
+  assert.equal(d.item, 26);
+  assert.equal(d.seat, "产线 2");
+  assert.deepEqual(d.stations.map((s) => s.durationText), ["20 分钟", "5 分钟", "4 分钟"]);
+  assert.equal(d.stations[2].known, false);
+  assert.equal(Math.round(d.stations.reduce((a, s) => a + s.pct, 0)), 100);
+  assert.equal(d.link.text, "PR #9");
+  assert.equal(d.totalText, "30 分钟");
+});
+
+test("取不到：没选是 null；runs 缺失或没有这条都如实写“没有这次 Run 的详情”", () => {
+  assert.equal(buildRunDetail([run()], null, 0), null);
+  for (const runs of [undefined, null, {}, [], [run({ id: "a-9" })]]) {
+    const d = buildRunDetail(runs, "a-0315", 0);
+    assert.equal(d.missing, true);
+    assert.match(renderDetail(d), /没有这次 Run 的详情/);
+  }
+  assert.equal(renderDetail(null), "");
+});
+
+test("状态文案：在做 / 等决定 / 做完 / 没做成 / 停下，未知原样", () => {
+  const label = (state) => buildRunDetail([run({ state })], "a-0315", 0).stateLabel;
+  assert.equal(label("running"), "在做");
+  assert.equal(label("waiting"), "等决定");
+  assert.equal(label("succeeded"), "做完");
+  assert.equal(label("failed"), "没做成");
+  assert.equal(label("stopped"), "停下");
+  assert.equal(label("weird"), "weird");
+  assert.equal(label(undefined), "状态未知");
+});
+
+test("进行中的站（end 缺）用 now 算时长；缺栏目不抛错", () => {
+  const r = run({ state: "running", ended: null, link: null, result: "", ref: null, item: null, title: "", stations: [{ station: "implement", start: "2026-12-10T11:30:00+08:00" }] });
+  const d = buildRunDetail([r], "a-0315", Date.parse(NOW));
+  assert.equal(d.stations[0].durationText, "30 分钟");
+  const html = renderDetail(d);
+  assert.match(html, /在做/);
+  assert.match(html, /还没有交付/);
+  assert.match(html, /没有单/);
+  assert.doesNotThrow(() => renderDetail(buildRunDetail([{ id: "a-0315" }], "a-0315", 0)));
+});
+
+test("链接：PR、版本号、不安全地址", () => {
+  assert.equal(linkInfo(203).text, "v203");
+  assert.equal(linkInfo("12").text, "v12");
+  assert.deepEqual(linkInfo("javascript:alert(1)"), { text: "javascript:alert(1)", url: "" });
+  assert.equal(linkInfo(null), null);
+  assert.equal(runOrdinal("x-1"), "Run x-1");
+});
+
+test("渲染：转义，单与交付是链接，没有任何按钮/表单，不出现“席位”", () => {
+  const evil = `<img src=x onerror=alert(1)>`;
+  const html = renderDetail(buildRunDetail([run({ title: evil, result: "席位 3 做完", link: "javascript:alert(1)" })], "a-0315", Date.parse(NOW)));
+  assert.ok(!html.includes("<img"));
+  assert.doesNotMatch(html, /<(button|input|form|select|textarea)\b/i);
+  assert.doesNotMatch(html, /席位/);
+  assert.match(html, /产线 3 做完/);
+  assert.doesNotMatch(html, /href="javascript/);
+  const ok = renderDetail(buildRunDetail([run()], "a-0315", Date.parse(NOW)));
+  assert.match(ok, /href="https:\/\/github.com\/o\/r\/issues\/26"/);
+  assert.match(ok, /href="https:\/\/github.com\/o\/r\/pull\/9"/);
+  assert.match(ok, /class="stbar"/);
+});
+
+test("选中：点同一段收起，点别的 Run 换，没有 Run 编号的段不动", () => {
+  assert.equal(pickRun(null, "a-1"), "a-1");
+  assert.equal(pickRun("a-1", "a-1"), null);
+  assert.equal(pickRun("a-1", "a-2"), "a-2");
+  assert.equal(pickRun("a-1", ""), "a-1");
+  assert.equal(pickRun(null, ""), null);
+});
+
+test("选中样式：该 Run 的段和底带带 is-selected，别的 Run 没有；详情在 detail 区块", () => {
+  const d = data([run()]);
+  d.seats[0].segments.push({ run: "a-0316", item: 27, title: "别的", station: "review", start: "2026-12-10T10:30:00+08:00", end: "2026-12-10T10:40:00+08:00" });
+  const html = renderConsole(buildConsole(d, { runId: "a-0315" }));
+  const segs = html.timeline.match(/<li class="seg [^>]*>/g);
+  assert.equal(segs.filter((s) => s.includes("is-selected")).length, 1);
+  assert.match(segs.find((s) => s.includes("is-selected")), /aria-current="true"[^>]*data-run="a-0315"/);
+  assert.match(html.timeline, /class="run-span run-a is-selected"/);
+  assert.doesNotMatch(html.timeline, /class="run-span run-b is-selected"/);
+  assert.match(html.detail, /第 315 次 Run/);
+  assert.equal(renderConsole(buildConsole(d)).detail, "");
+});
+
+test("刷新后保持选中：数据换了一份（新 generated_at、状态变了），选中的 Run 与详情仍在", () => {
+  const first = buildConsole(data([run({ state: "running", ended: null })]), { runId: "a-0315" });
+  assert.equal(first.detail.stateLabel, "在做");
+  const next = buildConsole(data([run()], { generated_at: "2026-12-10T12:00:05+08:00" }), { runId: first.selectedRun });
+  assert.equal(next.selectedRun, "a-0315");
+  assert.equal(next.detail.stateLabel, "做完");
+  // 刷新后这次 Run 不在列表里了：选中不丢，详情如实说没有
+  const gone = buildConsole(data([]), { runId: "a-0315" });
+  assert.equal(gone.selectedRun, "a-0315");
+  assert.equal(gone.detail.missing, true);
+});
+
+test("runs 是列表后，顶栏累计 Run 读 run_stats；旧数据 runs 是对象时仍认", () => {
+  assert.equal(buildConsole(data([run()], { run_stats: { total: 295 } })).runsTotal, 295);
+  assert.equal(buildConsole(data([run()])).runsTotal, null);
+  assert.equal(buildConsole({ ...data(undefined), runs: { total: 5, active: 1 } }).runsTotal, 5);
+});
+
+test("页面骨架：详情区在右侧栏最前、默认隐藏、没有按钮；main.js 接了 Esc 与键盘选择", () => {
+  const html = read("../index.html");
+  assert.ok(html.indexOf('data-slot="detail"') < html.indexOf('data-slot="decisions"'));
+  assert.match(html, /data-slot="detail"[^>]*hidden/);
+  const main = read("../src/main.js");
+  assert.match(main, /"Escape"/);
+  assert.match(main, /"Enter"/);
+  assert.match(main, /data-seg/);
+});
+
+test("375 宽：详情只用 min-width:0 / 换行，不设固定宽度，也在 .side 里排在时间线之后", () => {
+  const css = read("../src/styles/app.css");
+  assert.match(css, /\.detail \{[^}]*grid-column: 1 \/ -1/);
+  assert.match(css, /\.kv dd \{[^}]*overflow-wrap: anywhere/);
+  assert.doesNotMatch(css.slice(css.indexOf("/* Run 详情")), /white-space: nowrap/);
+  // 窄屏 .page 单列：timeline 在前，.side（含详情）在后
+  const idx = (s) => read("../index.html").indexOf(s);
+  assert.ok(idx('data-slot="timeline"') < idx('data-slot="detail"'));
+});
+
+test("导出脚本的 runs 测试（Python unittest，-B 不留 __pycache__）", () => {
+  const out = execFileSync("python3", ["-B", "-m", "unittest", "discover", "-s", "test", "-p", "test_*.py"], {
+    cwd: new URL("..", import.meta.url),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.equal(out, "");
+});
