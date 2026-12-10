@@ -15,6 +15,13 @@ test("esc 转义五个字符，空值得空串", () => {
   assert.equal(esc(undefined), "");
 });
 
+test("两份数据都读不到：data 为 null 也能渲染，提示条写明原因（已转义）", () => {
+  const html = renderConsole(buildConsole(null, { source: { kind: "none", reason: evil } }));
+  assert.match(html.banner, /没有可显示的数据/);
+  assert.ok(!html.banner.includes("<img"));
+  assert.match(html.banner, /&lt;img/);
+});
+
 test("整页：真实数据渲染出 8 个席位按 1 到 8 排，段对得上", () => {
   const vm = buildConsole(live);
   const html = renderConsole(vm);

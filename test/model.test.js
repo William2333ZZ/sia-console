@@ -297,6 +297,23 @@ test("回退：live 合格用 live；读不到或格式不对退回样例并写�
   assert.equal(resolveSource({ live: "坏", sample }).source.kind, "sample");
 });
 
+test("回退：live 内容不是合法 JSON 归为“格式不对”，不是“读不到”", () => {
+  const r = resolveSource({ live: null, liveParseError: "Unexpected token", sample });
+  assert.equal(r.source.kind, "sample");
+  assert.match(r.source.reason, /格式不对/);
+  assert.match(r.source.reason, /Unexpected token/);
+  assert.doesNotMatch(r.source.reason, /读不到/);
+});
+
+test("回退：live 与样例都不可用时给 none 来源、data 为 null 并写明原因", () => {
+  const r = resolveSource({ live: null, liveError: "HTTP 404", sample: null });
+  assert.equal(r.data, null);
+  assert.equal(r.source.kind, "none");
+  assert.match(r.source.reason, /HTTP 404/);
+  assert.match(r.source.reason, /sample\.json/);
+  assert.equal(resolveSource({ live: null, liveParseError: "x", sample: null }).source.kind, "none");
+});
+
 test("用 design/live-example.json：8 个席位，段数与数据一致（窗口内、去掉零长度）", () => {
   const vm = buildConsole(live);
   const w = parseWindow(live.window);
