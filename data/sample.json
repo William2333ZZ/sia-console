@@ -1,0 +1,34 @@
+{
+  "generated_at": "2026-12-10T09:30:00+08:00",
+  "version": "v0.14.2",
+  "kernel_version": "k0.9.1",
+  "capacity": { "used_percent": 63, "window_days": 7, "resets_at": "2026-12-13T04:00:00+08:00" },
+  "seats": [
+    { "id": "seat-1", "name": "席位 1", "state": "busy", "order": { "id": 541, "title": "console 第一单：零依赖骨架、设计变量和总览页" }, "program": "claude-code", "station": "实现" },
+    { "id": "seat-2", "name": "席位 2", "state": "busy", "order": { "id": 538, "title": "Kernel 重启后恢复未完成的 Run" }, "program": "codex", "station": "把关" },
+    { "id": "seat-3", "name": "席位 3", "state": "busy", "order": { "id": 533, "title": "Deliverable 说明里列出新依赖" }, "program": "claude-code", "station": "规格" },
+    { "id": "seat-4", "name": "席位 4", "state": "idle" },
+    { "id": "seat-5", "name": "席位 5", "state": "idle" }
+  ],
+  "pending": [
+    { "id": "p-1", "kind": "approval", "title": "批准 #541 的任务单拆分", "order": 541, "since": "2026-12-10T05:10:00+08:00" },
+    { "id": "p-2", "kind": "question", "title": "Capacity 用尽时，Line 应暂停还是降级到 Codex？", "order": 538, "since": "2026-12-10T07:45:00+08:00" },
+    { "id": "p-3", "kind": "approval", "title": "批准 #533 的规格", "order": 533, "since": "2026-12-10T08:20:00+08:00" },
+    { "id": "p-4", "kind": "question", "title": "旧看板的数据要不要迁移？", "order": 529, "since": "2026-12-10T09:05:00+08:00" }
+  ],
+  "releases": [
+    { "at": "2026-12-10T08:55:00+08:00", "version": "v0.14.2", "summary": "Run 失败时保留现场日志", "order": 536 },
+    { "at": "2026-12-09T21:30:00+08:00", "version": "v0.14.1", "summary": "修复 Station 切换时席位状态不刷新", "order": 534 },
+    { "at": "2026-12-09T16:05:00+08:00", "version": "v0.14.0", "summary": "Workflow 支持并行子 Agent", "order": 525 },
+    { "at": "2026-12-08T22:40:00+08:00", "version": "v0.13.4", "summary": "Capacity 用量按七天窗口统计", "order": 521 },
+    { "at": "2026-12-08T14:12:00+08:00", "version": "v0.13.3", "summary": "Kernel 拒绝指向仓库外的符号链接", "order": 518 },
+    { "at": "2026-12-07T19:48:00+08:00", "version": "v0.13.2", "summary": "Deliverable 说明增加“没做什么”一栏", "order": 515 },
+    { "at": "2026-12-07T11:20:00+08:00", "version": "v0.13.1", "summary": "修复 Order 优先级排序", "order": 512 },
+    { "at": "2026-12-06T17:33:00+08:00", "version": "v0.13.0", "summary": "新增 Codex 席位支持", "order": 507 },
+    { "at": "2026-12-05T20:02:00+08:00", "version": "v0.12.5", "summary": "审查不通过时原文回交给实现方", "order": 503 },
+    { "at": "2026-12-05T09:41:00+08:00", "version": "v0.12.4", "summary": "Line 空闲时不再占用席位", "order": 499 },
+    { "at": "2026-12-04T15:27:00+08:00", "version": "v0.12.3", "summary": "任务单批准后锁定", "order": 495 },
+    { "at": "2026-12-03T10:09:00+08:00", "version": "v0.12.2", "summary": "修复 Agency 启动时重复创建 Line", "order": 491 }
+  ],
+  "open_orders": { "p0": 1, "p1": 5, "p2": 9 }
+}
