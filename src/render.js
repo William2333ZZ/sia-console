@@ -112,7 +112,25 @@ export function renderLane(seat) {
   return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}>${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seatText(seat.name))}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
 }
 
-export function renderTimeline(vm) {
+/** 没量到时间轴时按这个宽度估（偏窄，宁可多让位也不叠字）。 */
+export const DEFAULT_AXIS_PX = 320;
+export const DEFAULT_FONT_PX = 11;
+
+/**
+ * 刻度给“现在”让位，按像素算：measure = { axisPx: 刻度行宽度, fontPx: 刻度字号 }。
+ * 估算：“现在”两个汉字加字距约 2.2 倍字号（靠右时再加右内边距约 0.4 倍），刻度是等宽字符，每个约 0.6 倍字号，另留 0.5 倍字号的空隙。
+ */
+export function clashRange(nowPct, nowRight, label, measure = {}) {
+  const axis = measure.axisPx > 0 ? measure.axisPx : DEFAULT_AXIS_PX;
+  const f = measure.fontPx > 0 ? measure.fontPx : DEFAULT_FONT_PX;
+  const half = (String(label).length * 0.6 * f) / 2;
+  const gap = 0.5 * f;
+  const toPct = (px) => (px / axis) * 100;
+  if (nowRight) return [nowPct - toPct(2.6 * f + half + gap), nowPct + toPct(half)];
+  return [nowPct - toPct(1.1 * f + half + gap), nowPct + toPct(1.1 * f + half + gap)];
+}
+
+export function renderTimeline(vm, measure = {}) {
   const win = vm.window ? `${esc(vm.window.from)} – ${esc(vm.window.to)} · ${n(vm.window.minutes)} 分钟` : "时间窗口未知";
   const head = `<div class="card-head"><h2>产线时间线</h2><p class="muted small">${win} · 每个色块是一站</p></div>`;
   if (!vm.window) return `${head}${empty("数据里没有有效的 window，画不出时间轴。")}`;
@@ -120,9 +138,11 @@ export function renderTimeline(vm) {
   const hasNow = vm.nowPct !== null && vm.nowPct !== undefined;
   const nowRight = hasNow && vm.nowPct > 90;
   const nowLabel = hasNow ? `<span class="now-label${nowRight ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">现在</span>` : "";
-  // 刻度给“现在”让位：居中的标签占线两侧各约 10%；靠右的标签只占线左边约 16%、右边留 6%
-  const clashes = (pct) => (nowRight ? pct > vm.nowPct - 16 && pct < vm.nowPct + 6 : Math.abs(pct - vm.nowPct) <= 10);
-  const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t.pct)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
+  const clashes = (t) => {
+    const [lo, hi] = clashRange(vm.nowPct, nowRight, t.label, measure);
+    return t.pct > lo && t.pct < hi;
+  };
+  const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
   const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map(renderLane).join("")}</ul>` : empty("没有符合所选标签的产线。");
   const legend = LEGEND.map(([k, label]) => `<li><i class="swatch st-${k}"><i class="seg-mark"></i></i><i class="swatch swatch-notch st-${k}" title="窄段刻痕：${esc(label)}"><i class="seg-notch"></i></i>${esc(label)}</li>`).join("") + `<li><i class="swatch-ship"></i>换上新版本</li><li><i class="swatch-now"></i>现在</li>`;
   return `${head}<div class="board"><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}<ul class="legend">${legend}</ul></div>`;
@@ -173,12 +193,12 @@ export function renderReleases(r) {
 }
 
 /** 整页：返回各区块的 HTML，main.js 负责放进对应容器。 */
-export function renderConsole(vm) {
+export function renderConsole(vm, measure = {}) {
   return {
     banner: renderSourceBanner(vm.source),
     header: renderHeader(vm),
     filters: renderFilters(vm),
-    timeline: renderTimeline(vm),
+    timeline: renderTimeline(vm, measure),
     decisions: renderDecisions(vm.decisions),
     feed: renderFeed(vm.feed),
     releases: renderReleases(vm.releases),
