@@ -56,6 +56,10 @@ python3 tools/export_live.py <SIA 主目录> data/live.json --watch 5
 
 **Line 字段**：脚本给每个 Run（`runs[]`）、每一段（`seats[].segments[]`）、每个忙着的 Agent 的 `current` 写 `category`（`line` / `picking`）和 `line`（Line 名）。`line` 按所属 Agency 取：`--line Agency名=Line名`（可重复，如 `--line harmony=android-to-harmony`）优先；没给的 Agency 取它 `--pipeline` 文件里的顶层 `line`；都没有就是 `default`（页面显示“默认产线”）。不给这些，所有 Run 都是“默认产线”。
 
+- `--line` 给了而该 Agency 的 `pipelines[名字]` 里没写 `line` 时，导出会用 `--line` 的值补上，这样产线区块标题和 Run 的产线一致（页面区块标题只读 `pipelines[名字].line`）。
+- `--pipeline 名字=…` 的名字**必须与 Agency 名相同**：用 pipeline 里的 `line` 当后备时，就是拿这个名字去对 Run 的 Agency；名字对不上，后备静默失效（导出会在 `warnings` 里提示）。
+- pipeline 文件校验没过（如 `stages` 写坏）时，只要还是合法 JSON 对象，仍会取它顶层的 `line`；取不到、又没给 `--line` 时，`warnings` 会写一条，该 Agency 的 Run 按默认产线显示。
+
 ## 目录
 
 ```

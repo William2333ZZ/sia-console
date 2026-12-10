@@ -438,6 +438,63 @@ class LineField(ExportCase):
         data = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual({r["id"]: r["line"] for r in data["runs"]}["a-0002"], "x")
 
+    def export(self, body, *extra):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        pf = d / "p.json"
+        pf.write_text(body, encoding="utf-8")
+        out = d / "live.json"
+        self.assertEqual(export_live.main(["x", str(self.home()), str(out), "--pipeline", f"console={pf}", *extra]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        return data, {r["id"]: r["line"] for r in data["runs"]}
+
+    def test_line_flag_fills_pipeline_line(self):
+        data, _ = self.export(json.dumps({"stages": []}), "--line", "console=android-to-harmony")
+        self.assertEqual(data["pipelines"]["console"]["line"], "android-to-harmony")
+
+    def test_line_flag_does_not_override_pipeline_own_line(self):
+        data, _ = self.export(json.dumps({"stages": [], "line": "own"}), "--line", "console=x")
+        self.assertEqual(data["pipelines"]["console"]["line"], "own")
+
+    def test_broken_pipeline_keeps_its_line(self):
+        data, runs = self.export(json.dumps({"stages": "bad", "line": "android-to-harmony"}))
+        self.assertEqual(runs["a-0002"], "android-to-harmony")
+        self.assertIn("error", data["pipelines"]["console"])
+
+    def test_broken_pipeline_without_line_warns(self):
+        data, runs = self.export("{not json")
+        self.assertEqual(runs["a-0002"], "default")
+        self.assertTrue(any("console" in w and "line" in w for w in data["warnings"]))
+
+    def test_broken_pipeline_with_line_flag_no_warning(self):
+        data, runs = self.export("{not json", "--line", "console=x")
+        self.assertEqual(runs["a-0002"], "x")
+        self.assertFalse(any("拿不到" in w for w in data["warnings"]))
+
+    def test_broken_pipeline_title_line_matches_runs(self):
+        data, runs = self.export(json.dumps({"stages": "bad"}), "--line", "console=android-to-harmony")
+        self.assertEqual(runs["a-0002"], "android-to-harmony")
+        self.assertEqual(data["pipelines"]["console"]["line"], "android-to-harmony")
+        self.assertIn("error", data["pipelines"]["console"])
+        data, runs = self.export(json.dumps({"stages": "bad", "line": "own"}))
+        self.assertEqual(data["pipelines"]["console"]["line"], runs["a-0002"])
+
+    def test_known_agency_without_runs_no_name_warning(self):
+        data, _ = self.export(json.dumps({"stages": []}))
+        self.assertFalse(any("对不上" in w for w in data["warnings"]))
+
+    def test_pipeline_name_mismatch_warns(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        pf = d / "p.json"
+        pf.write_text(json.dumps({"stages": [], "line": "l"}), encoding="utf-8")
+        out = d / "live.json"
+        export_live.main(["x", str(self.home()), str(out), "--pipeline", f"other={pf}"])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertTrue(any("other" in w for w in data["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()
