@@ -57,6 +57,22 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(status, 303)
         return cookie_of(headers)
 
+    def test_lock_survives_full_fail_table(self):
+        for _ in range(serve.MAX_FAILS):
+            self.login("wrong-passcode-x")
+        self.assertEqual(self.login()[0], 429)
+        # 大量别的源地址各错一次，把表撑满
+        for i in range(serve.MAX_FAIL_ENTRIES + 500):
+            self.login("wrong-passcode-x", addr=f"2001:db8::{i:x}")
+        self.assertEqual(self.login()[0], 429)  # 即使口令对，仍被锁
+        self.assertLessEqual(len(self.state.fails), serve.MAX_FAIL_ENTRIES + 1)
+
+    def test_stale_fail_counts_expire(self):
+        self.login("wrong-passcode-x")
+        self.now += serve.LOCK_SECONDS + 1
+        self.login("wrong-passcode-x", addr="10.0.0.2")
+        self.assertNotIn(ADDR, self.state.fails)
+
     # --- 没登录 ---
     def test_unauthenticated_sees_only_login_page(self):
         s, _, body = self.req("GET", "/")

@@ -35,7 +35,8 @@ MAX_FAILS = 5            # 同一地址错这么多次
 LOCK_SECONDS = 60        # 就等这么久
 TOKEN_TTL = 12 * 3600    # 令牌有效期（秒）
 MAX_TOKENS = 64          # 同时有效的令牌上限（最老的先丢）
-MAX_BODY = 1024          # 登录 POST 的正文上限
+MAX_FAIL_ENTRIES = 4096  # 错误计数表上限；满了只淘汰没被锁的
+MAX_BODY = 1024         # 登录 POST 的正文上限
 EXPORT_EVERY = 5         # 秒
 COOKIE = "sia_console"
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -117,12 +118,18 @@ def passcode_ok(state, given: bytes):
 def _prune(state, now):
     for t in [t for t, exp in state.tokens.items() if exp <= now]:
         del state.tokens[t]
-    for a in [a for a, (_n, until) in state.fails.items() if until and until <= now]:
+    # 锁定已到期的删；没到上限的错误计数超过 LOCK_SECONDS 没再错也删
+    for a in [a for a, (_n, until, seen) in state.fails.items()
+              if (until and until <= now) or (not until and seen + LOCK_SECONDS <= now)]:
         del state.fails[a]
     while len(state.tokens) > MAX_TOKENS:
         del state.tokens[min(state.tokens, key=state.tokens.get)]
-    while len(state.fails) > 4096:
-        del state.fails[next(iter(state.fails))]
+    # 表满时只淘汰没被锁的（按插入顺序）；被锁的绝不挤掉
+    if len(state.fails) > MAX_FAIL_ENTRIES:
+        for a in [a for a, (_n, until, _s) in state.fails.items() if not until]:
+            if len(state.fails) <= MAX_FAIL_ENTRIES:
+                break
+            del state.fails[a]
 
 
 def token_valid(state, token, now):
@@ -187,7 +194,7 @@ def handle(state: State, method: str, path: str, headers: dict, body: bytes, add
 def _login(state, headers, body, addr, now):
     with state.lock:
         _prune(state, now)
-        n, until = state.fails.get(addr, [0, 0])
+        n, until, _seen = state.fails.get(addr, [0, 0, 0])
         if until and until > now:
             wait = int(until - now) + 1
             return login_page(429, f"错得太多，请 {wait} 秒后再试", {"Retry-After": str(wait)})
@@ -197,10 +204,10 @@ def _login(state, headers, body, addr, now):
         if not passcode_ok(state, given.encode("utf-8")):
             n += 1
             if n >= MAX_FAILS:
-                state.fails[addr] = [0, now + LOCK_SECONDS]
+                state.fails[addr] = [0, now + LOCK_SECONDS, now]
                 wait = LOCK_SECONDS
                 return login_page(429, f"错得太多，请 {wait} 秒后再试", {"Retry-After": str(wait)})
-            state.fails[addr] = [n, 0]
+            state.fails[addr] = [n, 0, now]
             return login_page(401, "口令不对")
         state.fails.pop(addr, None)
         token = secrets.token_urlsafe(32)
