@@ -4,7 +4,8 @@
 只读记录，不碰 Kernel 的状态，不读任何凭据。console 项目读不到 Kernel 存储（ADR-0006），
 所以数据由这个脚本从外面导出；以后换成 Kernel 自己的导出命令，格式保持这一份。
 
-用法：console_export.py <sia-home> <输出文件> [--window 分钟] [--watch 秒]
+用法：console_export.py <sia-home> <输出文件> [--window 分钟] [--watch 秒] [--sia-repo owner/name]
+  --sia-repo：SIA 自己的 Run 的单链接来源（也可在 config.json 顶层写 "sia_repo"）；都没有时 SIA 的 Run 的 ref 为 null。
 """
 import json
 import os
@@ -63,9 +64,12 @@ RUN_STATES = ("running", "waiting", "succeeded", "stopped")
 
 
 def ticket_url(cfg, agency, item):
-    """单的链接：配置里该 Agency 写了 repo（owner/name）才拼；没有就是 None，页面只显示单号。"""
+    """单的链接：配置里该 Agency 写了 repo（owner/name）才拼；没有就是 None，页面只显示单号。
+    SIA 自己（agency 为 sia）不在 projects 里：用 --sia-repo 参数（传进 cfg["_sia_repo"]）或配置顶层的 sia_repo。"""
     proj = (cfg.get("projects") or {}).get(agency)
     repo = proj.get("repo") if isinstance(proj, dict) else None
+    if not repo and agency == "sia":
+        repo = cfg.get("_sia_repo") or cfg.get("sia_repo")
     if not repo or item is None:
         return None
     return f"https://github.com/{repo}/issues/{item}"
@@ -95,15 +99,16 @@ def version_link(e, r, cfg):
 
 
 def run_stations(run_segs, nowi):
-    """一次 Run 的各站：按开始时间排序，同一站接着做、或很短的一下并进前一站（和时间线同一规则）。"""
+    """一次 Run 的各站：按开始时间排序，同一站接着做、或已经结束的很短一下并进前一站（和时间线同一规则）。
+    还在做的站 end 为 None（页面按 generated_at 算）。"""
     out = []
     for s in sorted(run_segs, key=lambda x: x["start"]):
-        end = s["end"] or nowi
+        dur = (ts(s["end"] or nowi) - ts(s["start"])).total_seconds()
         p = out[-1] if out else None
-        if p and (p["station"] == s["station"] or (ts(end) - ts(s["start"])).total_seconds() < MIN_SEG):
-            p["end"] = end
+        if p and (p["station"] == s["station"] or (dur < MIN_SEG and s["end"])):
+            p["end"] = s["end"]
             continue
-        out.append({"station": s["station"], "start": s["start"], "end": end})
+        out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
     return out
 
 
@@ -114,28 +119,33 @@ def run_list(runs, segs, releases, cfg, start, nowi):
     for a, r in runs.items():
         mine = [s for s in segs if s["run"] == a]
         live = r["state"] in ("running", "waiting")
-        in_window = any(ts(s["end"] or nowi) >= start for s in mine) or (r["ended"] and ts(r["ended"]) >= start)
+        # 停下的 Run 没有 attempt_ended：用暂停时刻当结束时间，详情的总时长才不会一直涨
+        ended = r["ended"] or (r.get("paused_at") if r["state"] == "stopped" else None)
+        in_window = any(ts(s["end"] or nowi) >= start for s in mine) or (ended and ts(ended) >= start)
         if not (live or in_window):
             continue
-        state = r["state"] if r["state"] in RUN_STATES else "failed"
+        state = r["state"]  # 未知的 status 原样导出，页面原样显示
         v = rel.get(a)
         if v:
             result = f"换上第 {v['version']} 版：{v['summary']}"
         elif live:
             result = ""
         else:
-            result = ("做完" if state == "succeeded" else "没做成" if state == "failed" else "停下") + (f"：{r['last']}" if r["last"] else "")
+            word = {"succeeded": "做完", "failed": "没做成", "stopped": "停下"}.get(state, "结束")
+            result = word + (f"：{r['last']}" if r["last"] else "")
         out.append({"id": a, "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
                     "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
-                    "started": r["started"], "ended": r["ended"], "stations": run_stations(mine, nowi),
+                    "started": r["started"], "ended": ended, "stations": run_stations(mine, nowi),
                     "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)})
     out.sort(key=lambda x: x["started"] or "")
     return out
 
 
-def build(home: Path, window_min: int):
+def build(home: Path, window_min: int, sia_repo=None):
     ev = load(home)
     cfg = json.loads((home / "kernel/config.json").read_text(encoding="utf-8"))
+    if sia_repo:
+        cfg["_sia_repo"] = sia_repo
     slots = cfg.get("agent", {}).get("slots") or []
     projects = sorted((cfg.get("projects") or {}).keys())
     now = datetime.now().astimezone()
@@ -211,12 +221,14 @@ def build(home: Path, window_min: int):
             close(a, t)
             r = run(a)
             r["state"] = "waiting" if e.get("status") == "waiting" else "stopped"
+            r["paused_at"] = t
             r["last"] = short(e.get("reason"), 120)
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
             close(a, t)
             run(a)["state"] = "running"
+            runs[a]["paused_at"] = None
         elif k == "version_installed":
             version = int(e["version"])
             note = re.sub(r"^#+\s*改了什么\s*", "", str(e.get("change_note", "")).strip())
@@ -252,7 +264,7 @@ def build(home: Path, window_min: int):
             r["state"], r["ended"] = e.get("status", "ended"), t
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
-                             "text": f"#{r['item']} " + ("做完" if e.get("status") == "succeeded" else "没做成")})
+                             "text": f"#{r['item']} " + {"succeeded": "做完", "failed": "没做成"}.get(e.get("status"), "结束")})
         elif k == "segment_ended":
             r = run(a)
             feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(e.get("reason"), 60)})
@@ -377,8 +389,9 @@ def main(argv):
     home, out = Path(argv[1]), Path(argv[2])
     window = int(argv[argv.index("--window") + 1]) if "--window" in argv else 60
     every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
+    sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
-        data = build(home, window)
+        data = build(home, window, sia_repo)
         tmp = out.with_suffix(out.suffix + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, out)
