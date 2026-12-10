@@ -446,6 +446,32 @@ test("段标识：第一小段滑出窗口后，合并段的 segId 不变", () =
   assert.match(before[0], new RegExp(`\\|${Date.parse("2026-12-10T09:50:00+08:00")}$`));
 });
 
+test("段标识：交错的段（同 Run 同 Station 之间夹着别的段）segId 不重复", () => {
+  const raw = [
+    seg("2026-12-10T10:00:00+08:00", "2026-12-10T10:10:00+08:00"),
+    seg("2026-12-10T10:05:00+08:00", "2026-12-10T10:12:00+08:00", { run: "a-2" }),
+    seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:20:00+08:00"),
+  ];
+  const d = { ...live, window: { start: "2026-12-10T09:40:00+08:00", end: "2026-12-10T11:40:00+08:00" }, generated_at: "2026-12-10T12:00:00+08:00", seats: [{ ...live.seats[0], segments: raw }] };
+  const ids = buildConsole(d).seats[0].segments.map((s) => s.segId);
+  assert.equal(ids.length, 3);
+  assert.equal(new Set(ids).size, 3);
+  assert.match(ids[2], new RegExp(`\\|${Date.parse("2026-12-10T10:10:00+08:00")}$`));
+});
+
+test("段标识：窗口左端裁剪使排序改变的交错段，segId 也不重复", () => {
+  const t = (hm) => `2026-12-10T${hm}:00+08:00`;
+  const cases = [
+    [seg(t("09:00"), t("09:45")), seg(t("09:20"), t("10:00")), seg(t("09:30"), t("09:50"), { run: "a-2" })],
+    [seg(t("08:50"), t("09:50"), { run: "a-2" }), seg(t("09:00"), t("09:45")), seg(t("09:20"), t("10:00"))],
+  ];
+  for (const raw of cases) {
+    const d = { ...live, window: { start: t("09:40"), end: t("11:40") }, generated_at: t("12:00"), seats: [{ ...live.seats[0], segments: raw }] };
+    const ids = buildConsole(d).seats[0].segments.map((s) => s.segId);
+    assert.equal(new Set(ids).size, ids.length);
+  }
+});
+
 test("样例 runs：有带 result 和 link 的、failed 的、running 的", () => {
   for (const d of [sample, live]) {
     assert.ok(d.runs.some((r) => r.result && r.link));
