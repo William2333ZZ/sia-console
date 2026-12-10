@@ -52,7 +52,9 @@ python3 tools/export_live.py <SIA 主目录> data/live.json --watch 5
 
 **读不到或读坏输入文件时**：不崩，照常写出能导出的部分，并在输出的 `warnings` 数组里写明缺了什么（如“读不到 inbox.json”）；一切正常时 `warnings` 是空数组。分诊 Agent 的调用导出成 Station `triage`；时间线每行的 `name` 写成“N 号 Claude Code”（序号 + Harness 名；字段名 `seats` 不变）。
 
-**产线定义**：`--pipeline 名字=文件路径`（可重复）把某个 Agency 仓库根目录的 `pipeline.json` 原样放进输出的 `pipelines[名字]`（每轮 `--watch` 重读）。文件不存在、不是合法 JSON、顶层不是对象、`stages` 不是对象列表、`flow` / `owner_needs` 存在但不是对象列表时，该名字下是 `{"error": "……"}`，页面写“读不到流水线数据”。不给这个参数就没有 `pipelines` 键，页面不画“流水线”区块。形状见 `design/live-example.json` 的 `pipelines.harmony`（`stages[].status`：done / doing / blocked / todo；`who`：repo / server / owner；`flow[].status`：ready / not_ready；`owner_needs[].status`：open / done；别的值原样显示）。
+**产线定义**：`--pipeline 名字=文件路径`（可重复）把某个 Agency 仓库根目录的 `pipeline.json` 原样放进输出的 `pipelines[名字]`（每轮 `--watch` 重读）。文件不存在、不是合法 JSON、顶层不是对象、`stages` 不是对象列表、`flow` / `owner_needs` 存在但不是对象列表时，该名字下是 `{"error": "……"}`，页面写“读不到产线数据”。不给这个参数就没有 `pipelines` 键，页面不画“产线”区块。形状见 `design/live-example.json` 的 `pipelines.harmony`（`stages[].status`：done / doing / blocked / todo；`who`：repo / server / owner；`flow[].status`：ready / not_ready；`owner_needs[].status`：open / done；别的值原样显示）。
+
+**Line 字段**：脚本给每个 Run（`runs[]`）、每一段（`seats[].segments[]`）、每个忙着的 Agent 的 `current` 写 `category`（`line` / `picking`）和 `line`（Line 名）。`line` 按所属 Agency 取：`--line Agency名=Line名`（可重复，如 `--line harmony=android-to-harmony`）优先；没给的 Agency 取它 `--pipeline` 文件里的顶层 `line`；都没有就是 `default`（页面显示“默认产线”）。不给这些，所有 Run 都是“默认产线”。
 
 ## 目录
 
@@ -103,6 +105,7 @@ test/                 node --test 测试
       "id": "a-0315",                           //   必需。与 seats[].segments[].run 对应；“a-0315”显示成“第 315 次 Run”
       "item": 26, "ref": "https://…/issues/26", //   单号；ref 是单的链接（http/https，导出脚本在配置里有该 Agency 的 repo 时才拼；SIA 自己的 Run 用 `--sia-repo owner/name` 或 config.json 顶层的 `sia_repo`；都没有就是 null，只显示单号）
       "title": "…", "agency": "console",        //   标题；属于哪个 Agency
+      "category": "line", "line": "android-to-harmony", //   可缺。category：line / picking / …（picking 是选活，不是产线）；line：Line 名，缺或 default = 默认产线，页面“产线”一行和“产线”标签读这两个字段
       "seat": 2,                                //   在哪个 Agent 的位置（对应 seats[].id，页面写“2 号 Claude Code”）
       "state": "succeeded",                     //   running 在做 | waiting 等决定 | succeeded 做完 | failed 没做成 | stopped 停下；其它值（导出时 attempt_ended 的未知 status 原样带出）原样显示
       "started": "…", "ended": null,            //   起止；进行中 ended 为 null；停下（stopped）的以暂停时刻为 ended
