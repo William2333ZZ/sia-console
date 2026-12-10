@@ -546,6 +546,66 @@ export function buildReleases(raw, limit = RELEASE_LIMIT) {
   return { count: items.length, all: items, items: items.slice(0, limit) };
 }
 
+// ---------- 最近交付 ----------
+
+export const DELIVERABLE_LIMIT = 30;
+export const agencyLabel = (a) => (str(a).toLowerCase() === "sia" ? "SIA" : str(a));
+
+/** 只放行 http(s) 链接；其余（javascript: 等）一律不当链接。 */
+export const safeLink = (v) => (/^https?:\/\/\S+$/i.test(str(v)) ? str(v) : "");
+
+/** 取 generated_at 所在那一天（按它自己的时区）的零点；没有时区信息就按本地。 */
+export function dayStartMs(iso) {
+  const s = str(iso);
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})T.*?([+-]\d{2}:\d{2}|Z)?$/);
+  if (!m) return null;
+  return toMs(`${m[1]}T00:00:00${m[2] ?? ""}`);
+}
+
+export function buildDeliverables(raw, { selection = {}, now = null, nowIso = "", agencies = [], limit = DELIVERABLE_LIMIT } = {}) {
+  const all = list(raw)
+    .filter(isObj)
+    .map((r) => {
+      const kind = str(r.kind);
+      const number = num(r.number);
+      const agency = str(r.agency);
+      const text = kind === "version" ? `换上第 ${number ?? "?"} 版` : kind === "pr" ? `合并了 PR${number === null ? "" : ` #${number}`}` : kind || "交付";
+      return {
+        ms: toMs(r.at),
+        at: formatDateTime(r.at),
+        agency,
+        agencyLabel: agencyLabel(agency),
+        kind,
+        number,
+        text,
+        summary: str(r.summary),
+        run: str(r.run),
+        seat: r.seat === null || r.seat === undefined || r.seat === "" ? null : r.seat,
+        link: safeLink(r.link),
+      };
+    })
+    .sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity));
+  const wanted = list(selection?.agency);
+  const shown = wanted.length ? all.filter((d) => wanted.includes(d.agency)) : all;
+  // 今天各 Agency 交付了几个：不受筛选影响；今天 = generated_at 所在那天。
+  const day0 = dayStartMs(nowIso) ?? (now === null ? null : new Date(now).setHours(0, 0, 0, 0));
+  const today = new Map();
+  for (const a of list(agencies)) if (str(a)) today.set(str(a), 0);
+  for (const d of all) {
+    if (!d.agency) continue;
+    if (!today.has(d.agency)) today.set(d.agency, 0);
+    if (day0 !== null && d.ms !== null && d.ms >= day0 && (now === null || d.ms <= now + 60000)) today.set(d.agency, today.get(d.agency) + 1);
+  }
+  const order = [...today.keys()].sort((a, b) => (a.toLowerCase() === "sia" ? -1 : b.toLowerCase() === "sia" ? 1 : a < b ? -1 : a > b ? 1 : 0));
+  return {
+    count: shown.length,
+    total: all.length,
+    items: shown.slice(0, limit),
+    filter: wanted.map((a) => agencyLabel(a)),
+    today: order.map((a) => ({ agency: a, label: agencyLabel(a), count: today.get(a) })),
+  };
+}
+
 // ---------- 校验与回退 ----------
 
 /** 校验导出数据：只检查页面离不开的部分（window 与 seats）；其余栏目缺了只是显示空状态。 */
@@ -631,5 +691,6 @@ export function buildConsole(data, opts = {}) {
     decisions: buildDecisions(d.decisions, now),
     feed: buildFeed(d.feed),
     releases: { count: releases.count, items: releases.items },
+    deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies) }),
   };
 }

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   buildConsole, parseWindow, toPct, clipSegment, mergeSegments, buildTicks, nowPct, idleFor, formatDuration,
   deriveFilters, matchesSelection, filterSeats, toggleSelection, clearSelection, pruneSelection,
-  buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel, MIN_SEG_PCT,
+  buildDeliverables, safeLink, buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel, MIN_SEG_PCT,
 } from "../src/model.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
@@ -305,6 +305,26 @@ test("版本条：新的在上，最多 12 条", () => {
   assert.equal(buildReleases([]).count, 0);
   assert.equal(buildReleases("坏").count, 0);
 });
+
+test("最近交付：倒序、按 Agency 筛、今天计数按 generated_at 所在日", () => {
+  const gen = "2026-12-10T12:00:00+08:00";
+  const raw = [
+    { at: "2026-12-09T23:59:00+08:00", agency: "sia", kind: "version", number: 1 },
+    { at: "2026-12-10T00:01:00+08:00", agency: "sia", kind: "version", number: 2 },
+    { at: "2026-12-10T08:00:00+08:00", agency: "console", kind: "pr", number: 3 },
+    { at: "bad", agency: "x", kind: "zzz" },
+  ];
+  const all = buildDeliverables(raw, { nowIso: gen, now: toMsLocal(gen), agencies: ["sia", "console", "other"] });
+  assert.deepEqual(all.items.slice(0, 3).map((i) => i.number), [3, 2, 1]);
+  assert.deepEqual(all.today.map((t) => [t.label, t.count]), [["SIA", 1], ["console", 1], ["other", 0], ["x", 0]]);
+  const only = buildDeliverables(raw, { selection: { agency: ["console"] }, nowIso: gen, now: toMsLocal(gen) });
+  assert.equal(only.count, 1);
+  assert.equal(only.today.find((t) => t.agency === "sia").count, 1); // 不受筛选影响
+  assert.equal(buildDeliverables(undefined).count, 0);
+  assert.equal(buildDeliverables("坏").count, 0);
+  assert.equal(safeLink("javascript:alert(1)"), "");
+});
+const toMsLocal = (s) => Date.parse(s);
 
 test("套餐与暂停：按 harness 可有多个或没有；未知 harness 原样", () => {
   assert.equal(buildCapacities(undefined).length, 0);

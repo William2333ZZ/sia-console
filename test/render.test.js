@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildConsole } from "../src/model.js";
-import { renderConsole, clashRange, renderLane, renderTimeline, renderFilters, renderDecisions, renderFeed, renderReleases, renderHeader, renderSourceBanner, esc } from "../src/render.js";
+import { renderConsole, clashRange, renderLane, renderTimeline, renderFilters, renderDecisions, renderFeed,renderHeader, renderSourceBanner, esc } from "../src/render.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
 const live = read("../design/live-example.json");
@@ -57,7 +57,7 @@ test("决策栏只读：没有按钮、链接、表单，也没有“等你处�
   assert.ok(html.indexOf("在想") < html.indexOf("已批准"));
   // 整页里唯一的按钮是标签栏的
   const all = renderConsole(vm);
-  for (const k of ["timeline", "decisions", "feed", "releases", "header"]) assert.doesNotMatch(all[k], /<button/);
+  for (const k of ["timeline", "decisions", "feed", "deliverables", "header"]) assert.doesNotMatch(all[k], /<button/);
 });
 
 test("输出转义：标题、理由、模型、last_line、机器名里的 HTML 不会生效", () => {
@@ -252,7 +252,7 @@ test("空数据：每个区块都是空状态而不是报错", () => {
   assert.match(html.timeline, /window/);
   assert.match(html.decisions, /还没有决策/);
   assert.match(html.feed, /暂时没有事件/);
-  assert.match(html.releases, /还没有换上/);
+  assert.match(html.deliverables, /还没有交付记录/);
   assert.match(html.header, /套餐用量：暂无/);
   const seatsEmpty = renderTimeline(buildConsole({ window: WIN, seats: [] }));
   assert.match(seatsEmpty, /还没有产线/);
@@ -273,12 +273,63 @@ test("顶栏：版本、今天、累计 Run、几个在忙、多个套餐、暂�
   assert.doesNotMatch(renderHeader(buildConsole({})), /已暂停/);
 });
 
-test("事件流与版本条：新的在上，最新一张突出", () => {
+test("事件流有内容", () => {
   const vm = buildConsole(live);
   assert.match(renderFeed(vm.feed), /ev/);
-  const rel = renderReleases(vm.releases);
-  assert.equal([...rel.matchAll(/class="rel is-new"/g)].length, 1);
-  assert.ok(rel.indexOf("is-new") < rel.indexOf("v202"));
+});
+
+const DV = [
+  { at: "2026-12-10T09:00:00+08:00", agency: "sia", kind: "version", number: 203, summary: "把 A 改成 B。", run: "a-0295", seat: 1, link: "" },
+  { at: "2026-12-10T11:00:00+08:00", agency: "console", kind: "pr", number: 12, summary: "加最近交付", run: "a-0300", seat: 2, link: "https://github.com/x/y/pull/12" },
+  { at: "2026-12-10T10:00:00+08:00", agency: "console", kind: "pr", number: 11, summary: "旧的 PR", run: "a-0299", seat: 2, link: "javascript:alert(1)" },
+  { at: "2026-12-09T10:00:00+08:00", agency: "sia", kind: "version", number: 202, summary: "昨天的", run: "a-0290", seat: 1 },
+];
+const dvState = (selection = {}, extra = {}) =>
+  buildConsole({ window: WIN, generated_at: WIN.end, agencies: ["sia", "console"], seats: [{ id: 1, agency: "sia" }, { id: 2, agency: "console" }], deliverables: DV, ...extra }, { selection });
+
+test("最近交付：按时间倒序，写明时间、Agency、说明、Run、产线、链接", () => {
+  const html = renderConsole(dvState()).deliverables;
+  assert.match(html, /最近交付/);
+  const order = ["合并了 PR #12", "合并了 PR #11", "换上第 203 版", "换上第 202 版"].map((t) => html.indexOf(t));
+  assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || order[i - 1] < x));
+  assert.match(html, /Run a-0300 · 产线 2/);
+  assert.match(html, /<span class="tag">SIA<\/span>/);
+  assert.match(html, /href="https:\/\/github.com\/x\/y\/pull\/12"/);
+  assert.doesNotMatch(html, /javascript:/); // 非 http(s) 的链接不当链接
+  assert.doesNotMatch(html, /席位|<button|最近换上/);
+});
+
+test("最近交付：随标签栏的 Agency 筛选联动", () => {
+  const html = renderConsole(dvState({ agency: ["console"] })).deliverables;
+  assert.match(html, /PR #12/);
+  assert.doesNotMatch(html, /换上第/);
+  assert.match(html, /只看 console/);
+  const sia = renderConsole(dvState({ agency: ["sia"] })).deliverables;
+  assert.match(sia, /换上第 203 版/);
+  assert.doesNotMatch(sia, /合并了 PR/);
+});
+
+test("最近交付：这个 Agency 今天没有交付时给空状态", () => {
+  const html = renderConsole(dvState({ agency: ["console"] }, { deliverables: [DV[0]] })).deliverables;
+  assert.match(html, /console 今天没有交付/);
+  assert.doesNotMatch(html, /<li class="dv"/);
+});
+
+test("最近交付：文本转义，缺栏目也不报错", () => {
+  const html = renderConsole(dvState({}, { deliverables: [{ at: WIN.start, agency: evil, kind: "pr", number: 1, summary: evil, run: evil }, {}, "坏"] })).deliverables;
+  assert.ok(!html.includes("<img"));
+  assert.match(html, /&lt;img/);
+  assert.match(renderConsole(dvState({}, { deliverables: "坏" })).deliverables, /还没有交付记录/);
+});
+
+test("顶栏：今天各 Agency 交付了几个，不受筛选影响", () => {
+  for (const sel of [{}, { agency: ["console"] }]) {
+    const h = renderConsole(dvState(sel)).header;
+    assert.match(h, /今天各 Agency 交付的数量/);
+    assert.match(h, /SIA <span class="num">1<\/span> · console <span class="num">2<\/span>/);
+  }
+  assert.doesNotMatch(renderConsole(buildConsole({})).header, /today-by/);
+  assert.match(renderConsole(dvState({}, { deliverables: [] })).header, /SIA <span class="num">0<\/span> · console <span class="num">0<\/span>/);
 });
 
 test("页面内容里没有表情符号（真实数据、样例数据、带选择的状态都查）", () => {

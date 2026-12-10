@@ -30,7 +30,8 @@ export function renderHeader(vm) {
   const stat = (value, label, extra = "") =>
     `<div class="stat"><span class="stat-value"><b class="num">${value}</b>${extra}</span><span class="stat-label">${esc(label)}</span></div>`;
   const ver = vm.version === null || vm.version === undefined ? "—" : esc(verText(vm.version));
-  const today = vm.versionToday === null ? "" : `<em class="up num">今天 +${esc(vm.versionToday)}</em>`;
+  const by = todayByAgency(vm.deliverables);
+  const today = (vm.versionToday === null ? "" : `<em class="up num">今天 +${esc(vm.versionToday)}</em>`) + (by ? `<small class="today-by" title="今天各 Agency 交付的数量">${by}</small>` : "");
   const caps = vm.capacities.length
     ? vm.capacities
         .map(
@@ -186,13 +187,28 @@ export function renderFeed(f) {
   return `${head}<ul class="feed-list">${rows}</ul>`;
 }
 
-export function renderReleases(r) {
-  const head = `<div class="card-head"><h2>最近换上的版本</h2><p class="muted small"><span class="num">${n(r.count)}</span> 条</p></div>`;
-  if (!r.count) return `${head}${empty("还没有换上过版本。")}`;
-  const cards = r.items
-    .map((i, idx) => `<li class="rel${idx === 0 ? " is-new" : ""}"><small class="mono">${esc(i.date ?? "时间未知")}</small><b class="num">${esc(verText(i.version))}</b><p>${esc(i.summary)}</p>${i.item !== null ? `<small class="mono muted">#${esc(i.item)}</small>` : ""}</li>`)
+/** “今天 各 Agency 交付了几个”，如 “SIA 3 · console 9”。没有任何 Agency 时为空串。 */
+export function todayByAgency(dv) {
+  const list = dv?.today ?? [];
+  return list.map((t) => `${esc(t.label)} <span class="num">${n(t.count)}</span>`).join(" · ");
+}
+
+export function renderDeliverables(dv) {
+  const filt = dv.filter.length ? ` · 只看 ${dv.filter.map(esc).join("、")}（随上方标签）` : "";
+  const head = `<div class="card-head"><h2>最近交付</h2><p class="muted small dv-filter"><span class="num">${n(dv.count)}</span> 条${filt}</p></div>`;
+  if (!dv.count) {
+    if (!dv.filter.length) return `${head}${empty("还没有交付记录。")}`;
+    const todayN = dv.today.filter((t) => dv.filter.includes(t.label)).reduce((s, t) => s + n(t.count), 0);
+    return `${head}${empty(`${dv.filter.join("、")} 今天没有交付（今天 ${todayN} 个，最近也没有）。`)}`;
+  }
+  const rows = dv.items
+    .map((i) => {
+      const meta = [i.run ? `Run ${esc(i.run)}` : "", i.seat !== null ? `产线 ${esc(i.seat)}` : ""].filter(Boolean).join(" · ");
+      const link = i.link ? `<a class="dv-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">链接</a>` : "";
+      return `<li class="dv"><span class="dv-at mono">${esc(i.at ?? "时间未知")}</span><span class="tag">${esc(i.agencyLabel || "未知")}</span><b class="dv-what">${esc(i.text)}</b><span class="dv-sum">${esc(seatText(i.summary))}</span><span class="dv-meta mono">${meta}</span>${link}</li>`;
+    })
     .join("");
-  return `${head}<ol class="rel-list">${cards}</ol>`;
+  return `${head}<ol class="dv-list">${rows}</ol>`;
 }
 
 /** 整页：返回各区块的 HTML，main.js 负责放进对应容器。 */
@@ -204,6 +220,6 @@ export function renderConsole(vm, measure = {}) {
     timeline: renderTimeline(vm, measure),
     decisions: renderDecisions(vm.decisions),
     feed: renderFeed(vm.feed),
-    releases: renderReleases(vm.releases),
+    deliverables: renderDeliverables(vm.deliverables),
   };
 }
