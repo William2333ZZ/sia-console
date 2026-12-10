@@ -3,7 +3,7 @@ import { renderConsole } from "./render.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
-const slots = ["banner", "header", "filters", "timeline", "detail", "decisions", "feed", "deliverables"];
+const slots = ["banner", "header", "filters", "timeline", "pipelines", "detail", "decisions", "feed", "deliverables"];
 
 let selection = {};
 let runId = null; // 选中的 Run；只有再点同一段或 Esc 才清掉，5 秒一次的刷新不动它
@@ -32,7 +32,7 @@ function paint(retry = true) {
     if (!el) continue;
     el.innerHTML = html[key];
     painted[key] = html[key];
-    if (key === "banner" || key === "detail") el.hidden = html[key] === "";
+    if (key === "banner" || key === "detail" || key === "pipelines") el.hidden = html[key] === "";
   }
   if (focusKey) document.querySelector(focusKey)?.focus();
   // 第一次画时还没有时间轴可量；画完后宽度变了就按实际宽度再画一次

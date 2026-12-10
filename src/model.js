@@ -849,13 +849,103 @@ export function buildRunDetail(rawRuns, runId, now, win = null) {
 
 // ---------- 总入口 ----------
 
+export const PIPE_STATUS_LABELS = { done: "已完成", doing: "进行中", blocked: "被卡住", todo: "未开始" };
+export const PIPE_WHO_LABELS = { repo: "仓库", server: "服务器", owner: "负责人" };
+export const FLOW_STATUS_LABELS = { ready: "走得到", not_ready: "走不到" };
+
+const stageOrder = (a, b) => {
+  const an = /^\d+$/.test(a.id);
+  const bn = /^\d+$/.test(b.id);
+  if (an && bn) return Number(a.id) - Number(b.id) || a.index - b.index;
+  if (an !== bn) return an ? -1 : 1;
+  return a.index - b.index; // 非数字编号保持文件里的顺序
+};
+
+/** 一个 Agency 的流水线 -> 视图模型。raw 是导出脚本放在 pipelines[名字] 下的东西；坏数据返回 { error }。 */
+export function buildPipeline(name, raw) {
+  const base = { name: str(name), agencyLabel: agencyLabel(name) };
+  if (!isObj(raw)) return { ...base, error: "格式不对" };
+  if (raw.error !== undefined) return { ...base, error: str(raw.error) || "读不到" };
+  if (!Array.isArray(raw.stages)) return { ...base, error: "缺少 stages 列表" };
+  const stages = raw.stages
+    .filter(isObj)
+    .map((s, index) => {
+      const status = str(s.status);
+      const known = Object.hasOwn(PIPE_STATUS_LABELS, status);
+      const whoRaw = Array.isArray(s.who) ? s.who : s.who ? [s.who] : [];
+      return {
+        index,
+        id: str(s.id) || String(index),
+        name: str(s.name) || `阶段 ${str(s.id) || index}`,
+        status: known ? status : "unknown",
+        statusLabel: known ? PIPE_STATUS_LABELS[status] : status || "状态未知",
+        who: whoRaw.map(str).filter(Boolean).map((w) => ({ key: w, label: PIPE_WHO_LABELS[w] ?? w })),
+        blockedBy: str(s.blocked_by),
+        doneWhen: str(s.done_when),
+        evidence: str(s.evidence),
+      };
+    })
+    .sort(stageOrder);
+  const count = (k) => stages.filter((s) => s.status === k).length;
+  const current = stages.find((s) => s.status === "doing") ?? stages.find((s) => s.status === "blocked") ?? stages.find((s) => s.status !== "done") ?? null;
+  const flow = list(raw.flow)
+    .filter(isObj)
+    .map((f, i) => {
+      const status = str(f.status);
+      const known = Object.hasOwn(FLOW_STATUS_LABELS, status);
+      return {
+        id: str(f.id) || String(i),
+        name: str(f.name) || str(f.id) || `第 ${i + 1} 步`,
+        ready: status === "ready",
+        status: known ? status : "unknown",
+        statusLabel: known ? FLOW_STATUS_LABELS[status] : status || "状态未知",
+        needsStage: str(f.needs_stage),
+      };
+    });
+  const needs = list(raw.owner_needs)
+    .filter(isObj)
+    .map((o) => ({ item: str(o.item), why: str(o.why), stage: str(o.stage), done: str(o.status) === "done", statusText: str(o.status) }));
+  return {
+    ...base,
+    error: null,
+    title: str(raw.title) || str(name),
+    updated: str(raw.updated),
+    stages,
+    flow,
+    needs,
+    summary: {
+      total: stages.length,
+      done: count("done"),
+      doing: count("doing"),
+      blocked: count("blocked"),
+      todo: count("todo"),
+      current: current ? { id: current.id, name: current.name, status: current.status, statusLabel: current.statusLabel } : null,
+    },
+    needsOpen: needs.filter((o) => !o.done).length,
+  };
+}
+
+/**
+ * 所有 Agency 的流水线。没有 pipelines（缺、不是对象、空）返回 null（页面不画这个区块）。
+ * selection.agency 有值时只留名字在其中的。
+ */
+export function buildPipelines(raw, selection) {
+  if (!isObj(raw)) return null;
+  const names = Object.keys(raw);
+  if (!names.length) return null;
+  const wanted = list(selection?.agency);
+  const shown = wanted.length ? names.filter((n) => wanted.includes(n)) : names;
+  return { total: names.length, filter: wanted.map(agencyLabel), items: shown.map((n) => buildPipeline(n, raw[n])) };
+}
+
 export function buildConsole(data, opts = {}) {
   const d = isObj(data) ? data : {};
   const win = parseWindow(d.window);
   const now = toMs(d.generated_at) ?? (win ? win.end : Date.now());
   const releases = buildReleases(d.releases);
   const rawSeats = list(d.seats).filter(isObj);
-  const deliverAgencies = [...list(d.agencies), ...list(d.deliverables).filter(isObj).map((x) => x.agency)];
+  const pipeNames = isObj(d.pipelines) ? Object.keys(d.pipelines) : [];
+  const deliverAgencies = [...list(d.agencies), ...pipeNames, ...list(d.deliverables).filter(isObj).map((x) => x.agency)];
   const filters = deriveFilters(rawSeats, deliverAgencies);
   const selection = pruneSelection(opts.selection, filters);
   const ctx = { win, now, releases: releases.all };
@@ -889,6 +979,7 @@ export function buildConsole(data, opts = {}) {
     selectedCount: Object.values(selection).reduce((n, a) => n + a.length, 0),
     seats: shown,
     hiddenSeats: seats.length - shown.length,
+    pipelines: buildPipelines(d.pipelines, selection),
     decisions: buildDecisions(d.decisions, now),
     feed: buildFeed(d.feed),
     releases: { count: releases.count, items: releases.items },

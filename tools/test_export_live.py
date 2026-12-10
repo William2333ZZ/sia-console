@@ -337,5 +337,65 @@ class Hygiene(unittest.TestCase):
         self.assertTrue(mods <= std, mods - std)
 
 
+PIPE = {"agency": "harmony", "title": "T", "updated": "2026-12-10",
+        "stages": [{"id": "0", "name": "n", "status": "done", "who": ["repo"], "blocked_by": "", "evidence": "e", "done_when": "d"}],
+        "flow": [{"id": "intake", "name": "需求材料", "status": "ready", "needs_stage": ""}],
+        "owner_needs": [{"item": "x", "why": "y", "stage": "2", "status": "open"}]}
+
+
+class PipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, name, text):
+        p = self.dir / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def run_main(self, *extra):
+        home = self.dir / "home"
+        (home / "kernel/records").mkdir(parents=True)
+        (home / "kernel/records/events.jsonl").write_text("")
+        out = self.dir / "live.json"
+        code = export_live.main(["x", str(home), str(out), *extra])
+        return code, (json.loads(out.read_text(encoding="utf-8")) if out.exists() else None)
+
+    def test_normal_file_is_passed_through_verbatim(self):
+        p = self.write("p.json", json.dumps(PIPE, ensure_ascii=False))
+        code, data = self.run_main("--pipeline", f"harmony={p}")
+        self.assertEqual(code, 0)
+        self.assertEqual(data["pipelines"], {"harmony": PIPE})
+
+    def test_repeatable(self):
+        p = self.write("p.json", json.dumps(PIPE))
+        _, data = self.run_main("--pipeline", f"a={p}", "--pipeline", f"b={p}")
+        self.assertEqual(sorted(data["pipelines"]), ["a", "b"])
+
+    def test_no_flag_no_key(self):
+        _, data = self.run_main()
+        self.assertNotIn("pipelines", data)
+
+    def test_missing_file(self):
+        _, data = self.run_main("--pipeline", f"harmony={self.dir / 'nope.json'}")
+        self.assertEqual(list(data["pipelines"]["harmony"]), ["error"])
+        self.assertTrue(data["pipelines"]["harmony"]["error"])
+
+    def test_bad_json(self):
+        p = self.write("p.json", "{not json")
+        _, data = self.run_main("--pipeline", f"harmony={p}")
+        self.assertIn("error", data["pipelines"]["harmony"])
+
+    def test_bad_fields(self):
+        for body in ('[]', '{"agency": "h"}', '{"stages": {}}', '{"stages": [1]}', json.dumps({**PIPE, "flow": "x"}), json.dumps({**PIPE, "owner_needs": [3]})):
+            p = self.write("p.json", body)
+            self.assertEqual(list(export_live.load_pipeline(p)), ["error"], body)
+
+    def test_bad_argument(self):
+        code, _ = self.run_main("--pipeline", "no-equals")
+        self.assertEqual(code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

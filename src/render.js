@@ -235,6 +235,77 @@ export function renderDeliverables(dv) {
   return `${head}<ol class="dv-list">${rows}</ol>`;
 }
 
+// 状态不只靠颜色：每种状态一个不同的图形（对勾 / 半圆 / 禁止 / 空圈）加文字。
+const PIPE_ICONS = {
+  done: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'),
+  doing: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'),
+  blocked: svg('<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>'),
+  todo: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>'),
+  unknown: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>'),
+  arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  arrowDown: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+};
+const stageNum = (id) => (id === "" ? "" : `阶段 ${esc(id)}`);
+
+function renderFlow(p) {
+  if (!p.flow.length) return `<p class="empty">没有转译流程数据。</p>`;
+  const steps = p.flow
+    .map((f, i) => {
+      const state = f.ready
+        ? `<span class="flow-state">${PIPE_ICONS.done}<span>走得到</span></span>`
+        : `<span class="flow-state">${PIPE_ICONS[f.status === "unknown" ? "unknown" : "blocked"]}<span>${esc(f.status === "unknown" ? f.statusLabel : "走不到")}</span></span>`;
+      const needs = !f.ready && f.needsStage ? `<small class="flow-needs">等${stageNum(f.needsStage)}</small>` : "";
+      const arrow = i < p.flow.length - 1 ? `<i class="flow-arrow" aria-hidden="true"><span class="arr-h">${PIPE_ICONS.arrow}</span><span class="arr-v">${PIPE_ICONS.arrowDown}</span></i>` : "";
+      return `<li class="flow-step ${f.ready ? "is-ready" : "is-not-ready"}" data-flow="${esc(f.id)}"><div class="flow-box"><span class="flow-n num">${i + 1}</span><b class="flow-name">${esc(f.name)}</b>${state}${needs}</div>${arrow}</li>`;
+    })
+    .join("");
+  return `<ol class="pipe-flow">${steps}</ol>`;
+}
+
+function renderStages(p) {
+  const s = p.summary;
+  if (!s.total) return `<p class="empty">没有阶段数据。</p>`;
+  const cur = s.current ? `当前在 <b>阶段 ${esc(s.current.id)} ${esc(s.current.name)}</b>（${esc(s.current.statusLabel)}）` : "全部阶段已完成";
+  const sum = `<p class="pipe-summary small" role="status"><span class="num">${s.done}</span>/<span class="num">${s.total}</span> 已完成 · <span class="num">${s.blocked}</span> 个被卡住 · ${cur}</p>`;
+  const rows = p.stages
+    .map((st) => {
+      const who = st.who.length ? st.who.map((w) => `<span class="tag who-${esc(w.key)}">${esc(w.label)}</span>`).join("") : `<span class="muted small">未指定</span>`;
+      const blocked = st.status === "blocked" ? `<span class="stage-blocked small"><b>卡在：</b>${esc(st.blockedBy || "原因未写明")}</span>` : "";
+      const detail = `<dl class="stage-detail small"><div class="kv"><dt>完成判据</dt><dd>${st.doneWhen ? esc(st.doneWhen) : '<span class="muted">未写明</span>'}</dd></div><div class="kv"><dt>证据</dt><dd>${st.evidence ? esc(st.evidence) : '<span class="muted">暂无</span>'}</dd></div></dl>`;
+      return `<li class="stage-item"><details class="stage ps-${esc(st.status)}" data-stage="${esc(st.id)}"><summary><span class="stage-id num">${esc(st.id)}</span><b class="stage-name">${esc(st.name)}</b><span class="stage-state">${PIPE_ICONS[st.status]}<span>${esc(st.statusLabel)}</span></span><span class="stage-who">${who}</span>${blocked}</summary>${detail}</details></li>`;
+    })
+    .join("");
+  return `${sum}<ol class="pipe-stages">${rows}</ol>`;
+}
+
+function renderNeeds(p) {
+  if (!p.needs.length) return `<p class="empty">没有需要负责人提供的事项。</p>`;
+  const rows = p.needs
+    .map((o) => {
+      const mark = o.done ? `<span class="need-state">${PIPE_ICONS.done}<span>已提供</span></span>` : `<span class="need-state">${PIPE_ICONS.todo}<span>未提供</span></span>`;
+      const why = o.why ? `<span class="need-why small">${o.done ? "" : "为什么非他不可："}${esc(o.why)}</span>` : "";
+      const stage = o.stage ? `<span class="need-stage small">${o.done ? "对应" : "卡住"}${stageNum(o.stage)}</span>` : "";
+      return `<li class="need ${o.done ? "is-done" : "is-open"}">${mark}<b class="need-item">${esc(o.item)}</b>${why}${stage}</li>`;
+    })
+    .join("");
+  return `<ul class="needs">${rows}</ul>`;
+}
+
+export function renderPipeline(p) {
+  const tag = `<span class="tag">${esc(p.agencyLabel)}</span>`;
+  if (p.error !== null && p.error !== undefined) return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${tag} ${esc(p.agencyLabel)}</h3></div><p class="empty pipe-error" role="status">读不到流水线数据。<span class="muted small">${esc(p.error)}</span></p></article>`;
+  const upd = p.updated ? `<span class="muted small">更新于 <span class="num">${esc(p.updated)}</span></span>` : "";
+  return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${tag} ${esc(p.title)}</h3>${upd}</div><h4 class="sub">转译流程</h4>${renderFlow(p)}<h4 class="sub">搭建进度</h4>${renderStages(p)}<h4 class="sub">等负责人提供（<span class="num">${p.needsOpen}</span> 项未给）</h4>${renderNeeds(p)}</article>`;
+}
+
+/** “流水线”区块：没有 pipelines 时返回空串（页面隐藏）。 */
+export function renderPipelines(vm) {
+  if (!vm) return "";
+  const head = `<div class="card-head"><h2>流水线</h2><p class="muted small">${vm.filter.length ? `只看 ${vm.filter.map(esc).join("、")}（随上方标签）` : "每个 Agency 一块"}</p></div>`;
+  if (!vm.items.length) return `${head}${empty(`${vm.filter.join("、")} 没有流水线数据。`)}`;
+  return `${head}${vm.items.map(renderPipeline).join("")}`;
+}
+
 /** 整页：返回各区块的 HTML，main.js 负责放进对应容器。 */
 export function renderConsole(vm, measure = {}) {
   return {
@@ -243,6 +314,7 @@ export function renderConsole(vm, measure = {}) {
     filters: renderFilters(vm),
     timeline: renderTimeline(vm, measure),
     detail: renderDetail(vm.detail),
+    pipelines: renderPipelines(vm.pipelines),
     decisions: renderDecisions(vm.decisions),
     feed: renderFeed(vm.feed),
     deliverables: renderDeliverables(vm.deliverables),

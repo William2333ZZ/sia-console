@@ -8582,5 +8582,42 @@
    "kind": "end",
    "text": "#539 做完"
   }
- ]
+ ],
+ "pipelines": {
+  "harmony": {
+   "agency": "harmony",
+   "title": "Android → HarmonyOS 自动化流水线",
+   "updated": "2026-12-10",
+   "stages": [
+    {"id": "0", "name": "用户级安装 + 免密钥自检", "done_when": "用户目录下装好工具链，不依赖任何密钥也能跑通自检", "who": ["repo", "server"], "status": "done", "blocked_by": "", "evidence": "docs/RECON.md 第 5 节"},
+    {"id": "1", "name": "仓库骨架与约定", "done_when": "目录结构、AGENTS.md、检查命令都在仓库里并能跑", "who": ["repo"], "status": "done", "blocked_by": "", "evidence": "仓库根目录 AGENTS.md；npm test 通过"},
+    {"id": "2", "name": "模型网关接入", "done_when": "用给定的网关地址和模型名，一次最小调用能返回结果", "who": ["server", "owner"], "status": "done", "blocked_by": "", "evidence": "docs/GATEWAY.md；smoke 记录 2026-12-08"},
+    {"id": "3", "name": "需求材料格式与导入", "done_when": "一份 Android 需求材料能被导入并生成结构化清单", "who": ["repo"], "status": "done", "blocked_by": "", "evidence": "tools/intake.py；样例 3 份"},
+    {"id": "4", "name": "分析与人工确认", "done_when": "分析结果能生成确认单，负责人确认后落盘", "who": ["repo", "owner"], "status": "doing", "blocked_by": "", "evidence": "docs/ANALYSIS.md（草稿）"},
+    {"id": "5", "name": "编码与审查循环", "done_when": "从确认单出发，产出改动并通过审查，循环可重复跑", "who": ["repo", "server"], "status": "doing", "blocked_by": "", "evidence": ""},
+    {"id": "6", "name": "HarmonyOS 构建", "done_when": "构建机上能出可安装的包，失败时给出可读的日志", "who": ["server"], "status": "blocked", "blocked_by": "构建机上还没有 HarmonyOS SDK 与签名配置", "evidence": ""},
+    {"id": "7", "name": "真机 / 模拟器结论", "done_when": "包装到设备上跑完用例，给出通过与否的结论", "who": ["server", "owner"], "status": "blocked", "blocked_by": "没有可用的设备或模拟器", "evidence": ""},
+    {"id": "8", "name": "开发复核与提测", "done_when": "开发拿到结论与改动，能一步提测", "who": ["repo", "owner"], "status": "todo", "blocked_by": "", "evidence": ""},
+    {"id": "9", "name": "集成与人工合入", "done_when": "改动合进目标分支，合入由负责人点头", "who": ["repo", "owner"], "status": "todo", "blocked_by": "", "evidence": ""},
+    {"id": "10", "name": "知识回流", "done_when": "本次转译的经验写回知识库，下一次能用上", "who": ["repo"], "status": "todo", "blocked_by": "", "evidence": ""}
+   ],
+   "flow": [
+    {"id": "intake", "name": "需求材料", "status": "ready", "needs_stage": ""},
+    {"id": "analysis", "name": "分析与人工确认", "status": "ready", "needs_stage": ""},
+    {"id": "code", "name": "编码、审查与构建", "status": "not_ready", "needs_stage": "6"},
+    {"id": "device", "name": "设备结论", "status": "not_ready", "needs_stage": "7"},
+    {"id": "handoff", "name": "开发复核提测", "status": "not_ready", "needs_stage": "8"},
+    {"id": "merge", "name": "集成与人工合入", "status": "not_ready", "needs_stage": "9"},
+    {"id": "feedback", "name": "知识回流", "status": "not_ready", "needs_stage": "10"}
+   ],
+   "owner_needs": [
+    {"item": "模型网关地址、密钥、模型名", "why": "只有负责人能开通网关账号并保管密钥", "stage": "2", "status": "done"},
+    {"item": "一份真实的 Android 需求材料", "why": "需要真实材料才能验证导入与分析", "stage": "3", "status": "done"},
+    {"item": "HarmonyOS SDK 下载权限与签名证书", "why": "SDK 与证书绑定负责人的开发者账号", "stage": "6", "status": "open"},
+    {"item": "一台真机或模拟器的访问方式", "why": "设备在负责人手里，别人无法接入", "stage": "7", "status": "open"},
+    {"item": "提测流程与接收人", "why": "只有负责人知道团队的提测约定", "stage": "8", "status": "open"},
+    {"item": "目标分支与合入规则", "why": "合入权限与规则由负责人决定", "stage": "9", "status": "open"}
+   ]
+  }
+ }
 }
