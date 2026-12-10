@@ -59,6 +59,57 @@ def load(home: Path):
     return out
 
 
+RUN_STATES = ("running", "waiting", "succeeded", "stopped")
+
+
+def ticket_url(cfg, agency, item):
+    """单的链接：配置里该 Agency 写了 repo（owner/name）才拼；没有就是 None，页面只显示单号。"""
+    proj = (cfg.get("projects") or {}).get(agency)
+    repo = proj.get("repo") if isinstance(proj, dict) else None
+    if not repo or item is None:
+        return None
+    return f"https://github.com/{repo}/issues/{item}"
+
+
+def run_stations(run_segs, nowi):
+    """一次 Run 的各站：按开始时间排序，同一站接着做、或很短的一下并进前一站（和时间线同一规则）。"""
+    out = []
+    for s in sorted(run_segs, key=lambda x: x["start"]):
+        end = s["end"] or nowi
+        p = out[-1] if out else None
+        if p and (p["station"] == s["station"] or (ts(end) - ts(s["start"])).total_seconds() < MIN_SEG):
+            p["end"] = end
+            continue
+        out.append({"station": s["station"], "start": s["start"], "end": end})
+    return out
+
+
+def run_list(runs, segs, releases, cfg, start, nowi):
+    """窗口内出现过的 Run（有段与窗口相交，或还在做 / 等决定，或窗口内结束）各一条。"""
+    rel = {r["run"]: r for r in releases}
+    out = []
+    for a, r in runs.items():
+        mine = [s for s in segs if s["run"] == a]
+        live = r["state"] in ("running", "waiting")
+        in_window = any(ts(s["end"] or nowi) >= start for s in mine) or (r["ended"] and ts(r["ended"]) >= start)
+        if not (live or in_window):
+            continue
+        state = r["state"] if r["state"] in RUN_STATES else "failed"
+        v = rel.get(a)
+        if v:
+            result = f"换上第 {v['version']} 版：{v['summary']}"
+        elif live:
+            result = ""
+        else:
+            result = ("做完" if state == "succeeded" else "没做成" if state == "failed" else "停下") + (f"：{r['last']}" if r["last"] else "")
+        out.append({"id": a, "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
+                    "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
+                    "started": r["started"], "ended": r["ended"], "stations": run_stations(mine, nowi),
+                    "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)})
+    out.sort(key=lambda x: x["started"] or "")
+    return out
+
+
 def build(home: Path, window_min: int):
     ev = load(home)
     cfg = json.loads((home / "kernel/config.json").read_text(encoding="utf-8"))
@@ -155,6 +206,7 @@ def build(home: Path, window_min: int):
             feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"换上第 {version} 版"})
         elif k == "project_pr_merged":
             r = run(a)
+            r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url")
             link = str(first_of(e, "pr_url", "url", "link") or "")
             number = first_of(e, "pr", "pr_number", "number")
             if number is None:
@@ -280,7 +332,9 @@ def build(home: Path, window_min: int):
         "window": {"start": cut, "end": nowi, "minutes": window_min},
         "agencies": ["sia"] + projects,
         "version": {"current": version, "today": versions_today},
-        "runs": {"total": sum(1 for r in runs.values()), "active": sum(1 for s in seats if s["state"] != "idle")},
+        # 顶层 runs 是窗口内出现过的 Run 列表（详情用）；累计数、在忙数挪到 run_stats
+        "runs": run_list(runs, segs, releases, cfg, start, nowi),
+        "run_stats": {"total": len(runs), "active": sum(1 for s in seats if s["state"] != "idle")},
         "capacity": usage,
         "paused": sorted(set(p for p in paused if p)),
         "seats": seats,
