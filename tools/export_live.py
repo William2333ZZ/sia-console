@@ -5,6 +5,7 @@
 所以数据由这个脚本从外面导出；以后换成 Kernel 自己的导出命令，格式保持这一份。
 
 用法：export_live.py <sia-home> <输出文件> [--window 分钟] [--watch 秒] [--sia-repo owner/name]
+  --pipeline 名字=文件路径（可重复）：把某个 Agency 的 pipeline.json 原样放进输出的 pipelines[名字]；读不到或字段不对时该名字下是 {"error": "……"}。
   --sia-repo：SIA 自己的 Run 的单链接来源（也可在 config.json 顶层写 "sia_repo"）；都没有时 SIA 的 Run 的 ref 为 null。
 """
 import json
@@ -431,16 +432,57 @@ def write_atomic(data, out: Path):
         raise
 
 
+def load_pipeline(path: Path):
+    """读一份流水线文件（形状见 README“流水线”）：原样返回；读不到、解析失败、字段不对时返回 {"error": "……"}，不抛错。"""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError:
+        return {"error": f"读不到 {path}"}
+    except ValueError:
+        return {"error": f"{path} 读坏了（不是合法的 JSON）"}
+    if not isinstance(data, dict):
+        return {"error": "顶层不是对象"}
+    if not isinstance(data.get("stages"), list):
+        return {"error": "缺少 stages 列表"}
+    if not all(isinstance(s, dict) for s in data["stages"]):
+        return {"error": "stages 里有不是对象的项"}
+    for key in ("flow", "owner_needs"):
+        if key in data and (not isinstance(data[key], list) or not all(isinstance(x, dict) for x in data[key])):
+            return {"error": f"{key} 不是对象列表"}
+    return data
+
+
+def parse_pipeline_args(argv):
+    """收集所有 --pipeline 名字=文件路径；格式不对（没有 = 或名字为空）抛 ValueError。"""
+    specs = []
+    for i, a in enumerate(argv):
+        if a == "--pipeline":
+            val = argv[i + 1] if i + 1 < len(argv) else ""
+            name, sep, path = val.partition("=")
+            if not sep or not name.strip() or not path:
+                raise ValueError(f"--pipeline 要写成 名字=文件路径，收到：{val!r}")
+            specs.append((name.strip(), path))
+    return specs
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__)
+        return 2
+    try:
+        pipelines = parse_pipeline_args(argv)
+    except ValueError as e:
+        print(e, file=sys.stderr)
         return 2
     home, out = Path(argv[1]), Path(argv[2])
     window = int(argv[argv.index("--window") + 1]) if "--window" in argv else 60
     every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
     sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
-        write_atomic(build(home, window, sia_repo), out)
+        data = build(home, window, sia_repo)
+        if pipelines:  # 每轮重读：流水线文件会随工作推进而变
+            data["pipelines"] = {name: load_pipeline(Path(p)) for name, p in pipelines}
+        write_atomic(data, out)
         if not every:
             return 0
         time.sleep(every)
