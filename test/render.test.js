@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildConsole } from "../src/model.js";
-import { renderConsole, renderLane, renderTimeline, renderFilters, renderDecisions, renderFeed, renderReleases, renderHeader, renderSourceBanner, esc } from "../src/render.js";
+import { renderConsole, clashRange, renderLane, renderTimeline, renderFilters, renderDecisions, renderFeed, renderReleases, renderHeader, renderSourceBanner, esc } from "../src/render.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
 const live = read("../design/live-example.json");
@@ -201,9 +201,22 @@ test("“现在”标签：横排不折行、在刻度行里；贴右端时靠�
   const ticks = html.match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1];
   assert.match(ticks, /<span class="now-label now-label-r"[^>]*>现在<\/span>/);
   assert.doesNotMatch(html.split('<ul class="lanes">')[1], /now-label/);
-  const labels = [...ticks.matchAll(/<span style="left:([\d.]+)%">/g)].map((m) => Number(m[1]));
+  assert.match(rule(".lane-body"), /isolation:\s*isolate/, "“现在”线的 z-index:-1 要靠 .lane-body 显式形成层叠上下文");
   const nowPct = Number(ticks.match(/now-label-r" style="left:([\d.]+)%/)[1]);
-  for (const p of labels) assert.ok(p <= nowPct - 16 || p >= nowPct + 6, `刻度 ${p}% 与“现在” ${nowPct}% 叠字`);
+  // 按像素让位：窄屏多让、宽屏少让；任何宽度下都不叠字
+  const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:58:00+08:00", seats: [{ id: 1 }] });
+  const kept = (m) => [...renderTimeline(vm, m).match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1].matchAll(/<span style="left:([\d.]+)%">/g)].length;
+  for (const axisPx of [254, 343, 1024, 1400]) {
+    const m = { axisPx, fontPx: 11 };
+    const labels = [...renderTimeline(vm, m).match(/<div class="ticks"[^>]*>(.*?)<\/div>/s)[1].matchAll(/<span style="left:([\d.]+)%">/g)].map((x) => Number(x[1]));
+    for (const p of labels) assert.ok(p <= nowPct - (30 / axisPx) * 100 || p >= nowPct + (17 / axisPx) * 100, `${axisPx}px：刻度 ${p}% 与“现在” ${nowPct}% 叠字`);
+  }
+  assert.ok(kept({ axisPx: 1400, fontPx: 11 }) >= kept({ axisPx: 254, fontPx: 11 }), "宽屏不比窄屏多藏刻度");
+  assert.ok(kept({ axisPx: 254, fontPx: 22 }) <= kept({ axisPx: 254, fontPx: 11 }), "字号变大要多让位");
+  // 居中时两侧都让位
+  const mid = buildConsole({ window: WIN, generated_at: "2026-12-10T11:00:00+08:00", seats: [{ id: 1 }] });
+  const [lo, hi] = clashRange(mid.nowPct, false, "11:00", { axisPx: 300, fontPx: 11 });
+  assert.ok(mid.nowPct - lo > 0 && hi - mid.nowPct > 0 && Math.abs(mid.nowPct - lo - (hi - mid.nowPct)) < 1e-9);
 });
 
 test("决策栏：种类徽标 + 对象 + 时间 + 理由；等了多久有就显示、没有就不显示；“在想”最前且样式不同", () => {

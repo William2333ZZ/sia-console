@@ -11,9 +11,18 @@ let lastSource = null;
 let lastData = null;
 const painted = {}; // 每个区块上一次写进页面的 HTML；没变的区块不碰
 
-function paint() {
+/** 量时间轴的实际宽度和刻度字号，交给 renderConsole 按像素给“现在”让位。 */
+function measureAxis() {
+  const slot = document.querySelector('[data-slot="timeline"]');
+  const ticks = slot?.querySelector(".ticks");
+  if (ticks) return { axisPx: ticks.getBoundingClientRect().width, fontPx: parseFloat(getComputedStyle(ticks).fontSize) };
+  return { axisPx: slot ? slot.clientWidth : 0, fontPx: 0 };
+}
+
+function paint(retry = true) {
   if (lastSource === null) return;
-  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource }));
+  const measure = measureAxis();
+  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource }), measure);
   const active = document.activeElement;
   const focusKey = active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
   for (const key of slots) {
@@ -25,7 +34,16 @@ function paint() {
     if (key === "banner") el.hidden = html[key] === "";
   }
   if (focusKey) document.querySelector(focusKey)?.focus();
+  // 第一次画时还没有时间轴可量；画完后宽度变了就按实际宽度再画一次
+  const after = measureAxis();
+  if (retry && Math.abs(after.axisPx - measure.axisPx) > 1) paint(false);
 }
+
+let resizeTimer = 0;
+globalThis.addEventListener?.("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => paint(), 100);
+});
 
 async function fetchJson(url) {
   const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
