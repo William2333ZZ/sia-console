@@ -229,25 +229,40 @@ export function waitedText(sec) {
 
 /** 很短的段（60 分钟窗口里的 30 秒只有几个像素）在画面上的最小宽度。只改画出来的位置，悬停里的起止时间仍是真实的。 */
 export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
+  const E = 1e-9;
   const out = boxes.map((b) => ({ left: b.left, width: b.width }));
+  const orig = boxes.map((b) => ({ left: b.left, right: b.left + b.width, short: b.width < minPct }));
+  // 向右：短段撑到最小宽度；后面原本不重叠的段被推开（保持右端不动，窄到最小宽度为止，再窄就整体顺延）。
+  let cursor = -Infinity;
   for (let i = 0; i < out.length; i++) {
     const b = out[i];
-    if (b.width >= minPct) continue;
-    const next = out.slice(i + 1).find((x) => x.left >= b.left);
-    const right = Math.min(capRight, next ? next.left : capRight);
-    const prev = i > 0 ? out[i - 1] : null;
-    // 右边没有空隙就向左借：先用前一段后面的空隙，不够再从前一段自己身上匀（它至少留一个最小宽度）。
-    const adjacent = prev && prev.left + prev.width <= b.left + 1e-9;
-    const floor = adjacent ? prev.left + minPct : 0;
-    const newLeft = Math.max(floor, Math.min(b.left, right - minPct));
-    const newRight = Math.min(right, Math.max(b.left + b.width, newLeft + minPct));
-    if (newRight - newLeft > b.width) {
-      if (adjacent && newLeft < prev.left + prev.width) prev.width = round2(newLeft - prev.left);
-      b.left = round2(newLeft);
-      b.width = round2(newRight - newLeft);
+    const overlapped = i > 0 && orig[i].left < orig[i - 1].right - E;
+    if (!overlapped && b.left < cursor) {
+      b.left = cursor;
+      b.width = orig[i].right - b.left;
     }
+    if (b.width < minPct) b.width = minPct;
+    cursor = b.left + b.width;
   }
-  return out;
+  // 向左：不越过上限（“现在”线或横轴右端）；先把长段削窄（不窄过最小宽度），不够再整体左移。
+  let limit = capRight;
+  for (let i = out.length - 1; i >= 0; i--) {
+    const b = out[i];
+    if (orig[i].right > capRight + E) continue;
+    let moved = false;
+    if (b.left + b.width > limit + E) {
+      moved = true;
+      if (!orig[i].short && limit - b.left >= minPct) b.width = limit - b.left;
+      else {
+        b.width = Math.max(minPct, orig[i].short ? b.width : minPct);
+        b.left = limit - b.width;
+      }
+    }
+    // 只有这一框被削窄或左移了，更早的框才要给它让位。
+    const overlapped = i > 0 && orig[i].left < orig[i - 1].right - E;
+    limit = moved && !overlapped ? b.left : capRight;
+  }
+  return out.map((b) => ({ left: round2(Math.max(0, b.left)), width: round2(b.width) }));
 }
 
 function buildSegments(rawSegs, win, now) {
@@ -287,14 +302,22 @@ function buildSegments(rawSegs, win, now) {
       showText: width >= MIN_LABEL_PCT,
       showMark: width >= MIN_MARK_PCT,
       showLong: width >= LONG_LABEL_PCT,
+      thin: width < MIN_LABEL_PCT,
       timeText: `${formatClockMs(s.startMs, win)}–${formatClockMs(s.endMs, win)}（${formatDuration(s.endMs - s.startMs)}）`,
       clippedStart: s.clippedStart,
       clippedEnd: s.clippedEnd,
     };
   });
+  // 底带按真实时间画，但要把被撑宽、挪动过的框也包进来，免得框跑出底带。
   const runSpans = runs.map((r) => {
-    const left = round2(toPct(r.startMs, win));
-    return { run: r.run, left, width: round2(toPct(r.endMs, win) - left), tone: runIndex.get(r.run) % 2 ? "b" : "a" };
+    let lo = round2(toPct(r.startMs, win));
+    let hi = round2(toPct(r.endMs, win));
+    items.forEach((it) => {
+      if (it.run !== r.run) return;
+      lo = Math.min(lo, it.left);
+      hi = Math.max(hi, round2(it.left + it.width));
+    });
+    return { run: r.run, left: lo, width: round2(hi - lo), tone: runIndex.get(r.run) % 2 ? "b" : "a" };
   });
   return { items, runSpans };
 }
@@ -529,19 +552,26 @@ export function buildReleases(raw, limit = RELEASE_LIMIT) {
 export function validateData(raw) {
   const errors = [];
   const warnings = [];
-  if (!isObj(raw)) return { ok: false, errors: ["顶层不是对象"] };
-  if (!parseWindow(raw.window)) errors.push("window 缺失，或起止时间无效");
+  if (!isObj(raw)) return { ok: false, errors: ["顶层不是对象"], warnings };
+  const win = parseWindow(raw.window);
+  if (!win) errors.push("window 缺失，或起止时间无效");
+  const now = toMs(raw.generated_at) ?? (win ? win.end : null);
   if (!Array.isArray(raw.seats)) errors.push("seats 缺失或不是列表");
   else
     raw.seats.forEach((s, i) => {
       if (!isObj(s) || (typeof s.id !== "number" && typeof s.id !== "string")) errors.push(`seats[${i}] 不是对象或缺 id`);
       else
         list(s.segments).forEach((g, j) => {
-          if (isObj(g) && g.live !== true && noEnd(g)) warnings.push(`seats[${i}].segments[${j}] 没有 end 且不是 live，已丢掉`);
+          if (!isObj(g) || !noEnd(g)) return;
+          if (g.live !== true) warnings.push(`seats[${i}].segments[${j}] 没有 end 且不是 live，已丢掉`);
+          else {
+            const st = toMs(g.start);
+            if (st !== null && now !== null && st >= now) warnings.push(`seats[${i}].segments[${j}] 是 live 但 start 不早于 generated_at，已丢掉`);
+          }
         });
     });
-  // warnings 只在有内容时才出现：这类段被丢掉，但不让整份数据不合格。
-  return warnings.length ? { ok: errors.length === 0, errors, warnings } : { ok: errors.length === 0, errors };
+  // warnings 总是返回：这类段被丢掉，但不让整份数据不合格。
+  return { ok: errors.length === 0, errors, warnings };
 }
 
 /** 决定用哪份数据：live 合格用 live，否则退回样例并写明原因。 */
@@ -551,14 +581,14 @@ export function resolveSource({ live, liveError, liveParseError, sample }) {
   else if (liveParseError) reason = `data/live.json 格式不对：不是合法 JSON（${liveParseError}）`;
   else {
     const v = validateData(live);
-    if (v.ok) return { data: live, source: { kind: "live", reason: "" } };
+    if (v.ok) return { data: live, source: { kind: "live", reason: "", warnings: v.warnings } };
     reason = `data/live.json 格式不对：${v.errors.slice(0, 3).join("；")}`;
   }
   // 样例也不可用：给空状态，并如实写明原因。
   if (sample === null || sample === undefined) {
     return { data: null, source: { kind: "none", reason: `${reason}；样例数据 data/sample.json 也读不到或不可用` } };
   }
-  return { data: sample, source: { kind: "sample", reason } };
+  return { data: sample, source: { kind: "sample", reason, warnings: validateData(sample).warnings } };
 }
 
 // ---------- 总入口 ----------

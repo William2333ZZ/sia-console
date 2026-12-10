@@ -90,6 +90,7 @@ async function tick() {
   lastText = sampleFailed ? null : text;
   lastData = data;
   lastSource = source;
+  if (source.warnings?.length) console.warn("数据校验提示：", ...source.warnings);
   paint();
 }
 

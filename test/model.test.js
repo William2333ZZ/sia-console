@@ -22,7 +22,7 @@ test("package.json：无依赖，写明 Node 版本", () => {
 });
 
 test("样例数据和设计参考数据都通过校验", () => {
-  assert.deepEqual(validateData(sample), { ok: true, errors: [] });
+  assert.deepEqual(validateData(sample), { ok: true, errors: [], warnings: [] });
   assert.equal(validateData(live).ok, true);
 });
 
@@ -96,7 +96,7 @@ test("很短的段：有最小宽度，不盖住相邻的段，也不越过“�
   // 紧挨着下一段：不能盖住它
   const b = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00", { station: "implement" }), seg("2026-12-10T10:10:10+08:00", "2026-12-10T10:20:00+08:00", { station: "review" })], "2026-12-10T11:00:00+08:00").segments;
   assert.ok(b[0].left + b[0].width <= b[1].left + 1e-9);
-  assert.ok(b[0].width >= MIN_SEG_PCT - 1e-9 || b[0].left + b[0].width === b[1].left);
+  assert.ok(b[0].width >= MIN_SEG_PCT - 1e-9);
   // 贴着“现在”线的短段：右端不超过现在线，也不盖住前一段
   const c = mk(1, [seg("2026-12-10T10:20:00+08:00", "2026-12-10T10:29:50+08:00"), seg("2026-12-10T10:29:50+08:00", "2026-12-10T10:30:00+08:00", { station: "check" })], "2026-12-10T10:30:00+08:00");
   assert.ok(c.segments[1].left + c.segments[1].width <= c.now + 1e-9);
