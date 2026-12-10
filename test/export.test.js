@@ -53,6 +53,15 @@ test("导出：没有任何交付时 deliverables 是空数组", () => {
   assert.deepEqual(exportWith([{ time: iso(5), event: "attempt_started", attempt: "a-0001", request: "#1 x" }]).deliverables, []);
 });
 
+test("导出脚本自己的测试 tools/test_export_live.py（Python unittest，只用标准库）", () => {
+  const r = spawnSync("python3", ["-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"], {
+    cwd: new URL("..", import.meta.url),
+    encoding: "utf8",
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+
 test("导出脚本测试不留 __pycache__", () => {
   const tools = readdirSync(new URL("../tools/", import.meta.url));
   assert.ok(!tools.includes("__pycache__"));

@@ -4,7 +4,7 @@
 只读记录，不碰 Kernel 的状态，不读任何凭据。console 项目读不到 Kernel 存储（ADR-0006），
 所以数据由这个脚本从外面导出；以后换成 Kernel 自己的导出命令，格式保持这一份。
 
-用法：console_export.py <sia-home> <输出文件> [--window 分钟] [--watch 秒] [--sia-repo owner/name]
+用法：export_live.py <sia-home> <输出文件> [--window 分钟] [--watch 秒] [--sia-repo owner/name]
   --sia-repo：SIA 自己的 Run 的单链接来源（也可在 config.json 顶层写 "sia_repo"）；都没有时 SIA 的 Run 的 ref 为 null。
 """
 import json
@@ -17,10 +17,10 @@ from pathlib import Path
 
 MODELS = {("claude-code", "implementer"): "claude-sonnet-5-5", ("claude-code", "reviewer"): "claude-opus-5-5",
           ("codex", "implementer"): "gpt-6.2-astra", ("codex", "reviewer"): "gpt-6.2-sol"}
-ROLE_STATION = {"implementer": "implement", "reviewer": "review"}
+ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "triage"}
 MACHINE = "local"
 DELIVERABLE_LIMIT = 60  # “最近交付”最多导出多少条（新的在前）
-MIN_SEG = 15  # 秒：比这短的一下（两次调用之间的空隙那种）并进前一段；不改任何一段是哪一站
+MIN_SEG = 15 # 秒：比这短的一下（两次调用之间的空隙那种）并进前一段；不改任何一段是哪一站
 
 
 def ts(s):
@@ -49,14 +49,45 @@ def first_of(e, *keys):
     return None
 
 
-def load(home: Path):
-    out = []
-    with open(home / "kernel/records/events.jsonl", encoding="utf-8") as f:
-        for line in f:
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
+def read_json(path: Path, warnings, what, default):
+    """读一个 JSON 文件；读不到或读坏就在 warnings 里记一句，返回 default，不抛错。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        warnings.append(f"读不到 {what}")
+        return default
+    except ValueError:
+        warnings.append(f"{what} 读坏了（不是合法的 JSON）")
+        return default
+    if not isinstance(data, type(default)):
+        warnings.append(f"{what} 读坏了（顶层类型不对）")
+        return default
+    return data
+
+
+def load(home: Path, warnings=None):
+    """读 events.jsonl。读不到：返回空列表并记 warning；个别行读坏（不是 JSON、不是对象、没有 time/event）：跳过并记一条 warning。"""
+    warnings = [] if warnings is None else warnings
+    out, bad = [], 0
+    try:
+        with open(home / "kernel/records/events.jsonl", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    e = json.loads(line)
+                    if not isinstance(e, dict):
+                        raise ValueError
+                    e["time"], e["event"]
+                    ts(e["time"])
+                except (ValueError, KeyError, TypeError):
+                    bad += 1
+                    continue
+                out.append(e)
+    except (OSError, UnicodeDecodeError):
+        warnings.append("读不到 events.jsonl")
+    if bad:
+        warnings.append(f"events.jsonl 有 {bad} 行读不懂，已跳过")
     return out
 
 
@@ -141,14 +172,17 @@ def run_list(runs, segs, releases, cfg, start, nowi):
     return out
 
 
-def build(home: Path, window_min: int, sia_repo=None):
-    ev = load(home)
-    cfg = json.loads((home / "kernel/config.json").read_text(encoding="utf-8"))
+def build(home: Path, window_min: int, sia_repo=None, now=None):
+    """now 只给测试用：带时区的 datetime；默认取当前时间。"""
+    warnings = []
+    ev = load(home, warnings)
+    cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
-    slots = cfg.get("agent", {}).get("slots") or []
+    agent = cfg.get("agent")
+    slots = (agent.get("slots") if isinstance(agent, dict) else None) or []
     projects = sorted((cfg.get("projects") or {}).keys())
-    now = datetime.now().astimezone()
+    now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
     day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -306,7 +340,7 @@ def build(home: Path, window_min: int, sia_repo=None):
         mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start]
         live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
         cur = max(live, key=lambda r: r["started"] or "") if live else None
-        seat = {"id": sid, "name": f"席位 {sid}", "harness": harness, "machine": MACHINE,
+        seat = {"id": sid, "name": f"产线 {sid}", "harness": harness, "machine": MACHINE,
                 "agency": sl.get("agency", "sia"),
                 "models": {role: MODELS.get((sl.get(role, harness), role), "") for role in ("implementer", "reviewer")},
                 "state": "idle" if not cur else ("waiting" if cur["state"] == "waiting" else "busy"),
@@ -338,25 +372,28 @@ def build(home: Path, window_min: int, sia_repo=None):
     cut = start.isoformat(timespec="seconds")
     # 决策以决定方的待办记录为准（记录里有每一项问了什么、怎么答的、什么时候答的）。
     decisions, pend = [], []
-    try:
-        inbox = json.loads((home / "kernel/channel/inbox.json").read_text(encoding="utf-8")).get("items") or []
-    except (OSError, ValueError):
-        inbox = []
+    inbox = read_json(home / "kernel/channel/inbox.json", warnings, "inbox.json", {}).get("items") or []
+    bad_items = 0
     for it in inbox:
-        issue = it.get("issue")
-        subject = (f"#{issue} " + short(titles.get(int(issue), ""), 40)).strip() if issue else \
-            short(it.get("question") or it.get("what") or it.get("content"), 60)
-        if it.get("status") == "pending":
-            pend.append({"at": it.get("asked_at"), "kind": "thinking", "subject": subject, "reason": "", "by": "decision-maker"})
-        elif it.get("status") == "answered" and (it.get("answered_at") or "") >= day0.isoformat():
-            kind = "answered" if it.get("kind") == "question" else ("approved" if it.get("approved") else "rejected")
-            decisions.append({"at": it["answered_at"], "kind": kind, "subject": subject,
-                              "reason": short(it.get("answer") or it.get("note"), 110), "by": "decision-maker",
-                              "waited_seconds": int((ts(it["answered_at"]) - ts(it["asked_at"])).total_seconds())})
+        try:
+            issue = it.get("issue")
+            subject = (f"#{issue} " + short(titles.get(int(issue), ""), 40)).strip() if issue else \
+                short(it.get("question") or it.get("what") or it.get("content"), 60)
+            if it.get("status") == "pending":
+                pend.append({"at": it.get("asked_at"), "kind": "thinking", "subject": subject, "reason": "", "by": "decision-maker"})
+            elif it.get("status") == "answered" and (it.get("answered_at") or "") >= day0.isoformat():
+                kind = "answered" if it.get("kind") == "question" else ("approved" if it.get("approved") else "rejected")
+                decisions.append({"at": it["answered_at"], "kind": kind, "subject": subject,
+                                  "reason": short(it.get("answer") or it.get("note"), 110), "by": "decision-maker",
+                                  "waited_seconds": int((ts(it["answered_at"]) - ts(it["asked_at"])).total_seconds())})
+        except (AttributeError, KeyError, ValueError, TypeError):
+            bad_items += 1
+    if bad_items:
+        warnings.append(f"inbox.json 有 {bad_items} 项读不懂，已跳过")
     decisions.sort(key=lambda d: d["at"])
     usage = []
     try:
-        plan = json.loads((home / "kernel/state/plan.json").read_text(encoding="utf-8"))
+        plan = read_json(home / "kernel/state/plan.json", warnings, "plan.json", {})
         for prog, rec in sorted(plan.items()):
             w = (rec.get("windows") or {}).get("seven_day") or {}
             if "used_percent" in w:
@@ -379,7 +416,19 @@ def build(home: Path, window_min: int, sia_repo=None):
         "deliverables": sorted(deliverables, key=lambda d: ts(d["at"]), reverse=True)[:DELIVERABLE_LIMIT],
         "decisions": (decisions[-40:] + pend)[::-1],
         "feed": [f for f in feed if f["at"] >= cut][-40:][::-1],
+        "warnings": warnings,
     }
+
+
+def write_atomic(data, out: Path):
+    """先写临时文件再改名：读的一方永远看不到写了一半的文件；失败时删掉临时文件、原文件不动。"""
+    tmp = out.with_suffix(out.suffix + ".tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, out)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def main(argv):
@@ -391,10 +440,7 @@ def main(argv):
     every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
     sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
-        data = build(home, window, sia_repo)
-        tmp = out.with_suffix(out.suffix + ".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, out)
+        write_atomic(build(home, window, sia_repo), out)
         if not every:
             return 0
         time.sleep(every)
