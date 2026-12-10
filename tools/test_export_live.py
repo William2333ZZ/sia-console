@@ -419,9 +419,11 @@ class LineField(ExportCase):
 
     def test_parse_line_args(self):
         self.assertEqual(export_live.parse_line_args(["--line", "h=a-b", "--line", "c=d"]), {"h": "a-b", "c": "d"})
-        for bad in ("noeq", "=x", "h="):
+        for bad in ("=x", "h="):  # 没有 “=” 的值现在是 Line 包文件路径（console.json），不再是格式错误
             with self.assertRaises(ValueError):
                 export_live.parse_line_args(["--line", bad])
+        self.assertEqual(export_live.parse_line_args(["--line", "console.json"]), {})
+        self.assertEqual(export_live.parse_line_file_args(["--line", "console.json", "--line", "h=a"]), "console.json")
 
     def test_main_line_flag_overrides_pipeline_file_line(self):
         tmp = tempfile.TemporaryDirectory()
@@ -494,6 +496,77 @@ class LineField(ExportCase):
         export_live.main(["x", str(self.home()), str(out), "--pipeline", f"other={pf}"])
         data = json.loads(out.read_text(encoding="utf-8"))
         self.assertTrue(any("other" in w for w in data["warnings"]))
+
+
+class LinePackage(ExportCase):
+    PKG = {"line": "android-to-harmony", "stations": [
+        {"id": "implement", "label": "实现", "color": "#4fe3b0"},
+        {"id": "translate", "label": "转写", "color": "#aa66cc", "state": "blocked", "why": "缺 SDK"}]}
+
+    def run_main(self, content, *extra, events=EVENTS, plan=PLAN):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        out = d / "live.json"
+        args = ["x", str(self.home(events=events, plan=plan)), str(out), *extra]
+        if content is not None:
+            pf = d / "console.json"
+            pf.write_text(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False), encoding="utf-8")
+            args += ["--line", str(pf)]
+        self.assertEqual(export_live.main(args), 0)
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    def test_package_goes_into_line_unchanged(self):
+        data = self.run_main(self.PKG)
+        self.assertEqual(data["line"], self.PKG)
+        self.assertEqual(data["warnings"], [])
+
+    def test_without_flag_no_line_key(self):
+        self.assertNotIn("line", self.run_main(None))
+
+    def test_old_agency_equals_form_still_works(self):
+        data = self.run_main(None, "--line", "console=android-to-harmony")
+        self.assertNotIn("line", data)
+        self.assertEqual({r["line"] for r in data["runs"] if r["agency"] == "console"}, {"android-to-harmony"})
+
+    def test_broken_package_does_not_crash_and_warns(self):
+        for content in ("{坏的", [1, 2], {"stations": "x"}, {"stations": [1]}):
+            data = self.run_main(content)
+            self.assertNotIn("line", data)
+            self.assertTrue(any("Line 包" in w for w in data["warnings"]), content)
+
+    def test_missing_package_file_warns(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        out = Path(tmp.name) / "live.json"
+        self.assertEqual(export_live.main(["x", str(self.home()), str(out), "--line", str(Path(tmp.name) / "nope.json")]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertNotIn("line", data)
+        self.assertTrue(any("读不到" in w and "Line 包" in w for w in data["warnings"]))
+
+    def test_call_started_station_wins_else_role(self):
+        ev = [
+            {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+            {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+            {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "translate"},
+            {"time": T(12, 20), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "station": 7},
+            {"time": T(12, 30), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "  "},
+            {"time": T(12, 40), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
+        ]
+        d = self.build(events=ev)
+        self.assertEqual([s["station"] for s in d["seats"][0]["segments"]], ["translate", "review", "implement"])
+        self.assertEqual([s["station"] for s in d["runs"][0]["stations"]], ["translate", "review", "implement"])
+
+    def test_token_capacity_and_opencode_name(self):
+        plan = {"opencode": {"tokens_today": 1200000, "tokens_limit": 5000000},
+                "claude-code": {"windows": {"seven_day": {"used_percent": 55.4, "resets_at": 1796000000}}}}
+        d = export_live.build(self.home(plan=plan), 60, now=NOW)
+        cap = {c["harness"]: c for c in d["capacity"]}
+        self.assertEqual(cap["opencode"], {"harness": "opencode", "tokens_today": 1200000, "tokens_limit": 5000000})
+        self.assertEqual(cap["claude-code"]["percent"], 55)
+        cfg = {"agent": {"slots": [{"implementer": "opencode"}]}}
+        d = export_live.build(self.home(config=cfg), 60, now=NOW)
+        self.assertEqual(d["seats"][0]["name"], "1 号 OpenCode")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@
 
 用法：export_live.py <sia-home> <输出文件> [--window 分钟] [--watch 秒] [--sia-repo owner/name]
   --pipeline 名字=文件路径（可重复）：把某个 Agency 的 pipeline.json 原样放进输出的 pipelines[名字]；读不到或字段不对时该名字下是 {"error": "……"}。
+  --line <console.json>（值里没有 “=” 或本身是存在的文件）：Line 包原样放进输出的 line（stations：站名、颜色、state / why）；读不到或读坏时不写 line，并在 warnings 里写明。Run 的每一段优先用 call_started 里的 station，没有再按角色推。
   --line Agency名=Line名（可重复）：该 Agency 的 Run 和各段写 line 字段（如 harmony=android-to-harmony）；没给的 Agency 取它 pipeline.json 里的 line，再没有就是 default（默认产线）。
   --sia-repo：SIA 自己的 Run 的单链接来源（也可在 config.json 顶层写 "sia_repo"）；都没有时 SIA 的 Run 的 ref 为 null。
 """
@@ -21,7 +22,7 @@ MODELS = {("claude-code", "implementer"): "claude-sonnet-5-5", ("claude-code", "
           ("codex", "implementer"): "gpt-6.2-astra", ("codex", "reviewer"): "gpt-6.2-sol"}
 ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "triage"}
 MACHINE = "local"
-HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex"}
+HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode"}
 DELIVERABLE_LIMIT = 60  # “最近交付”最多导出多少条（新的在前）
 MIN_SEG = 15 # 秒：比这短的一下（两次调用之间的空隙那种）并进前一段；不改任何一段是哪一站
 
@@ -251,7 +252,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         elif k == "call_started":
             r = run(a)
             if r["category"] != "picking":
-                begin(a, ROLE_STATION.get(e.get("role"), "implement"), t)
+                named = e.get("station")  # 事件自己写了站名就用它；没有照旧按角色推
+                station = named.strip() if isinstance(named, str) and named.strip() else ROLE_STATION.get(e.get("role"), "implement")
+                begin(a, station, t)
             r["role"] = e.get("role")
             r["harness"] = e.get("adapter")
         elif k == "call_finished":
@@ -405,7 +408,11 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         plan = read_json(home / "kernel/state/plan.json", warnings, "plan.json", {})
         for prog, rec in sorted(plan.items()):
             w = (rec.get("windows") or {}).get("seven_day") or {}
-            if "used_percent" in w:
+            used, cap = rec.get("tokens_today"), rec.get("tokens_limit")
+            if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (used, cap)) and cap > 0:
+                # 今天用了多少词元 / 上限：原样给数，不换算成百分比
+                usage.append({"harness": prog, "tokens_today": used, "tokens_limit": cap})
+            elif "used_percent" in w:
                 usage.append({"harness": prog, "percent": round(w["used_percent"]), "window_days": 7,
                               "resets_at": datetime.fromtimestamp(w["resets_at"]).astimezone().isoformat(timespec="minutes")})
     except (OSError, ValueError, KeyError, TypeError):
@@ -483,12 +490,41 @@ def parse_pipeline_args(argv):
     return specs
 
 
+def is_line_file_arg(val):
+    """--line 的值是 Line 包文件（console.json）而不是 Agency名=Line名：没有 “=”，或者它本身就是一个存在的文件。"""
+    return "=" not in val or Path(val).is_file()
+
+
+def parse_line_file_args(argv):
+    """--line 后面跟的是文件路径的那些值（最后一个生效）；没有返回 None。"""
+    files = [argv[i + 1] for i, a in enumerate(argv) if a == "--line" and i + 1 < len(argv) and is_line_file_arg(argv[i + 1])]
+    return files[-1] if files else None
+
+
+def load_line_package(path, warnings):
+    """读 Line 包（console.json）：合法返回原内容；读不到、读坏、形状不对返回 None 并在 warnings 里写明，不抛错。"""
+    what = f"Line 包 {path}"
+    data = read_json(Path(path), warnings, what, {})
+    if not data:
+        if not any(what in w for w in warnings):
+            warnings.append(f"{what} 是空的")
+        return None
+    if "stations" in data:
+        sts = data["stations"]
+        if not isinstance(sts, list) or not all(isinstance(s, dict) for s in sts):
+            warnings.append(f"{what} 的 stations 不是对象列表，已忽略整个 Line 包")
+            return None
+    return data
+
+
 def parse_line_args(argv):
-    """收集所有 --line Agency名=Line名，返回 {Agency: Line}；格式不对抛 ValueError。"""
+    """收集所有 --line Agency名=Line名，返回 {Agency: Line}（值是 Line 包文件的不算）；格式不对抛 ValueError。"""
     out = {}
     for i, a in enumerate(argv):
         if a == "--line":
             val = argv[i + 1] if i + 1 < len(argv) else ""
+            if val and is_line_file_arg(val):
+                continue
             name, sep, line = val.partition("=")
             if not sep or not name.strip() or not line.strip():
                 raise ValueError(f"--line 要写成 Agency名=Line名，收到：{val!r}")
@@ -503,6 +539,7 @@ def main(argv):
     try:
         pipelines = parse_pipeline_args(argv)
         explicit_lines = parse_line_args(argv)
+        line_file = parse_line_file_args(argv)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
@@ -529,6 +566,10 @@ def main(argv):
         lines.update(explicit_lines)
         data = build(home, window, sia_repo, lines=lines)
         data["warnings"].extend(notes)
+        if line_file:  # 每轮重读；读不到时不写 line 键，页面和没给 --line 时一样
+            pkg = load_line_package(line_file, data["warnings"])
+            if pkg is not None:
+                data["line"] = pkg
         if loaded:
             data["pipelines"] = loaded
         for n in sorted(set(paths) - set(data["agencies"])):

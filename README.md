@@ -58,6 +58,8 @@ python3 tools/export_live.py <SIA 主目录> data/live.json --watch 5
 
 - `--line` 给了而该 Agency 的 `pipelines[名字]` 里没写 `line` 时，导出会用 `--line` 的值补上，这样产线区块标题和 Run 的产线一致（页面区块标题只读 `pipelines[名字].line`）。
 - `--pipeline 名字=…` 的名字**必须与 Agency 名相同**：用 pipeline 里的 `line` 当后备时，就是拿这个名字去对 Run 的 Agency；名字对不上，后备静默失效（导出会在 `warnings` 里提示）。
+- **Line 包**：`--line <console.json>`（值里没有 `=`，或本身是存在的文件；和上面 `--line Agency名=Line名` 共用一个参数名，靠值区分）把文件内容原样放进输出的 `line`：`{"line": "android-to-harmony", "stations": [{"id": "translate", "label": "转写", "color": "#aa66cc", "state": "blocked", "why": "缺真机"}]}`（`id` 必需；`color` 是 `#rgb` / `#rrggbb`，别的当没写；`state` 为 `blocked` 的站发灰并写 `why`）。读不到、读坏、`stations` 不是对象列表：不写 `line`，`warnings` 写明，页面和没给时一样。Run 的每一段优先用 `call_started` 事件里的 `station`，没有（或不是非空字符串）照旧按角色推。页面有 `line` 时：图例、时间线的段、Run 详情的各站用 `line.stations` 的名字和颜色（字色按底色取黑 / 白）；`line.stations` 里没有的站画灰色；选活、分诊、等决定是 Kernel 的杂务，图例里单独一组、颜色固定，写在 `line.stations` 里也不算 Line 的站；“产线”面板换成一行站（在跑的亮边 + “在跑”，blocked 的虚线框 + 删除线 + `why`），不再画 `pipelines`。
+- **套餐用量**：`kernel/state/plan.json` 里某个程序写了数字 `tokens_today`（今天用了多少词元）和 `tokens_limit`（上限，> 0）时，`capacity` 里是 `{"harness", "tokens_today", "tokens_limit"}`，页面写“1.2M / 5M”，不显示百分比；没写就仍是 `seven_day.used_percent` 的百分比。程序名单有 `opencode`（“OpenCode”）。
 - pipeline 文件校验没过（如 `stages` 写坏）时，只要还是合法 JSON 对象，仍会取它顶层的 `line`；取不到、又没给 `--line` 时，`warnings` 会写一条，该 Agency 的 Run 按默认产线显示。
 
 ## 目录
