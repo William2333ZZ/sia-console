@@ -2,7 +2,7 @@
 // 约定：任何栏目缺失或格式不对都得到安全的空值，不抛错；未知的 Station / harness / 决策种类原样显示。
 
 export const STATION_LABELS = { implement: "实现", review: "审查", check: "检查", land: "交付", pick: "选活", wait: "等决定", triage: "分诊" };
-export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex" };
+export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
 /** Line（产线）的中文名。数据里 line 为空或 default 是默认产线；picking（选活）不是产线，是 Kernel 的杂务。 */
 export const LINE_LABELS = { default: "默认产线", "android-to-harmony": "安卓转鸿蒙", picking: "选活" };
 /** 一段 / 一次 Run 属于哪条 Line：category 是 picking 就是选活；category 是别的非 line 的值原样保留；否则取 line 字段，空 = default。 */
@@ -425,7 +425,81 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
   return fits(plain) ? plain : layout(lo, 0);
 }
 
-function buildSegments(rawSegs, win, now) {
+// ---------- Line 包（--line console.json）：站名和颜色从数据来 ----------
+
+/** Kernel 的杂务：选活、分诊、等决定。有 Line 包时单独一组，颜色固定，不由 Line 包定。 */
+export const CHORE_STATIONS = ["pick", "triage", "wait"];
+
+function hexColor(v) {
+  const s = str(v).trim();
+  const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(s);
+  if (!m) return null;
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  return `#${h.toLowerCase()}`;
+}
+
+function luminance(hex) {
+  const c = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/** 色块上的字用黑或白，取对比度高的那个（任何底色都 >= 4.5:1）。 */
+export function inkFor(hex) {
+  const l = luminance(hex);
+  return (l + 0.05) / (0 + 0.05) >= (1.05) / (l + 0.05) ? "#000000" : "#ffffff";
+}
+
+/**
+ * Line 包 -> 视图模型。没有 line、不是对象、没有可用的站：返回 null（页面和没给 --line 时一样）。
+ * 站的字段：id、label（缺了用内置名，再缺用 id）、color（#rgb / #rrggbb，别的当没写，画成灰色）、state（blocked = 发灰）、why。
+ * running：有 Agent 正在这一站（seats[].current.station）。
+ */
+export function buildLine(raw, rawSeats = []) {
+  if (!isObj(raw) || !Array.isArray(raw.stations)) return null;
+  const running = new Set(list(rawSeats).filter((s) => isObj(s) && s.state === "busy" && isObj(s.current)).map((s) => str(s.current.station)));
+  const seen = new Set();
+  const stations = [];
+  for (const s of raw.stations.filter(isObj)) {
+    const id = str(s.id ?? s.station).trim();
+    if (!id || seen.has(id) || CHORE_STATIONS.includes(id)) continue;
+    seen.add(id);
+    const color = hexColor(s.color);
+    const state = str(s.state);
+    stations.push({
+      id,
+      label: str(s.label ?? s.name).trim() || STATION_LABELS[id] || id,
+      color,
+      ink: color ? inkFor(color) : null,
+      state,
+      blocked: state === "blocked",
+      why: str(s.why),
+      running: running.has(id),
+    });
+  }
+  if (!stations.length) return null;
+  const byId = new Map(stations.map((s) => [s.id, s]));
+  const paintOf = (station) => {
+    const id = str(station);
+    if (CHORE_STATIONS.includes(id)) return { cls: `st-${id}`, style: "", label: STATION_LABELS[id], known: true };
+    const s = byId.get(id);
+    if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: false };
+    if (!s.color) return { cls: "st-unknown", style: "", label: s.label, known: true };
+    return { cls: "st-line", style: `background-color:${s.color};--on-station:${s.ink}`, label: s.label, known: true };
+  };
+  return {
+    name: str(raw.name),
+    lineKey: lineKey("", raw.line),
+    lineLabel: lineLabel(lineKey("", raw.line)),
+    stations: stations.map((s) => ({ ...s, paint: paintOf(s.id) })),
+    chores: CHORE_STATIONS.map((id) => ({ id, label: STATION_LABELS[id], paint: paintOf(id) })),
+    paintOf,
+  };
+}
+
+function buildSegments(rawSegs, win, now, paintOf = null) {
   const segs = cleanSegments(rawSegs, win, now);
   const runs = [];
   const runIndex = new Map();
@@ -451,8 +525,9 @@ function buildSegments(rawSegs, win, now) {
       item: s.item,
       title: s.title,
       station: s.station,
-      stationLabel: stationLabel(s.station),
-      known: isKnownStation(s.station),
+      paint: paintOf ? paintOf(s.station) : null,
+      stationLabel: paintOf ? paintOf(s.station).label : stationLabel(s.station),
+      known: paintOf ? paintOf(s.station).known : isKnownStation(s.station),
       category: s.category,
       lineKey: lineKey(s.category, s.line),
       lineLabel: lineLabel(lineKey(s.category, s.line)),
@@ -495,7 +570,7 @@ function modelsOf(raw) {
   return isObj(raw) ? Object.entries(raw).filter(([, v]) => typeof v === "string" && v) : [];
 }
 
-export function buildCurrent(raw, seat) {
+export function buildCurrent(raw, seat, paintOf = null) {
   if (!isObj(raw)) return null;
   const station = str(raw.station);
   const role = STATION_ROLE[station];
@@ -504,7 +579,7 @@ export function buildCurrent(raw, seat) {
     item: num(raw.item ?? raw.order ?? raw.id),
     title: str(raw.title),
     station,
-    stationLabel: station ? stationLabel(station) : "",
+    stationLabel: station ? (paintOf ? paintOf(station).label : stationLabel(station)) : "",
     model: str(raw.model) || fallback,
     lastLine: str(raw.last_line),
   };
@@ -598,7 +673,7 @@ export function buildSeat(raw, ctx) {
   const { win, now, releases } = ctx;
   const id = isObj(raw) ? raw.id : null;
   const busy = raw.state === "busy";
-  const { items, runSpans } = win ? buildSegments(raw.segments, win, now) :{ items: [], runSpans: [] };
+  const { items, runSpans } = win ? buildSegments(raw.segments, win, now, ctx.paintOf ?? null) :{ items: [], runSpans: [] };
   const marks = releases
     .filter((r) => r.seat !== null && String(r.seat) === String(id) && r.ms !== null && win && r.ms >= win.start && r.ms <= win.end)
     .map((r) => ({ version: r.version, left: round2(toPct(r.ms, win)), at: r.at }));
@@ -614,7 +689,7 @@ export function buildSeat(raw, ctx) {
     busy,
     state: str(raw.state),
     stateLabel: busy ? "在忙" : raw.state === "idle" || !raw.state ? "空闲" : str(raw.state),
-    current: busy ? buildCurrent(raw.current, raw) : null,
+    current: busy ? buildCurrent(raw.current, raw, ctx.paintOf ?? null) : null,
     idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
     idleLine: busy ? "" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),
     hasSegments: list(raw.segments).length > 0,
@@ -627,10 +702,35 @@ export function buildSeat(raw, ctx) {
 
 // ---------- 顶栏 ----------
 
+/** 词元数的短写：1234 -> “1,234”，1200000 -> “1.2M”，12000 -> “12K”。 */
+export function tokenText(v) {
+  const x = Math.round(v);
+  const short = (n, unit) => `${String(Math.round(n * 10) / 10)}${unit}`;
+  if (x >= 1e9) return short(x / 1e9, "B");
+  if (x >= 1e6) return short(x / 1e6, "M");
+  if (x >= 1e4) return short(x / 1e3, "K");
+  return x.toLocaleString("en-US");
+}
+
 export function buildCapacities(raw, now) {
   return list(raw)
     .filter(isObj)
     .map((c) => {
+      // 今天用了多少词元 / 上限：只显示这两个数，不换算百分比
+      const used = num(c.tokens_today);
+      const cap = num(c.tokens_limit);
+      if (used !== null && cap !== null && cap > 0 && used >= 0) {
+        return {
+          harness: str(c.harness),
+          harnessLabel: c.harness ? harnessLabel(c.harness) : "套餐",
+          percent: null,
+          tokens: { used, limit: cap, usedText: tokenText(used), limitText: tokenText(cap) },
+          level: used >= cap ? "critical" : "normal",
+          windowDays: null,
+          resetsAt: formatDateTime(c.resets_at),
+          resetsIn: remainingUntil(c.resets_at, now),
+        };
+      }
       const p = num(c.percent ?? c.used_percent);
       if (p === null) return null;
       const percent = Math.min(100, Math.max(0, Math.round(p)));
@@ -868,7 +968,7 @@ export function pickRun(current, clicked) {
 }
 
 /** 选中的 Run -> 详情视图模型。没选返回 null；runs 里找不到返回 {missing: true}。 */
-export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map()) {
+export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(), paintOf = null) {
   if (runId === null || runId === undefined || runId === "") return null;
   const id = str(runId);
   const raw = Array.isArray(rawRuns) ? rawRuns.find((r) => isObj(r) && str(r.id) === id) : null;
@@ -880,7 +980,8 @@ export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(
       const st = toMs(s.start);
       const en = noEnd(s) ? num(now) : toMs(s.end);
       const ms = st !== null && en !== null && en >= st ? en - st : null;
-      return { station: str(s.station), label: stationLabel(s.station), known: isKnownStation(s.station), ms, startText: clock(s.start), endText: noEnd(s) ? "" : clock(s.end) };
+      const paint = paintOf ? paintOf(s.station) : null;
+      return { station: str(s.station), paint, label: paint ? paint.label : stationLabel(s.station), known: paint ? paint.known : isKnownStation(s.station), ms, startText: clock(s.start), endText: noEnd(s) ? "" : clock(s.end) };
     });
   const total = rows.reduce((a, r) => a + (r.ms ?? 0), 0);
   const stations = rows.map((r) => ({
@@ -1020,7 +1121,9 @@ export function buildConsole(data, opts = {}) {
   const filters = deriveFilters(rawSeats, deliverAgencies);
   const selection = pruneSelection(opts.selection, filters);
   const names = new Map(rawSeats.map((s) => [str(s.id), seatLabel(s.id, s.harness)]));
-  const ctx = { win, now, releases: releases.all };
+  const line = buildLine(d.line, rawSeats);
+  const paintOf = line ? line.paintOf : null;
+  const ctx = { win, now, releases: releases.all, paintOf };
   const seats = rawSeats
     .slice()
     .sort((a, b) => compareId(a.id, b.id))
@@ -1032,7 +1135,8 @@ export function buildConsole(data, opts = {}) {
   const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
     selectedRun,
-    detail: buildRunDetail(d.runs, selectedRun, now, win, names),
+    detail: buildRunDetail(d.runs, selectedRun, now, win, names, paintOf),
+    line,
     source: opts.source ?? { kind: "live", reason: "" },
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),

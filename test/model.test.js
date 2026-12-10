@@ -259,7 +259,7 @@ test("标签：数据里出现 opencode 和另一台机器，自己多出标签�
   seats[3].harness = "opencode";
   seats[3].machine = "mac-mini-2";
   const f = deriveFilters(seats);
-  assert.ok(f.find((g) => g.key === "harness").options.some((o) => o.value === "opencode" && o.label === "opencode"));
+  assert.ok(f.find((g) => g.key === "harness").options.some((o) => o.value === "opencode" && o.label === "OpenCode"));
   assert.ok(f.find((g) => g.key === "machine").options.some((o) => o.value === "mac-mini-2"));
   assert.deepEqual(filterSeats(seats, { harness: ["opencode"] }).map((s) => s.id), [4]);
   assert.deepEqual(filterSeats(seats, { machine: ["mac-mini-2"] }).map((s) => s.id), [4]);
@@ -366,7 +366,7 @@ test("Agency 选项也含窗口里没有产线、但有交付 / 在册的 Agency
 test("套餐与暂停：按 harness 可有多个或没有；未知 harness 原样", () => {
   assert.equal(buildCapacities(undefined).length, 0);
   const c = buildCapacities([{ harness: "claude-code", percent: 55 }, { harness: "opencode", percent: 95 }, { percent: "x" }], Date.now());
-  assert.deepEqual(c.map((x) => [x.harnessLabel, x.level]), [["Claude Code", "normal"], ["opencode", "critical"]]);
+  assert.deepEqual(c.map((x) => [x.harnessLabel, x.level]), [["Claude Code", "normal"], ["OpenCode", "critical"]]);
   assert.deepEqual(buildPaused(["picking", "别的", 3]).map((p) => p.label), ["选活", "别的"]);
   assert.deepEqual(buildPaused(undefined), []);
 });
