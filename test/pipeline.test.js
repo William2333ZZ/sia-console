@@ -162,6 +162,9 @@ test("窄屏类名与样式：流程链和阶段默认竖排，≥ 48em 才横�
   assert.match(wide, /\.pipe-stages \{ grid-template-columns: repeat\(auto-fill/);
   assert.match(css, /\.pipe-stages \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   assert.doesNotMatch(css.slice(css.indexOf(".pipelines[hidden]"), css.indexOf(":focus-visible")), /white-space: nowrap|overflow-x|min-width: \d/);
+  // 长英文 / 路径不撑出盒子（未做浏览器实测，只能断言样式）
+  assert.match(css, /\.flow-name \{[^}]*overflow-wrap: anywhere/);
+  assert.match(css, /\.stage-detail dd[^{]*\{[^}]*overflow-wrap: anywhere/);
 });
 
 test("design/live-example.json 里的样例：11 个阶段、7 步流程、6 条等待，四种状态都有", () => {
