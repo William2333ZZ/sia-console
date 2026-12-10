@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   buildConsole, parseWindow, toPct, clipSegment, mergeSegments, buildTicks, nowPct, idleFor, formatDuration,
   deriveFilters, matchesSelection, filterSeats, toggleSelection, clearSelection, pruneSelection,
-  buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel,
+  buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel, MIN_SEG_PCT,
 } from "../src/model.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
@@ -55,6 +55,67 @@ test("clipSegment：窗口内、跨边界、窗口外、零长度、无效", () 
   assert.equal(clipSegment(seg("坏", "坏"), win), null);
   assert.equal(clipSegment(null, win), null);
   assert.equal(clipSegment(seg(WIN.start, WIN.end), null), null);
+});
+
+test("clipSegment：live 且没有 end 时画到 now；不是 live 又没有 end 的丢掉", () => {
+  const now = Date.parse("2026-12-10T11:30:00+08:00");
+  for (const end of [undefined, null, ""]) {
+    const c = clipSegment(seg("2026-12-10T11:00:00+08:00", end, { live: true }), win, now);
+    assert.deepEqual([c.endMs, c.left, c.width, c.clippedEnd], [now, 50, 25, false]);
+    assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", end, { live: false }), win, now), null);
+  }
+  assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", null, { live: true }), win), null);
+  assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", "坏", { live: true }), win, now), null);
+});
+
+test("进行中且没有 end 的段：在忙的产线最后一段贴着“现在”线", () => {
+  const raw = { id: 1, state: "busy", segments: [seg("2026-12-10T11:00:00+08:00", null, { live: true }), seg("2026-12-10T10:10:00+08:00", null, { live: false })] };
+  const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:30:00+08:00", seats: [raw] });
+  const s = vm.seats[0];
+  assert.equal(s.segments.length, 1);
+  assert.equal(s.segments[0].left + s.segments[0].width, s.now);
+  assert.equal(s.now, 75);
+  assert.deepEqual(validateData({ window: WIN, seats: [raw] }).warnings, ["seats[0].segments[1] 没有 end 且不是 live，已丢掉"]);
+  assert.equal(validateData({ window: WIN, seats: [raw] }).ok, true);
+});
+
+test("分诊站：有名字，不是“未知”", () => {
+  assert.equal(stationLabel("triage"), "分诊");
+  const vm = buildConsole({ window: WIN, seats: [{ id: 1, segments: [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:40:00+08:00", { station: "triage" }), seg("2026-12-10T10:40:00+08:00", "2026-12-10T10:50:00+08:00", { station: "zzz" })] }] });
+  assert.deepEqual(vm.seats[0].segments.map((x) => [x.stationLabel, x.known]), [["分诊", true], ["zzz", false]]);
+});
+
+test("很短的段：有最小宽度，不盖住相邻的段，也不越过“现在”线", () => {
+  const w60 = parseWindow({ start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" });
+  assert.ok(w60);
+  const mk = (id, segs, generated_at) => buildConsole({ window: { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" }, generated_at, seats: [{ id, segments: segs }] }).seats[0];
+  // 30 秒 = 0.83%，不短于最小宽度 → 原样；10 秒 = 0.28% → 撑到最小宽度
+  const a = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00")], "2026-12-10T11:00:00+08:00").segments[0];
+  assert.equal(a.width, MIN_SEG_PCT);
+  assert.equal(a.timeText, "10:10–10:10（不到 1 分钟）");
+  // 紧挨着下一段：不能盖住它
+  const b = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00", { station: "implement" }), seg("2026-12-10T10:10:10+08:00", "2026-12-10T10:20:00+08:00", { station: "review" })], "2026-12-10T11:00:00+08:00").segments;
+  assert.ok(b[0].left + b[0].width <= b[1].left + 1e-9);
+  assert.ok(b[0].width >= MIN_SEG_PCT - 1e-9 || b[0].left + b[0].width === b[1].left);
+  // 贴着“现在”线的短段：右端不超过现在线，也不盖住前一段
+  const c = mk(1, [seg("2026-12-10T10:20:00+08:00", "2026-12-10T10:29:50+08:00"), seg("2026-12-10T10:29:50+08:00", "2026-12-10T10:30:00+08:00", { station: "check" })], "2026-12-10T10:30:00+08:00");
+  assert.ok(c.segments[1].left + c.segments[1].width <= c.now + 1e-9);
+  assert.ok(c.segments[0].left + c.segments[0].width <= c.segments[1].left + 1e-9);
+  assert.equal(c.segments[1].width, MIN_SEG_PCT);
+});
+
+test("样例数据里有三种情形：进行中没有 end、分诊、30 秒的短段", () => {
+  assert.equal(validateData(sample).ok, true);
+  const raw = sample.seats.flatMap((s) => s.segments);
+  assert.ok(raw.some((g) => g.live === true && (g.end === null || g.end === undefined)));
+  assert.ok(raw.some((g) => g.station === "triage"));
+  assert.ok(raw.some((g) => Date.parse(g.end) - Date.parse(g.start) === 30000));
+  const vm = buildConsole(sample);
+  const busy = vm.seats.find((s) => s.busy);
+  const last = busy.segments[busy.segments.length - 1];
+  assert.equal(last.live, true);
+  assert.equal(last.left + last.width, busy.now);
+  assert.ok(vm.seats.flatMap((s) => s.segments).some((g) => g.station === "triage" && g.known));
 });
 
 test("mergeSegments：同 Run 同 Station 首尾相接的合并，不同的不合并", () => {
