@@ -18,6 +18,7 @@ const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` :
 
 export function renderSourceBanner(src) {
   if (!src || src.kind === "live") return "";
+  if (src.kind === "none") return `<p class="banner" role="status"><strong>没有可显示的数据</strong><span>原因：${esc(src.reason || "未知")}</span></p>`;
   return `<p class="banner" role="status"><strong>样例数据</strong><span>不是实时数据。原因：${esc(src.reason || "未知")}</span></p>`;
 }
 

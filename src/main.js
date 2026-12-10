@@ -12,7 +12,7 @@ let lastData = null;
 const painted = {}; // 每个区块上一次写进页面的 HTML；没变的区块不碰
 
 function paint() {
-  if (lastData === null) return;
+  if (lastSource === null) return;
   const html = renderConsole(buildConsole(lastData, { selection, source: lastSource }));
   const active = document.activeElement;
   const focusKey = active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
@@ -31,33 +31,45 @@ async function fetchJson(url) {
   const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const text = await res.text();
-  return { text, json: JSON.parse(text) };
+  try {
+    return { text, json: JSON.parse(text) };
+  } catch (err) {
+    // 读到了但不是合法 JSON：与“读不到”区分开。
+    return { text, json: null, parseError: err.message };
+  }
 }
 
 async function tick() {
   let live = null;
   let liveError = "";
+  let liveParseError = "";
   let text = "";
   try {
     const r = await fetchJson("./data/live.json");
     live = r.json;
     text = r.text;
+    liveParseError = r.parseError ?? "";
   } catch (err) {
     liveError = err.message;
     text = `error:${err.message}`;
   }
   if (text === lastText) return;
   let sample = null;
+  let sampleFailed = false;
   // 只在 live 不可用（读不到或格式不对）时才读样例。
-  if (liveError || !validateData(live).ok) {
+  if (liveError || liveParseError || !validateData(live).ok) {
     try {
-      sample = (await fetchJson("./data/sample.json")).json;
+      const r = await fetchJson("./data/sample.json");
+      if (r.parseError) throw new Error(`格式不对：${r.parseError}`);
+      sample = r.json;
     } catch (err) {
+      sampleFailed = true;
       console.warn("样例数据也读不到：", err.message);
     }
   }
-  const { data, source } = resolveSource({ live, liveError, sample });
-  lastText = text;
+  const { data, source } = resolveSource({ live, liveError, liveParseError, sample });
+  // 样例没读到时不记下文本，下次轮询会重试（样例可能随后恢复）。
+  lastText = sampleFailed ? null : text;
   lastData = data;
   lastSource = source;
   paint();

@@ -504,11 +504,20 @@ export function validateData(raw) {
 }
 
 /** 决定用哪份数据：live 合格用 live，否则退回样例并写明原因。 */
-export function resolveSource({ live, liveError, sample }) {
-  if (liveError) return { data: sample, source: { kind: "sample", reason: `读不到 data/live.json：${liveError}` } };
-  const v = validateData(live);
-  if (v.ok) return { data: live, source: { kind: "live", reason: "" } };
-  return { data: sample, source: { kind: "sample", reason: `data/live.json 格式不对：${v.errors.slice(0, 3).join("；")}` } };
+export function resolveSource({ live, liveError, liveParseError, sample }) {
+  let reason;
+  if (liveError) reason = `读不到 data/live.json：${liveError}`;
+  else if (liveParseError) reason = `data/live.json 格式不对：不是合法 JSON（${liveParseError}）`;
+  else {
+    const v = validateData(live);
+    if (v.ok) return { data: live, source: { kind: "live", reason: "" } };
+    reason = `data/live.json 格式不对：${v.errors.slice(0, 3).join("；")}`;
+  }
+  // 样例也不可用：给空状态，并如实写明原因。
+  if (sample === null || sample === undefined) {
+    return { data: null, source: { kind: "none", reason: `${reason}；样例数据 data/sample.json 也读不到或不可用` } };
+  }
+  return { data: sample, source: { kind: "sample", reason } };
 }
 
 // ---------- 总入口 ----------
