@@ -6,8 +6,8 @@ export function esc(v) {
     .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-/** 显示用：把残留的旧叫法“席位”写成“产线”。只用在产线名字和事件文本这两处显示点，不用在标识和原文上。 */
-export const seatText = (v) => String(v ?? "").replaceAll("席位", "产线");
+/** 显示用：把残留的旧叫法“席位 N” / “产线 N”（指时间线的行）写成“N 号”，其余“席位”写成“Agent”。只用在事件文本等显示点，不用在标识和原文上。 */
+export const seatText = (v) => String(v ?? "").replace(/(?:席位|产线) ?(\d+)/g, "$1 号").replaceAll("席位", "Agent");
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const empty = (text) => `<p class="empty">${esc(text)}</p>`;
 const itemRef = (id) => (id === null || id === undefined ? "" : `<span class="ref mono">#${esc(id)}</span>`);
@@ -43,7 +43,7 @@ export function renderHeader(vm) {
   const paused = vm.paused.length
     ? `<div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>已暂停：${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join("、")}</span></div>`
     : "";
-  return `<div class="brand"><i class="beat" aria-hidden="true"></i><h1>SIA · Agency</h1></div>${stat(ver, "当前版本", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "累计 Run")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "产线在忙")}<div class="spacer"></div><div class="topbar-right">${caps}${paused}</div>`;
+  return `<div class="brand"><i class="beat" aria-hidden="true"></i><h1>SIA · Agency</h1></div>${stat(ver, "当前版本", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "累计 Run")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "在忙")}<div class="spacer"></div><div class="topbar-right">${caps}${paused}</div>`;
 }
 
 const svg = (body) =>
@@ -54,7 +54,7 @@ export const ICONS = {
 };
 
 export function renderFilters(vm) {
-  if (!vm.filters.length) return `<div class="filters-empty muted small">没有可选的产线标签。</div>`;
+  if (!vm.filters.length) return `<div class="filters-empty muted small">没有可选的标签。</div>`;
   const groups = vm.filters
     .map((g) => {
       const sel = vm.selection[g.key] ?? [];
@@ -68,7 +68,7 @@ export function renderFilters(vm) {
     })
     .join("");
   const clear = `<button type="button" class="chip clear" data-clear="1"${vm.selectedCount ? "" : " disabled"}>清除</button>`;
-  const status = vm.selectedCount ? `<span class="muted small" role="status">显示 <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> 条产线</span>` : "";
+  const status = vm.selectedCount ? `<span class="muted small" role="status">显示 <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> 行</span>` : "";
   return `${groups}<div class="fgroup fgroup-end">${clear}${status}</div>`;
 }
 
@@ -80,7 +80,7 @@ function renderSegment(s, key = "", selectedRun = null) {
     `<b>${esc(s.stationLabel)}${s.item !== null ? ` · #${esc(s.item)}` : ""}</b>`,
     s.title ? `<span>${esc(s.title)}</span>` : "",
     `<span class="mono">${esc(s.timeText)}${s.clippedStart ? " · 起点在窗口之前" : ""}</span>`,
-    `<span class="mono muted">Run ${esc(s.run || "—")}${s.category ? ` · ${esc(s.category)}` : ""}${s.agency ? ` · ${esc(s.agency)}` : ""}</span>`,
+    `<span class="mono muted">Run ${esc(s.run || "—")}${s.lineLabel ? ` · ${esc(s.lineLabel)}` : ""}${s.agency ? ` · ${esc(s.agency)}` : ""}</span>`,
     s.live ? `<span>进行中</span>` : "",
   ].join("");
   const aria = `${s.stationLabel}${s.item !== null ? ` #${s.item}` : ""} ${s.title} ${s.timeText}${s.live ? " 进行中" : ""}`;
@@ -114,7 +114,7 @@ export function renderLane(seat, selectedRun = null) {
   const metaParts = [seat.harnessLabel, seat.machine, seat.agency].filter(Boolean);
   const meta = metaParts.map(esc).join(" · ");
   const hover = [metaParts.join(" · "), ...seat.models.map((m) => `${m.role}: ${m.model}`)].filter(Boolean).join("\n");
-  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}>${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seatText(seat.name))}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
+  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}>${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seat.name)}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
 }
 
 /** 没量到时间轴时按这个宽度估（偏窄，宁可多让位也不叠字）。 */
@@ -137,9 +137,9 @@ export function clashRange(nowPct, nowRight, label, measure = {}) {
 
 export function renderTimeline(vm, measure = {}) {
   const win = vm.window ? `${esc(vm.window.from)} – ${esc(vm.window.to)} · ${n(vm.window.minutes)} 分钟` : "时间窗口未知";
-  const head = `<div class="card-head"><h2>产线时间线</h2><p class="muted small">${win} · 每个色块是一站</p></div>`;
+  const head = `<div class="card-head"><h2>时间线</h2><p class="muted small">${win} · 每行是一个 Agent 的位置，每个色块是一站</p></div>`;
   if (!vm.window) return `${head}${empty("数据里没有有效的 window，画不出时间轴。")}`;
-  if (!vm.seatTotal) return `${head}${empty("还没有产线。")}`;
+  if (!vm.seatTotal) return `${head}${empty("还没有 Agent。")}`;
   const hasNow = vm.nowPct !== null && vm.nowPct !== undefined;
   const nowRight = hasNow && vm.nowPct > 90;
   const nowLabel = hasNow ? `<span class="now-label${nowRight ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">现在</span>` : "";
@@ -148,7 +148,7 @@ export function renderTimeline(vm, measure = {}) {
     return t.pct > lo && t.pct < hi;
   };
   const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
-  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map((s) => renderLane(s, vm.selectedRun ?? null)).join("")}</ul>` : empty("没有符合所选标签的产线。");
+  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map((s) => renderLane(s, vm.selectedRun ?? null)).join("")}</ul>` : empty("没有符合所选标签的行。");
   const legend = LEGEND.map(([k, label]) => `<li><i class="swatch st-${k}"><i class="seg-mark"></i></i><i class="swatch swatch-notch st-${k}" title="窄段刻痕：${esc(label)}"><i class="seg-notch"></i></i>${esc(label)}</li>`).join("") + `<li><i class="swatch-ship"></i>换上新版本</li><li><i class="swatch-now"></i>现在</li>`;
   return `${head}<div class="board"><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}<ul class="legend">${legend}</ul></div>`;
 }
@@ -183,7 +183,7 @@ export function renderDetail(d) {
         .join("")}</ol>`
     : `<p class="muted small">没有各站记录。</p>`;
   const link = d.link ? (d.link.url ? `<a href="${esc(d.link.url)}" target="_blank" rel="noopener noreferrer">${esc(d.link.text)}</a>` : `<span class="mono">${esc(d.link.text)}</span>`) : `<span class="muted">还没有交付</span>`;
-  return `${head}<dl class="kvs">${row("单", ticket.length ? ticket.join(" · ") : '<span class="muted">没有单（如选活）</span>')}${row("Agency", esc(d.agency || "—"))}${row("产线", esc(d.seat || "—"))}${row("状态", `${stateBadge}${time ? ` <span class="muted small">${time}</span>` : ""}`)}${row("结果", d.result ? esc(seatText(d.result)) : '<span class="muted">还没有结果</span>')}${row("交付", link)}</dl><h3 class="sub">各站用时</h3>${bar}`;
+  return `${head}<dl class="kvs">${row("单", ticket.length ? ticket.join(" · ") : '<span class="muted">没有单（如选活）</span>')}${row("Agency", esc(d.agency || "—"))}${row("Agent", esc(d.seat || "—"))}${row("产线", esc(d.line || "—"))}${row("状态", `${stateBadge}${time ? ` <span class="muted small">${time}</span>` : ""}`)}${row("结果", d.result ? esc(seatText(d.result)) : '<span class="muted">还没有结果</span>')}${row("交付", link)}</dl><h3 class="sub">各站用时</h3>${bar}`;
 }
 
 export function renderDecisions(d) {
@@ -206,7 +206,7 @@ export function renderFeed(f) {
   const head = `<div class="card-head"><h2>正在发生</h2><p class="muted small">新的在上</p></div>`;
   if (!f.count) return `${head}${empty("暂时没有事件。")}`;
   const rows = f.items
-    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">产线 ${esc(e.seat)} · </span>`}${esc(seatText(e.text))}</span></li>`)
+    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">${esc(e.seatLabel)} · </span>`}${esc(seatText(e.text))}</span></li>`)
     .join("");
   return `${head}<ul class="feed-list">${rows}</ul>`;
 }
@@ -227,7 +227,7 @@ export function renderDeliverables(dv) {
   }
   const rows = dv.items
     .map((i) => {
-      const meta = [i.run ? `Run ${esc(i.run)}` : "", i.seat !== null ? `产线 ${esc(i.seat)}` : ""].filter(Boolean).join(" · ");
+      const meta = [i.run ? `Run ${esc(i.run)}` : "", i.seat !== null ? esc(i.seatLabel) : ""].filter(Boolean).join(" · ");
       const link = i.link ? `<a class="dv-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">链接</a>` : "";
       return `<li class="dv"><span class="dv-at mono">${esc(i.at ?? "时间未知")}</span><span class="tag">${esc(i.agencyLabel || "未知")}</span><b class="dv-what">${esc(i.text)}</b><span class="dv-sum">${esc(seatText(i.summary))}</span><span class="dv-meta mono">${meta}</span>${link}</li>`;
     })
@@ -248,15 +248,18 @@ const PIPE_ICONS = {
 const stageNum = (id) => (id === "" ? "" : `阶段 ${esc(id)}`);
 
 function renderFlow(p) {
-  if (!p.flow.length) return `<p class="empty">没有转译流程数据。</p>`;
+  if (!p.flow.length) return `<p class="empty">没有这条产线的站数据。</p>`;
+  const nameOf = (id) => p.flow.find((x) => x.id === id)?.name ?? id;
   const steps = p.flow
     .map((f, i) => {
       const state = f.ready
-        ? `<span class="flow-state">${PIPE_ICONS.done}<span>走得到</span></span>`
-        : `<span class="flow-state">${PIPE_ICONS[f.status === "unknown" ? "unknown" : "blocked"]}<span>${esc(f.status === "unknown" ? f.statusLabel : "走不到")}</span></span>`;
+        ? `<span class="flow-state">${PIPE_ICONS.done}<span>已开通</span></span>`
+        : `<span class="flow-state">${PIPE_ICONS[f.status === "unknown" ? "unknown" : "blocked"]}<span>${esc(f.status === "unknown" ? f.statusLabel : "未开通")}</span></span>`;
       const needs = !f.ready && f.needsStage ? `<small class="flow-needs">等${stageNum(f.needsStage)}</small>` : "";
+      const who = f.who ? `<small class="flow-who tag">${esc(f.who)}</small>` : "";
+      const back = f.backTo ? `<small class="flow-back">不合格 → 退回 ${esc(nameOf(f.backTo))}</small>` : "";
       const arrow = i < p.flow.length - 1 ? `<i class="flow-arrow" aria-hidden="true"><span class="arr-h">${PIPE_ICONS.arrow}</span><span class="arr-v">${PIPE_ICONS.arrowDown}</span></i>` : "";
-      return `<li class="flow-step ${f.ready ? "is-ready" : "is-not-ready"}" data-flow="${esc(f.id)}"><div class="flow-box"><span class="flow-n num">${i + 1}</span><b class="flow-name">${esc(f.name)}</b>${state}${needs}</div>${arrow}</li>`;
+      return `<li class="flow-step ${f.ready ? "is-ready" : "is-not-ready"}" data-flow="${esc(f.id)}"><div class="flow-box"><span class="flow-n num">${i + 1}</span><b class="flow-name">${esc(f.name)}</b>${who}${state}${needs}${back}</div>${arrow}</li>`;
     })
     .join("");
   return `<ol class="pipe-flow">${steps}</ol>`;
@@ -291,18 +294,24 @@ function renderNeeds(p) {
   return `<ul class="needs">${rows}</ul>`;
 }
 
-export function renderPipeline(p) {
-  const tag = `<span class="tag">${esc(p.agencyLabel)}</span>`;
-  if (p.error !== null && p.error !== undefined) return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${tag} ${esc(p.agencyLabel)}</h3></div><p class="empty pipe-error" role="status">读不到流水线数据。<span class="muted small">${esc(p.error)}</span></p></article>`;
-  const upd = p.updated ? `<span class="muted small">更新于 <span class="num">${esc(p.updated)}</span></span>` : "";
-  return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${tag} ${esc(p.title)}</h3>${upd}</div><h4 class="sub">转译流程</h4>${renderFlow(p)}<h4 class="sub">搭建进度</h4>${renderStages(p)}<h4 class="sub">等负责人提供（<span class="num">${p.needsOpen}</span> 项未给）</h4>${renderNeeds(p)}</article>`;
+/** 搭建进度 + 等负责人提供：在搭这条产线，不是产线本身，默认收起成一行汇总。 */
+function renderBuild(p) {
+  const s = p.summary;
+  const sum = `搭建进度 <span class="num">${s.done}</span>/<span class="num">${s.total}</span> 已完成 · 等负责人提供 <span class="num">${p.needsOpen}</span> 项未给`;
+  return `<details class="pipe-build"><summary>${sum}<span class="muted small"> · 点开看全部</span></summary><h4 class="sub">搭建进度</h4>${renderStages(p)}<h4 class="sub">等负责人提供（<span class="num">${p.needsOpen}</span> 项未给）</h4>${renderNeeds(p)}</details>`;
 }
 
-/** “流水线”区块：没有 pipelines 时返回空串（页面隐藏）。 */
+export function renderPipeline(p) {
+  if (p.error !== null && p.error !== undefined) return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${esc(p.agencyLabel)} · ${esc(p.lineLabel)}</h3></div><p class="empty pipe-error" role="status">读不到产线数据。<span class="muted small">${esc(p.error)}</span></p></article>`;
+  const upd = p.updated ? `<span class="muted small">更新于 <span class="num">${esc(p.updated)}</span></span>` : "";
+  return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${esc(p.agencyLabel)} · ${esc(p.lineLabel)}</h3>${upd}</div><h4 class="sub">这条产线的站</h4>${renderFlow(p)}${renderBuild(p)}</article>`;
+}
+
+/** “产线”区块：没有 pipelines 时返回空串（页面隐藏）。 */
 export function renderPipelines(vm) {
   if (!vm) return "";
-  const head = `<div class="card-head"><h2>流水线</h2><p class="muted small">${vm.filter.length ? `只看 ${vm.filter.map(esc).join("、")}（随上方标签）` : "每个 Agency 一块"}</p></div>`;
-  if (!vm.items.length) return `${head}${empty(`${vm.filter.join("、")} 没有流水线数据。`)}`;
+  const head = `<div class="card-head"><h2>产线</h2><p class="muted small">${vm.filter.length ? `只看 ${vm.filter.map(esc).join("、")}（随上方标签）` : "每个 Agency 一块"}</p></div>`;
+  if (!vm.items.length) return `${head}${empty(`${vm.filter.join("、")} 没有产线数据。`)}`;
   return `${head}${vm.items.map(renderPipeline).join("")}`;
 }
 

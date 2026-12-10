@@ -20,6 +20,7 @@ MODELS = {("claude-code", "implementer"): "claude-sonnet-5-5", ("claude-code", "
           ("codex", "implementer"): "gpt-6.2-astra", ("codex", "reviewer"): "gpt-6.2-sol"}
 ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "triage"}
 MACHINE = "local"
+HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex"}
 DELIVERABLE_LIMIT = 60  # “最近交付”最多导出多少条（新的在前）
 MIN_SEG = 15 # 秒：比这短的一下（两次调用之间的空隙那种）并进前一段；不改任何一段是哪一站
 
@@ -341,7 +342,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None):
         mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start]
         live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
         cur = max(live, key=lambda r: r["started"] or "") if live else None
-        seat = {"id": sid, "name": f"产线 {sid}", "harness": harness, "machine": MACHINE,
+        seat = {"id": sid, "name": f"{sid} 号 {HARNESS_NAMES.get(harness, harness)}", "harness": harness, "machine": MACHINE,
                 "agency": sl.get("agency", "sia"),
                 "models": {role: MODELS.get((sl.get(role, harness), role), "") for role in ("implementer", "reviewer")},
                 "state": "idle" if not cur else ("waiting" if cur["state"] == "waiting" else "busy"),

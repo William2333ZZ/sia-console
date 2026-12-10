@@ -42,7 +42,7 @@ test("选 codex 只渲染席位 7、8，标签按下状态可读", () => {
 
 test("标签栏：每组都有分组名；没有选择时“清除”不可用", () => {
   const html = renderFilters(buildConsole(live));
-  for (const g of ["Harness", "模型", "机器", "Agency", "类别"]) assert.ok(html.includes(g), g);
+  for (const g of ["Harness", "模型", "机器", "Agency", "产线"]) assert.ok(html.includes(g), g);
   assert.match(html, /data-clear="1" disabled/);
   assert.equal(renderFilters(buildConsole({})).includes("没有可选"), true);
 });
@@ -121,16 +121,27 @@ test("空闲产线只写一句：空闲多久（几点起）；没有活动写�
   assert.match(renderTimeline(hour), /<p class="say muted">空闲 · 这一小时没有活<\/p>/);
 });
 
-test("叫法：页面上没有“席位”，数据里残留的旧名字显示成“产线”，数据字段名不变", () => {
-  const vm = buildConsole(live);
-  const all = Object.values(renderConsole(vm)).join("");
-  assert.doesNotMatch(all, /席位/);
-  assert.match(all, /产线 1/);
-  assert.match(all, /产线时间线/);
-  assert.match(all, /产线在忙/);
+test("叫法：时间线的行叫“N 号 Claude Code”，不叫席位也不叫产线 N；产线指 Line", () => {
+  for (const data of [live, read("../data/sample.json")]) {
+    const all = Object.values(renderConsole(buildConsole(data))).join("");
+    assert.doesNotMatch(all, /席位|工位/);
+    assert.doesNotMatch(all, /产线 \d/);
+    assert.match(all, /1 号 Claude Code/);
+    assert.match(all, /<h2>时间线<\/h2>/);
+    assert.match(all, /<span class="stat-label">在忙<\/span>/);
+    assert.doesNotMatch(all, /产线时间线|产线在忙/);
+  }
+  const all = Object.values(renderConsole(buildConsole(live))).join("");
+  assert.match(all, /7 号 Codex/);
+  const shell = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(shell, /aria-label="时间线"/);
+  assert.match(shell, /aria-label="产线"/);
+  assert.doesNotMatch(shell, /产线时间线|流水线/);
   const bare = renderTimeline(buildConsole({ window: WIN, seats: [{ id: 3 }], feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }));
-  assert.match(bare, /产线 3/);
-  assert.match(renderFeed(buildConsole({ window: WIN, feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }).feed), /产线 3 · <\/span>产线 3 做完/);
+  assert.match(bare, /3 号/);
+  const feed = renderFeed(buildConsole({ window: WIN, seats: [{ id: 3, harness: "codex" }], feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完" }] }).feed);
+  assert.match(feed, /3 号 Codex · <\/span>3 号 做完/);
+  assert.doesNotMatch(feed, /产线 \d|席位/);
   // 决策理由等原文不改字
   assert.match(renderConsole(buildConsole({ window: WIN, seats: [{ id: 1 }], decisions: [{ at: WIN.start, kind: "approved", subject: "席位 1", reason: "席位原因" }] })).decisions, /席位原因/);
 });
@@ -141,7 +152,8 @@ test("esc 只转义；标签的 data-value 保留原值，含“席位”的值�
   const html = renderFilters(vm);
   assert.match(html, /data-value="席位机"/);
   assert.doesNotMatch(html, /data-value="产线机"/);
-  assert.match(renderLane(vm.seats[0]), /产线 1/);
+  assert.match(renderLane(vm.seats[0]), /1 号/);
+  assert.doesNotMatch(renderLane(vm.seats[0]), /产线 \d/);
 });
 
 test("窄屏“现在”线：道名行里有一段 now-top 和下面的 now 接上", () => {
@@ -263,7 +275,7 @@ test("空数据：每个区块都是空状态而不是报错", () => {
   assert.match(html.deliverables, /还没有交付记录/);
   assert.match(html.header, /套餐用量：暂无/);
   const seatsEmpty = renderTimeline(buildConsole({ window: WIN, seats: [] }));
-  assert.match(seatsEmpty, /还没有产线/);
+  assert.match(seatsEmpty, /还没有 Agent/);
   const filteredOut = renderTimeline(buildConsole({ window: WIN, seats: [{ id: 1, harness: "a", machine: "m1" }, { id: 2, harness: "b", machine: "m2" }] }, { selection: { harness: ["a"], machine: ["m2"] } }));
   assert.match(filteredOut, /没有符合所选标签/);
 });
@@ -300,7 +312,8 @@ test("最近交付：按时间倒序，写明时间、Agency、说明、Run、�
   assert.match(html, /最近交付/);
   const order = ["合并了 PR #12", "合并了 PR #11", "换上第 203 版", "换上第 202 版"].map((t) => html.indexOf(t));
   assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || order[i - 1] < x));
-  assert.match(html, /Run a-0300 · 产线 2/);
+  assert.match(html, /Run a-0300 · 2 号/);
+  assert.doesNotMatch(html, /产线 \d/);
   assert.match(html, /<span class="tag">SIA<\/span>/);
   assert.match(html, /href="https:\/\/github.com\/x\/y\/pull\/12"/);
   assert.doesNotMatch(html, /javascript:/); // 非 http(s) 的链接不当链接

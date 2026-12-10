@@ -863,7 +863,7 @@
  "seats": [
   {
    "id": 1,
-   "name": "席位 1",
+   "name": "1 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -1076,7 +1076,7 @@
   },
   {
    "id": 2,
-   "name": "席位 2",
+   "name": "2 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -1295,7 +1295,7 @@
   },
   {
    "id": 3,
-   "name": "席位 3",
+   "name": "3 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -1508,7 +1508,7 @@
   },
   {
    "id": 4,
-   "name": "席位 4",
+   "name": "4 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -1721,7 +1721,7 @@
   },
   {
    "id": 5,
-   "name": "席位 5",
+   "name": "5 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -1934,7 +1934,7 @@
   },
   {
    "id": 6,
-   "name": "席位 6",
+   "name": "6 号 Claude Code",
    "harness": "claude-code",
    "machine": "local",
    "agency": "sia",
@@ -2092,7 +2092,7 @@
   },
   {
    "id": 7,
-   "name": "席位 7",
+   "name": "7 号 Codex",
    "harness": "codex",
    "machine": "local",
    "agency": "sia",
@@ -2140,7 +2140,7 @@
   },
   {
    "id": 8,
-   "name": "席位 8",
+   "name": "8 号 Codex",
    "harness": "codex",
    "machine": "local",
    "agency": "sia",

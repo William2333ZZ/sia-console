@@ -224,6 +224,27 @@ test("席位按 id 从小到大排，空闲的也在，不因忙闲调换", () =
   assert.deepEqual(l.seats.map((s) => s.id), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
+test("产线标签组：line 为空或 default 是默认产线，android-to-harmony 是安卓转鸿蒙，picking 单列写“选活”", () => {
+  const mk = (id, extra) => ({ id, segments: [{ run: "r", station: "implement", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:10:00+08:00", ...extra }] });
+  const f = deriveFilters([
+    mk(1, { category: "line" }),
+    mk(2, { category: "line", line: "default" }),
+    mk(3, { category: "line", line: "android-to-harmony" }),
+    mk(4, { category: "picking" }),
+    mk(5, { category: "line", line: "new-one" }),
+  ]);
+  const g = f.find((x) => x.key === "category");
+  assert.equal(g.label, "产线");
+  assert.deepEqual(g.options.map((o) => [o.value, o.label, o.count]), [
+    ["android-to-harmony", "安卓转鸿蒙", 1], ["default", "默认产线", 2], ["new-one", "new-one", 1], ["picking", "选活", 1],
+  ]);
+});
+
+test("时间线的行叫“N 号 <Harness>”", () => {
+  const vm = buildConsole(live);
+  assert.deepEqual(vm.seats.map((s) => s.name), ["1 号 Claude Code", "2 号 Claude Code", "3 号 Claude Code", "4 号 Claude Code", "5 号 Claude Code", "6 号 Claude Code", "7 号 Codex", "8 号 Codex"]);
+});
+
 test("标签：从数据里现算，不写死 harness / 机器的名字", () => {
   const f = deriveFilters(live.seats);
   const keys = f.map((g) => g.key);
