@@ -131,6 +131,42 @@ test("runs 是列表后，顶栏累计 Run 读 run_stats；旧数据 runs 是对
   assert.equal(buildConsole({ ...data(undefined), runs: { total: 5, active: 1 } }).runsTotal, 5);
 });
 
+test("焦点标识稳定：前面的段滑出窗口 / 窗口左端裁剪后，同一段的 data-seg 不变，别的段不会顶替它", () => {
+  const segs = [
+    { run: "a-1", item: 1, title: "甲", station: "implement", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:30:00+08:00" },
+    { run: "a-2", item: 2, title: "乙", station: "review", start: "2026-12-10T10:40:00+08:00", end: "2026-12-10T11:00:00+08:00" },
+    { run: "a-3", item: 3, title: "丙", station: "implement", start: "2026-12-10T11:10:00+08:00", end: "2026-12-10T11:50:00+08:00" },
+  ];
+  const lane = (win, list) => renderConsole(buildConsole({ generated_at: win.end, window: win, seats: [{ id: 2, state: "idle", segments: list }] })).timeline;
+  const segOf = (html, run) => html.match(new RegExp(`data-run="${run}" data-seg="([^"]*)"`))?.[1];
+  const before = lane({ start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" }, segs);
+  // 窗口右移 35 分钟：a-1 整段滑出，a-2 的起点仍在窗口内
+  const after = lane({ start: "2026-12-10T10:35:00+08:00", end: "2026-12-10T12:35:00+08:00" }, segs);
+  assert.doesNotMatch(after, /data-run="a-1"/);
+  for (const r of ["a-2", "a-3"]) assert.equal(segOf(after, r), segOf(before, r));
+  assert.notEqual(segOf(before, "a-2"), segOf(before, "a-3"));
+  // 窗口右移到 a-2 中间：被裁剪的 a-2 标识也不变
+  const clipped = lane({ start: "2026-12-10T10:50:00+08:00", end: "2026-12-10T12:50:00+08:00" }, segs);
+  assert.equal(segOf(clipped, "a-2"), segOf(before, "a-2"));
+  // 前面并进一段：原来的段标识不变
+  const more = [{ run: "a-0", item: 9, title: "零", station: "pick", start: "2026-12-10T10:31:00+08:00", end: "2026-12-10T10:35:00+08:00" }, ...segs];
+  const added = lane({ start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" }, more);
+  for (const r of ["a-1", "a-2", "a-3"]) assert.equal(segOf(added, r), segOf(before, r));
+});
+
+test("样例数据：每个 seats[].segments[].run 都能在 runs 里找到，runs 是列表、累计数在 run_stats", () => {
+  for (const p of ["../data/sample.json", "../design/live-example.json"]) {
+    const d = JSON.parse(read(p));
+    assert.ok(Array.isArray(d.runs), p);
+    assert.equal(typeof d.run_stats?.total, "number", p);
+    const ids = new Set(d.runs.map((r) => r.id));
+    assert.equal(ids.size, d.runs.length, `${p} runs 的 id 不重复`);
+    for (const s of d.seats) for (const g of s.segments ?? []) assert.ok(ids.has(g.run), `${p}: ${g.run} 不在 runs 里`);
+    const seg = d.seats.flatMap((s) => s.segments ?? [])[0];
+    assert.equal(buildConsole(d, { runId: seg.run }).detail.missing, false, p);
+  }
+});
+
 test("页面骨架：详情区在右侧栏最前、默认隐藏、没有按钮；main.js 接了 Esc 与键盘选择", () => {
   const html = read("../index.html");
   assert.ok(html.indexOf('data-slot="detail"') < html.indexOf('data-slot="decisions"'));

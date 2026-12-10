@@ -1,10 +1,10 @@
 # AGENTS.md
 
-SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数据形状）。需要 Node 22+。
+SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数据形状）。需要 Node 22+，跑测试还需要 python3（只用标准库，无需安装包）。
 
 ## 跑与测
 
-- 测试：`npm test`（Node 自带 `node --test`，无需安装）。
+- 测试：`npm test`（Node 自带 `node --test`，无需安装依赖；其中一个用例会调用 `python3 -B` 跑 `test/test_export_runs.py`，没有 python3 会报 ENOENT）。
 - 看页面：`python3 -m http.server 8000`，打开 `http://127.0.0.1:8000/`。`file://` 不行。要看实时数据：`cp design/live-example.json data/live.json`（该文件不提交）。
 
 ## 规矩
