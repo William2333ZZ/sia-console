@@ -397,5 +397,47 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
+class LineField(ExportCase):
+    def segs(self, d):
+        return [s for st in d["seats"] for s in st["segments"]]
+
+    def test_default_line_without_mapping(self):
+        d = self.build()
+        self.assertTrue(d["runs"] and all(r["line"] == "default" for r in d["runs"]))
+        self.assertTrue(all(s["line"] == "default" for s in self.segs(d)))
+
+    def test_line_follows_agency_on_runs_segments_and_current(self):
+        d = export_live.build(self.home(), 60, now=NOW, lines={"console": "android-to-harmony"})
+        runs = {r["id"]: r for r in d["runs"]}
+        self.assertEqual(runs["a-0002"]["line"], "android-to-harmony")
+        self.assertEqual(runs["a-0001"]["line"], "default")
+        self.assertEqual(runs["a-0002"]["category"], "line")
+        for s in self.segs(d):
+            self.assertEqual(s["line"], "android-to-harmony" if s["agency"] == "console" else "default")
+        cur = next(st for st in d["seats"] if st["id"] == 2)["current"]
+        self.assertEqual(cur["line"], "android-to-harmony")
+
+    def test_parse_line_args(self):
+        self.assertEqual(export_live.parse_line_args(["--line", "h=a-b", "--line", "c=d"]), {"h": "a-b", "c": "d"})
+        for bad in ("noeq", "=x", "h="):
+            with self.assertRaises(ValueError):
+                export_live.parse_line_args(["--line", bad])
+
+    def test_main_line_flag_overrides_pipeline_file_line(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        pf = d / "p.json"
+        pf.write_text(json.dumps({"stages": [], "line": "android-to-harmony"}), encoding="utf-8")
+        out = d / "live.json"
+        home = self.home()
+        self.assertEqual(export_live.main(["x", str(home), str(out), "--pipeline", f"console={pf}"]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual({r["id"]: r["line"] for r in data["runs"]}["a-0002"], "android-to-harmony")
+        self.assertEqual(export_live.main(["x", str(home), str(out), "--pipeline", f"console={pf}", "--line", "console=x"]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual({r["id"]: r["line"] for r in data["runs"]}["a-0002"], "x")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@
 
 用法：export_live.py <sia-home> <输出文件> [--window 分钟] [--watch 秒] [--sia-repo owner/name]
   --pipeline 名字=文件路径（可重复）：把某个 Agency 的 pipeline.json 原样放进输出的 pipelines[名字]；读不到或字段不对时该名字下是 {"error": "……"}。
+  --line Agency名=Line名（可重复）：该 Agency 的 Run 和各段写 line 字段（如 harmony=android-to-harmony）；没给的 Agency 取它 pipeline.json 里的 line，再没有就是 default（默认产线）。
   --sia-repo：SIA 自己的 Run 的单链接来源（也可在 config.json 顶层写 "sia_repo"）；都没有时 SIA 的 Run 的 ref 为 null。
 """
 import json
@@ -145,7 +146,7 @@ def run_stations(run_segs, nowi):
     return out
 
 
-def run_list(runs, segs, releases, cfg, start, nowi):
+def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"):
     """窗口内出现过的 Run（有段与窗口相交，或还在做 / 等决定，或窗口内结束）各一条。"""
     rel = {r["run"]: r for r in releases}
     out = []
@@ -166,7 +167,7 @@ def run_list(runs, segs, releases, cfg, start, nowi):
         else:
             word = {"succeeded": "做完", "failed": "没做成", "stopped": "停下"}.get(state, "结束")
             result = word + (f"：{r['last']}" if r["last"] else "")
-        out.append({"id": a, "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
+        out.append({"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
                     "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
                     "started": r["started"], "ended": ended, "stations": run_stations(mine, nowi),
                     "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)})
@@ -174,8 +175,14 @@ def run_list(runs, segs, releases, cfg, start, nowi):
     return out
 
 
-def build(home: Path, window_min: int, sia_repo=None, now=None):
-    """now 只给测试用：带时区的 datetime；默认取当前时间。"""
+def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
+    """now 只给测试用：带时区的 datetime；默认取当前时间。
+    lines：{Agency 名: Line 名}；Run 和各段的 line 字段按所属 Agency 从这里取，没有就是 default（默认产线）。"""
+    lines = lines or {}
+
+    def line_of(r):
+        return lines.get(r["agency"]) or "default"
+
     warnings = []
     ev = load(home, warnings)
     cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
@@ -351,7 +358,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None):
             role = cur.get("role", "implementer")
             seat["agency"] = cur["agency"]
             seat["current"] = {"run": cur["id"], "item": cur["item"], "title": short(cur["title"], 60),
-                               "category": cur["category"], "station": (open_seg.get(cur["id"]) or {}).get("station"),
+                               "category": cur["category"], "line": line_of(cur), "station": (open_seg.get(cur["id"]) or {}).get("station"),
                                "model": MODELS.get((cur.get("harness", harness), role), ""), "since": cur["started"],
                                "last_line": cur["last"]}
         merged = []
@@ -365,7 +372,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None):
         for s in merged:
             r = runs[s["run"]]
             seat["segments"].append({"run": s["run"], "item": r["item"], "title": short(r["title"], 40),
-                                     "agency": r["agency"], "category": r["category"], "station": s["station"],
+                                     "agency": r["agency"], "category": r["category"], "line": line_of(r), "station": s["station"],
                                      "start": max(s["start"], start.isoformat(timespec="seconds")),
                                      # 还在进行的一段：结束时间写成“现在”，页面才会把它画到“现在”线
                                      "end": s["end"] or nowi, "live": s["end"] is None and r["state"] in ("running", "waiting")})
@@ -409,7 +416,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None):
         "agencies": ["sia"] + projects,
         "version": {"current": version, "today": versions_today},
         # 顶层 runs 是窗口内出现过的 Run 列表（详情用）；累计数、在忙数挪到 run_stats
-        "runs": run_list(runs, segs, releases, cfg, start, nowi),
+        "runs": run_list(runs, segs, releases, cfg, start, nowi, line_of),
         "run_stats": {"total": len(runs), "active": sum(1 for s in seats if s["state"] != "idle")},
         "capacity": usage,
         "paused": sorted(set(p for p in paused if p)),
@@ -466,12 +473,26 @@ def parse_pipeline_args(argv):
     return specs
 
 
+def parse_line_args(argv):
+    """收集所有 --line Agency名=Line名，返回 {Agency: Line}；格式不对抛 ValueError。"""
+    out = {}
+    for i, a in enumerate(argv):
+        if a == "--line":
+            val = argv[i + 1] if i + 1 < len(argv) else ""
+            name, sep, line = val.partition("=")
+            if not sep or not name.strip() or not line.strip():
+                raise ValueError(f"--line 要写成 Agency名=Line名，收到：{val!r}")
+            out[name.strip()] = line.strip()
+    return out
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__)
         return 2
     try:
         pipelines = parse_pipeline_args(argv)
+        explicit_lines = parse_line_args(argv)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
@@ -480,9 +501,13 @@ def main(argv):
     every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
     sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
-        data = build(home, window, sia_repo)
-        if pipelines:  # 每轮重读：流水线文件会随工作推进而变
-            data["pipelines"] = {name: load_pipeline(Path(p)) for name, p in pipelines}
+        loaded = {name: load_pipeline(Path(p)) for name, p in pipelines}  # 每轮重读：流水线文件会随工作推进而变
+        # Line 名：--line 优先；没给的 Agency 取它 pipeline.json 里的 line
+        lines = {n: p["line"].strip() for n, p in loaded.items() if isinstance(p.get("line"), str) and p["line"].strip()}
+        lines.update(explicit_lines)
+        data = build(home, window, sia_repo, lines=lines)
+        if loaded:
+            data["pipelines"] = loaded
         write_atomic(data, out)
         if not every:
             return 0
