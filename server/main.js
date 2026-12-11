@@ -8,7 +8,7 @@ import { join, isAbsolute, resolve, extname } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
-import { parseReply, PROPOSAL_KINDS } from "../src/chat.js";
+import { parseReply, replaceCard, PROPOSAL_KINDS } from "../src/chat.js";
 import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
 import { leaderArgs, runLeader } from "./leader.js";
 import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
@@ -140,8 +140,8 @@ export async function startServer({ stateDir, port }) {
     saveChat(chatFile, chat);
   };
   const findCard = (id) => chat.messages.flatMap((m) => m.proposals ?? []).find((p) => p.id === id);
-  const setCard = (id, next) => {
-    update((c) => ({ ...c, messages: c.messages.map((m) => (m.proposals?.some((p) => p.id === id) ? { ...m, proposals: m.proposals.map((p) => (p.id === id ? next : p)) } : m)) }));
+  const setCard = (next) => {
+    update((c) => ({ ...c, messages: replaceCard(c.messages, next) }));
     return next;
   };
 
@@ -194,12 +194,12 @@ export async function startServer({ stateDir, port }) {
     const kind = Object.hasOwn(PROPOSAL_KINDS, card.kind) ? PROPOSAL_KINDS[card.kind] : null;
     const allowed = kind && (kind.target === "goal" ? card.repo === config.goalRepo : config.orderRepos.includes(card.repo));
     if (!allowed) return send(res, 409, { error: `仓库 ${card.repo} 现在不在允许的名单里，不能提交。`, proposal: card });
-    setCard(id, filing);
+    setCard(filing);
     try {
       const { url, number } = await createIssue({ repo: card.repo, title: card.title, body: card.body, labels: kind.labels }, env);
-      send(res, 200, { proposal: setCard(id, step(filing, "filed", { url, number, filedAt: localIso() })) });
+      send(res, 200, { proposal: setCard(step(filing, "filed", { url, number, filedAt: localIso() })) });
     } catch (e) {
-      send(res, 502, { proposal: setCard(id, step(filing, "failed", { error: e.message })) });
+      send(res, 502, { proposal: setCard(step(filing, "failed", { error: e.message })) });
     }
   }
 
@@ -208,7 +208,7 @@ export async function startServer({ stateDir, port }) {
     if (!card) return send(res, 404, { error: "没有这张卡。" });
     const next = step(card, "discard");
     if (!next) return send(res, 409, { error: REFUSED[card.status] ?? "这张卡已经提交了。", proposal: card });
-    send(res, 200, { proposal: setCard(id, next) });
+    send(res, 200, { proposal: setCard(next) });
   }
 
   async function api(req, res, path) {

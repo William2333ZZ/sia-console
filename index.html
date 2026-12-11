@@ -23,6 +23,18 @@
       <section class="card timeline" data-slot="timeline" aria-label="时间线"></section>
       <aside class="side">
         <section class="card detail" data-slot="detail" aria-label="Run 详情" hidden></section>
+        <section class="card chat" aria-label="和 leader 对话">
+          <div class="card-head"><h2>和 leader 对话</h2></div>
+          <div class="chat-scroll" data-slot="chat-scroll">
+            <ol class="chat-log" data-slot="chat-log" aria-live="polite"></ol>
+            <div data-slot="chat-pending"></div>
+          </div>
+          <p class="chat-notice" data-slot="chat-notice" role="status" hidden></p>
+          <form class="chat-form" id="chat-form">
+            <textarea id="chat-input" rows="3" maxlength="8000" placeholder="想让工厂做什么、改什么，直接说" aria-label="给 leader 的话"></textarea>
+            <div class="chat-actions"><small class="chat-hint">Enter 发送，Shift+Enter 换行。每句话 leader 回一次，用套餐额度。</small><button type="submit" class="btn btn-primary" id="chat-send" disabled>发送</button></div>
+          </form>
+        </section>
         <section class="card" data-slot="decisions"></section>
         <section class="card" data-slot="feed"></section>
       </aside>
