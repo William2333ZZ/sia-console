@@ -100,7 +100,8 @@ RUN_STATES = ("running", "waiting", "succeeded", "stopped")
 
 def ticket_url(cfg, agency, item):
     """单的链接：配置里该 Agency 写了 repo（owner/name）才拼；没有就是 None，页面只显示单号。
-    SIA 自己（agency 为 sia）不在 projects 里：用 --sia-repo 参数（传进 cfg["_sia_repo"]）或配置顶层的 sia_repo。"""
+    SIA 自己（agency 为 sia）的仓库可以写在 projects.sia.repo（优先），也可以用 --sia-repo 参数（传进 cfg["_sia_repo"]）或配置顶层的 sia_repo。
+    projects.sia 不算项目：项目列表（agencies、PR 归属兜底）都排除它。"""
     proj = (cfg.get("projects") or {}).get(agency)
     repo = proj.get("repo") if isinstance(proj, dict) else None
     if not repo and agency == "sia":
@@ -191,7 +192,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         cfg["_sia_repo"] = sia_repo
     agent = cfg.get("agent")
     slots = (agent.get("slots") if isinstance(agent, dict) else None) or []
-    projects = sorted((cfg.get("projects") or {}).keys())
+    projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia 是 SIA 自己，不是项目
     now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
     day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)

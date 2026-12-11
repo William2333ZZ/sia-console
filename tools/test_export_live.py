@@ -186,6 +186,20 @@ class Lines(ExportCase):
         run = next(r for r in self.d["runs"] if r["id"] == "a-0002")
         self.assertEqual(run["ref"], "https://github.com/owner/console/issues/9")
 
+    def test_projects_sia_is_not_a_project(self):
+        cfg = {"agent": {"slots": [{}]},
+               "projects": {"console": {"repo": "o/console"}, "sia": {"repo": "o/sia"}}}
+        ev = [
+            {"time": T(12, 0), "event": "attempt_started", "attempt": "a-1", "request": "#1 x"},
+            {"time": T(12, 5), "event": "project_pr_merged", "attempt": "a-1",
+             "pr_url": "https://github.com/o/console/pull/3"},
+            {"time": T(12, 6), "event": "version_installed", "attempt": "a-1", "version": 1, "commit": "abc1234"},
+        ]
+        d = self.build(config=cfg, events=ev)
+        self.assertEqual(d["agencies"], ["sia", "console"])
+        pr = next(x for x in d["deliverables"] if x["kind"] == "pr")
+        self.assertEqual(pr["agency"], "console")
+
     def test_capacity(self):
         self.assertEqual(self.d["capacity"][0]["harness"], "claude-code")
         self.assertEqual(self.d["capacity"][0]["percent"], 55)
