@@ -307,6 +307,7 @@ button { font: inherit; color: inherit; }
 .rs-succeeded { color: var(--ok); }
 .rs-failed { color: var(--danger); }
 .rs-stopped { color: var(--text-muted); border-style: double; }
+.rs-ended { color: var(--text-muted); border-style: dotted; }
 .rs-unknown { color: var(--text-muted); border-style: dotted; }
 .sub { margin-top: var(--space-3); margin-bottom: var(--space-1); font-size: var(--text-xs); color: var(--text-muted); font-weight: var(--weight-normal); }
 .stbar { display: flex; height: var(--space-3); border-radius: var(--radius-xs); overflow: hidden; background: var(--surface-sunken); }

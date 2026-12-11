@@ -930,7 +930,7 @@ export function resolveSource({ live, liveError, liveParseError, sample }) {
 // ---------- Run 详情 ----------
 
 /** Run 的状态：导出脚本写这五个值，其它值原样显示。 */
-export const RUN_STATE_LABELS = { running: "在做", waiting: "等决定", succeeded: "做完", failed: "没做成", stopped: "停下" };
+export const RUN_STATE_LABELS = { running: "在做", waiting: "等决定", succeeded: "做完", failed: "没做成", stopped: "停下", ended: "已结束" };
 
 /** 秒级时长：不到 1 分钟写“N 秒”，其余同 formatDuration。 */
 export function formatSpan(ms) {
