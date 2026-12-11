@@ -1,5 +1,6 @@
 import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
-import { renderConsole } from "./render.js";
+import { renderConsole, renderChatLog, renderChatPending } from "./render.js";
+import { applyChatEvent, replaceCard } from "./chat.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
@@ -107,7 +108,134 @@ function applyTheme() {
 }
 applyTheme();
 
+// ---- 和 leader 对话：只有页面由本地服务（npm start）打开时可用 ----
+let chat = { available: null, messages: [], pending: null, busyCards: new Set(), notice: "" };
+const chatPainted = {};
+let chatFrame = 0;
+const chatSlot = (key) => document.querySelector(`[data-slot="${key}"]`);
+
+function paintChat() {
+  chatFrame = 0;
+  if (!chatSlot("chat-scroll")) return;
+  const active = document.activeElement;
+  const focusKey = active?.dataset?.file ? `[data-file="${CSS.escape(active.dataset.file)}"]` : active?.dataset?.discard ? `[data-discard="${CSS.escape(active.dataset.discard)}"]` : null;
+  const html = { "chat-log": renderChatLog(chat), "chat-pending": renderChatPending(chat.pending) };
+  for (const [key, value] of Object.entries(html)) {
+    if (chatPainted[key] === value) continue;
+    chatSlot(key).innerHTML = value;
+    chatPainted[key] = value;
+  }
+  if (focusKey) document.querySelector(focusKey)?.focus();
+  chatSlot("chat-log").setAttribute("aria-busy", String(chat.pending !== null));
+  const notice = chatSlot("chat-notice");
+  notice.textContent = chat.notice;
+  notice.hidden = !chat.notice;
+  document.getElementById("chat-form").hidden = chat.available === false;
+  const send = document.getElementById("chat-send");
+  send.disabled = chat.available !== true || chat.pending !== null;
+  send.textContent = chat.pending ? "leader 在回……" : "发送";
+}
+// 停在最底下时，新内容或重排（比如时间线画好后侧栏变窄）都让最新一条留在眼前；往上翻了就不打扰。
+let chatStick = true;
+const chatScroller = chatSlot("chat-scroll");
+chatScroller?.addEventListener("scroll", () => {
+  chatStick = chatScroller.scrollHeight - chatScroller.scrollTop - chatScroller.clientHeight < 48;
+});
+if (chatScroller && globalThis.ResizeObserver) {
+  const keep = new ResizeObserver(() => {
+    if (chatStick) chatScroller.scrollTop = chatScroller.scrollHeight;
+  });
+  for (const key of ["chat-log", "chat-pending"]) keep.observe(chatSlot(key));
+}
+const paintChatSoon = () => {
+  chatFrame ||= requestAnimationFrame(paintChat);
+};
+
+const postJson = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+/** 读对话记录；leader 正在回（比如刷新了页面）就每 1.5 秒再读一次，直到回完。只读本机服务，不调用模型。 */
+async function loadChat() {
+  try {
+    const res = await fetch("./api/chat", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const v = await res.json();
+    chat = { ...chat, available: true, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
+    if (v.busy) setTimeout(loadChat, 1500);
+  } catch {
+    if (chat.available !== true) chat = { ...chat, available: false };
+  }
+  paintChatSoon();
+}
+
+async function sendChat(text, input) {
+  chatStick = true;
+  chat = { ...chat, pending: { raw: "" }, notice: "" };
+  paintChatSoon();
+  let accepted = false;
+  try {
+    const res = await postJson("./api/chat", { text });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+        const event = JSON.parse(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+        accepted ||= event.type === "owner";
+        chat = applyChatEvent(chat, event);
+        paintChatSoon();
+      }
+    }
+    if (chat.pending) throw new Error("和服务的连接断了。刷新页面看看 leader 回了没有。");
+  } catch (err) {
+    chat = { ...chat, pending: null, notice: accepted ? err.message : `没发出去：${err.message}` };
+    if (!accepted && !input.value) input.value = text;
+  }
+  paintChatSoon();
+}
+
+async function actOnCard(action, id) {
+  if (chat.busyCards.has(id)) return;
+  chat = { ...chat, busyCards: new Set([...chat.busyCards, id]), notice: "" };
+  paintChatSoon();
+  try {
+    const res = await postJson(`./api/proposals/${encodeURIComponent(id)}/${action}`, {});
+    const out = await res.json().catch(() => ({}));
+    if (out.proposal) chat = { ...chat, messages: replaceCard(chat.messages, res.ok ? out.proposal : { ...out.proposal, error: out.proposal.error ?? out.error }) };
+    else if (!res.ok) chat = { ...chat, notice: out.error ?? `HTTP ${res.status}` };
+  } catch (err) {
+    chat = { ...chat, notice: `没连上本地服务：${err.message}` };
+  }
+  chat = { ...chat, busyCards: new Set([...chat.busyCards].filter((x) => x !== id)) };
+  paintChatSoon();
+}
+
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+chatForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text || chat.pending || chat.available !== true) return;
+  chatInput.value = "";
+  sendChat(text, chatInput);
+});
+chatInput?.addEventListener("keydown", (e) => {
+  // 输入法选字时的 Enter 不算发送
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  chatForm.requestSubmit();
+});
+
 document.addEventListener("click", (e) => {
+  const cardBtn = e.target.closest?.("button[data-file], button[data-discard]");
+  if (cardBtn) {
+    if (!cardBtn.disabled) actOnCard(cardBtn.dataset.file ? "file" : "discard", cardBtn.dataset.file ?? cardBtn.dataset.discard);
+    return;
+  }
   if (e.target.closest?.("#theme-toggle")) {
     theme = toggleTheme(theme);
     saveTheme(globalThis.localStorage, theme);
@@ -150,3 +278,4 @@ async function loop() {
 }
 
 loop();
+loadChat();

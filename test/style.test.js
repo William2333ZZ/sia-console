@@ -151,6 +151,7 @@ test("明暗两套：正文/背景及关键组合对比度 >= 4.5", () => {
     ["accent", "surface"], ["accent", "surface-sunken"], ["accent", "bg"],
     ["live", "bg"], ["live", "surface"],
     ["ok", "surface"], ["warn", "surface"], ["danger", "surface"], ["warn", "bg"],
+    ["danger", "surface-sunken"],
     ["on-station", "accent"],
     ["run-a", "surface"], ["run-b", "surface"],
     ...["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"].flatMap((k) => [[`st-${k}`, "surface"], ["on-station", `st-${k}`]]),

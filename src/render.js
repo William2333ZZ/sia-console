@@ -1,4 +1,6 @@
 // 纯函数：视图模型 -> HTML 字符串。所有文本都经过转义；数值一律先转成数字再写进样式。
+import { PROPOSAL_KINDS, streamingText } from "./chat.js";
+import { formatClock } from "./model.js";
 
 /** 纯转义。不改写内容：它也用在 data-* 这类当标识的属性值上。 */
 export function esc(v) {
@@ -354,4 +356,48 @@ export function renderConsole(vm, measure = {}) {
     feed: renderFeed(vm.feed),
     deliverables: renderDeliverables(vm.deliverables),
   };
+}
+
+// ---------- 和 leader 对话 ----------
+
+const GITHUB_ISSUE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/;
+
+function renderCard(p, busy) {
+  const kind = Object.hasOwn(PROPOSAL_KINDS, p.kind) ? PROPOSAL_KINDS[p.kind] : null;
+  const field = (name, value) => (value ? `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>` : "");
+  const fields = `<dl class="prop-fields">${field("发到", p.repo)}${field("标签", (p.labels ?? []).join("、"))}${field("标题", p.title)}</dl>${p.body ? `<div class="prop-body">${esc(p.body)}</div>` : ""}`;
+  const head = `<p class="prop-kind">提议 · ${esc(kind ? kind.label : p.kind || "看不懂的卡片")}</p>`;
+  if (p.status === "invalid") return `<article class="prop is-invalid">${head}${fields}<p class="prop-state">这张卡写得不对，不能提交：${esc(p.reason)}。可以让 leader 重写。</p></article>`;
+  if (p.status === "discarded") return `<article class="prop is-discarded">${head}${fields}<p class="prop-state">已放弃，没有提交。</p></article>`;
+  if (p.status === "filed") {
+    const link = GITHUB_ISSUE.test(p.url ?? "") ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">#${esc(p.number)}</a>` : `#${esc(p.number)}`;
+    return `<article class="prop is-filed">${head}${fields}<p class="prop-state">已提交：${link}</p></article>`;
+  }
+  const off = busy ? " disabled" : "";
+  const note = `点“提交到 GitHub”才会在 ${esc(p.repo)} 开这个 issue，不点就不会提交。${kind?.target === "order" ? "提交后还要先经过批准才开工。" : ""}`;
+  return `<article class="prop is-open">${head}${fields}<p class="prop-note">${note}</p>${p.error ? `<p class="prop-error">没提交成功：${esc(p.error)}</p>` : ""}${busy ? `<p class="prop-note">正在处理……</p>` : ""}<div class="prop-actions"><button type="button" class="btn btn-primary" data-file="${esc(p.id)}"${off}>提交到 GitHub</button><button type="button" class="btn" data-discard="${esc(p.id)}"${off}>不要</button></div></article>`;
+}
+
+function renderMessage(m, busyCards) {
+  const who = m.role === "owner" ? "你" : "leader";
+  const cls = `msg msg-${m.role === "owner" ? "owner" : "leader"}${m.error ? " has-error" : ""}`;
+  const text = m.text ? `<p class="msg-text">${esc(m.text)}</p>` : "";
+  const error = m.error ? `<p class="msg-error">${esc(m.error)}</p>` : "";
+  const cards = (m.proposals ?? []).map((p) => renderCard(p, busyCards.has(p.id))).join("");
+  return `<li class="${cls}"><p class="msg-meta"><b>${who}</b><time class="mono">${esc(formatClock(m.at) ?? "")}</time></p>${text}${error}${cards}</li>`;
+}
+
+/** 对话记录。available 为 false：页面不是由本地服务打开的，对话用不了。 */
+export function renderChatLog({ available, messages, busyCards = new Set() }) {
+  if (available === false) return `<li class="chat-empty">这里的对话要用 <code>npm start</code> 打开页面才能用（现在的页面不是由本地服务打开的）。</li>`;
+  if (!messages.length) return `<li class="chat-empty">还没有对话。想让工厂做什么、改什么，直接说；leader 会先复述它的理解，要记下来的事会做成卡片，等你点了才提交。</li>`;
+  return messages.map((m) => renderMessage(m, busyCards)).join("");
+}
+
+/** leader 正在回的那一条：字一段段出来；正在写的提议卡不显示原文。 */
+export function renderChatPending(pending) {
+  if (!pending) return "";
+  const { text, drafting } = streamingText(pending.raw);
+  const body = text ? `<p class="msg-text">${esc(text)}<i class="caret" aria-hidden="true"></i></p>` : `<p class="msg-text muted">正在看目标、issue 和工厂状态……<i class="caret" aria-hidden="true"></i></p>`;
+  return `<div class="msg msg-leader is-pending"><p class="msg-meta"><b>leader</b><span>正在回</span></p>${body}${drafting ? `<p class="prop-note">正在写一张提议卡……</p>` : ""}</div>`;
 }

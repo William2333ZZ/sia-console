@@ -56,6 +56,9 @@
   --decision-max: 24rem;
   --glow: 0.75rem;
   --sweep-size: 3.75rem;
+  --chat-max: 32rem;
+  --prop-body-max: 12rem;
+  --msg-max: 92%;
 
   /* 动效 */
   --dur-sweep: 1.6s;

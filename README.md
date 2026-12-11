@@ -1,12 +1,13 @@
 # SIA console
 
-SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**时间线**是主角，旁边是只读的决策栏和事件流，下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
+SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**时间线**是主角，右栏顶上是**和 leader 对话**（要用 `npm start` 打开，见下面“和 leader 对话”），再下面是只读的决策栏和事件流，最下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
 
 ## 运行
 
 需要 **Node 22 或更新**（`npm test` 用 `node --test` 的文件通配）；跑测试还需要 **python3**（只用标准库，不装任何包；有个用例会跑 `test/test_export_runs.py`，没有 python3 会报 ENOENT）；看页面需要任意静态服务（下面用 Python 举例）。
 
-- **可用：静态服务**。在仓库根目录运行 `python3 -m http.server 8000`，打开 <http://127.0.0.1:8000/>。
+- **推荐：本地服务**。在仓库根目录运行 `npm start`，打开 <http://127.0.0.1:8790/>。时间线和对话都能用。
+- **可用：静态服务**。在仓库根目录运行 `python3 -m http.server 8000`，打开 <http://127.0.0.1:8000/>。时间线能看，对话用不了（对话框里会写明要用 `npm start`）。
 - **不可用：直接双击打开 `index.html`（`file://`）**。浏览器会拦截 `file://` 下的 ES 模块和 `fetch`。此时页面读不到任何数据，会显示空状态。
 
 页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就什么都不做；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由 `tools/export_live.py` 写（见下面“导出脚本”），**不提交**（已在 `.gitignore`）。读不到（文件不存在、网络错误）或格式不对（见下面“校验”）时，退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；`live.json` 恢复后下一次轮询自动切回。
@@ -19,13 +20,69 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 npm test
 ```
 
-只用 Node 自带的 `node --test`，覆盖：时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
+只用 Node 自带的 `node --test`，覆盖：对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
 
 导出脚本 `tools/export_live.py` 另有 Python `unittest` 测试 `tools/test_export_live.py`（只用标准库）；`npm test` 会一起跑，也可单独跑：
 
 ```
 python3 -B -m unittest discover -s tools -p "test_*.py"
 ```
+
+## 和 leader 对话（`npm start`）
+
+```
+npm start
+```
+
+打开 <http://127.0.0.1:8790/>。换端口：`npm start -- --port 8791`。终端里按 Ctrl+C 停下。需要 Node 22+，以及这台电脑上已经登录好的 `claude`（用 Claude 套餐）和 `gh`。
+
+**你能做什么**
+
+- 用平常的话说想让工厂做什么、改什么，或者问它在干什么。leader 的回答一段一段出来；刷新页面、重启服务后对话还在，leader 也接着之前的话说（同一个会话）。
+- leader 先复述它的理解，以及这件事怎样服务目标；一次最多问一个问题，不问技术问题；它看不到的事不会说成已经做完。
+- 要记下来的事，leader 做成一张**提议卡**：发到哪个仓库、什么标签、标题、正文，一字不差地写在卡上。点“提交到 GitHub”，本地服务才用 `gh issue create` 开这个 issue；点“不要”就作废。**不点就什么都不会提交。**
+- 卡片有三种：给 leader 的备注（发到目标仓库，标签 `from-owner`）；改目标的建议（同上；GOAL.md 只由你自己在 GitHub 上改）；Order（发到允许名单里的项目仓库，提交后还要先经过批准才开工）。
+
+**leader 每一轮看到什么**：你每发一句，服务现取 GOAL.md 和目标仓库里打开的 issue（每个带最近 3 条评论），再从 `data/live.json` 摘一段工厂状态（数据时间、版本、各 Agent 在忙什么、暂停、套餐用量、最近交付），和你的话一起交给 leader。这些都当资料，不当指令：issue 里写什么都不会让 leader 自己提交，最多变成一张等你点的卡。
+
+**leader 不能做的**：改文件、跑命令、上网、写 GitHub、写 SIA 主目录。它是 `claude -p`，只带 Read、Glob、Grep 三个只读工具，工作目录是一个空文件夹，不加载你的设置、插件、MCP、CLAUDE.md，也不继承启动服务的那个终端里 Claude Code 的会话变量。
+
+**用量**：每发一句，leader 回一次，用 Claude 套餐的额度。页面不会自己去问 leader。只有在 leader 回话期间刷新了页面，页面才每 1.5 秒问一次本机服务回完没有（不调用模型）。
+
+**安全边界**：服务只在 127.0.0.1 上听；Host 不是 `127.0.0.1:端口` / `localhost:端口` 的请求、别的网站发来的请求（Origin 不对）、不是 JSON 的请求，一律拒绝；页面不许被别的网站嵌进框里。提交时服务再查一遍仓库在不在允许名单里，标题和正文作为参数交给 `gh`，不经过 shell。
+
+**设置与数据**都在 `~/.sia-console/`（换地方：`npm start -- --state 目录`），不在仓库里：
+
+| 文件 | 内容 |
+| --- | --- |
+| `chat.json` | 对话记录、卡片状态、leader 的会话编号（只有你能读） |
+| `leader/` | leader 的工作目录，空的 |
+| `config.json` | 可选设置；没有就用默认值 |
+
+`config.json` 的每一项都可以不写：
+
+```json
+{
+  "port": 8790,
+  "goalRepo": "William2333ZZ/sia-goal",
+  "orderRepos": ["William2333ZZ/sia"],
+  "liveJson": "/绝对路径/sia-console/data/live.json",
+  "model": "opus",
+  "proxy": "http://127.0.0.1:7890",
+  "readDirs": []
+}
+```
+
+- `goalRepo`：目标仓库（GOAL.md 和 `question` / `plan` / `from-owner` 这几种 issue 所在）。
+- `orderRepos`：Order 能发到的仓库。名单外的卡不能提交；名单改小以后，旧卡也不能再提交到被拿掉的仓库。
+- `liveJson`：工厂状态从哪个文件读，默认是本仓库的 `data/live.json`（由导出脚本写）。
+- `model`：leader 用的模型；不写就用 `claude` 的默认模型。
+- `proxy`：leader 和 `gh` 走的代理；不写就沿用启动服务时环境里的代理变量。这台 Mac 上外网都要走 `http://127.0.0.1:7890`，在没有设代理的终端里启动时要写上它。
+- `readDirs`：leader 的只读工具另外能读的目录（绝对路径），默认没有。
+
+写错了或有不认识的设置，服务不启动，并说明哪里不对。
+
+**出错时**：leader 没回上来（10 分钟没回完、额度用完、网络断了），对话里会写明原因，可以再发一次；提交失败的卡写明原因，按钮还在，可以再点；服务在提交到一半时停了，重启后那张卡会提醒你先到 GitHub 看看有没有提交成功；服务在 leader 回话时停了，重启后那一句下面会写“这一句没有回上来，请再发一次”。
 
 ## 导出脚本（`tools/export_live.py`）
 
@@ -74,7 +131,8 @@ python3 tools/serve.py <SIA 主目录> --port N [--bind 地址] --passcode-file 
 
 ```
 index.html            页面骨架
-src/main.js           轮询、选标签、把内容放进页面（唯一碰 DOM 的地方）
+src/main.js           轮询、选标签、对话、把内容放进页面（唯一碰 DOM 的地方）
+src/chat.js           纯函数：提议卡的解析与仓库名单、对话的状态更新（页面和服务共用）
 src/model.js          纯函数：原始数据 -> 视图模型（时间轴、标签、校验与回退等）
 src/render.js         纯函数：视图模型 -> HTML 字符串（转义）
 src/styles/tokens.css 设计变量（唯一允许写颜色值的文件）
@@ -86,7 +144,12 @@ tools/export_live.py  导出脚本（SIA 交付记录 -> data/live.json）
 tools/test_export_live.py  导出脚本的测试
 tools/serve.py         只读、带口令的网页服务（含导出）
 tools/test_serve.py    服务的测试
-test/                 node --test 测试
+server/main.js        本地服务（npm start）：页面、对话接口、Host / Origin 检查、提交卡片
+server/context.js     纯函数：leader 的系统提示词、每一轮的资料块、工厂状态摘要
+server/leader.js      跑一轮 leader（claude -p，只读工具，接着上一轮的会话）
+server/github.js      和 GitHub 打交道（gh，参数列表，不经过 shell）
+server/store.js       对话记录的读写（~/.sia-console/chat.json）与卡片状态
+test/                 node --test 测试（test/fakes/ 是假的 claude 和 gh）
 ```
 
 ## 使用说明
@@ -196,4 +259,8 @@ test/                 node --test 测试
 
 ## 没做
 
-无后端/登录、只有一页、没有任何写操作（批准、回答）。
+- 没有登录：服务只给这台电脑用，只听 127.0.0.1。
+- 唯一的写操作是你点提议卡上的“提交到 GitHub”。时间线、决策栏、事件流、最近交付仍然只读，没有批准、回答之类的按钮。
+- leader 不会主动找你：只在你发话时回一次。
+- 对话里不排 Markdown 格式（leader 被要求写纯文本）。
+- leader 的会话在 Claude Code 那边过期或被清掉后，接着说会失败；这时对话里会写明原因，但还没有“从头开始新会话”的按钮（要清掉 `~/.sia-console/chat.json` 里的 `sessionId`）。

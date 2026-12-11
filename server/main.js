@@ -1,0 +1,274 @@
+// Local server for the console: serves the page and a chat with SIA's leader.
+// Listens on 127.0.0.1 only and answers only this machine's own page (Host and Origin checked).
+// Start: `npm start` (state in ~/.sia-console) or `node server/main.js --port N --state DIR`.
+import http from "node:http";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join, isAbsolute, resolve, extname } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
+import { parseReply, replaceCard, PROPOSAL_KINDS } from "../src/chat.js";
+import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
+import { leaderArgs, runLeader } from "./leader.js";
+import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
+import { loadChat, saveChat, step, localIso } from "./store.js";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const DEFAULTS = {
+  port: 8790,
+  goalRepo: "William2333ZZ/sia-goal",
+  orderRepos: ["William2333ZZ/sia"],
+  liveJson: join(ROOT, "data/live.json"),
+  model: null,
+  proxy: null,
+  readDirs: [],
+};
+const TURN_TIMEOUT_MS = 10 * 60 * 1000;
+const TEXT_MAX = 8000;
+const BODY_LIMIT = 64 * 1024;
+const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+
+/** Reads <stateDir>/config.json over the defaults; refuses to start on anything it does not understand. */
+function readConfig(stateDir) {
+  const file = join(stateDir, "config.json");
+  let raw = {};
+  if (existsSync(file)) {
+    try {
+      raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      throw new Error(`${file} 不是合法的 JSON：${e.message}`);
+    }
+  }
+  const c = { ...DEFAULTS, ...raw };
+  const unknown = Object.keys(raw).filter((k) => !Object.hasOwn(DEFAULTS, k));
+  const problems = [
+    unknown.length > 0 && `不认识的设置：${unknown.join("、")}`,
+    !(Number.isInteger(c.port) && c.port >= 0 && c.port <= 65535) && "port 要是 0 到 65535 的整数",
+    !(typeof c.goalRepo === "string" && REPO.test(c.goalRepo)) && "goalRepo 要写成 owner/name",
+    !(Array.isArray(c.orderRepos) && c.orderRepos.every((r) => typeof r === "string" && REPO.test(r))) && "orderRepos 要是 owner/name 的列表",
+    !(typeof c.liveJson === "string" && isAbsolute(c.liveJson)) && "liveJson 要是绝对路径",
+    c.model !== null && !(typeof c.model === "string" && /^[\w.[\]-]+$/.test(c.model)) && "model 写得不对",
+    c.proxy !== null && !(typeof c.proxy === "string" && /^https?:\/\/[\w.-]+:\d+\/?$/.test(c.proxy)) && "proxy 要写成 http://主机:端口",
+    !(Array.isArray(c.readDirs) && c.readDirs.every((d) => typeof d === "string" && isAbsolute(d))) && "readDirs 要是绝对路径的列表",
+  ].filter(Boolean);
+  if (problems.length) throw new Error(`${file} 有问题：${problems.join("；")}`);
+  return c;
+}
+
+// The leader and gh get a clean environment: login, locale and proxy only.
+// Nothing from a parent Claude Code session (bare mode, base URL, session ids) leaks in.
+const PASS_ENV = /^(HOME|USER|LOGNAME|SHELL|PATH|TMPDIR|LANG|LC_\w+|TERM|TZ|CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_CONFIG_DIR|https?_proxy|HTTPS?_PROXY|all_proxy|ALL_PROXY|no_proxy|NO_PROXY)$/;
+function childEnv(env, proxy) {
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => PASS_ENV.test(k)));
+  const local = "127.0.0.1,localhost,::1";
+  return proxy ? { ...out, HTTPS_PROXY: proxy, HTTP_PROXY: proxy, https_proxy: proxy, http_proxy: proxy, NO_PROXY: local, no_proxy: local } : out;
+}
+
+/** null when the request comes from this machine's own page; otherwise why it is refused. */
+export function allowedRequest({ method, host, origin }, port) {
+  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  if (!hosts.includes(host)) return "host";
+  if (origin === undefined) return method === "GET" || method === "HEAD" ? null : "origin";
+  return hosts.some((h) => origin === `http://${h}`) ? null : "origin";
+}
+
+const HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+};
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8" };
+
+function staticFile(path, config) {
+  if (path === "/" || path === "/index.html") return join(ROOT, "index.html");
+  if (/^\/src\/(?:styles\/)?[a-z0-9-]+\.(?:js|css)$/.test(path)) return join(ROOT, path);
+  if (path === "/data/sample.json") return join(ROOT, "data/sample.json");
+  if (path === "/data/live.json") return config.liveJson;
+  return null;
+}
+
+function send(res, status, body) {
+  res.writeHead(status, { ...HEADERS, "Content-Type": TYPES[".json"] });
+  res.end(JSON.stringify(body));
+}
+
+function readJson(req) {
+  return new Promise((done) => {
+    let size = 0;
+    const parts = [];
+    req.on("data", (d) => {
+      size += d.length;
+      if (size <= BODY_LIMIT) parts.push(d);
+    });
+    req.on("end", () => {
+      if (size > BODY_LIMIT) return done(undefined);
+      try {
+        done(JSON.parse(Buffer.concat(parts).toString("utf8")));
+      } catch {
+        done(undefined);
+      }
+    });
+  });
+}
+
+function readStatus(file) {
+  try {
+    return { text: summarizeStatus(JSON.parse(readFileSync(file, "utf8")), Date.now()) };
+  } catch (e) {
+    return { error: e.code === "ENOENT" ? `没有 ${file}` : e.message };
+  }
+}
+
+const REFUSED = { invalid: "这张卡写得不对，不能提交。", discarded: "这张卡已经放弃了。", filing: "正在提交，等一下。" };
+
+export async function startServer({ stateDir, port }) {
+  const config = readConfig(stateDir);
+  if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Error(`端口写得不对：${port}`);
+  const leaderDir = join(stateDir, "leader");
+  mkdirSync(leaderDir, { recursive: true, mode: 0o700 });
+  const chatFile = join(stateDir, "chat.json");
+  const env = childEnv(process.env, config.proxy);
+  let chat = loadChat(chatFile);
+  saveChat(chatFile, chat);
+  let turn = null;
+  let listenPort = 0;
+
+  const update = (fn) => {
+    chat = fn(chat);
+    saveChat(chatFile, chat);
+  };
+  const findCard = (id) => chat.messages.flatMap((m) => m.proposals ?? []).find((p) => p.id === id);
+  const setCard = (next) => {
+    update((c) => ({ ...c, messages: replaceCard(c.messages, next) }));
+    return next;
+  };
+
+  async function runTurn(text, onDelta) {
+    let message;
+    try {
+      const [goal, issues] = await Promise.all([fetchGoal(config.goalRepo, env), fetchOpenIssues(config.goalRepo, env)]);
+      const prompt = buildTurnPrompt({ at: localIso(), goalRepo: config.goalRepo, goal, issues, status: readStatus(config.liveJson), ownerText: text });
+      const args = leaderArgs({ prompt, system: systemPrompt(config), sessionId: chat.sessionId, model: config.model, readDirs: config.readDirs });
+      const r = await runLeader({ args, cwd: leaderDir, env, timeoutMs: TURN_TIMEOUT_MS, onDelta });
+      const parsed = parseReply(r.text, config);
+      const proposals = parsed.proposals.map((p) => ({ id: `p-${randomUUID()}`, ...p }));
+      message = { id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: parsed.text, proposals, ...(r.error ? { error: r.error } : {}) };
+      update((c) => ({ ...c, sessionId: r.sessionId ?? c.sessionId, messages: [...c.messages, message] }));
+    } catch (e) {
+      message = { id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: "", proposals: [], error: `服务出错了：${e.message}` };
+      update((c) => ({ ...c, messages: [...c.messages, message] }));
+    }
+    return message;
+  }
+
+  function startTurn(res, body) {
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!text || text.length > TEXT_MAX) return send(res, 400, { error: `要说点什么（最多 ${TEXT_MAX} 字）。` });
+    if (turn) return send(res, 409, { error: "leader 还在回上一句，等它说完再发。" });
+    const owner = { id: `m-${randomUUID()}`, role: "owner", at: localIso(), text };
+    update((c) => ({ ...c, messages: [...c.messages, owner] }));
+    const current = { partial: "", listeners: new Set([res]) };
+    turn = current;
+    const emit = (event) => current.listeners.forEach((r) => r.write(`${JSON.stringify(event)}\n`));
+    res.on("close", () => current.listeners.delete(res));
+    res.writeHead(200, { ...HEADERS, "Content-Type": "application/x-ndjson; charset=utf-8" });
+    emit({ type: "owner", message: owner });
+    runTurn(text, (d) => {
+      current.partial += d;
+      emit({ type: "delta", text: d });
+    }).then((message) => {
+      turn = null;
+      emit({ type: "done", message });
+      current.listeners.forEach((r) => r.end());
+    });
+  }
+
+  async function fileCard(res, id) {
+    const card = findCard(id);
+    if (!card) return send(res, 404, { error: "没有这张卡。" });
+    if (card.status === "filed") return send(res, 200, { proposal: card });
+    const filing = step(card, "file");
+    if (!filing) return send(res, 409, { error: REFUSED[card.status] ?? "这张卡现在不能提交。", proposal: card });
+    const kind = Object.hasOwn(PROPOSAL_KINDS, card.kind) ? PROPOSAL_KINDS[card.kind] : null;
+    const allowed = kind && (kind.target === "goal" ? card.repo === config.goalRepo : config.orderRepos.includes(card.repo));
+    if (!allowed) return send(res, 409, { error: `仓库 ${card.repo} 现在不在允许的名单里，不能提交。`, proposal: card });
+    setCard(filing);
+    try {
+      const { url, number } = await createIssue({ repo: card.repo, title: card.title, body: card.body, labels: kind.labels }, env);
+      send(res, 200, { proposal: setCard(step(filing, "filed", { url, number, filedAt: localIso() })) });
+    } catch (e) {
+      send(res, 502, { proposal: setCard(step(filing, "failed", { error: e.message })) });
+    }
+  }
+
+  function discardCard(res, id) {
+    const card = findCard(id);
+    if (!card) return send(res, 404, { error: "没有这张卡。" });
+    const next = step(card, "discard");
+    if (!next) return send(res, 409, { error: REFUSED[card.status] ?? "这张卡已经提交了。", proposal: card });
+    send(res, 200, { proposal: setCard(next) });
+  }
+
+  async function api(req, res, path) {
+    if (path === "/api/chat" && req.method === "GET") return send(res, 200, { messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
+    const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
+    if (path !== "/api/chat" && !card) return send(res, 404, { error: "没有这个接口。" });
+    if (req.method !== "POST") return send(res, 405, { error: "不支持这个方法。" });
+    if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "请求要用 JSON。" });
+    const body = await readJson(req);
+    if (body === undefined) return send(res, 400, { error: "请求不是合法的 JSON。" });
+    if (!card) return startTurn(res, body);
+    return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
+  }
+
+  async function handle(req, res) {
+    if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "只接受这台电脑上本页面的请求。" });
+    const path = req.url.split("?")[0];
+    if (path.startsWith("/api/")) return api(req, res, path);
+    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "不支持这个方法。" });
+    const file = staticFile(path, config);
+    const data = file && (await readFile(file).catch(() => null));
+    if (!data) return send(res, 404, { error: "没有这个文件。" });
+    res.writeHead(200, { ...HEADERS, "Content-Type": TYPES[extname(path === "/" ? "/index.html" : path)] });
+    res.end(req.method === "HEAD" ? undefined : data);
+  }
+
+  const server = http.createServer((req, res) =>
+    handle(req, res).catch((e) => {
+      console.error(e);
+      if (!res.headersSent) send(res, 500, { error: "服务出错了。" });
+      else res.end();
+    }),
+  );
+  await new Promise((ok, fail) => {
+    server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Error(`端口 ${port ?? config.port} 已经被占用。`) : e));
+    server.listen(port ?? config.port, "127.0.0.1", ok);
+  });
+  listenPort = server.address().port;
+  let closing = null;
+  return {
+    port: listenPort,
+    close: () =>
+      (closing ??= new Promise((ok) => {
+        server.close(() => ok());
+        server.closeAllConnections();
+      })),
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const args = process.argv.slice(2);
+  const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const stateDir = resolve(opt("--state") ?? join(homedir(), ".sia-console"));
+  try {
+    mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    const s = await startServer({ stateDir, port: opt("--port") === undefined ? undefined : Number(opt("--port")) });
+    console.log(`SIA 控制台：http://127.0.0.1:${s.port}/ （对话和设置在 ${stateDir}；按 Ctrl+C 停下）`);
+  } catch (e) {
+    console.error(`没有启动：${e.message}`);
+    process.exit(1);
+  }
+}

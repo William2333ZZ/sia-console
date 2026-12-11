@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "node server/main.js",
     "test": "node --test \"test/*.test.js\""
   }
 }
