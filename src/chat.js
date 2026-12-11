@@ -12,7 +12,7 @@ export const PROPOSAL_KINDS = {
   order: { label: "Order", target: "order", labels: [] },
 };
 export const TITLE_MAX = 200;
-export const BODY_MAX = 20000;
+const BODY_MAX = 20000;
 
 const FENCE = "```sia-proposal";
 const block = () => /^```sia-proposal[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;

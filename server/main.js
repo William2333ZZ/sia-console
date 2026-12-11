@@ -15,7 +15,7 @@ import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
 import { loadChat, saveChat, step, localIso } from "./store.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-export const DEFAULTS = {
+const DEFAULTS = {
   port: 8790,
   goalRepo: "William2333ZZ/sia-goal",
   orderRepos: ["William2333ZZ/sia"],
@@ -30,7 +30,7 @@ const BODY_LIMIT = 64 * 1024;
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 /** Reads <stateDir>/config.json over the defaults; refuses to start on anything it does not understand. */
-export function readConfig(stateDir) {
+function readConfig(stateDir) {
   const file = join(stateDir, "config.json");
   let raw = {};
   if (existsSync(file)) {
@@ -41,8 +41,9 @@ export function readConfig(stateDir) {
     }
   }
   const c = { ...DEFAULTS, ...raw };
+  const unknown = Object.keys(raw).filter((k) => !Object.hasOwn(DEFAULTS, k));
   const problems = [
-    Object.keys(raw).filter((k) => !Object.hasOwn(DEFAULTS, k)).length && `不认识的设置：${Object.keys(raw).filter((k) => !Object.hasOwn(DEFAULTS, k)).join("、")}`,
+    unknown.length > 0 && `不认识的设置：${unknown.join("、")}`,
     !(Number.isInteger(c.port) && c.port >= 0 && c.port <= 65535) && "port 要是 0 到 65535 的整数",
     !(typeof c.goalRepo === "string" && REPO.test(c.goalRepo)) && "goalRepo 要写成 owner/name",
     !(Array.isArray(c.orderRepos) && c.orderRepos.every((r) => typeof r === "string" && REPO.test(r))) && "orderRepos 要是 owner/name 的列表",

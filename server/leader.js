@@ -1,8 +1,8 @@
 // Runs one leader turn: `claude -p`, resumed by session id, with read-only tools and no customizations.
 import { spawn } from "node:child_process";
 
-export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const READ_ONLY_TOOLS = "Read,Glob,Grep";
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const READ_ONLY_TOOLS = "Read,Glob,Grep";
 
 export function leaderArgs({ prompt, system, sessionId, model, readDirs = [] }) {
   return [

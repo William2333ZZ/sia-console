@@ -3,12 +3,12 @@
 // Everything fetched is escaped, so no fetched text can close the block or pose as the owner.
 import { seatLabel, stationLabel, harnessLabel, formatDateTime, formatDuration, PAUSED_LABELS, toMs } from "../src/model.js";
 
-export const GOAL_MAX = 8000;
+const GOAL_MAX = 8000;
 export const ISSUE_LIMIT = 20;
-export const ISSUE_BODY_MAX = 1500;
-export const COMMENT_LIMIT = 3;
-export const COMMENT_MAX = 600;
-export const STALE_MS = 10 * 60 * 1000;
+const ISSUE_BODY_MAX = 1500;
+const COMMENT_LIMIT = 3;
+const COMMENT_MAX = 600;
+const STALE_MS = 10 * 60 * 1000;
 const DELIVERY_LIMIT = 5;
 
 const xml = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
