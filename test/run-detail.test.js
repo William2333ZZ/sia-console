@@ -59,6 +59,7 @@ test("状态文案：在做 / 等决定 / 做完 / 没做成 / 停下，未知�
   assert.equal(label("succeeded"), "做完");
   assert.equal(label("failed"), "没做成");
   assert.equal(label("stopped"), "停下");
+  assert.equal(label("ended"), "已结束");
   assert.equal(label("weird"), "weird");
   assert.equal(label(undefined), "状态未知");
 });
