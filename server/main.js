@@ -13,6 +13,8 @@ import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
 import { leaderArgs, runLeader } from "./leader.js";
 import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
 import { loadChat, saveChat, step, localIso } from "./store.js";
+import { runSia, resultLine } from "./sia.js";
+import { parseInbox, siaCommand, orderRequest, resumableRuns } from "../src/waiting.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEFAULTS = {
@@ -23,7 +25,10 @@ const DEFAULTS = {
   model: null,
   proxy: null,
   readDirs: [],
+  siaHome: null,
+  siaBin: null,
 };
+const RAW_MAX = 20000;
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const TEXT_MAX = 8000;
 const BODY_LIMIT = 64 * 1024;
@@ -51,6 +56,8 @@ function readConfig(stateDir) {
     c.model !== null && !(typeof c.model === "string" && /^[\w.[\]-]+$/.test(c.model)) && "model 写得不对",
     c.proxy !== null && !(typeof c.proxy === "string" && /^https?:\/\/[\w.-]+:\d+\/?$/.test(c.proxy)) && "proxy 要写成 http://主机:端口",
     !(Array.isArray(c.readDirs) && c.readDirs.every((d) => typeof d === "string" && isAbsolute(d))) && "readDirs 要是绝对路径的列表",
+    c.siaHome !== null && !(typeof c.siaHome === "string" && isAbsolute(c.siaHome)) && "siaHome 要是绝对路径",
+    c.siaBin !== null && !(typeof c.siaBin === "string" && isAbsolute(c.siaBin)) && "siaBin 要是绝对路径",
   ].filter(Boolean);
   if (problems.length) throw new Error(`${file} 有问题：${problems.join("；")}`);
   return c;
@@ -212,14 +219,69 @@ export async function startServer({ stateDir, port }) {
     send(res, 200, { proposal: setCard(next) });
   }
 
+  // ---- "Waiting on you": the owner's remaining terminal commands. Messages are in English, like the panel. ----
+  const configFile = join(stateDir, "config.json");
+  const sia = (args) => runSia({ bin: config.siaBin, home: config.siaHome, args, env });
+  let siaBusy = false;
+
+  async function listWaiting(res) {
+    const missing = ["siaHome", "siaBin"].filter((k) => !config[k]);
+    const [inbox, issues] = await Promise.all([
+      missing.length ? null : sia(["inbox"]).then((out) => ({ ...parseInbox(out), raw: out.slice(0, RAW_MAX) }), (e) => ({ error: e.message })),
+      fetchOpenIssues(config.goalRepo, env),
+    ]);
+    const questions = issues.error
+      ? { repo: config.goalRepo, error: issues.error }
+      : { repo: config.goalRepo, list: issues.list.filter((i) => Number.isSafeInteger(i.number) && i.labels.includes("question")).map((i) => ({ number: i.number, title: i.title, url: `https://github.com/${config.goalRepo}/issues/${i.number}` })) };
+    let runs = [];
+    let runsError = null;
+    if (!missing.length) {
+      try {
+        runs = resumableRuns(JSON.parse(readFileSync(config.liveJson, "utf8")), inbox.items ?? null);
+      } catch (e) {
+        runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
+      }
+    }
+    send(res, 200, { configFile, missing, inbox, questions, runs, runsError, repos: config.orderRepos });
+  }
+
+  async function waitingApi(res, action, body) {
+    if (action === "list") return listWaiting(res);
+    if (action === "order") {
+      const order = orderRequest(body, config.orderRepos);
+      if (order.error) return send(res, 400, { error: order.error });
+      try {
+        const { url, number } = await createIssue({ ...order, labels: [] }, env);
+        return send(res, 200, { result: `Filed ${order.repo}#${number}. It is not approved: it has to be approved before work starts.`, url });
+      } catch (e) {
+        return send(res, 502, { error: e.message });
+      }
+    }
+    const command = siaCommand(action, body);
+    if (command.error) return send(res, 400, { error: command.error });
+    const missing = ["siaHome", "siaBin"].filter((k) => !config[k]);
+    if (missing.length) return send(res, 409, { error: `Set ${missing.join(" and ")} in ${configFile} first.` });
+    if (siaBusy) return send(res, 409, { error: "Another command is still running. Wait for it to finish." });
+    siaBusy = true;
+    try {
+      send(res, 200, { result: resultLine(await sia(command.args)) });
+    } catch (e) {
+      send(res, 502, { error: e.message });
+    } finally {
+      siaBusy = false;
+    }
+  }
+
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
-    if (path !== "/api/chat" && !card) return send(res, 404, { error: "没有这个接口。" });
+    const waiting = /^\/api\/waiting\/(list|answer|accept|reject|stop|resume|abandon|order)$/.exec(path);
+    if (path !== "/api/chat" && !card && !waiting) return send(res, 404, { error: "没有这个接口。" });
     if (req.method !== "POST") return send(res, 405, { error: "不支持这个方法。" });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "请求要用 JSON。" });
     const body = await readJson(req);
     if (body === undefined) return send(res, 400, { error: "请求不是合法的 JSON。" });
+    if (waiting) return waitingApi(res, waiting[1], body);
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }
@@ -236,13 +298,13 @@ export async function startServer({ stateDir, port }) {
     res.end(req.method === "HEAD" ? undefined : data);
   }
 
-  const server = http.createServer((req, res) =>
+  const onRequest = (req, res) =>
     handle(req, res).catch((e) => {
       console.error(e);
       if (!res.headersSent) send(res, 500, { error: "服务出错了。" });
       else res.end();
-    }),
-  );
+    });
+  const server = http.createServer(onRequest);
   await new Promise((ok, fail) => {
     server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Error(`端口 ${port ?? config.port} 已经被占用。`) : e));
     server.listen(port ?? config.port, "127.0.0.1", ok);
@@ -251,6 +313,8 @@ export async function startServer({ stateDir, port }) {
   let closing = null;
   return {
     port: listenPort,
+    // The handler every request goes through (all checks included). Tests use it where connecting is not allowed.
+    handle: onRequest,
     close: () =>
       (closing ??= new Promise((ok) => {
         server.close(() => ok());

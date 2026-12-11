@@ -1,5 +1,6 @@
 import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
-import { renderConsole, renderChatLog, renderChatPending } from "./render.js";
+import { renderConsole, renderChatLog, renderChatPending, renderWaiting } from "./render.js";
+import { initialWaiting, clickWaiting, applyWaitingResult } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
@@ -214,6 +215,70 @@ async function actOnCard(action, id) {
   paintChatSoon();
 }
 
+// ---- Waiting on you: the inbox, Stop / Resume / Abandon, placing an Order. Only clicks start anything. ----
+export const WAITING_POLL_MS = 30000;
+let waiting = initialWaiting();
+let waitingPainted = null;
+
+function paintWaiting() {
+  const slot = chatSlot("waiting");
+  if (!slot) return;
+  const html = renderWaiting(waiting);
+  if (html === waitingPainted) return;
+  const active = slot.contains(document.activeElement) ? document.activeElement : null;
+  const key = active?.dataset?.wDraft
+    ? `[data-w-draft="${CSS.escape(active.dataset.wDraft)}"]`
+    : active?.dataset?.w
+      ? `[data-w="${CSS.escape(active.dataset.w)}"]${active.dataset.n ? `[data-n="${CSS.escape(active.dataset.n)}"]` : ""}`
+      : null;
+  const caret = active?.dataset?.wDraft && active.tagName !== "SELECT" ? [active.selectionStart, active.selectionEnd] : null;
+  slot.innerHTML = html;
+  waitingPainted = html;
+  const again = key ? slot.querySelector(key) : null;
+  if (again && !again.disabled) {
+    again.focus();
+    if (caret) again.setSelectionRange(caret[0], caret[1]);
+  }
+}
+
+async function requestWaiting(request) {
+  waiting = { ...waiting, busy: request.action !== "list" };
+  paintWaiting();
+  let response;
+  try {
+    const res = await postJson(`./api/waiting/${request.action}`, request.body);
+    const out = await res.json().catch(() => null);
+    if (request.action === "list" && !res.ok && waiting.available !== true) {
+      // 页面不是由本地服务打开的（静态服务没有这个接口）
+      waiting = { ...waiting, busy: false, available: false };
+      return paintWaiting();
+    }
+    response = res.ok ? { ok: true, data: out, result: out?.result, url: out?.url } : { ok: false, error: out?.error ?? `HTTP ${res.status}` };
+  } catch (err) {
+    if (request.action === "list" && waiting.available !== true) {
+      waiting = { ...waiting, busy: false, available: false };
+      return paintWaiting();
+    }
+    response = { ok: false, error: `The local server did not answer: ${err.message}` };
+  }
+  waiting = applyWaitingResult(waiting, request, response);
+  paintWaiting();
+  if (request.action !== "list") requestWaiting({ action: "list", body: {} });
+}
+
+async function pollWaiting() {
+  if (!waiting.busy) await requestWaiting({ action: "list", body: {} });
+  if (waiting.available !== false) setTimeout(pollWaiting, WAITING_POLL_MS);
+}
+
+document.addEventListener("input", (e) => {
+  const key = e.target?.dataset?.wDraft;
+  if (!key) return;
+  waiting = { ...waiting, drafts: { ...waiting.drafts, [key]: e.target.value } };
+  // 页面上已经是这个值了：只更新记下的 HTML，不重画，免得打断输入
+  waitingPainted = renderWaiting(waiting);
+});
+
 const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 chatForm?.addEventListener("submit", (e) => {
@@ -231,6 +296,15 @@ chatInput?.addEventListener("keydown", (e) => {
 });
 
 document.addEventListener("click", (e) => {
+  const wBtn = e.isTrusted ? e.target.closest?.('[data-slot="waiting"] button[data-w]') : null;
+  if (wBtn) {
+    if (wBtn.disabled) return;
+    const { state, request } = clickWaiting(waiting, { action: wBtn.dataset.w, n: wBtn.dataset.n, of: wBtn.dataset.of });
+    waiting = state;
+    paintWaiting();
+    if (request) requestWaiting(request);
+    return;
+  }
   const cardBtn = e.target.closest?.("button[data-file], button[data-discard]");
   if (cardBtn) {
     if (!cardBtn.disabled) actOnCard(cardBtn.dataset.file ? "file" : "discard", cardBtn.dataset.file ?? cardBtn.dataset.discard);
@@ -279,3 +353,4 @@ async function loop() {
 
 loop();
 loadChat();
+pollWaiting();

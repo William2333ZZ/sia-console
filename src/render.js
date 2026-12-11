@@ -1,5 +1,6 @@
 // 纯函数：视图模型 -> HTML 字符串。所有文本都经过转义；数值一律先转成数字再写进样式。
-import { PROPOSAL_KINDS, streamingText } from "./chat.js";
+import { PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
+import { KINDS, TEXT_MAX, ORDER_BODY_MAX, confirmText } from "./waiting.js";
 import { formatClock } from "./model.js";
 
 /** 纯转义。不改写内容：它也用在 data-* 这类当标识的属性值上。 */
@@ -358,9 +359,94 @@ export function renderConsole(vm, measure = {}) {
   };
 }
 
-// ---------- 和 leader 对话 ----------
+// ---------- Waiting on you（这一块的界面文字是英文） ----------
 
 const GITHUB_ISSUE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/;
+const issueLink = (url, text) => (GITHUB_ISSUE.test(url ?? "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
+// A leading newline right after <textarea> is dropped by the HTML parser, so one is always written first.
+const draftBox = (key, value, label, rows, off, max = TEXT_MAX) => `<textarea data-w-draft="${esc(key)}" rows="${rows}" maxlength="${max}" aria-label="${esc(label)}"${off}>\n${esc(value ?? "")}</textarea>`;
+const wButton = (action, label, { n = "", primary = false, off = "", of = "" } = {}) =>
+  `<button type="button" class="btn${primary ? " btn-primary" : ""}" data-w="${esc(action)}"${n === "" ? "" : ` data-n="${esc(n)}"`}${of ? ` data-of="${esc(of)}"` : ""}${off}>${esc(label)}</button>`;
+
+function renderWaitingItem(it, st, off) {
+  const kind = Object.hasOwn(KINDS, it.kind) ? it.kind : "other";
+  const key = `reply:${it.n}`;
+  const meta = `<p class="w-meta"><span class="w-kind wk-${kind}">${KINDS[kind]}</span><b class="mono">#${esc(it.n)}</b><span class="muted">${it.run ? `asked by Run ${esc(it.run)}` : "Run not stated"}</span></p>`;
+  const body = `${it.title ? `<p class="w-title">${esc(it.title)}</p>` : ""}<div class="w-text">${esc(it.text)}</div>`;
+  // The controls follow what the Kernel printed as the item's last line, not the console's guess at its kind.
+  let controls = `<p class="w-hint">The inbox does not say which command this item takes, so there is nothing to click here. See what <code>sia inbox</code> printed below and use the terminal.</p>`;
+  if (it.act === "answer") controls = `${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 2, off)}<div class="w-actions">${wButton("answer", "Send answer", { n: it.n, primary: true, off })}</div>`;
+  if (it.act === "verdict")
+    controls = `${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 2, off)}<p class="w-hint">A note is optional to accept and required to reject.</p><div class="w-actions">${wButton("accept", "Accept", { n: it.n, primary: true, off })}${wButton("reject", "Reject", { n: it.n, off })}</div>`;
+  return `<li class="w-item" data-item="${esc(it.n)}">${meta}${body}${controls}</li>`;
+}
+
+function renderConfirm(st, off) {
+  const c = st.confirm;
+  return `<div class="w-confirm" role="alert"><p>${esc(confirmText(c))}</p><div class="w-actions">${wButton("confirm", c.action === "stop" ? "Yes, stop" : `Yes, abandon Run ${c.n}`, { n: c.n ?? "", of: c.action, primary: true, off })}${wButton("cancel", "Cancel", { off })}</div></div>`;
+}
+
+function renderWaitingRuns(st, off) {
+  const d = st.data;
+  const stop = st.confirm?.action === "stop" ? renderConfirm(st, off) : `<div class="w-actions">${wButton("stop", "Stop", { off })}<span class="w-hint">Asks once before it runs <code>sia stop</code>.</span></div>`;
+  const rows = d.runs
+    .map((r) => {
+      const what = [r.item !== null ? `#${r.item}` : "", r.title].filter(Boolean).join(" ");
+      const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="w-actions">${wButton("resume", "Resume", { n: r.n, primary: true, off })}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
+      return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b><span class="w-kind">${r.why === "stopped" ? "Stopped" : "All answers in"}</span></p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
+    })
+    .join("");
+  const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
+  const note = rows ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
+  return `<h3 class="sub">Stop and resume</h3>${stop}${rows ? `<ul class="w-list">${rows}</ul>${note}` : none}`;
+}
+
+function renderOrderForm(st, off) {
+  const repos = st.data.repos ?? [];
+  if (!repos.length) return `<h3 class="sub">Place an Order</h3><p class="w-hint">No project is registered (<code>orderRepos</code> in the settings file is empty).</p>`;
+  const chosen = st.drafts["order:repo"] ?? repos[0];
+  const options = repos.map((r) => `<option value="${esc(r)}"${r === chosen ? " selected" : ""}>${esc(r)}</option>`).join("");
+  const title = `<input type="text" data-w-draft="order:title" maxlength="${TITLE_MAX}" aria-label="Order title" placeholder="Title" value="${esc(st.drafts["order:title"] ?? "")}"${off}>`;
+  return `<h3 class="sub">Place an Order</h3><div class="w-form"><select data-w-draft="order:repo" aria-label="Project"${off}>${options}</select>${title}${draftBox("order:body", st.drafts["order:body"], "Order body", 4, off, ORDER_BODY_MAX)}<p class="w-hint">Files the issue in the chosen project's repository with <code>gh</code>. It does not approve it: the Order still has to be approved before work starts.</p><div class="w-actions">${wButton("order", "File Order", { primary: true, off })}</div></div>`;
+}
+
+/** The "Waiting on you" panel. Every piece of text from an item, a Run or an issue goes through esc(). */
+export function renderWaiting(st) {
+  const d = st.data;
+  const open = d?.inbox?.items?.length ?? 0;
+  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${d ? `<span class="num">${open}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
+  if (st.available === false) return `${head}<p class="empty">This panel needs the local server: open the page with <code>npm start</code>.</p>`;
+  if (!d) return `${head}<p class="empty">Loading…</p>`;
+  const off = st.busy ? " disabled" : "";
+  const result = st.result
+    ? `<p class="w-result ${st.result.ok ? "is-ok" : "is-failed"}" role="status"><b>${st.result.ok ? "Done" : "Failed"}:</b> ${st.result.url ? issueLink(st.result.url, st.result.text) : esc(st.result.text)}</p>`
+    : "";
+  const notice = st.notice ? `<p class="w-error" role="alert">${esc(st.notice)}</p>` : "";
+  const busy = st.busy ? `<p class="w-hint" role="status">Working…</p>` : "";
+  const setup = d.missing.length
+    ? `<p class="w-setup" role="status"><b>Not set up:</b> add ${d.missing.map((k) => `<code>${esc(k)}</code>`).join(" and ")} to <code>${esc(d.configFile)}</code> (absolute paths: where the SIA home is, and where the <code>sia</code> program lives), then restart <code>npm start</code>. Until then the inbox, Stop and Resume are not available.</p>`
+    : "";
+  let inbox = "";
+  if (d.inbox?.error) inbox = `<p class="w-error"><b>The inbox could not be read:</b> ${esc(d.inbox.error)}</p>`;
+  else if (d.inbox) {
+    const raw = d.inbox.raw?.trim() ? `<details class="w-raw"><summary>What <code>sia inbox</code> printed</summary><pre>${esc(d.inbox.raw)}</pre></details>` : "";
+    const decided = d.inbox.decided ? `<details class="w-raw"><summary>Already decided by the triage Agent (not waiting on you)</summary><pre>${esc(d.inbox.decided)}</pre></details>` : "";
+    inbox = (open ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : `<p class="empty">Nothing is waiting on you.</p>`) + decided + raw;
+  }
+  const q = d.questions;
+  const questions = !q
+    ? ""
+    : `<h3 class="sub">Open questions in ${esc(q.repo)}</h3>` +
+      (q.error
+        ? `<p class="w-error">Could not be read: ${esc(q.error)}</p>`
+        : q.list.length
+          ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
+          : `<p class="w-hint">No open question issues.</p>`);
+  const runs = d.missing.length ? "" : renderWaitingRuns(st, off);
+  return `${head}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}`;
+}
+
+// ---------- 和 leader 对话 ----------
 
 function renderCard(p, busy) {
   const kind = Object.hasOwn(PROPOSAL_KINDS, p.kind) ? PROPOSAL_KINDS[p.kind] : null;
