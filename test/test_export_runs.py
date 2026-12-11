@@ -159,7 +159,10 @@ class RunsExport(unittest.TestCase):
         explicit = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1, "link": "https://e/x"}]
         self.assertEqual(self._dv(explicit)[0]["link"], "https://e/x")
         commit = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1, "commit": "abc"}]
-        self.assertEqual(self._dv(commit, cfg_extra={"repo": "o/sia"})[0]["link"], "https://github.com/o/sia/commit/abc")
+        self.assertEqual(self._dv(commit, projects={"console": {"repo": "o/console"}, "sia": {"repo": "o/sia"}})[0]["link"],
+                         "https://github.com/o/sia/commit/abc")
+        # 顶层 repo 不用来拼链接
+        self.assertEqual(self._dv(commit, cfg_extra={"repo": "o/sia"})[0]["link"], "")
         bare = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1}]
         self.assertEqual(self._dv(bare)[0]["link"], "")
 
