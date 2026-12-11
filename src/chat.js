@@ -1,0 +1,71 @@
+// Pure functions for the leader chat, shared by the page and the local server.
+// The leader proposes an issue as a fenced block in its reply:
+//   ```sia-proposal
+//   {"kind": "order", "repo": "owner/name", "title": "…", "body": "…"}
+//   ```
+// The server turns each block into a card; nothing is filed until the owner clicks.
+
+/** Where each kind of card is filed and with which labels. The leader chooses neither. */
+export const PROPOSAL_KINDS = {
+  note: { label: "给 leader 的备注", target: "goal", labels: ["from-owner"] },
+  goal: { label: "改目标的建议", target: "goal", labels: ["from-owner"] },
+  order: { label: "Order", target: "order", labels: [] },
+};
+export const TITLE_MAX = 200;
+export const BODY_MAX = 20000;
+
+const FENCE = "```sia-proposal";
+const block = () => /^```sia-proposal[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function checkCard(raw, { goalRepo, orderRepos }) {
+  let card;
+  try {
+    card = JSON.parse(raw);
+  } catch {
+    return { status: "invalid", reason: "卡片格式不对（不是合法的 JSON）" };
+  }
+  if (!isObj(card)) return { status: "invalid", reason: "卡片格式不对（不是一个对象）" };
+  const kind = Object.hasOwn(PROPOSAL_KINDS, card.kind) ? PROPOSAL_KINDS[card.kind] : null;
+  const title = typeof card.title === "string" ? card.title.trim() : "";
+  const body = typeof card.body === "string" ? card.body.trim() : "";
+  const seen = { kind: String(card.kind ?? ""), title, body };
+  const bad = (reason) => ({ ...seen, status: "invalid", reason });
+  if (!kind) return bad(`不认识的卡片种类：${seen.kind || "（空）"}`);
+  if (!title) return bad("缺标题");
+  if (/[\r\n]/.test(title)) return bad("标题不能换行");
+  if (title.length > TITLE_MAX) return bad(`标题太长（超过 ${TITLE_MAX} 字）`);
+  if (!body) return bad("缺正文");
+  if (body.length > BODY_MAX) return bad(`正文太长（超过 ${BODY_MAX} 字）`);
+  let repo = goalRepo;
+  if (kind.target === "order") {
+    repo = typeof card.repo === "string" ? card.repo : "";
+    if (!orderRepos.includes(repo)) return { ...bad(repo ? `仓库 ${repo} 不在允许的名单里（允许：${orderRepos.join("、")}）` : "Order 要写目标仓库"), repo };
+  }
+  return { kind: seen.kind, repo, labels: [...kind.labels], title, body, status: "open" };
+}
+
+/** Split a finished reply into the text shown to the owner and its proposal cards. */
+export function parseReply(reply, repos) {
+  const proposals = [];
+  let text = String(reply ?? "").replace(block(), (_, raw) => {
+    proposals.push(checkCard(raw, repos));
+    return "";
+  });
+  const cut = text.search(/(^|\n)```sia-proposal/);
+  if (cut >= 0) {
+    proposals.push({ status: "invalid", reason: "卡片没写完" });
+    text = text.slice(0, cut);
+  }
+  return { text: text.replace(/\n{3,}/g, "\n\n").trim(), proposals };
+}
+
+/** What to show while a reply streams in: cards being written are hidden. */
+export function streamingText(raw) {
+  let text = String(raw ?? "").replace(block(), "");
+  const open = text.search(/(^|\n)```sia-proposal/);
+  if (open >= 0) return { text: text.slice(0, open).trimEnd(), drafting: true };
+  const tail = text.slice(text.lastIndexOf("\n") + 1);
+  if (tail.startsWith("`") && FENCE.startsWith(tail)) text = text.slice(0, text.length - tail.length);
+  return { text, drafting: false };
+}
