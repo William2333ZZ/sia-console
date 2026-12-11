@@ -1,6 +1,6 @@
 # SIA console
 
-SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**时间线**是主角，右栏顶上是**和 leader 对话**（要用 `npm start` 打开，见下面“和 leader 对话”），再下面是只读的决策栏和事件流，最下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
+SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**时间线**是主角，右栏顶上是**和 leader 对话**（要用 `npm start` 打开，见下面“和 leader 对话”），接着是 **“Waiting on you” 面板**（回答提问、同意或拒绝、停下和继续、下 Order，见下面同名一节），再下面是只读的决策栏和事件流，最下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
 
 ## 运行
 
@@ -20,7 +20,7 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 npm test
 ```
 
-只用 Node 自带的 `node --test`，覆盖：对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
+只用 Node 自带的 `node --test`，覆盖：“Waiting on you” 面板（从假 `sia inbox` 的输出解析出提问 / 批准 / 修改三种条目；每个动作交给假 `sia` 的参数列表一字不差；每个接口没有本页 Origin 都被拒绝；带 HTML 和 shell 特殊字符的文字原样显示、原样作为一个参数交出去；Stop 和 Abandon 没有确认就不执行；没配置时写明要配什么；用的是 `test/fakes/sia.cjs`，不碰真的 `sia`）、对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
 
 导出脚本 `tools/export_live.py` 另有 Python `unittest` 测试 `tools/test_export_live.py`（只用标准库）；`npm test` 会一起跑，也可单独跑：
 
@@ -69,7 +69,9 @@ npm start
   "liveJson": "/绝对路径/sia-console/data/live.json",
   "model": "opus",
   "proxy": "http://127.0.0.1:7890",
-  "readDirs": []
+  "readDirs": [],
+  "siaHome": "/绝对路径/sia-home",
+  "siaBin": "/绝对路径/sia"
 }
 ```
 
@@ -79,10 +81,57 @@ npm start
 - `model`：leader 用的模型；不写就用 `claude` 的默认模型。
 - `proxy`：leader 和 `gh` 走的代理；不写就沿用启动服务时环境里的代理变量。这台 Mac 上外网都要走 `http://127.0.0.1:7890`，在没有设代理的终端里启动时要写上它。
 - `readDirs`：leader 的只读工具另外能读的目录（绝对路径），默认没有。
+- `siaHome`、`siaBin`：SIA 主目录在哪、`sia` 这个程序在哪（都是绝对路径）。“Waiting on you” 面板用它们跑 `sia --home <siaHome> …`；没写的话面板会写明要配哪一项，inbox、Stop、Resume 用不了（下 Order 只用 `gh`，仍然能用）。
 
 写错了或有不认识的设置，服务不启动，并说明哪里不对。
 
 **出错时**：leader 没回上来（10 分钟没回完、额度用完、网络断了），对话里会写明原因，可以再发一次；提交失败的卡写明原因，按钮还在，可以再点；服务在提交到一半时停了，重启后那张卡会提醒你先到 GitHub 看看有没有提交成功；服务在 leader 回话时停了，重启后那一句下面会写“这一句没有回上来，请再发一次”。
+
+## “Waiting on you” 面板（`npm start`）
+
+右栏对话下面的一块，界面文字是英文。它把主人原来要在终端里敲的命令搬到页面上；要先在 `~/.sia-console/config.json` 里写好 `siaHome` 和 `siaBin`（见上面“设置与数据”），没写时面板里有一句说明。
+
+**你能做什么**
+
+- **看有什么在等你**：`sia --home <siaHome> inbox` 列出的每一条（Run 的提问、要你批准的、对任务单的修改），新的在上，每条有编号、种类、哪个 Run 问的和全文；下面可以点开看 `sia inbox` 的原样输出，分诊 Agent 已经直接决定了的事另收在一块、没有按钮。另列出目标仓库（`goalRepo`）里开着的 `question` issue，带链接（这些到 GitHub 上回答）。面板每 30 秒自己刷新一次，也可以点 Refresh。
+- **回答**：提问下面是一个输入框和 Send answer（跑 `sia answer <n> "<文字>"`）；批准和修改下面是 Accept（`sia accept <n> ["备注"]`，备注可不写）和 Reject（`sia reject <n> "理由"`，理由必写）。做完后那一条从列表里消失，面板顶上显示命令打印的最后一行（“Done: …”；失败是 “Failed: …” 加原因，那一条和你写的字都还在）。
+- **停下和继续**：Stop（`sia stop`）；每个停下的 Run、每个所有提问都答完了的 Run 有 Resume（`sia resume <n>`）和 Abandon（`sia abandon <n>`）。Stop 和 Abandon 第一次点只显示会发生什么，再点一次确认才执行。Run 的名单来自页面的数据文件（`liveJson` 里 `runs[]` 的 `state`：`stopped`，或 `waiting` 且 inbox 里没有它的条目；`<n>` 是 Run 编号 `a-0315` 里的数 315）。
+- **不经过 leader 下 Order**：标题、正文、选一个项目（`orderRepos` 里的仓库），点 File Order 就用 `gh issue create` 在那个仓库开 issue，不带标签。**它不批准这个 Order**：提交后仍要先经过批准才开工。
+
+**它只跑这一组写死的命令**（都由本地服务以参数列表启动子进程，不经过 shell，不拼字符串）：
+
+| 动作 | 命令 |
+| --- | --- |
+| 列出 | `sia --home <siaHome> inbox`；`gh issue list --repo <goalRepo> --state open …` |
+| 回答 | `sia --home <siaHome> answer <n> <text>` |
+| 同意 / 拒绝 | `sia --home <siaHome> accept <n> [note]` / `sia --home <siaHome> reject <n> <reason>` |
+| 停下 / 继续 / 放弃 | `sia --home <siaHome> stop` / `resume <n>` / `abandon <n>` |
+| 下 Order | `gh issue create --repo=<orderRepos 里的一个> --title=… --body=…` |
+
+**安全边界**：编号必须是整数；文字整段作为一个参数交给命令，不改写，以 `-` 开头的文字会被拒绝（否则命令行会把它当成选项）。接口都是 `POST /api/waiting/<动作>`，和对话一样只接受本机本页的请求（Host、Origin、JSON 都查）。条目、Run、issue 里的文字只是资料：转义后显示，里面写什么都不会触发命令；只有你亲手点按钮才会执行。面板不批准 Order，不改 Kernel 的配置、额度、凭据和仓库可见性。
+
+**对 `sia inbox` 输出的读法**（只认 Kernel 自己的记号，`parseInbox`）：
+
+```
+
+【第 292 项】问题（工作项 console#82；尝试 a-0464）
+……正文，可以有很多行、空行、Markdown 标题……
+  ▸ 分诊 Agent 的建议：……
+回答：sia answer 292 "你的回答"
+
+【第 290 项】请批准：选活提出的工作项（尝试 a-0453）
+……
+批准：sia accept 290 ["说明"]；不批准：sia reject 290 "原因"
+
+分诊 Agent 直接决定了的……
+【分诊 3】……
+```
+
+- 一条从顶格的 `【第 N 项】` 开始，到下一条或结尾那一节为止。
+- 种类看这一行：`问题` 是 Question；`请批准：修改已锁定的任务单` 是 Amendment；其它 `请批准：` 是 Approval；别的写 Other。Run 是这一行里的 `尝试 a-NNNN`。
+- **给哪些按钮只看这一条的最后一行**（Kernel 自己说它接受什么）：`回答：sia answer N` 给输入框和 Send answer；`批准：sia accept N` 给 Accept / Reject；编号对不上或两种都不是，就只显示文字、不给任何按钮。
+- 以 `分诊 Agent 直接决定了的` 开头的结尾一节是已经定了的事，不在等你：单独收在一个可点开的块里，只是文字，没有按钮。
+- 有条目没写 Run 时，只把 `stopped` 的 Run 列为可继续。新一些的 Kernel 在答完最后一个提问后可能自己继续；这时点 Resume，命令会说没有要做的，不算出错。
 
 ## 导出脚本（`tools/export_live.py`）
 
@@ -149,7 +198,9 @@ server/context.js     纯函数：leader 的系统提示词、每一轮的资料
 server/leader.js      跑一轮 leader（claude -p，只读工具，接着上一轮的会话）
 server/github.js      和 GitHub 打交道（gh，参数列表，不经过 shell）
 server/store.js       对话记录的读写（~/.sia-console/chat.json）与卡片状态
-test/                 node --test 测试（test/fakes/ 是假的 claude 和 gh）
+server/sia.js         跑 sia 命令行（设置里的 siaBin，参数列表，不经过 shell）
+src/waiting.js        纯函数：“Waiting on you” 面板（解析 sia inbox、写死的命令表、面板状态；页面和服务共用）
+test/                 node --test 测试（test/fakes/ 是假的 claude、gh 和 sia）
 ```
 
 ## 使用说明
@@ -260,7 +311,8 @@ test/                 node --test 测试（test/fakes/ 是假的 claude 和 gh�
 ## 没做
 
 - 没有登录：服务只给这台电脑用，只听 127.0.0.1。
-- 唯一的写操作是你点提议卡上的“提交到 GitHub”。时间线、决策栏、事件流、最近交付仍然只读，没有批准、回答之类的按钮。
+- 写操作只有两处：你点提议卡上的“提交到 GitHub”，以及 “Waiting on you” 面板里的按钮。时间线、决策栏、事件流、最近交付仍然只读，没有批准、回答之类的按钮。
+- 控制台不能批准 Order，也不能改 Kernel 的配置、额度、凭据、仓库可见性。
 - leader 不会主动找你：只在你发话时回一次。
 - 对话里不排 Markdown 格式（leader 被要求写纯文本）。
 - leader 的会话在 Claude Code 那边过期或被清掉后，接着说会失败；这时对话里会写明原因，但还没有“从头开始新会话”的按钮（要清掉 `~/.sia-console/chat.json` 里的 `sessionId`）。

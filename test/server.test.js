@@ -1,11 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import { mkdtempSync, mkdirSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer, allowedRequest } from "../server/main.js";
+import { request, register } from "./request.js";
 
 // Fake `claude` and `gh` go first on PATH. Guard: no test may reach the real programs.
 const BIN = realpathSync(mkdtempSync(join(tmpdir(), "sia-fakes-")));
@@ -45,23 +45,11 @@ async function boot(config = {}, stateDir = null) {
   const live = join(root, "live.json");
   writeFileSync(live, JSON.stringify(LIVE));
   writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia"], liveJson: live, ...config }));
-  const s = await startServer({ stateDir: state, port: 0 });
+  const s = register(await startServer({ stateDir: state, port: 0 }));
   servers.push(s);
   return { ...s, state };
 }
 
-function request(port, { method = "GET", path = "/", headers = {}, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path, headers: { Host: `127.0.0.1:${port}`, ...headers } }, (res) => {
-      let text = "";
-      res.setEncoding("utf8");
-      res.on("data", (d) => (text += d));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text, json: () => JSON.parse(text) }));
-    });
-    req.on("error", reject);
-    req.end(body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body));
-  });
-}
 const post = (port, path, body, headers = {}) => request(port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json", ...headers } });
 const view = async (port) => (await request(port, { path: "/api/chat" })).json();
 async function say(port, text) {

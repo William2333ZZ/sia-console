@@ -1,0 +1,20 @@
+// The only place the server runs the `sia` command line: the program from the settings file,
+// with an argument list (no shell). Which arguments are allowed is decided in src/waiting.js (siaCommand).
+import { execFile } from "node:child_process";
+
+const TIMEOUT_MS = 60000;
+const lastLine = (text) => String(text ?? "").trim().split("\n").filter((l) => l.trim()).at(-1)?.trim() ?? "";
+
+/** Runs `<bin> --home <home> ...args`. Resolves with what it printed; rejects with its last line of complaint. */
+export function runSia({ bin, home, args, env }) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, ["--home", home, ...args], { env, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (!err) return resolve(stdout);
+      const why = err.code === "ENOENT" ? `cannot run ${bin} (no such program)` : err.killed ? `sia ${args[0]} did not finish in ${TIMEOUT_MS / 1000} seconds` : lastLine(stderr) || lastLine(stdout) || err.message;
+      reject(new Error(why.slice(0, 500)));
+    });
+  });
+}
+
+/** The line a command printed last: what the owner is shown as its result. */
+export const resultLine = (stdout) => lastLine(stdout).slice(0, 500) || "(the command printed nothing)";

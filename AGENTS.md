@@ -11,19 +11,29 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 ## 规矩
 
 - **不加依赖、框架、打包工具、预处理器、字体文件、外链资源。** `package.json` 不许出现任何 dependencies，测试会断言。
-- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/chat.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
+- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/chat.js` / `src/waiting.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
 - 所有输出文本经 `esc()` 转义。
 - 不要为让检查通过而放松测试或检查脚本。
 - 不建 `.github/`。
-- 写操作只有一条路（主人 2026-12-11 改了原来“页面只读”的规矩：同意加操作按钮，又要求能和 leader 对话）：在“和 leader 对话”里说话，以及点提议卡上的“提交到 GitHub”/“不要”。卡片只有主人点了才由本地服务调用 `gh issue create`；leader 自己不能改文件、跑命令、写 GitHub。时间线、决策栏、事件流、最近交付仍然只读：不加批准、回答之类的按钮，也不写“等你处理”（`test/render.test.js` 断言这几块没有按钮）。
-- 本地服务（`server/`）：只用 Node 自带模块；只绑 127.0.0.1；每个请求都过 `allowedRequest`（Host 必须是本机这个端口，POST 必须带本页的 Origin 和 JSON 正文）；调用外部程序一律用参数列表，不拼 shell 字符串；从 GitHub、`live.json` 取来的文字交给 leader 前一律转义，放在 `<context>` 里当资料。给 leader 的工具只能是只读的。测试里只许用 `test/fakes/` 的假 `claude` 和假 `gh`，不许调用真的。
+- 写操作只有两条路。第一条（主人 2026-12-11 改了原来“页面只读”的规矩：同意加操作按钮，又要求能和 leader 对话）：在“和 leader 对话”里说话，以及点提议卡上的“提交到 GitHub”/“不要”。卡片只有主人点了才由本地服务调用 `gh issue create`；leader 自己不能改文件、跑命令、写 GitHub。时间线、决策栏、事件流、最近交付仍然只读：不加批准、回答之类的按钮，也不写“等你处理”（`test/render.test.js` 断言这几块没有按钮）。
+- 第二条写的路是 **“Waiting on you” 面板**（工作项 #82，右栏对话下面；逻辑在 `src/waiting.js`，画在 `render.js` 的 `renderWaiting`，接口是 `POST /api/waiting/<动作>`）。它只跑**写死的一组命令**，别的一律不加：
+  - `sia --home <siaHome> inbox`（列出）、`answer <n> <text>`、`accept <n> [note]`、`reject <n> <reason>`、`stop`、`resume <n>`、`abandon <n>`；`gh issue list`（目标仓库里开着的 `question` issue，只列出、给链接）；`gh issue create`（表单下的 Order，发到 `orderRepos` 里选中的仓库，不带标签）。
+  - 命令的参数列表只在 `siaCommand()` 一处拼：`<n>` 必须是非负整数（JSON 数字），文字整段当一个参数、不改写；空的、超过 8000 字的、带 NUL 的、以 `-` 开头的（会被命令行当成选项）一律拒绝。`sia` 的路径和主目录只从设置文件的 `siaBin` / `siaHome` 取，页面传不进来。
+  - `sia inbox` 的输出只按 Kernel 自己的记号解析（`parseInbox`，形状见 README）：`【第 N 项】` 开一条；给不给按钮只看这一条的最后一行（`回答：sia answer N` / `批准：sia accept N`），两种都不是就不给按钮，不许猜；`分诊 Agent 直接决定了的` 之后的内容永远不带按钮。假 `sia` 打印的就是这个形状，改解析要同时改它。
+  - `stop` 和 `abandon` 要两次点击：第一次只显示会发生什么，第二次点确认才发请求；服务端还要求请求里带 `confirm: true`。
+  - 面板的接口全部是 POST（连“列出”也是），所以都要带本页的 Origin；`test/waiting-server.test.js` 对每个接口各有一条“没有本页 Origin 就拒绝、什么都没跑”的用例，加接口要同时加这条。
+  - inbox 条目、Run、issue 里的文字都是资料：只经 `esc()` 显示，绝不解释成指令或控件；只有人真的点了按钮（`isTrusted` 的 click）才会发请求。
+  - **控制台永远不批准 Order**，不改 Kernel 的配置、额度、凭据、仓库可见性；这些不许加进面板。
+  - 这个面板的界面文字是英文（主人用英文工作）；页面其余部分仍是中文，不要顺手翻译。
+  - 测试只用 `test/fakes/sia.cjs`（假 `sia`，通过设置文件的 `siaBin` 指过去），不许调用真的 `sia`。
+- 本地服务（`server/`）：只用 Node 自带模块；只绑 127.0.0.1；每个请求都过 `allowedRequest`（Host 必须是本机这个端口，POST 必须带本页的 Origin 和 JSON 正文）；调用外部程序一律用参数列表，不拼 shell 字符串；从 GitHub、`live.json` 取来的文字交给 leader 前一律转义，放在 `<context>` 里当资料。给 leader 的工具只能是只读的。测试里只许用 `test/fakes/` 的假 `claude`、假 `gh` 和假 `sia`，不许调用真的。
 
 ## 视觉规矩
 
 - 颜色、字号、间距、圆角、阴影、动画时长只在 `src/styles/tokens.css` 定义；`app.css` 只用 `var(--…)`，不写十六进制颜色、颜色函数和 `px`（测试会查）。媒体查询断点用 `em`。
 - 默认深色，**不看系统偏好**；只有用户用页面上的开关切到浅色（记在 localStorage，`<html data-theme="light">`）才换浅色。两套都要维护，文字/背景对比度 >= 4.5:1（测试会算）。新增颜色变量时同步加进 `test/style.test.js` 的组合表。
-- 版面主次：时间线占最大；右栏顶上是和 leader 对话，其次决策与事件流，再次版本条。
+- 版面主次：时间线占最大；右栏顶上是和 leader 对话，下面是 “Waiting on you” 面板，其次决策与事件流，再次版本条。
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
-- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness、Order，以及主人自己的叫法 leader（对话框里的那个 Agent）；**“产线”只指 Line**（几个 Station 由 Workflow 连起来，收 Order、出 Deliverable；用户原话：“安卓转鸿蒙的控制台实际也是一种新的产线……是一种产线的逻辑”）。时间线上的一行是一个 Agent 的位置，界面叫“N 号 Claude Code”“N 号 Codex”（序号 + Harness 名），不叫“产线 N”，也不用“席位”“工位”这两个词（测试断言渲染结果里没有 `/产线 \d/`）。Line 的中文名：`line` 为空或 default →“默认产线”，`android-to-harmony` →“安卓转鸿蒙”；`picking` 不是产线，是 Kernel 的杂务，写“选活”。数据里的字段名 `seats` 不改，残留的“席位 N”/“产线 N”只在这些显示点用 `seatText()` 改成“N 号”（残留的其它“席位”改成“Agent”）：事件文本、最近交付的说明、Run 详情的标题与结果（`test/run-detail.test.js` 断言了这一点）；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等其它原文不改字。新增显示点要先在这里登记。
+- 界面中文（唯一例外：“Waiting on you” 面板是英文）；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness、Order，以及主人自己的叫法 leader（对话框里的那个 Agent）；**“产线”只指 Line**（几个 Station 由 Workflow 连起来，收 Order、出 Deliverable；用户原话：“安卓转鸿蒙的控制台实际也是一种新的产线……是一种产线的逻辑”）。时间线上的一行是一个 Agent 的位置，界面叫“N 号 Claude Code”“N 号 Codex”（序号 + Harness 名），不叫“产线 N”，也不用“席位”“工位”这两个词（测试断言渲染结果里没有 `/产线 \d/`）。Line 的中文名：`line` 为空或 default →“默认产线”，`android-to-harmony` →“安卓转鸿蒙”；`picking` 不是产线，是 Kernel 的杂务，写“选活”。数据里的字段名 `seats` 不改，残留的“席位 N”/“产线 N”只在这些显示点用 `seatText()` 改成“N 号”（残留的其它“席位”改成“Agent”）：事件文本、最近交付的说明、Run 详情的标题与结果（`test/run-detail.test.js` 断言了这一点）；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等其它原文不改字。新增显示点要先在这里登记。
 - 375 与 1440 宽度都不能出现横向滚动条。

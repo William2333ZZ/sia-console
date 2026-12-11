@@ -437,6 +437,40 @@ button { font: inherit; color: inherit; }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chat-hint { color: var(--text-muted); font-size: var(--text-2xs); }
 
+/* Waiting on you：等主人处理的事、停与续、下 Order。种类和结果都有文字，不只靠颜色；长文字自动换行，不横向滚动 */
+.waiting { grid-column: 1 / -1; display: grid; gap: var(--space-2); min-width: 0; }
+.waiting .card-head { margin-bottom: var(--space-0); align-items: center; }
+.waiting .sub { margin-top: var(--space-2); margin-bottom: var(--space-0); }
+.w-list { display: grid; gap: var(--space-2); min-width: 0; }
+.w-item { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3); background: var(--surface-sunken); border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm); }
+.w-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.w-meta a { color: var(--accent); }
+.w-kind { padding: var(--space-0) var(--space-2); border: var(--border-width) solid var(--accent); border-radius: var(--radius-pill); color: var(--accent); font-weight: var(--weight-strong); }
+.w-title { font-size: var(--text-sm); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.w-kind.wk-other { border-style: dashed; border-color: var(--border-strong); color: var(--text-muted); }
+.w-text { max-height: var(--decision-max); overflow-y: auto; font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.w-hint { color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.w-error { color: var(--danger); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.w-setup { padding: var(--space-2) var(--space-3); border: var(--border-width) dashed var(--warn); border-radius: var(--radius-sm); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.w-result { padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--ok); border-radius: var(--radius-sm); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.w-result.is-failed { border-style: dashed; border-color: var(--danger); }
+.w-result a { color: var(--accent); }
+.w-confirm { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: var(--border-width) dashed var(--danger); border-radius: var(--radius-sm); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.w-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.w-form { display: grid; gap: var(--space-2); min-width: 0; }
+.waiting textarea, .waiting input, .waiting select {
+  width: 100%; min-width: 0; padding: var(--space-2); background: var(--surface); color: var(--text);
+  border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm);
+  font: inherit; font-size: var(--text-sm);
+}
+.waiting textarea { min-height: var(--space-7); resize: vertical; }
+.waiting textarea:disabled, .waiting input:disabled, .waiting select:disabled { border-style: dashed; color: var(--text-muted); }
+.waiting ::placeholder { color: var(--text-muted); }
+.waiting code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.w-raw { font-size: var(--text-xs); color: var(--text-muted); }
+.w-raw summary { cursor: pointer; }
+.w-raw pre { max-height: var(--prop-body-max); overflow-y: auto; margin-top: var(--space-1); padding: var(--space-2); background: var(--surface-sunken); border-radius: var(--radius-xs); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
 :focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: var(--border-width); }
 
 @keyframes sweep { from { background-position: calc(var(--sweep-size) * -1) 0; } to { background-position: calc(100% + var(--sweep-size)) 0; } }
