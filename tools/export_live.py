@@ -249,8 +249,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None):
             r["harness"] = e.get("adapter")
         elif k == "call_finished":
             run(a)["last"] = short(e.get("output"), 120)
-        elif k == "candidate_checks_started" or k == "self_check_started":
+        elif k in ("candidate_checks_started", "self_check_started", "kernel_checks_started"):
             begin(a, "check", t)
+            if k == "kernel_checks_started":
+                run(a)["last"] = "候选 Kernel 已批准，正在跑换上前的完整检查"
         elif k in ("landing_queued", "landing_turn"):
             begin(a, "land", t)
         elif k == "attempt_paused":
@@ -265,6 +267,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None):
             close(a, t)
             run(a)["state"] = "running"
             runs[a]["paused_at"] = None
+            runs[a]["last"] = ""
         elif k == "version_installed":
             version = int(e["version"])
             note = re.sub(r"^#+\s*改了什么\s*", "", str(e.get("change_note", "")).strip())
