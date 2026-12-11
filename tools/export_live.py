@@ -121,13 +121,13 @@ def pr_agency(e, r, projects):
 
 
 def version_link(e, r, cfg):
-    """SIA 换版条目的链接：事件自带 link/url > 事件带提交号且配置写了 SIA 仓库（顶层 repo 或 projects.sia.repo）时拼提交链接 > 空串。不借用同一 Run 合并的项目 PR（那不是 SIA 这一版的改动）。"""
+    """SIA 换版条目的链接：事件自带 link/url > 事件带提交号且配置写了 SIA 仓库（只认 projects.sia.repo，顶层 repo 可能被用来写别的仓库，不用）时拼提交链接 > 空串。不借用同一 Run 合并的项目 PR（那不是 SIA 这一版的改动）。"""
     link = first_of(e, "link", "url")
     if link:
         return str(link)
     sha = first_of(e, "commit", "sha", "commit_sha")
     proj = (cfg.get("projects") or {}).get("sia")
-    repo = cfg.get("repo") or (proj.get("repo") if isinstance(proj, dict) else None)
+    repo = proj.get("repo") if isinstance(proj, dict) else None
     if sha and repo:
         return f"https://github.com/{repo}/commit/{sha}"
     return ""
