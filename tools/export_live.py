@@ -214,6 +214,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         s = open_seg.pop(a, None)
         if s:
             s["end"] = t
+            if t <= s["start"]:  # 同一秒里开始又结束的站：时间线上画不出来，页面会当成坏数据报出来
+                segs.remove(s)
 
     def begin(a, station, t, label=None):
         r = run(a)
