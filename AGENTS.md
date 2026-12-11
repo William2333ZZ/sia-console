@@ -5,23 +5,25 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 ## 跑与测
 
 - 测试：`npm test`（Node 自带 `node --test`，无需安装依赖；其中一个用例会调用 `python3 -B` 跑 `test/test_export_runs.py`，没有 python3 会报 ENOENT）。
-- 看页面：`python3 -m http.server 8000`，打开 `http://127.0.0.1:8000/`。`file://` 不行。要看实时数据：`cp design/live-example.json data/live.json`（该文件不提交）。
+- 看页面：`npm start`，打开 `http://127.0.0.1:8790/`（本地服务，带和 leader 对话；对话和设置在 `~/.sia-console/`，换地方用 `npm start -- --state 目录`）。只看时间线也可以 `python3 -m http.server 8000`，这时对话框写明要用 `npm start`。`file://` 不行。要看实时数据：`cp design/live-example.json data/live.json`（该文件不提交）。
+- 自己试对话时别把真的 `claude` 和 `gh` 当成测试工具：每句话都用主人的套餐额度，“提交到 GitHub”会真的开 issue。要看界面，把 `test/fakes/` 里的假程序复制成 `claude`、`gh` 放到 PATH 最前面再启动。
 
 ## 规矩
 
 - **不加依赖、框架、打包工具、预处理器、字体文件、外链资源。** `package.json` 不许出现任何 dependencies，测试会断言。
-- 逻辑写成纯函数放 `src/model.js` / `src/render.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
+- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/chat.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
 - 所有输出文本经 `esc()` 转义。
 - 不要为让检查通过而放松测试或检查脚本。
 - 不建 `.github/`。
-- 页面是只读的：不加任何批准、回答之类的操作，也不写“等你处理”。用户只看，决策由 Agent 做。
+- 写操作只有一条路（主人 2026-12-11 改了原来“页面只读”的规矩：同意加操作按钮，又要求能和 leader 对话）：在“和 leader 对话”里说话，以及点提议卡上的“提交到 GitHub”/“不要”。卡片只有主人点了才由本地服务调用 `gh issue create`；leader 自己不能改文件、跑命令、写 GitHub。时间线、决策栏、事件流、最近交付仍然只读：不加批准、回答之类的按钮，也不写“等你处理”（`test/render.test.js` 断言这几块没有按钮）。
+- 本地服务（`server/`）：只用 Node 自带模块；只绑 127.0.0.1；每个请求都过 `allowedRequest`（Host 必须是本机这个端口，POST 必须带本页的 Origin 和 JSON 正文）；调用外部程序一律用参数列表，不拼 shell 字符串；从 GitHub、`live.json` 取来的文字交给 leader 前一律转义，放在 `<context>` 里当资料。给 leader 的工具只能是只读的。测试里只许用 `test/fakes/` 的假 `claude` 和假 `gh`，不许调用真的。
 
 ## 视觉规矩
 
 - 颜色、字号、间距、圆角、阴影、动画时长只在 `src/styles/tokens.css` 定义；`app.css` 只用 `var(--…)`，不写十六进制颜色、颜色函数和 `px`（测试会查）。媒体查询断点用 `em`。
 - 默认深色，**不看系统偏好**；只有用户用页面上的开关切到浅色（记在 localStorage，`<html data-theme="light">`）才换浅色。两套都要维护，文字/背景对比度 >= 4.5:1（测试会算）。新增颜色变量时同步加进 `test/style.test.js` 的组合表。
-- 版面主次：时间线占最大；其次决策与事件流，再次版本条。
+- 版面主次：时间线占最大；右栏顶上是和 leader 对话，其次决策与事件流，再次版本条。
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
-- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness；**“产线”只指 Line**（几个 Station 由 Workflow 连起来，收 Order、出 Deliverable；用户原话：“安卓转鸿蒙的控制台实际也是一种新的产线……是一种产线的逻辑”）。时间线上的一行是一个 Agent 的位置，界面叫“N 号 Claude Code”“N 号 Codex”（序号 + Harness 名），不叫“产线 N”，也不用“席位”“工位”这两个词（测试断言渲染结果里没有 `/产线 \d/`）。Line 的中文名：`line` 为空或 default →“默认产线”，`android-to-harmony` →“安卓转鸿蒙”；`picking` 不是产线，是 Kernel 的杂务，写“选活”。数据里的字段名 `seats` 不改，残留的“席位 N”/“产线 N”只在这些显示点用 `seatText()` 改成“N 号”（残留的其它“席位”改成“Agent”）：事件文本、最近交付的说明、Run 详情的标题与结果（`test/run-detail.test.js` 断言了这一点）；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等其它原文不改字。新增显示点要先在这里登记。
+- 界面中文；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness、Order，以及主人自己的叫法 leader（对话框里的那个 Agent）；**“产线”只指 Line**（几个 Station 由 Workflow 连起来，收 Order、出 Deliverable；用户原话：“安卓转鸿蒙的控制台实际也是一种新的产线……是一种产线的逻辑”）。时间线上的一行是一个 Agent 的位置，界面叫“N 号 Claude Code”“N 号 Codex”（序号 + Harness 名），不叫“产线 N”，也不用“席位”“工位”这两个词（测试断言渲染结果里没有 `/产线 \d/`）。Line 的中文名：`line` 为空或 default →“默认产线”，`android-to-harmony` →“安卓转鸿蒙”；`picking` 不是产线，是 Kernel 的杂务，写“选活”。数据里的字段名 `seats` 不改，残留的“席位 N”/“产线 N”只在这些显示点用 `seatText()` 改成“N 号”（残留的其它“席位”改成“Agent”）：事件文本、最近交付的说明、Run 详情的标题与结果（`test/run-detail.test.js` 断言了这一点）；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等其它原文不改字。新增显示点要先在这里登记。
 - 375 与 1440 宽度都不能出现横向滚动条。
