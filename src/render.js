@@ -1,23 +1,21 @@
-// 纯函数：视图模型 -> HTML 字符串。所有文本都经过转义；数值一律先转成数字再写进样式。
+// Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { KINDS, TEXT_MAX, ORDER_BODY_MAX, confirmText } from "./waiting.js";
-import { formatClock } from "./model.js";
+import { STATION_LABELS, formatClock } from "./model.js";
 
-/** 纯转义。不改写内容：它也用在 data-* 这类当标识的属性值上。 */
+/** Escapes only, never rewrites: it also serves data-* attribute values used as ids. */
 export function esc(v) {
   return String(v ?? "")
     .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-/** 显示用：把残留的旧叫法“席位 N” / “产线 N”（指时间线的行）写成“N 号”，其余“席位”写成“Agent”。只用在事件文本等显示点，不用在标识和原文上。 */
-export const seatText = (v) => String(v ?? "").replace(/(?:席位|产线) ?(\d+)/g, "$1 号").replaceAll("席位", "Agent");
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const empty = (text) => `<p class="empty">${esc(text)}</p>`;
 const itemRef = (id) => (id === null || id === undefined ? "" : `<span class="ref mono">#${esc(id)}</span>`);
 const verText = (v) => (typeof v === "number" ? `v${v}` : v === null || v === undefined || v === "" ? "—" : String(v));
 const STATION_CLASS = ["implement", "review", "check", "land", "pick", "wait", "triage"];
 const stationClass = (s) => (s.paint ? s.paint.cls : s.known && STATION_CLASS.includes(s.station) ? `st-${s.station}` : "st-unknown");
-/** 有 Line 包时，色块的底色和字色来自数据（model 里已校验成 #rrggbb）；没有就空串。 */
+/** With a Line pack, a block's colours come from the data (validated to #rrggbb in the model); otherwise "". */
 const paintStyle = (s) => (s.paint?.style ? `${s.paint.style};` : "");
 const DECISION_CLASS = ["thinking", "approved", "rejected", "answered"];
 const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` : "dk-unknown");
@@ -25,19 +23,19 @@ const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` :
 export function renderSourceBanner(src) {
   if (!src) return "";
   const warns = Array.isArray(src.warnings) ? src.warnings : [];
-  const warnLine = warns.length ? `<span class="banner-warn">数据有 ${warns.length} 处问题：${warns.slice(0, 3).map(esc).join("；")}${warns.length > 3 ? "……（全部见控制台）" : ""}</span>` : "";
-  if (src.kind === "live") return warns.length ? `<p class="banner" role="status"><strong>数据校验提示</strong>${warnLine}</p>` : "";
-  if (src.kind === "none") return `<p class="banner" role="status"><strong>没有可显示的数据</strong><span>原因：${esc(src.reason || "未知")}</span></p>`;
-  return `<p class="banner" role="status"><strong>样例数据</strong><span>不是实时数据。原因：${esc(src.reason || "未知")}</span>${warnLine}</p>`;
+  const warnLine = warns.length ? `<span class="banner-warn">${warns.length} data ${warns.length === 1 ? "problem" : "problems"}: ${warns.slice(0, 3).map(esc).join("; ")}${warns.length > 3 ? " … (all in the browser console)" : ""}</span>` : "";
+  if (src.kind === "live") return warns.length ? `<p class="banner" role="status"><strong>Data check</strong>${warnLine}</p>` : "";
+  if (src.kind === "none") return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
+  return `<p class="banner" role="status"><strong>Sample data</strong><span>Not live. Reason: ${esc(src.reason || "unknown")}</span>${warnLine}</p>`;
 }
 
-/** 数据有多旧：超过 30 秒写一行小字，超过 5 分钟是一条警告。靠文字和图标区分，不只靠颜色。 */
+/** How old the data is: a small line past 30 s, a warning past 5 min. Told by words and an icon, not colour alone. */
 export function renderAge(age) {
   if (!age) return "";
-  const asOf = age.asOf ? `（${esc(age.asOf)}）` : "";
+  const asOf = age.asOf ? ` (${esc(age.asOf)})` : "";
   if (age.level === "stale")
-    return `<p class="banner banner-stale" role="alert"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><strong>数据旧了</strong><span>数据是 ${esc(age.text)}前的${asOf}，之后没有更新过。下面显示的不是现在的情况。</span></p>`;
-  return `<p class="age" role="status"><span class="age-icon" aria-hidden="true">${ICONS.clock}</span>数据是 ${esc(age.text)}前的</p>`;
+    return `<p class="banner banner-stale" role="alert"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><strong>Stale data</strong><span>The data is ${esc(age.text)} old${asOf} and has not updated since. What is below is not the present.</span></p>`;
+  return `<p class="age" role="status"><span class="age-icon" aria-hidden="true">${ICONS.clock}</span>Data is ${esc(age.text)} old</p>`;
 }
 
 export function renderHeader(vm) {
@@ -45,21 +43,21 @@ export function renderHeader(vm) {
     `<div class="stat"><span class="stat-value"><b class="num">${value}</b>${extra}</span><span class="stat-label">${esc(label)}</span></div>`;
   const ver = vm.version === null || vm.version === undefined ? "—" : esc(verText(vm.version));
   const by = todayByAgency(vm.deliverables);
-  const today = (vm.versionToday === null ? "" : `<em class="up num">今天 +${esc(vm.versionToday)}</em>`) + (by ? `<small class="today-by" title="今天各 Agency 交付的数量">${by}</small>` : "");
+  const today = (vm.versionToday === null ? "" : `<em class="up num">Today +${esc(vm.versionToday)}</em>`) + (by ? `<small class="today-by" title="Deliverables per Agency today">${by}</small>` : "");
   const caps = vm.capacities.length
     ? vm.capacities
         .map(
           (c) =>
             c.tokens
-              ? `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${esc(c.tokens.usedText)} / ${esc(c.tokens.limitText)}</b><span class="stat-label">${esc(c.harnessLabel)} 今天用了多少词元 / 上限${c.resetsAt ? ` · ${esc(c.resetsAt)} 重置` : ""}</span></div></div>`
-              : `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${n(c.percent)}%</b><span class="stat-label">${esc(c.harnessLabel)} 套餐用量${c.windowDays ? ` · ${n(c.windowDays)} 天` : ""}${c.resetsAt ? ` · ${esc(c.resetsAt)} 重置` : ""}</span></div><div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n(c.percent)}" aria-label="${esc(c.harnessLabel)} 套餐已用"><i class="meter-fill level-${esc(c.level)}" style="width:${n(c.percent)}%"></i></div></div>`,
+              ? `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${esc(c.tokens.usedText)} / ${esc(c.tokens.limitText)}</b><span class="stat-label">${esc(c.harnessLabel)} tokens today / limit${c.resetsAt ? ` · resets ${esc(c.resetsAt)}` : ""}</span></div></div>`
+              : `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${n(c.percent)}%</b><span class="stat-label">${esc(c.harnessLabel)} plan usage${c.windowDays ? ` · ${n(c.windowDays)} d` : ""}${c.resetsAt ? ` · resets ${esc(c.resetsAt)}` : ""}</span></div><div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n(c.percent)}" aria-label="${esc(c.harnessLabel)} plan used"><i class="meter-fill level-${esc(c.level)}" style="width:${n(c.percent)}%"></i></div></div>`,
         )
         .join("")
-    : `<div class="quota"><div class="stat"><b class="num muted">—</b><span class="stat-label">套餐用量：暂无</span></div></div>`;
+    : `<div class="quota"><div class="stat"><b class="num muted">—</b><span class="stat-label">Plan usage: none</span></div></div>`;
   const paused = vm.paused.length
-    ? `<div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>已暂停：${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join("、")}</span></div>`
+    ? `<div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>Paused: ${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join(", ")}</span></div>`
     : "";
-  return `<div class="brand"><i class="beat" aria-hidden="true"></i><h1>SIA · Agency</h1></div>${stat(ver, "当前版本", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "累计 Run")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "在忙")}<div class="spacer"></div><div class="topbar-right">${caps}${paused}</div>`;
+  return `<div class="brand"><i class="beat" aria-hidden="true"></i><h1>SIA · Agency</h1></div>${stat(ver, "Version", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "Runs")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "Busy")}<div class="spacer"></div><div class="topbar-right">${caps}${paused}</div>`;
 }
 
 const svg = (body) =>
@@ -71,7 +69,7 @@ export const ICONS = {
 };
 
 export function renderFilters(vm) {
-  if (!vm.filters.length) return `<div class="filters-empty muted small">没有可选的标签。</div>`;
+  if (!vm.filters.length) return `<div class="filters-empty muted small">No filters.</div>`;
   const groups = vm.filters
     .map((g) => {
       const sel = vm.selection[g.key] ?? [];
@@ -84,8 +82,8 @@ export function renderFilters(vm) {
       return `<div class="fgroup" role="group" aria-label="${esc(g.label)}"><span class="fgroup-label">${esc(g.label)}</span>${chips}</div>`;
     })
     .join("");
-  const clear = `<button type="button" class="chip clear" data-clear="1"${vm.selectedCount ? "" : " disabled"}>清除</button>`;
-  const status = vm.selectedCount ? `<span class="muted small" role="status">显示 <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> 行</span>` : "";
+  const clear = `<button type="button" class="chip clear" data-clear="1"${vm.selectedCount ? "" : " disabled"}>Clear</button>`;
+  const status = vm.selectedCount ? `<span class="muted small" role="status">Showing <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> Seats</span>` : "";
   return `${groups}<div class="fgroup fgroup-end">${clear}${status}</div>`;
 }
 
@@ -96,18 +94,18 @@ function renderSegment(s, key = "", selectedRun = null) {
   const tipLines = [
     `<b>${esc(s.stationLabel)}${s.item !== null ? ` · #${esc(s.item)}` : ""}</b>`,
     s.title ? `<span>${esc(s.title)}</span>` : "",
-    `<span class="mono">${esc(s.timeText)}${s.clippedStart ? " · 起点在窗口之前" : ""}</span>`,
+    `<span class="mono">${esc(s.timeText)}${s.clippedStart ? " · starts before the window" : ""}</span>`,
     `<span class="mono muted">Run ${esc(s.run || "—")}${s.lineLabel ? ` · ${esc(s.lineLabel)}` : ""}${s.agency ? ` · ${esc(s.agency)}` : ""}</span>`,
-    s.live ? `<span>进行中</span>` : "",
+    s.live ? `<span>Live</span>` : "",
   ].join("");
-  const aria = `${s.stationLabel}${s.item !== null ? ` #${s.item}` : ""} ${s.title} ${s.timeText}${s.live ? " 进行中" : ""}`;
-  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.thin ? " seg-thin" : ""}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}${selected ? " is-selected" : ""}" style="${paintStyle(s)}left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}${selected ? "（已选中，详情在右侧栏）" : ""}"${selected ? ' aria-current="true"' : ""} data-run="${esc(s.run)}" data-seg="${esc(key)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
+  const aria = `${s.stationLabel}${s.item !== null ? ` #${s.item}` : ""} ${s.title} ${s.timeText}${s.live ? " live" : ""}`;
+  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.thin ? " seg-thin" : ""}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}${selected ? " is-selected" : ""}" style="${paintStyle(s)}left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}${selected ? " (selected, detail in the side panel)" : ""}"${selected ? ' aria-current="true"' : ""} data-run="${esc(s.run)}" data-seg="${esc(key)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
 }
 
 function renderSay(seat) {
   if (seat.busy) {
     const c = seat.current;
-    if (!c) return `<p class="say"><b>在忙</b><span class="muted"> · 没有当前任务的细节</span></p>`;
+    if (!c) return `<p class="say"><b>Busy</b><span class="muted"> · no detail of the current task</span></p>`;
     const bits = [
       c.item !== null ? `<b class="mono">#${esc(c.item)}</b>` : "",
       c.title ? `<b>${esc(c.title)}</b>` : "",
@@ -125,7 +123,7 @@ export function renderLane(seat, selectedRun = null) {
   const segs = seat.segments.map((s, i) => renderSegment(s, `${seat.id}:${s.segId ?? i}`, selectedRun)).join("");
   const runs = seat.runSpans.map((r) => `<li class="run-span run-${esc(r.tone)}${selectedRun !== null && r.run === selectedRun ? " is-selected" : ""}" style="left:${n(r.left)}%;width:${n(r.width)}%" aria-hidden="true"></li>`).join("");
   const marks = seat.marks
-    .map((m) => `<li class="ship${m.left > 80 ? " ship-r" : ""}" style="left:${n(m.left)}%" data-v="${esc(verText(m.version))}" title="${esc(verText(m.version))} · ${esc(m.at ?? "")} 换上" aria-hidden="true"></li>`)
+    .map((m) => `<li class="ship${m.left > 80 ? " ship-r" : ""}" style="left:${n(m.left)}%" data-v="${esc(verText(m.version))}" title="${esc(verText(m.version))} · installed ${esc(m.at ?? "")}" aria-hidden="true"></li>`)
     .join("");
   const now = seat.now === null ? "" : `<i class="now" style="left:${n(seat.now)}%" aria-hidden="true"></i>`;
   const metaParts = [seat.harnessLabel, seat.machine, seat.agency].filter(Boolean);
@@ -134,13 +132,13 @@ export function renderLane(seat, selectedRun = null) {
   return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}>${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seat.name)}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
 }
 
-/** 没量到时间轴时按这个宽度估（偏窄，宁可多让位也不叠字）。 */
+/** Axis width assumed before it is measured (narrow on purpose: better to hide a tick than to overlap text). */
 export const DEFAULT_AXIS_PX = 320;
 export const DEFAULT_FONT_PX = 11;
 
 /**
- * 刻度给“现在”让位，按像素算：measure = { axisPx: 刻度行宽度, fontPx: 刻度字号 }。
- * 估算：“现在”两个汉字加字距约 2.2 倍字号（靠右时再加右内边距约 0.4 倍），刻度是等宽字符，每个约 0.6 倍字号，另留 0.5 倍字号的空隙。
+ * Ticks give way to the "Now" label, in pixels: measure = { axisPx: width of the tick row, fontPx: tick font size }.
+ * Estimate: the label takes about 2.2 font sizes (plus 0.4 of right padding when right-aligned); a tick is monospace, 0.6 per character, plus a 0.5 gap.
  */
 export function clashRange(nowPct, nowRight, label, measure = {}) {
   const axis = measure.axisPx > 0 ? measure.axisPx : DEFAULT_AXIS_PX;
@@ -153,112 +151,102 @@ export function clashRange(nowPct, nowRight, label, measure = {}) {
 }
 
 export function renderTimeline(vm, measure = {}) {
-  const win = vm.window ? `${esc(vm.window.from)} – ${esc(vm.window.to)} · ${n(vm.window.minutes)} 分钟` : "时间窗口未知";
-  const head = `<div class="card-head"><h2>时间线</h2><p class="muted small">${win} · 每行是一个 Agent 的位置，每个色块是一站</p></div>`;
-  if (!vm.window) return `${head}${empty("数据里没有有效的 window，画不出时间轴。")}`;
-  if (!vm.seatTotal) return `${head}${empty("还没有 Agent。")}`;
+  const win = vm.window ? `${esc(vm.window.from)} – ${esc(vm.window.to)} · ${n(vm.window.minutes)} min` : "Window unknown";
+  const head = `<div class="card-head"><h2>Timeline</h2><p class="muted small">${win} · each row is a Seat, each block a Station</p></div>`;
+  if (!vm.window) return `${head}${empty("The data has no valid window, so there is no timeline.")}`;
+  if (!vm.seatTotal) return `${head}${empty("No Seats yet.")}`;
   const hasNow = vm.nowPct !== null && vm.nowPct !== undefined;
   const nowRight = hasNow && vm.nowPct > 90;
-  const nowLabel = hasNow ? `<span class="now-label${nowRight ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">现在</span>` : "";
+  const nowLabel = hasNow ? `<span class="now-label${nowRight ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">Now</span>` : "";
   const clashes = (t) => {
     const [lo, hi] = clashRange(vm.nowPct, nowRight, t.label, measure);
     return t.pct > lo && t.pct < hi;
   };
   const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
-  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map((s) => renderLane(s, vm.selectedRun ?? null)).join("")}</ul>` : empty("没有符合所选标签的行。");
-  const swatches = (items) => items.map(({ cls, style, label }) => `<li><i class="swatch ${esc(cls)}"${style ? ` style="${style}"` : ""}><i class="seg-mark"></i></i><i class="swatch swatch-notch ${esc(cls)}"${style ? ` style="${style}"` : ""} title="窄段刻痕：${esc(label)}"><i class="seg-notch"></i></i>${esc(label)}</li>`).join("");
+  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map((s) => renderLane(s, vm.selectedRun ?? null)).join("")}</ul>` : empty("No Seat matches the selected filters.");
+  const swatches = (items) => items.map(({ cls, style, label }) => `<li><i class="swatch ${esc(cls)}"${style ? ` style="${style}"` : ""}><i class="seg-mark"></i></i><i class="swatch swatch-notch ${esc(cls)}"${style ? ` style="${style}"` : ""} title="Notch on narrow segments: ${esc(label)}"><i class="seg-notch"></i></i>${esc(label)}</li>`).join("");
   const legendItems = vm.line
     ? swatches(vm.line.stations.map((s) => ({ ...s.paint, label: s.label }))) +
-      `<li class="legend-group"><span class="muted">Kernel 的杂务</span></li>` +
+      `<li class="legend-group"><span class="muted">Kernel chores</span></li>` +
       swatches(vm.line.chores.map((c) => ({ ...c.paint, label: c.label })))
-    : swatches(LEGEND.map(([k, label]) => ({ cls: `st-${k}`, style: "", label })));
-  const legend = legendItems + `<li><i class="swatch-ship"></i>换上新版本</li><li><i class="swatch-now"></i>现在</li>`;
+    : swatches(Object.entries(STATION_LABELS).map(([k, label]) => ({ cls: `st-${k}`, style: "", label })));
+  const legend = legendItems + `<li><i class="swatch-ship"></i>New version installed</li><li><i class="swatch-now"></i>Now</li>`;
   return `${head}<div class="board"><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}<ul class="legend">${legend}</ul></div>`;
 }
 
-const LEGEND = [
-  ["implement", "实现"],
-  ["review", "审查"],
-  ["check", "检查"],
-  ["land", "交付"],
-  ["pick", "选活"],
-  ["wait", "等决定"],
-  ["triage", "分诊"],
-];
-
-/** Run 详情（只读，没有任何操作元素；再点同一段或按 Esc 收起）。没选中时返回空串。 */
+/** Run detail (read-only, no controls; the same segment again or Esc closes it). Nothing selected: "". */
 export function renderDetail(d) {
   if (!d) return "";
-  const head = `<div class="card-head"><h2>${esc(d.ordinal)}</h2><p class="muted small">再点一次或按 Esc 收起</p></div>`;
-  if (d.missing) return `${head}<p class="empty">没有这次 Run 的详情。</p>`;
+  const head = `<div class="card-head"><h2>${esc(d.ordinal)}</h2><p class="muted small">Click again or press Esc to close</p></div>`;
+  if (d.missing) return `${head}<p class="empty">No detail for this Run.</p>`;
   const ticket = [
     d.item !== null ? `<b class="mono">#${esc(d.item)}</b>` : "",
-    d.title ? `<span>${esc(seatText(d.title))}</span>` : "",
-    d.ref.url ? `<a href="${esc(d.ref.url)}" target="_blank" rel="noopener noreferrer">打开单</a>` : d.ref.text ? `<span class="mono muted">${esc(d.ref.text)}</span>` : "",
+    d.title ? `<span>${esc(d.title)}</span>` : "",
+    d.ref.url ? `<a href="${esc(d.ref.url)}" target="_blank" rel="noopener noreferrer">Open Order</a>` : d.ref.text ? `<span class="mono muted">${esc(d.ref.text)}</span>` : "",
   ].filter(Boolean);
   const row = (k, v) => `<div class="kv"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
   const stateBadge = `<span class="run-state rs-${d.stateKnown ? esc(d.state) : "unknown"}">${esc(d.stateLabel)}</span>`;
-  const time = [d.startText ? `${esc(d.startText)} 起` : "", d.endText ? `${esc(d.endText)} 止` : "", d.totalText ? `共 ${esc(d.totalText)}` : ""].filter(Boolean).join(" · ");
+  const time = [d.startText ? `from ${esc(d.startText)}` : "", d.endText ? `to ${esc(d.endText)}` : "", d.totalText ? `${esc(d.totalText)} in all` : ""].filter(Boolean).join(" · ");
   const bar = d.stations.length
-    ? `<div class="stbar" role="img" aria-label="各站用时占比">${d.stations.map((s) => `<i class="${s.paint ? esc(s.paint.cls) : `st-${s.known ? esc(s.station) : "unknown"}`}" style="${s.paint?.style ? `${s.paint.style};` : ""}width:${n(s.pct)}%"></i>`).join("")}</div>` +
+    ? `<div class="stbar" role="img" aria-label="Share of time per Station">${d.stations.map((s) => `<i class="${s.paint ? esc(s.paint.cls) : `st-${s.known ? esc(s.station) : "unknown"}`}" style="${s.paint?.style ? `${s.paint.style};` : ""}width:${n(s.pct)}%"></i>`).join("")}</div>` +
       `<ol class="stlist">${d.stations
-        .map((s) => `<li><i class="swatch ${s.paint ? esc(s.paint.cls) : `st-${s.known ? esc(s.station) : "unknown"}`}"${s.paint?.style ? ` style="${s.paint.style}"` : ""}><i class="seg-mark"></i></i><span>${esc(s.label || "未知")}</span><span class="num muted">${esc(s.startText ?? "")}</span><b class="num">${esc(s.durationText)}</b></li>`)
+        .map((s) => `<li><i class="swatch ${s.paint ? esc(s.paint.cls) : `st-${s.known ? esc(s.station) : "unknown"}`}"${s.paint?.style ? ` style="${s.paint.style}"` : ""}><i class="seg-mark"></i></i><span>${esc(s.label || "Unknown")}</span><span class="num muted">${esc(s.startText ?? "")}</span><b class="num">${esc(s.durationText)}</b></li>`)
         .join("")}</ol>`
-    : `<p class="muted small">没有各站记录。</p>`;
-  const link = d.link ? (d.link.url ? `<a href="${esc(d.link.url)}" target="_blank" rel="noopener noreferrer">${esc(d.link.text)}</a>` : `<span class="mono">${esc(d.link.text)}</span>`) : `<span class="muted">还没有交付</span>`;
-  return `${head}<dl class="kvs">${row("单", ticket.length ? ticket.join(" · ") : '<span class="muted">没有单（如选活）</span>')}${row("Agency", esc(d.agency || "—"))}${row("Agent", esc(d.seat || "—"))}${row("产线", esc(d.line || "—"))}${row("状态", `${stateBadge}${time ? ` <span class="muted small">${time}</span>` : ""}`)}${row("结果", d.result ? esc(seatText(d.result)) : '<span class="muted">还没有结果</span>')}${row("交付", link)}</dl><h3 class="sub">各站用时</h3>${bar}`;
+    : `<p class="muted small">No Station records.</p>`;
+  const link = d.link ? (d.link.url ? `<a href="${esc(d.link.url)}" target="_blank" rel="noopener noreferrer">${esc(d.link.text)}</a>` : `<span class="mono">${esc(d.link.text)}</span>`) : `<span class="muted">Nothing delivered yet</span>`;
+  return `${head}<dl class="kvs">${row("Order", ticket.length ? ticket.join(" · ") : '<span class="muted">No Order (picking, for example)</span>')}${row("Agency", esc(d.agency || "—"))}${row("Seat", esc(d.seat || "—"))}${row("Line", esc(d.line || "—"))}${row("State", `${stateBadge}${time ? ` <span class="muted small">${time}</span>` : ""}`)}${row("Result", d.result ? esc(d.result) : '<span class="muted">No result yet</span>')}${row("Deliverable", link)}</dl><h3 class="sub">Time per Station</h3>${bar}`;
 }
 
 export function renderDecisions(d) {
-  const head = `<div class="card-head"><h2>决策</h2><p class="muted small">由决策 Agent 处理，你只看</p></div>`;
-  if (!d.items.length) return `${head}${empty("还没有决策记录。")}`;
+  const head = `<div class="card-head"><h2>Decisions</h2><p class="muted small">Made by the decision Agent; read-only</p></div>`;
+  if (!d.items.length) return `${head}${empty("No decisions yet.")}`;
   const rows = d.items
     .map((i) => {
-      const when = i.kind === "thinking" && i.ago ? `已 ${i.ago}` : i.at ? i.at : "时间未知";
+      const when = i.kind === "thinking" && i.ago ? `for ${i.ago}` : i.at ? i.at : "time unknown";
       const waited = i.waited ? `<span class="d-waited num">${esc(i.waited)}</span>` : "";
       const reason = i.reason ? `<p class="d-reason small muted" title="${esc(i.reason)}">${esc(i.reason)}</p>` : "";
       const full = [i.subject, i.at, i.waited, i.reason, i.by].filter(Boolean).join("\n");
-      return `<li class="decision ${decisionClass(i)}" tabindex="0" title="${esc(full)}"><span class="dk">${esc(i.kindLabel || "未知")}</span><div class="d-body"><p class="d-subject">${esc(i.subject)}</p><p class="d-meta small muted"><span class="num">${esc(when)}</span>${waited}</p>${reason}</div></li>`;
+      return `<li class="decision ${decisionClass(i)}" tabindex="0" title="${esc(full)}"><span class="dk">${esc(i.kindLabel || "Unknown")}</span><div class="d-body"><p class="d-subject">${esc(i.subject)}</p><p class="d-meta small muted"><span class="num">${esc(when)}</span>${waited}</p>${reason}</div></li>`;
     })
     .join("");
-  const more = d.total > d.items.length ? `<p class="small muted">另有 ${d.total - d.items.length} 条较早的记录未列出。</p>` : "";
+  const more = d.total > d.items.length ? `<p class="small muted">${d.total - d.items.length} older not listed.</p>` : "";
   return `${head}<ul class="decision-list">${rows}</ul>${more}`;
 }
 
 export function renderFeed(f) {
-  const head = `<div class="card-head"><h2>正在发生</h2><p class="muted small">新的在上</p></div>`;
-  if (!f.count) return `${head}${empty("暂时没有事件。")}`;
+  const head = `<div class="card-head"><h2>Happening now</h2><p class="muted small">Newest first</p></div>`;
+  if (!f.count) return `${head}${empty("No events yet.")}`;
   const rows = f.items
-    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">${esc(e.seatLabel)} · </span>`}${esc(seatText(e.text))}</span></li>`)
+    .map((e) => `<li class="ev"><b class="num">${esc(e.at ?? "--:--")}</b><span class="ev-kind">${esc(e.kindLabel)}</span><span class="ev-text">${e.seat === null ? "" : `<span class="muted">${esc(e.seatLabel)} · </span>`}${esc(e.text)}</span></li>`)
     .join("");
   return `${head}<ul class="feed-list">${rows}</ul>`;
 }
 
-/** “今天 各 Agency 交付了几个”，如 “SIA 3 · console 9”。没有任何 Agency 时为空串。 */
+/** Deliverables per Agency today, as "SIA 3 · console 9". No Agency: "". */
 export function todayByAgency(dv) {
   const list = dv?.today ?? [];
   return list.map((t) => `${esc(t.label)} <span class="num">${n(t.count)}</span>`).join(" · ");
 }
 
 export function renderDeliverables(dv) {
-  const filt = dv.filter.length ? ` · 只看 ${dv.filter.map(esc).join("、")}（随上方标签）` : "";
-  const head = `<div class="card-head"><h2>最近交付</h2><p class="muted small dv-filter"><span class="num">${n(dv.count)}</span> 条${filt}</p></div>`;
+  const filt = dv.filter.length ? ` · only ${dv.filter.map(esc).join(", ")} (follows the filters above)` : "";
+  const head = `<div class="card-head"><h2>Recent deliverables</h2><p class="muted small dv-filter"><span class="num">${n(dv.count)}</span> listed${filt}</p></div>`;
   if (!dv.count) {
-    if (!dv.filter.length) return `${head}${empty("还没有交付记录。")}`;
+    if (!dv.filter.length) return `${head}${empty("No deliverables yet.")}`;
     const todayN = dv.today.filter((t) => dv.filter.includes(t.label)).reduce((s, t) => s + n(t.count), 0);
-    return `${head}${empty(`${dv.filter.join("、")} 今天没有交付（今天 ${todayN} 个，最近也没有）。`)}`;
+    return `${head}${empty(`${dv.filter.join(", ")}: no deliverables (${todayN} today, none recently).`)}`;
   }
   const rows = dv.items
     .map((i) => {
       const meta = [i.run ? `Run ${esc(i.run)}` : "", i.seat !== null ? esc(i.seatLabel) : ""].filter(Boolean).join(" · ");
-      const link = i.link ? `<a class="dv-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">链接</a>` : "";
-      return `<li class="dv"><span class="dv-at mono">${esc(i.at ?? "时间未知")}</span><span class="tag">${esc(i.agencyLabel || "未知")}</span><b class="dv-what">${esc(i.text)}</b><span class="dv-sum">${esc(seatText(i.summary))}</span><span class="dv-meta mono">${meta}</span>${link}</li>`;
+      const link = i.link ? `<a class="dv-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Link</a>` : "";
+      return `<li class="dv"><span class="dv-at mono">${esc(i.at ?? "time unknown")}</span><span class="tag">${esc(i.agencyLabel || "Unknown")}</span><b class="dv-what">${esc(i.text)}</b><span class="dv-sum">${esc(i.summary)}</span><span class="dv-meta mono">${meta}</span>${link}</li>`;
     })
     .join("");
   return `${head}<ol class="dv-list">${rows}</ol>`;
 }
 
-// 状态不只靠颜色：每种状态一个不同的图形（对勾 / 半圆 / 禁止 / 空圈）加文字。
+// State is not colour alone: each has its own mark (check / half circle / barred / empty circle) plus words.
 const PIPE_ICONS = {
   done: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'),
   doing: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'),
@@ -268,19 +256,19 @@ const PIPE_ICONS = {
   arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   arrowDown: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
 };
-const stageNum = (id) => (id === "" ? "" : `阶段 ${esc(id)}`);
+const stageNum = (id) => (id === "" ? "" : `stage ${esc(id)}`);
 
 function renderFlow(p) {
-  if (!p.flow.length) return `<p class="empty">没有这条产线的站数据。</p>`;
+  if (!p.flow.length) return `<p class="empty">No Station data for this Line.</p>`;
   const nameOf = (id) => p.flow.find((x) => x.id === id)?.name ?? id;
   const steps = p.flow
     .map((f, i) => {
       const state = f.ready
-        ? `<span class="flow-state">${PIPE_ICONS.done}<span>已开通</span></span>`
-        : `<span class="flow-state">${PIPE_ICONS[f.status === "unknown" ? "unknown" : "blocked"]}<span>${esc(f.status === "unknown" ? f.statusLabel : "未开通")}</span></span>`;
-      const needs = !f.ready && f.needsStage ? `<small class="flow-needs">等${stageNum(f.needsStage)}</small>` : "";
+        ? `<span class="flow-state">${PIPE_ICONS.done}<span>Open</span></span>`
+        : `<span class="flow-state">${PIPE_ICONS[f.status === "unknown" ? "unknown" : "blocked"]}<span>${esc(f.status === "unknown" ? f.statusLabel : "Not open")}</span></span>`;
+      const needs = !f.ready && f.needsStage ? `<small class="flow-needs">Waits for ${stageNum(f.needsStage)}</small>` : "";
       const who = f.who ? `<small class="flow-who tag">${esc(f.who)}</small>` : "";
-      const back = f.backTo ? `<small class="flow-back">不合格 → 退回 ${esc(nameOf(f.backTo))}</small>` : "";
+      const back = f.backTo ? `<small class="flow-back">Fails → back to ${esc(nameOf(f.backTo))}</small>` : "";
       const arrow = i < p.flow.length - 1 ? `<i class="flow-arrow" aria-hidden="true"><span class="arr-h">${PIPE_ICONS.arrow}</span><span class="arr-v">${PIPE_ICONS.arrowDown}</span></i>` : "";
       return `<li class="flow-step ${f.ready ? "is-ready" : "is-not-ready"}" data-flow="${esc(f.id)}"><div class="flow-box"><span class="flow-n num">${i + 1}</span><b class="flow-name">${esc(f.name)}</b>${who}${state}${needs}${back}</div>${arrow}</li>`;
     })
@@ -290,14 +278,14 @@ function renderFlow(p) {
 
 function renderStages(p) {
   const s = p.summary;
-  if (!s.total) return `<p class="empty">没有阶段数据。</p>`;
-  const cur = s.current ? `当前在 <b>阶段 ${esc(s.current.id)} ${esc(s.current.name)}</b>（${esc(s.current.statusLabel)}）` : "全部阶段已完成";
-  const sum = `<p class="pipe-summary small" role="status"><span class="num">${s.done}</span>/<span class="num">${s.total}</span> 已完成 · <span class="num">${s.blocked}</span> 个被卡住 · ${cur}</p>`;
+  if (!s.total) return `<p class="empty">No stage data.</p>`;
+  const cur = s.current ? `now at <b>stage ${esc(s.current.id)} ${esc(s.current.name)}</b> (${esc(s.current.statusLabel)})` : "all stages done";
+  const sum = `<p class="pipe-summary small" role="status"><span class="num">${s.done}</span>/<span class="num">${s.total}</span> done · <span class="num">${s.blocked}</span> blocked · ${cur}</p>`;
   const rows = p.stages
     .map((st) => {
-      const who = st.who.length ? st.who.map((w) => `<span class="tag who-${esc(w.key)}">${esc(w.label)}</span>`).join("") : `<span class="muted small">未指定</span>`;
-      const blocked = st.status === "blocked" ? `<span class="stage-blocked small"><b>卡在：</b>${esc(st.blockedBy || "原因未写明")}</span>` : "";
-      const detail = `<dl class="stage-detail small"><div class="kv"><dt>完成判据</dt><dd>${st.doneWhen ? esc(st.doneWhen) : '<span class="muted">未写明</span>'}</dd></div><div class="kv"><dt>证据</dt><dd>${st.evidence ? esc(st.evidence) : '<span class="muted">暂无</span>'}</dd></div></dl>`;
+      const who = st.who.length ? st.who.map((w) => `<span class="tag who-${esc(w.key)}">${esc(w.label)}</span>`).join("") : `<span class="muted small">Unassigned</span>`;
+      const blocked = st.status === "blocked" ? `<span class="stage-blocked small"><b>Blocked on: </b>${esc(st.blockedBy || "reason not given")}</span>` : "";
+      const detail = `<dl class="stage-detail small"><div class="kv"><dt>Done when</dt><dd>${st.doneWhen ? esc(st.doneWhen) : '<span class="muted">not given</span>'}</dd></div><div class="kv"><dt>Evidence</dt><dd>${st.evidence ? esc(st.evidence) : '<span class="muted">none</span>'}</dd></div></dl>`;
       return `<li class="stage-item"><details class="stage ps-${esc(st.status)}" data-stage="${esc(st.id)}"><summary><span class="stage-id num">${esc(st.id)}</span><b class="stage-name">${esc(st.name)}</b><span class="stage-state">${PIPE_ICONS[st.status]}<span>${esc(st.statusLabel)}</span></span><span class="stage-who">${who}</span>${blocked}</summary>${detail}</details></li>`;
     })
     .join("");
@@ -305,39 +293,39 @@ function renderStages(p) {
 }
 
 function renderNeeds(p) {
-  if (!p.needs.length) return `<p class="empty">没有需要负责人提供的事项。</p>`;
+  if (!p.needs.length) return `<p class="empty">Nothing is needed from the owner.</p>`;
   const rows = p.needs
     .map((o) => {
-      const mark = o.done ? `<span class="need-state">${PIPE_ICONS.done}<span>已提供</span></span>` : `<span class="need-state">${PIPE_ICONS.todo}<span>未提供</span></span>`;
-      const why = o.why ? `<span class="need-why small">${o.done ? "" : "为什么非他不可："}${esc(o.why)}</span>` : "";
-      const stage = o.stage ? `<span class="need-stage small">${o.done ? "对应" : "卡住"}${stageNum(o.stage)}</span>` : "";
+      const mark = o.done ? `<span class="need-state">${PIPE_ICONS.done}<span>Given</span></span>` : `<span class="need-state">${PIPE_ICONS.todo}<span>Not given</span></span>`;
+      const why = o.why ? `<span class="need-why small">${o.done ? "" : "Why only the owner: "}${esc(o.why)}</span>` : "";
+      const stage = o.stage ? `<span class="need-stage small">${o.done ? "For " : "Blocks "}${stageNum(o.stage)}</span>` : "";
       return `<li class="need ${o.done ? "is-done" : "is-open"}">${mark}<b class="need-item">${esc(o.item)}</b>${why}${stage}</li>`;
     })
     .join("");
   return `<ul class="needs">${rows}</ul>`;
 }
 
-/** 搭建进度 + 等负责人提供：在搭这条产线，不是产线本身，默认收起成一行汇总。 */
+/** Setup progress + what the owner must provide: this builds the Line, it is not the Line; collapsed to one summary line. */
 function renderBuild(p) {
   const s = p.summary;
-  const sum = `搭建进度 <span class="num">${s.done}</span>/<span class="num">${s.total}</span> 已完成 · 等负责人提供 <span class="num">${p.needsOpen}</span> 项未给`;
-  return `<details class="pipe-build"><summary>${sum}<span class="muted small"> · 点开看全部</span></summary><h4 class="sub">搭建进度</h4>${renderStages(p)}<h4 class="sub">等负责人提供（<span class="num">${p.needsOpen}</span> 项未给）</h4>${renderNeeds(p)}</details>`;
+  const sum = `Setup <span class="num">${s.done}</span>/<span class="num">${s.total}</span> done · <span class="num">${p.needsOpen}</span> awaited from the owner`;
+  return `<details class="pipe-build"><summary>${sum}<span class="muted small"> · open for all</span></summary><h4 class="sub">Setup</h4>${renderStages(p)}<h4 class="sub">Awaited from the owner (<span class="num">${p.needsOpen}</span> open)</h4>${renderNeeds(p)}</details>`;
 }
 
 export function renderPipeline(p) {
-  if (p.error !== null && p.error !== undefined) return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${esc(p.agencyLabel)} · ${esc(p.lineLabel)}</h3></div><p class="empty pipe-error" role="status">读不到产线数据。<span class="muted small">${esc(p.error)}</span></p></article>`;
-  const upd = p.updated ? `<span class="muted small">更新于 <span class="num">${esc(p.updated)}</span></span>` : "";
-  return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${esc(p.agencyLabel)} · ${esc(p.lineLabel)}</h3>${upd}</div><h4 class="sub">这条产线的站</h4>${renderFlow(p)}${renderBuild(p)}</article>`;
+  if (p.error !== null && p.error !== undefined) return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${esc(p.agencyLabel)} · ${esc(p.lineLabel)}</h3></div><p class="empty pipe-error" role="status">Cannot read the Line's data. <span class="muted small">${esc(p.error)}</span></p></article>`;
+  const upd = p.updated ? `<span class="muted small">Updated <span class="num">${esc(p.updated)}</span></span>` : "";
+  return `<article class="pipe" data-pipeline="${esc(p.name)}"><div class="pipe-head"><h3>${esc(p.agencyLabel)} · ${esc(p.lineLabel)}</h3>${upd}</div><h4 class="sub">Stations of this Line</h4>${renderFlow(p)}${renderBuild(p)}</article>`;
 }
 
-/** “产线”：有 Line 包时一行画出各站。正在跑的亮着（高亮边框 + “在跑”字样）；blocked 的发灰、虚线框，写 why。 */
+/** The Line panel with a Line pack: one row of Stations. A running one is lit (bright edge + "Running"); a blocked one is grey, dashed, with its why. */
 export function renderLineBoard(line) {
   if (!line) return "";
-  const head = `<div class="card-head"><h2>产线</h2><p class="muted small">${esc(line.lineLabel)}${line.name ? ` · ${esc(line.name)}` : ""}</p></div>`;
+  const head = `<div class="card-head"><h2>Line</h2><p class="muted small">${esc(line.lineLabel)}${line.name ? ` · ${esc(line.name)}` : ""}</p></div>`;
   const items = line.stations
     .map((s) => {
       const state = s.blocked ? "is-blocked" : s.running ? "is-running" : "is-idle";
-      const text = s.blocked ? "卡住" : s.running ? "在跑" : "空着";
+      const text = s.blocked ? "Blocked" : s.running ? "Running" : "Idle";
       const why = s.blocked && s.why ? `<span class="line-why">${esc(s.why)}</span>` : "";
       const swatch = s.blocked ? "" : `<i class="swatch ${esc(s.paint.cls)}"${s.paint.style ? ` style="${s.paint.style}"` : ""}><i class="seg-mark"></i></i>`;
       return `<li class="line-st ${state}" data-station="${esc(s.id)}"${s.running && !s.blocked ? ' aria-current="true"' : ""}>${swatch}<span class="line-name">${esc(s.label)}</span><span class="line-state">${text}</span>${why}</li>`;
@@ -346,15 +334,15 @@ export function renderLineBoard(line) {
   return `${head}<ol class="line-row">${items}</ol>`;
 }
 
-/** “产线”区块：没有 pipelines 时返回空串（页面隐藏）。 */
+/** The Line block: "" without pipelines (the page hides it). */
 export function renderPipelines(vm) {
   if (!vm) return "";
-  const head = `<div class="card-head"><h2>产线</h2><p class="muted small">${vm.filter.length ? `只看 ${vm.filter.map(esc).join("、")}（随上方标签）` : "每个 Agency 一块"}</p></div>`;
-  if (!vm.items.length) return `${head}${empty(`${vm.filter.join("、")} 没有产线数据。`)}`;
+  const head = `<div class="card-head"><h2>Line</h2><p class="muted small">${vm.filter.length ? `only ${vm.filter.map(esc).join(", ")} (follows the filters above)` : "one block per Agency"}</p></div>`;
+  if (!vm.items.length) return `${head}${empty(`${vm.filter.join(", ")}: no Line data.`)}`;
   return `${head}${vm.items.map(renderPipeline).join("")}`;
 }
 
-/** 整页：返回各区块的 HTML，main.js 负责放进对应容器。 */
+/** The whole page: HTML per block; main.js puts each into its slot. */
 export function renderConsole(vm, measure = {}) {
   return {
     banner: renderAge(vm.age) + renderSourceBanner(vm.source),
@@ -369,7 +357,7 @@ export function renderConsole(vm, measure = {}) {
   };
 }
 
-// ---------- Waiting on you（这一块的界面文字是英文） ----------
+// ---------- Waiting on you ----------
 
 const GITHUB_ISSUE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/;
 const issueLink = (url, text) => (GITHUB_ISSUE.test(url ?? "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
@@ -464,26 +452,26 @@ export function renderWaiting(st) {
   return `${head}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}`;
 }
 
-// ---------- 和 leader 对话 ----------
+// ---------- Chat with leader ----------
 
 function renderCard(p, busy) {
   const kind = Object.hasOwn(PROPOSAL_KINDS, p.kind) ? PROPOSAL_KINDS[p.kind] : null;
   const field = (name, value) => (value ? `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>` : "");
-  const fields = `<dl class="prop-fields">${field("发到", p.repo)}${field("标签", (p.labels ?? []).join("、"))}${field("标题", p.title)}</dl>${p.body ? `<div class="prop-body">${esc(p.body)}</div>` : ""}`;
-  const head = `<p class="prop-kind">提议 · ${esc(kind ? kind.label : p.kind || "看不懂的卡片")}</p>`;
-  if (p.status === "invalid") return `<article class="prop is-invalid">${head}${fields}<p class="prop-state">这张卡写得不对，不能提交：${esc(p.reason)}。可以让 leader 重写。</p></article>`;
-  if (p.status === "discarded") return `<article class="prop is-discarded">${head}${fields}<p class="prop-state">已放弃，没有提交。</p></article>`;
+  const fields = `<dl class="prop-fields">${field("To", p.repo)}${field("Labels", (p.labels ?? []).join(", "))}${field("Title", p.title)}</dl>${p.body ? `<div class="prop-body">${esc(p.body)}</div>` : ""}`;
+  const head = `<p class="prop-kind">Proposal · ${esc(kind ? kind.label : p.kind || "unreadable card")}</p>`;
+  if (p.status === "invalid") return `<article class="prop is-invalid">${head}${fields}<p class="prop-state">This card is malformed and cannot be filed: ${esc(p.reason)}. Ask leader to rewrite it.</p></article>`;
+  if (p.status === "discarded") return `<article class="prop is-discarded">${head}${fields}<p class="prop-state">Discarded, not filed.</p></article>`;
   if (p.status === "filed") {
     const link = GITHUB_ISSUE.test(p.url ?? "") ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">#${esc(p.number)}</a>` : `#${esc(p.number)}`;
-    return `<article class="prop is-filed">${head}${fields}<p class="prop-state">已提交：${link}</p></article>`;
+    return `<article class="prop is-filed">${head}${fields}<p class="prop-state">Filed: ${link}</p></article>`;
   }
   const off = busy ? " disabled" : "";
-  const note = `点“提交到 GitHub”才会在 ${esc(p.repo)} 开这个 issue，不点就不会提交。${kind?.target === "order" ? "提交后还要先经过批准才开工。" : ""}`;
-  return `<article class="prop is-open">${head}${fields}<p class="prop-note">${note}</p>${p.error ? `<p class="prop-error">没提交成功：${esc(p.error)}</p>` : ""}${busy ? `<p class="prop-note">正在处理……</p>` : ""}<div class="prop-actions"><button type="button" class="btn btn-primary" data-file="${esc(p.id)}"${off}>提交到 GitHub</button><button type="button" class="btn" data-discard="${esc(p.id)}"${off}>不要</button></div></article>`;
+  const note = `"File on GitHub" opens this issue in ${esc(p.repo)}. Nothing is filed until you click.${kind?.target === "order" ? " An Order still needs approval before work starts." : ""}`;
+  return `<article class="prop is-open">${head}${fields}<p class="prop-note">${note}</p>${p.error ? `<p class="prop-error">Not filed: ${esc(p.error)}</p>` : ""}${busy ? `<p class="prop-note">Working…</p>` : ""}<div class="prop-actions"><button type="button" class="btn btn-primary" data-file="${esc(p.id)}"${off}>File on GitHub</button><button type="button" class="btn" data-discard="${esc(p.id)}"${off}>Discard</button></div></article>`;
 }
 
 function renderMessage(m, busyCards) {
-  const who = m.role === "owner" ? "你" : "leader";
+  const who = m.role === "owner" ? "You" : "leader";
   const cls = `msg msg-${m.role === "owner" ? "owner" : "leader"}${m.error ? " has-error" : ""}`;
   const text = m.text ? `<p class="msg-text">${esc(m.text)}</p>` : "";
   const error = m.error ? `<p class="msg-error">${esc(m.error)}</p>` : "";
@@ -491,17 +479,17 @@ function renderMessage(m, busyCards) {
   return `<li class="${cls}"><p class="msg-meta"><b>${who}</b><time class="mono">${esc(formatClock(m.at) ?? "")}</time></p>${text}${error}${cards}</li>`;
 }
 
-/** 对话记录。available 为 false：页面不是由本地服务打开的，对话用不了。 */
+/** The chat log. available false: the page is not served by the local server, so chat cannot work. */
 export function renderChatLog({ available, messages, busyCards = new Set() }) {
-  if (available === false) return `<li class="chat-empty">这里的对话要用 <code>npm start</code> 打开页面才能用（现在的页面不是由本地服务打开的）。</li>`;
-  if (!messages.length) return `<li class="chat-empty">还没有对话。想让工厂做什么、改什么，直接说；leader 会先复述它的理解，要记下来的事会做成卡片，等你点了才提交。</li>`;
+  if (available === false) return `<li class="chat-empty">Chat needs the page opened with <code>npm start</code>. This page is not served by the local server.</li>`;
+  if (!messages.length) return `<li class="chat-empty">No messages yet. Say what the Agency should do or change. leader restates it first; anything to record becomes a card, filed only when you click.</li>`;
   return messages.map((m) => renderMessage(m, busyCards)).join("");
 }
 
-/** leader 正在回的那一条：字一段段出来；正在写的提议卡不显示原文。 */
+/** The reply leader is writing: text arrives in pieces; a proposal card in progress is not shown raw. */
 export function renderChatPending(pending) {
   if (!pending) return "";
   const { text, drafting } = streamingText(pending.raw);
-  const body = text ? `<p class="msg-text">${esc(text)}<i class="caret" aria-hidden="true"></i></p>` : `<p class="msg-text muted">正在看目标、issue 和工厂状态……<i class="caret" aria-hidden="true"></i></p>`;
-  return `<div class="msg msg-leader is-pending"><p class="msg-meta"><b>leader</b><span>正在回</span></p>${body}${drafting ? `<p class="prop-note">正在写一张提议卡……</p>` : ""}</div>`;
+  const body = text ? `<p class="msg-text">${esc(text)}<i class="caret" aria-hidden="true"></i></p>` : `<p class="msg-text muted">Reading the goal, issues and Agency state…<i class="caret" aria-hidden="true"></i></p>`;
+  return `<div class="msg msg-leader is-pending"><p class="msg-meta"><b>leader</b><span>replying</span></p>${body}${drafting ? `<p class="prop-note">Writing a proposal card…</p>` : ""}</div>`;
 }

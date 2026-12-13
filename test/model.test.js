@@ -5,6 +5,7 @@ import {
   buildConsole, parseWindow, toPct, clipSegment, mergeSegments, buildTicks, nowPct, idleFor, formatDuration,
   deriveFilters, matchesSelection, filterSeats, toggleSelection, clearSelection, pruneSelection,
   buildDeliverables, safeLink, buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel, MIN_SEG_PCT,
+  STATION_LABELS, LINE_LABELS,
 } from "../src/model.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
@@ -75,14 +76,15 @@ test("进行中且没有 end 的段：在忙的产线最后一段贴着“现在
   assert.equal(s.segments.length, 1);
   assert.equal(s.segments[0].left + s.segments[0].width, s.now);
   assert.equal(s.now, 75);
-  assert.deepEqual(validateData({ window: WIN, seats: [raw] }).warnings, ["seats[0].segments[1] 没有 end 且不是 live，已丢掉"]);
+  assert.deepEqual(validateData({ window: WIN, seats: [raw] }).warnings, ["seats[0].segments[1] has no end and is not live, dropped"]);
   assert.equal(validateData({ window: WIN, seats: [raw] }).ok, true);
 });
 
 test("分诊站：有名字，不是“未知”", () => {
-  assert.equal(stationLabel("triage"), "分诊");
+  assert.equal(stationLabel("triage"), STATION_LABELS.triage);
+  assert.equal(STATION_LABELS.triage, "Triage");
   const vm = buildConsole({ window: WIN, seats: [{ id: 1, segments: [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:40:00+08:00", { station: "triage" }), seg("2026-12-10T10:40:00+08:00", "2026-12-10T10:50:00+08:00", { station: "zzz" })] }] });
-  assert.deepEqual(vm.seats[0].segments.map((x) => [x.stationLabel, x.known]), [["分诊", true], ["zzz", false]]);
+  assert.deepEqual(vm.seats[0].segments.map((x) => [x.stationLabel, x.known]), [[STATION_LABELS.triage, true], ["zzz", false]]);
 });
 
 test("很短的段：有最小宽度，不盖住相邻的段，也不越过“现在”线", () => {
@@ -92,7 +94,7 @@ test("很短的段：有最小宽度，不盖住相邻的段，也不越过“�
   // 30 秒 = 0.83%，不短于最小宽度 → 原样；10 秒 = 0.28% → 撑到最小宽度
   const a = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00")], "2026-12-10T11:00:00+08:00").segments[0];
   assert.equal(a.width, MIN_SEG_PCT);
-  assert.equal(a.timeText, "10:10–10:10（不到 1 分钟）");
+  assert.equal(a.timeText, "10:10–10:10 (under 1 min)");
   // 紧挨着下一段：不能盖住它
   const b = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00", { station: "implement" }), seg("2026-12-10T10:10:10+08:00", "2026-12-10T10:20:00+08:00", { station: "review" })], "2026-12-10T11:00:00+08:00").segments;
   assert.ok(b[0].left + b[0].width <= b[1].left + 1e-9);
@@ -133,7 +135,7 @@ test("buildConsole：窗口之外的段被丢掉，窗口里的段与数据对�
   });
   assert.equal(vm.seats[0].segments.length, 1);
   assert.equal(vm.seats[0].segments[0].width, 25);
-  assert.equal(vm.seats[0].segments[0].stationLabel, "审查");
+  assert.equal(vm.seats[0].segments[0].stationLabel, STATION_LABELS.review);
 });
 
 test("很短的段不写字，宽的写字；同一 Run 有连续的 run 线", () => {
@@ -172,13 +174,13 @@ test("“现在”线：在窗口内给位置，窗口外不画", () => {
 test("空闲时长：从最后一段的结束算（用原始数据，不受裁剪）", () => {
   const now = Date.parse("2026-12-10T12:00:00+08:00");
   const r = idleFor([seg("2026-12-10T09:00:00+08:00", "2026-12-10T10:00:00+08:00"), seg("2026-12-10T09:00:00+08:00", "2026-12-10T11:15:00+08:00")], now);
-  assert.equal(r.text, "45 分钟");
+  assert.equal(r.text, "45 min");
   assert.equal(idleFor([], now), null);
   assert.equal(idleFor(undefined, now), null);
   assert.equal(idleFor([seg("x", "y")], now), null);
   assert.equal(formatDuration(-1), null);
-  assert.equal(formatDuration(30 * 1000), "不到 1 分钟");
-  assert.equal(formatDuration(3 * 3600 * 1000 + 20 * 60000), "3 小时 20 分");
+  assert.equal(formatDuration(30 * 1000), "under 1 min");
+  assert.equal(formatDuration(3 * 3600 * 1000 + 20 * 60000), "3 h 20 min");
 });
 
 test("空闲席位的“现在在做什么”：空闲多久；没有任何段则不给时长", () => {
@@ -186,7 +188,7 @@ test("空闲席位的“现在在做什么”：空闲多久；没有任何段�
     window: WIN, generated_at: WIN.end,
     seats: [{ id: 1, state: "idle", segments: [seg("2026-12-10T10:00:00+08:00", "2026-12-10T11:30:00+08:00")] }, { id: 2, state: "idle", segments: [] }],
   });
-  assert.equal(vm.seats[0].idle.text, "30 分钟");
+  assert.equal(vm.seats[0].idle.text, "30 min");
   assert.equal(vm.seats[1].idle, null);
   assert.equal(vm.seats[1].hasSegments, false);
 });
@@ -201,7 +203,7 @@ test("在忙席位：current 的单号、标题、Station、模型、last_line�
     ],
   });
   const [a, b, c] = vm.seats;
-  assert.deepEqual([a.current.item, a.current.title, a.current.stationLabel, a.current.model, a.current.lastLine], [7, "活", "审查", "m-r", "跑测试"]);
+  assert.deepEqual([a.current.item, a.current.title, a.current.stationLabel, a.current.model, a.current.lastLine], [7, "活", STATION_LABELS.review, "m-r", "跑测试"]);
   assert.equal(b.current.model, "mm");
   assert.equal(c.current, null);
   assert.equal(vm.seatBusy, 3);
@@ -234,15 +236,16 @@ test("产线标签组：line 为空或 default 是默认产线，android-to-harm
     mk(5, { category: "line", line: "new-one" }),
   ]);
   const g = f.find((x) => x.key === "category");
-  assert.equal(g.label, "产线");
+  assert.equal(g.label, "Line");
   assert.deepEqual(g.options.map((o) => [o.value, o.label, o.count]), [
-    ["android-to-harmony", "安卓转鸿蒙", 1], ["default", "默认产线", 2], ["new-one", "new-one", 1], ["picking", "选活", 1],
+    ["android-to-harmony", LINE_LABELS["android-to-harmony"], 1], ["default", LINE_LABELS.default, 2], ["new-one", "new-one", 1], ["picking", STATION_LABELS.pick, 1],
   ]);
+  assert.deepEqual([LINE_LABELS.default, LINE_LABELS["android-to-harmony"], LINE_LABELS.picking], ["Default Line", "Android to HarmonyOS", STATION_LABELS.pick]);
 });
 
 test("时间线的行叫“N 号 <Harness>”", () => {
   const vm = buildConsole(live);
-  assert.deepEqual(vm.seats.map((s) => s.name), ["1 号 Claude Code", "2 号 Claude Code", "3 号 Claude Code", "4 号 Claude Code", "5 号 Claude Code", "6 号 Claude Code", "7 号 Codex", "8 号 Codex"]);
+  assert.deepEqual(vm.seats.map((s) => s.name), ["Seat 1 · Claude Code", "Seat 2 · Claude Code", "Seat 3 · Claude Code", "Seat 4 · Claude Code", "Seat 5 · Claude Code", "Seat 6 · Claude Code", "Seat 7 · Codex", "Seat 8 · Codex"]);
 });
 
 test("标签：从数据里现算，不写死 harness / 机器的名字", () => {
@@ -367,7 +370,7 @@ test("套餐与暂停：按 harness 可有多个或没有；未知 harness 原�
   assert.equal(buildCapacities(undefined).length, 0);
   const c = buildCapacities([{ harness: "claude-code", percent: 55 }, { harness: "opencode", percent: 95 }, { percent: "x" }], Date.now());
   assert.deepEqual(c.map((x) => [x.harnessLabel, x.level]), [["Claude Code", "normal"], ["OpenCode", "critical"]]);
-  assert.deepEqual(buildPaused(["picking", "别的", 3]).map((p) => p.label), ["选活", "别的"]);
+  assert.deepEqual(buildPaused(["picking", "别的", 3]).map((p) => p.label), [STATION_LABELS.pick, "别的"]);
   assert.deepEqual(buildPaused(undefined), []);
 });
 
@@ -382,7 +385,7 @@ test("顶栏数字：版本、今天几版、累计 Run、几个在忙", () => {
 });
 
 test("未知 Station 原样显示；缺栏目、空对象、乱输入不抛错", () => {
-  assert.equal(stationLabel("review"), "审查");
+  assert.equal(stationLabel("review"), STATION_LABELS.review);
   assert.equal(stationLabel("teleport"), "teleport");
   for (const bad of [undefined, null, 5, "x", [], {}, { seats: "x", window: 3, decisions: {}, feed: 1, releases: null }]) {
     const vm = buildConsole(bad);
@@ -410,7 +413,7 @@ test("回退：live 合格用 live；读不到或格式不对退回样例并写�
   assert.match(a.source.reason, /HTTP 404/);
   const b = resolveSource({ live: { seats: 1 }, sample });
   assert.equal(b.source.kind, "sample");
-  assert.match(b.source.reason, /格式不对/);
+  assert.match(b.source.reason, /malformed/);
   assert.match(b.source.reason, /window/);
   assert.equal(resolveSource({ live: "坏", sample }).source.kind, "sample");
 });
@@ -418,9 +421,9 @@ test("回退：live 合格用 live；读不到或格式不对退回样例并写�
 test("回退：live 内容不是合法 JSON 归为“格式不对”，不是“读不到”", () => {
   const r = resolveSource({ live: null, liveParseError: "Unexpected token", sample });
   assert.equal(r.source.kind, "sample");
-  assert.match(r.source.reason, /格式不对/);
+  assert.match(r.source.reason, /not valid JSON/);
   assert.match(r.source.reason, /Unexpected token/);
-  assert.doesNotMatch(r.source.reason, /读不到/);
+  assert.doesNotMatch(r.source.reason, /cannot read/);
 });
 
 test("回退：live 与样例都不可用时给 none 来源、data 为 null 并写明原因", () => {

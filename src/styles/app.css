@@ -1,4 +1,4 @@
-/* 只使用 tokens.css 里的变量；不写颜色字面值和像素值。 */
+/* Use only tokens.css variables; no color or pixel literals. */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
@@ -36,7 +36,7 @@ button { font: inherit; color: inherit; }
 
 .wrap { max-width: var(--content-max); margin: var(--space-0) auto; padding: var(--space-4) var(--space-4) var(--space-7); }
 
-/* 样例数据提示 */
+/* Sample-data notice */
 .banner {
   display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3);
   margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3);
@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; }
   font-size: var(--text-sm);
 }
 
-/* 数据有多旧：小字一行；超过 5 分钟用上面的提示条，加粗字 */
+/* Data age: one small line; over 5 minutes uses the bold notice bar above */
 .banner-stale { align-items: center; font-weight: var(--weight-strong); }
 .banner-icon, .age-icon { display: inline-flex; }
 .age {
@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; }
   color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
 }
 
-/* 顶栏：一排大数字；套餐用量和“已暂停”收在右侧；主题开关在最右 */
+/* Top bar: a row of big numbers; plan usage and "paused" on the right; theme toggle at far right */
 .topbar {
   display: flex; align-items: center; gap: var(--space-4);
   padding-bottom: var(--space-3); border-bottom: var(--border-width) solid var(--border);
@@ -95,7 +95,7 @@ button { font: inherit; color: inherit; }
 }
 .theme-toggle:hover { border-color: var(--accent); }
 
-/* 标签栏：一整行，放不下才换行 */
+/* Tab bar: one row, wraps only when needed */
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) var(--space-0); }
 .fgroup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .fgroup-label { font-size: var(--text-2xs); letter-spacing: var(--tracking-caps); color: var(--text-muted); margin-right: var(--space-1); }
@@ -112,7 +112,7 @@ button { font: inherit; color: inherit; }
 .chip.is-on .chip-n { color: var(--on-station); }
 .chip:disabled { cursor: default; color: var(--text-muted); border-style: dashed; }
 
-/* 版面：窄屏一栏；宽屏左边时间线（约 3/4），右边决策和正在发生 */
+/* Layout: one column on narrow screens; wide: timeline left (about 3/4), decisions and live events right */
 .page {
   display: grid; gap: var(--space-4);
   grid-template-columns: minmax(0, 1fr);
@@ -127,7 +127,7 @@ button { font: inherit; color: inherit; }
 .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); }
 .side { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
 
-/* 产线时间线 */
+/* Line timeline */
 .timeline { padding: var(--space-3) var(--space-0) var(--space-2); }
 .timeline .card-head { padding: var(--space-0) var(--space-4); }
 .timeline .empty { padding: var(--space-3) var(--space-4); }
@@ -158,12 +158,12 @@ button { font: inherit; color: inherit; }
   font-size: var(--text-2xs); font-weight: var(--weight-strong); white-space: nowrap;
   cursor: default;
 }
-/* 窄段（不到横轴的 3%）：border-box 下左右内边距会让色块至少有两倍间距那么宽，所以去掉内边距，图形随色块缩小；图形仍靠左端 */
+/* Narrow segment (under 3% of the axis): border-box padding would force the block to at least twice the gap, so drop padding and let the glyph shrink; glyph stays left */
 .seg-thin { padding: var(--space-0); gap: var(--space-0); }
 .seg-thin > .seg-mark { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .seg-text { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: clip; }
 .seg-text .ref { color: inherit; font-weight: var(--weight-normal); }
-/* 实色块；状态靠色块左端的小图形区分（方、圆、菱形、三角、空心圆、双竖条），不再用斜纹压在字上 */
+/* Solid blocks; status shown by a left-end glyph (square, circle, diamond, triangle, hollow circle, double bar), no stripes over text */
 .st-implement { background-color: var(--st-implement); }
 .st-review { background-color: var(--st-review); }
 .st-check { background-color: var(--st-check); }
@@ -187,14 +187,14 @@ button { font: inherit; color: inherit; }
 .swatch.st-pick .seg-mark { background: transparent; border: var(--focus-width) solid currentColor; border-radius: var(--radius-pill); }
 .swatch.st-wait .seg-mark { background: linear-gradient(90deg, currentColor 0 35%, transparent 35% 65%, currentColor 65% 100%); }
 
-/* 同一个 Run 的各段：放在色块后面的一条淡色底带，不画黑线；相邻两个 Run 深浅交替 */
+/* Segments of one Run: a pale band behind the blocks, no black line; adjacent Runs alternate shade */
 .run-span { position: absolute; top: calc(var(--space-1) * -0.5); height: calc(var(--seg-height) + var(--space-1)); border-radius: var(--radius-xs); opacity: var(--run-opacity); }
 .run-span.run-a { background: var(--run-a); }
 .run-span.run-b { background: var(--run-b); }
 .seg:hover, .seg:focus-visible { z-index: 3; outline: var(--focus-width) solid var(--text); outline-offset: var(--border-width); }
 .seg.clip-l { border-top-left-radius: var(--space-0); border-bottom-left-radius: var(--space-0); }
 
-/* 正在进行的段：扫过的光 + 贴着“现在”线的亮边（会呼吸） */
+/* Active segment: sweeping light + bright edge on the "now" line (pulses) */
 .seg.is-live { box-shadow: 0 0 var(--glow) var(--live); }
 .seg.is-live::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
@@ -211,22 +211,22 @@ button { font: inherit; color: inherit; }
 .ship { position: absolute; top: var(--space-0); width: var(--ship-width); height: var(--ship-height); background: var(--accent); z-index: 2; pointer-events: none; }
 .ship::after { content: attr(data-v); position: absolute; top: var(--space-0); left: var(--space-1); font: var(--weight-strong) var(--text-2xs) var(--font-mono); color: var(--accent); white-space: nowrap; background: var(--surface); padding: var(--space-0) var(--space-1); border-radius: var(--radius-xs); }
 .ship-r::after { left: auto; right: var(--space-1); }
-/* “现在”线：贯穿整条道的上下内边距，一条道接一条道连成一整条 */
+/* "Now" line: spans each Seat's vertical padding so Seats join into one continuous line */
 .now {
   position: absolute; left: var(--space-0); width: var(--now-width); z-index: -1; pointer-events: none;
   top: calc((var(--space-2) + var(--border-width)) * -1); bottom: calc(var(--space-2) * -1);
   background: var(--live);
 }
-/* 窄屏（一栏）：道名行里补一段，和下面的 .now 接上，线才贯穿每条道；两栏时不需要 */
+/* Narrow (one column): add a piece in the Seat name row to join .now below so the line crosses every Seat; not needed in two columns */
 .who { position: relative; }
-/* .lane-body 是独立层叠上下文，提示框的 z-index 只在本道内有效：悬停/聚焦时把整条道抬到后面几条道之上 */
+/* .lane-body is its own stacking context, so tooltip z-index only works within its Seat: on hover/focus raise the whole Seat above later Seats */
 .lane { position: relative; }
 .lane:hover, .lane:focus-within { z-index: 6; }
 .now-top {
   position: absolute; z-index: 2; pointer-events: none; width: var(--now-width); background: var(--live);
   top: calc((var(--space-2) + var(--border-width)) * -1); bottom: calc(var(--space-1) * -1);
 }
-/* 很窄的段没有状态小图形：顶边留一道刻痕，深度随 Station 不同（不靠颜色） */
+/* Very narrow segments have no status glyph: a top-edge notch whose depth varies by Station (not color) */
 .seg-notch { position: absolute; top: var(--space-0); left: var(--space-0); right: var(--space-0); height: var(--focus-width); background: var(--on-station); pointer-events: none; }
 .st-review > .seg-notch { height: calc(var(--focus-width) * 2); }
 .st-check > .seg-notch { height: calc(var(--focus-width) * 3); }
@@ -236,7 +236,7 @@ button { font: inherit; color: inherit; }
 .st-triage > .seg-notch { height: calc(var(--focus-width) * 7); }
 .st-unknown > .seg-notch { background: transparent; border-top: var(--focus-width) dotted var(--on-station); }
 
-/* 悬停 / 聚焦给出完整信息：宽度由容器查询限制在本条道之内 */
+/* Hover / focus shows full details: width capped to the Seat by a container query */
 .seg-tip {
   display: none; position: absolute; z-index: 5; top: calc(100% + var(--space-2));
   --tw: min(var(--tip-width), 100cqw);
@@ -261,12 +261,12 @@ button { font: inherit; color: inherit; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding: var(--space-2) var(--space-4) var(--space-1); border-top: var(--border-width) solid var(--border); color: var(--text-muted); font-size: var(--text-xs); }
 .legend li { display: flex; align-items: center; gap: var(--space-1); }
 .swatch { display: inline-flex; align-items: center; justify-content: center; width: var(--space-4); height: var(--space-3); border-radius: var(--radius-xs); }
-/* 图例里的刻痕样本：比标记样本高，装得下最深的刻痕（6 倍 focus-width），和上面的实际刻痕同一套规则 */
+/* Legend notch sample: taller than the marker sample to fit the deepest notch (6x focus-width); same rules as the real notches above */
 .swatch-notch { position: relative; align-items: flex-start; height: calc(var(--focus-width) * 7); }
 .swatch-ship { display: inline-block; width: var(--ship-width); height: var(--space-3); background: var(--accent); }
 .swatch-now { display: inline-block; width: var(--now-width); height: var(--space-3); background: var(--live); }
 
-/* 决策栏（只读）与事件流 */
+/* Decisions panel (read-only) and event stream */
 .decision-list { display: grid; max-height: var(--decision-max); overflow-y: auto; }
 .decision { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2); border-top: var(--border-width) solid var(--border); border-left: var(--focus-width) solid transparent; }
 .decision:first-child { border-top: 0; }
@@ -287,7 +287,7 @@ button { font: inherit; color: inherit; }
 .ev b { color: var(--text-muted); font-weight: var(--weight-normal); }
 .ev-kind { color: var(--accent); }
 
-/* 最近交付 */
+/* Recent deliveries */
 .today-by { color: var(--text-muted); font-size: var(--text-2xs); }
 .dv-list { display: grid; gap: var(--space-2); }
 .dv { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface-sunken); border: var(--border-width) solid var(--border); border-left: var(--focus-width) solid var(--accent); border-radius: var(--radius-sm); min-width: 0; }
@@ -298,11 +298,11 @@ button { font: inherit; color: inherit; }
 .dv-link { font-size: var(--text-xs); color: var(--accent); }
 .dv-filter { font-size: var(--text-xs); }
 
-/* 选中的 Run：色块加粗外框 + 底带描虚线（不只靠颜色），同一 Run 的各段一起亮 */
+/* Selected Run: bold block outline + dashed band (not color alone); all its segments highlight together */
 .seg.is-selected { z-index: 2; outline: calc(var(--focus-width) * 2) solid var(--text); outline-offset: var(--border-width); box-shadow: 0 0 var(--glow) var(--accent); }
 .run-span.is-selected { opacity: 1; outline: var(--focus-width) dashed var(--text); }
 
-/* Run 详情（只读） */
+/* Run details (read-only) */
 .detail { grid-column: 1 / -1; }
 .detail[hidden] { display: none; }
 .detail .card-head h2 { font-size: var(--text-md); }
@@ -325,7 +325,7 @@ button { font: inherit; color: inherit; }
 .stlist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-2); align-items: center; }
 .stlist .swatch { display: inline-flex; }
 
-/* 流水线：窄屏全部竖排（流程链、阶段各占一行）；≥ 48em 流程链横排。状态靠图形 + 文字，颜色只是辅助。 */
+/* Pipeline: stacked on narrow screens (chain and stages one per row); chain horizontal at 48em and up. Status uses glyph + text; color only assists. */
 .pipelines[hidden] { display: none; }
 .pipe { padding-top: var(--space-3); }
 .pipe + .pipe { margin-top: var(--space-4); border-top: var(--border-width) solid var(--border); }
@@ -333,7 +333,7 @@ button { font: inherit; color: inherit; }
 .pipe-head h3 { font-size: var(--text-md); font-weight: var(--weight-strong); }
 .pipe .sub { margin-top: var(--space-4); }
 .pipe-error { color: var(--warn); }
-/* 产线（有 Line 包时）：一行画出各站；在跑的亮边 + 字，blocked 的发灰、虚线框、写原因 */
+/* Line (when a Line pack exists): Stations in one row; running ones get a bright edge + text, blocked ones are grey, dashed, with the reason */
 .line-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); margin-top: var(--space-2); }
 .line-st { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-0) var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); }
 .line-name { font-size: var(--text-sm); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
@@ -393,7 +393,7 @@ button { font: inherit; color: inherit; }
 .need.is-done .need-state { color: var(--ok); }
 .need.is-open .need-state { color: var(--warn); }
 
-/* 和 leader 对话：消息、正在回的那一条、提议卡（状态有文字，不只靠颜色）、输入框 */
+/* Chat with the leader: messages, the reply in progress, proposal cards (status has text, not color alone), input box */
 .chat { grid-column: 1 / -1; display: grid; gap: var(--space-2); }
 .chat .card-head { margin-bottom: var(--space-0); }
 .chat-scroll { display: grid; gap: var(--space-2); max-height: min(var(--chat-max), 70vh); overflow-y: auto; overscroll-behavior: contain; }
@@ -446,7 +446,7 @@ button { font: inherit; color: inherit; }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chat-hint { color: var(--text-muted); font-size: var(--text-2xs); }
 
-/* Waiting on you：等主人处理的事、停与续、下 Order。种类和结果都有文字，不只靠颜色；长文字自动换行，不横向滚动 */
+/* Waiting on you: items awaiting the owner, pause/resume, placing an Order. Kind and result have text, not color alone; long text wraps, no horizontal scroll */
 .waiting { grid-column: 1 / -1; display: grid; gap: var(--space-2); min-width: 0; }
 .waiting .card-head { margin-bottom: var(--space-0); align-items: center; }
 .waiting .sub { margin-top: var(--space-2); margin-bottom: var(--space-0); }
@@ -487,13 +487,13 @@ button { font: inherit; color: inherit; }
 @keyframes edge { 50% { opacity: 0.35; } }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* 尊重“减少动效”：全部动画停掉（扫光不显示）；在忙靠右端亮边和“在忙”文字仍看得出 */
+/* Respect reduced motion: stop all animation (no sweep); busy still shows via the right-end bright edge and the busy text */
 @media (prefers-reduced-motion: reduce) {
   .beat, .seg.is-live::before, .seg.is-live::after, .caret { animation: none; }
   .seg.is-live::before { display: none; }
 }
 
-/* 媒体查询里只能写字面值，用 em 表示断点。窄屏：道名在上、横轴占满宽，不横向滚动；色块太窄的不写字，悬停/聚焦看详情。 */
+/* Media queries need literals; breakpoints in em. Narrow: Seat name on top, axis full width, no horizontal scroll; too-narrow blocks show no text, see details on hover/focus. */
 @media (min-width: 48em) {
   .axis, .lane { grid-template-columns: var(--lane-label) minmax(0, 1fr); }
   .axis::before { content: ""; }

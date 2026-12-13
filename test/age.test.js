@@ -13,23 +13,23 @@ test("30 秒以内的数据不写新旧；刚过 30 秒就写", () => {
   assert.equal(dataAge(AT, T0), null);
   assert.equal(dataAge(AT, T0 + 30000), null);
   assert.equal(banner(30000), "");
-  assert.deepEqual(dataAge(AT, T0 + 30001), { level: "old", text: "30 秒", asOf: "12 月 14 日 10:00" });
-  assert.match(banner(45000), /class="age"[^>]*>.*数据是 45 秒前的/);
-  assert.match(banner(2 * 60000 + 5000), /数据是 2 分钟前的/);
-  assert.doesNotMatch(banner(2 * 60000), /数据旧了|role="alert"/);
+  assert.deepEqual(dataAge(AT, T0 + 30001), { level: "old", text: "30 s", asOf: "Dec 14 10:00" });
+  assert.match(banner(45000), /class="age"[^>]*>.*Data is 45 s old/);
+  assert.match(banner(2 * 60000 + 5000), /Data is 2 min old/);
+  assert.doesNotMatch(banner(2 * 60000), /Stale data|role="alert"/);
 });
 
 test("刚好 5 分钟还只是写新旧；过了 5 分钟是警告", () => {
   assert.equal(AGE_WARN_MS, 300000);
   assert.equal(dataAge(AT, T0 + 300000).level, "old");
-  assert.doesNotMatch(banner(300000), /数据旧了/);
+  assert.doesNotMatch(banner(300000), /Stale data/);
   assert.equal(dataAge(AT, T0 + 300001).level, "stale");
   const html = banner(300001);
   assert.match(html, /class="banner banner-stale" role="alert"/);
-  assert.match(html, /<strong>数据旧了<\/strong>/);
-  assert.match(html, /数据是 5 分钟前的（12 月 14 日 10:00）/);
+  assert.match(html, /<strong>Stale data<\/strong>/);
+  assert.match(html, /The data is 5 min old \(Dec 14 10:00\)/);
   assert.match(html, /<svg/, "警告不只靠颜色：有图标和文字");
-  assert.match(banner(2 * 24 * 3600000 + 3 * 3600000), /数据是 2 天 3 小时前的/);
+  assert.match(banner(2 * 24 * 3600000 + 3 * 3600000), /The data is 2 d 3 h old/);
 });
 
 test("算不出来就不写：没有 generated_at、没有时钟、数据的时间在将来", () => {
@@ -43,8 +43,8 @@ test("算不出来就不写：没有 generated_at、没有时钟、数据的时�
 
 test("样例数据不写新旧（提示条已经写明不是实时数据）；实时数据的校验提示和新旧一起显示", () => {
   const sample = banner(999999, { kind: "sample", reason: "读不到" });
-  assert.match(sample, /样例数据/);
-  assert.doesNotMatch(sample, /数据旧了|前的/);
+  assert.match(sample, /Sample data/);
+  assert.doesNotMatch(sample, /Stale data| old\b/);
   const both = banner(999999, { kind: "live", reason: "", warnings: ["x"] });
-  assert.match(both, /数据旧了[\s\S]*数据校验提示/);
+  assert.match(both, /Stale data[\s\S]*Data check/);
 });

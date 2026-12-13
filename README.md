@@ -1,5 +1,7 @@
 # SIA console
 
+> The interface is English throughout since work item #89 (rules and wording in `AGENTS.md`; stage names in `STATION_LABELS`, `src/model.js`). This README still describes the page with the earlier Chinese labels: 时间线 is Timeline, “N 号 Claude Code” is "Seat N · Claude Code", 产线 is Line, 决策 is Decisions, 正在发生 is Happening now, 最近交付 is Recent deliverables, “提交到 GitHub” / “不要” are "File on GitHub" / "Discard". The `seatText()` rewrite it mentions is gone: data is shown as it is.
+
 SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**时间线**是主角，右栏顶上是**和 leader 对话**（要用 `npm start` 打开，见下面“和 leader 对话”），接着是 **“Waiting on you” 面板**（回答提问、同意或拒绝、停下和继续、下 Order，见下面同名一节），再下面是只读的决策栏和事件流，最下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
 
 ## 运行

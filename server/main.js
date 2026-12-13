@@ -45,27 +45,27 @@ function readConfig(stateDir) {
     try {
       raw = JSON.parse(readFileSync(file, "utf8"));
     } catch (e) {
-      throw new Error(`${file} 不是合法的 JSON：${e.message}`);
+      throw new Error(`${file} is not valid JSON: ${e.message}`);
     }
   }
   const c = { ...DEFAULTS, ...raw };
   const unknown = Object.keys(raw).filter((k) => !Object.hasOwn(DEFAULTS, k));
   const problems = [
-    unknown.length > 0 && `不认识的设置：${unknown.join("、")}`,
-    !(Number.isInteger(c.port) && c.port >= 0 && c.port <= 65535) && "port 要是 0 到 65535 的整数",
-    !(typeof c.goalRepo === "string" && REPO.test(c.goalRepo)) && "goalRepo 要写成 owner/name",
-    !(Array.isArray(c.orderRepos) && c.orderRepos.every((r) => typeof r === "string" && REPO.test(r))) && "orderRepos 要是 owner/name 的列表",
-    !(typeof c.liveJson === "string" && isAbsolute(c.liveJson)) && "liveJson 要是绝对路径",
-    c.model !== null && !(typeof c.model === "string" && /^[\w.[\]-]+$/.test(c.model)) && "model 写得不对",
-    c.proxy !== null && !(typeof c.proxy === "string" && /^https?:\/\/[\w.-]+:\d+\/?$/.test(c.proxy)) && "proxy 要写成 http://主机:端口",
-    !(Array.isArray(c.readDirs) && c.readDirs.every((d) => typeof d === "string" && isAbsolute(d))) && "readDirs 要是绝对路径的列表",
-    c.siaHome !== null && !(typeof c.siaHome === "string" && isAbsolute(c.siaHome)) && "siaHome 要是绝对路径",
-    c.siaBin !== null && !(typeof c.siaBin === "string" && isAbsolute(c.siaBin)) && "siaBin 要是绝对路径",
-    !(typeof c.exportSeconds === "number" && Number.isFinite(c.exportSeconds) && c.exportSeconds >= 0) && "exportSeconds 要是不小于 0 的数（0 是不导出）",
-    !(Array.isArray(c.exportArgs) && c.exportArgs.every((a) => typeof a === "string" && !a.includes("\0"))) && "exportArgs 要是字符串的列表",
-    Array.isArray(c.exportArgs) && c.exportArgs.includes("--watch") && "exportArgs 里不要写 --watch（间隔用 exportSeconds）",
+    unknown.length > 0 && `unknown settings: ${unknown.join(", ")}`,
+    !(Number.isInteger(c.port) && c.port >= 0 && c.port <= 65535) && "port must be an integer from 0 to 65535",
+    !(typeof c.goalRepo === "string" && REPO.test(c.goalRepo)) && "goalRepo must be owner/name",
+    !(Array.isArray(c.orderRepos) && c.orderRepos.every((r) => typeof r === "string" && REPO.test(r))) && "orderRepos must be a list of owner/name",
+    !(typeof c.liveJson === "string" && isAbsolute(c.liveJson)) && "liveJson must be an absolute path",
+    c.model !== null && !(typeof c.model === "string" && /^[\w.[\]-]+$/.test(c.model)) && "model is malformed",
+    c.proxy !== null && !(typeof c.proxy === "string" && /^https?:\/\/[\w.-]+:\d+\/?$/.test(c.proxy)) && "proxy must be http://host:port",
+    !(Array.isArray(c.readDirs) && c.readDirs.every((d) => typeof d === "string" && isAbsolute(d))) && "readDirs must be a list of absolute paths",
+    c.siaHome !== null && !(typeof c.siaHome === "string" && isAbsolute(c.siaHome)) && "siaHome must be an absolute path",
+    c.siaBin !== null && !(typeof c.siaBin === "string" && isAbsolute(c.siaBin)) && "siaBin must be an absolute path",
+    !(typeof c.exportSeconds === "number" && Number.isFinite(c.exportSeconds) && c.exportSeconds >= 0) && "exportSeconds must be a number, 0 or more (0 = no export)",
+    !(Array.isArray(c.exportArgs) && c.exportArgs.every((a) => typeof a === "string" && !a.includes("\0"))) && "exportArgs must be a list of strings",
+    Array.isArray(c.exportArgs) && c.exportArgs.includes("--watch") && "exportArgs must not have --watch (the interval is exportSeconds)",
   ].filter(Boolean);
-  if (problems.length) throw new Error(`${file} 有问题：${problems.join("；")}`);
+  if (problems.length) throw new Error(`${file} has problems: ${problems.join("; ")}`);
   return c;
 }
 
@@ -131,15 +131,15 @@ function readStatus(file) {
   try {
     return { text: summarizeStatus(JSON.parse(readFileSync(file, "utf8")), Date.now()) };
   } catch (e) {
-    return { error: e.code === "ENOENT" ? `没有 ${file}` : e.message };
+    return { error: e.code === "ENOENT" ? `no ${file}` : e.message };
   }
 }
 
-const REFUSED = { invalid: "这张卡写得不对，不能提交。", discarded: "这张卡已经放弃了。", filing: "正在提交，等一下。" };
+const REFUSED = { invalid: "This card is malformed and cannot be filed.", discarded: "This card was discarded.", filing: "Filing now, wait a moment." };
 
 export async function startServer({ stateDir, port }) {
   const config = readConfig(stateDir);
-  if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Error(`端口写得不对：${port}`);
+  if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Error(`bad port: ${port}`);
   const leaderDir = join(stateDir, "leader");
   mkdirSync(leaderDir, { recursive: true, mode: 0o700 });
   const chatFile = join(stateDir, "chat.json");
@@ -172,7 +172,7 @@ export async function startServer({ stateDir, port }) {
       message = { id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: parsed.text, proposals, ...(r.error ? { error: r.error } : {}) };
       update((c) => ({ ...c, sessionId: r.sessionId ?? c.sessionId, messages: [...c.messages, message] }));
     } catch (e) {
-      message = { id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: "", proposals: [], error: `服务出错了：${e.message}` };
+      message = { id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: "", proposals: [], error: `Server error: ${e.message}` };
       update((c) => ({ ...c, messages: [...c.messages, message] }));
     }
     return message;
@@ -180,8 +180,8 @@ export async function startServer({ stateDir, port }) {
 
   function startTurn(res, body) {
     const text = typeof body?.text === "string" ? body.text.trim() : "";
-    if (!text || text.length > TEXT_MAX) return send(res, 400, { error: `要说点什么（最多 ${TEXT_MAX} 字）。` });
-    if (turn) return send(res, 409, { error: "leader 还在回上一句，等它说完再发。" });
+    if (!text || text.length > TEXT_MAX) return send(res, 400, { error: `Say something (${TEXT_MAX} characters at most).` });
+    if (turn) return send(res, 409, { error: "leader is still replying. Send when it has finished." });
     const owner = { id: `m-${randomUUID()}`, role: "owner", at: localIso(), text };
     update((c) => ({ ...c, messages: [...c.messages, owner] }));
     const current = { partial: "", listeners: new Set([res]) };
@@ -202,13 +202,13 @@ export async function startServer({ stateDir, port }) {
 
   async function fileCard(res, id) {
     const card = findCard(id);
-    if (!card) return send(res, 404, { error: "没有这张卡。" });
+    if (!card) return send(res, 404, { error: "No such card." });
     if (card.status === "filed") return send(res, 200, { proposal: card });
     const filing = step(card, "file");
-    if (!filing) return send(res, 409, { error: REFUSED[card.status] ?? "这张卡现在不能提交。", proposal: card });
+    if (!filing) return send(res, 409, { error: REFUSED[card.status] ?? "This card cannot be filed now.", proposal: card });
     const kind = Object.hasOwn(PROPOSAL_KINDS, card.kind) ? PROPOSAL_KINDS[card.kind] : null;
     const allowed = kind && (kind.target === "goal" ? card.repo === config.goalRepo : config.orderRepos.includes(card.repo));
-    if (!allowed) return send(res, 409, { error: `仓库 ${card.repo} 现在不在允许的名单里，不能提交。`, proposal: card });
+    if (!allowed) return send(res, 409, { error: `Repo ${card.repo} is no longer on the allowed list, so this cannot be filed.`, proposal: card });
     setCard(filing);
     try {
       const { url, number } = await createIssue({ repo: card.repo, title: card.title, body: card.body, labels: kind.labels }, env);
@@ -220,9 +220,9 @@ export async function startServer({ stateDir, port }) {
 
   function discardCard(res, id) {
     const card = findCard(id);
-    if (!card) return send(res, 404, { error: "没有这张卡。" });
+    if (!card) return send(res, 404, { error: "No such card." });
     const next = step(card, "discard");
-    if (!next) return send(res, 409, { error: REFUSED[card.status] ?? "这张卡已经提交了。", proposal: card });
+    if (!next) return send(res, 409, { error: REFUSED[card.status] ?? "This card is already filed.", proposal: card });
     send(res, 200, { proposal: setCard(next) });
   }
 
@@ -284,24 +284,24 @@ export async function startServer({ stateDir, port }) {
     if (path === "/api/export" && req.method === "GET") return send(res, 200, exporter ? { enabled: true, ...exporter.status() } : { enabled: false });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
     const waiting = /^\/api\/waiting\/(list|answer|accept|reject|stop|resume|abandon|order)$/.exec(path);
-    if (path !== "/api/chat" && !card && !waiting) return send(res, 404, { error: "没有这个接口。" });
-    if (req.method !== "POST") return send(res, 405, { error: "不支持这个方法。" });
-    if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "请求要用 JSON。" });
+    if (path !== "/api/chat" && !card && !waiting) return send(res, 404, { error: "No such endpoint." });
+    if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
+    if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
-    if (body === undefined) return send(res, 400, { error: "请求不是合法的 JSON。" });
+    if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (waiting) return waitingApi(res, waiting[1], body);
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }
 
   async function handle(req, res) {
-    if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "只接受这台电脑上本页面的请求。" });
+    if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "Only requests from this page on this computer are accepted." });
     const path = req.url.split("?")[0];
     if (path.startsWith("/api/")) return api(req, res, path);
-    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "不支持这个方法。" });
+    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
     const file = staticFile(path, config);
     const data = file && (await readFile(file).catch(() => null));
-    if (!data) return send(res, 404, { error: "没有这个文件。" });
+    if (!data) return send(res, 404, { error: "No such file." });
     res.writeHead(200, { ...HEADERS, "Content-Type": TYPES[extname(path === "/" ? "/index.html" : path)] });
     res.end(req.method === "HEAD" ? undefined : data);
   }
@@ -309,12 +309,12 @@ export async function startServer({ stateDir, port }) {
   const onRequest = (req, res) =>
     handle(req, res).catch((e) => {
       console.error(e);
-      if (!res.headersSent) send(res, 500, { error: "服务出错了。" });
+      if (!res.headersSent) send(res, 500, { error: "Server error." });
       else res.end();
     });
   const server = http.createServer(onRequest);
   await new Promise((ok, fail) => {
-    server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Error(`端口 ${port ?? config.port} 已经被占用。`) : e));
+    server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Error(`Port ${port ?? config.port} is already in use.`) : e));
     server.listen(port ?? config.port, "127.0.0.1", ok);
   });
   listenPort = server.address().port;
@@ -343,10 +343,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     mkdirSync(stateDir, { recursive: true, mode: 0o700 });
     const s = await startServer({ stateDir, port: opt("--port") === undefined ? undefined : Number(opt("--port")) });
-    console.log(`SIA 控制台：http://127.0.0.1:${s.port}/ （对话和设置在 ${stateDir}；按 Ctrl+C 停下）`);
+    console.log(`SIA console: http://127.0.0.1:${s.port}/ (chat and settings in ${stateDir}; Ctrl+C stops it)`);
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
   } catch (e) {
-    console.error(`没有启动：${e.message}`);
+    console.error(`Not started: ${e.message}`);
     process.exit(1);
   }
 }

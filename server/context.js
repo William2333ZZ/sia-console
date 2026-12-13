@@ -14,10 +14,10 @@ const DELIVERY_LIMIT = 5;
 const xml = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const cut = (v, max) => {
   const s = String(v ?? "");
-  return s.length > max ? `${s.slice(0, max)}…（后面截掉了 ${s.length - max} 字）` : s;
+  return s.length > max ? `${s.slice(0, max)}... (${s.length - max} more characters cut)` : s;
 };
 const attrs = (pairs) => Object.entries(pairs).map(([k, v]) => ` ${k}="${xml(v)}"`).join("");
-const unread = (tag, pairs, error) => `<${tag}${attrs({ ...pairs, error: `读不到：${error}` })}/>`;
+const unread = (tag, pairs, error) => `<${tag}${attrs({ ...pairs, error: `cannot read: ${error}` })}/>`;
 
 function issueBlock(it) {
   const comments = it.comments ?? [];
@@ -26,7 +26,7 @@ function issueBlock(it) {
     `<issue${attrs({ number: it.number, labels: (it.labels ?? []).join(","), author: it.author, updated: it.updatedAt })}>`,
     `<title>${xml(it.title)}</title>`,
     `<body>${xml(cut(it.body, ISSUE_BODY_MAX))}</body>`,
-    ...(comments.length > shown.length ? [`<comments-omitted>前面还有 ${comments.length - shown.length} 条评论没列出</comments-omitted>`] : []),
+    ...(comments.length > shown.length ? [`<comments-omitted>${comments.length - shown.length} earlier comments not listed</comments-omitted>`] : []),
     ...shown.map((c) => `<comment${attrs({ author: c.author, at: c.at })}>${xml(cut(c.body, COMMENT_MAX))}</comment>`),
     "</issue>",
   ].join("\n");
@@ -52,23 +52,23 @@ const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 function capacityText(c) {
   const name = harnessLabel(c.harness);
-  if (num(c.tokens_today) !== null && num(c.tokens_limit)) return `${name} 今天用了 ${c.tokens_today} / ${c.tokens_limit} 词元`;
-  const extra = [num(c.window_days) !== null ? `${c.window_days} 天` : "", c.resets_at ? `${formatDateTime(c.resets_at) ?? c.resets_at} 重置` : ""].filter(Boolean).join("，");
-  return `${name} ${num(c.percent) ?? "?"}%${extra ? `（${extra}）` : ""}`;
+  if (num(c.tokens_today) !== null && num(c.tokens_limit)) return `${name} ${c.tokens_today} / ${c.tokens_limit} tokens today`;
+  const extra = [num(c.window_days) !== null ? `${c.window_days} d` : "", c.resets_at ? `resets ${formatDateTime(c.resets_at) ?? c.resets_at}` : ""].filter(Boolean).join(", ");
+  return `${name} ${num(c.percent) ?? "?"}%${extra ? ` (${extra})` : ""}`;
 }
 
 function seatText(s) {
-  const who = `${seatLabel(s.id, s.harness)}${s.agency ? `（${s.agency}）` : ""}`;
+  const who = `${seatLabel(s.id, s.harness)}${s.agency ? ` (${s.agency})` : ""}`;
   const cur = isObj(s.current) ? s.current : null;
-  if (s.state !== "busy") return `${who}：${s.state && s.state !== "idle" ? s.state : "空闲"}`;
+  if (s.state !== "busy") return `${who}: ${s.state && s.state !== "idle" ? s.state : "idle"}`;
   const item = cur?.item ?? cur?.order ?? cur?.id;
   const what = [item !== undefined && item !== null ? `#${item}` : "", cur?.title ?? ""].filter(Boolean).join(" ");
-  return `${who}：在忙${what ? ` ${what}` : ""}${cur?.station ? `（${stationLabel(cur.station)}）` : ""}`;
+  return `${who}: busy${what ? ` ${what}` : ""}${cur?.station ? ` (${stationLabel(cur.station)})` : ""}`;
 }
 
 function deliveryText(d) {
-  const what = d.kind === "version" ? `换上第 ${d.number} 版` : d.kind === "pr" ? `合并了 PR #${d.number}` : `${d.kind ?? ""} ${d.number ?? ""}`.trim();
-  return `${formatDateTime(d.at) ?? d.at ?? ""} ${d.agency || "未知"} ${what}${d.summary ? `：${d.summary}` : ""}`;
+  const what = d.kind === "version" ? `installed v${d.number}` : d.kind === "pr" ? `merged PR #${d.number}` : `${d.kind ?? ""} ${d.number ?? ""}`.trim();
+  return `${formatDateTime(d.at) ?? d.at ?? ""} ${d.agency || "unknown"} ${what}${d.summary ? `: ${d.summary}` : ""}`;
 }
 
 /** A few plain lines about the factory, from the console's data/live.json. */
@@ -76,27 +76,27 @@ export function summarizeStatus(live, nowMs) {
   const data = isObj(live) ? live : {};
   const lines = [];
   const genMs = toMs(data.generated_at);
-  if (genMs === null) lines.push("数据时间：不知道");
+  if (genMs === null) lines.push("Data as of: unknown");
   else {
     const age = nowMs - genMs;
-    const ago = age >= 0 ? `${formatDuration(age)}前` : "时间在未来";
-    lines.push(`数据时间：${formatDateTime(data.generated_at)}（${ago}${age > STALE_MS ? "，导出可能停了" : ""}）`);
+    const ago = age >= 0 ? `${formatDuration(age)} ago` : "in the future";
+    lines.push(`Data as of: ${formatDateTime(data.generated_at)} (${ago}${age > STALE_MS ? ", the export may have stopped" : ""})`);
   }
   const v = isObj(data.version) ? data.version : {};
   const runs = num(data.run_stats?.total);
-  const ver = [num(v.current) !== null ? `当前版本：v${v.current}` : "", num(v.today) !== null ? `今天换上 ${v.today} 版` : ""].filter(Boolean).join("，");
-  const counts = [ver, runs !== null ? `累计 Run ${runs}` : ""].filter(Boolean).join("；");
+  const ver = [num(v.current) !== null ? `Version: v${v.current}` : "", num(v.today) !== null ? `${v.today} installed today` : ""].filter(Boolean).join(", ");
+  const counts = [ver, runs !== null ? `${runs} Runs in all` : ""].filter(Boolean).join("; ");
   if (counts) lines.push(counts);
   const paused = list(data.paused).map((p) => PAUSED_LABELS[p] ?? String(p));
-  if (paused.length) lines.push(`已暂停：${paused.join("、")}`);
+  if (paused.length) lines.push(`Paused: ${paused.join(", ")}`);
   const caps = list(data.capacity).filter(isObj).map(capacityText);
-  if (caps.length) lines.push(`套餐用量：${caps.join("；")}`);
+  if (caps.length) lines.push(`Plan usage: ${caps.join("; ")}`);
   const seats = list(data.seats).filter(isObj).sort((a, b) => String(a.id).localeCompare(String(b.id), "en", { numeric: true }));
-  lines.push(seats.length ? "Agent：" : "Agent：没有", ...seats.map(seatText));
+  lines.push(seats.length ? "Seats:" : "Seats: none", ...seats.map(seatText));
   const done = list(data.deliverables).filter(isObj).sort((a, b) => (toMs(b.at) ?? 0) - (toMs(a.at) ?? 0)).slice(0, DELIVERY_LIMIT);
-  if (done.length) lines.push("最近交付：", ...done.map(deliveryText));
+  if (done.length) lines.push("Recent deliverables:", ...done.map(deliveryText));
   const warns = list(data.warnings).length;
-  if (warns) lines.push(`数据有 ${warns} 处问题`);
+  if (warns) lines.push(`${warns} data problems`);
   return lines.join("\n");
 }
 

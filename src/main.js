@@ -8,13 +8,13 @@ export const POLL_MS = 5000;
 const slots = ["banner", "header", "filters", "timeline", "pipelines", "detail", "decisions", "feed", "deliverables"];
 
 let selection = {};
-let runId = null; // 选中的 Run；只有再点同一段或 Esc 才清掉，5 秒一次的刷新不动它
-let lastText = null; // 上一次读到的原始文本；没变就不重新取样例、不重新校验
+let runId = null; // the selected Run; only the same segment again or Esc clears it, the 5 s refresh does not
+let lastText = null; // the raw text read last time; unchanged means no new sample fetch and no new validation
 let lastSource = null;
 let lastData = null;
-const painted = {}; // 每个区块上一次写进页面的 HTML；没变的区块不碰
+const painted = {}; // the HTML last written per block; an unchanged block is left alone
 
-/** 量时间轴的实际宽度和刻度字号，交给 renderConsole 按像素给“现在”让位。 */
+/** Measures the axis width and tick font size, so that renderConsole can make room for "Now" in pixels. */
 function measureAxis() {
   const slot = document.querySelector('[data-slot="timeline"]');
   const ticks = slot?.querySelector(".ticks");
@@ -37,7 +37,7 @@ function paint(retry = true) {
     if (key === "banner" || key === "detail" || key === "pipelines") el.hidden = html[key] === "";
   }
   if (focusKey) document.querySelector(focusKey)?.focus();
-  // 第一次画时还没有时间轴可量；画完后宽度变了就按实际宽度再画一次
+  // The first paint has no axis to measure; paint again if the width turned out different
   const after = measureAxis();
   if (retry && Math.abs(after.axisPx - measure.axisPx) > 1) paint(false);
 }
@@ -55,7 +55,7 @@ async function fetchJson(url) {
   try {
     return { text, json: JSON.parse(text) };
   } catch (err) {
-    // 读到了但不是合法 JSON：与“读不到”区分开。
+    // Read but not valid JSON: told apart from "cannot read".
     return { text, json: null, parseError: err.message };
   }
 }
@@ -74,27 +74,27 @@ async function tick() {
     liveError = err.message;
     text = `error:${err.message}`;
   }
-  // 内容没变也重画一次：数据有多旧是按现在算的，只有提示条那一块会变
+  // Repaint even when nothing changed: the data's age is counted from now, and only that line changes
   if (text === lastText) return paint();
   let sample = null;
   let sampleFailed = false;
-  // 只在 live 不可用（读不到或格式不对）时才读样例。
+  // The sample is read only when live is unusable.
   if (liveError || liveParseError || !validateData(live).ok) {
     try {
       const r = await fetchJson("./data/sample.json");
-      if (r.parseError) throw new Error(`格式不对：${r.parseError}`);
+      if (r.parseError) throw new Error(`malformed: ${r.parseError}`);
       sample = r.json;
     } catch (err) {
       sampleFailed = true;
-      console.warn("样例数据也读不到：", err.message);
+      console.warn("Cannot read the sample data either:", err.message);
     }
   }
   const { data, source } = resolveSource({ live, liveError, liveParseError, sample });
-  // 样例没读到时不记下文本，下次轮询会重试（样例可能随后恢复）。
+  // With no sample, the text is not remembered, so the next poll retries.
   lastText = sampleFailed ? null : text;
   lastData = data;
   lastSource = source;
-  if (source.warnings?.length) console.warn("数据校验提示：", ...source.warnings);
+  if (source.warnings?.length) console.warn("Data check:", ...source.warnings);
   paint();
 }
 
@@ -110,7 +110,7 @@ function applyTheme() {
 }
 applyTheme();
 
-// ---- 和 leader 对话：只有页面由本地服务（npm start）打开时可用 ----
+// ---- Chat with leader: only when the page is served by the local server (npm start) ----
 let chat = { available: null, messages: [], pending: null, busyCards: new Set(), notice: "" };
 const chatPainted = {};
 let chatFrame = 0;
@@ -135,9 +135,9 @@ function paintChat() {
   document.getElementById("chat-form").hidden = chat.available === false;
   const send = document.getElementById("chat-send");
   send.disabled = chat.available !== true || chat.pending !== null;
-  send.textContent = chat.pending ? "leader 在回……" : "发送";
+  send.textContent = chat.pending ? "leader is replying…" : "Send";
 }
-// 停在最底下时，新内容或重排（比如时间线画好后侧栏变窄）都让最新一条留在眼前；往上翻了就不打扰。
+// At the bottom, new content or a reflow keeps the newest message in view; scrolled up, it is left alone.
 let chatStick = true;
 const chatScroller = chatSlot("chat-scroll");
 chatScroller?.addEventListener("scroll", () => {
@@ -155,7 +155,7 @@ const paintChatSoon = () => {
 
 const postJson = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-/** 读对话记录；leader 正在回（比如刷新了页面）就每 1.5 秒再读一次，直到回完。只读本机服务，不调用模型。 */
+/** Reads the chat log; while leader is replying (after a page reload, say) reads again every 1.5 s. Local server only, no model call. */
 async function loadChat() {
   try {
     const res = await fetch("./api/chat", { cache: "no-store" });
@@ -192,9 +192,9 @@ async function sendChat(text, input) {
         paintChatSoon();
       }
     }
-    if (chat.pending) throw new Error("和服务的连接断了。刷新页面看看 leader 回了没有。");
+    if (chat.pending) throw new Error("Lost the connection to the server. Reload to see whether leader replied.");
   } catch (err) {
-    chat = { ...chat, pending: null, notice: accepted ? err.message : `没发出去：${err.message}` };
+    chat = { ...chat, pending: null, notice: accepted ? err.message : `Not sent: ${err.message}` };
     if (!accepted && !input.value) input.value = text;
   }
   paintChatSoon();
@@ -210,7 +210,7 @@ async function actOnCard(action, id) {
     if (out.proposal) chat = { ...chat, messages: replaceCard(chat.messages, res.ok ? out.proposal : { ...out.proposal, error: out.proposal.error ?? out.error }) };
     else if (!res.ok) chat = { ...chat, notice: out.error ?? `HTTP ${res.status}` };
   } catch (err) {
-    chat = { ...chat, notice: `没连上本地服务：${err.message}` };
+    chat = { ...chat, notice: `Cannot reach the local server: ${err.message}` };
   }
   chat = { ...chat, busyCards: new Set([...chat.busyCards].filter((x) => x !== id)) };
   paintChatSoon();
@@ -250,7 +250,7 @@ async function requestWaiting(request) {
     const res = await postJson(`./api/waiting/${request.action}`, request.body);
     const out = await res.json().catch(() => null);
     if (request.action === "list" && !res.ok && waiting.available !== true) {
-      // 页面不是由本地服务打开的（静态服务没有这个接口）
+      // The page is not served by the local server (a static server has no such endpoint)
       waiting = { ...waiting, busy: false, available: false };
       return paintWaiting();
     }
@@ -276,7 +276,7 @@ document.addEventListener("input", (e) => {
   const key = e.target?.dataset?.wDraft;
   if (!key) return;
   waiting = { ...waiting, drafts: { ...waiting.drafts, [key]: e.target.value } };
-  // 页面上已经是这个值了：只更新记下的 HTML，不重画，免得打断输入
+  // The page already shows this value: record the HTML without repainting, so typing is not interrupted
   waitingPainted = renderWaiting(waiting);
 });
 
@@ -290,7 +290,7 @@ chatForm?.addEventListener("submit", (e) => {
   sendChat(text, chatInput);
 });
 chatInput?.addEventListener("keydown", (e) => {
-  // 输入法选字时的 Enter 不算发送
+  // Enter while an input method is composing does not send
   if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
   e.preventDefault();
   chatForm.requestSubmit();
@@ -347,7 +347,7 @@ async function loop() {
   try {
     await tick();
   } catch (err) {
-    console.warn("刷新失败：", err.message);
+    console.warn("Refresh failed:", err.message);
   }
   setTimeout(loop, POLL_MS);
 }

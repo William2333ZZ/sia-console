@@ -1,5 +1,5 @@
-// 主题：默认深色；只有用户在页面上用开关选过浅色（记在 localStorage）才用浅色。系统的明暗偏好不参与。
-// 纯函数，storage 由调用方传入，方便测试。同样的读取逻辑在 theme-init.js 里为避免闪烁写了一份最小版。
+// Theme: dark by default; light only if the user picked it via the toggle (kept in localStorage). System preference is ignored.
+// Pure functions; storage is passed in by the caller for testing. theme-init.js has a minimal copy of the read logic to avoid flicker.
 
 export const THEME_KEY = "sia-theme";
 export const THEMES = ["dark", "light"];
@@ -24,8 +24,8 @@ export function saveTheme(storage, theme) {
   }
 }
 
-/** 开关按钮上的字：写当前是什么主题，点一下换成另一个。 */
+/** Toggle button text: shows the current theme; a click switches to the other. */
 export function themeButton(theme) {
   const t = normalizeTheme(theme);
-  return { text: t === "light" ? "浅色" : "深色", label: `主题：${t === "light" ? "浅色" : "深色"}，点击切换为${t === "light" ? "深色" : "浅色"}`, pressed: t === "light" };
+  return { text: t === "light" ? "Light" : "Dark", label: `Theme: ${t === "light" ? "light" : "dark"}. Click for ${t === "light" ? "dark" : "light"}.`, pressed: t === "light" };
 }

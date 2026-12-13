@@ -1,4 +1,4 @@
-"""export_live.py 顶层 runs 数组：用手写事件做输入。跑法：python3 -B -m unittest discover -s test -p "test_*.py"（-B 不留 __pycache__）。"""
+"""export_live.py top-level runs array, from hand-written events. Run: python3 -B -m unittest discover -s test -p "test_*.py" (-B leaves no __pycache__)."""
 import importlib.util
 import json
 import sys
@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 spec.loader.exec_module(export_live)
 
 
-_KEEP = []  # 临时目录；整个模块跑完统一删掉，不在系统临时目录里留假的 sia-home
+_KEEP = []  # temp dirs, removed after the module so no fake sia-home is left behind
 
 
 def tearDownModule():
@@ -42,10 +42,10 @@ class RunsExport(unittest.TestCase):
         self.t = lambda minutes: (now - timedelta(minutes=minutes)).isoformat(timespec="seconds")
         t = self.t
         ev = [
-            # a-0001：窗口之前就结束了，不该出现
+            # a-0001: ended before the window, must not appear
             {"time": t(500), "event": "attempt_started", "attempt": "a-0001", "request": "#1 很早以前"},
             {"time": t(499), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
-            # a-0002：窗口内做完，有实现 / 审查 / 检查 / 交付，PR 合并并换上第 7 版
+            # a-0002: done in the window (implement / review / check / land), merged a PR, Installed v7
             {"time": t(50), "event": "attempt_started", "attempt": "a-0002", "request": "#26 点开一次 Run 看详情", "project": "console"},
             {"time": t(50), "event": "programs_assigned", "attempt": "a-0002", "slot": 0, "programs": {}},
             {"time": t(49), "event": "call_started", "attempt": "a-0002", "role": "implementer", "adapter": "claude-code"},
@@ -55,7 +55,7 @@ class RunsExport(unittest.TestCase):
             {"time": t(12), "event": "project_pr_merged", "attempt": "a-0002", "pr_url": "https://github.com/owner/console/pull/9"},
             {"time": t(11), "event": "version_installed", "attempt": "a-0002", "version": 7, "change_note": "# 改了什么\n详情栏"},
             {"time": t(10), "event": "attempt_ended", "attempt": "a-0002", "status": "succeeded"},
-            # a-0003：还在做
+            # a-0003: still running
             {"time": t(5), "event": "attempt_started", "attempt": "a-0003", "request": "#27 另一件事", "project": "console"},
             {"time": t(5), "event": "programs_assigned", "attempt": "a-0003", "slot": 0, "programs": {}},
             {"time": t(4), "event": "call_started", "attempt": "a-0003", "role": "implementer", "adapter": "claude-code"},
@@ -77,7 +77,7 @@ class RunsExport(unittest.TestCase):
         self.assertEqual((r["item"], r["title"], r["agency"], r["seat"], r["state"]), (26, "点开一次 Run 看详情", "console", 1, "succeeded"))
         self.assertEqual(r["ref"], "https://github.com/owner/console/issues/26")
         self.assertEqual(r["link"], "https://github.com/owner/console/pull/9")
-        self.assertIn("第 7 版", r["result"])
+        self.assertIn("Installed v7", r["result"])
         self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "land"])
         for s in r["stations"]:
             self.assertTrue(s["start"] and s["end"])
@@ -161,7 +161,7 @@ class RunsExport(unittest.TestCase):
         commit = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1, "commit": "abc"}]
         self.assertEqual(self._dv(commit, projects={"console": {"repo": "o/console"}, "sia": {"repo": "o/sia"}})[0]["link"],
                          "https://github.com/o/sia/commit/abc")
-        # 顶层 repo 不用来拼链接
+        # the top-level repo is not used for links
         self.assertEqual(self._dv(commit, cfg_extra={"repo": "o/sia"})[0]["link"], "")
         bare = base + [{"time": self.t(4), "event": "version_installed", "attempt": "a-1", "version": 1}]
         self.assertEqual(self._dv(bare)[0]["link"], "")

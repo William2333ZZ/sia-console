@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildPipeline, buildPipelines, buildConsole } from "../src/model.js";
+import { buildPipeline, buildPipelines, buildConsole, PIPE_STATUS_LABELS, PIPE_WHO_LABELS, FLOW_STATUS_LABELS, LINE_LABELS } from "../src/model.js";
 import { renderPipeline, renderPipelines, renderConsole } from "../src/render.js";
 
 const PIPE = {
@@ -44,23 +44,25 @@ test("当前阶段：没有进行中取被卡住的；都做完则为 null", () 
 
 test("各状态的呈现：文字 + 不同图形，不只靠颜色", () => {
   const html = renderPipeline(buildPipeline("harmony", PIPE));
-  for (const t of ["已完成", "进行中", "被卡住", "未开始"]) assert.ok(html.includes(t), t);
+  assert.deepEqual(PIPE_STATUS_LABELS, { done: "Done", doing: "In progress", blocked: "Blocked", todo: "Not started" });
+  for (const t of Object.values(PIPE_STATUS_LABELS)) assert.ok(html.includes(`<span>${t}</span>`), t);
   for (const k of ["ps-done", "ps-doing", "ps-blocked", "ps-todo"]) assert.ok(html.includes(k), k);
   // 四种状态图形各不相同
   const icons = new Set([...html.matchAll(/class="stage-state">(<svg.*?<\/svg>)/g)].map((m) => m[1]));
   assert.equal(icons.size, 4);
-  assert.match(html, /卡在：<\/b>没有 SDK/);
+  assert.match(html, /Blocked on: <\/b>没有 SDK/);
 });
 
 test("谁来做：仓库 / 服务器 / 负责人，未知的原样显示", () => {
   const html = renderPipeline(buildPipeline("harmony", PIPE));
-  for (const t of ["仓库", "服务器", "负责人", "robot"]) assert.ok(html.includes(t), t);
+  assert.deepEqual(PIPE_WHO_LABELS, { repo: "Repo", server: "Server", owner: "Owner" });
+  for (const t of [PIPE_WHO_LABELS.repo, PIPE_WHO_LABELS.server, PIPE_WHO_LABELS.owner, "robot"]) assert.ok(html.includes(t), t);
 });
 
 test("点开看完成判据和证据（只读的 details），文本被转义", () => {
   const html = renderPipeline(buildPipeline("harmony", PIPE));
   assert.match(html, /<details class="stage ps-done"[^>]*>/);
-  assert.ok(html.includes("完成判据") && html.includes("证据") && html.includes("docs/RECON.md 第 5 节"));
+  assert.ok(html.includes("<dt>Done when</dt>") && html.includes("<dt>Evidence</dt>") && html.includes("docs/RECON.md 第 5 节"));
   assert.ok(html.includes("&lt;b&gt;装好&lt;/b&gt;"));
   assert.doesNotMatch(html, /<b>装好/);
   assert.doesNotMatch(html, /<button|<input|<form/);
@@ -69,18 +71,19 @@ test("点开看完成判据和证据（只读的 details），文本被转义", 
 test("汇总一行：完成几个、卡住几个、当前在哪", () => {
   const html = renderPipeline(buildPipeline("harmony", PIPE));
   const line = /<p class="pipe-summary[^>]*>(.*?)<\/p>/.exec(html)[1].replace(/<[^>]+>/g, "");
-  assert.equal(line, "2/5 已完成 · 1 个被卡住 · 当前在 阶段 4 分析（进行中）");
+  assert.equal(line, `2/5 done · 1 blocked · now at stage 4 分析 (${PIPE_STATUS_LABELS.doing})`);
 });
 
 test("这条产线的站：已开通 / 未开通有文字和图形区别，未开通写明等哪个阶段；带箭头；who 与退回可选", () => {
   const html = renderPipeline(buildPipeline("harmony", PIPE));
-  assert.match(html, /<h3>harmony · 安卓转鸿蒙<\/h3>/);
-  assert.match(html, /这条产线的站/);
+  assert.ok(html.includes(`<h3>harmony · ${LINE_LABELS["android-to-harmony"]}</h3>`));
+  assert.match(html, /Stations of this Line/);
   assert.doesNotMatch(html, /转译流程|走得到|走不到/);
-  assert.match(html, /is-ready[\s\S]*已开通/);
-  assert.match(html, /is-not-ready[\s\S]*未开通[\s\S]*等阶段 6/);
+  assert.deepEqual(FLOW_STATUS_LABELS, { ready: "Open", not_ready: "Not open" });
+  assert.match(html, /is-ready[\s\S]*<span>Open<\/span>/);
+  assert.match(html, /is-not-ready[\s\S]*<span>Not open<\/span>[\s\S]*Waits for stage 6/);
   assert.match(html, /flow-who[^>]*>Agent</);
-  assert.match(html, /不合格 → 退回 需求材料/);
+  assert.match(html, /Fails → back to 需求材料/);
   assert.equal((html.match(/flow-back/g) ?? []).length, 1); // 只有写了 back_to 的站有退回
   assert.equal((html.match(/flow-who/g) ?? []).length, 1); // 没写 who 的站照旧能画
   assert.equal((html.match(/class="flow-arrow"/g) ?? []).length, 2); // 3 步 2 个箭头
@@ -91,25 +94,25 @@ test("这条产线的站：已开通 / 未开通有文字和图形区别，未�
 });
 
 test("没写 line 的产线叫默认产线；搭建进度和等负责人提供默认收起成一行汇总，站在它们上面", () => {
-  assert.match(renderPipeline(buildPipeline("x", { stages: [] })), /<h3>x · 默认产线<\/h3>/);
+  assert.ok(renderPipeline(buildPipeline("x", { stages: [] })).includes(`<h3>x · ${LINE_LABELS.default}</h3>`));
   const html = renderPipeline(buildPipeline("harmony", PIPE));
   const sum = /<details class="pipe-build">/.exec(html);
   assert.ok(sum && !/<details class="pipe-build" open/.test(html));
   assert.ok(html.indexOf("pipe-flow") < html.indexOf("pipe-build"));
-  assert.match(html, /<summary>搭建进度 <span class="num">2<\/span>\/<span class="num">5<\/span> 已完成 · 等负责人提供 <span class="num">1<\/span> 项未给/);
+  assert.match(html, /<summary>Setup <span class="num">2<\/span>\/<span class="num">5<\/span> done · <span class="num">1<\/span> awaited from the owner/);
 });
 
 test("等负责人提供：已给的打勾划掉，没给的写为什么和卡住哪个阶段；措辞不催办", () => {
   const html = renderPipeline(buildPipeline("harmony", PIPE));
-  assert.match(html, /need is-done[\s\S]*已提供/);
-  assert.match(html, /need is-open[\s\S]*未提供[\s\S]*绑定开发者账号[\s\S]*卡住阶段 6/);
-  assert.doesNotMatch(html, /请你|请您|麻烦|催/);
+  assert.match(html, /need is-done[\s\S]*<span>Given<\/span>/);
+  assert.match(html, /need is-open[\s\S]*<span>Not given<\/span>[\s\S]*绑定开发者账号[\s\S]*Blocks stage 6/);
+  assert.doesNotMatch(html, /请你|请您|麻烦|催|please|urgent|asap|remind/i);
 });
 
 test("缺数据与坏数据：不崩，页面写读不到产线数据", () => {
   for (const raw of [{ error: "读不到 x" }, null, "str", [], {}, { stages: "no" }]) {
     const html = renderPipeline(buildPipeline("harmony", raw));
-    assert.ok(html.includes("读不到产线数据"), JSON.stringify(raw));
+    assert.ok(html.includes("Cannot read the Line's data."), JSON.stringify(raw));
   }
   assert.ok(renderPipeline(buildPipeline("harmony", { error: "读不到 <x>" })).includes("读不到 &lt;x&gt;"));
 });
@@ -118,7 +121,7 @@ test("只有 stages：流程和等待列表给出空状态，阶段里的坏项�
   const p = buildPipeline("h", { stages: [{ id: "1", name: "a", status: "done" }, 3, null, { status: "???" }] });
   assert.equal(p.stages.length, 2);
   const html = renderPipeline(p);
-  assert.ok(html.includes("没有这条产线的站数据") && html.includes("没有需要负责人提供的事项"));
+  assert.ok(html.includes("No Station data for this Line.") && html.includes("Nothing is needed from the owner."));
   assert.ok(html.includes("???"));
 });
 
@@ -142,13 +145,13 @@ test("按 Agency 筛选：选了某个 Agency 只显示它的产线；Agency 标
   assert.ok(html.includes("data-pipeline=\"harmony\"") && !html.includes("data-pipeline=\"other\""));
   // 选中的 Agency 没有产线：说明而不是空白
   const none = renderPipelines(buildPipelines(raw, { agency: ["nope"] }));
-  assert.ok(none.includes("没有产线数据"));
+  assert.ok(none.includes("nope: no Line data."));
 });
 
 test("每个 Agency 一块；多个 Agency 都显示；区块带标题“产线”", () => {
   const html = renderPipelines(buildPipelines({ a: PIPE, b: PIPE }, {}));
   assert.equal((html.match(/<article class="pipe"/g) ?? []).length, 2);
-  assert.ok(html.includes("<h2>产线</h2>") && !html.includes("流水线"));
+  assert.ok(html.includes("<h2>Line</h2>") && !html.includes("流水线") && !html.includes("Pipeline"));
 });
 
 test("窄屏类名与样式：流程链和阶段默认竖排，≥ 48em 才横排；不出横向滚动", () => {

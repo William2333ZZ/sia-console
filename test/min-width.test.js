@@ -91,7 +91,7 @@ test("validateData：warnings 总是返回；live 且 start 不早于 generated_
   ] }] });
   assert.equal(v.ok, true);
   assert.equal(v.warnings.length, 2);
-  assert.match(v.warnings[0], /没有 end 且不是 live/);
+  assert.match(v.warnings[0], /has no end and is not live/);
   assert.match(v.warnings[1], /generated_at/);
 });
 
@@ -258,12 +258,12 @@ test("validateData：live 的 start 无法解析、end 不晚于 start、start/e
   ] }] });
   assert.equal(v.ok, true);
   assert.equal(v.warnings.length, 6);
-  assert.match(v.warnings[0], /segments\[0\].*live.*start 无法解析/);
-  assert.match(v.warnings[1], /segments\[1\].*end 不晚于 start/);
-  assert.match(v.warnings[2], /segments\[2\].*end 不晚于 start/);
-  assert.match(v.warnings[3], /segments\[3\].*无法解析/);
-  assert.match(v.warnings[4], /segments\[4\].*无法解析/);
-  assert.match(v.warnings[5], /segments\[5\].*不是对象/);
+  assert.match(v.warnings[0], /segments\[0\].*live.*start cannot be read/);
+  assert.match(v.warnings[1], /segments\[1\].*end is not after start/);
+  assert.match(v.warnings[2], /segments\[2\].*end is not after start/);
+  assert.match(v.warnings[3], /segments\[3\].*cannot be read/);
+  assert.match(v.warnings[4], /segments\[4\].*cannot be read/);
+  assert.match(v.warnings[5], /segments\[5\].*is not an object/);
 });
 
 test("resolveSource 把 warnings 带到来源提示，页面上读得到", () => {
@@ -272,9 +272,9 @@ test("resolveSource 把 warnings 带到来源提示，页面上读得到", () =>
   const r = resolveSource({ live, sample: null });
   assert.equal(r.source.kind, "live");
   assert.equal(r.source.warnings.length, 1);
-  assert.match(renderSourceBanner(r.source), /数据校验提示[\s\S]*seats\[0\]\.segments\[0\]/);
+  assert.match(renderSourceBanner(r.source), /Data check[\s\S]*seats\[0\]\.segments\[0\]/);
   assert.equal(renderSourceBanner({ kind: "live", reason: "", warnings: [] }), "");
   const s = resolveSource({ live: null, liveError: "x", sample: live });
   assert.equal(s.source.warnings.length, 1);
-  assert.match(renderSourceBanner(s.source), /样例数据[\s\S]*数据有 1 处问题/);
+  assert.match(renderSourceBanner(s.source), /Sample data[\s\S]*1 data problem:/);
 });

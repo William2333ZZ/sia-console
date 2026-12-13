@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""给没有桌面的服务器用：一条命令把控制台开在一个端口上，只读，带口令。只用 Python 标准库。
+"""Serve the console read-only behind a passcode, for servers without a desktop. Standard library only.
 
-用法：serve.py <SIA 主目录> --port N --passcode-file 文件 [--bind 地址] [--line Agency名=Line名 | --line console.json]
-  --bind 默认 127.0.0.1。写别的地址时没有 HTTPS，口令在路上看得见：别和别处共用口令。
-  --passcode-file：权限必须是 600，口令至少 12 个字符；否则不启动。
+Usage: serve.py <SIA home> --port N --passcode-file FILE [--bind ADDR] [--line Agency=Line | --line console.json]
+  --bind defaults to 127.0.0.1. Any other address has no HTTPS, so the passcode is visible in transit:
+  do not reuse it elsewhere.
+  --passcode-file must have mode 600 and hold at least 12 characters, or the server will not start.
 
-一个进程里做两件事：每 5 秒调 export_live 导出 live.json（写在一个私有临时目录里，不碰仓库），
-和提供网页。收到 SIGTERM / Ctrl-C 干净退出。
-请求处理在 handle()，是不碰套接字的纯函数，测试直接调它。
+One process: every 5 seconds it runs export_live into a private temp dir (never the repo), and it serves
+the page. Exits cleanly on SIGTERM / Ctrl-C. Request handling is in handle(), a pure function with no socket.
 """
 import argparse
 import hashlib
@@ -31,13 +31,13 @@ ROOT = HERE.parent
 sys.dont_write_bytecode = True
 
 MIN_PASSCODE = 12
-MAX_FAILS = 5            # 同一地址错这么多次
-LOCK_SECONDS = 60        # 就等这么久
-TOKEN_TTL = 12 * 3600    # 令牌有效期（秒）
-MAX_TOKENS = 64          # 同时有效的令牌上限（最老的先丢）
-MAX_FAIL_ENTRIES = 4096  # 错误计数表硬上限；满了先淘汰没被锁的，全是被锁的就拒绝新地址
-MAX_BODY = 1024         # 登录 POST 的正文上限
-EXPORT_EVERY = 5         # 秒
+MAX_FAILS = 5            # wrong tries per address before a lock
+LOCK_SECONDS = 60
+TOKEN_TTL = 12 * 3600    # seconds
+MAX_TOKENS = 64          # oldest dropped first
+MAX_FAIL_ENTRIES = 4096  # hard cap; evict unlocked entries first, refuse new addresses if all are locked
+MAX_BODY = 1024          # login POST body limit
+EXPORT_EVERY = 5         # seconds
 COOKIE = "sia_console"
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8"}
@@ -50,30 +50,30 @@ BASE_HEADERS = {
 }
 
 LOGIN_PAGE = """<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SIA 控制台</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIA Console</title>
 <style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0}
 form{display:grid;gap:.75em;width:min(20em,90vw)}input,button{font:inherit;padding:.5em}p{margin:0;color:#f90}</style></head>
-<body><form method="post" action="/login"><h1>SIA 控制台</h1>%s
-<input type="password" name="passcode" autocomplete="current-password" autofocus required aria-label="口令">
-<button type="submit">进入</button></form></body></html>
+<body><form method="post" action="/login"><h1>SIA Console</h1>%s
+<input type="password" name="passcode" autocomplete="current-password" autofocus required aria-label="Passcode">
+<button type="submit">Enter</button></form></body></html>
 """
 
 
 class State:
-    """服务的全部可变状态：口令、令牌、各地址的错误次数、可以给出去的文件名单。"""
+    """All mutable server state: passcode, tokens, per-address failures, the served-file whitelist."""
 
     def __init__(self, passcode: bytes, files: dict, live_path=None):
         self.passcode = passcode
-        self.files = files            # 写死的名单：请求路径 -> 文件路径（只有这些能被读）
-        self.live_path = live_path    # /data/live.json 对应的文件
-        self.tokens = {}              # 令牌 -> 过期时刻（只在内存里：重启就全部失效）
-        self.fails = {}               # 地址 -> [错误次数, 锁到什么时刻]
+        self.files = files            # fixed whitelist: request path -> file path
+        self.live_path = live_path    # file behind /data/live.json
+        self.tokens = {}              # token -> expiry (memory only: a restart voids all)
+        self.fails = {}               # address -> [fail count, locked until, last seen]
         self.lock = threading.Lock()
 
 
 def build_whitelist(root: Path, live_path):
-    """页面、src/ 下的 .js / .css、live.json。不跟符号链接；名单在启动时定死。"""
+    """The page, .js / .css under src/, and live.json. No symlinks; fixed at startup."""
     files = {}
     index = root / "index.html"
     if index.is_file() and not index.is_symlink():
@@ -91,25 +91,25 @@ def build_whitelist(root: Path, live_path):
 
 
 def read_passcode(path):
-    """读口令文件。权限不是 600 或口令短于 12 个字符就抛 ValueError（调用方不启动）。"""
+    """Raises ValueError unless the file has mode 600 and a passcode of at least 12 characters."""
     try:
         st = os.stat(path)
     except OSError:
-        raise ValueError("读不到口令文件")
+        raise ValueError("cannot read passcode file")
     if not stat.S_ISREG(st.st_mode):
-        raise ValueError("口令文件不是普通文件")
+        raise ValueError("passcode file is not a regular file")
     if stat.S_IMODE(st.st_mode) != 0o600:
-        raise ValueError(f"口令文件权限必须是 600，现在是 {stat.S_IMODE(st.st_mode):o}")
+        raise ValueError(f"passcode file mode must be 600, is {stat.S_IMODE(st.st_mode):o}")
     text = Path(path).read_bytes().decode("utf-8", errors="strict")
     text = text[:-1] if text.endswith("\n") else text
     text = text[:-1] if text.endswith("\r") else text
     if len(text) < MIN_PASSCODE:
-        raise ValueError(f"口令至少 {MIN_PASSCODE} 个字符")
+        raise ValueError(f"passcode must be at least {MIN_PASSCODE} characters")
     return text.encode("utf-8")
 
 
 def passcode_ok(state, given: bytes):
-    """固定时间比较：先各取摘要，长度不同也不会提前返回。"""
+    """Constant-time: compare digests so differing lengths do not return early."""
     a = hashlib.sha256(state.passcode).digest()
     b = hashlib.sha256(given).digest()
     return hmac.compare_digest(a, b)
@@ -118,18 +118,18 @@ def passcode_ok(state, given: bytes):
 def _prune(state, now):
     for t in [t for t, exp in state.tokens.items() if exp <= now]:
         del state.tokens[t]
-    # 锁定已到期的删；没到上限的错误计数超过 LOCK_SECONDS 没再错也删
+    # drop expired locks, and unlocked counts with no new failure for LOCK_SECONDS
     for a in [a for a, (_n, until, seen) in state.fails.items()
               if (until and until <= now) or (not until and seen + LOCK_SECONDS <= now)]:
         del state.fails[a]
     while len(state.tokens) > MAX_TOKENS:
         del state.tokens[min(state.tokens, key=state.tokens.get)]
-    # 表的硬上限由 _login 在加新地址时保证（见 _make_room）
+    # the table's hard cap is enforced by _login via _make_room
 
 
 def _make_room(state):
-    """给一个新地址腾位置。先淘汰最老的没被锁的；全是被锁的就返回 False（调用方拒绝）。
-    最多扫一遍表（≤ MAX_FAIL_ENTRIES），不建列表。"""
+    """Make room for a new address: evict the oldest unlocked entry, or return False if all are locked.
+    One pass at most, no list built."""
     if len(state.fails) < MAX_FAIL_ENTRIES:
         return True
     for a, (_n, until, _s) in state.fails.items():
@@ -143,7 +143,7 @@ def token_valid(state, token, now):
     if not token:
         return False
     ok = False
-    for t, exp in list(state.tokens.items()):  # 逐个固定时间比较，不用字典查找
+    for t, exp in list(state.tokens.items()):  # constant-time compare each, no dict lookup
         if hmac.compare_digest(t.encode(), token.encode()) and exp > now:
             ok = True
     return ok
@@ -172,29 +172,29 @@ def login_page(status=200, msg="", extra=None):
 
 
 def handle(state: State, method: str, path: str, headers: dict, body: bytes, addr: str, now: float):
-    """处理一个请求，返回 (状态码, 头字典, 正文字节)。不碰套接字。HEAD 也返回正文，由外层丢掉。
-    path 是请求行里的原样路径（带不带查询串都行）；不做任何解码或拼接，只在写死的名单里精确查找。"""
+    """Return (status, headers, body) for one request. No socket; HEAD gets a body the caller drops.
+    path is raw from the request line; no decoding or joining, only an exact whitelist lookup."""
     path = path.split("?", 1)[0]
     if method == "POST" and path == "/login":
         return _login(state, headers, body, addr, now)
     if method not in ("GET", "HEAD"):
-        return respond(405, "只读：只允许 GET / HEAD".encode(), extra={"Allow": "GET, HEAD"})
+        return respond(405, b"Read-only: GET and HEAD only", extra={"Allow": "GET, HEAD"})
     with state.lock:
         authed = token_valid(state, cookie_token(headers), now)
     if not authed:
         if path in ("/", "/index.html"):
             return login_page()
-        return respond(401, "需要登录".encode())
+        return respond(401, b"Log in first")
     target = state.files.get(path)
     if target is None:
-        return respond(404, "没有这个文件".encode())
+        return respond(404, b"Not found")
     try:
         st = os.lstat(target)
-        if not stat.S_ISREG(st.st_mode):  # 符号链接、目录一律不给
-            return respond(404, "没有这个文件".encode())
+        if not stat.S_ISREG(st.st_mode):  # never symlinks or directories
+            return respond(404, b"Not found")
         data = Path(target).read_bytes()
     except OSError:
-        return respond(503 if path == "/data/live.json" else 404, "还没有数据".encode())
+        return respond(503 if path == "/data/live.json" else 404, b"No data yet")
     return respond(200, data, CONTENT_TYPES.get(Path(target).suffix, "application/octet-stream"))
 
 
@@ -204,21 +204,21 @@ def _login(state, headers, body, addr, now):
         n, until, _seen = state.fails.get(addr, [0, 0, 0])
         if until and until > now:
             wait = int(until - now) + 1
-            return login_page(429, f"错得太多，请 {wait} 秒后再试", {"Retry-After": str(wait)})
+            return login_page(429, f"Too many tries. Try again in {wait} s.", {"Retry-After": str(wait)})
         if addr not in state.fails and not _make_room(state):
-            # 表里全是被锁的条目：不再接受新地址的尝试，表不会超过上限
-            return login_page(429, f"错得太多，请 {LOCK_SECONDS} 秒后再试", {"Retry-After": str(LOCK_SECONDS)})
+            # every entry is locked: refuse new addresses so the table stays capped
+            return login_page(429, f"Too many tries. Try again in {LOCK_SECONDS} s.", {"Retry-After": str(LOCK_SECONDS)})
         if len(body) > MAX_BODY:
-            return respond(413, "太大".encode())
+            return respond(413, b"Too large")
         given = (parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True).get("passcode") or [""])[0]
         if not passcode_ok(state, given.encode("utf-8")):
             n += 1
             if n >= MAX_FAILS:
                 state.fails[addr] = [0, now + LOCK_SECONDS, now]
                 wait = LOCK_SECONDS
-                return login_page(429, f"错得太多，请 {wait} 秒后再试", {"Retry-After": str(wait)})
+                return login_page(429, f"Too many tries. Try again in {wait} s.", {"Retry-After": str(wait)})
             state.fails[addr] = [n, 0, now]
-            return login_page(401, "口令不对")
+            return login_page(401, "Wrong passcode")
         state.fails.pop(addr, None)
         token = secrets.token_urlsafe(32)
         state.tokens[token] = now + TOKEN_TTL
@@ -239,7 +239,7 @@ def make_handler(state):
             body = self.rfile.read(n) if 0 < n <= MAX_BODY else b""
             if n > MAX_BODY:
                 self.close_connection = True
-                body = b"x" * (MAX_BODY + 1)  # 不读：直接让 handle 拒绝
+                body = b"x" * (MAX_BODY + 1)  # unread; handle() rejects it
             status, headers, data = handle(state, self.command, self.path, dict(self.headers.items()), body,
                                            self.client_address[0], time.monotonic())
             self.send_response(status)
@@ -256,7 +256,7 @@ def make_handler(state):
             pass
 
         def log_request(self, code="-", size="-"):
-            # 只记方法、路径（不含查询串）、状态码、地址：不记口令、Cookie、任何请求头
+            # method, path without query, status, address only: never passcode, cookie or headers
             path = self.path.split("?", 1)[0][:100]
             sys.stderr.write(f"{self.client_address[0]} {self.command} {path!r} {code}\n")
 
@@ -267,8 +267,8 @@ def export_loop(stop, home, out, window, pipelines, lines, line_file, export_liv
     while not stop.is_set():
         try:
             export_live.export_round(home, out, window, None, pipelines, lines, line_file)
-        except Exception as e:  # 导出失败不拖垮网页；只记类型
-            sys.stderr.write(f"导出失败：{type(e).__name__}\n")
+        except Exception as e:  # a failed export must not take the page down; log the type only
+            sys.stderr.write(f"export failed: {type(e).__name__}\n")
         stop.wait(EXPORT_EVERY)
 
 
@@ -280,8 +280,8 @@ def load_export_live():
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description="只读、带口令的控制台服务")
-    ap.add_argument("home", help="SIA 主目录")
+    ap = argparse.ArgumentParser(description="Read-only console server behind a passcode")
+    ap.add_argument("home", help="SIA home directory")
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--passcode-file", required=True)
@@ -290,7 +290,7 @@ def main(argv):
     try:
         passcode = read_passcode(args.passcode_file)
     except (ValueError, UnicodeDecodeError) as e:
-        print(f"不启动：{e}", file=sys.stderr)
+        print(f"Not starting: {e}", file=sys.stderr)
         return 2
     export_live = load_export_live()
     line_argv = [x for v in args.line for x in ("--line", v)]
@@ -301,20 +301,21 @@ def main(argv):
         return 2
     line_file = export_live.parse_line_file_args(line_argv)
     if args.bind not in ("127.0.0.1", "::1", "localhost"):
-        print(f"注意：监听 {args.bind}，没有 HTTPS，口令在路上看得见；这个口令别和别处共用。", file=sys.stderr)
+        print(f"Note: listening on {args.bind} without HTTPS; the passcode is visible in transit. Do not reuse it.",
+              file=sys.stderr)
 
-    tmp = Path(tempfile.mkdtemp(prefix="sia-console-"))  # 默认权限 700
+    tmp = Path(tempfile.mkdtemp(prefix="sia-console-"))  # mode 700
     out = tmp / "live.json"
     state = State(passcode, build_whitelist(ROOT, out), out)
     stop = threading.Event()
     try:
         export_live.export_round(Path(args.home), out, 60, None, [], explicit, line_file)
     except Exception as e:
-        sys.stderr.write(f"首次导出失败：{type(e).__name__}\n")
+        sys.stderr.write(f"first export failed: {type(e).__name__}\n")
     try:
         httpd = ThreadingHTTPServer((args.bind, args.port), make_handler(state))
     except OSError as e:
-        print(f"不启动：{e.strerror}", file=sys.stderr)
+        print(f"Not starting: {e.strerror}", file=sys.stderr)
         shutil.rmtree(tmp, ignore_errors=True)
         return 1
     httpd.daemon_threads = True
@@ -323,7 +324,7 @@ def main(argv):
     threading.Thread(target=export_loop, args=(stop, Path(args.home), out, 60, [], explicit, line_file, export_live),
                      daemon=True).start()
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    sys.stderr.write(f"控制台已开在 http://{args.bind}:{httpd.server_address[1]}/（只读）\n")
+    sys.stderr.write(f"Console at http://{args.bind}:{httpd.server_address[1]}/ (read-only)\n")
     stop.wait()
     httpd.shutdown()
     httpd.server_close()

@@ -24,7 +24,7 @@ export async function fetchGoal(repo, env) {
 export async function fetchOpenIssues(repo, env) {
   try {
     const raw = JSON.parse(await gh(["issue", "list", "--repo", repo, "--state", "open", "--limit", "50", "--json", "number,title,body,labels,author,updatedAt,comments"], env));
-    if (!Array.isArray(raw)) return { error: "gh 返回的不是列表" };
+    if (!Array.isArray(raw)) return { error: "gh did not return a list" };
     return {
       list: raw.map((it) => ({
         number: it.number,
@@ -45,6 +45,6 @@ export async function fetchOpenIssues(repo, env) {
 export async function createIssue({ repo, title, body, labels }, env) {
   const out = await gh(["issue", "create", `--repo=${repo}`, `--title=${title}`, `--body=${body}`, ...labels.map((l) => `--label=${l}`)], env);
   const m = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/(\d+)/.exec(out);
-  if (!m) throw new Error(`gh 没有给出 issue 地址：${out.trim().slice(0, 200)}`);
+  if (!m) throw new Error(`gh gave no issue address: ${out.trim().slice(0, 200)}`);
   return { url: m[0], number: Number(m[1]) };
 }
