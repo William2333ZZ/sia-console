@@ -9,7 +9,7 @@ const slots = ["banner", "header", "filters", "timeline", "pipelines", "detail",
 
 let selection = {};
 let runId = null; // 选中的 Run；只有再点同一段或 Esc 才清掉，5 秒一次的刷新不动它
-let lastText = null; // 上一次读到的原始文本；没变就什么都不做
+let lastText = null; // 上一次读到的原始文本；没变就不重新取样例、不重新校验
 let lastSource = null;
 let lastData = null;
 const painted = {}; // 每个区块上一次写进页面的 HTML；没变的区块不碰
@@ -25,7 +25,7 @@ function measureAxis() {
 function paint(retry = true) {
   if (lastSource === null) return;
   const measure = measureAxis();
-  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource, runId }), measure);
+  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource, runId, clock: Date.now() }), measure);
   const active = document.activeElement;
   const focusKey = active?.dataset?.seg ? `[data-seg="${CSS.escape(active.dataset.seg)}"]` : active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
   for (const key of slots) {
@@ -74,7 +74,8 @@ async function tick() {
     liveError = err.message;
     text = `error:${err.message}`;
   }
-  if (text === lastText) return;
+  // 内容没变也重画一次：数据有多旧是按现在算的，只有提示条那一块会变
+  if (text === lastText) return paint();
   let sample = null;
   let sampleFailed = false;
   // 只在 live 不可用（读不到或格式不对）时才读样例。

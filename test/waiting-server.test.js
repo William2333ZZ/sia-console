@@ -47,7 +47,7 @@ async function boot(config = {}) {
   mkdirSync(state, { recursive: true });
   const live = join(root, "live.json");
   writeFileSync(live, JSON.stringify(LIVE));
-  writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia", "o/console"], liveJson: live, siaHome: HOME, siaBin: join(BIN, "sia"), ...config }));
+  writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia", "o/console"], liveJson: live, siaHome: HOME, siaBin: join(BIN, "sia"), exportSeconds: 0, ...config }));
   const s = register(await startServer({ stateDir: state, port: 0 }));
   servers.push(s);
   return { ...s, state };

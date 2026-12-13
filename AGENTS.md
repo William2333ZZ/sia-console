@@ -26,6 +26,7 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
   - **控制台永远不批准 Order**，不改 Kernel 的配置、额度、凭据、仓库可见性；这些不许加进面板。
   - 这个面板的界面文字是英文（主人用英文工作）；页面其余部分仍是中文，不要顺手翻译。
   - 测试只用 `test/fakes/sia.cjs`（假 `sia`，通过设置文件的 `siaBin` 指过去），不许调用真的 `sia`。
+- 实时数据（工作项 #88）：设置里有 `siaHome` 时，`server/exporter.js` 按间隔跑 `python3 -B tools/export_live.py <siaHome> <liveJson> [exportArgs…]`，一轮一个子进程；导出逻辑只在这个脚本里，不许在 Node 里再写一份。失败不许让服务退出，也不许动上一次的 `live.json`。测试里给 `siaHome` 又不想导出时写 `exportSeconds: 0`。数据有多旧由 `src/model.js` 的 `dataAge` 算（30 秒 / 5 分钟两个门槛，`test/age.test.js`）。
 - 本地服务（`server/`）：只用 Node 自带模块；只绑 127.0.0.1；每个请求都过 `allowedRequest`（Host 必须是本机这个端口，POST 必须带本页的 Origin 和 JSON 正文）；调用外部程序一律用参数列表，不拼 shell 字符串；从 GitHub、`live.json` 取来的文字交给 leader 前一律转义，放在 `<context>` 里当资料。给 leader 的工具只能是只读的。测试里只许用 `test/fakes/` 的假 `claude`、假 `gh` 和假 `sia`，不许调用真的。
 
 ## 视觉规矩

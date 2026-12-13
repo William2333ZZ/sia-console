@@ -31,6 +31,15 @@ export function renderSourceBanner(src) {
   return `<p class="banner" role="status"><strong>样例数据</strong><span>不是实时数据。原因：${esc(src.reason || "未知")}</span>${warnLine}</p>`;
 }
 
+/** 数据有多旧：超过 30 秒写一行小字，超过 5 分钟是一条警告。靠文字和图标区分，不只靠颜色。 */
+export function renderAge(age) {
+  if (!age) return "";
+  const asOf = age.asOf ? `（${esc(age.asOf)}）` : "";
+  if (age.level === "stale")
+    return `<p class="banner banner-stale" role="alert"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><strong>数据旧了</strong><span>数据是 ${esc(age.text)}前的${asOf}，之后没有更新过。下面显示的不是现在的情况。</span></p>`;
+  return `<p class="age" role="status"><span class="age-icon" aria-hidden="true">${ICONS.clock}</span>数据是 ${esc(age.text)}前的</p>`;
+}
+
 export function renderHeader(vm) {
   const stat = (value, label, extra = "") =>
     `<div class="stat"><span class="stat-value"><b class="num">${value}</b>${extra}</span><span class="stat-label">${esc(label)}</span></div>`;
@@ -58,6 +67,7 @@ const svg = (body) =>
 export const ICONS = {
   pause: svg('<path d="M9 5v14M15 5v14"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  alert: svg('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>'),
 };
 
 export function renderFilters(vm) {
@@ -347,7 +357,7 @@ export function renderPipelines(vm) {
 /** 整页：返回各区块的 HTML，main.js 负责放进对应容器。 */
 export function renderConsole(vm, measure = {}) {
   return {
-    banner: renderSourceBanner(vm.source),
+    banner: renderAge(vm.age) + renderSourceBanner(vm.source),
     header: renderHeader(vm),
     filters: renderFilters(vm),
     timeline: renderTimeline(vm, measure),

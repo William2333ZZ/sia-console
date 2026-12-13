@@ -15,6 +15,7 @@ import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
 import { loadChat, saveChat, step, localIso } from "./store.js";
 import { runSia, resultLine } from "./sia.js";
 import { parseInbox, siaCommand, orderRequest, resumableRuns } from "../src/waiting.js";
+import { startExporter } from "./exporter.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEFAULTS = {
@@ -27,6 +28,8 @@ const DEFAULTS = {
   readDirs: [],
   siaHome: null,
   siaBin: null,
+  exportSeconds: 5,
+  exportArgs: [],
 };
 const RAW_MAX = 20000;
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -58,6 +61,9 @@ function readConfig(stateDir) {
     !(Array.isArray(c.readDirs) && c.readDirs.every((d) => typeof d === "string" && isAbsolute(d))) && "readDirs 要是绝对路径的列表",
     c.siaHome !== null && !(typeof c.siaHome === "string" && isAbsolute(c.siaHome)) && "siaHome 要是绝对路径",
     c.siaBin !== null && !(typeof c.siaBin === "string" && isAbsolute(c.siaBin)) && "siaBin 要是绝对路径",
+    !(typeof c.exportSeconds === "number" && Number.isFinite(c.exportSeconds) && c.exportSeconds >= 0) && "exportSeconds 要是不小于 0 的数（0 是不导出）",
+    !(Array.isArray(c.exportArgs) && c.exportArgs.every((a) => typeof a === "string" && !a.includes("\0"))) && "exportArgs 要是字符串的列表",
+    Array.isArray(c.exportArgs) && c.exportArgs.includes("--watch") && "exportArgs 里不要写 --watch（间隔用 exportSeconds）",
   ].filter(Boolean);
   if (problems.length) throw new Error(`${file} 有问题：${problems.join("；")}`);
   return c;
@@ -142,6 +148,7 @@ export async function startServer({ stateDir, port }) {
   saveChat(chatFile, chat);
   let turn = null;
   let listenPort = 0;
+  let exporter = null;
 
   const update = (fn) => {
     chat = fn(chat);
@@ -274,6 +281,7 @@ export async function startServer({ stateDir, port }) {
 
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
+    if (path === "/api/export" && req.method === "GET") return send(res, 200, exporter ? { enabled: true, ...exporter.status() } : { enabled: false });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
     const waiting = /^\/api\/waiting\/(list|answer|accept|reject|stop|resume|abandon|order)$/.exec(path);
     if (path !== "/api/chat" && !card && !waiting) return send(res, 404, { error: "没有这个接口。" });
@@ -310,16 +318,21 @@ export async function startServer({ stateDir, port }) {
     server.listen(port ?? config.port, "127.0.0.1", ok);
   });
   listenPort = server.address().port;
+  // With siaHome set the server keeps liveJson fresh itself; without it nothing is exported, as before.
+  if (config.siaHome && config.exportSeconds > 0) exporter = startExporter({ home: config.siaHome, out: config.liveJson, everyMs: config.exportSeconds * 1000, extraArgs: config.exportArgs, env });
   let closing = null;
   return {
     port: listenPort,
     // The handler every request goes through (all checks included). Tests use it where connecting is not allowed.
     handle: onRequest,
     close: () =>
-      (closing ??= new Promise((ok) => {
-        server.close(() => ok());
-        server.closeAllConnections();
-      })),
+      (closing ??= Promise.all([
+        exporter?.stop(),
+        new Promise((ok) => {
+          server.close(() => ok());
+          server.closeAllConnections();
+        }),
+      ])),
   };
 }
 
@@ -331,6 +344,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     mkdirSync(stateDir, { recursive: true, mode: 0o700 });
     const s = await startServer({ stateDir, port: opt("--port") === undefined ? undefined : Number(opt("--port")) });
     console.log(`SIA 控制台：http://127.0.0.1:${s.port}/ （对话和设置在 ${stateDir}；按 Ctrl+C 停下）`);
+    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
   } catch (e) {
     console.error(`没有启动：${e.message}`);
     process.exit(1);
