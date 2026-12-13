@@ -45,6 +45,15 @@ button { font: inherit; color: inherit; }
   font-size: var(--text-sm);
 }
 
+/* 数据有多旧：小字一行；超过 5 分钟用上面的提示条，加粗字 */
+.banner-stale { align-items: center; font-weight: var(--weight-strong); }
+.banner-icon, .age-icon { display: inline-flex; }
+.age {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: var(--space-0) var(--space-0) var(--space-3);
+  color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
+}
+
 /* 顶栏：一排大数字；套餐用量和“已暂停”收在右侧；主题开关在最右 */
 .topbar {
   display: flex; align-items: center; gap: var(--space-4);

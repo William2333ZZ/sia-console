@@ -6,13 +6,19 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 
 需要 **Node 22 或更新**（`npm test` 用 `node --test` 的文件通配）；跑测试还需要 **python3**（只用标准库，不装任何包；有个用例会跑 `test/test_export_runs.py`，没有 python3 会报 ENOENT）；看页面需要任意静态服务（下面用 Python 举例）。
 
-- **推荐：本地服务**。在仓库根目录运行 `npm start`，打开 <http://127.0.0.1:8790/>。时间线和对话都能用。
+- **推荐：本地服务**。在仓库根目录运行 `npm start`，打开 <http://127.0.0.1:8790/>。时间线和对话都能用。**就这一条命令**：设置里写了 `siaHome`，服务自己每 5 秒导出一次实时数据，不用另外跑导出脚本（见下面“实时数据怎么保持新”）。
 - **可用：静态服务**。在仓库根目录运行 `python3 -m http.server 8000`，打开 <http://127.0.0.1:8000/>。时间线能看，对话用不了（对话框里会写明要用 `npm start`）。
 - **不可用：直接双击打开 `index.html`（`file://`）**。浏览器会拦截 `file://` 下的 ES 模块和 `fetch`。此时页面读不到任何数据，会显示空状态。
 
-页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就什么都不做；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由 `tools/export_live.py` 写（见下面“导出脚本”），**不提交**（已在 `.gitignore`）。读不到（文件不存在、网络错误）或格式不对（见下面“校验”）时，退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；`live.json` 恢复后下一次轮询自动切回。
+页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就只重算“数据有多旧”那一行；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由 `tools/export_live.py` 写（见下面“导出脚本”），**不提交**（已在 `.gitignore`）。读不到（文件不存在、网络错误）或格式不对（见下面“校验”）时，退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；`live.json` 恢复后下一次轮询自动切回。
 
 想看效果：`cp design/live-example.json data/live.json`。
+
+### 实时数据怎么保持新
+
+- **`npm start` 自己导出**。`~/.sia-console/config.json` 里写了 `siaHome`，服务就每 `exportSeconds` 秒（默认 5）跑一次 `python3 tools/export_live.py <siaHome> <liveJson> [exportArgs…]`（就是下面的导出脚本，一轮跑完才排下一轮），Ctrl+C 或 `SIGTERM` 时连同正在跑的那一轮一起停。原来用 `--line`、`--pipeline`、`--window`、`--sia-repo` 的，把这些参数写进 `exportArgs`。没写 `siaHome`，或 `exportSeconds` 写 0，服务不导出，和以前一样（`live.json` 由你自己跑脚本写）。**不要同时再跑一个 `--watch` 写同一个文件。**
+- **某一轮导出失败**（没有 python3、脚本报错、超过 60 秒）：服务不停，页面继续用上一次写好的 `live.json`（脚本先写临时文件再改名，坏的一轮不会碰到它）；原因打在启动服务的终端里（同一个原因只打一次，恢复时再打一行），也可以看 <http://127.0.0.1:8790/api/export>：`{"enabled", "lastOkAt", "error", "failedAt"}`。
+- **页面写明数据有多旧**。按数据的 `generated_at` 和浏览器的当前时间算，每 5 秒重算：超过 30 秒，页面顶上一行小字“数据是 2 分钟前的”；超过 5 分钟，换成一条警告“数据旧了：数据是 2 天 3 小时前的（12 月 12 日 09:10），之后没有更新过。下面显示的不是现在的情况。”。只对实时数据说；样例数据的提示条本来就写着不是实时的。数据里没有 `generated_at` 时算不出来，不写。
 
 ## 测试
 
@@ -20,7 +26,7 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 npm test
 ```
 
-只用 Node 自带的 `node --test`，覆盖：“Waiting on you” 面板（从假 `sia inbox` 的输出解析出提问 / 批准 / 修改三种条目，英文和中文两种输出得到一样的条目，认不出来的文字原样显示并写明读不了；每个动作交给假 `sia` 的参数列表一字不差；每个接口没有本页 Origin 都被拒绝；带 HTML 和 shell 特殊字符的文字原样显示、原样作为一个参数交出去；Stop 和 Abandon 没有确认就不执行；没配置时写明要配什么；用的是 `test/fakes/sia.cjs`，不碰真的 `sia`）、对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
+只用 Node 自带的 `node --test`，覆盖：实时数据（写了 `siaHome` 服务自己导出、一轮失败后仍给上一次的数据并记下原因、关掉后不再导出；页面在数据超过 30 秒和超过 5 分钟时各写什么）、“Waiting on you” 面板（从假 `sia inbox` 的输出解析出提问 / 批准 / 修改三种条目，英文和中文两种输出得到一样的条目，认不出来的文字原样显示并写明读不了；每个动作交给假 `sia` 的参数列表一字不差；每个接口没有本页 Origin 都被拒绝；带 HTML 和 shell 特殊字符的文字原样显示、原样作为一个参数交出去；Stop 和 Abandon 没有确认就不执行；没配置时写明要配什么；用的是 `test/fakes/sia.cjs`，不碰真的 `sia`）、对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
 
 导出脚本 `tools/export_live.py` 另有 Python `unittest` 测试 `tools/test_export_live.py`（只用标准库）；`npm test` 会一起跑，也可单独跑：
 
@@ -71,7 +77,9 @@ npm start
   "proxy": "http://127.0.0.1:7890",
   "readDirs": [],
   "siaHome": "/绝对路径/sia-home",
-  "siaBin": "/绝对路径/sia"
+  "siaBin": "/绝对路径/sia",
+  "exportSeconds": 5,
+  "exportArgs": []
 }
 ```
 
@@ -81,7 +89,8 @@ npm start
 - `model`：leader 用的模型；不写就用 `claude` 的默认模型。
 - `proxy`：leader 和 `gh` 走的代理；不写就沿用启动服务时环境里的代理变量。这台 Mac 上外网都要走 `http://127.0.0.1:7890`，在没有设代理的终端里启动时要写上它。
 - `readDirs`：leader 的只读工具另外能读的目录（绝对路径），默认没有。
-- `siaHome`、`siaBin`：SIA 主目录在哪、`sia` 这个程序在哪（都是绝对路径）。“Waiting on you” 面板用它们跑 `sia --home <siaHome> …`；没写的话面板会写明要配哪一项，inbox、Stop、Resume 用不了（下 Order 只用 `gh`，仍然能用）。
+- `siaHome`、`siaBin`：SIA 主目录在哪、`sia` 这个程序在哪（都是绝对路径）。“Waiting on you” 面板用它们跑 `sia --home <siaHome> …`；没写的话面板会写明要配哪一项，inbox、Stop、Resume 用不了（下 Order 只用 `gh`，仍然能用）。写了 `siaHome`，服务还会自己导出实时数据（见上面“实时数据怎么保持新”）。
+- `exportSeconds`：隔几秒导出一次，默认 5；0 是不导出。`exportArgs`：另外交给导出脚本的参数（字符串列表，如 `["--line", "harmony=android-to-harmony", "--window", "240"]`）；不能写 `--watch`。
 
 写错了或有不认识的设置，服务不启动，并说明哪里不对。
 
@@ -165,7 +174,7 @@ Answer: sia answer 369 "your answer"
 | `kernel/channel/inbox.json` | 决策栏：批准、没批、回答、在想（含 `waited_seconds`） |
 | `kernel/state/plan.json` | 套餐用量（`capacity`） |
 
-**运行**：
+**运行**：用 `npm start` 并在设置里写了 `siaHome` 时不用自己跑，服务会按间隔调它（见上面“实时数据怎么保持新”）。只用静态服务看页面、或者想单独导出时：
 
 ```
 python3 tools/export_live.py <SIA 主目录> data/live.json --watch 5
@@ -218,6 +227,7 @@ server/leader.js      跑一轮 leader（claude -p，只读工具，接着上一
 server/github.js      和 GitHub 打交道（gh，参数列表，不经过 shell）
 server/store.js       对话记录的读写（~/.sia-console/chat.json）与卡片状态
 server/sia.js         跑 sia 命令行（设置里的 siaBin，参数列表，不经过 shell）
+server/exporter.js    按间隔跑 tools/export_live.py，让 live.json 保持新；记下上一次成功和失败
 src/waiting.js        纯函数：“Waiting on you” 面板（解析 sia inbox、写死的命令表、面板状态；页面和服务共用）
 test/                 node --test 测试（test/fakes/ 是假的 claude、gh 和 sia）
 ```

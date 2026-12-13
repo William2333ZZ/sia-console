@@ -927,6 +927,20 @@ export function resolveSource({ live, liveError, liveParseError, sample }) {
   return { data: sample, source: { kind: "sample", reason, warnings: validateData(sample).warnings } };
 }
 
+// ---------- 数据有多旧 ----------
+
+export const AGE_SHOW_MS = 30 * 1000;
+export const AGE_WARN_MS = 5 * 60 * 1000;
+
+/** 数据（generated_at）离看页面的这一刻（clock，毫秒）多久：超过 30 秒是 old，超过 5 分钟是 stale；不超过、或算不出来，返回 null。 */
+export function dataAge(generatedAt, clock) {
+  const at = toMs(generatedAt);
+  if (at === null || num(clock) === null) return null;
+  const ms = clock - at;
+  if (ms <= AGE_SHOW_MS) return null;
+  return { level: ms > AGE_WARN_MS ? "stale" : "old", text: formatSpan(ms), asOf: formatDateTime(generatedAt) };
+}
+
 // ---------- Run 详情 ----------
 
 /** Run 的状态：导出脚本写这五个值，其它值原样显示。 */
@@ -1138,6 +1152,8 @@ export function buildConsole(data, opts = {}) {
     detail: buildRunDetail(d.runs, selectedRun, now, win, names, paintOf),
     line,
     source: opts.source ?? { kind: "live", reason: "" },
+    // 只对实时数据说新旧：样例数据的提示条已经写明它不是实时的。clock 是看页面的这一刻，由 main.js 给。
+    age: (opts.source?.kind ?? "live") === "live" ? dataAge(d.generated_at, opts.clock) : null,
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
     versionToday: num(ver.today),
