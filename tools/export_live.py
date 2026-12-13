@@ -18,8 +18,6 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-MODELS = {("claude-code", "implementer"): "claude-sonnet-5-5", ("claude-code", "reviewer"): "claude-opus-5-5",
-          ("codex", "implementer"): "gpt-6.2-astra", ("codex", "reviewer"): "gpt-6.2-sol"}
 ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "triage"}
 MACHINE = "local"
 HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode"}
@@ -44,6 +42,12 @@ def first_sentence(s, n=90):
     if m:
         text = text[: m.end()]
     return short(text, n)
+
+
+def model_name(e):
+    """一条 call_started 记录写的模型名（model 字段，字符串）；没写或不是字符串就是空串。"""
+    m = e.get("model")
+    return m.strip() if isinstance(m, str) else ""
 
 
 def first_of(e, *keys):
@@ -208,7 +212,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
 
     def run(a):
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "title": "", "agency": "sia", "category": "line",
-                                   "programs": {}, "state": "running", "last": "", "started": None, "ended": None})
+                                   "programs": {}, "state": "running", "last": "", "started": None, "ended": None,
+                                   "model": "", "models": {}})
 
     def close(a, t):
         s = open_seg.pop(a, None)
@@ -260,6 +265,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                 begin(a, station, t)
             r["role"] = e.get("role")
             r["harness"] = e.get("adapter")
+            # 模型名只取记录里写的：这次调用的 model 字段；没写就是空，不猜
+            r["model"] = model_name(e)
+            if r["model"] and isinstance(e.get("role"), str) and e["role"]:
+                r["models"][e["role"]] = r["model"]
         elif k == "call_finished":
             run(a)["last"] = short(e.get("output"), 120)
         elif k in ("candidate_checks_started", "self_check_started", "kernel_checks_started"):
@@ -358,17 +367,19 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start]
         live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
         cur = max(live, key=lambda r: r["started"] or "") if live else None
+        models = {}  # 角色 -> 记录里这一行最近一次用的模型；记录没写模型时是空对象
+        for r in sorted((r for r in runs.values() if r["seat"] == sid), key=lambda r: r["started"] or ""):
+            models.update(r["models"])
         seat = {"id": sid, "name": f"{sid} 号 {HARNESS_NAMES.get(harness, harness)}", "harness": harness, "machine": MACHINE,
                 "agency": sl.get("agency", "sia"),
-                "models": {role: MODELS.get((sl.get(role, harness), role), "") for role in ("implementer", "reviewer")},
+                "models": models,
                 "state": "idle" if not cur else ("waiting" if cur["state"] == "waiting" else "busy"),
                 "current": None, "segments": []}
         if cur:
-            role = cur.get("role", "implementer")
             seat["agency"] = cur["agency"]
             seat["current"] = {"run": cur["id"], "item": cur["item"], "title": short(cur["title"], 60),
                                "category": cur["category"], "line": line_of(cur), "station": (open_seg.get(cur["id"]) or {}).get("station"),
-                               "model": MODELS.get((cur.get("harness", harness), role), ""), "since": cur["started"],
+                               "model": cur["model"], "since": cur["started"],
                                "last_line": cur["last"]}
         merged = []
         for s in sorted(mine, key=lambda x: x["start"]):

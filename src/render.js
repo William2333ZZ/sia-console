@@ -410,6 +410,9 @@ function renderOrderForm(st, off) {
   return `<h3 class="sub">Place an Order</h3><div class="w-form"><select data-w-draft="order:repo" aria-label="Project"${off}>${options}</select>${title}${draftBox("order:body", st.drafts["order:body"], "Order body", 4, off, ORDER_BODY_MAX)}<p class="w-hint">Files the issue in the chosen project's repository with <code>gh</code>. It does not approve it: the Order still has to be approved before work starts.</p><div class="w-actions">${wButton("order", "File Order", { primary: true, off })}</div></div>`;
 }
 
+const SETUP_KEYS = { siaHome: "the SIA home directory", siaBin: "the sia program" };
+const SETUP_EXAMPLES = { siaHome: `"siaHome": "/home/you/sia-home"`, siaBin: `"siaBin": "/home/you/sia-home/bin/sia"` };
+
 /** The "Waiting on you" panel. Every piece of text from an item, a Run or an issue goes through esc(). */
 export function renderWaiting(st) {
   const d = st.data;
@@ -424,14 +427,19 @@ export function renderWaiting(st) {
   const notice = st.notice ? `<p class="w-error" role="alert">${esc(st.notice)}</p>` : "";
   const busy = st.busy ? `<p class="w-hint" role="status">Working…</p>` : "";
   const setup = d.missing.length
-    ? `<p class="w-setup" role="status"><b>Not set up:</b> add ${d.missing.map((k) => `<code>${esc(k)}</code>`).join(" and ")} to <code>${esc(d.configFile)}</code> (absolute paths: where the SIA home is, and where the <code>sia</code> program lives), then restart <code>npm start</code>. Until then the inbox, Stop and Resume are not available.</p>`
+    ? `<p class="w-setup" role="status"><b>Not set up:</b> add ${d.missing.map((k) => `<code>${esc(k)}</code>`).join(" and ")} to <code>${esc(d.configFile)}</code>, then restart <code>npm start</code>. ${d.missing.map((k) => `<code>${esc(k)}</code> is the absolute path of ${SETUP_KEYS[k] ?? "that setting"}, for example <code>${esc(SETUP_EXAMPLES[k] ?? "")}</code>.`).join(" ")} Until then the inbox, Stop and Resume are not available.</p>`
     : "";
   let inbox = "";
   if (d.inbox?.error) inbox = `<p class="w-error"><b>The inbox could not be read:</b> ${esc(d.inbox.error)}</p>`;
   else if (d.inbox) {
     const raw = d.inbox.raw?.trim() ? `<details class="w-raw"><summary>What <code>sia inbox</code> printed</summary><pre>${esc(d.inbox.raw)}</pre></details>` : "";
     const decided = d.inbox.decided ? `<details class="w-raw"><summary>Already decided by the triage Agent (not waiting on you)</summary><pre>${esc(d.inbox.decided)}</pre></details>` : "";
-    inbox = (open ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : `<p class="empty">Nothing is waiting on you.</p>`) + decided + raw;
+    // Text the console does not recognise is shown in the open, never dropped: it may be something waiting.
+    const unread = d.inbox.unread
+      ? `<p class="w-error" role="alert"><b>Part of the inbox could not be read.</b> This is the text <code>sia inbox</code> printed that the console does not recognise; it has no controls, so use the terminal for it.</p><div class="w-raw"><pre>${esc(d.inbox.unread)}</pre></div>`
+      : "";
+    const none = unread ? "" : `<p class="empty">Nothing is waiting on you.</p>`;
+    inbox = (open ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : none) + unread + decided + raw;
   }
   const q = d.questions;
   const questions = !q

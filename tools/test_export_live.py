@@ -208,6 +208,45 @@ class Lines(ExportCase):
         self.assertEqual(self.d["warnings"], [])
 
 
+class Models(ExportCase):
+    """模型名只来自记录（call_started 的 model 字段）；脚本自己不写任何模型名。"""
+
+    def seats(self, extra):
+        ev = [
+            {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+            {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+        ] + extra
+        return {s["id"]: s for s in self.build(events=ev, config={"agent": {"slots": [{"implementer": "codex"}, {}]}, "projects": {}})["seats"]}
+
+    def test_models_are_what_the_records_say(self):
+        seats = self.seats([
+            {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "codex", "model": "model-from-the-record"},
+            {"time": T(12, 20), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "adapter": "claude-code", "model": "another-recorded-model"},
+        ])
+        self.assertEqual(seats[1]["models"], {"implementer": "model-from-the-record", "reviewer": "another-recorded-model"})
+        self.assertEqual(seats[1]["current"]["model"], "another-recorded-model")
+        self.assertEqual(seats[2]["models"], {})
+
+    def test_records_without_a_model_give_no_model(self):
+        seats = self.seats([
+            {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "codex", "model": "model-from-the-record"},
+            {"time": T(12, 20), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "adapter": "claude-code"},
+            {"time": T(12, 30), "event": "call_started", "attempt": "a-0001", "role": "triage", "model": 7},
+        ])
+        self.assertEqual(seats[1]["models"], {"implementer": "model-from-the-record"})
+        self.assertEqual(seats[1]["current"]["model"], "", "这次调用的记录没写模型：不拿别的调用的顶上，也不猜")
+
+    def test_default_fixture_names_no_model(self):
+        d = self.build()
+        self.assertEqual([s["models"] for s in d["seats"]], [{}, {}, {}, {}])
+        self.assertEqual([s["current"]["model"] for s in d["seats"] if s["current"]], ["", ""])
+
+    def test_script_source_names_no_model(self):
+        src = SCRIPT.read_text(encoding="utf-8")
+        for name in ("claude-sonnet", "claude-opus", "claude-haiku", "gpt-", "gemini"):
+            self.assertNotIn(name, src)
+
+
 class Decisions(ExportCase):
     def test_list(self):
         ds = self.build()["decisions"]

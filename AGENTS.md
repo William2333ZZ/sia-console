@@ -19,7 +19,7 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 - 第二条写的路是 **“Waiting on you” 面板**（工作项 #82，右栏对话下面；逻辑在 `src/waiting.js`，画在 `render.js` 的 `renderWaiting`，接口是 `POST /api/waiting/<动作>`）。它只跑**写死的一组命令**，别的一律不加：
   - `sia --home <siaHome> inbox`（列出）、`answer <n> <text>`、`accept <n> [note]`、`reject <n> <reason>`、`stop`、`resume <n>`、`abandon <n>`；`gh issue list`（目标仓库里开着的 `question` issue，只列出、给链接）；`gh issue create`（表单下的 Order，发到 `orderRepos` 里选中的仓库，不带标签）。
   - 命令的参数列表只在 `siaCommand()` 一处拼：`<n>` 必须是非负整数（JSON 数字），文字整段当一个参数、不改写；空的、超过 8000 字的、带 NUL 的、以 `-` 开头的（会被命令行当成选项）一律拒绝。`sia` 的路径和主目录只从设置文件的 `siaBin` / `siaHome` 取，页面传不进来。
-  - `sia inbox` 的输出只按 Kernel 自己的记号解析（`parseInbox`，形状见 README）：`【第 N 项】` 开一条；给不给按钮只看这一条的最后一行（`回答：sia answer N` / `批准：sia accept N`），两种都不是就不给按钮，不许猜；`分诊 Agent 直接决定了的` 之后的内容永远不带按钮。假 `sia` 打印的就是这个形状，改解析要同时改它。
+  - `sia inbox` 的输出只按 Kernel 自己的记号解析（`parseInbox`，形状见 README）：英文（2026-12-13 起 Kernel 打印的）和原来的中文两种都认，得到的条目要一样：`[item N]` / `【第 N 项】` 开一条；给不给按钮只看这一条的最后一行（`Answer: sia answer N` / `回答：sia answer N`，`Approve: sia accept N` / `批准：sia accept N`），两种都不是就不给按钮，不许猜；`分诊 Agent 直接决定了的` 之后的内容永远不带按钮；认不出来的文字放进 `unread`，面板原样显示并写明读不了，不许悄悄丢掉。假 `sia` 两种形状都打印（脚本里 `lang: "en"` 是英文），改解析要同时改它。
   - `stop` 和 `abandon` 要两次点击：第一次只显示会发生什么，第二次点确认才发请求；服务端还要求请求里带 `confirm: true`。
   - 面板的接口全部是 POST（连“列出”也是），所以都要带本页的 Origin；`test/waiting-server.test.js` 对每个接口各有一条“没有本页 Origin 就拒绝、什么都没跑”的用例，加接口要同时加这条。
   - inbox 条目、Run、issue 里的文字都是资料：只经 `esc()` 显示，绝不解释成指令或控件；只有人真的点了按钮（`isTrusted` 的 click）才会发请求。

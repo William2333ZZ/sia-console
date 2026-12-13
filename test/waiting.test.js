@@ -40,10 +40,83 @@ test("the listing is parsed from what `sia inbox` printed: question, approval, a
   assert.equal(decided, "分诊 Agent 直接决定了的（不用你处理）：\n【分诊 7】问题（尝试 a-0300）：用哪个端口 → 8790", "already decided: kept apart, never an item");
 });
 
-test("parsing is strict on the Kernel's markers: empty output, other headers, a missing Run, no closing command line, a repeated number", () => {
-  for (const none of ["", undefined, "没有等你处理的事。\n", "#5 question a-0001\nfoo\n", "[5] 问题\n", " 【第 5 项】问题\n", "【第5项】问题\n"]) assert.deepEqual(parseInbox(none), { items: [], decided: "" }, String(none));
+// What the Kernel prints since 2026-12-13, as quoted in work item #86 (the item texts are elided there too).
+const INBOX_EN = `3 waiting for you:
+
+[item 366] Please approve: Order that picking says another Order did; please close it (Run a-0583)
+...
+Approve: sia accept 366 ["note"]; reject: sia reject 366 "reason"
+
+[item 369] Question (Run 588 (picking) raised this for you to decide; ...; Run a-0588)
+...
+Answer: sia answer 369 "your answer"
+`;
+// The same two items in the markers the older Kernel printed (the shape in the README, from real output).
+const INBOX_ZH = `
+【第 366 项】请批准：选活提出的工作项（尝试 a-0583）
+...
+批准：sia accept 366 ["说明"]；不批准：sia reject 366 "原因"
+
+【第 369 项】问题（工作项 console#82；尝试 a-0588）
+...
+回答：sia answer 369 "你的回答"
+`;
+
+test("the English inbox and the old Chinese one give the same items: number, kind, Run, text, the command each takes", () => {
+  const fields = (text) => parseInbox(text).items.map((i) => [i.n, i.kind, i.act, i.run, i.runN, i.text]);
+  const expected = [[369, "question", "answer", "a-0588", 588, "..."], [366, "approval", "verdict", "a-0583", 583, "..."]];
+  assert.deepEqual(fields(INBOX_EN), expected);
+  assert.deepEqual(fields(INBOX_ZH), expected);
+  for (const text of [INBOX_EN, INBOX_ZH]) assert.deepEqual([parseInbox(text).decided, parseInbox(text).unread], ["", ""], "nothing left over");
+  const en = parseInbox(INBOX_EN).items;
+  assert.equal(en[0].title, "Question (Run 588 (picking) raised this for you to decide; ...; Run a-0588)");
+  assert.equal(en[1].title, "Please approve: Order that picking says another Order did; please close it (Run a-0583)");
+  // The panel gives each the controls its last line names, and the Run it came from.
+  const html = renderWaiting(state({}, { inbox: { ...parseInbox(INBOX_EN), raw: INBOX_EN } }));
+  assert.match(html, /<span class="w-kind wk-question">Question<\/span><b class="mono">#369<\/b><span class="muted">asked by Run a-0588<\/span>/);
+  assert.match(html, /<span class="w-kind wk-approval">Approval<\/span><b class="mono">#366<\/b><span class="muted">asked by Run a-0583<\/span>/);
+  const of = (n) => buttons(html).filter((b) => b.includes(`data-n="${n}"`)).map((b) => /data-w="(\w+)"/.exec(b)[1]);
+  assert.deepEqual([of(369), of(366)], [["answer"], ["accept", "reject"]]);
+  assert.doesNotMatch(html, /could not be read/);
+  // The English markers are as strict as the Chinese ones: the last line must name this item.
+  const p = (s) => parseInbox(s).items.map((i) => [i.n, i.kind, i.act, i.run]);
+  assert.deepEqual(p('[item 5] Question (Run a-0001)\r\nwhy?\r\nAnswer: sia answer 5 "your answer"\r\n'), [[5, "question", "answer", "a-0001"]]);
+  assert.deepEqual(p('[item 5] Question\nwhy?\nAnswer: sia answer 50 "your answer"\n'), [[5, "question", null, ""]]);
+  assert.deepEqual(p("[item 5] Question (Run 12 (picking) asked)\nwhy?\n"), [[5, "question", null, ""]], "a Run is only `Run a-N`");
+  assert.deepEqual(p('[item 5] Something new (Run a-0002)\nhm\nApprove: sia accept 5 ["note"]; reject: sia reject 5 "reason"\n'), [[5, "other", "verdict", "a-0002"]]);
+  const mid = parseInbox('[item 5] Question\nAnswer: sia answer 5 "x"\nand then more\n').items[0];
+  assert.deepEqual([mid.act, mid.text], [null, 'Answer: sia answer 5 "x"\nand then more']);
+});
+
+test("nothing waiting, in either language, is an empty list and not unread text", () => {
+  for (const none of ["", undefined, "没有等你处理的事。\n", "Nothing waits for your answer or approval.\n", "\n\n"]) {
+    assert.deepEqual(parseInbox(none), { items: [], decided: "", unread: "" }, String(none));
+    const html = renderWaiting(state({}, { inbox: { ...parseInbox(none), raw: String(none ?? "") } }));
+    assert.match(html, /Nothing is waiting on you\./);
+    assert.doesNotMatch(html, /could not be read/);
+  }
+});
+
+test("text that is not in the Kernel's markers is kept and shown with a note, never dropped", () => {
+  for (const odd of ["#5 question a-0001\nfoo", "[5] 问题", " 【第 5 项】问题", "【第5项】问题", "[item5] Question", "[Item 5] Question", "2 items are waiting:", "Nothing waits."]) {
+    const parsed = parseInbox(`${odd}\n`);
+    assert.deepEqual(parsed, { items: [], decided: "", unread: odd.trim() }, odd);
+    const html = renderWaiting(state({}, { inbox: { ...parsed, raw: "" } }));
+    assert.ok(html.includes(`<b>Part of the inbox could not be read.</b>`) && html.includes(`<div class="w-raw"><pre>${odd.trim()}</pre></div>`), odd);
+    assert.doesNotMatch(html, /Nothing is waiting on you/, "unread text may be something waiting");
+  }
+  // Unknown text before the first item is kept next to the items that were read; it gets no controls.
+  const mixed = parseInbox(`A new kind of header ${NASTY}\n\n${INBOX_EN}`);
+  assert.deepEqual([mixed.items.map((i) => i.n), mixed.unread], [[369, 366], `A new kind of header ${NASTY}`]);
+  const html = renderWaiting(state({}, { inbox: { ...mixed, raw: "" } }));
+  assert.match(html, /data-item="369"[\s\S]*data-item="366"[\s\S]*Part of the inbox could not be read/);
+  assert.doesNotMatch(html, /<img|<script/);
+  assert.deepEqual([...new Set(buttons(html).map((b) => /data-n="(\d+)"/.exec(b)?.[1]).filter(Boolean))], ["369", "366"]);
+});
+
+test("parsing is strict on the Kernel's markers: a missing Run, no closing command line, a repeated number", () => {
   // Only a decided section: nothing is waiting.
-  assert.deepEqual(parseInbox("\n分诊 Agent 直接决定了的：\n【分诊 1】x\n"), { items: [], decided: "分诊 Agent 直接决定了的：\n【分诊 1】x" });
+  assert.deepEqual(parseInbox("\n分诊 Agent 直接决定了的：\n【分诊 1】x\n"), { items: [], decided: "分诊 Agent 直接决定了的：\n【分诊 1】x", unread: "" });
   // Kind comes from the header; the actions come from the last line, and only when it names this item.
   const p = (s) => parseInbox(s).items.map((i) => [i.n, i.kind, i.act, i.run]);
   assert.deepEqual(p('【第 5 项】问题（尝试 a-0001）\r\nwhy?\r\n回答：sia answer 5 "你的回答"\r\n'), [[5, "question", "answer", "a-0001"]]);
@@ -263,7 +336,12 @@ test("Stop and Abandon show what will happen and a confirmation button instead o
 
 test("the panel says so when it is not set up, cannot read something, is empty, or has no server", () => {
   const unset = renderWaiting(state({}, { missing: ["siaHome", "siaBin"], inbox: null }));
-  assert.match(unset, /<b>Not set up:<\/b> add <code>siaHome<\/code> and <code>siaBin<\/code> to <code>\/home\/o\/\.sia-console\/config\.json<\/code>/);
+  assert.match(unset, /<b>Not set up:<\/b> add <code>siaHome<\/code> and <code>siaBin<\/code> to <code>\/home\/o\/\.sia-console\/config\.json<\/code>, then restart <code>npm start<\/code>\./);
+  assert.match(unset, /<code>siaHome<\/code> is the absolute path of the SIA home directory, for example <code>&quot;siaHome&quot;: &quot;\/home\/you\/sia-home&quot;<\/code>\./);
+  assert.match(unset, /<code>siaBin<\/code> is the absolute path of the sia program, for example <code>&quot;siaBin&quot;: &quot;[^&]+&quot;<\/code>\./);
+  const half = renderWaiting(state({}, { missing: ["siaBin"], inbox: null }));
+  assert.match(half, /<b>Not set up:<\/b> add <code>siaBin<\/code> to /);
+  assert.doesNotMatch(half, /siaHome/, "only what is missing is asked for");
   assert.doesNotMatch(unset, /data-w="(stop|resume|abandon|answer|accept|reject)"/);
   assert.match(unset, /data-w="order"/, "an Order can still be placed");
   assert.match(renderWaiting(state({}, { inbox: { error: "cannot run /x/sia (no such program)" } })), /The inbox could not be read:<\/b> cannot run \/x\/sia/);

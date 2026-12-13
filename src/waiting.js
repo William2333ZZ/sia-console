@@ -7,30 +7,38 @@ export const TEXT_MAX = 8000;
 export const ORDER_BODY_MAX = 20000;
 export const KINDS = { question: "Question", approval: "Approval", amendment: "Amendment", other: "Other" };
 
-const ITEM_HEAD = /^【第 (\d{1,9}) 项】(.*)$/;
+// The Kernel's own markers, in the two languages it has printed: English (since 2026-12-13) and the older Chinese.
+const ITEM_HEAD = /^(?:\[item (\d{1,9})\]|【第 (\d{1,9}) 项】)(.*)$/;
 const DECIDED_HEAD = "分诊 Agent 直接决定了的";
+const COUNT_LINE = /^\d{1,9} waiting for you:$/;
+const NOTHING_LINES = ["Nothing waits for your answer or approval.", "没有等你处理的事。"];
+const RUN_IN_HEAD = /(?:Run|尝试) (a-(\d{1,9}))(?!\d)/g;
+const ACT_LINE = /^(?:(Answer: sia answer|回答：sia answer)|(?:Approve: sia accept|批准：sia accept)) (\d{1,9})(?!\d)/;
 
 function kindOf(head) {
-  if (head.startsWith("问题")) return "question";
+  if (head.startsWith("Question") || head.startsWith("问题")) return "question";
   if (head.startsWith("请批准：修改已锁定的任务单")) return "amendment";
-  if (head.startsWith("请批准：")) return "approval";
+  if (head.startsWith("Please approve:") || head.startsWith("请批准：")) return "approval";
   return "other";
 }
 
 /** Which commands the Kernel says it accepts for item n, read from the item's last line; null when it says neither. */
 function actOf(last, n) {
-  const m = /^(?:回答：sia answer|批准：sia accept) (\d{1,9})(?!\d)/.exec(last);
-  if (!m || Number(m[1]) !== n) return null;
-  return last.startsWith("回答") ? "answer" : "verdict";
+  const m = ACT_LINE.exec(last);
+  if (!m || Number(m[2]) !== n) return null;
+  return m[1] ? "answer" : "verdict";
 }
 
 /**
- * What `sia inbox` printed, split on the Kernel's own markers:
- *   【第 292 项】问题（工作项 console#82；尝试 a-0464）      <- an item starts here; kind and Run are in this line
- *   …free text, any number of lines…
- *   回答：sia answer 292 "你的回答"                          <- its last line says which commands it takes
+ * What `sia inbox` printed, split on the Kernel's own markers, English or Chinese:
+ *   [item 369] Question (…; Run a-0588)                      【第 292 项】问题（工作项 console#82；尝试 a-0464）
+ *   …free text, any number of lines…                         …
+ *   Answer: sia answer 369 "your answer"                     回答：sia answer 292 "你的回答"
+ * The first line starts an item and carries its kind and Run; the last line says which commands it takes.
  * A trailing section that starts with 「分诊 Agent 直接决定了的」 lists what is already decided: it is returned
- * apart as `decided` and is never an item. Returns { items (newest first), decided }.
+ * apart as `decided` and is never an item. Any other line outside an item, except the count line and the
+ * "nothing waits" line, is returned in `unread` so that the panel can show it instead of dropping it.
+ * Returns { items (newest first), decided, unread }.
  * Each item: { n, kind, title, run, runN, text, act } with act "answer" | "verdict" | null.
  */
 export function parseInbox(output) {
@@ -39,13 +47,15 @@ export function parseInbox(output) {
   const open = cut < 0 ? lines : lines.slice(0, cut);
   const decided = cut < 0 ? "" : lines.slice(cut).join("\n").trim();
   const found = [];
+  const stray = [];
   let cur = null;
   for (const line of open) {
     const m = ITEM_HEAD.exec(line);
     if (m) {
-      cur = { n: Number(m[1]), title: m[2].trim(), body: [] };
+      cur = { n: Number(m[1] ?? m[2]), title: m[3].trim(), body: [] };
       found.push(cur);
     } else if (cur) cur.body.push(line);
+    else if (!COUNT_LINE.test(line) && !NOTHING_LINES.includes(line)) stray.push(line);
   }
   const seen = new Set();
   const items = found
@@ -53,12 +63,12 @@ export function parseInbox(output) {
     .map(({ n, title, body }) => {
       while (body.length && !body.at(-1).trim()) body.pop();
       const act = body.length ? actOf(body.at(-1), n) : null;
-      const run = /尝试 (a-(\d{1,9}))(?!\d)/.exec(title);
+      const run = [...title.matchAll(RUN_IN_HEAD)].at(-1);
       const text = (act ? body.slice(0, -1) : body).join("\n").trim();
       return { n, kind: kindOf(title), title, run: run ? run[1] : "", runN: run ? Number(run[2]) : null, text, act };
     })
     .sort((a, b) => b.n - a.n);
-  return { items, decided };
+  return { items, decided, unread: stray.join("\n").trim() };
 }
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -119,7 +129,7 @@ export function orderRequest(body, repos) {
 /**
  * Runs that can be resumed or abandoned, from the console's data file: stopped ones, and waiting ones
  * none of whose questions is still open. `items` is the parsed inbox, or null when it could not be read
- * (then only stopped Runs are listed, because nobody knows whether the answers are in).
+ * in full (then only stopped Runs are listed, because nobody knows whether the answers are in).
  */
 export function resumableRuns(live, items) {
   const runs = isObj(live) && Array.isArray(live.runs) ? live.runs : [];

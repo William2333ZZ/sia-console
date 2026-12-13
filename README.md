@@ -20,7 +20,7 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 npm test
 ```
 
-只用 Node 自带的 `node --test`，覆盖：“Waiting on you” 面板（从假 `sia inbox` 的输出解析出提问 / 批准 / 修改三种条目；每个动作交给假 `sia` 的参数列表一字不差；每个接口没有本页 Origin 都被拒绝；带 HTML 和 shell 特殊字符的文字原样显示、原样作为一个参数交出去；Stop 和 Abandon 没有确认就不执行；没配置时写明要配什么；用的是 `test/fakes/sia.cjs`，不碰真的 `sia`）、对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
+只用 Node 自带的 `node --test`，覆盖：“Waiting on you” 面板（从假 `sia inbox` 的输出解析出提问 / 批准 / 修改三种条目，英文和中文两种输出得到一样的条目，认不出来的文字原样显示并写明读不了；每个动作交给假 `sia` 的参数列表一字不差；每个接口没有本页 Origin 都被拒绝；带 HTML 和 shell 特殊字符的文字原样显示、原样作为一个参数交出去；Stop 和 Abandon 没有确认就不执行；没配置时写明要配什么；用的是 `test/fakes/sia.cjs`，不碰真的 `sia`）、对话（提议卡的解析与仓库名单、每一轮交给 leader 的资料块与转义、对话记录的保存与崩溃后修复、本地服务：Host / Origin 检查、流式回复、重启后接着说、只有点了才提交、恶意 issue 正文也提交不了；服务的测试用假的 `claude` 和 `gh`，不会碰真的 Claude 和 GitHub）、时间轴换算、段的裁剪与合并、刻度、空闲时长、标签的推导与筛选（同组“或”、不同组“且”）、决策排序、数据校验与回退、渲染（正常、空列表、缺栏目、未知 Station / harness / 决策种类原样显示、输出转义、决策栏没有任何操作元素）、样式（没有散落的颜色和像素值、变量都有定义、减少动效分支、明暗两套配色对比度 >= 4.5、默认为深色）、`package.json` 无依赖且写明 Node 版本。
 
 导出脚本 `tools/export_live.py` 另有 Python `unittest` 测试 `tools/test_export_live.py`（只用标准库）；`npm test` 会一起跑，也可单独跑：
 
@@ -110,7 +110,25 @@ npm start
 
 **安全边界**：编号必须是整数；文字整段作为一个参数交给命令，不改写，以 `-` 开头的文字会被拒绝（否则命令行会把它当成选项）。接口都是 `POST /api/waiting/<动作>`，和对话一样只接受本机本页的请求（Host、Origin、JSON 都查）。条目、Run、issue 里的文字只是资料：转义后显示，里面写什么都不会触发命令；只有你亲手点按钮才会执行。面板不批准 Order，不改 Kernel 的配置、额度、凭据和仓库可见性。
 
-**对 `sia inbox` 输出的读法**（只认 Kernel 自己的记号，`parseInbox`）：
+**对 `sia inbox` 输出的读法**（只认 Kernel 自己的记号，`parseInbox`）。Kernel 的输出在 2026-12-13 改成了英文；英文和原来的中文两种都认（换回旧 Kernel 也能用），解析出来的条目一样。
+
+现在的英文：
+
+```
+3 waiting for you:
+
+[item 366] Please approve: Order that picking says another Order did; please close it (Run a-0583)
+……正文……
+Approve: sia accept 366 ["note"]; reject: sia reject 366 "reason"
+
+[item 369] Question (Run 588 (picking) raised this for you to decide; ...; Run a-0588)
+……正文……
+Answer: sia answer 369 "your answer"
+```
+
+没有东西在等时是一行 `Nothing waits for your answer or approval.`（中文是 `没有等你处理的事。`），面板写 “Nothing is waiting on you.”。
+
+原来的中文：
 
 ```
 
@@ -127,10 +145,11 @@ npm start
 【分诊 3】……
 ```
 
-- 一条从顶格的 `【第 N 项】` 开始，到下一条或结尾那一节为止。
-- 种类看这一行：`问题` 是 Question；`请批准：修改已锁定的任务单` 是 Amendment；其它 `请批准：` 是 Approval；别的写 Other。Run 是这一行里的 `尝试 a-NNNN`。
-- **给哪些按钮只看这一条的最后一行**（Kernel 自己说它接受什么）：`回答：sia answer N` 给输入框和 Send answer；`批准：sia accept N` 给 Accept / Reject；编号对不上或两种都不是，就只显示文字、不给任何按钮。
-- 以 `分诊 Agent 直接决定了的` 开头的结尾一节是已经定了的事，不在等你：单独收在一个可点开的块里，只是文字，没有按钮。
+- 一条从顶格的 `[item N]` 或 `【第 N 项】` 开始，到下一条或结尾那一节为止。
+- 种类看这一行：`Question` / `问题` 是 Question；`请批准：修改已锁定的任务单` 是 Amendment；其它 `Please approve:` / `请批准：` 是 Approval；别的写 Other。Run 是这一行里最后一个 `Run a-NNNN` / `尝试 a-NNNN`（`Run 588 (picking)` 这种不带 `a-` 的不算）。英文输出里“修改任务单”那一种怎么写还没见过真实样子，所以现在归在 Approval，按钮照样按最后一行给。
+- **给哪些按钮只看这一条的最后一行**（Kernel 自己说它接受什么）：`Answer: sia answer N` / `回答：sia answer N` 给输入框和 Send answer；`Approve: sia accept N` / `批准：sia accept N` 给 Accept / Reject；编号对不上或两种都不是，就只显示文字、不给任何按钮。
+- 以 `分诊 Agent 直接决定了的` 开头的结尾一节是已经定了的事，不在等你：单独收在一个可点开的块里，只是文字，没有按钮。（英文输出里这一节的开头还没见过真实样子；它会跟在最后一条后面，那一条因此没有按钮、写明用终端，原文在下面可以点开看。）
+- **认不出来的文字不丢**：第一条之前、不是条数那一行（`N waiting for you:`）也不是“没有东西在等”那一行的文字，原样显示在面板里，上面写 “Part of the inbox could not be read.”，没有按钮。这时也不写 “Nothing is waiting on you.”，等着的 Run 也不列为“都答完了”（不知道里面是不是还有没答的）。
 - 有条目没写 Run 时，只把 `stopped` 的 Run 列为可继续。新一些的 Kernel 在答完最后一个提问后可能自己继续；这时点 Resume，命令会说没有要做的，不算出错。
 
 ## 导出脚本（`tools/export_live.py`）
@@ -141,7 +160,7 @@ npm start
 
 | 文件 | 用途 |
 | --- | --- |
-| `kernel/records/events.jsonl` | 事件记录：Run、各站分段、换版、PR 合并 |
+| `kernel/records/events.jsonl` | 事件记录：Run、各站分段、换版、PR 合并；模型名（只取 `call_started` 里的 `model` 字段，脚本自己不写任何模型名：记录没写，导出的 `models` 就是空对象、`current.model` 是空串，页面不显示模型） |
 | `kernel/config.json` | Agent 的位置（`agent.slots`，时间线上的行）、Agency（`projects`）、单链接用的仓库 |
 | `kernel/channel/inbox.json` | 决策栏：批准、没批、回答、在想（含 `waited_seconds`） |
 | `kernel/state/plan.json` | 套餐用量（`capacity`） |
