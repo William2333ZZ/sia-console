@@ -35,7 +35,7 @@ test("写不进 storage 时不抛错", () => {
 });
 
 test("开关按钮上的字和按下状态", () => {
-  assert.deepEqual([themeButton("dark").text, themeButton("dark").pressed], ["深色", false]);
-  assert.deepEqual([themeButton("light").text, themeButton("light").pressed], ["浅色", true]);
-  assert.match(themeButton("dark").label, /切换为浅色/);
+  assert.deepEqual([themeButton("dark").text, themeButton("dark").pressed], ["Dark", false]);
+  assert.deepEqual([themeButton("light").text, themeButton("light").pressed], ["Light", true]);
+  assert.match(themeButton("dark").label, /Click for light\./);
 });

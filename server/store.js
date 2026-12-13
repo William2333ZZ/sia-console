@@ -34,10 +34,10 @@ const isChat = (v) =>
 function recover(chat) {
   const messages = chat.messages.map((m) =>
     Array.isArray(m.proposals) && m.proposals.some((p) => p.status === "filing")
-      ? { ...m, proposals: m.proposals.map((p) => (p.status === "filing" ? { ...p, status: "open", error: "上次提交到一半服务停了。先到 GitHub 看看有没有这一张，再决定要不要重新提交。" } : p)) }
+      ? { ...m, proposals: m.proposals.map((p) => (p.status === "filing" ? { ...p, status: "open", error: "The server stopped while filing this. Check GitHub for it before filing again." } : p)) }
       : m,
   );
-  if (messages.at(-1)?.role === "owner") messages.push({ id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: "", proposals: [], error: "服务重启了，这一句没有回上来。请再发一次。" });
+  if (messages.at(-1)?.role === "owner") messages.push({ id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: "", proposals: [], error: "The server restarted before this was answered. Send it again." });
   return { ...chat, messages };
 }
 

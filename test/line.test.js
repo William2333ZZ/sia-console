@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildConsole, buildLine, buildCapacities, harnessLabel, inkFor, tokenText } from "../src/model.js";
+import { buildConsole, buildLine, buildCapacities, harnessLabel, inkFor, tokenText, STATION_LABELS, LINE_LABELS } from "../src/model.js";
 import { renderConsole, renderHeader, renderLineBoard } from "../src/render.js";
 
 const live = JSON.parse(readFileSync(new URL("../design/live-example.json", import.meta.url), "utf8"));
@@ -25,7 +25,7 @@ test("没给 line：页面和以前一样（没有 line 视图模型，旧图例
   assert.equal(vm.line, null);
   const html = renderConsole(vm);
   assert.match(html.timeline, /class="swatch st-implement"/);
-  assert.doesNotMatch(html.timeline, /Kernel 的杂务/);
+  assert.doesNotMatch(html.timeline, /Kernel chores/);
   assert.doesNotMatch(html.pipelines, /line-row/);
 });
 
@@ -58,9 +58,9 @@ test("时间线的段：Line 里的站用 Line 的颜色和名字，杂务用固
 test("图例：Line 的站在前，Kernel 的杂务单独一组", () => {
   const html = renderConsole(buildConsole(base({ line: LINE }))).timeline;
   const legend = html.slice(html.indexOf('<ul class="legend">'));
-  assert.ok(legend.indexOf("转写") < legend.indexOf("Kernel 的杂务"));
-  for (const w of ["选活", "分诊", "等决定"]) assert.ok(legend.indexOf("Kernel 的杂务") < legend.indexOf(w), w);
-  assert.doesNotMatch(legend, /实现|审查/);
+  assert.ok(legend.indexOf("转写") < legend.indexOf("Kernel chores"));
+  for (const w of [STATION_LABELS.pick, STATION_LABELS.triage, STATION_LABELS.wait]) assert.ok(legend.indexOf("Kernel chores") < legend.indexOf(w), w);
+  assert.ok(!legend.includes(STATION_LABELS.implement) && !legend.includes(STATION_LABELS.review));
 });
 
 test("色块上的字色按底色取黑或白，对比度 >= 4.5", () => {
@@ -74,16 +74,16 @@ test("色块上的字色按底色取黑或白，对比度 >= 4.5", () => {
 
 test("产线面板：一行画各站，在跑的亮着，blocked 的发灰并写 why（已转义），替换原来的面板", () => {
   const html = renderConsole(buildConsole(base({ line: LINE, pipelines: { harmony: { stages: [] } } })));
-  assert.doesNotMatch(html.pipelines, /这条产线的站|搭建进度/);
+  assert.doesNotMatch(html.pipelines, /Stations of this Line|Setup/);
   const row = renderLineBoard(buildLine(LINE, base().seats));
-  assert.match(row, /<h2>产线<\/h2>/);
-  assert.match(row, /安卓转鸿蒙/);
+  assert.match(row, /<h2>Line<\/h2>/);
+  assert.ok(row.includes(LINE_LABELS["android-to-harmony"]));
   const items = [...row.matchAll(/<li class="line-st ([^"]*)" data-station="([^"]*)"/g)].map((m) => [m[2], m[1]]);
   assert.deepEqual(items, [["translate", "is-running"], ["verify", "is-blocked"], ["pack", "is-idle"]]);
   assert.match(row, /缺真机 &lt;b&gt;/);
   assert.doesNotMatch(row, /<b>/);
-  assert.match(row, /卡住/);
-  assert.match(row, /在跑/);
+  assert.match(row, /<span class="line-state">Blocked<\/span>/);
+  assert.match(row, /<span class="line-state">Running<\/span>/);
   assert.equal(renderLineBoard(null), "");
 });
 
@@ -103,7 +103,7 @@ test("Run 详情的各站也用 Line 的颜色", () => {
 test("程序名单：opencode 显示 OpenCode", () => {
   assert.equal(harnessLabel("opencode"), "OpenCode");
   const html = renderConsole(buildConsole({ ...base(), seats: [{ id: 1, harness: "opencode", state: "idle" }] }));
-  assert.match(html.timeline, /1 号 OpenCode/);
+  assert.match(html.timeline, /Seat 1 · OpenCode/);
 });
 
 test("套餐用量：词元数 / 上限，不显示百分比；旧的百分比照旧", () => {
@@ -112,7 +112,7 @@ test("套餐用量：词元数 / 上限，不显示百分比；旧的百分比�
   assert.deepEqual([c[0].tokens.usedText, c[0].tokens.limitText], ["1.2M", "5M"]);
   const html = renderHeader(buildConsole(base({ capacity: [{ harness: "opencode", tokens_today: 1200000, tokens_limit: 5000000 }] })));
   assert.match(html, /1\.2M \/ 5M/);
-  assert.match(html, /今天用了多少词元 \/ 上限/);
+  assert.match(html, /tokens today \/ limit/);
   assert.doesNotMatch(html, /%|progressbar/);
   assert.match(renderHeader(buildConsole(base({ capacity: [{ harness: "claude-code", percent: 55 }] }))), /55%/);
 });

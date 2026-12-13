@@ -21,10 +21,10 @@ export function startExporter({ home, out, everyMs, extraArgs = [], env, python 
     if (stopped) return;
     const at = new Date().toISOString();
     if (error === null) {
-      if (state.error !== null) log("导出恢复了。");
+      if (state.error !== null) log("The export works again.");
       Object.assign(state, { lastOkAt: at, error: null, failedAt: null });
     } else {
-      if (state.error !== error) log(`导出失败，页面继续用上一次的数据：${error}`);
+      if (state.error !== error) log(`The export failed; the page keeps the last data: ${error}`);
       Object.assign(state, { error, failedAt: at });
     }
     timer = setTimeout(round, everyMs);
@@ -47,7 +47,7 @@ export function startExporter({ home, out, everyMs, extraArgs = [], env, python 
         if (stderr.length < STDERR_MAX) stderr += d;
       });
       child.on("error", (e) => finish(e.message));
-      child.on("close", (code, signal) => finish(code === 0 ? null : lastLine(stderr) || (signal ? `被信号 ${signal} 结束（超过 ${ROUND_TIMEOUT_MS / 1000} 秒？）` : `退出码 ${code}`)));
+      child.on("close", (code, signal) => finish(code === 0 ? null : lastLine(stderr) || (signal ? `ended by signal ${signal} (over ${ROUND_TIMEOUT_MS / 1000} s?)` : `exit code ${code}`)));
     });
   }
 

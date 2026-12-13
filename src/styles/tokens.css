@@ -1,8 +1,8 @@
-/* 设计变量：全站唯一允许出现颜色字面值的文件。默认深色（不看系统偏好）；只有 <html data-theme="light"> 时换浅色一套，该属性由页面上的开关写入。 */
+/* Design tokens: the only file allowed color literals. Dark by default (system preference ignored); light only under <html data-theme="light">, set by the page toggle. */
 :root {
   color-scheme: dark;
 
-  /* 字体与字号阶梯 */
+  /* Font and size scale */
   --font-sans: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-2xs: 0.6875rem;
@@ -17,7 +17,7 @@
   --weight-strong: 600;
   --tracking-caps: 0.12em;
 
-  /* 间距阶梯 */
+  /* Spacing scale */
   --space-0: 0;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -27,7 +27,7 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  /* 圆角、线宽、尺寸 */
+  /* Radii, line widths, sizes */
   --radius-xs: 0.1875rem;
   --radius-sm: 0.3125rem;
   --radius-md: 0.625rem;
@@ -60,12 +60,12 @@
   --prop-body-max: 12rem;
   --msg-max: 92%;
 
-  /* 动效 */
+  /* Motion */
   --dur-sweep: 1.6s;
   --dur-beat: 1.8s;
   --dur-caret: 1s;
 
-  /* 深色（默认） */
+  /* Dark (default) */
   --bg: #0a0b0d;
   --bg-glow: rgba(232, 180, 90, 0.07);
   --surface: #111317;

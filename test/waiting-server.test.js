@@ -267,15 +267,15 @@ test("without siaHome and siaBin in the settings file the panel says what to set
 
 test("the settings file: siaHome and siaBin must be absolute paths", async () => {
   fresh();
-  await assert.rejects(boot({ siaHome: "relative/home" }), /siaHome 要是绝对路径/);
-  await assert.rejects(boot({ siaBin: "sia" }), /siaBin 要是绝对路径/);
-  await assert.rejects(boot({ siaBin: ["/bin/sh", "-c"] }), /siaBin 要是绝对路径/);
+  await assert.rejects(boot({ siaHome: "relative/home" }), /siaHome must be an absolute path/);
+  await assert.rejects(boot({ siaBin: "sia" }), /siaBin must be an absolute path/);
+  await assert.rejects(boot({ siaBin: ["/bin/sh", "-c"] }), /siaBin must be an absolute path/);
 });
 
 test("the page has the panel's slot, and the server's source never builds a shell command", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /data-slot="waiting" lang="en" aria-label="Waiting on you"/);
-  assert.ok(html.indexOf("和 leader 对话") < html.indexOf('data-slot="waiting"') && html.indexOf('data-slot="waiting"') < html.indexOf('data-slot="decisions"'));
+  assert.ok(html.indexOf("<h2>Chat with leader</h2>") < html.indexOf('data-slot="waiting"') && html.indexOf('data-slot="waiting"') < html.indexOf('data-slot="decisions"'));
   for (const f of ["main.js", "sia.js", "github.js"]) {
     const src = readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /execSync|shell\s*:|spawn/, f);

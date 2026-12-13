@@ -2,23 +2,24 @@
 // Nothing here touches the DOM, the network or a child process.
 //
 import { TITLE_MAX } from "./chat.js";
+import { ZH_INBOX as ZH } from "./legacy-zh.js";
 
 export const TEXT_MAX = 8000;
 export const ORDER_BODY_MAX = 20000;
 export const KINDS = { question: "Question", approval: "Approval", amendment: "Amendment", other: "Other" };
 
-// The Kernel's own markers, in the two languages it has printed: English (since 2026-12-13) and the older Chinese.
-const ITEM_HEAD = /^(?:\[item (\d{1,9})\]|【第 (\d{1,9}) 项】)(.*)$/;
-const DECIDED_HEAD = "分诊 Agent 直接决定了的";
+// The Kernel's own markers, in the two languages it has printed: English (since 2026-12-13) and the older Chinese (ZH, from legacy-zh.js).
+const ITEM_HEAD = new RegExp(`^(?:\\[item (\\d{1,9})\\]|${ZH.itemHeadPattern})(.*)$`);
+const DECIDED_HEAD = ZH.decidedHead;
 const COUNT_LINE = /^\d{1,9} waiting for you:$/;
-const NOTHING_LINES = ["Nothing waits for your answer or approval.", "没有等你处理的事。"];
-const RUN_IN_HEAD = /(?:Run|尝试) (a-(\d{1,9}))(?!\d)/g;
-const ACT_LINE = /^(?:(Answer: sia answer|回答：sia answer)|(?:Approve: sia accept|批准：sia accept)) (\d{1,9})(?!\d)/;
+const NOTHING_LINES = ["Nothing waits for your answer or approval.", ZH.nothing];
+const RUN_IN_HEAD = new RegExp(`(?:Run|${ZH.run}) (a-(\\d{1,9}))(?!\\d)`, "g");
+const ACT_LINE = new RegExp(`^(?:(Answer: sia answer|${ZH.answer})|(?:Approve: sia accept|${ZH.approve})) (\\d{1,9})(?!\\d)`);
 
 function kindOf(head) {
-  if (head.startsWith("Question") || head.startsWith("问题")) return "question";
-  if (head.startsWith("请批准：修改已锁定的任务单")) return "amendment";
-  if (head.startsWith("Please approve:") || head.startsWith("请批准：")) return "approval";
+  if (head.startsWith("Question") || head.startsWith(ZH.question)) return "question";
+  if (head.startsWith(ZH.amendment)) return "amendment";
+  if (head.startsWith("Please approve:") || head.startsWith(ZH.approval)) return "approval";
   return "other";
 }
 
@@ -30,12 +31,12 @@ function actOf(last, n) {
 }
 
 /**
- * What `sia inbox` printed, split on the Kernel's own markers, English or Chinese:
- *   [item 369] Question (…; Run a-0588)                      【第 292 项】问题（工作项 console#82；尝试 a-0464）
- *   …free text, any number of lines…                         …
- *   Answer: sia answer 369 "your answer"                     回答：sia answer 292 "你的回答"
+ * What `sia inbox` printed, split on the Kernel's own markers, English or Chinese (the Chinese forms are in legacy-zh.js):
+ *   [item 369] Question (...; Run a-0588)
+ *   ...free text, any number of lines...
+ *   Answer: sia answer 369 "your answer"
  * The first line starts an item and carries its kind and Run; the last line says which commands it takes.
- * A trailing section that starts with 「分诊 Agent 直接决定了的」 lists what is already decided: it is returned
+ * A trailing section that starts with the "decided by the triage Agent" head lists what is already decided: it is returned
  * apart as `decided` and is never an item. Any other line outside an item, except the count line and the
  * "nothing waits" line, is returned in `unread` so that the panel can show it instead of dropping it.
  * Returns { items (newest first), decided, unread }.

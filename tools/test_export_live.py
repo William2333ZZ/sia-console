@@ -1,6 +1,6 @@
-"""tools/export_live.py 的测试：手写的 events.jsonl / config.json / inbox.json 作输入，断言导出的 JSON。
-跑法（仓库根目录）：python3 -B -m unittest discover -s tools -p "test_*.py"   （-B 不留 __pycache__；`npm test` 也会跑）
-只用标准库。"""
+"""Tests for tools/export_live.py: hand-written events.jsonl / config.json / inbox.json in, exported JSON checked.
+Run from the repo root: python3 -B -m unittest discover -s tools -p "test_*.py"   (-B leaves no __pycache__; `npm test` runs it too)
+Standard library only."""
 import importlib.util
 import json
 import sys
@@ -26,7 +26,7 @@ def T(h, m, s=0):
 
 
 EVENTS = [
-    # a-0001：SIA 自己的 Run，产线 1。实现 -> (10 秒的检查，并进实现) -> 审查 -> 检查 -> 交付，换上第 7 版
+    # a-0001: SIA's own Run, Seat 1. implement -> (10 s check, merged into implement) -> review -> check -> land, Installed v7
     {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 做点事"},
     {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
     {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "claude-code"},
@@ -38,16 +38,16 @@ EVENTS = [
     {"time": T(12, 39), "event": "version_installed", "attempt": "a-0001", "version": 7,
      "change_note": "## 改了什么\n把 A 改成 B。其余略。"},
     {"time": T(12, 40), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
-    # a-0004：分诊，产线 1
+    # a-0004: triage, Seat 1
     {"time": T(12, 45), "event": "attempt_started", "attempt": "a-0004", "request": "分诊"},
     {"time": T(12, 45), "event": "programs_assigned", "attempt": "a-0004", "slot": 0, "programs": {}},
     {"time": T(12, 45), "event": "call_started", "attempt": "a-0004", "role": "triage", "adapter": "claude-code"},
     {"time": T(12, 50), "event": "attempt_ended", "attempt": "a-0004", "status": "succeeded"},
-    # a-0002：console 的 Run，产线 2，还在做
+    # a-0002: console Run, Seat 2, still running
     {"time": T(12, 50), "event": "attempt_started", "attempt": "a-0002", "request": "#9 [console] 加页面", "project": "console"},
     {"time": T(12, 50), "event": "programs_assigned", "attempt": "a-0002", "slot": 1, "programs": {}},
     {"time": T(12, 50), "event": "call_started", "attempt": "a-0002", "role": "implementer", "adapter": "claude-code"},
-    # a-0003：产线 3，等决定
+    # a-0003: Seat 3, waiting for a decision
     {"time": T(12, 30), "event": "attempt_started", "attempt": "a-0003", "request": "#12 等人定"},
     {"time": T(12, 30), "event": "programs_assigned", "attempt": "a-0003", "slot": 2, "programs": {}},
     {"time": T(12, 30), "event": "call_started", "attempt": "a-0003", "role": "implementer", "adapter": "claude-code"},
@@ -60,13 +60,13 @@ INBOX = {"items": [
     {"kind": "question", "question": "用哪个？", "status": "answered", "answer": "用 A", "asked_at": T(12, 20), "answered_at": T(12, 21)},
     {"issue": 9, "status": "answered", "approved": False, "note": "不行", "asked_at": T(11, 0), "answered_at": T(11, 10)},
     {"issue": 1, "status": "answered", "approved": True, "asked_at": "2026-12-09T10:00:00+08:00",
-     "answered_at": "2026-12-09T10:01:00+08:00"},  # 昨天的：不列
+     "answered_at": "2026-12-09T10:01:00+08:00"},  # yesterday: not listed
 ]}
 PLAN = {"claude-code": {"windows": {"seven_day": {"used_percent": 55.4, "resets_at": 1796000000}}}}
 
 
 def make_home(events=EVENTS, config=CONFIG, inbox=INBOX, plan=PLAN):
-    """None = 不写这个文件；str = 原样写（用来造坏文件）；其余按 JSON 写。"""
+    """None = no file; str = written as-is (for broken files); anything else = written as JSON."""
     tmp = tempfile.TemporaryDirectory()
     home = Path(tmp.name)
 
@@ -101,7 +101,7 @@ class Lines(ExportCase):
         self.seat = {s["id"]: s for s in self.d["seats"]}
 
     def test_seat_names_are_ordinal_plus_harness_and_field_is_seats(self):
-        self.assertEqual([s["name"] for s in self.d["seats"]], ["1 号 Claude Code", "2 号 Claude Code", "3 号 Claude Code", "4 号 Claude Code"])
+        self.assertEqual([s["name"] for s in self.d["seats"]], ["Seat 1 · Claude Code", "Seat 2 · Claude Code", "Seat 3 · Claude Code", "Seat 4 · Claude Code"])
         self.assertNotIn("席位", json.dumps(self.d, ensure_ascii=False))
 
     def test_run_stations_in_order(self):
@@ -117,11 +117,11 @@ class Lines(ExportCase):
         self.assertEqual([s["station"] for s in run["stations"]], ["implement", "review", "check", "land"])
 
     def test_short_gap_merges_into_previous_without_renaming_it(self):
-        # 实现之后 10 秒的检查（短于 15 秒）：并进前一段，那一段仍然叫 implement，结束时间延到检查结束
+        # a 10 s check after implement (under 15 s) merges into it: still implement, end extended to the check's end
         segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0001"]
         self.assertEqual(segs[0]["station"], "implement")
         self.assertEqual(segs[0]["end"], T(12, 20, 10))
-        self.assertEqual(sum(1 for s in segs if s["station"] == "check"), 1)  # 只剩 12:30 那个真的检查
+        self.assertEqual(sum(1 for s in segs if s["station"] == "check"), 1)  # only the real 12:30 check is left
         run = next(r for r in self.d["runs"] if r["id"] == "a-0001")
         self.assertEqual(run["stations"][0], {"station": "implement", "start": T(12, 10), "end": T(12, 20, 10)})
 
@@ -165,7 +165,7 @@ class Lines(ExportCase):
         self.assertEqual(self.seat[4]["state"], "idle")
         self.assertIsNone(self.seat[4]["current"])
         self.assertEqual(self.seat[4]["segments"], [])
-        # 产线 1 的 Run 都做完了：也是空闲
+        # all Runs on Seat 1 are done: idle too
         self.assertEqual(self.seat[1]["state"], "idle")
         self.assertIsNone(self.seat[1]["current"])
 
@@ -209,7 +209,7 @@ class Lines(ExportCase):
 
 
 class Models(ExportCase):
-    """模型名只来自记录（call_started 的 model 字段）；脚本自己不写任何模型名。"""
+    """Model names come only from records (call_started's model field); the script names none itself."""
 
     def seats(self, extra):
         ev = [
@@ -234,7 +234,7 @@ class Models(ExportCase):
             {"time": T(12, 30), "event": "call_started", "attempt": "a-0001", "role": "triage", "model": 7},
         ])
         self.assertEqual(seats[1]["models"], {"implementer": "model-from-the-record"})
-        self.assertEqual(seats[1]["current"]["model"], "", "这次调用的记录没写模型：不拿别的调用的顶上，也不猜")
+        self.assertEqual(seats[1]["current"]["model"], "", "this call's record names no model: do not borrow another call's, do not guess")
 
     def test_default_fixture_names_no_model(self):
         d = self.build()
@@ -250,7 +250,7 @@ class Models(ExportCase):
 class Decisions(ExportCase):
     def test_list(self):
         ds = self.build()["decisions"]
-        # “在想”排最前，其余新的在上；昨天的不列
+        # pending first, then newest first; yesterday's not listed
         self.assertEqual([d["kind"] for d in ds], ["thinking", "approved", "answered", "rejected"])
         thinking, approved, answered, rejected = ds
         self.assertEqual(thinking["subject"], "#20")
@@ -269,15 +269,15 @@ class Decisions(ExportCase):
 
 class Window(ExportCase):
     def test_clip(self):
-        d = self.build(window=27)  # 窗口 12:33 起
+        d = self.build(window=27)  # window from 12:33
         self.assertEqual(d["window"], {"start": T(12, 33), "end": NOWI, "minutes": 27})
         segs = [s for s in d["seats"][0]["segments"] if s["run"] == "a-0001"]
-        # 12:30 前结束的实现、审查被丢掉；跨窗口起点的检查被裁到 12:33；窗口内的交付原样
+        # implement and review ended before 12:30: dropped; the check is clipped to 12:33; land unchanged
         self.assertEqual([(s["station"], s["start"], s["end"]) for s in segs],
                          [("check", T(12, 33), T(12, 35)), ("land", T(12, 35), T(12, 40))])
 
     def test_run_out_of_window_not_listed(self):
-        d = self.build(window=15)  # 12:45 起：a-0001（12:40 结束）不在
+        d = self.build(window=15)  # from 12:45: a-0001 (ended 12:40) is out
         self.assertNotIn("a-0001", [r["id"] for r in d["runs"]])
         self.assertIn("a-0004", [r["id"] for r in d["runs"]])
         self.assertEqual(d["seats"][0]["segments"][0]["station"], "triage")
@@ -297,7 +297,7 @@ class Warnings(ExportCase):
         text = "不是 json\n[1,2]\n" + json.dumps({"time": "坏时间", "event": "x"}) + "\n" + \
             "\n".join(json.dumps(e) for e in EVENTS) + "\n"
         d = self.build(events=text)
-        self.check(d, "3 行读不懂")
+        self.check(d, "skipped 3 unreadable lines")
         self.assertEqual(d["version"]["current"], 7)
 
     def test_missing_config(self):
@@ -353,7 +353,7 @@ class Writing(ExportCase):
     def test_failed_write_keeps_old_file_and_leaves_no_tmp(self):
         out = self.home() / "live.json"
         out.write_text('{"old": true}', encoding="utf-8")
-        with mock.patch.object(export_live.os, "replace", side_effect=OSError("磁盘满")):
+        with mock.patch.object(export_live.os, "replace", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
                 export_live.write_atomic({"new": 1}, out)
         self.assertEqual(out.read_text(encoding="utf-8"), '{"old": true}')
@@ -472,7 +472,7 @@ class LineField(ExportCase):
 
     def test_parse_line_args(self):
         self.assertEqual(export_live.parse_line_args(["--line", "h=a-b", "--line", "c=d"]), {"h": "a-b", "c": "d"})
-        for bad in ("=x", "h="):  # 没有 “=” 的值现在是 Line 包文件路径（console.json），不再是格式错误
+        for bad in ("=x", "h="):  # a value without "=" is a Line package path (console.json), not an error
             with self.assertRaises(ValueError):
                 export_live.parse_line_args(["--line", bad])
         self.assertEqual(export_live.parse_line_args(["--line", "console.json"]), {})
@@ -525,7 +525,7 @@ class LineField(ExportCase):
     def test_broken_pipeline_with_line_flag_no_warning(self):
         data, runs = self.export("{not json", "--line", "console=x")
         self.assertEqual(runs["a-0002"], "x")
-        self.assertFalse(any("拿不到" in w for w in data["warnings"]))
+        self.assertFalse(any("no line from it" in w for w in data["warnings"]))
 
     def test_broken_pipeline_title_line_matches_runs(self):
         data, runs = self.export(json.dumps({"stages": "bad"}), "--line", "console=android-to-harmony")
@@ -537,7 +537,7 @@ class LineField(ExportCase):
 
     def test_known_agency_without_runs_no_name_warning(self):
         data, _ = self.export(json.dumps({"stages": []}))
-        self.assertFalse(any("对不上" in w for w in data["warnings"]))
+        self.assertFalse(any("matches no Agency" in w for w in data["warnings"]))
 
     def test_pipeline_name_mismatch_warns(self):
         tmp = tempfile.TemporaryDirectory()
@@ -586,7 +586,7 @@ class LinePackage(ExportCase):
         for content in ("{坏的", [1, 2], {"stations": "x"}, {"stations": [1]}):
             data = self.run_main(content)
             self.assertNotIn("line", data)
-            self.assertTrue(any("Line 包" in w for w in data["warnings"]), content)
+            self.assertTrue(any("Line package" in w for w in data["warnings"]), content)
 
     def test_missing_package_file_warns(self):
         tmp = tempfile.TemporaryDirectory()
@@ -595,7 +595,7 @@ class LinePackage(ExportCase):
         self.assertEqual(export_live.main(["x", str(self.home()), str(out), "--line", str(Path(tmp.name) / "nope.json")]), 0)
         data = json.loads(out.read_text(encoding="utf-8"))
         self.assertNotIn("line", data)
-        self.assertTrue(any("读不到" in w and "Line 包" in w for w in data["warnings"]))
+        self.assertTrue(any("Cannot read" in w and "Line package" in w for w in data["warnings"]))
 
     def test_call_started_station_wins_else_role(self):
         ev = [
@@ -619,7 +619,7 @@ class LinePackage(ExportCase):
         self.assertEqual(cap["claude-code"]["percent"], 55)
         cfg = {"agent": {"slots": [{"implementer": "opencode"}]}}
         d = export_live.build(self.home(config=cfg), 60, now=NOW)
-        self.assertEqual(d["seats"][0]["name"], "1 号 OpenCode")
+        self.assertEqual(d["seats"][0]["name"], "Seat 1 · OpenCode")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "SIA 交互前端（零依赖）",
+  "description": "SIA console: the Agency's live Seat timeline, chat with leader and what waits on you (no dependencies)",
   "engines": {
     "node": ">=22"
   },

@@ -1,5 +1,5 @@
-"""tools/serve.py 的测试：请求处理 handle() 不碰套接字，直接调它。
-跑法（仓库根目录）：python3 -B -m unittest discover -s tools -p "test_*.py"   （`npm test` 也会跑）"""
+"""Tests for tools/serve.py. handle() touches no socket, so the tests call it directly.
+Run from the repo root: python3 -B -m unittest discover -s tools -p "test_*.py"   (`npm test` runs it too)"""
 import importlib.util
 import os
 import sys
@@ -61,25 +61,25 @@ class ServeTest(unittest.TestCase):
         for _ in range(serve.MAX_FAILS):
             self.login("wrong-passcode-x")
         self.assertEqual(self.login()[0], 429)
-        # 大量别的源地址各错一次，把表撑满
+        # many other addresses fail once each, filling the table
         for i in range(serve.MAX_FAIL_ENTRIES + 500):
             self.login("wrong-passcode-x", addr=f"2001:db8::{i:x}")
-        self.assertEqual(self.login()[0], 429)  # 即使口令对，仍被锁
+        self.assertEqual(self.login()[0], 429)  # still locked, even with the right passcode
         self.assertLessEqual(len(self.state.fails), serve.MAX_FAIL_ENTRIES + 1)
 
     def test_all_locked_table_has_hard_cap(self):
         n = serve.MAX_FAIL_ENTRIES
-        for i in range(n):  # 直接造出 n 个被锁的条目
+        for i in range(n):  # n locked entries
             self.state.fails[f"2001:db8::{i:x}"] = [0, self.now + serve.LOCK_SECONDS, self.now]
-        for i in range(n, n + 300):  # 更多新地址各错满次数
+        for i in range(n, n + 300):  # more new addresses, each failing MAX_FAILS times
             for _ in range(serve.MAX_FAILS):
                 s = self.login("wrong-passcode-x", addr=f"2001:db8::{i:x}")[0]
             self.assertEqual(s, 429)
         self.assertEqual(len(self.state.fails), n)
-        self.assertEqual(self.login()[0], 429)  # 新地址口令对也被拒；表不变
+        self.assertEqual(self.login()[0], 429)  # new address refused even with the right passcode; table unchanged
         self.assertEqual(len(self.state.fails), n)
         self.assertEqual(self.state.tokens, {})
-        self.now += serve.LOCK_SECONDS + 1  # 到期后恢复
+        self.now += serve.LOCK_SECONDS + 1  # recovers after the locks expire
         self.assertEqual(self.login()[0], 303)
 
     def test_unlocked_entries_evicted_before_rejecting(self):
@@ -97,7 +97,7 @@ class ServeTest(unittest.TestCase):
         self.login("wrong-passcode-x", addr="10.0.0.2")
         self.assertNotIn(ADDR, self.state.fails)
 
-    # --- 没登录 ---
+    # --- not logged in ---
     def test_unauthenticated_sees_only_login_page(self):
         s, _, body = self.req("GET", "/")
         self.assertEqual(s, 200)
@@ -110,7 +110,7 @@ class ServeTest(unittest.TestCase):
         s, _, body = self.req("HEAD", "/data/live.json")
         self.assertEqual(s, 401)
 
-    # --- 登录后 ---
+    # --- logged in ---
     def test_authenticated_whitelist(self):
         c = self.authed()
         for p, want in [("/", b"INDEX"), ("/index.html", b"INDEX"), ("/src/main.js", b"MAIN"),
@@ -153,7 +153,7 @@ class ServeTest(unittest.TestCase):
         keys = set(self.state.files)
         self.assertEqual(keys, {"/", "/index.html", "/src/main.js", "/src/styles/app.css", "/data/live.json"})
 
-    # --- 方法 ---
+    # --- methods ---
     def test_write_methods_are_405(self):
         c = self.authed()
         for m in ["POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "CONNECT", "FOO"]:
@@ -162,10 +162,10 @@ class ServeTest(unittest.TestCase):
                     s, h, _ = self.req(m, p, cookie)
                     self.assertEqual(s, 405, (m, p))
                     self.assertEqual(h["Allow"], "GET, HEAD")
-        # 登录 POST 以外的 POST，包括带 ? 之类的变体
+        # any POST other than the login POST, including near variants
         self.assertEqual(self.req("POST", "/login/", body=b"passcode=" + PASS.encode())[0], 405)
 
-    # --- 口令 ---
+    # --- passcode ---
     def test_wrong_passcode_gets_no_cookie(self):
         for i, p in enumerate(["", "x", PASS + "x", PASS[:-1], PASS.upper()]):
             s, h, _ = self.login(p, addr=f"10.1.0.{i}")
@@ -187,16 +187,16 @@ class ServeTest(unittest.TestCase):
     def test_lockout_and_unlock(self):
         for i in range(4):
             self.assertEqual(self.login("wrong")[0], 401)
-        s, h, _ = self.login("wrong")  # 第 5 次
+        s, h, _ = self.login("wrong")  # 5th try
         self.assertEqual(s, 429)
         self.assertIn("Retry-After", h)
-        # 锁定期内：对的口令也不行，别的地址不受影响
+        # while locked: right passcode refused too; other addresses unaffected
         self.now += 30
         s, h, _ = self.login(PASS)
         self.assertEqual(s, 429)
         self.assertNotIn("Set-Cookie", h)
         self.assertEqual(self.login(PASS, addr="10.0.0.2")[0], 303)
-        # 过了 1 分钟：解锁，错误次数重新数
+        # after a minute: unlocked, count starts over
         self.now += 31
         self.assertEqual(self.login("wrong")[0], 401)
         self.assertEqual(self.login(PASS)[0], 303)
@@ -211,7 +211,7 @@ class ServeTest(unittest.TestCase):
     def test_oversized_login_body(self):
         self.assertEqual(self.req("POST", "/login", body=b"passcode=" + b"a" * 5000)[0], 413)
 
-    # --- 令牌 ---
+    # --- tokens ---
     def test_forged_tokens_rejected(self):
         c = self.authed()
         real = c.split("=", 1)[1]
@@ -227,7 +227,7 @@ class ServeTest(unittest.TestCase):
         c = self.authed()
         self.now += serve.TOKEN_TTL + 1
         self.assertEqual(self.req("GET", "/data/live.json", c)[0], 401)
-        # 重启 = 新 State：旧令牌作废
+        # restart = new State: old tokens are void
         c2 = self.authed()
         self.state = serve.State(PASS.encode(), self.state.files, self.live)
         self.assertEqual(self.req("GET", "/data/live.json", c2)[0], 401)
@@ -237,7 +237,7 @@ class ServeTest(unittest.TestCase):
             self.login()
         self.assertLessEqual(len(self.state.tokens), serve.MAX_TOKENS)
 
-    # --- 启动条件 ---
+    # --- startup checks ---
     def test_passcode_file_checks(self):
         t = Path(self.tmp.name)
         f = t / "pass"
@@ -249,7 +249,7 @@ class ServeTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=oct(mode)):
                 serve.read_passcode(f)
         os.chmod(f, 0o600)
-        f.write_text("short-pass\n")  # 10 个字符
+        f.write_text("short-pass\n")  # 10 characters
         with self.assertRaises(ValueError):
             serve.read_passcode(f)
         f.write_text("exactly12chr")
@@ -263,7 +263,7 @@ class ServeTest(unittest.TestCase):
         os.chmod(f, 0o644)
         self.assertEqual(serve.main(["serve.py", self.tmp.name, "--port", "0", "--passcode-file", str(f)]), 2)
 
-    # --- 日志 ---
+    # --- logging ---
     def test_log_does_not_contain_passcode_or_cookie(self):
         import io
         from contextlib import redirect_stderr

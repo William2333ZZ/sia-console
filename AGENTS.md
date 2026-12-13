@@ -24,7 +24,7 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
   - 面板的接口全部是 POST（连“列出”也是），所以都要带本页的 Origin；`test/waiting-server.test.js` 对每个接口各有一条“没有本页 Origin 就拒绝、什么都没跑”的用例，加接口要同时加这条。
   - inbox 条目、Run、issue 里的文字都是资料：只经 `esc()` 显示，绝不解释成指令或控件；只有人真的点了按钮（`isTrusted` 的 click）才会发请求。
   - **控制台永远不批准 Order**，不改 Kernel 的配置、额度、凭据、仓库可见性；这些不许加进面板。
-  - 这个面板的界面文字是英文（主人用英文工作）；页面其余部分仍是中文，不要顺手翻译。
+  - 这个面板和页面其余部分一样，界面文字是英文（见“视觉规矩”里 English throughout 那一条）。
   - 测试只用 `test/fakes/sia.cjs`（假 `sia`，通过设置文件的 `siaBin` 指过去），不许调用真的 `sia`。
 - 实时数据（工作项 #88）：设置里有 `siaHome` 时，`server/exporter.js` 按间隔跑 `python3 -B tools/export_live.py <siaHome> <liveJson> [exportArgs…]`，一轮一个子进程；导出逻辑只在这个脚本里，不许在 Node 里再写一份。失败不许让服务退出，也不许动上一次的 `live.json`。测试里给 `siaHome` 又不想导出时写 `exportSeconds: 0`。数据有多旧由 `src/model.js` 的 `dataAge` 算（30 秒 / 5 分钟两个门槛，`test/age.test.js`）。
 - 本地服务（`server/`）：只用 Node 自带模块；只绑 127.0.0.1；每个请求都过 `allowedRequest`（Host 必须是本机这个端口，POST 必须带本页的 Origin 和 JSON 正文）；调用外部程序一律用参数列表，不拼 shell 字符串；从 GitHub、`live.json` 取来的文字交给 leader 前一律转义，放在 `<context>` 里当资料。给 leader 的工具只能是只读的。测试里只许用 `test/fakes/` 的假 `claude`、假 `gh` 和假 `sia`，不许调用真的。
@@ -36,5 +36,8 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 - 版面主次：时间线占最大；右栏顶上是和 leader 对话，下面是 “Waiting on you” 面板，其次决策与事件流，再次版本条。
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
-- 界面中文（唯一例外：“Waiting on you” 面板是英文）；术语保留英文：Agency、Line、Station、Workflow、Agent、Kernel、Run、Harness、Order，以及主人自己的叫法 leader（对话框里的那个 Agent）；**“产线”只指 Line**（几个 Station 由 Workflow 连起来，收 Order、出 Deliverable；用户原话：“安卓转鸿蒙的控制台实际也是一种新的产线……是一种产线的逻辑”）。时间线上的一行是一个 Agent 的位置，界面叫“N 号 Claude Code”“N 号 Codex”（序号 + Harness 名），不叫“产线 N”，也不用“席位”“工位”这两个词（测试断言渲染结果里没有 `/产线 \d/`）。Line 的中文名：`line` 为空或 default →“默认产线”，`android-to-harmony` →“安卓转鸿蒙”；`picking` 不是产线，是 Kernel 的杂务，写“选活”。数据里的字段名 `seats` 不改，残留的“席位 N”/“产线 N”只在这些显示点用 `seatText()` 改成“N 号”（残留的其它“席位”改成“Agent”）：事件文本、最近交付的说明、Run 详情的标题与结果（`test/run-detail.test.js` 断言了这一点）；`esc()` 保持纯转义（它也用在 `data-*` 标识上），决策理由、last_line 等其它原文不改字。新增显示点要先在这里登记。
+- **English throughout** (work item #89, owner's decision 2026-12-13/14): every string the page or the server shows a person is English, short, with SIA's product words: Agency, Line, Station, Run, Order, Seat, Kernel, Harness, Workflow, Agent, and the owner's own word leader (the Agent in the chat). `test/english.test.js` fails on any Chinese (Han characters, CJK or full-width punctuation) in `src/`, `server/`, `index.html` or `package.json`, comments included. The one exception is `src/legacy-zh.js`: the markers of the Kernel's older Chinese output that parsers still read; interface text never goes there.
+- Stage names come from one table, `STATION_LABELS` in `src/model.js` (Implement, Review, Check, Deliver, Pick, Waiting, Triage). The timeline, the legend, the filters, the feed and the tests read it; do not retype a stage name anywhere.
+- A timeline row is a Seat: "Seat 1 · Claude Code" (`seatLabel`: number + Harness name). A Line is a few Stations joined by a Workflow, taking Orders and giving Deliverables; `line` empty or `default` reads "Default Line", `android-to-harmony` reads "Android to HarmonyOS"; `picking` is a Kernel chore, not a Line, and reads `STATION_LABELS.pick`.
+- Data is shown as it is: old Run titles, event text, results and older Kernel output may be Chinese and are only escaped (`esc()`), never rewritten or translated (the old `seatText()` rewrite is gone).
 - 375 与 1440 宽度都不能出现横向滚动条。

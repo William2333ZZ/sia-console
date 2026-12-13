@@ -7,8 +7,8 @@
 
 /** Where each kind of card is filed and with which labels. The leader chooses neither. */
 export const PROPOSAL_KINDS = {
-  note: { label: "给 leader 的备注", target: "goal", labels: ["from-owner"] },
-  goal: { label: "改目标的建议", target: "goal", labels: ["from-owner"] },
+  note: { label: "Note for leader", target: "goal", labels: ["from-owner"] },
+  goal: { label: "Goal change", target: "goal", labels: ["from-owner"] },
   order: { label: "Order", target: "order", labels: [] },
 };
 export const TITLE_MAX = 200;
@@ -23,24 +23,24 @@ function checkCard(raw, { goalRepo, orderRepos }) {
   try {
     card = JSON.parse(raw);
   } catch {
-    return { status: "invalid", reason: "卡片格式不对（不是合法的 JSON）" };
+    return { status: "invalid", reason: "the card is not valid JSON" };
   }
-  if (!isObj(card)) return { status: "invalid", reason: "卡片格式不对（不是一个对象）" };
+  if (!isObj(card)) return { status: "invalid", reason: "the card is not an object" };
   const kind = Object.hasOwn(PROPOSAL_KINDS, card.kind) ? PROPOSAL_KINDS[card.kind] : null;
   const title = typeof card.title === "string" ? card.title.trim() : "";
   const body = typeof card.body === "string" ? card.body.trim() : "";
   const seen = { kind: String(card.kind ?? ""), title, body };
   const bad = (reason) => ({ ...seen, status: "invalid", reason });
-  if (!kind) return bad(`不认识的卡片种类：${seen.kind || "（空）"}`);
-  if (!title) return bad("缺标题");
-  if (/[\r\n]/.test(title)) return bad("标题不能换行");
-  if (title.length > TITLE_MAX) return bad(`标题太长（超过 ${TITLE_MAX} 字）`);
-  if (!body) return bad("缺正文");
-  if (body.length > BODY_MAX) return bad(`正文太长（超过 ${BODY_MAX} 字）`);
+  if (!kind) return bad(`unknown card kind: ${seen.kind || "(empty)"}`);
+  if (!title) return bad("no title");
+  if (/[\r\n]/.test(title)) return bad("the title has a line break");
+  if (title.length > TITLE_MAX) return bad(`the title is longer than ${TITLE_MAX} characters`);
+  if (!body) return bad("no body");
+  if (body.length > BODY_MAX) return bad(`the body is longer than ${BODY_MAX} characters`);
   let repo = goalRepo;
   if (kind.target === "order") {
     repo = typeof card.repo === "string" ? card.repo : "";
-    if (!orderRepos.includes(repo)) return { ...bad(repo ? `仓库 ${repo} 不在允许的名单里（允许：${orderRepos.join("、")}）` : "Order 要写目标仓库"), repo };
+    if (!orderRepos.includes(repo)) return { ...bad(repo ? `repo ${repo} is not on the allowed list (allowed: ${orderRepos.join(", ")})` : "an Order must name its repo"), repo };
   }
   return { kind: seen.kind, repo, labels: [...kind.labels], title, body, status: "open" };
 }
@@ -54,7 +54,7 @@ export function parseReply(reply, repos) {
   });
   const cut = text.search(/(^|\n)```sia-proposal/);
   if (cut >= 0) {
-    proposals.push({ status: "invalid", reason: "卡片没写完" });
+    proposals.push({ status: "invalid", reason: "the card is unfinished" });
     text = text.slice(0, cut);
   }
   return { text: text.replace(/\n{3,}/g, "\n\n").trim(), proposals };
