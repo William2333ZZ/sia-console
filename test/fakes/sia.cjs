@@ -7,7 +7,15 @@
 //   回答：sia answer N "你的回答"            (takes: "answer")
 //   批准：sia accept N ["说明"]；不批准：sia reject N "原因"   (takes: "verdict")
 // with a blank line between items, then the optional `decided` section verbatim.
-// Script: { items: [{ n, head, text, takes }], decided: "…", inboxText: "printed verbatim instead", fail: { <command>: "message" } }
+// With `lang: "en"` it prints what the Kernel prints since 2026-12-13:
+//   N waiting for you:
+//   (blank)
+//   [item N] <head>
+//   <text>
+//   Answer: sia answer N "your answer"       (takes: "answer")
+//   Approve: sia accept N ["note"]; reject: sia reject N "reason"   (takes: "verdict")
+// and `Nothing waits for your answer or approval.` when nothing is open.
+// Script: { lang: "en" | absent, items: [{ n, head, text, takes }], decided: "…", inboxText: "printed verbatim instead", fail: { <command>: "message" } }
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -31,9 +39,16 @@ const handle = (line) => {
 const last = (it) =>
   it.takes === "answer" ? `\n回答：sia answer ${it.n} "你的回答"` : it.takes === "verdict" ? `\n批准：sia accept ${it.n} ["说明"]；不批准：sia reject ${it.n} "原因"` : "";
 
+const lastEn = (it) =>
+  it.takes === "answer" ? `\nAnswer: sia answer ${it.n} "your answer"` : it.takes === "verdict" ? `\nApprove: sia accept ${it.n} ["note"]; reject: sia reject ${it.n} "reason"` : "";
+
 if (cmd === "inbox" && rest.length === 0) {
   if (typeof s.inboxText === "string") process.stdout.write(s.inboxText);
-  else {
+  else if (s.lang === "en") {
+    const open = (s.items || []).filter((it) => !done.includes(it.n));
+    const items = open.map((it) => `[item ${it.n}] ${it.head}\n${it.text}${lastEn(it)}\n`).join("\n");
+    process.stdout.write(open.length ? `${open.length} waiting for you:\n\n${items}` : "Nothing waits for your answer or approval.\n");
+  } else {
     const open = (s.items || []).filter((it) => !done.includes(it.n));
     const items = open.map((it) => `【第 ${it.n} 项】${it.head}\n${it.text}${last(it)}\n`).join("\n");
     process.stdout.write(open.length || s.decided ? `\n${items}${s.decided ? `\n${s.decided}\n` : ""}` : "没有等你处理的事。\n");

@@ -237,7 +237,7 @@ export async function startServer({ stateDir, port }) {
     let runsError = null;
     if (!missing.length) {
       try {
-        runs = resumableRuns(JSON.parse(readFileSync(config.liveJson, "utf8")), inbox.items ?? null);
+        runs = resumableRuns(JSON.parse(readFileSync(config.liveJson, "utf8")), inbox.items && !inbox.unread ? inbox.items : null);
       } catch (e) {
         runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
       }

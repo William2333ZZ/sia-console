@@ -103,6 +103,42 @@ test("the listing: open inbox items parsed from `sia --home <home> inbox`, quest
   assert.match(renderWaiting({ ...initialWaiting(), available: true, data: v }), /data-item="14"[\s\S]*data-item="13"[\s\S]*data-item="12"[\s\S]*Android first\?/);
 });
 
+test("the listing reads the English inbox the Kernel prints now: same items, and an empty list when nothing waits", async () => {
+  const EN = [
+    { n: 369, head: "Question (Run 588 (picking) raised this for you to decide; ...; Run a-0315)", takes: "answer", text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite" },
+    { n: 366, head: "Please approve: Order that picking says another Order did; please close it (Run a-0316)", takes: "verdict", text: "Close #12?" },
+  ];
+  fresh({ sia: { lang: "en", items: EN } });
+  const s = await boot();
+  const v = await list(s.port);
+  assert.match(v.inbox.raw, /^2 waiting for you:\n\n\[item 369\] Question /);
+  assert.deepEqual(v.inbox.items.map((i) => [i.n, i.kind, i.act, i.run, i.text]), [[369, "question", "answer", "a-0315", EN[0].text], [366, "approval", "verdict", "a-0316", "Close #12?"]]);
+  assert.deepEqual([v.inbox.decided, v.inbox.unread], ["", ""]);
+  assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[317, "answered"], [310, "stopped"]], "a-0315 still has an open item");
+  const html = renderWaiting({ ...initialWaiting(), available: true, data: v });
+  assert.match(html, /data-item="369"[\s\S]*data-w="answer" data-n="369"[\s\S]*data-item="366"[\s\S]*data-w="accept" data-n="366"[\s\S]*data-w="reject" data-n="366"/);
+
+  assert.equal((await post(s.port, "answer", { n: 369, text: "SQLite" })).status, 200);
+  assert.equal((await post(s.port, "reject", { n: 366, reason: "keep it open" })).status, 200);
+  assert.deepEqual(siaWrites(), [["--home", HOME, "answer", "369", "SQLite"], ["--home", HOME, "reject", "366", "keep it open"]]);
+  const empty = await list(s.port);
+  assert.equal(empty.inbox.raw, "Nothing waits for your answer or approval.\n");
+  assert.deepEqual([empty.inbox.items, empty.inbox.unread], [[], ""]);
+  assert.match(renderWaiting({ ...initialWaiting(), available: true, data: empty }), /Nothing is waiting on you\./);
+});
+
+test("inbox text the console cannot read is passed on as it is, shown with a note, and no waiting Run is offered as answered", async () => {
+  const text = "Inbox, format 3\n* 12 | question | a-0315 | Which database?\n";
+  fresh({ sia: { inboxText: text } });
+  const s = await boot();
+  const v = await list(s.port);
+  assert.deepEqual([v.inbox.items, v.inbox.unread], [[], text.trim()]);
+  assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[310, "stopped"]], "nobody knows whether a-0315 and a-0317 still wait for an answer");
+  const html = renderWaiting({ ...initialWaiting(), available: true, data: v });
+  assert.match(html, /Part of the inbox could not be read\.[\s\S]*<pre>Inbox, format 3\n\* 12 \| question \| a-0315 \| Which database\?<\/pre>/);
+  assert.doesNotMatch(html, /Nothing is waiting on you|data-w="(answer|accept|reject)"/);
+});
+
 test("each action runs sia with exactly the expected argument list, and returns the line it printed", async () => {
   fresh();
   const s = await boot();
