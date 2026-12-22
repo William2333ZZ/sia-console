@@ -467,9 +467,12 @@ export function renderWaiting(st) {
     const unread = d.inbox.unread
       ? `<p class="w-error" role="alert"><b>Part of the inbox could not be read.</b> This is the text <code>sia inbox</code> printed that the console does not recognise; it has no controls, so use the terminal for it.</p><div class="w-raw"><pre>${esc(d.inbox.unread)}</pre></div>`
       : "";
-    const none = unread || st.lost ? "" : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+    const none = unread || st.lost || d.orders?.length ? "" : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
     inbox = (d.inbox.items.length ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : none) + unread + decided + raw;
   }
+  const orders = d.orders?.length
+    ? `<ul class="w-list">${d.orders.map((o) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Order to approve</span><b class="mono">#${esc(o.n)}</b></p><div class="w-text">${esc(o.title)}</div><p class="w-hint">Nothing runs before you approve it, in a terminal: <code>sia approve ${esc(o.n)}</code></p></li>`).join("")}</ul>`
+    : "";
   const q = d.questions;
   const questions = !q
     ? ""
@@ -481,7 +484,7 @@ export function renderWaiting(st) {
           : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.setup ? "" : renderWaitingRuns(st, off);
   const typed = d.home?.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
-  return `${head}${lost}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}${typed}`;
+  return `${head}${lost}${result}${notice}${busy}${setup}${inbox}${orders}${questions}${runs}${renderOrderForm(st, off)}${typed}`;
 }
 
 // ---------- Chat with leader ----------

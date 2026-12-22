@@ -140,6 +140,14 @@ test("settings that name no repository get none by default", async () => {
   assert.doesNotMatch(JSON.stringify(v), /William2333ZZ/);
 });
 
+test("Orders nobody approved yet are part of what waits, as the exported data has them", async () => {
+  fresh();
+  const s = await boot(LOCAL, { settings: { exportSeconds: 0 } });
+  assert.deepEqual((await list(s)).orders, []);
+  writeFileSync(join(s.state, "live.json"), JSON.stringify({ runs: [], unapproved: [{ number: 3, title: "Add a flag" }, { number: "4; rm" }, null] }));
+  assert.deepEqual((await list(s)).orders, [{ n: 3, title: "Add a flag" }]);
+});
+
 test("resuming a Run on a home that does one at a time is left to a terminal: it lasts as long as the Run", async () => {
   fresh();
   const s = await boot(LOCAL);

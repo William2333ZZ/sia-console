@@ -115,8 +115,8 @@ class LocalHome(ExportCase):
     """A home as `sia start` makes it: Orders in the home itself, no GitHub, one program and no list of slots."""
 
     def setUp(self):
-        cfg = {"github": {"kind": "local"}, "agent": {"adapter": "opencode"}, "projects": {"my-app": {"repo": "local/my-app"}}}
-        self.d = self.build(config=cfg, events=LOCAL_EVENTS)
+        self.cfg = {"github": {"kind": "local"}, "agent": {"adapter": "opencode"}, "projects": {"my-app": {"repo": "local/my-app"}}}
+        self.d = self.build(config=self.cfg, events=LOCAL_EVENTS)
         self.runs = {r["id"]: r for r in self.d["runs"]}
 
     def test_local_orders_have_no_link(self):
@@ -137,6 +137,16 @@ class LocalHome(ExportCase):
     def test_the_run_says_it_was_merged(self):
         self.assertEqual(self.runs["a-0001"]["link"], "Merged")
         self.assertIsNone(self.runs["a-0002"]["link"])
+
+    def test_open_orders_nobody_approved_are_listed(self):
+        home = self.home(config=self.cfg, events=LOCAL_EVENTS)
+        issues = {str(n): {"number": n, "title": t, "state": s} for n, t, s in ((1, "Done", "closed"), (2, "Approved", "open"), (3, "Waits", "open"), (10, "Waits too", "open"))}
+        (home / "kernel/state/local-queue.json").write_text(json.dumps({"next": 11, "issues": issues}), encoding="utf-8")
+        (home / "kernel/state/items.json").write_text(json.dumps({"1": {"approved": False}, "2": {"approved": True}, "3": {"approved": False}}), encoding="utf-8")
+        d = export_live.build(home, 60, now=NOW)
+        self.assertEqual(d["unapproved"], [{"number": 3, "title": "Waits"}, {"number": 10, "title": "Waits too"}])
+        self.assertEqual(self.d["unapproved"], [])
+        self.assertIsNone(self.build()["unapproved"], "Orders on GitHub: the records do not say")
 
     def test_orders_filed_in_the_home_are_counted(self):
         opened = [{"time": T(12, 5), "event": "order_opened", "attempt": None, "issue": n} for n in (1, 2)]

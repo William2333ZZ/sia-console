@@ -16,7 +16,7 @@ const vmOf = (over = {}, source = LIVE) => buildConsole({ generated_at: AT, wind
 const HOME = { dir: "/u/sia-home", local: true, serial: true, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const PLACES = [{ id: "my-app", name: "my-app", where: null, labels: [] }, { id: "sia", name: "SIA itself", where: null, labels: [] }];
 const ON_GITHUB = [{ id: "my-app", name: "my-app", where: "me/orders", labels: ["project:my-app"] }];
-const waiting = (data = {}, over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: false, inbox: { items: [], decided: "", unread: "", raw: "" }, questions: null, runs: [], runsError: null, places: PLACES, ...data }, ...over });
+const waiting = (data = {}, over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: false, inbox: { items: [], decided: "", unread: "", raw: "" }, questions: null, orders: [], runs: [], runsError: null, places: PLACES, ...data }, ...over });
 const CHAT = { available: true, leader: true, messages: [] };
 const step = (steps, id) => steps.find((s) => s.id === id);
 
@@ -55,6 +55,15 @@ test("a stopped Run on a home that does one at a time shows the command to resum
   assert.doesNotMatch(html, /data-w="resume"/);
   assert.match(html, /data-w="abandon"/);
   assert.match(renderWaiting(waiting({ runs, home: { ...HOME, serial: false } })), /data-w="resume" data-n="3"/);
+});
+
+test("an Order that waits for approval is listed with the command, counted, and never approved from here", () => {
+  const w = waiting({ orders: [{ n: 3, title: evil }] });
+  const html = renderWaiting(w);
+  assert.match(html, /Order to approve[\s\S]*#3[\s\S]*&lt;img[\s\S]*<code>sia approve 3<\/code>/);
+  assert.doesNotMatch(html, /<img|Nothing is waiting on you|data-w="approve"/);
+  const needs = needsSummary(w);
+  assert.deepEqual([needs.count, needs.items], [1, [{ kind: "Order to approve", text: evil }]]);
 });
 
 const card = (over) => ({ id: "p-1", kind: "order", repo: "my-app", where: null, labels: [], title: "t", body: "b", status: "open", ...over });

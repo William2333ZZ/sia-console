@@ -149,6 +149,12 @@ export function resumableRuns(live, items) {
   return out.sort((a, b) => b.n - a.n);
 }
 
+/** Orders kept in the home that nobody approved yet, from the console's data file: [{ n, title }]. Approving stays in a terminal. */
+export function unapprovedOrders(live) {
+  const orders = isObj(live) && Array.isArray(live.unapproved) ? live.unapproved : [];
+  return orders.filter((o) => isObj(o) && isNumber(o.number)).map((o) => ({ n: o.number, title: typeof o.title === "string" ? o.title : "" }));
+}
+
 // ---------- the page's panel state ----------
 
 export const initialWaiting = () => ({ available: null, data: null, drafts: {}, confirm: null, busy: false, result: null, notice: "", lost: "" });
@@ -221,7 +227,7 @@ const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) 
 /**
  * What needs the person, in short, for the icon bar's badge and for Home:
  *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (no `sia` command can run yet) | "ok"
- *   items: open inbox items, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
+ *   items: open inbox items, then Orders to approve, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
  *   resumable: how many Runs are stopped, or have all their answers and can go on
  *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
  * `serverDown`: the page already knows that nothing answers, before the list's own next poll finds out.
@@ -232,6 +238,7 @@ export function needsSummary(state, serverDown = false) {
   if (!d) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
     ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, KINDS.other), text: headline(it) })),
+    ...(d.orders ?? []).map((o) => ({ kind: "Order to approve", text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
   ];
   const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };

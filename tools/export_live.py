@@ -141,6 +141,18 @@ def ticket_url(cfg, agency, item):
     return f"https://github.com/{repo}/issues/{item}" if repo else None
 
 
+def unapproved_orders(home: Path, cfg, warnings):
+    """The open Orders of the home's own queue that nobody approved yet, oldest first. None when Orders live on GitHub."""
+    if not is_local(cfg):
+        return None
+    queue = read_json(home / "kernel/state/local-queue.json", warnings, "local-queue.json", {}, may_be_absent=True).get("issues")
+    items = read_json(home / "kernel/state/items.json", warnings, "items.json", {}, may_be_absent=True)
+    issues = [i for i in queue.values() if isinstance(i, dict)] if isinstance(queue, dict) else []
+    waiting = [i for i in issues if i.get("state") == "open" and isinstance(i.get("number"), int)
+               and not (items.get(str(i["number"])) or {}).get("approved")]
+    return [{"number": i["number"], "title": short(i.get("title"), 90)} for i in sorted(waiting, key=lambda i: i["number"])]
+
+
 def seat_programs(cfg):
     """The builder's program on each Seat. `agent` lists slots, or names one program for all of SIA (an older form).
     More parallel Runs than slots take the slots in turn."""
@@ -517,6 +529,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         "older_runs": older,
         # None: not known. Zero is only said when every line was read
         "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},
+        "unapproved": unapproved_orders(home, cfg, warnings),
         "orders_opened": sum(1 for e in ev if e["event"] == "order_opened"),
         "capacity": usage,
         "paused": sorted(set(p for p in paused if p)),

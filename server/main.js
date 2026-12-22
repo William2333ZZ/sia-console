@@ -17,7 +17,7 @@ import { addOrder, runSia, resultLine } from "./sia.js";
 import { readHome, setupNeeded, shellWord, REPO } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
-import { parseInbox, siaCommand, orderRequest, resumableRuns } from "../src/waiting.js";
+import { parseInbox, siaCommand, orderRequest, resumableRuns, unapprovedOrders } from "../src/waiting.js";
 import { startExporter } from "./exporter.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -278,15 +278,18 @@ export async function startServer({ stateDir, port, home = null, sia: siaBin = n
         ? { repo: goalRepo, error: issues.error }
         : { repo: goalRepo, list: issues.list.filter((i) => Number.isSafeInteger(i.number) && i.labels.includes("question")).map((i) => ({ number: i.number, title: i.title, url: `https://github.com/${goalRepo}/issues/${i.number}` })) };
     let runs = [];
+    let orders = [];
     let runsError = null;
     if (!setup) {
       try {
-        runs = resumableRuns(JSON.parse(readFileSync(config.liveJson, "utf8")), inbox.items && !inbox.unread ? inbox.items : null);
+        const live = JSON.parse(readFileSync(config.liveJson, "utf8"));
+        runs = resumableRuns(live, inbox.items && !inbox.unread ? inbox.items : null);
+        orders = unapprovedOrders(live);
       } catch (e) {
         runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
       }
     }
-    send(res, 200, { setup, home: at && { dir: at.dir, local: at.local, serial: at.serial, sia: typed }, gh: hasProgram("gh", env), inbox, questions, runs, runsError, places });
+    send(res, 200, { setup, home: at && { dir: at.dir, local: at.local, serial: at.serial, sia: typed }, gh: hasProgram("gh", env), inbox, orders, questions, runs, runsError, places });
   }
 
   async function waitingApi(res, action, body) {
