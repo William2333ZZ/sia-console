@@ -8,7 +8,7 @@ export const ORDER_BODY_MAX = 20000;
 export const KINDS = { question: "Question", approval: "Approval" };
 /** Which commands an item takes: an answer for a question, a verdict for an approval, none for a kind from a newer SIA. */
 export const TAKES = { question: ["answer"], approval: ["accept", "reject"] };
-export const OLD_SIA = "This SIA is too old for the console to know what waits for you. Update SIA: in the folder you cloned it into, run git pull. Then click Refresh.";
+export const OLD_SIA = "This SIA is too old for the console to know what waits for you. To update it, run in the folder you cloned SIA into: git fetch --tags, then sia switch-kernel <tag> --repo . with the newest release's tag. Then click Refresh.";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v) => Number.isSafeInteger(v) && v >= 0;

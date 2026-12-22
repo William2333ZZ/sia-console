@@ -139,8 +139,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - An item's `kind` alone decides its buttons: a question takes an answer, an approval a verdict. An unknown kind has none.
 - Each item gets a digest of all that SIA says about it. A click on Accept, Reject or Send answer sends it back; the server
   reads the inbox again and refuses (409) when the item is gone or its digest is another one. The page then reads the list.
-- A SIA without `--json` is told by its refusal of that option. The page then says to update SIA and shows the printed
-  text, without buttons, and the server refuses a click.
+- A SIA without `--json` is told by its refusal of that option. The page then gives the commands of SIA's README that
+  update it, and shows the printed text without buttons; the server refuses a click. They are not `git pull`: a home with
+  a stored Kernel does not run the clone's code.
 - What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
 - `test/fakes/sia.cjs` prints the same shape.
 

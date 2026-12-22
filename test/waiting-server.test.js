@@ -119,11 +119,11 @@ test("a SIA from before `inbox --json`: the page says to update it and shows the
   assert.deepEqual(v.inbox, { old: true, printed });
   assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[310, "stopped"]], "nobody knows whether a-0315 and a-0317 still wait for an answer");
   const html = renderWaiting({ ...initialWaiting(), available: true, data: v });
-  assert.match(html, /Update SIA[\s\S]*<pre>1 items wait for you:[\s\S]*Which &lt;b&gt;database&lt;\/b&gt;\?/);
+  assert.match(html, /git fetch --tags[\s\S]*sia switch-kernel [\s\S]*<pre>1 items wait for you:[\s\S]*Which &lt;b&gt;database&lt;\/b&gt;\?/);
   assert.doesNotMatch(html, /Nothing is waiting on you|data-w="(answer|accept|reject)"|data-w-draft="reply/);
   for (const [action, body] of [["answer", { n: 12, text: "x" }], ["accept", { n: 12 }], ["reject", { n: 12, reason: "x" }]]) {
     const r = await post(s.port, action, body);
-    assert.deepEqual([r.status, /Update SIA/.test(r.json().error)], [409, true], action);
+    assert.deepEqual([r.status, /sia switch-kernel/.test(r.json().error)], [409, true], action);
   }
   assert.deepEqual(siaWrites(), []);
 });

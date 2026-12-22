@@ -77,7 +77,7 @@ It works without some programs, and says on the page what is missing:
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port 8790 is already in use` | Add `--port 8791`. |
 | `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
-| `This SIA is too old` | Run `git pull` in your clone of SIA, then click Refresh. |
+| `This SIA is too old` | In your clone of SIA, run `git fetch --tags`, then `sia switch-kernel <tag> --repo .` with the newest release's tag (SIA's README, Upgrade). Then click Refresh. |
 | The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
 | A Run that has all its answers does not go on | If your home does one Run at a time, type the `sia resume` command that the page shows. |
 | The leader did not reply | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then send again. |

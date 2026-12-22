@@ -57,7 +57,7 @@ test("what needs you: open inbox items and question issues; not loaded, no serve
   assert.equal(needsSummary({ ...initialWaiting(), available: false }).state, "offline");
   assert.equal(of({ setup: { text: "x", command: "y" }, inbox: null, questions: null, runs: [] }).state, "setup");
   assert.match(of({ ...data, inbox: { error: "no such program" } }).problem, /inbox could not be read: no such program/);
-  assert.match(of({ ...data, inbox: { old: true, printed: "x" } }).problem, /Update SIA/);
+  assert.match(of({ ...data, inbox: { old: true, printed: "x" } }).problem, /sia switch-kernel/);
   assert.match(of({ ...data, questions: { repo: "o/g", error: "HTTP 502" } }).problem, /Question issues could not be read: HTTP 502/);
 });
 
