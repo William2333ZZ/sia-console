@@ -152,7 +152,16 @@ test("Orders nobody approved yet are part of what waits, as the exported data ha
   const s = await boot(LOCAL, { settings: { exportSeconds: 0 } });
   assert.deepEqual((await list(s)).orders, []);
   writeFileSync(join(s.state, "live.json"), JSON.stringify({ runs: [], unapproved: [{ number: 3, title: "Add a flag" }, { number: 5, title: "Rename it", failed: true }, { number: "4; rm" }, null] }));
+  assert.deepEqual((await list(s)).kernel, []);
   assert.deepEqual((await list(s)).orders, [{ n: 3, title: "Add a flag", failed: false }, { n: 5, title: "Rename it", failed: true }]);
+});
+
+test("a Kernel change that waits for `sia approve-kernel` is told apart from a Run that can go on", async () => {
+  fresh();
+  const s = await boot(LOCAL, { settings: { exportSeconds: 0 } });
+  writeFileSync(join(s.state, "live.json"), JSON.stringify({ runs: [{ id: "a-0009", state: "waiting", kernel_waiting: "Read the summary: `sia kernel-pending`" }] }));
+  const v = await list(s);
+  assert.deepEqual([v.runs, v.kernel], [[], [{ n: 9, text: "Read the summary: `sia kernel-pending`" }]]);
 });
 
 test("resuming a Run on a home that does one at a time is left to a terminal: it lasts as long as the Run", async () => {

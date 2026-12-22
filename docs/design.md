@@ -109,6 +109,8 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "id": "a-0315", "item": 4, "ref": null,         // ref: link to the Order's issue
     "title": "…", "agency": "my-app", "category": "line", "line": "default", "seat": 1,
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
+    "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
+                                        // Kernel's own words on it. The inbox has no item for it
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
     "result": "…",
@@ -143,6 +145,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
   update it, and shows the printed text without buttons; the server refuses a click. They are not `git pull`: a home with
   a stored Kernel does not run the clone's code.
 - What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
+- A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
 - `test/fakes/sia.cjs` prints the same shape.
 
 ## The leader

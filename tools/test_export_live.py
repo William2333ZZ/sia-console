@@ -259,7 +259,19 @@ class Lines(ExportCase):
         self.assertEqual(self.seat[3]["state"], "waiting")
         self.assertEqual(self.seat[3]["current"]["station"], "wait")
         run = next(r for r in self.d["runs"] if r["id"] == "a-0003")
-        self.assertEqual(run["state"], "waiting")
+        self.assertEqual((run["state"], run["kernel_waiting"]), ("waiting", None))
+
+    def test_a_kernel_change_that_waits_for_its_approval_says_what_the_kernel_wrote(self):
+        why = "The candidate Kernel is frozen. Read the summary: `sia kernel-pending`; approve: `sia approve-kernel a-0003 abcdef123456`"
+        pause = {"time": T(12, 45), "event": "attempt_paused", "attempt": "a-0003", "status": "waiting", "phase": "kernel_waiting", "reason": why}
+
+        def waits(*more):
+            d = self.build(events=[*EVENTS[:-1], pause, *more])
+            return next((r["state"], r["kernel_waiting"]) for r in d["runs"] if r["id"] == "a-0003")
+        self.assertEqual(waits(), ("waiting", why))
+        verdict = {"time": T(12, 50), "event": "kernel_verdict_given", "attempt": "a-0003", "verdict": "approve"}
+        self.assertEqual(waits(verdict), ("waiting", None), "approved: nothing keeps it from going on")
+        self.assertEqual(waits(verdict, {"time": T(12, 51), "event": "attempt_resumed", "attempt": "a-0003"}), ("running", None))
 
     def test_idle_line(self):
         self.assertEqual(self.seat[4]["state"], "idle")

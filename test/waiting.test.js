@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { siaCommand, orderRequest, resumableRuns, initialWaiting, clickWaiting, applyWaitingResult, confirmText, needsSummary, TEXT_MAX } from "../src/waiting.js";
+import { siaCommand, orderRequest, kernelChanges, resumableRuns, initialWaiting, clickWaiting, applyWaitingResult, confirmText, needsSummary, TEXT_MAX } from "../src/waiting.js";
 import { renderWaiting } from "../src/render.js";
 
 const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
@@ -71,6 +71,19 @@ test("Runs offered for Resume and Abandon: stopped ones, and waiting ones with n
   assert.deepEqual(resumableRuns(live, null).map((r) => r.n), [310], "inbox unreadable: only stopped Runs");
   assert.deepEqual(resumableRuns(live, [{ n: 1, run: null }]).map((r) => r.n), [310], "an item with no Run stated: only stopped Runs");
   for (const empty of [null, {}, { runs: "x" }, { runs: [] }]) assert.deepEqual(resumableRuns(empty, []), []);
+});
+
+test("a change to the Kernel that waits for its approval is no Run with all its answers: it is listed with what the Kernel says to do", () => {
+  const why = "The candidate Kernel is frozen. Read the summary: `sia kernel-pending`";
+  const live = { runs: [{ id: "a-0009", state: "waiting", kernel_waiting: why }, { id: "a-0008", state: "waiting", kernel_waiting: null }, { id: "a-0007", state: "stopped", kernel_waiting: null }, { id: "x; rm", state: "waiting", kernel_waiting: why }] };
+  assert.deepEqual(resumableRuns(live, []).map((r) => [r.n, r.why]), [[8, "answered"], [7, "stopped"]]);
+  assert.deepEqual(kernelChanges(live), [{ n: 9, text: why }]);
+  for (const empty of [null, {}, { runs: "x" }]) assert.deepEqual(kernelChanges(empty), []);
+  const waits = state({}, { inbox: INBOX({ items: [] }), kernel: kernelChanges(live) });
+  assert.deepEqual([needsSummary(waits).count, needsSummary(waits).items], [1, [{ kind: "Kernel change", text: why }]]);
+  const html = renderWaiting(waits);
+  assert.match(html, /Kernel change[\s\S]*Run <span class="mono">9<\/span>[\s\S]*The candidate Kernel is frozen[\s\S]*<code>sia kernel-pending<\/code>/);
+  assert.doesNotMatch(html, /Nothing is waiting on you|data-n="9"/, "nothing about it can be clicked");
 });
 
 test("Stop and Abandon need the confirmation click; the first click runs nothing", () => {

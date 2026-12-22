@@ -92,10 +92,22 @@ function keptPlace(key) {
   }
 }
 
+const runNumber = (r) => (isObj(r) && typeof r.id === "string" ? Number(/^a-(\d{1,9})$/.exec(r.id)?.[1] ?? NaN) : NaN);
+const isKernelChange = (r) => typeof r.kernel_waiting === "string";
+
+/**
+ * Runs whose change to the Kernel waits for a step in a terminal, from the console's data file: [{ n, text }], `text` as the
+ * Kernel wrote it. The inbox has no item for them, so nothing there says that they wait.
+ */
+export function kernelChanges(live) {
+  const runs = isObj(live) && Array.isArray(live.runs) ? live.runs : [];
+  return runs.filter((r) => !Number.isNaN(runNumber(r)) && r.state === "waiting" && isKernelChange(r)).map((r) => ({ n: runNumber(r), text: r.kernel_waiting }));
+}
+
 /**
  * Runs that can be resumed or abandoned, from the console's data file: stopped ones, and waiting ones
- * none of whose questions is still open. `items` is the inbox, or null when it could not be read
- * (then only stopped Runs are listed, because nobody knows whether the answers are in).
+ * none of whose questions is still open. A change to the Kernel is not one of them (kernelChanges). `items` is the inbox, or
+ * null when it could not be read (then only stopped Runs are listed, because nobody knows whether the answers are in).
  */
 export function resumableRuns(live, items) {
   const runs = isObj(live) && Array.isArray(live.runs) ? live.runs : [];
@@ -103,10 +115,9 @@ export function resumableRuns(live, items) {
   const asking = new Set((items ?? []).map((it) => it.run));
   const out = [];
   for (const r of runs) {
-    const m = isObj(r) && typeof r.id === "string" ? /^a-(\d{1,9})$/.exec(r.id) : null;
-    if (!m) continue;
-    const n = Number(m[1]);
-    const why = r.state === "stopped" ? "stopped" : r.state === "waiting" && inboxKnown && !asking.has(r.id) ? "answered" : null;
+    const n = runNumber(r);
+    if (Number.isNaN(n)) continue;
+    const why = r.state === "stopped" ? "stopped" : r.state === "waiting" && !isKernelChange(r) && inboxKnown && !asking.has(r.id) ? "answered" : null;
     if (why) out.push({ n, id: r.id, why, item: isNumber(r.item) ? r.item : null, title: typeof r.title === "string" ? r.title : "" });
   }
   return out.sort((a, b) => b.n - a.n);
@@ -120,6 +131,7 @@ export function unapprovedOrders(live) {
   const orders = isObj(live) && Array.isArray(live.unapproved) ? live.unapproved : [];
   return orders.filter((o) => isObj(o) && isNumber(o.number)).map((o) => ({ n: o.number, title: typeof o.title === "string" ? o.title : "", failed: o.failed === true }));
 }
+export const KERNEL_CHANGE = "Kernel change";
 export const orderKind = (o) => (o.failed ? "Failed Order" : "Order to approve");
 
 // ---------- the page's panel state ----------
@@ -218,6 +230,7 @@ export function needsSummary(state, serverDown = false) {
   const items = [
     ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), text: headline(it) })),
     ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), text: x.text })),
+    ...(d.kernel ?? []).map((c) => ({ kind: KERNEL_CHANGE, text: c.text })),
     ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
   ];

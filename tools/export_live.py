@@ -230,6 +230,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"
             result = word + (f": {r['last']}" if r["last"] else "")
         return {"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
                 "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
+                "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
                 "result": result if result == r["reason"] else short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)}
 
@@ -277,7 +278,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     def run(a):
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "title": "", "agency": "sia", "category": "line",
                                    "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
-                                   "model": "", "models": {}})
+                                   "model": "", "models": {}, "kernel_waiting": None})
 
     def close(a, t):
         s = open_seg.pop(a, None)
@@ -360,6 +361,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r["state"] = "waiting" if e.get("status") == "waiting" else "stopped"
             r["paused_at"] = t
             r["last"] = short(e.get("reason"), 120)
+            # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
+            r["kernel_waiting"] = str(e.get("reason") or "") if e.get("phase") == "kernel_waiting" else None
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
@@ -367,6 +370,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             run(a)["state"] = "running"
             runs[a]["paused_at"] = None
             runs[a]["last"] = ""
+            runs[a]["kernel_waiting"] = None
+        elif k == "kernel_verdict_given":
+            run(a)["kernel_waiting"] = None
         elif k == "version_installed":
             version = int(e["version"])
             # change notes from the Kernel start with a Chinese "what changed" heading

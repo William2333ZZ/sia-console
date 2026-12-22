@@ -1,6 +1,6 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
+import { KERNEL_CHANGE, KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
 import { STATION_LABELS, formatClock, labelOf } from "./model.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
@@ -419,13 +419,17 @@ function renderOrder(o) {
   return `<li class="w-item"><p class="w-meta"><span class="w-kind">${orderKind(o)}</span><b class="mono">#${esc(o.n)}</b></p><div class="w-text">${esc(o.title)}</div><p class="w-hint">${how}</p></li>`;
 }
 
+function renderKernelChange(c) {
+  return `<li class="w-item"><p class="w-meta"><span class="w-kind">${KERNEL_CHANGE}</span><b>Run <span class="mono">${esc(c.n)}</span></b></p><div class="w-text">${esc(c.text)}</div><p class="w-hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p></li>`;
+}
+
 function renderInbox(st, off) {
-  const { inbox, orders, questions } = st.data;
+  const { inbox, orders, kernel, questions } = st.data;
   if (!inbox) return "";
   if (inbox.error) return `<p class="w-error"><b>The inbox could not be read:</b> ${esc(inbox.error)}</p>`;
   if (inbox.old) return `<p class="w-error" role="alert"><b>Nothing can be answered from here yet.</b> ${esc(OLD_SIA)}</p><div class="w-raw"><p>Until then, answer in a terminal. This is what <code>sia inbox</code> prints:</p><pre>${esc(inbox.printed)}</pre></div>`;
   const waits = [...inbox.items.map((it) => renderWaitingItem(it, st, off)), ...inbox.handedUp.map(renderHandedUp)].join("");
-  const none = st.lost || orders?.length ? "" : questions?.error ? `<p class="w-hint">The inbox is empty.</p>` : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+  const none = st.lost || orders?.length || kernel?.length ? "" : questions?.error ? `<p class="w-hint">The inbox is empty.</p>` : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
   return (waits ? `<ul class="w-list">${waits}</ul>` : none) + renderSettled(inbox);
 }
 
@@ -486,7 +490,8 @@ export function renderWaiting(st) {
   const lost = st.lost ? `<p class="w-error" role="alert"><b>What waits for you now is unknown.</b> ${esc(st.lost)}. Anything below is from the last answer.</p>` : "";
   const busy = st.busy ? `<p class="w-hint" role="status">Working…</p>` : "";
   const setup = d.setup ? `<div class="w-setup" role="status"><p><b>Not set up.</b> ${esc(d.setup.text)}</p><code class="step-command">${esc(d.setup.command)}</code></div>` : "";
-  const orders = d.orders?.length ? `<ul class="w-list">${d.orders.map(renderOrder).join("")}</ul>` : "";
+  const typed = [...(d.kernel ?? []).map(renderKernelChange), ...(d.orders ?? []).map(renderOrder)].join("");
+  const terminal = typed ? `<ul class="w-list">${typed}</ul>` : "";
   const q = d.questions;
   const questions = !q
     ? ""
@@ -497,8 +502,8 @@ export function renderWaiting(st) {
           ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
           : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.setup ? "" : renderWaitingRuns(st, off);
-  const typed = d.home.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
-  return `${head}${lost}${result}${notice}${busy}${setup}${renderInbox(st, off)}${orders}${questions}${runs}${renderOrderForm(st, off)}${typed}`;
+  const sia = d.home.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
+  return `${head}${lost}${result}${notice}${busy}${setup}${renderInbox(st, off)}${terminal}${questions}${runs}${renderOrderForm(st, off)}${sia}`;
 }
 
 // ---------- Chat with leader ----------
