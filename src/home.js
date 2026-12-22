@@ -46,7 +46,7 @@ export function firstSteps({ vm, waiting, chat }) {
   const connect = !d
     ? "Known once the console runs with npm start."
     : missing.length
-      ? `Add ${missing.join(" and ")} to ${d.configFile}, then restart npm start.`
+      ? `Add ${missing.join(" and ")} to ${d.configFile}, then restart npm start. The Needs you page shows an example of each.`
       : inboxError
         ? `SIA did not answer: ${inboxError}`
         : !live
