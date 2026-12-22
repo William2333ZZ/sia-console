@@ -2,9 +2,7 @@
 // It is read again on every use, so a project connected later shows up by itself, and it is never written.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const CONSOLE_DIR = fileURLToPath(new URL("..", import.meta.url));
 export const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -24,15 +22,15 @@ const programIn = (dir) => (isFile(join(dir, "bin/sia")) && existsSync(join(dir,
 
 /**
  * SIA's program for this home. A home records its clone and its Kernel only once a Kernel was stored in it; one made by
- * `sia start` has neither, so the last try is a clone of SIA beside the console's own folder.
+ * `sia start` has neither, so the last try is `beside`, a clone of SIA next to the console's own folder.
  */
-function findSia(dir, consoleDir) {
+function findSia(dir, beside) {
   let store = {};
   try {
     store = obj(JSON.parse(readFileSync(join(dir, "kernel/kernels/current.json"), "utf8")));
   } catch {}
   const stored = typeof store.current === "string" ? join(dir, "kernel/kernels", store.current, "bin/sia") : null;
-  return (typeof store.repo === "string" && programIn(store.repo)) || (stored && isFile(stored) ? stored : null) || programIn(join(consoleDir, "../sia"));
+  return (typeof store.repo === "string" && programIn(store.repo)) || (stored && isFile(stored) ? stored : null) || (beside && programIn(beside));
 }
 
 /**
@@ -60,8 +58,11 @@ export function setupNeeded(home, sia) {
   return { text: "This home does not say where SIA's own program is, so the console cannot read the inbox, file an Order or stop SIA. Stop the console with Ctrl+C and name the folder you cloned SIA into:", command: `${again} --sia ~/sia` };
 }
 
-/** Never throws: a home that cannot be read has `error`, no places and no goal repository. */
-export function readHome(dir, { consoleDir = CONSOLE_DIR } = {}) {
+/**
+ * Never throws: a home that cannot be read has `error`, no places and no goal repository. Only the command line passes
+ * `beside`, so that nothing else, a test above all, finds a real SIA by where this folder happens to be.
+ */
+export function readHome(dir, { beside = null } = {}) {
   const file = join(dir, "kernel/config.json");
   let config = null;
   let error = null;
@@ -75,7 +76,7 @@ export function readHome(dir, { consoleDir = CONSOLE_DIR } = {}) {
   return {
     dir,
     error,
-    sia: findSia(dir, consoleDir),
+    sia: findSia(dir, beside),
     local: obj(c.github).kind === "local",
     places: orderPlaces(c),
     goalRepo: repoOf(obj(c.picking).goal_repo),

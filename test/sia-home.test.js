@@ -68,21 +68,22 @@ test("one Run at a time is known from the home, because resuming one then takes 
   assert.equal(readHome(homeWith({ parallel_attempts: 3 })).serial, false);
 });
 
-test("SIA's own program: what the home recorded, then the copy in its Kernel store, then a clone beside the console, else none", () => {
+test("SIA's own program: what the home recorded, then the copy in its Kernel store, then the clone the start names, else none", () => {
   const root = temp();
-  const console_ = join(root, "sia-console");
+  const beside = join(root, "sia");
   const dir = homeWith({});
-  assert.equal(readHome(dir, { consoleDir: console_ }).sia, null);
-  put(join(root, "sia/bin/sia"), "");
-  assert.equal(readHome(dir, { consoleDir: console_ }).sia, null, "a folder called sia that is not SIA");
-  const beside = checkout(join(root, "sia"));
-  assert.equal(readHome(dir, { consoleDir: console_ }).sia, beside);
+  assert.equal(readHome(dir, { beside }).sia, null);
+  put(join(beside, "bin/sia"), "");
+  assert.equal(readHome(dir, { beside }).sia, null, "a folder called sia that is not SIA");
+  const clone = checkout(beside);
+  assert.equal(readHome(dir, { beside }).sia, clone);
+  assert.equal(readHome(dir).sia, null, "nothing looks beside the console by itself: a test would find, and run, a real sia there");
   const stored = put(join(dir, "kernel/kernels/v2/bin/sia"), "");
   put(join(dir, "kernel/kernels/current.json"), { current: "v2", repo: join(root, "gone") });
-  assert.equal(readHome(dir, { consoleDir: console_ }).sia, stored);
+  assert.equal(readHome(dir, { beside }).sia, stored);
   const recorded = checkout(join(root, "elsewhere"));
   put(join(dir, "kernel/kernels/current.json"), { current: "v2", repo: join(root, "elsewhere") });
-  assert.equal(readHome(dir, { consoleDir: console_ }).sia, recorded);
+  assert.equal(readHome(dir, { beside }).sia, recorded);
 });
 
 // ---------- the command line ----------

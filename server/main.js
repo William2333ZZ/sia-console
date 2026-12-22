@@ -141,8 +141,8 @@ function readStatus(file) {
 
 const REFUSED = { invalid: "This card is malformed and cannot be filed.", discarded: "This card was discarded.", filing: "Filing now, wait a moment." };
 
-/** `home` and `sia` are the command line's; they overrule the settings file. */
-export async function startServer({ stateDir, port, home = null, sia: siaBin = null }) {
+/** `home` and `sia` are the command line's; they overrule the settings file. `beside`: where a clone of SIA may be (see readHome). */
+export async function startServer({ stateDir, port, home = null, sia: siaBin = null, beside = null }) {
   const settings = readConfig(stateDir);
   const config = {
     ...settings,
@@ -163,7 +163,7 @@ export async function startServer({ stateDir, port, home = null, sia: siaBin = n
 
   /** What the console works with right now. The home is read again each time, so a project connected later is there. */
   function known() {
-    const at = config.siaHome ? readHome(config.siaHome) : null;
+    const at = config.siaHome ? readHome(config.siaHome, { beside }) : null;
     const sia = config.siaBin ?? at?.sia ?? null;
     return {
       home: at,
@@ -386,7 +386,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const options = startOptions(process.argv.slice(2), { env: process.env, cwd: process.cwd(), userHome: homedir() });
     mkdirSync(options.stateDir, { recursive: true, mode: 0o700 });
-    const s = await startServer(options);
+    const s = await startServer({ ...options, beside: join(ROOT, "../sia") });
     console.log(`SIA console: http://127.0.0.1:${s.port}/\n${options.home ? `SIA home: ${options.home}\n` : ""}Its chat is kept in ${options.stateDir}. Ctrl+C stops the console.`);
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
   } catch (e) {
