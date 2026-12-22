@@ -28,8 +28,8 @@ export function factoryNow(vm, panel = null) {
     return serverDown ? off("The console lost its local server", START_AGAIN, last) : off("The console cannot read the factory's data", `Now: ${reason}.`, last);
   }
   if (kind !== "live") {
-    const shown = kind === "sample" ? "The other pages show sample data, not your factory." : "There is no data to show.";
-    if (contact === "absent" && panel?.home) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
+    const shown = "There is no data to show.";
+    if (contact === "absent" && panel) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
     if (contact === "absent") return off("No factory connected yet", shown);
     return serverDown ? off("The local server does not answer", START_AGAIN, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
   }
@@ -67,7 +67,7 @@ export function firstSteps({ vm, waiting, chat }) {
   const stale = vm.age?.level === "stale";
   const d = waiting.data;
   const inboxError = d?.inbox?.error ?? "";
-  const inHome = d?.home?.local ?? true;
+  const inHome = d?.home.local ?? true;
   const filed = (inHome && vm.ordersOpened > 0) || chat.messages.some((m) => m.proposals?.some((p) => p.kind === "order" && p.status === "filed"));
   const connect = !d
     ? "Known once the console runs with npm start."

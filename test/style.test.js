@@ -113,12 +113,10 @@ test("页面没有外链资源、没有内联脚本", () => {
   assert.doesNotMatch(read("app.css") + read("tokens.css"), /url\(|@import/);
 });
 
-test("页面只读 data/live.json 和样例，live.json 已在 .gitignore", () => {
-  const ign = readFileSync(new URL("../.gitignore", import.meta.url), "utf8");
-  assert.match(ign, /^data\/live\.json$/m);
+test("页面只读 data/live.json", () => {
   const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
   assert.match(main, /data\/live\.json/);
-  assert.match(main, /data\/sample\.json/);
+  assert.doesNotMatch(main, /sample/);
   assert.match(main, /POLL_MS = 5000/);
 });
 

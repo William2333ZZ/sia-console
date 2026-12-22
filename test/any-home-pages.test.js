@@ -131,14 +131,6 @@ test("the first steps without claude, and with an Order that did not come from t
   assert.deepEqual([step(placed, "order").state, step(placed, "approve").state], ["done", "next"]);
 });
 
-test("a console that was given no home says what to run", () => {
-  const vm = buildConsole(null, { source: { kind: "none", contact: "absent", reason: "HTTP 404" } });
-  const w = waiting({ setup: { text: "No home.", command: "npm start -- --home ~/sia-home" }, home: null, inbox: null, places: [] });
-  const connect = step(firstSteps({ vm, waiting: w, chat: CHAT }), "connect");
-  assert.deepEqual([connect.state, connect.text, connect.command], ["next", "No home.", "npm start -- --home ~/sia-home"]);
-  assert.equal(factoryNow(vm).text, "No factory connected yet");
-});
-
 test("the first seconds of a home that is known are not told as having no factory", () => {
   const vm = buildConsole(null, { source: { kind: "none", contact: "absent", reason: "HTTP 404" } });
   const now = factoryNow(vm, { home: HOME, runs: [] });

@@ -10,13 +10,15 @@ what it does and `docs/design.md` for settings, data and formats.
 - Never try things out with the real `claude` or `gh`: a message uses the owner's plan, and a filed card is a real issue.
   Copy `test/fakes/claude.cjs` and `gh.cjs` to a folder as `claude` and `gh`, with the `claude-script.json` and
   `gh-script.json` they answer from, and put it first on `PATH`.
-- Tests use only the fakes in `test/fakes/`, never the real `claude`, `gh` or `sia`.
+- Tests use only the fakes in `test/fakes/`, never the real `claude`, `gh` or `sia`, also when the console is cloned beside
+  SIA. A test that needs the server starts it with `test/start.js`, on a temporary home.
 
 ## Rules
 
 - **No dependencies**, frameworks, bundlers, font files or remote resources. A test checks `package.json`.
 - **A home is the source of what it knows**: SIA's program, its projects, where its Orders live, its goal repository
-  (`server/home.js`). Do not add a setting for any of these, and never a default that names somebody's repository.
+  (`server/home.js`). Do not add a setting for any of these, and never a default that names somebody's repository. The
+  console does not start without a home, and never shows data that is not that home's.
 - **Every page works on every home, or says what it lacks**: no Run yet, Orders without GitHub, no `gh`, no `claude`.
   Not known, none yet and could not be read are three facts. Read them from `vm.records`, `vm.runsTotal` (null is unknown)
   and `vm.source.contact`, never from an empty list. When no reason is known, say so; do not infer one.
@@ -31,7 +33,7 @@ what it does and `docs/design.md` for settings, data and formats.
 Two ways, both by a real click (`isTrusted`), and no others:
 
 1. **A card in the chat.** The leader proposes; the server files it only after the click, only where the card said, and
-   only while the home still names that place.
+   only while the home still names that place. The Order form follows the same rule.
 2. **The "Waiting on you" panel** (`src/waiting.js`, `renderWaiting`, `POST /api/waiting/<action>`). It runs a fixed set of
    `sia` commands, built in `siaCommand()` alone. Stop and Abandon take a second click. An answer or a verdict counts only
    for the text the page showed (`server/inbox.js`). Items come from `sia inbox --json`; never parse printed text.

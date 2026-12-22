@@ -1,0 +1,273 @@
+{
+ "generated_at": "2026-12-10T13:39:17+08:00",
+ "records": "read",
+ "window": {
+  "start": "2026-12-10T09:39:17+08:00",
+  "end": "2026-12-10T13:39:17+08:00",
+  "minutes": 240
+ },
+ "agencies": [
+  "sia",
+  "console"
+ ],
+ "version": {
+  "current": 21,
+  "today": 2
+ },
+ "run_stats": {
+  "total": 4,
+  "active": 1
+ },
+ "seats": [
+  {
+   "id": 1,
+   "harness": "claude-code",
+   "machine": "local",
+   "agency": "sia",
+   "state": "busy",
+   "current": {
+    "item": null,
+    "title": "Choose work",
+    "station": "pick",
+    "last_line": "Reading the open Orders"
+   },
+   "segments": [
+    {
+     "run": "a-0001",
+     "item": 12,
+     "title": "Add a legend",
+     "agency": "sia",
+     "category": "line",
+     "line": "default",
+     "station": "implement",
+     "start": "2026-12-10T11:00:00+08:00",
+     "end": "2026-12-10T11:25:00+08:00",
+     "live": false
+    },
+    {
+     "run": "a-0001",
+     "item": 12,
+     "title": "Add a legend",
+     "agency": "sia",
+     "category": "line",
+     "line": "default",
+     "station": "review",
+     "start": "2026-12-10T11:25:00+08:00",
+     "end": "2026-12-10T11:38:00+08:00",
+     "live": false
+    },
+    {
+     "run": "a-0001",
+     "item": 12,
+     "title": "Add a legend",
+     "agency": "sia",
+     "category": "line",
+     "line": "default",
+     "station": "land",
+     "start": "2026-12-10T11:38:00+08:00",
+     "end": "2026-12-10T11:40:00+08:00",
+     "live": false
+    },
+    {
+     "run": "a-0004",
+     "item": null,
+     "title": "Choose work",
+     "agency": "sia",
+     "category": "picking",
+     "line": "default",
+     "station": "pick",
+     "start": "2026-12-10T13:15:00+08:00",
+     "live": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "harness": "codex",
+   "machine": "local",
+   "agency": "sia",
+   "state": "idle",
+   "segments": [
+    {
+     "run": "a-0002",
+     "item": 14,
+     "title": "Rename a key",
+     "agency": "sia",
+     "category": "line",
+     "line": "default",
+     "station": "implement",
+     "start": "2026-12-10T10:38:05+08:00",
+     "end": "2026-12-10T10:38:46+08:00",
+     "live": false
+    },
+    {
+     "run": "a-0003",
+     "item": 569,
+     "title": "Show short steps",
+     "agency": "sia",
+     "category": "line",
+     "line": "default",
+     "station": "triage",
+     "start": "2026-12-10T13:00:00+08:00",
+     "end": "2026-12-10T13:04:00+08:00",
+     "live": false
+    },
+    {
+     "run": "a-0003",
+     "item": 569,
+     "title": "Show short steps",
+     "agency": "sia",
+     "category": "line",
+     "line": "default",
+     "station": "implement",
+     "start": "2026-12-10T13:04:00+08:00",
+     "end": "2026-12-10T13:04:30+08:00",
+     "live": false
+    }
+   ]
+  }
+ ],
+ "runs": [
+  {
+   "id": "a-0001",
+   "item": 12,
+   "ref": null,
+   "title": "Add a legend",
+   "agency": "sia",
+   "category": "line",
+   "line": "default",
+   "seat": 1,
+   "state": "succeeded",
+   "started": "2026-12-10T11:00:00+08:00",
+   "ended": "2026-12-10T11:40:00+08:00",
+   "stations": [
+    {
+     "station": "implement",
+     "start": "2026-12-10T11:00:00+08:00",
+     "end": "2026-12-10T11:25:00+08:00"
+    },
+    {
+     "station": "review",
+     "start": "2026-12-10T11:25:00+08:00",
+     "end": "2026-12-10T11:38:00+08:00"
+    },
+    {
+     "station": "land",
+     "start": "2026-12-10T11:38:00+08:00",
+     "end": "2026-12-10T11:40:00+08:00"
+    }
+   ],
+   "result": "The timeline has a legend.",
+   "link": "https://github.com/example/console/pull/4"
+  },
+  {
+   "id": "a-0002",
+   "item": 14,
+   "ref": null,
+   "title": "Rename a key",
+   "agency": "sia",
+   "category": "line",
+   "line": "default",
+   "seat": 2,
+   "state": "failed",
+   "started": "2026-12-10T10:38:05+08:00",
+   "ended": "2026-12-10T10:38:46+08:00",
+   "stations": [
+    {
+     "station": "implement",
+     "start": "2026-12-10T10:38:05+08:00",
+     "end": "2026-12-10T10:38:46+08:00"
+    }
+   ],
+   "result": "The check failed twice.",
+   "link": null
+  },
+  {
+   "id": "a-0003",
+   "item": 569,
+   "ref": null,
+   "title": "Show short steps",
+   "agency": "sia",
+   "category": "line",
+   "line": "default",
+   "seat": 2,
+   "state": "succeeded",
+   "started": "2026-12-10T13:00:00+08:00",
+   "ended": "2026-12-10T13:04:30+08:00",
+   "stations": [
+    {
+     "station": "triage",
+     "start": "2026-12-10T13:00:00+08:00",
+     "end": "2026-12-10T13:04:00+08:00"
+    },
+    {
+     "station": "implement",
+     "start": "2026-12-10T13:04:00+08:00",
+     "end": "2026-12-10T13:04:30+08:00"
+    }
+   ],
+   "result": "Done.",
+   "link": null
+  },
+  {
+   "id": "a-0004",
+   "item": null,
+   "ref": null,
+   "title": "Choose work",
+   "agency": "sia",
+   "category": "picking",
+   "line": "default",
+   "seat": 1,
+   "state": "running",
+   "started": "2026-12-10T13:15:00+08:00",
+   "ended": null,
+   "stations": [
+    {
+     "station": "pick",
+     "start": "2026-12-10T13:15:00+08:00",
+     "end": null
+    }
+   ],
+   "result": null,
+   "link": null
+  }
+ ],
+ "capacity": [
+  {
+   "harness": "claude-code",
+   "percent": 55,
+   "window_days": 7,
+   "resets_at": "2026-12-12T22:00+08:00"
+  }
+ ],
+ "paused": [
+  "picking"
+ ],
+ "releases": [
+  {
+   "version": 21,
+   "at": "2026-12-10T11:40:00+08:00",
+   "summary": "A legend",
+   "run": "a-0001",
+   "seat": 1
+  }
+ ],
+ "decisions": [
+  {
+   "at": "2026-12-10T11:20:00+08:00",
+   "kind": "approved",
+   "subject": "Add a legend",
+   "reason": "Small and asked for.",
+   "waited_seconds": 12
+  }
+ ],
+ "feed": [
+  {
+   "at": "2026-12-10T11:40:00+08:00",
+   "seat": 1,
+   "kind": "end",
+   "text": "Add a legend: done"
+  }
+ ],
+ "warnings": []
+}

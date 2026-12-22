@@ -30,8 +30,7 @@ export function renderSourceBanner(src, asOf = null) {
   if (!src) return "";
   if (src.contact === "lost") return alertBanner("Contact lost", `${src.serverDown ? "The local server does not answer." : "The factory's data cannot be read now; Home says why."} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
   if (src.kind === "live") return "";
-  if (src.kind === "none") return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
-  return `<p class="banner" role="status"><strong>Sample data</strong><span>Not live. Reason: ${esc(src.reason || "unknown")}</span></p>`;
+  return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
 }
 
 /** Problems in the data that make this page misleading, in plain words; the original text is one click away. None here: "". */
@@ -442,21 +441,21 @@ function renderWaitingRuns(st, off) {
     .map((r) => {
       const what = [r.item !== null ? `#${r.item}` : "", r.title].filter(Boolean).join(" ");
       // With one Run at a time, sia resume works on the Run until it ends: that belongs in a terminal
-      const resume = d.home?.serial ? `<span class="w-hint">To resume it, type <code>sia resume ${esc(r.n)}</code> in a terminal.</span>` : wButton("resume", "Resume", { n: r.n, primary: true, off });
+      const resume = d.home.serial ? `<span class="w-hint">To resume it, type <code>sia resume ${esc(r.n)}</code> in a terminal.</span>` : wButton("resume", "Resume", { n: r.n, primary: true, off });
       const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="w-actions">${resume}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
       return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b><span class="w-kind">${r.why === "stopped" ? "Stopped" : "All answers in"}</span></p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
     })
     .join("");
   const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
-  const note = rows && !d.home?.serial ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
+  const note = rows && !d.home.serial ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
   return `<h3 class="sub">Stop and resume</h3>${stop}${rows ? `<ul class="w-list">${rows}</ul>${note}` : none}`;
 }
 
 function renderOrderForm(st, off) {
-  const { places = [], home, gh, setup } = st.data;
+  const { places, gh, setup } = st.data;
   const head = `<h3 class="sub">Place an Order</h3>`;
   const cannot = (why) => `${head}<p class="w-hint">${why}</p>`;
-  if (!places.length) return cannot(home ? "This home's settings name no project and no repository for Orders." : "The console knows no project until it has a SIA home.");
+  if (!places.length) return cannot("This home's settings name no project and no repository for Orders.");
   const inHome = places.every((p) => p.where === null);
   if (inHome && setup) return cannot("Not possible until the console can run SIA's own program: see above.");
   if (!inHome && !gh) return cannot("This home keeps its Orders on GitHub. The <code>gh</code> program is not on this computer, so the console cannot file one.");
@@ -498,7 +497,7 @@ export function renderWaiting(st) {
           ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
           : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.setup ? "" : renderWaitingRuns(st, off);
-  const typed = d.home?.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
+  const typed = d.home.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
   return `${head}${lost}${result}${notice}${busy}${setup}${renderInbox(st, off)}${orders}${questions}${runs}${renderOrderForm(st, off)}${typed}`;
 }
 

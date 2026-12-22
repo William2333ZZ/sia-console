@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { siaCommand, orderRequest, resumableRuns, initialWaiting, clickWaiting, applyWaitingResult, confirmText, needsSummary, TEXT_MAX } from "../src/waiting.js";
 import { renderWaiting } from "../src/render.js";
 
+const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const NASTY = `<img src=x onerror=alert(1)> $(rm -rf ~) ; \`id\` && echo "hi" | cat > /tmp/x 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
 const item = (n, kind, over = {}) => ({ n, kind, run: "a-0315", order: "#82", about: "Order #82", text: "Which?", triage: "", digest: `d${n}`, ...over });
 const INBOX = (over = {}) => ({
@@ -19,7 +20,7 @@ const INBOX = (over = {}) => ({
 });
 const place = (repo) => ({ id: repo, name: repo, where: repo, labels: [] });
 const PLACES = ["o/sia", "o/console"].map(place);
-const DATA = (over = {}) => ({ setup: null, home: null, gh: true, inbox: INBOX(), questions: { repo: "o/goal", list: [] }, runs: [], runsError: null, places: PLACES, ...over });
+const DATA = (over = {}) => ({ setup: null, home: HOME, gh: true, inbox: INBOX(), questions: { repo: "o/goal", list: [] }, runs: [], runsError: null, places: PLACES, ...over });
 const state = (over = {}, data = {}) => ({ ...initialWaiting(), available: true, data: DATA(data), ...over });
 const buttons = (html) => [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
 
@@ -266,7 +267,7 @@ test("the panel says so when it is not set up, cannot read something, is empty, 
   assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [] }) })), /Nothing is waiting on you\./);
   assert.match(renderWaiting(state({}, { questions: { repo: "o/goal", error: "HTTP 502" } })), /Open questions in o\/goal<\/h3><p class="w-error">Could not be read: HTTP 502/);
   assert.match(renderWaiting(state({}, { runsError: "/x/live.json does not exist" })), /The Runs could not be read: \/x\/live\.json does not exist/);
-  assert.match(renderWaiting(state({}, { places: [] })), /The console knows no project until it has a SIA home/);
+  assert.match(renderWaiting(state({}, { places: [] })), /settings name no project and no repository for Orders/);
   assert.match(renderWaiting({ ...initialWaiting(), available: false }), /needs the local server/);
   assert.doesNotMatch(renderWaiting({ ...initialWaiting(), available: false }), /<button|<textarea/);
   assert.match(renderWaiting(initialWaiting()), /Loading…/);

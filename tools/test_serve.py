@@ -33,7 +33,7 @@ class ServeTest(unittest.TestCase):
         (self.root / "src" / "main.js").write_text("MAIN")
         (self.root / "src" / "styles" / "app.css").write_text("CSS")
         (self.root / "src" / "notes.txt").write_text("no")
-        (self.root / "data" / "sample.json").write_text("{}")
+        (self.root / "data" / "other.json").write_text("{}")
         (t / "secret.txt").write_text("SECRET")
         os.symlink(t / "secret.txt", self.root / "src" / "leak.js")
         os.symlink(t, self.root / "src" / "linkdir")
@@ -103,7 +103,7 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(s, 200)
         self.assertIn("passcode".encode(), body)
         self.assertNotIn(b"INDEX", body)
-        for p in ["/src/main.js", "/src/styles/app.css", "/data/live.json", "/nope", "/data/sample.json"]:
+        for p in ["/src/main.js", "/src/styles/app.css", "/data/live.json", "/nope", "/data/other.json"]:
             s, _, body = self.req("GET", p)
             self.assertEqual(s, 401, p)
             self.assertNotIn(b"MAIN", body)
@@ -132,8 +132,8 @@ class ServeTest(unittest.TestCase):
         bad = ["/../secret.txt", "/src/../../secret.txt", "/src/%2e%2e/%2e%2e/secret.txt", "/%2e%2e/secret.txt",
                "/src/..%2fsecret.txt", "/src%2fmain.js", "/src/main.js%00", "/src/main.js/", "//src/main.js",
                "/src\\main.js", "/src/leak.js", "/src/linkdir/secret.txt", "/src/linkdir", "/src", "/src/", "/src/styles",
-               "/src/notes.txt", "/data/", "/data", "/data/sample.json", "/design/live-example.json", "/.git/config",
-               "/INDEX.HTML", "/Src/main.js", "/index.html/", "", "*", "http://evil/", "/data/live.json/../sample.json"]
+               "/src/notes.txt", "/data/", "/data", "/data/other.json", "/design/live-example.json", "/.git/config",
+               "/INDEX.HTML", "/Src/main.js", "/index.html/", "", "*", "http://evil/", "/data/live.json/../other.json"]
         for p in bad:
             s, _, body = self.req("GET", p, c)
             self.assertEqual(s, 404, repr(p))

@@ -163,7 +163,7 @@ test("焦点标识稳定：前面的段滑出窗口 / 窗口左端裁剪后，�
 });
 
 test("样例数据：每个 seats[].segments[].run 都能在 runs 里找到，runs 是列表、累计数在 run_stats", () => {
-  for (const p of ["../data/sample.json", "../design/live-example.json"]) {
+  for (const p of ["./fixtures/factory.json", "../design/live-example.json"]) {
     const d = JSON.parse(read(p));
     assert.ok(Array.isArray(d.runs), p);
     assert.equal(typeof d.run_stats?.total, "number", p);

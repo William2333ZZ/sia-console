@@ -10,7 +10,7 @@ import {
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
 const live = read("../design/live-example.json");
-const sample = read("../data/sample.json");
+const sample = read("./fixtures/factory.json");
 
 const WIN = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" };
 const win = parseWindow(WIN);
@@ -409,35 +409,18 @@ test("校验：缺 window、seats 不是列表、席位缺 id 都报错", () => 
   assert.equal(validateData({ window: WIN, seats: [] }).ok, true);
 });
 
-test("回退：live 合格用 live；读不到或格式不对退回样例并写明原因", () => {
-  assert.equal(resolveSource({ live, sample }).source.kind, "live");
-  assert.equal(resolveSource({ live, sample }).data, live);
-  const a = resolveSource({ live: null, liveError: "HTTP 404", sample });
-  assert.equal(a.source.kind, "sample");
-  assert.equal(a.data, sample);
-  assert.match(a.source.reason, /HTTP 404/);
-  const b = resolveSource({ live: { seats: 1 }, sample });
-  assert.equal(b.source.kind, "sample");
-  assert.match(b.source.reason, /malformed/);
-  assert.match(b.source.reason, /window/);
-  assert.equal(resolveSource({ live: "坏", sample }).source.kind, "sample");
-});
-
-test("回退：live 内容不是合法 JSON 归为“格式不对”，不是“读不到”", () => {
-  const r = resolveSource({ live: null, liveParseError: "Unexpected token", sample });
-  assert.equal(r.source.kind, "sample");
-  assert.match(r.source.reason, /not valid JSON/);
-  assert.match(r.source.reason, /Unexpected token/);
-  assert.doesNotMatch(r.source.reason, /cannot read/);
-});
-
-test("回退：live 与样例都不可用时给 none 来源、data 为 null 并写明原因", () => {
-  const r = resolveSource({ live: null, liveError: "HTTP 404", sample: null });
-  assert.equal(r.data, null);
-  assert.equal(r.source.kind, "none");
-  assert.match(r.source.reason, /HTTP 404/);
-  assert.match(r.source.reason, /sample\.json/);
-  assert.equal(resolveSource({ live: null, liveParseError: "x", sample: null }).source.kind, "none");
+test("the source: live data that is valid, else none, with the reason; nothing stands in for the factory's own data", () => {
+  assert.deepEqual([resolveSource({ live }).source.kind, resolveSource({ live }).data], ["live", live]);
+  const none = (what, ...why) => {
+    const { data, source } = resolveSource({ live: null, ...what });
+    assert.deepEqual([data, source.kind], [null, "none"]);
+    for (const w of why) assert.match(source.reason, w);
+    return source.reason;
+  };
+  none({ liveError: "HTTP 404" }, /cannot read data\/live\.json: HTTP 404$/);
+  none({ live: { seats: 1 } }, /malformed/, /window/);
+  none({ live: "坏" }, /malformed/);
+  assert.doesNotMatch(none({ liveParseError: "Unexpected token" }, /not valid JSON/, /Unexpected token/), /cannot read/, "read, but not valid, is not the same as not read");
 });
 
 test("段标识：第一小段滑出窗口后，合并段的 segId 不变", () => {
@@ -485,7 +468,7 @@ test("样例 runs：有带 result 和 link 的、failed 的、running 的", () =
     assert.ok(d.runs.some((r) => r.result && r.link));
     assert.ok(d.runs.some((r) => r.state === "failed" && r.result));
   }
-  // running 的 Run 要与产线、live 段、current 一致，只在 sample 里放（live-example 取自一刻全空闲的导出）。
+  // running 的 Run 要与产线、live 段、current 一致，只在 fixtures/factory.json 里放（live-example 取自一刻全空闲的导出）。
   assert.ok(sample.runs.some((r) => r.state === "running"));
 });
 

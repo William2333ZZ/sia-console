@@ -269,13 +269,10 @@ test("validateData：live 的 start 无法解析、end 不晚于 start、start/e
 test("resolveSource 把 warnings 带到提示，时间线所在的页面上读得到原文", () => {
   const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
   const live = { window: w, seats: [{ id: 1, segments: [{ start: "2026-12-10T10:00:00+08:00" }] }] };
-  const r = resolveSource({ live, sample: null });
+  const r = resolveSource({ live });
   assert.equal(r.source.kind, "live");
   assert.equal(r.source.warnings.length, 1);
   const factory = ({ data, source }) => renderNotices(buildConsole(data, { source }).notices, "factory");
   assert.match(factory(r), /1 block of work is missing[\s\S]*<details[\s\S]*seats\[0\]\.segments\[0\]/);
   assert.equal(renderNotices([], "factory"), "");
-  const s = resolveSource({ live: null, liveError: "x", sample: live });
-  assert.equal(s.source.warnings.length, 1);
-  assert.match(factory(s), /1 block of work is missing/);
 });

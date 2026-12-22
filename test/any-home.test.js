@@ -206,5 +206,4 @@ test("the data of a home named at the start is that home's own: kept with its ch
   for (let i = 0; i < 300 && !existsSync(join(s.state, "live.json")); i++) await new Promise((r) => setTimeout(r, 20));
   const live = (await request(s.port, { path: "/data/live.json" })).json();
   assert.deepEqual([live.agencies, live.records, live.warnings.length], [["sia", "my-app"], "none", 1]);
-  assert.equal((await request(s.port, { path: "/data/sample.json" })).status, 404);
 });

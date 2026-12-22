@@ -9,15 +9,15 @@ import { renderConsole, renderHeader, renderNotices, renderWaiting } from "../sr
 import { listRuns } from "../src/runs.js";
 import { applyWaitingResult, initialWaiting, needsSummary } from "../src/waiting.js";
 
+const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const AT = "2026-12-14T10:00:00+08:00";
 const NOW = Date.parse(AT);
 const DATA = (over = {}) => ({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, agencies: ["sia"], records: "read", run_stats: { total: 4 }, runs: [], seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], warnings: [], ...over });
-const SAMPLE = DATA({ run_stats: { total: 99 } });
 const INBOX = (items = []) => ({ items, decided: [], handedUp: [], pastScreen: [] });
-const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: INBOX(), questions: null, runs: [], runsError: null, places: [], ...over } });
+const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: true, inbox: INBOX(), questions: null, runs: [], runsError: null, places: [], ...over } });
 const CHAT = { available: true, messages: [] };
 const seen = (what, clock = NOW) => {
-  const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", sample: SAMPLE, last: null, ...what });
+  const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", last: null, ...what });
   return buildConsole(data, { source, clock });
 };
 const steps = (vm, waiting = READY()) => firstSteps({ vm, waiting, chat: CHAT });
@@ -27,7 +27,7 @@ const SERVER_GONE = { ok: false, error: "The local server did not answer: Failed
 
 test("a factory that was read once and then the server stops: the server is lost, the last data stays, and there is no guide", () => {
   const vm = seen({ liveError: "Failed to fetch", last: DATA() });
-  assert.equal(vm.source.kind, "live", "the pages keep the factory's own data, not the sample");
+  assert.equal(vm.source.kind, "live", "the pages keep the factory's own data");
   assert.equal(vm.source.contact, "lost");
   assert.equal(vm.runsTotal, 4);
   const now = factoryNow(vm);
@@ -38,7 +38,6 @@ test("a factory that was read once and then the server stops: the server is lost
   assert.equal(steps(vm), null);
   const { banner } = renderConsole(vm);
   assert.match(banner, /role="alert"[\s\S]*The local server does not answer[\s\S]*Dec 14 10:00/);
-  assert.doesNotMatch(banner, /Sample data/);
 });
 
 test("a factory that was read once and then its file turns malformed: the data is lost, not the server, and there is no guide", () => {
@@ -58,7 +57,7 @@ test("data that is there but was never readable is not a missing factory; only a
     const vm = seen(what);
     assert.equal(vm.source.contact, "unread", JSON.stringify(what));
     assert.equal(factoryNow(vm).text, "The factory's data cannot be read");
-    assert.match(factoryNow(vm).why, /sample data, not your factory/);
+    assert.match(factoryNow(vm).why, /There is no data to show/);
     assert.equal(steps(vm), null);
   }
   const down = seen({ liveError: "Failed to fetch" });

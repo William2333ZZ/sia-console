@@ -1,4 +1,4 @@
-import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
+import { buildConsole, resolveSource, toggleSelection, clearSelection, pickRun } from "./model.js";
 import { renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
 import { renderHomeNeeds, renderNav, renderNoLines, renderNow, renderRun, renderRuns, renderSteps } from "./pages.js";
 import { ICONS } from "./icons.js";
@@ -17,7 +17,7 @@ const HIDE_EMPTY = ["banner", "notices", "detail", "pipelines", "results-filter"
 let selection = {};
 let runId = null; // the Run selected on Factory; only the same segment again or Esc clears it, the 5 s refresh does not
 let route = parseRoute(location.hash);
-let lastText = null; // the raw text read last time; unchanged means no new sample fetch and no new validation
+let lastText = null; // the raw text read last time; unchanged means no new validation
 let lastSource = null;
 let lastData = null;
 let lastLive = null; // the factory's own data read last: once a factory was seen, no failure turns it into "none"
@@ -145,24 +145,10 @@ async function tick() {
   }
   // Repaint even when nothing changed: the data's age is counted from now, and only that line changes
   if (text === lastText) return paint();
-  let sample = null;
-  let sampleFailed = false;
-  // The sample is read only when live is unusable and no factory was seen.
-  if (lastLive === null && (liveError || liveParseError || !validateData(live).ok)) {
-    try {
-      const r = await fetchJson("./data/sample.json");
-      if (r.parseError) throw new Error(`malformed: ${r.parseError}`);
-      sample = r.json;
-    } catch (err) {
-      sampleFailed = true;
-      console.warn("Cannot read the sample data either:", err.message);
-    }
-  }
-  const { data, source } = resolveSource({ live, liveError, liveParseError, sample, last: lastLive });
+  const { data, source } = resolveSource({ live, liveError, liveParseError, last: lastLive });
   const serverBack = lastSource?.serverDown && !source.serverDown;
   if (source.contact === "live") lastLive = data;
-  // With no sample, the text is not remembered, so the next poll retries.
-  lastText = sampleFailed ? null : text;
+  lastText = text;
   lastData = data;
   lastSource = source;
   if (source.warnings.length) console.warn("Data check:", ...source.warnings);

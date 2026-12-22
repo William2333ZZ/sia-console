@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildConsole, STATION_LABELS } from "../src/model.js";
 import { renderTimeline } from "../src/render.js";
 
-const sample = JSON.parse(readFileSync(new URL("../data/sample.json", import.meta.url), "utf8"));
+const sample = JSON.parse(readFileSync(new URL("./fixtures/factory.json", import.meta.url), "utf8"));
 
 test("样例渲染：分诊站有样式和图例；30 秒的短段有宽度、可聚焦、提示里有站名单号起止", () => {
   const html = renderTimeline(buildConsole(sample));

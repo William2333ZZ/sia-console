@@ -7,7 +7,7 @@ It has no dependencies and nothing to install or set up.
 
 ## Open it
 
-You need Node.js 22 or newer, Python 3, and a SIA home, the folder that `sia start` made. Clone the console **beside**
+You need Node.js 22 or newer, Python 3, a SIA that knows `sia inbox --json`, and a SIA home, the folder that `sia start` made. Clone the console **beside**
 your clone of SIA, so that it finds SIA's own program:
 
 ```bash
@@ -77,15 +77,17 @@ It works without some programs, and says on the page what is missing:
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port 8790 is already in use` | Add `--port 8791`. |
 | `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
+| `This SIA is too old` | Run `git pull` in your clone of SIA, then click Refresh. |
 | The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
 | A Run that has all its answers does not go on | If your home does one Run at a time, type the `sia resume` command that the page shows. |
 | The leader did not reply | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then send again. |
 
 The console keeps its chat in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is
-not affected.
+not affected. Settings such as a proxy or the leader's model go in `~/.sia-console/config.json`, which you write yourself;
+[docs/design.md](docs/design.md#settings-file) lists them.
 
 ## Change it
 
-[AGENTS.md](AGENTS.md) has the rules and the tests. [docs/design.md](docs/design.md) has the settings file, the data
+[AGENTS.md](AGENTS.md) has the rules and the tests. [docs/design.md](docs/design.md) has the settings, the data
 format and the read-only web server. Work of others that the look is adapted from is in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

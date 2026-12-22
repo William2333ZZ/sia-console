@@ -21,36 +21,43 @@ console never writes in a home; `sia` does.
 
 | Question | Answer in the home |
 |---|---|
-| Where is SIA's program? | `repo` in `kernel/kernels/current.json`, else the stored Kernel's `bin/sia`, else a clone in `../sia` beside the console. `--sia` overrules it. |
+| Where is SIA's program? | `repo` in `kernel/kernels/current.json`, else the stored Kernel's `bin/sia`, else a clone in `../sia` beside the console, which only the command line looks for. `--sia` overrules it. |
 | Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
 | Which goal repository? | `picking.goal_repo`. Without one, the pages and the leader's prompt have no goal parts. |
 | One Run at a time? | `parallel_attempts` is not over 1. `sia resume` then lasts as long as the Run, so the page shows the command and does not run it. |
 
-A home named with `--home` or `SIA_HOME` has its chat, the leader's empty working folder and `live.json` in
-`~/.sia-console/homes/<name>-<hash of its path>/`. If the settings file names the same home, `~/.sia-console/` is used.
+The home itself is the one of `--home`, else `siaHome` in the settings file, else `SIA_HOME`. Without one, or with a folder
+that is none, the console does not start and says what to run.
 
 ## Settings file
 
-`~/.sia-console/config.json`, or `config.json` in the folder of `--state`. It is optional, and every key is. A key that is
-unknown or malformed stops the start with the reason. `SIA_HOME` counts only when there is no settings file.
+`~/.sia-console/config.json`. It is optional, and every key is. It is read at every start, whatever the command line says. A
+key that is unknown or malformed stops the start with the reason. `--state <folder>` names another folder than
+`~/.sia-console` for the file, the chat and the data.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `siaHome` | from `--home` | The home, as an absolute path. With it, plain `npm start` is enough. |
-| `siaBin` | from the home | SIA's program, as an absolute path. |
-| `goalRepo` | from the home | `owner/name` with `GOAL.md` and the `question`, `plan` and `from-owner` issues. |
-| `orderRepos` | from the home | A list of `owner/name`. It replaces the home's projects as the list of places for Orders. |
-| `liveJson` | see below | Where the data is written and read, as an absolute path. |
-| `port` | `8790` | |
+| `port` | `8790` | `--port` overrules it. |
 | `model` | Claude Code's own | The leader's model. |
 | `proxy` | the environment's | `http://host:port` for the leader and `gh`. |
-| `readDirs` | `[]` | Folders the leader's tools may also read. |
 | `exportSeconds` | `5` | Seconds between exports. 0 turns them off. |
+| `siaHome` | | The home, as an absolute path. With it, plain `npm start` is enough. |
+
+The other keys are true of one home only. They count for the home that `siaHome` names, and the start says so when it
+leaves them out for another.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `siaBin` | from the home | SIA's program, as an absolute path. `--sia` overrules it. |
+| `goalRepo` | from the home | `owner/name` with `GOAL.md` and the `question`, `plan` and `from-owner` issues. |
+| `orderRepos` | from the home | A list of `owner/name`. It replaces the home's projects as the list of places for Orders. |
+| `liveJson` | beside the chat | Where the data is written and read, as an absolute path. |
+| `readDirs` | `[]` | Folders the leader's tools may also read. |
 | `exportArgs` | `[]` | More arguments for the exporter, such as `["--line", "app=my-line"]`. Not `--watch`. |
 
-`liveJson` is `live.json` in the home's own folder with `--home`, and `data/live.json` in the clone when the home comes
-from the settings file.
+The chat, the leader's empty working folder and `live.json` of the home that `siaHome` names are beside the file. Any other
+home has a folder of its own, `~/.sia-console/homes/<name>-<hash of its path>/`.
 
 ## Exporter
 
@@ -120,8 +127,8 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
 }
 ```
 
-`data/sample.json` stands in only when the console knows no home. It is somebody else's factory, so a known home never
-shows it. Once live data was read, a failure keeps the last data and says "Contact lost".
+Nothing stands in for data that is not there: the pages say so, with the reason. Once live data was read, a failure keeps
+the last data and says "Contact lost". The tests' own factory is `test/fixtures/factory.json`.
 
 ## The inbox
 

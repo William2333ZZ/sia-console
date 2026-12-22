@@ -933,7 +933,7 @@ export function validateData(raw) {
  * Which data to use, and what is known of the factory behind it. `last` is the last live data that was valid, null when there never was any.
  * liveError is "HTTP 404" when the server answered but has no such file, and any text that is not an HTTP status when nothing answered.
  *
- * `kind` is the data on the pages: "live" (the factory's own), "sample" or "none".
+ * `kind` is the data on the pages: "live", the factory's own, or "none". Nothing else ever stands in for it.
  * `contact` is what the page can say about the factory. These are different facts, and no view may take one for another:
  *   "live"    its data is read now
  *   "lost"    it was read before and cannot be read now; the pages keep what was read last
@@ -941,7 +941,7 @@ export function validateData(raw) {
  *   "absent"  there is no data file: no factory has been connected yet
  * `serverDown`: nothing answered, so the server is gone, not only the file.
  */
-export function resolveSource({ live, liveError, liveParseError, sample, last = null }) {
+export function resolveSource({ live, liveError, liveParseError, last = null }) {
   let reason;
   if (liveError) reason = `cannot read data/live.json: ${liveError}`;
   else if (liveParseError) reason = `data/live.json is not valid JSON (${liveParseError})`;
@@ -953,11 +953,7 @@ export function resolveSource({ live, liveError, liveParseError, sample, last = 
   const serverDown = Boolean(liveError) && !/^HTTP \d+$/.test(liveError);
   if (last !== null) return { data: last, source: { kind: "live", contact: "lost", serverDown, reason, warnings: validateData(last).warnings } };
   const contact = liveError === "HTTP 404" ? "absent" : "unread";
-  // The sample is unusable too: empty state, with the reason.
-  if (sample === null || sample === undefined) {
-    return { data: null, source: { kind: "none", contact, serverDown, reason: `${reason}; the sample data/sample.json cannot be read or used either`, warnings: [] } };
-  }
-  return { data: sample, source: { kind: "sample", contact, serverDown, reason, warnings: validateData(sample).warnings } };
+  return { data: null, source: { kind: "none", contact, serverDown, reason, warnings: [] } };
 }
 
 /**
@@ -1240,8 +1236,8 @@ export function buildConsole(data, opts = {}) {
   const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
   const source = opts.source ?? { kind: "live", contact: "live", reason: "" };
   const records = recordsOf(d);
-  // The moment of viewing: a plan that was reset after the data was written makes its reading old. The sample stays at its own time.
-  const viewed = source.kind === "live" ? Math.max(now, num(opts.clock) ?? now) : now;
+  // The moment of viewing: a plan that was reset after the data was written makes its reading old.
+  const viewed = Math.max(now, num(opts.clock) ?? now);
   // The Runs that ended before the window come after the ones in it; a Run in both is taken from the window
   const inWindow = list(d.runs).filter((r) => isObj(r) && str(r.id) !== "");
   const listed = new Set(inWindow.map((r) => str(r.id)));
@@ -1261,8 +1257,8 @@ export function buildConsole(data, opts = {}) {
     // Without the settings the data has no Seat; that is not a factory without Seats.
     seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
     notices: dataNotices(source.warnings, d.warnings),
-    // Age is stated for live data only: the sample banner already says it is not live. clock is the moment of viewing, from main.js.
-    age: source.kind === "live" ? dataAge(d.generated_at, opts.clock) : null,
+    // clock is the moment of viewing, from main.js.
+    age: dataAge(d.generated_at, opts.clock),
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
     versionToday: num(ver.today),
