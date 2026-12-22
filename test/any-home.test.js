@@ -78,20 +78,20 @@ test("a home from sia start needs no settings file: its inbox and its projects a
 test("an Order on such a home is filed with sia order add; the text goes through a private file that is gone afterwards", async () => {
   fresh();
   const s = await boot(LOCAL);
-  const r = await post(s.port, "/api/waiting/order", { repo: "my-app", title: "--home=/x $(id)", body: "What: `x`\nDone when: it shows" });
+  const r = await post(s.port, "/api/waiting/order", { repo: "my-app", where: null, title: "--home=/x $(id)", body: "What: `x`\nDone when: it shows" });
   assert.deepEqual([r.status, r.json()], [200, { result: "Opened: #7. It is not approved yet; to approve it, write `sia approve 7`." }]);
   const [order] = siaOrders();
   assert.deepEqual([order.project, order.title, order.body, order.mode], ["my-app", "--home=/x $(id)", "What: `x`\nDone when: it shows", 0o600]);
   assert.equal(existsSync(order.file), false);
   assert.deepEqual(siaCalls(), [["order", "add", "--project=my-app", "--title=--home=/x $(id)", `--body-file=${order.file}`]]);
 
-  await post(s.port, "/api/waiting/order", { repo: "sia", title: "t", body: "b" });
+  await post(s.port, "/api/waiting/order", { repo: "sia", where: null, title: "t", body: "b" });
   assert.deepEqual(siaCalls()[1].slice(0, 3), ["order", "add", "--title=t"], "an Order for SIA itself names no project");
   assert.equal((await post(s.port, "/api/waiting/order", { repo: "local/my-app", title: "t", body: "b" })).status, 400);
   assert.deepEqual(ghCalls(), []);
 
   fresh({ sia: { fail: { order: "error: the queue is locked" } } });
-  const failed = await post(s.port, "/api/waiting/order", { repo: "my-app", title: "t", body: "b" });
+  const failed = await post(s.port, "/api/waiting/order", { repo: "my-app", where: null, title: "t", body: "b" });
   assert.deepEqual([failed.status, failed.json().error], [502, "error: the queue is locked"]);
 });
 
@@ -132,6 +132,21 @@ test("a home on GitHub: an Order goes to the repository SIA reads, with the proj
   assert.equal(created().length, 1);
 });
 
+test("an Order goes only where the form said: when the home sends it elsewhere by now, nothing is filed", async () => {
+  fresh();
+  const s = await boot(GITHUB);
+  const order = (over) => post(s.port, "/api/waiting/order", { repo: "my-app", where: "me/orders", title: "t", body: "b", ...over });
+  s.set({ ...GITHUB, github: { kind: "gh", repo: "me/other" } });
+  const moved = await order();
+  assert.equal(moved.status, 409);
+  assert.match(moved.json().error, /now go to me\/other, not to me\/orders/);
+  assert.equal((await order({ where: undefined })).status, 409, "a page that does not say where");
+  s.set(LOCAL);
+  assert.equal((await order()).status, 409);
+  assert.deepEqual([ghCalls().filter((a) => a[1] === "create"), siaOrders()], [[], []]);
+  assert.equal((await order({ where: null })).status, 200);
+});
+
 test("settings that name no repository get none by default", async () => {
   fresh();
   const s = await boot({}, { settings: { exportSeconds: 0 } });
@@ -166,7 +181,7 @@ test("without SIA's own program the console says how to name it, and runs nothin
   assert.match(v.setup.text, /where SIA's own program is/);
   assert.equal(v.setup.command, `npm start -- --home ${s.home} --sia ~/sia`);
   assert.deepEqual([v.inbox, v.runs], [null, []]);
-  for (const [action, body] of [["answer", { n: 1, text: "x" }], ["order", { repo: "my-app", title: "t", body: "b" }]]) {
+  for (const [action, body] of [["answer", { n: 1, text: "x" }], ["order", { repo: "my-app", where: null, title: "t", body: "b" }]]) {
     const r = await post(s.port, `/api/waiting/${action}`, body);
     assert.equal(r.status, 409, action);
     assert.match(r.json().error, /where SIA's own program is/);
@@ -180,7 +195,7 @@ test("a machine without gh or claude: the page is told so in plain words", async
   const v = await list(bare);
   assert.equal(v.gh, false);
   assert.equal(v.questions.error, "the gh program is not on this computer");
-  const order = await post(bare.port, "/api/waiting/order", { repo: "my-app", title: "t", body: "b" });
+  const order = await post(bare.port, "/api/waiting/order", { repo: "my-app", where: "me/orders", title: "t", body: "b" });
   assert.deepEqual([order.status, order.json().error], [502, "the gh program is not on this computer"]);
   assert.equal((await request(bare.port, { path: "/api/chat" })).json().leader, false);
 

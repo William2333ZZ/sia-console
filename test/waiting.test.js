@@ -52,11 +52,14 @@ test("the command set refuses: other commands, non-integer numbers, missing or o
   }
 });
 
-test("an Order from the form: only to a registered project, with a one-line title and a body", () => {
-  assert.deepEqual(orderRequest({ repo: "o/console", title: "  Add a legend ", body: " What: a legend\n" }, PLACES), { repo: "o/console", title: "Add a legend", body: "What: a legend" });
-  for (const bad of [{ repo: "evil/repo", title: "t", body: "b" }, { title: "t", body: "b" }, { repo: "o/sia", title: "", body: "b" }, { repo: "o/sia", title: "a\nb", body: "b" }, { repo: "o/sia", title: "t", body: " " }, { repo: "o/sia", title: "t".repeat(201), body: "b" }, null])
-    assert.ok(orderRequest(bad, PLACES).error, JSON.stringify(bad));
-  assert.ok(orderRequest({ repo: "o/sia", title: "t", body: "b" }, []).error);
+test("an Order from the form: only to a registered project, where the form said, with a one-line title and a body", () => {
+  const order = (over = {}) => ({ repo: "o/console", where: "o/console", title: "t", body: "b", ...over });
+  assert.deepEqual(orderRequest(order({ title: "  Add a legend ", body: " What: a legend\n" }), PLACES), { repo: "o/console", where: "o/console", title: "Add a legend", body: "What: a legend" });
+  for (const bad of [{ repo: "evil/repo" }, { repo: undefined }, { title: "" }, { title: "a\nb" }, { body: " " }, { title: "t".repeat(201) }]) assert.ok(orderRequest(order(bad), PLACES).error, JSON.stringify(bad));
+  assert.ok(orderRequest(null, PLACES).error);
+  assert.ok(orderRequest(order(), []).error);
+  for (const where of [undefined, null, "o/other"]) assert.deepEqual([orderRequest(order({ where }), PLACES).moved, /now go to o\/console/.test(orderRequest(order({ where }), PLACES).error)], [true, true], String(where));
+  assert.match(orderRequest({ repo: "sia", where: "me/orders", title: "t", body: "b" }, [{ id: "sia", name: "SIA itself", where: null, labels: [] }]).error, /now go to this SIA home, not to me\/orders/);
 });
 
 test("Runs offered for Resume and Abandon: stopped ones, and waiting ones with no open item", () => {
@@ -110,12 +113,37 @@ test("Answer, Accept, Reject and Resume take the number from the button and the 
   }
 });
 
-test("the Order form posts the typed Order to the chosen project and refuses an incomplete one", () => {
-  const typed = state({ drafts: { "order:title": "Add a legend", "order:body": "What: a legend" } });
-  assert.deepEqual(clickWaiting(typed, { action: "order" }).request, { action: "order", body: { repo: "o/sia", title: "Add a legend", body: "What: a legend" } });
-  assert.equal(clickWaiting({ ...typed, drafts: { ...typed.drafts, "order:repo": "o/console" } }, { action: "order" }).request.body.repo, "o/console");
-  assert.equal(clickWaiting({ ...typed, drafts: { ...typed.drafts, "order:repo": "evil/repo" } }, { action: "order" }).request, null);
+const listed = (st, places) => applyWaitingResult(st, { action: "list", body: {} }, { ok: true, data: DATA({ places }) });
+const pick = (st, value) => ({ ...st, drafts: { ...st.drafts, "order:place": value } });
+const optionOf = (html, label) => new RegExp(`<option value="([^"]*)"[^>]*>${label}<`).exec(html)?.[1].replaceAll("&quot;", '"');
+const selected = (html) => /<option value="[^"]*" selected>([^<]*)</.exec(html)?.[1];
+
+test("the Order form posts the typed Order to the chosen project, with the place it showed, and refuses an incomplete one", () => {
+  const typed = { ...listed(initialWaiting(), PLACES), drafts: { "order:title": "Add a legend", "order:body": "What: a legend" } };
+  assert.deepEqual(clickWaiting(typed, { action: "order" }).request, { action: "order", body: { repo: "o/sia", where: "o/sia", title: "Add a legend", body: "What: a legend" } });
+  assert.equal(clickWaiting(pick(typed, optionOf(renderWaiting(typed), "o/console")), { action: "order" }).request.body.repo, "o/console");
+  assert.equal(clickWaiting(pick(typed, "evil/repo"), { action: "order" }).request, null);
   assert.match(clickWaiting(state(), { action: "order" }).state.notice, /needs a title/);
+});
+
+test("the chosen project does not move by itself: not when another one is added before it, and not when it is gone or goes elsewhere", () => {
+  const typing = (st) => ({ ...st, drafts: { ...st.drafts, "order:title": "t", "order:body": "b" } });
+  const first = typing(listed(initialWaiting(), [place("me/web")]));
+  const more = listed(first, [place("me/app"), place("me/web")]);
+  assert.equal(selected(renderWaiting(more)), "me/web");
+  assert.equal(clickWaiting(more, { action: "order" }).request.body.repo, "me/web");
+
+  const gone = listed(more, [place("me/app")]);
+  assert.equal(selected(renderWaiting(gone)), "me/web, no longer there");
+  const refused = clickWaiting(gone, { action: "order" });
+  assert.equal(refused.request, null);
+  assert.match(refused.state.notice, /me\/web is no longer a place for Orders\. Choose/);
+  assert.equal(refused.state.drafts["order:title"], "t", "what was typed stays");
+
+  const moved = listed(typing(listed(initialWaiting(), [{ id: "app", name: "app", where: "me/orders", labels: [] }])), [{ id: "app", name: "app", where: "me/other", labels: [] }]);
+  assert.equal(selected(renderWaiting(moved)), "app (me/orders), no longer there");
+  assert.equal(clickWaiting(moved, { action: "order" }).request, null);
+  assert.equal(clickWaiting(pick(moved, optionOf(renderWaiting(moved), "app \\(me/other\\)")), { action: "order" }).request.body.where, "me/other");
 });
 
 test("after an action the item leaves the list and the command's result line is shown; a failure keeps it", () => {
@@ -134,12 +162,12 @@ test("after an action the item leaves the list and the command's result line is 
 
   const runs = state({}, { runs: [{ n: 315, id: "a-0315", why: "stopped", item: null, title: "" }] });
   assert.deepEqual(applyWaitingResult(runs, { action: "abandon", body: { n: 315, confirm: true } }, { ok: true, result: "abandoned" }).data.runs, []);
-  const filed = applyWaitingResult(state({ drafts: { "order:title": "t", "order:body": "b", "order:repo": "o/console" } }), { action: "order", body: {} }, { ok: true, result: "Filed o/console#42.", url: "https://github.com/o/console/issues/42" });
-  assert.deepEqual(filed.drafts, { "order:repo": "o/console" });
+  const filed = applyWaitingResult(state({ drafts: { "order:title": "t", "order:body": "b", "order:place": "o/console" } }), { action: "order", body: {} }, { ok: true, result: "Filed o/console#42.", url: "https://github.com/o/console/issues/42" });
+  assert.deepEqual(filed.drafts, { "order:place": "o/console" });
   assert.match(renderWaiting(filed), /<a href="https:\/\/github\.com\/o\/console\/issues\/42" target="_blank" rel="noopener noreferrer">Filed o\/console#42\.<\/a>/);
   assert.doesNotMatch(renderWaiting({ ...filed, result: { ok: true, text: "x", url: "javascript:alert(1)" } }), /<a /);
-  const listed = applyWaitingResult(initialWaiting(), { action: "list", body: {} }, { ok: true, data: DATA() });
-  assert.deepEqual([listed.available, listed.data.inbox.items.length], [true, 3]);
+  const first = applyWaitingResult(initialWaiting(), { action: "list", body: {} }, { ok: true, data: DATA() });
+  assert.deepEqual([first.available, first.data.inbox.items.length], [true, 3]);
 });
 
 test("the panel lists each item with its number, kind, Order, Run and full text, and the controls its kind takes", () => {

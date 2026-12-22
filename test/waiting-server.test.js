@@ -68,7 +68,7 @@ const ROUTES = {
   stop: { confirm: true },
   resume: { n: 310 },
   abandon: { n: 310, confirm: true },
-  order: { repo: "o/sia", title: "Add a legend", body: "What: a legend" },
+  order: { repo: "o/sia", where: "o/sia", title: "Add a legend", body: "What: a legend" },
 };
 
 for (const [action, body] of Object.entries(ROUTES)) {
@@ -219,7 +219,7 @@ test("an item whose text has HTML and shell metacharacters is shown literally an
 
   for (const [action, body] of [["answer", { n: 21, text: NASTY }], ["accept", { n: 22, note: NASTY }], ["reject", { n: 23, reason: NASTY }]]) assert.equal((await click(s.port, action, body)).status, 200, action);
   assert.deepEqual(siaWrites(), [["--home", HOME, "answer", "21", NASTY], ["--home", HOME, "accept", "22", NASTY], ["--home", HOME, "reject", "23", NASTY]]);
-  const order = await post(s.port, "order", { repo: "o/console", title: "t; rm -rf ~", body: NASTY });
+  const order = await post(s.port, "order", { repo: "o/console", where: "o/console", title: "t; rm -rf ~", body: NASTY });
   assert.equal(order.status, 200);
   assert.deepEqual(ghCreates(), [["issue", "create", "--repo=o/console", "--title=t; rm -rf ~", `--body=${NASTY}`]]);
   assert.equal(existsSync(join(BIN, "pwned")), false, "no shell ever saw the text");
@@ -241,18 +241,18 @@ test("numbers must be integers, text must be there and cannot pose as an option,
 test("an Order is filed with gh in the chosen project's repository, without labels, and is not approved", async () => {
   fresh();
   const s = await boot();
-  const r = await post(s.port, "order", { repo: "o/console", title: " Add a legend ", body: "What: a legend\nDone when: it shows" });
+  const r = await post(s.port, "order", { repo: "o/console", where: "o/console", title: " Add a legend ", body: "What: a legend\nDone when: it shows" });
   assert.equal(r.status, 200);
   assert.deepEqual(r.json(), { result: "Filed o/console#42. It is not approved: it has to be approved before work starts.", url: "https://github.com/o/console/issues/42" });
   assert.deepEqual(ghCreates(), [["issue", "create", "--repo=o/console", "--title=Add a legend", "--body=What: a legend\nDone when: it shows"]]);
   assert.deepEqual(calls("gh-calls.jsonl").length, 1, "one gh call: nothing approves, labels or edits");
   assert.deepEqual(siaCalls(), [], "placing an Order runs no sia command");
-  for (const bad of [{ repo: "evil/repo", title: "t", body: "b" }, { repo: "o/goal", title: "t", body: "b" }, { repo: "o/sia", title: "", body: "b" }, { repo: "o/sia", title: "a\nb", body: "b" }, { repo: "o/sia", title: "t" }, { repo: ["o/sia"], title: "t", body: "b" }])
+  for (const bad of [{ repo: "evil/repo", title: "t", body: "b" }, { repo: "o/goal", title: "t", body: "b" }, { repo: "o/sia", where: "o/sia", title: "", body: "b" }, { repo: "o/sia", where: "o/sia", title: "a\nb", body: "b" }, { repo: "o/sia", where: "o/sia", title: "t" }, { repo: ["o/sia"], title: "t", body: "b" }])
     assert.equal((await post(s.port, "order", bad)).status, 400, JSON.stringify(bad));
   assert.equal(ghCreates().length, 1);
 
   fresh({ gh: { createError: "HTTP 502: Bad Gateway" } });
-  const failed = await post(s.port, "order", { repo: "o/sia", title: "t", body: "b" });
+  const failed = await post(s.port, "order", { repo: "o/sia", where: "o/sia", title: "t", body: "b" });
   assert.deepEqual([failed.status, failed.json().error], [502, "HTTP 502: Bad Gateway"]);
 });
 
@@ -286,7 +286,7 @@ test("with a settings file that names no home the panel says what to run, and no
   const r = await post(s.port, "answer", { n: 12, text: "x" });
   assert.equal(r.status, 409);
   assert.match(r.json().error, /started without a SIA home/);
-  assert.equal((await post(s.port, "order", { repo: "o/sia", title: "t", body: "b" })).status, 200, "an Order needs only gh");
+  assert.equal((await post(s.port, "order", { repo: "o/sia", where: "o/sia", title: "t", body: "b" })).status, 200, "an Order needs only gh");
   assert.deepEqual(siaCalls(), []);
 });
 

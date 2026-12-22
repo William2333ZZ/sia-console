@@ -24,7 +24,7 @@ test("Needs you on a home without GitHub: no goal repository section, no gh, and
   const html = renderWaiting(waiting());
   assert.match(html, /Nothing is waiting on you\./);
   assert.doesNotMatch(html, /Open questions|<code>gh<\/code>|GitHub|repository/);
-  assert.match(html, /<option value="my-app" selected>my-app<\/option><option value="sia">SIA itself<\/option>/);
+  assert.match(html, /<option value="[^"]*" selected>my-app<\/option><option value="[^"]*">SIA itself<\/option>/);
   assert.match(html, /Adds the Order to this SIA home\. It does not approve it/);
   assert.match(html, /Where this page says <code>sia<\/code>, type <code>\/u\/sia\/bin\/sia --home \/u\/sia-home<\/code>/);
   assert.ok(!renderWaiting(waiting({ home: { ...HOME, sia: evil } })).includes("<img"));
@@ -32,7 +32,7 @@ test("Needs you on a home without GitHub: no goal repository section, no gh, and
 
 test("an Order for GitHub names its repository; without gh there is no form that could only fail", () => {
   const html = renderWaiting(waiting({ places: ON_GITHUB, gh: true, home: { ...HOME, local: false } }));
-  assert.match(html, /<option value="my-app" selected>my-app \(me\/orders\)<\/option>/);
+  assert.match(html, /<option value="[^"]*" selected>my-app \(me\/orders\)<\/option>/);
   assert.match(html, /<code>gh<\/code>/);
   const without = renderWaiting(waiting({ places: ON_GITHUB, home: { ...HOME, local: false } }));
   assert.match(without, /The <code>gh<\/code> program is not on this computer/);

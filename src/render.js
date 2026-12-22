@@ -1,6 +1,6 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, confirmText, fromWhom, needsSummary, orderKind } from "./waiting.js";
+import { KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
 import { STATION_LABELS, formatClock, labelOf } from "./model.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
@@ -460,13 +460,14 @@ function renderOrderForm(st, off) {
   const inHome = places.every((p) => p.where === null);
   if (inHome && setup) return cannot("Not possible until the console can run SIA's own program: see above.");
   if (!inHome && !gh) return cannot("This home keeps its Orders on GitHub. The <code>gh</code> program is not on this computer, so the console cannot file one.");
-  const chosen = st.drafts["order:repo"] ?? places[0].id;
-  const options = places.map((p) => `<option value="${esc(p.id)}"${p.id === chosen ? " selected" : ""}>${esc(p.where === null || p.where === p.name ? p.name : `${p.name} (${p.where})`)}</option>`).join("");
+  const chosen = chosenPlace(st);
+  const option = (key, label) => `<option value="${esc(key)}"${key === chosen.key ? " selected" : ""}>${esc(label)}</option>`;
+  const options = (chosen.place ? "" : option(chosen.key, `${chosen.label}, no longer there`)) + places.map((p) => option(placeKey(p), placeLabel(p))).join("");
   const how = inHome
     ? "Adds the Order to this SIA home. It does not approve it: SIA answers with the command that does, for a terminal."
     : "Files the issue in the chosen project's repository with <code>gh</code>. It does not approve it: the Order still has to be approved before work starts.";
   const title = `<input type="text" data-w-draft="order:title" maxlength="${TITLE_MAX}" aria-label="Order title" placeholder="Title" value="${esc(st.drafts["order:title"] ?? "")}"${off}>`;
-  return `${head}<div class="w-form"><select data-w-draft="order:repo" aria-label="Project"${off}>${options}</select>${title}${draftBox("order:body", st.drafts["order:body"], "Order body", 4, off, ORDER_BODY_MAX)}<p class="w-hint">${how}</p><div class="w-actions">${wButton("order", "File Order", { primary: true, off })}</div></div>`;
+  return `${head}<div class="w-form"><select data-w-draft="order:place" aria-label="Project"${off}>${options}</select>${title}${draftBox("order:body", st.drafts["order:body"], "Order body", 4, off, ORDER_BODY_MAX)}<p class="w-hint">${how}</p><div class="w-actions">${wButton("order", "File Order", { primary: true, off })}</div></div>`;
 }
 
 /** What stands for the word `sia` in the commands a page shows. */

@@ -297,7 +297,7 @@ export async function startServer({ stateDir, port, home = null, sia: siaBin = n
     const { home: at, sia, typed, places, setup } = known();
     if (action === "order") {
       const order = orderRequest(body, places);
-      if (order.error) return send(res, 400, { error: order.error });
+      if (order.error) return send(res, order.moved ? 409 : 400, { error: order.error });
       const place = places.find((p) => p.id === order.repo);
       if (place.where === null && setup) return send(res, 409, { error: `${setup.text} ${setup.command}` });
       try {

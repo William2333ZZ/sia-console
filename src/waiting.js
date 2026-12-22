@@ -51,18 +51,45 @@ export function siaCommand(action, body) {
   }
 }
 
-/** An Order typed into the form: { repo, title, body } or { error }. `repo` is the id of one of the places an Order can go to. */
+const atPlace = (where) => where ?? "this SIA home";
+
+/**
+ * An Order typed into the form: { repo, where, title, body } or { error }. `repo` is the id of one of the places an Order can go
+ * to, `where` the place the form showed for it. `moved` with an error: that project's Orders go somewhere else by now.
+ */
 export function orderRequest(body, places) {
   const b = isObj(body) ? body : {};
   const title = typeof b.title === "string" ? b.title.trim() : "";
   const text = typeof b.body === "string" ? b.body.trim() : "";
-  if (!places.some((p) => p.id === b.repo)) return { error: "Choose one of the registered projects." };
+  const place = places.find((p) => p.id === b.repo);
+  if (!place) return { error: "Choose one of the registered projects." };
+  if (place.where !== b.where) return { moved: true, error: `Orders for ${place.name} now go to ${atPlace(place.where)}${b.where === undefined ? "" : `, not to ${atPlace(b.where)}`}. Nothing was filed; choose the project again.` };
   if (!title) return { error: "The Order needs a title." };
   if (/[\r\n]/.test(title)) return { error: "The title must be one line." };
   if (title.length > TITLE_MAX) return { error: `The title is too long (more than ${TITLE_MAX} characters).` };
   if (!text) return { error: "The Order needs a body." };
   if (text.length > ORDER_BODY_MAX) return { error: `The body is too long (more than ${ORDER_BODY_MAX} characters).` };
-  return { repo: b.repo, title, body: text };
+  return { repo: place.id, where: place.where, title, body: text };
+}
+
+/** A place as the form's list holds it: which project, and where its Orders go. One that changes either is another choice. */
+export const placeKey = (p) => JSON.stringify([p.id, p.where]);
+
+/** The form's choice: { key, place, label }, `place` null when it is no longer there. It is the first place until the person picks one. */
+export function chosenPlace(state) {
+  const places = state.data?.places ?? [];
+  const key = state.drafts[PLACE] ?? (places.length ? placeKey(places[0]) : "");
+  const place = places.find((p) => placeKey(p) === key) ?? null;
+  return { key, place, label: placeLabel(place ?? keptPlace(key)) };
+}
+export const placeLabel = (p) => (p.where === null || p.where === p.name ? p.name : `${p.name} (${p.where})`);
+function keptPlace(key) {
+  try {
+    const [name, where] = JSON.parse(key);
+    return { name: String(name), where };
+  } catch {
+    return { name: key, where: null };
+  }
 }
 
 /**
@@ -100,6 +127,7 @@ export const orderKind = (o) => (o.failed ? "Failed Order" : "Order to approve")
 export const initialWaiting = () => ({ available: null, data: null, drafts: {}, confirm: null, busy: false, result: null, notice: "", lost: "" });
 
 const draftKey = (n) => `reply:${n}`;
+const PLACE = "order:place";
 const NEEDS_CONFIRM = ["stop", "abandon"];
 /** The actions on one inbox item. */
 export const ON_ITEM = Object.values(TAKES).flat();
@@ -125,8 +153,9 @@ export function clickWaiting(state, click) {
   }
   if (action === "order") {
     const d = state.drafts;
-    const body = { repo: d["order:repo"] ?? state.data?.places?.[0]?.id ?? "", title: (d["order:title"] ?? "").trim(), body: (d["order:body"] ?? "").trim() };
-    const checked = orderRequest(body, state.data?.places ?? []);
+    const { place, label } = chosenPlace(state);
+    if (!place) return { state: { ...idle, notice: label ? `${label} is no longer a place for Orders. Choose the project again.` : "There is no project to choose." }, request: null };
+    const checked = orderRequest({ repo: place.id, where: place.where, title: d["order:title"], body: d["order:body"] }, state.data.places);
     return checked.error ? { state: { ...idle, notice: checked.error }, request: null } : { state: idle, request: { action, body: checked } };
   }
   const text = (state.drafts[draftKey(n)] ?? "").trim();
@@ -147,7 +176,12 @@ export function clickWaiting(state, click) {
  */
 export function applyWaitingResult(state, request, response) {
   const next = { ...state, busy: false };
-  if (request.action === "list") return response.ok ? { ...next, available: true, data: response.data, lost: "" } : { ...next, lost: response.error ?? "The list could not be read" };
+  if (request.action === "list") {
+    if (!response.ok) return { ...next, lost: response.error ?? "The list could not be read" };
+    // The first list settles the form's choice. A later one never moves it: the person may be writing for that project
+    const { key } = chosenPlace({ ...next, data: response.data });
+    return { ...next, available: true, data: response.data, lost: "", drafts: key ? { ...next.drafts, [PLACE]: key } : next.drafts };
+  }
   if (!response.ok) return { ...next, result: { ok: false, text: response.error ?? "The command failed." } };
   const result = { ok: true, text: response.result ?? "", ...(response.url ? { url: response.url } : {}) };
   const drafts = { ...next.drafts };
