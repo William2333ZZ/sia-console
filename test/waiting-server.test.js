@@ -309,4 +309,5 @@ test("the page has the panel's slot, and the server's source never builds a shel
   }
   const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
   assert.match(main, /e\.isTrusted \? e\.target\.closest\?\.\('\[data-slot="waiting"\] button\[data-w\]'\)/, "only a real click on one of the panel's buttons starts anything");
+  assert.match(main, /e\.isTrusted \? e\.target\.closest\?\.\("button\[data-file\], button\[data-discard\]"\)/, "and the same for a card's");
 });

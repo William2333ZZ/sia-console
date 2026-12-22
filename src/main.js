@@ -372,7 +372,7 @@ document.addEventListener("click", (e) => {
     if (request) requestWaiting(request);
     return;
   }
-  const cardBtn = e.target.closest?.("button[data-file], button[data-discard]");
+  const cardBtn = e.isTrusted ? e.target.closest?.("button[data-file], button[data-discard]") : null;
   if (cardBtn) {
     if (!cardBtn.disabled) actOnCard(cardBtn.dataset.file ? "file" : "discard", cardBtn.dataset.file ?? cardBtn.dataset.discard);
     return;
