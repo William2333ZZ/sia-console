@@ -61,7 +61,7 @@ test("first steps: what is missing is named; without the server the first step i
   const connect = (waiting) => firstSteps({ vm, waiting, chat: CHAT }).find((s) => s.id === "connect");
   assert.match(connect({ ...READY, data: { ...READY.data, missing: ["siaHome", "siaBin"], inbox: null } }).text, /Add siaHome and siaBin to \/s\/config\.json/);
   assert.match(connect({ ...READY, data: { ...READY.data, inbox: { error: "no such program" } } }).text, /SIA did not answer: no such program/);
-  assert.match(connect(READY).text, /no data yet: HTTP 404/);
+  assert.match(connect(READY).text, /not here yet \([^)]*HTTP 404\)/);
   const off = firstSteps({ vm, waiting: { ...initialWaiting(), available: false }, chat: { available: false, messages: [] } });
   assert.equal(states(off), "open:next connect:todo project:todo order:todo approve:todo");
   assert.equal(off[0].command, "npm start");

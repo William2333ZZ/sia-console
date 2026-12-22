@@ -522,7 +522,7 @@ code { font-family: var(--font-mono); }
 /* Chat with the leader: messages, the reply in progress, proposal cards (status has text, not color alone), input box */
 .chat { grid-column: 1 / -1; display: grid; gap: var(--space-2); }
 .chat .card-head { margin-bottom: var(--space-0); }
-.chat-scroll { display: grid; gap: var(--space-2); max-height: min(var(--chat-max), 70vh); overflow-y: auto; overscroll-behavior: contain; }
+.chat-scroll { display: grid; gap: var(--space-2); max-height: min(var(--chat-max), 70vh); overflow-y: auto; }
 .chat-log { display: grid; gap: var(--space-2); }
 .chat-empty { color: var(--text-muted); font-size: var(--text-sm); padding: var(--space-2) var(--space-0); }
 .msg { display: grid; gap: var(--space-1); min-width: 0; max-width: var(--msg-max); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); font-size: var(--text-sm); }

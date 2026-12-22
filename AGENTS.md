@@ -11,12 +11,12 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 ## 规矩
 
 - **不加依赖、框架、打包工具、预处理器、字体文件、外链资源。** `package.json` 不许出现任何 dependencies，测试会断言。
-- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/chat.js` / `src/waiting.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
+- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/pages.js` / `src/route.js` / `src/home.js` / `src/runs.js` / `src/chat.js` / `src/waiting.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
 - 所有输出文本经 `esc()` 转义。
 - 不要为让检查通过而放松测试或检查脚本。
 - 不建 `.github/`。
 - 写操作只有两条路。第一条（主人 2026-12-11 改了原来“页面只读”的规矩：同意加操作按钮，又要求能和 leader 对话）：在“和 leader 对话”里说话，以及点提议卡上的“提交到 GitHub”/“不要”。卡片只有主人点了才由本地服务调用 `gh issue create`；leader 自己不能改文件、跑命令、写 GitHub。时间线、决策栏、事件流、最近交付仍然只读：不加批准、回答之类的按钮，也不写“等你处理”（`test/render.test.js` 断言这几块没有按钮）。
-- 第二条写的路是 **“Waiting on you” 面板**（工作项 #82，右栏对话下面；逻辑在 `src/waiting.js`，画在 `render.js` 的 `renderWaiting`，接口是 `POST /api/waiting/<动作>`）。它只跑**写死的一组命令**，别的一律不加：
+- 第二条写的路是 **“Waiting on you” 面板**（工作项 #82，在 Needs you 页；逻辑在 `src/waiting.js`，画在 `render.js` 的 `renderWaiting`，接口是 `POST /api/waiting/<动作>`）。它只跑**写死的一组命令**，别的一律不加：
   - `sia --home <siaHome> inbox`（列出）、`answer <n> <text>`、`accept <n> [note]`、`reject <n> <reason>`、`stop`、`resume <n>`、`abandon <n>`；`gh issue list`（目标仓库里开着的 `question` issue，只列出、给链接）；`gh issue create`（表单下的 Order，发到 `orderRepos` 里选中的仓库，不带标签）。
   - 命令的参数列表只在 `siaCommand()` 一处拼：`<n>` 必须是非负整数（JSON 数字），文字整段当一个参数、不改写；空的、超过 8000 字的、带 NUL 的、以 `-` 开头的（会被命令行当成选项）一律拒绝。`sia` 的路径和主目录只从设置文件的 `siaBin` / `siaHome` 取，页面传不进来。
   - `sia inbox` 的输出只按 Kernel 自己的记号解析（`parseInbox`，形状见 README）：英文（2026-12-13 起 Kernel 打印的）和原来的中文两种都认，得到的条目要一样：`[item N]` / `【第 N 项】` 开一条；给不给按钮只看这一条的最后一行（`Answer: sia answer N` / `回答：sia answer N`，`Approve: sia accept N` / `批准：sia accept N`），两种都不是就不给按钮，不许猜；`分诊 Agent 直接决定了的` 之后的内容永远不带按钮；认不出来的文字放进 `unread`，面板原样显示并写明读不了，不许悄悄丢掉。假 `sia` 两种形状都打印（脚本里 `lang: "en"` 是英文），改解析要同时改它。
@@ -33,7 +33,8 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 
 - 颜色、字号、间距、圆角、阴影、动画时长只在 `src/styles/tokens.css` 定义；`app.css` 只用 `var(--…)`，不写十六进制颜色、颜色函数和 `px`（测试会查）。媒体查询断点用 `em`。
 - 默认深色，**不看系统偏好**；只有用户用页面上的开关切到浅色（记在 localStorage，`<html data-theme="light">`）才换浅色。两套都要维护，文字/背景对比度 >= 4.5:1（测试会算）。新增颜色变量时同步加进 `test/style.test.js` 的组合表。
-- 版面主次：时间线占最大；右栏顶上是和 leader 对话，下面是 “Waiting on you” 面板，其次决策与事件流，再次版本条。
+- One page per job, addressed by the part after `#` (`src/route.js`, listed under Pages in `README.md`): Home, Factory, Runs with a page per Run, Needs you, Results, Lines. The seat timeline is Factory's main block. Home and the pages that sum things up only link to the controls; the "Waiting on you" panel stays the one place that has them. Every empty page says what would be there and what to do.
+- Home says only what the data and the local server can tell (`src/home.js`). When no reason or state is known, say so; never infer one.
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
 - **English throughout** (work item #89, owner's decision 2026-12-13/14): every string the page or the server shows a person is English, short, with SIA's product words: Agency, Line, Station, Run, Order, Seat, Kernel, Harness, Workflow, Agent, and the owner's own word leader (the Agent in the chat). `test/english.test.js` fails on any Chinese (Han characters, CJK or full-width punctuation) in `src/`, `server/`, `index.html` or `package.json`, comments included. The one exception is `src/legacy-zh.js`: the markers of the Kernel's older Chinese output that parsers still read; interface text never goes there.

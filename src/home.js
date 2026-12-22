@@ -50,7 +50,7 @@ export function firstSteps({ vm, waiting, chat }) {
       : inboxError
         ? `SIA did not answer: ${inboxError}`
         : !live
-          ? `SIA answers, but there is no data yet: ${vm.source.reason || "unknown reason"}.`
+          ? `SIA answers, but its records are not here yet (${vm.source.reason || "unknown reason"}). npm start reads them every few seconds; if this stays, the terminal it runs in says why.`
           : "SIA answers, and its records are read.";
   const steps = [
     { id: "open", title: "Open the console", done: waiting.available === true, text: waiting.available ? "The local server is running." : "In the console's folder, run this and open the address it prints.", command: "npm start" },
