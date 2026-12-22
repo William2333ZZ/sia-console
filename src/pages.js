@@ -102,7 +102,7 @@ function renderFlow(flow) {
   const back = flow.returns
     .slice()
     .sort((a, b) => a.fromAt - a.toAt - (b.fromAt - b.toAt))
-    .map((r, i) => `<li class="return" style="--first:${r.toAt + 1};--last:${r.fromAt + 2};--span:${r.fromAt - r.toAt + 1};--level:${i + 1}"><span>${ICONS.returned}${esc(r.from)} back to ${esc(r.to)}, ${times(r.count)}</span></li>`)
+    .map((r, i) => `<li class="return" style="--first:${r.toAt + 1};--last:${r.fromAt + 2};--span:${r.fromAt - r.toAt + 1};--level:${i + 1}"><span>${ICONS.returned}<span><span class="return-from">${esc(r.from)}: </span>back to ${esc(r.to)}, ${times(r.count)}</span></span></li>`)
     .join("");
   const row = flow.nodes.length <= ROW_MAX ? " is-row" : "";
   return `<div class="flow${row}" style="--nodes:${flow.nodes.length}"><ol class="nodes">${nodes}</ol>${back ? `<ul class="returns" aria-label="Work sent back" style="--levels:${flow.returns.length}">${back}</ul>` : ""}</div>`;

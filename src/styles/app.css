@@ -132,7 +132,7 @@ code { font-family: var(--font-mono); }
 .run-took { display: grid; justify-items: end; font-size: var(--text-sm); text-align: right; }
 .runs-about { padding: var(--space-0) var(--space-1); }
 
-/* One Run: its facts, then the Stations as a flow. A row from 48em, where dashed lines underneath show work sent back; a list below that, with the same in words. */
+/* One Run: its facts, then the Stations as a flow. A row from 60em, where dashed lines underneath show work sent back; a list below that, with the same in words. */
 .back { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-sm); text-decoration: none; }
 .back:hover { color: var(--text); }
 .facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
@@ -644,6 +644,16 @@ code { font-family: var(--font-mono); }
   .visits li { grid-template-columns: auto minmax(0, 1fr) auto var(--took-width); }
   .visits li > .muted { grid-column: auto; grid-row: auto; }
   .visits li > b { text-align: right; }
+  .pipe-flow { flex-direction: row; align-items: stretch; }
+  .flow-step { flex: 1 1 0; flex-direction: row; align-items: stretch; }
+  .flow-box { flex: 1 1 0; }
+  .flow-arrow { align-items: center; padding: var(--space-0) var(--space-1); }
+  .flow-arrow .arr-h { display: inline-flex; }
+  .flow-arrow .arr-v { display: none; }
+  .pipe-stages { grid-template-columns: repeat(auto-fill, minmax(var(--stage-min), 1fr)); }
+}
+/* The Run flow as a row: from here a line back fits its words. The line itself shows where it comes from, so those words are for screen readers only. */
+@media (min-width: 60em) {
   .flow.is-row .nodes, .flow.is-row .returns { grid-template-columns: repeat(var(--nodes), minmax(0, 1fr)); gap: var(--space-5); }
   .flow.is-row .node { grid-template-columns: minmax(0, 1fr); }
   .flow.is-row .node-arrow { position: absolute; top: calc(50% - var(--icon-size) / 2); right: calc(100% + (var(--space-5) - var(--icon-size)) / 2); display: flex; color: var(--text-muted); }
@@ -656,13 +666,7 @@ code { font-family: var(--font-mono); }
   }
   .flow.is-row .return::before { content: ""; position: absolute; top: calc(var(--space-1) * -1); left: calc(var(--space-1) * -1); width: var(--space-2); height: var(--space-2); background: var(--warn); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
   .flow.is-row .return > span { padding: var(--space-0) var(--space-2); background: var(--surface); transform: translateY(50%); }
-  .pipe-flow { flex-direction: row; align-items: stretch; }
-  .flow-step { flex: 1 1 0; flex-direction: row; align-items: stretch; }
-  .flow-box { flex: 1 1 0; }
-  .flow-arrow { align-items: center; padding: var(--space-0) var(--space-1); }
-  .flow-arrow .arr-h { display: inline-flex; }
-  .flow-arrow .arr-v { display: none; }
-  .pipe-stages { grid-template-columns: repeat(auto-fill, minmax(var(--stage-min), 1fr)); }
+  .flow.is-row .return-from { position: absolute; width: var(--border-width); height: var(--border-width); overflow: hidden; clip-path: inset(50%); }
 }
 @media (min-width: 69em) {
   .factory { grid-template-columns: minmax(0, 3fr) minmax(var(--side-width), 1fr); align-items: start; }

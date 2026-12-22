@@ -88,7 +88,7 @@ test("the Run page: state, times, result, a link to the Order, and no button", (
   const html = renderRun(vm, "a-0061");
   assert.match(html, /<h1 id="run-title" tabindex="-1">Work a-0061<\/h1>/);
   assert.match(html, /href="https:\/\/github\.com\/o\/app\/issues\/7"[^>]*>#7</);
-  assert.match(html, /Review back to Implement, once/);
+  assert.match(html, /Review: <\/span>back to Implement, once/);
   assert.match(html, /back from Review/);
   assert.match(html, /Added it\./);
   assert.match(html, /href="https:\/\/github\.com\/o\/app\/pull\/9"/);
