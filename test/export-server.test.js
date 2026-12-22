@@ -20,6 +20,8 @@ async function boot(config = {}) {
   writeFileSync(join(home, "kernel/config.json"), JSON.stringify({ agent: { slots: [{}] } }));
   const live = join(root, "live.json");
   writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia"], liveJson: live, siaHome: home, exportSeconds: 0.05, ...config }));
+  // Looked at before the server starts: its first round runs at once and may win against a check made after
+  assert.equal(existsSync(live), false, "nothing writes live.json before the server does");
   const s = register(await startServer({ stateDir: state, port: 0 }));
   servers.push(s);
   return { ...s, home, live };
@@ -36,8 +38,6 @@ async function waitFor(check, what) {
 
 test("with siaHome set the server exports by itself, keeps the last good data when a round fails, and stops on close", async () => {
   const s = await boot({ exportArgs: ["--window", "30"] });
-  assert.equal(existsSync(s.live), false, "nothing wrote live.json before the server did");
-
   await waitFor(async () => (await status(s.port)).lastOkAt !== null, "the first export");
   const page = await request(s.port, { path: "/data/live.json" });
   assert.equal(page.status, 200);
