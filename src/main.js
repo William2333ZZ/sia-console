@@ -77,7 +77,7 @@ function paintSummaries() {
   const home = waiting.data?.home ?? null;
   write({
     nav: renderNav(route, { needs, hasLines: Boolean(vm && (vm.line || vm.pipelines)) }),
-    now: renderNow(vm && factoryNow(vm, home)),
+    now: renderNow(vm && factoryNow(vm, waiting.data)),
     "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
     steps: renderSteps(steps, home),
   });

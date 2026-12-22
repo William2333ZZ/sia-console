@@ -1211,7 +1211,6 @@ function buildWork(seats, rawSeats, now) {
   const last = idleFor(rawSeats.flatMap((s) => list(s.segments)), now);
   return {
     total: seats.length,
-    waiting: seats.filter((s) => s.state === "waiting").length,
     busy: seats.filter((s) => s.busy).map((s) => ({ seat: s.name, item: s.current?.item ?? null, title: s.current?.title ?? "", stationLabel: s.current?.stationLabel ?? "" })),
     idleText: last?.text ?? null,
   };

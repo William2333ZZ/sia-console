@@ -18,9 +18,9 @@ const START_AGAIN = "Start it again with npm start; this page then goes on by it
 /**
  * The one line on Home: { tone: "on" | "wait" | "idle" | "off", text, why }.
  * First what cannot be known: no contact, records or settings not read. Only after that what the factory does.
- * `home` is the SIA home the server was started with, or null.
+ * `panel` is the "Waiting on you" list, or null before there is one: it knows the home, and which Runs have all their answers.
  */
-export function factoryNow(vm, home = null) {
+export function factoryNow(vm, panel = null) {
   const { kind, contact, serverDown, reason } = vm.source;
   const off = (text, ...why) => ({ tone: "off", text, why: why.filter(Boolean).join(" ") });
   if (contact === "lost") {
@@ -29,21 +29,24 @@ export function factoryNow(vm, home = null) {
   }
   if (kind !== "live") {
     const shown = kind === "sample" ? "The other pages show sample data, not your factory." : "There is no data to show.";
-    if (contact === "absent" && home) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
+    if (contact === "absent" && panel?.home) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
     if (contact === "absent") return off("No factory connected yet", shown);
     return serverDown ? off("The local server does not answer", START_AGAIN, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
   }
   if (vm.records === "unreadable") return off("What SIA is doing is unknown", "Its records could not be read, so nothing here says whether it works or how much it has done.");
   if (vm.records === "none") return { tone: "idle", text: "SIA has no records yet", why: "Nothing has happened in this home so far." };
   if (!vm.seatsKnown) return off("SIA's Seats are unknown", "Its settings are missing or cannot be read.");
-  const { busy, waiting, total, idleText } = vm.work;
+  const { busy, total, idleText } = vm.work;
   if (vm.age?.level === "stale") return { tone: "off", text: `Last heard from ${vm.age.text} ago`, why: `${busy.length ? `${busy.length} of ${plural(total, "Seat")} worked then` : "No Seat was working then"}. The pages show that moment, not the present.` };
   if (busy.length) {
     const first = busy[0];
     const what = [first.item === null ? "" : `#${first.item}`, first.title].filter(Boolean).join(" ");
     return { tone: "on", text: `Working: ${busy.length} of ${plural(total, "Seat")} busy`, why: `${first.seat}${first.stationLabel ? ` · ${first.stationLabel}` : ""}${what ? ` · ${what}` : ""}` };
   }
-  if (waiting) return { tone: "wait", text: `Waiting: ${plural(waiting, "Run needs", "Runs need")} a decision`, why: "No other work is going on." };
+  const waiting = vm.runs.filter((r) => r.state === "waiting");
+  const asking = waiting.filter((r) => !panel?.runs.some((a) => a.id === r.id && a.why === "answered")).length;
+  if (asking) return { tone: "wait", text: `Waiting: ${plural(asking, "Run needs", "Runs need")} a decision`, why: "No other work is going on." };
+  if (waiting.length) return { tone: "wait", text: `Answered: ${plural(waiting.length, "Run")} can go on`, why: waiting.length === 1 ? "All its answers are in. Needs you says how it goes on." : "All their answers are in. Needs you says how they go on." };
   if (!total) return { tone: "idle", text: "Idle: SIA has no Seats", why: "A Seat is room for one Run at a time. SIA's own settings say how many there are." };
   if (vm.runsTotal === 0 && !vm.runs.length) return { tone: "idle", text: "Idle", why: "No Run has started yet." };
   const reasons = idleReasons(vm);

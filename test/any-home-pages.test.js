@@ -141,7 +141,7 @@ test("a console that was given no home says what to run", () => {
 
 test("the first seconds of a home that is known are not told as having no factory", () => {
   const vm = buildConsole(null, { source: { kind: "none", contact: "absent", reason: "HTTP 404" } });
-  const now = factoryNow(vm, HOME);
+  const now = factoryNow(vm, { home: HOME, runs: [] });
   assert.equal(now.text, "Reading your factory's records");
   assert.match(now.why, /the terminal npm start runs in says why/);
 });

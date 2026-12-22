@@ -43,6 +43,15 @@ test("old, sample and missing data are never told as the present", () => {
   assert.equal(factoryNow(buildConsole(null, { source: { kind: "none", contact: "absent", reason: "x" } })).text, "No factory connected yet");
 });
 
+test("a Run that waits needs a decision only until the panel says that all its answers are in", () => {
+  const vm = vmOf({ seats: [{ id: 1, state: "waiting", segments: [] }], run_stats: { total: 2 }, runs: [{ id: "a-0001", state: "waiting", stations: [] }, { id: "a-0002", state: "waiting", stations: [] }] });
+  const now = (...answered) => factoryNow(vm, { home: null, runs: [{ n: 7, id: "a-0007", why: "stopped" }, ...answered.map((id) => ({ id, why: "answered" }))] });
+  assert.equal(now().text, "Waiting: 2 Runs need a decision");
+  assert.equal(now("a-0001").text, "Waiting: 1 Run needs a decision");
+  assert.deepEqual(now("a-0001", "a-0002"), { tone: "wait", text: "Answered: 2 Runs can go on", why: "All their answers are in. Needs you says how they go on." });
+  assert.equal(factoryNow(vm).text, "Waiting: 2 Runs need a decision", "without the panel's list nobody knows of an answer");
+});
+
 const READY = { ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: { items: [], decided: [], handedUp: [], pastScreen: [] }, questions: null, runs: [], places: [] } };
 const CHAT = { available: true, messages: [] };
 const states = (steps) => steps.map((s) => `${s.id}:${s.state}`).join(" ");
