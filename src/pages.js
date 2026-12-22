@@ -81,8 +81,8 @@ function renderRunRow(r) {
 function runsCovered(vm) {
   const span = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "the data's time window";
   if (!vm.listsOlderRuns) return `Runs seen in ${span}.${vm.runsTotal === null ? "" : ` SIA has started ${vm.runsTotal} in all.`}`;
+  if (vm.runsTotal === 0 || vm.records === "none") return "SIA has started no Run yet.";
   if (vm.runsTotal === null) return "The newest Runs on record; how many there were in all is not known.";
-  if (vm.runsTotal === 0) return "SIA has started no Run yet.";
   return vm.runs.length < vm.runsTotal ? `The newest ${vm.runs.length} of the ${vm.runsTotal} Runs SIA has started.` : `All ${vm.runsTotal} Runs SIA has started.`;
 }
 

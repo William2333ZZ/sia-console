@@ -447,7 +447,7 @@ export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, t
 /** The "Waiting on you" panel. Every piece of text from an item, a Run or an issue goes through esc(). */
 export function renderWaiting(st) {
   const d = st.data;
-  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date · " : d ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
+  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date · " : d && !d.setup ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
   if (st.available === false) return `${head}<p class="empty">This panel needs the local server: open the page with <code>npm start</code>.</p>`;
   if (!d) return `${head}<p class="empty">Loading…</p>`;
   const off = st.busy ? " disabled" : "";

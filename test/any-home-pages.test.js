@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { buildConsole } from "../src/model.js";
 import { factoryNow, firstSteps } from "../src/home.js";
 import { renderChatLog, renderWaiting } from "../src/render.js";
-import { renderSteps } from "../src/pages.js";
+import { renderRuns, renderSteps } from "../src/pages.js";
+import { listRuns } from "../src/runs.js";
 import { initialWaiting, needsSummary } from "../src/waiting.js";
 
 const evil = `<img src=x onerror="alert(1)">`;
@@ -44,6 +45,7 @@ test("without SIA's own program the panel says what to type and offers nothing t
   assert.match(html, /<code class="step-command">npm start -- --home \/h --sia ~\/sia<\/code>/);
   assert.doesNotMatch(html, /data-w="(order|stop|resume)"|Where this page says/);
   assert.equal(needsSummary(w).state, "setup");
+  assert.doesNotMatch(html, /open/, "nobody read how many things wait");
 });
 
 test("a stopped Run on a home that does one at a time shows the command to resume it, not a button that would time out", () => {
@@ -88,6 +90,11 @@ test("the first steps on a new home: connected once SIA answers, then the comman
   const github = firstSteps({ vm: fresh, waiting: waiting({ home: { ...HOME, local: false }, places: ON_GITHUB }), chat: CHAT });
   assert.match(step(github, "project").command, /^sia project onboard <owner>\/<repo> --check/);
   assert.match(step(github, "order").text, /click File on GitHub/);
+});
+
+test("the Runs page of a home where nothing happened says that no Run has started", () => {
+  const vm = vmOf({ records: "none", run_stats: { total: null }, older_runs: [], runs: [] });
+  assert.match(renderRuns(vm, listRuns(vm.runs)), /SIA has started no Run yet\./);
 });
 
 test("the first steps without claude, and with an Order that did not come from the chat", () => {
