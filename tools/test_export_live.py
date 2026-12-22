@@ -95,6 +95,64 @@ class ExportCase(unittest.TestCase):
         return export_live.build(self.home(**kw), window, now=NOW)
 
 
+LOCAL_REASON = ("Done. Merged into branch main of SIA's copy of the project; your own folder is as it was. "
+                "To bring the change in, run there: git pull /home/you/a-rather-long-folder-name/sia-home/kernel/projects/my-app/repo.git main")
+LOCAL_EVENTS = [
+    {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#1 Add a flag", "item": 1},
+    {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "repo": "local/my-app"},
+    {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {"implementer": "opencode"}},
+    {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "opencode"},
+    {"time": T(12, 20), "event": "call_finished", "attempt": "a-0001", "output": "I am done"},
+    {"time": T(12, 21), "event": "project_pr_merged", "attempt": "a-0001", "project": "my-app", "pr": 1001},
+    {"time": T(12, 22), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded", "reason": LOCAL_REASON},
+    {"time": T(12, 30), "event": "attempt_started", "attempt": "a-0002", "request": "#2 Improve SIA", "item": 2},
+]
+
+
+class LocalHome(ExportCase):
+    """A home as `sia start` makes it: Orders in the home itself, no GitHub, one program and no list of slots."""
+
+    def setUp(self):
+        cfg = {"github": {"kind": "local"}, "agent": {"adapter": "opencode"}, "projects": {"my-app": {"repo": "local/my-app"}}}
+        self.d = self.build(config=cfg, events=LOCAL_EVENTS)
+        self.runs = {r["id"]: r for r in self.d["runs"]}
+
+    def test_local_orders_have_no_link(self):
+        self.assertEqual({r["ref"] for r in self.runs.values()}, {None})
+
+    def test_a_local_merge_is_not_a_pull_request(self):
+        dv = self.d["deliverables"][0]
+        self.assertEqual((dv["agency"], dv["kind"], dv["number"], dv["link"]), ("my-app", "merge", None, ""))
+        self.assertIn("my-app: Merged", [f["text"] for f in self.d["feed"]])
+
+    def test_the_result_is_how_sia_says_it_ended_in_full(self):
+        self.assertEqual(self.runs["a-0001"]["result"], LOCAL_REASON)
+
+    def test_one_program_is_one_seat(self):
+        self.assertEqual([(s["name"], s["harness"]) for s in self.d["seats"]], [("Seat 1 · OpenCode", "opencode")])
+
+
+class Seats(ExportCase):
+    def names(self, agent, **more):
+        return [s["harness"] for s in self.build(config={"agent": agent, **more})["seats"]]
+
+    def test_parallel_runs_take_the_slots_in_turn(self):
+        two = {"slots": [{"implementer": "claude-code"}, {"implementer": "codex"}]}
+        self.assertEqual(self.names(two, parallel_attempts=3), ["claude-code", "codex", "claude-code"])
+        self.assertEqual(self.names(two, parallel_attempts=1), ["claude-code", "codex"])
+        self.assertEqual(self.names({"adapter": "codex"}, parallel_attempts=2), ["codex", "codex"])
+
+
+class OrderLinks(ExportCase):
+    def test_a_project_on_the_shared_queue_links_to_the_repo_its_orders_are_in(self):
+        cfg = {"github": {"kind": "gh", "repo": "me/orders"},
+               "projects": {"console": {"repo": "me/console"}, "own": {"repo": "me/own", "queue": "own"}}}
+        self.assertEqual(export_live.ticket_url(cfg, "console", 9), "https://github.com/me/orders/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "own", 9), "https://github.com/me/own/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "sia", 9), "https://github.com/me/orders/issues/9")
+        self.assertEqual(export_live.ticket_url({**cfg, "_sia_repo": "me/sia"}, "sia", 9), "https://github.com/me/sia/issues/9")
+
+
 class Lines(ExportCase):
     def setUp(self):
         self.d = self.build()
@@ -336,9 +394,9 @@ class Warnings(ExportCase):
         self.check(d, "config.json")
         self.assertEqual(d["seats"], [])
 
-    def test_missing_inbox(self):
+    def test_no_inbox_yet_is_not_a_problem(self):
         d = self.build(inbox=None)
-        self.check(d, "inbox.json")
+        self.assertEqual(d["warnings"], [])
         self.assertEqual(d["decisions"], [])
         self.assertEqual(len(d["seats"]), 4)
 
@@ -353,14 +411,17 @@ class Warnings(ExportCase):
         self.check(d, "inbox.json")
         self.assertEqual(d["decisions"], [])
 
-    def test_missing_plan(self):
+    def test_no_plan_reading_yet_is_not_a_problem(self):
         d = self.build(plan=None)
-        self.check(d, "plan.json")
+        self.assertEqual(d["warnings"], [])
         self.assertEqual(d["capacity"], [])
+
+    def test_corrupt_plan(self):
+        self.check(self.build(plan="[[["), "plan.json")
 
     def test_everything_missing_still_valid_output(self):
         d = self.build(events=None, config=None, inbox=None, plan=None)
-        self.assertEqual(len(d["warnings"]), 4)
+        self.assertEqual(len(d["warnings"]), 2)
         for k in ("seats", "runs", "decisions", "deliverables", "releases", "feed", "capacity"):
             self.assertEqual(d[k], [])
         json.dumps(d)
@@ -368,7 +429,7 @@ class Warnings(ExportCase):
 
 class Writing(ExportCase):
     def test_main_writes_file_with_warnings_and_no_tmp(self):
-        home = self.home(inbox=None)
+        home = self.home(inbox="[[[")
         out = home / "out" / "live.json"
         out.parent.mkdir()
         self.assertEqual(export_live.main(["x", str(home), str(out)]), 0)

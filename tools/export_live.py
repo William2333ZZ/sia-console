@@ -12,7 +12,7 @@ Usage: export_live.py <sia-home> <out-file> [--window MINUTES] [--watch SECONDS]
       Each Run step uses the station from call_started, else one inferred from the role.
   --line AGENCY=LINE (repeatable): line field for that Agency's Runs and steps (e.g. harmony=android-to-harmony);
       otherwise the line in its pipeline.json, else "default".
-  --sia-repo: repo for links to SIA's own Orders (or "sia_repo" at the top of config.json); without it, ref is null.
+  --sia-repo: repo for links to SIA's own Orders (or "sia_repo" at the top of config.json); without it, the repo SIA's Orders share (github.repo), else null.
 """
 import json
 import os
@@ -69,11 +69,14 @@ def first_of(e, *keys):
     return None
 
 
-def read_json(path: Path, warnings, what, default):
-    """Read a JSON file; on failure add a warning and return default, never raise."""
+def read_json(path: Path, warnings, what, default, may_be_absent=False):
+    """Read a JSON file; on failure add a warning and return default, never raise.
+    may_be_absent: SIA writes this file only once it has something to put in it, so no file is not a problem."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError:
+    except OSError as e:
+        if may_be_absent and isinstance(e, FileNotFoundError):
+            return default
         warnings.append(f"Cannot read {what}")
         return default
     except ValueError:
@@ -117,17 +120,36 @@ def load(home: Path, warnings=None):
 RUN_STATES = ("running", "waiting", "succeeded", "stopped")
 
 
+def is_local(cfg):
+    """The home keeps its Orders and merges in its own folder, without GitHub."""
+    return (cfg.get("github") or {}).get("kind") == "local"
+
+
 def ticket_url(cfg, agency, item):
-    """Order link, only if config gives the Agency a repo (owner/name); else None.
-    SIA's own repo: projects.sia.repo first, then --sia-repo (cfg["_sia_repo"]), then top-level sia_repo.
-    projects.sia is not a project: agencies and the PR fallback leave it out."""
-    proj = (cfg.get("projects") or {}).get(agency)
-    repo = proj.get("repo") if isinstance(proj, dict) else None
-    if not repo and agency == "sia":
-        repo = cfg.get("_sia_repo") or cfg.get("sia_repo")
-    if not repo or item is None:
+    """Order link: the repo the Agency's Orders are in, or None when the config names none or keeps Orders in the home.
+    A project's Orders are in its own repo only with queue "own"; else they share github.repo.
+    SIA's own: projects.sia.repo first, then --sia-repo (cfg["_sia_repo"]), then top-level sia_repo, then github.repo."""
+    if item is None or is_local(cfg):
         return None
-    return f"https://github.com/{repo}/issues/{item}"
+    proj = (cfg.get("projects") or {}).get(agency)
+    proj = proj if isinstance(proj, dict) else {}
+    shared = (cfg.get("github") or {}).get("repo")
+    if agency == "sia":
+        repo = proj.get("repo") or cfg.get("_sia_repo") or cfg.get("sia_repo") or shared
+    else:
+        repo = (proj.get("repo") and proj.get("queue") != "own" and shared) or proj.get("repo")
+    return f"https://github.com/{repo}/issues/{item}" if repo else None
+
+
+def seat_programs(cfg):
+    """The builder's program on each Seat. `agent` lists slots, or names one program for all of SIA (an older form).
+    More parallel Runs than slots take the slots in turn."""
+    agent = cfg.get("agent")
+    agent = agent if isinstance(agent, dict) else {}
+    slots = agent.get("slots") or ([{"implementer": agent["adapter"]}] if agent.get("adapter") else [])
+    parallel = cfg.get("parallel_attempts")
+    count = max(len(slots), parallel if isinstance(parallel, int) else 1) if slots else 0
+    return [slots[i % len(slots)] for i in range(count)]
 
 
 def pr_agency(e, r, projects):
@@ -187,13 +209,15 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"
             result = f"Installed v{v['version']}: {v['summary']}"
         elif state in ("running", "waiting"):
             result = ""
+        elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
+            result = r["reason"]
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = word + (f": {r['last']}" if r["last"] else "")
         return {"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
                 "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
-                "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)}
+                "result": result if result == r["reason"] else short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
     for a, r in runs.items():
@@ -221,8 +245,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
-    agent = cfg.get("agent")
-    slots = (agent.get("slots") if isinstance(agent, dict) else None) or []
+    slots, local = seat_programs(cfg), is_local(cfg)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
@@ -239,7 +262,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
 
     def run(a):
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "title": "", "agency": "sia", "category": "line",
-                                   "programs": {}, "state": "running", "last": "", "started": None, "ended": None,
+                                   "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
                                    "model": "", "models": {}})
 
     def close(a, t):
@@ -352,16 +375,18 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                 number = int(number) if number is not None else None
             except (TypeError, ValueError):
                 number = None
+            if local:  # SIA merged into its own copy of the project; the number it records names no pull request
+                number = None
             agency = pr_agency(e, r, projects)
-            deliverables.append({"at": t, "agency": agency, "kind": "pr", "number": number,
+            deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], 90),
                                  "run": a, "seat": r["seat"], "link": link})
-            merged = f"Merged PR #{number}" if number is not None else "Merged PR"
+            merged = "Merged" if local else f"Merged PR #{number}" if number is not None else "Merged PR"
             feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{agency}: {merged}" if agency else merged})
         elif k == "attempt_ended":
             close(a, t)
             r = run(a)
-            r["state"], r["ended"] = e.get("status", "ended"), t
+            r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, str(e.get("reason") or "")
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
                              "text": f"#{r['item']} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
@@ -440,7 +465,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     cut = start.isoformat(timespec="seconds")
     # decisions come from the decision-maker's inbox (what was asked, the answer, and when)
     decisions, pend = [], []
-    inbox = read_json(home / "kernel/channel/inbox.json", warnings, "inbox.json", {}).get("items") or []
+    inbox = read_json(home / "kernel/channel/inbox.json", warnings, "inbox.json", {}, may_be_absent=True).get("items") or []
     bad_items = 0
     for it in inbox:
         try:
@@ -461,7 +486,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     decisions.sort(key=lambda d: d["at"])
     usage = []
     try:
-        plan = read_json(home / "kernel/state/plan.json", warnings, "plan.json", {})
+        plan = read_json(home / "kernel/state/plan.json", warnings, "plan.json", {}, may_be_absent=True)
         for prog, rec in sorted(plan.items()):
             w = (rec.get("windows") or {}).get("seven_day") or {}
             used, cap = rec.get("tokens_today"), rec.get("tokens_limit")

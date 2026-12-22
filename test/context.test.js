@@ -89,6 +89,11 @@ test("the status summary says what each Agent is doing, versions, pauses, plan u
   );
 });
 
+test("a change merged without GitHub is told to the leader without a pull request number", () => {
+  const s = summarizeStatus({ deliverables: [{ at: "2026-12-11T14:34:53+08:00", agency: "my-app", kind: "merge", number: null, summary: "Add a flag" }] }, Date.parse(AT));
+  assert.match(s, /my-app merged: Add a flag/);
+});
+
 test("stale or empty status data is called out rather than presented as current", () => {
   assert.match(summarizeStatus(live, Date.parse("2026-12-11T17:23:09+08:00")), /Data as of: Dec 11 16:23 \(1 h ago, the export may have stopped\)/);
   assert.equal(summarizeStatus({}, Date.parse(AT)), "Data as of: unknown\nSeats: none");

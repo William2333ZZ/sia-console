@@ -856,7 +856,7 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
     const kind = str(r.kind);
     const number = num(r.number);
     const agency = str(r.agency);
-    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind || "Deliverable";
+    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind === "merge" ? "Merged" : kind || "Deliverable";
     return {
       ms: toMs(r.at),
       at: formatDateTime(r.at),

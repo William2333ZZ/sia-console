@@ -262,7 +262,7 @@ export function renderDeliverables(dv, runIds = new Set()) {
   const filt = dv.filter.length ? ` · only ${dv.filter.map(esc).join(", ")} (follows the filters above)` : "";
   const head = `<div class="card-head"><h2>Recent deliverables</h2><p class="muted small dv-filter"><span class="num">${n(dv.count)}</span> listed${filt}</p></div>`;
   if (!dv.count) {
-    if (!dv.filter.length) return `${head}${empty("No deliverables yet.", 'Merged pull requests and installed versions are listed here when a Run delivers one. Ask for something on <a href="#/">Home</a>.')}`;
+    if (!dv.filter.length) return `${head}${empty("No deliverables yet.", 'Merged changes and installed versions are listed here when a Run delivers one. Ask for something on <a href="#/">Home</a>.')}`;
     const todayN = dv.today.filter((t) => dv.filter.includes(t.label)).reduce((s, t) => s + n(t.count), 0);
     return `${head}${empty(`${dv.filter.join(", ")}: no deliverables (${todayN} today, none recently).`)}`;
   }

@@ -350,6 +350,11 @@ test("最近交付：倒序、按 Agency 筛、今天计数按 generated_at 所�
 });
 const toMsLocal = (s) => Date.parse(s);
 
+test("a change merged without GitHub is listed as merged, not as a pull request", () => {
+  const dv = buildDeliverables([{ at: "2026-12-10T08:00:00+08:00", agency: "my-app", kind: "merge", number: null, summary: "Add a flag" }]);
+  assert.equal(dv.items[0].text, "Merged");
+});
+
 test("Agency 选项也含窗口里没有产线、但有交付 / 在册的 Agency；选择不会被悄悄清掉", () => {
   const data = {
     seats: [{ id: 1, agency: "sia", segments: [] }],

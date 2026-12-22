@@ -67,7 +67,7 @@ function seatText(s) {
 }
 
 function deliveryText(d) {
-  const what = d.kind === "version" ? `installed v${d.number}` : d.kind === "pr" ? `merged PR #${d.number}` : `${d.kind ?? ""} ${d.number ?? ""}`.trim();
+  const what = d.kind === "version" ? `installed v${d.number}` : d.kind === "pr" ? `merged PR #${d.number}` : d.kind === "merge" ? "merged" : `${d.kind ?? ""} ${d.number ?? ""}`.trim();
   return `${formatDateTime(d.at) ?? d.at ?? ""} ${d.agency || "unknown"} ${what}${d.summary ? `: ${d.summary}` : ""}`;
 }
 
