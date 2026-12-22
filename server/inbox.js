@@ -1,0 +1,59 @@
+// SIA's inbox, read from `sia inbox --json` and checked once, here. The printed inbox is never taken apart: in it, what an
+// agent wrote in a question can look like another item.
+import { createHash } from "node:crypto";
+import { OLD_SIA } from "../src/waiting.js";
+import { runSia } from "./sia.js";
+
+const PRINTED_MAX = 20000;
+const REFUSED_BY_OLD_SIA = /unrecognized arguments: --json$/;
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const text = (v) => typeof v === "string";
+const textOrNull = (v) => v === null || text(v);
+const number = (v) => Number.isSafeInteger(v) && v >= 0;
+const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shape));
+const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
+
+const INBOX = {
+  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text }),
+  decided: listOf({ number, order: textOrNull, run: textOrNull, decision: text, about: text, rule: text }),
+  handed_up: listOf({ number, at: text, by: text, text }),
+  approved_past_screen: listOf({ order: text, title: text, hits: listOf({ kind: text, text }) }),
+};
+
+/** Stands for everything SIA says about one item. A click carries it back, so that it counts only for what the page showed. */
+const digestOf = (item) => createHash("sha256").update(JSON.stringify(item)).digest("hex");
+
+/**
+ * What waits, newest first: { items: [{ n, kind, run, order, about, text, triage, digest }], decided, handedUp, pastScreen }.
+ * From a SIA without `--json`: { old: true, printed }, with nothing in it that can be answered from the page.
+ * Throws when SIA fails or answers with something else. `sia` is { bin, home, env }.
+ */
+export async function readInbox(sia) {
+  let out;
+  try {
+    out = await runSia({ ...sia, args: ["inbox", "--json"] });
+  } catch (e) {
+    if (!REFUSED_BY_OLD_SIA.test(e.message)) throw e;
+    return { old: true, printed: (await runSia({ ...sia, args: ["inbox"] })).slice(0, PRINTED_MAX) };
+  }
+  let inbox = null;
+  try {
+    inbox = JSON.parse(out);
+  } catch {}
+  if (!fits(inbox, INBOX)) throw new Error("sia inbox --json answered with something this console cannot read. Update the console.");
+  return {
+    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, digest: digestOf(it) })).sort((a, b) => b.n - a.n),
+    decided: inbox.decided,
+    handedUp: inbox.handed_up,
+    pastScreen: inbox.approved_past_screen,
+  };
+}
+
+/** Why a click on item `n` cannot count, or null when the item still is what the page showed. */
+export function clickProblem(inbox, { n, digest }) {
+  if (inbox.old) return OLD_SIA;
+  const item = inbox.items.find((it) => it.n === n);
+  if (!item) return `Item ${n} no longer waits for you. Nothing was sent.`;
+  return item.digest === digest ? null : `Item ${n} is not what this page showed. Nothing was sent; read it again below.`;
+}

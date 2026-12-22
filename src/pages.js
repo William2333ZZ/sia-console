@@ -1,7 +1,7 @@
 // Pure functions: the icon bar, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { ICONS } from "./icons.js";
 import { PAGES, routeHref, runHref } from "./route.js";
-import { deliveredLink, empty, esc, runState, stationMark, stationShare } from "./render.js";
+import { deliveredLink, empty, esc, runState, stationMark, stationShare, typedSia } from "./render.js";
 import { formatSpan } from "./model.js";
 import { runFlow } from "./runs.js";
 
@@ -43,7 +43,7 @@ export function renderHomeNeeds(needs) {
   const problem = needs.problem ? `<p class="home-problem">${esc(needs.problem)} ${go("Open Needs you")}</p>` : "";
   const resumable = needs.resumable ? `<p class="muted small">${needs.resumable === 1 ? "1 Run is" : `${needs.resumable} Runs are`} stopped or ready to go on. ${go("Resume or abandon")}</p>` : "";
   if (!needs.count) {
-    const quiet = needs.state === "setup" ? `<p class="muted small">The console cannot read what waits for you yet: a setting is missing. ${go("See which one")}</p>` : problem || `<p class="muted small home-quiet">${ICONS.check}Nothing needs you right now.</p>`;
+    const quiet = needs.state === "setup" ? `<p class="muted small">The console cannot read what waits for you yet. ${go("See what it needs")}</p>` : problem || `<p class="muted small home-quiet">${ICONS.check}Nothing needs you right now.</p>`;
     return quiet + resumable;
   }
   const rows = needs.items.slice(0, HOME_NEEDS).map((i) => `<li><a class="need-row" href="#/needs"><span class="w-kind">${esc(i.kind)}</span><span class="need-text">${esc(i.text)}</span>${ICONS.arrow}</a></li>`).join("");
@@ -53,7 +53,8 @@ export function renderHomeNeeds(needs) {
 
 const STEP_WORDS = { done: "Done", next: "Do this next", todo: "Later" };
 
-export function renderSteps(steps) {
+/** `home` is the SIA home as the server knows it; it says what to type where a step says `sia`. */
+export function renderSteps(steps, home = null) {
   if (!steps) return "";
   const rows = steps
     .map((s, i) => {
@@ -63,7 +64,7 @@ export function renderSteps(steps) {
     })
     .join("");
   const done = steps.filter((s) => s.state === "done").length;
-  return `<section class="card guide" aria-labelledby="guide-title"><div class="card-head"><h2 id="guide-title">Get your first Run going</h2><p class="muted small"><span class="num">${done}</span> of <span class="num">${steps.length}</span> done</p></div><ol class="steps">${rows}</ol></section>`;
+  return `<section class="card guide" aria-labelledby="guide-title"><div class="card-head"><h2 id="guide-title">Get your first Run going</h2><p class="muted small"><span class="num">${done}</span> of <span class="num">${steps.length}</span> done</p></div><ol class="steps">${rows}</ol>${home?.sia ? `<p class="muted small steps-typed">${typedSia("a step", home.sia)}</p>` : ""}</section>`;
 }
 
 // ---------- Runs ----------
@@ -80,8 +81,9 @@ function renderRunRow(r) {
 function runsCovered(vm) {
   const span = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "the data's time window";
   if (!vm.listsOlderRuns) return `Runs seen in ${span}.${vm.runsTotal === null ? "" : ` SIA has started ${vm.runsTotal} in all.`}`;
+  if (vm.runsTotal === 0 || vm.records === "none") return "SIA has started no Run yet.";
   if (vm.runsTotal === null) return "The newest Runs on record; how many there were in all is not known.";
-  if (vm.runsTotal === 0) return "SIA has started no Run yet.";
+  if (vm.runsTotal === 1) return "The only Run SIA has started.";
   return vm.runs.length < vm.runsTotal ? `The newest ${vm.runs.length} of the ${vm.runsTotal} Runs SIA has started.` : `All ${vm.runsTotal} Runs SIA has started.`;
 }
 

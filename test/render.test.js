@@ -72,7 +72,7 @@ test("输出转义：标题、理由、模型、last_line、机器名里的 HTML
     releases: [{ version: evil, at: WIN.start, summary: evil }],
     paused: [evil],
     capacity: [{ harness: evil, percent: 10 }],
-  }, { source: { kind: "sample", reason: evil } });
+  }, { source: { kind: "none", reason: evil } });
   const html = Object.values(renderConsole(vm)).join("");
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch(html, /onerror="/);
@@ -123,7 +123,7 @@ test("空闲产线只写一句：空闲多久（几点起）；没有活动写�
 });
 
 test("叫法：时间线的行叫“N 号 Claude Code”，不叫席位也不叫产线 N；产线指 Line", () => {
-  for (const data of [live, read("../data/sample.json")]) {
+  for (const data of [live, read("./fixtures/factory.json")]) {
     const all = Object.values(renderConsole(buildConsole(data))).join("");
     assert.match(all, /Seat 1 · Claude Code/);
     assert.match(all, /<h2>Timeline<\/h2>/);
@@ -143,7 +143,7 @@ test("叫法：时间线的行叫“N 号 Claude Code”，不叫席位也不叫
     feed: [{ at: WIN.start, seat: 1, kind: "end", text: "done" }],
     releases: [{ version: 9, at: WIN.start, seat: 1, summary: "x" }],
     deliverables: [{ at: WIN.start, agency: "sia", kind: "version", number: 9, summary: "x", run: "a-0001", seat: 1 }, { at: WIN.start, agency: "console", kind: "pr", number: 2, summary: "y", run: "a-0002", seat: 2 }],
-  }, { source: { kind: "sample", reason: "HTTP 404" } }))).join("");
+  }))).join("");
   assert.doesNotMatch(en, CJK);
   const all = Object.values(renderConsole(buildConsole(live))).join("");
   assert.match(all, /Seat 7 · Codex/);
@@ -371,11 +371,11 @@ test("顶栏：今天各 Agency 交付了几个，不受筛选影响", () => {
 });
 
 test("页面内容里没有表情符号（真实数据、样例数据、带选择的状态都查）", () => {
-  const sample = read("../data/sample.json");
+  const sample = read("./fixtures/factory.json");
   const states = [
     buildConsole(live),
     buildConsole(live, { selection: { harness: ["codex"] } }),
-    buildConsole(sample, { source: { kind: "sample", reason: "HTTP 404" } }),
+    buildConsole(sample),
     buildConsole({}),
   ];
   for (const vm of states) {
@@ -384,8 +384,8 @@ test("页面内容里没有表情符号（真实数据、样例数据、带选�
   }
 });
 
-test("样例数据提示：样例时如实标出原因，实时数据不显示", () => {
-  assert.match(renderSourceBanner({ kind: "sample", reason: "HTTP 404" }), /Sample data[\s\S]*HTTP 404/);
+test("no data: every page says so, with the reason; the factory's own data has no such bar", () => {
+  assert.match(renderSourceBanner({ kind: "none", reason: "HTTP 404" }), /No data to show[\s\S]*HTTP 404/);
   assert.equal(renderSourceBanner({ kind: "live", reason: "" }), "");
 });
 

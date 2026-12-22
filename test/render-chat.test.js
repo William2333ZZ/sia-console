@@ -75,7 +75,7 @@ test("filed, discarded and invalid cards have no buttons and say what happened i
 
 test("while the leader answers, its words appear as they come; a card being written is announced, not shown raw", () => {
   assert.equal(renderChatPending(null), "");
-  assert.match(renderChatPending({ raw: "" }), /Reading the goal, issues and Agency state…/);
+  assert.match(renderChatPending({ raw: "" }), /Reading the factory's state…/);
   const html = renderChatPending({ raw: `好的，${evil}` });
   assert.match(html, /好的，&lt;img/);
   assert.match(html, /class="caret"/);

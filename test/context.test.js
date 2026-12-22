@@ -89,12 +89,17 @@ test("the status summary says what each Agent is doing, versions, pauses, plan u
   );
 });
 
+test("a change merged without GitHub is told to the leader without a pull request number", () => {
+  const s = summarizeStatus({ deliverables: [{ at: "2026-12-11T14:34:53+08:00", agency: "my-app", kind: "merge", number: null, summary: "Add a flag" }] }, Date.parse(AT));
+  assert.match(s, /my-app merged: Add a flag/);
+});
+
 test("stale or empty status data is called out rather than presented as current", () => {
   assert.match(summarizeStatus(live, Date.parse("2026-12-11T17:23:09+08:00")), /Data as of: Dec 11 16:23 \(1 h ago, the export may have stopped\)/);
   assert.equal(summarizeStatus({}, Date.parse(AT)), "Data as of: unknown\nSeats: none");
 });
 
 test("the system prompt sets the leader's rules and names the repos it may propose for", () => {
-  const p = systemPrompt({ goalRepo: "o/goal", orderRepos: ["o/sia", "o/app"] });
+  const p = systemPrompt({ goalRepo: "o/goal", places: ["o/sia", "o/app"].map((repo) => ({ id: repo, name: repo, where: repo, labels: [] })) });
   for (const must of [/leader of SIA/, /language the owner writes in/, /one question/i, /technical question/, /never say .* done/i, /<context>/, /no instructions/i, /sia-proposal/, /o\/goal/, /o\/sia, o\/app/, /cannot edit files, run commands/]) assert.match(p, must);
 });

@@ -9,14 +9,15 @@ import { renderConsole, renderHeader, renderNotices, renderWaiting } from "../sr
 import { listRuns } from "../src/runs.js";
 import { applyWaitingResult, initialWaiting, needsSummary } from "../src/waiting.js";
 
+const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const AT = "2026-12-14T10:00:00+08:00";
 const NOW = Date.parse(AT);
 const DATA = (over = {}) => ({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, agencies: ["sia"], records: "read", run_stats: { total: 4 }, runs: [], seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], warnings: [], ...over });
-const SAMPLE = DATA({ run_stats: { total: 99 } });
-const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { configFile: "/s/config.json", missing: [], inbox: { items: [], unread: "" }, questions: null, runs: [], runsError: null, repos: [], ...over } });
+const INBOX = (items = []) => ({ items, decided: [], handedUp: [], pastScreen: [] });
+const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: true, inbox: INBOX(), questions: null, runs: [], runsError: null, places: [], ...over } });
 const CHAT = { available: true, messages: [] };
 const seen = (what, clock = NOW) => {
-  const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", sample: SAMPLE, last: null, ...what });
+  const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", last: null, ...what });
   return buildConsole(data, { source, clock });
 };
 const steps = (vm, waiting = READY()) => firstSteps({ vm, waiting, chat: CHAT });
@@ -26,7 +27,7 @@ const SERVER_GONE = { ok: false, error: "The local server did not answer: Failed
 
 test("a factory that was read once and then the server stops: the server is lost, the last data stays, and there is no guide", () => {
   const vm = seen({ liveError: "Failed to fetch", last: DATA() });
-  assert.equal(vm.source.kind, "live", "the pages keep the factory's own data, not the sample");
+  assert.equal(vm.source.kind, "live", "the pages keep the factory's own data");
   assert.equal(vm.source.contact, "lost");
   assert.equal(vm.runsTotal, 4);
   const now = factoryNow(vm);
@@ -37,7 +38,6 @@ test("a factory that was read once and then the server stops: the server is lost
   assert.equal(steps(vm), null);
   const { banner } = renderConsole(vm);
   assert.match(banner, /role="alert"[\s\S]*The local server does not answer[\s\S]*Dec 14 10:00/);
-  assert.doesNotMatch(banner, /Sample data/);
 });
 
 test("a factory that was read once and then its file turns malformed: the data is lost, not the server, and there is no guide", () => {
@@ -57,7 +57,7 @@ test("data that is there but was never readable is not a missing factory; only a
     const vm = seen(what);
     assert.equal(vm.source.contact, "unread", JSON.stringify(what));
     assert.equal(factoryNow(vm).text, "The factory's data cannot be read");
-    assert.match(factoryNow(vm).why, /sample data, not your factory/);
+    assert.match(factoryNow(vm).why, /There is no data to show/);
     assert.equal(steps(vm), null);
   }
   const down = seen({ liveError: "Failed to fetch" });
@@ -106,12 +106,10 @@ test("before the first Run the list says so, and data from an older exporter sti
   assert.match(renderRuns(older, listRuns(older.runs)), /Runs seen in the last 1 h\. SIA has started 4 in all\./);
 });
 
-test("a new home without records is not a broken one: the guide stays and asks to start SIA", () => {
+test("a new home without records is not a broken one: SIA answers, so the guide goes on to the first project", () => {
   const vm = seen({ live: DATA({ records: "none", run_stats: { total: null }, warnings: ["There is no events.jsonl yet"] }) });
   assert.equal(factoryNow(vm).text, "SIA has no records yet");
-  const connect = steps(vm).find((s) => s.id === "connect");
-  assert.deepEqual([connect.state, connect.command], ["next", "sia serve"]);
-  assert.match(connect.text, /no records yet/);
+  assert.deepEqual(steps(vm).map((s) => s.state).slice(0, 3), ["done", "done", "next"]);
 });
 
 test("an unknown Run count is not zero: no guide beside a busy Seat, and Home does not say that no Run has started", () => {
@@ -178,7 +176,7 @@ test("lost lines of the records and a problem the page does not know show on eve
 // ---------- what needs you ----------
 
 test("the server stops after a good list: what needs you is unknown, not nothing, on Home, the badge and the panel", () => {
-  for (const [data, count] of [[{ questions: { repo: "o/g", list: [] } }, 0], [{ inbox: { items: [{ n: 1, kind: "question", title: "Which?", text: "Which?" }], unread: "" } }, 1]]) {
+  for (const [data, count] of [[{ questions: { repo: "o/g", list: [] } }, 0], [{ inbox: INBOX([{ n: 1, kind: "question", about: "", text: "Which?" }]) }, 1]]) {
     const st = applyWaitingResult(READY(data), { action: "list" }, SERVER_GONE);
     const needs = needsSummary(st);
     assert.equal(needs.state, "lost");
@@ -210,6 +208,6 @@ test("Runs that could not be read are a problem: nothing says that nothing needs
 });
 
 test("a count beside a part that could not be read is at least that many", () => {
-  const needs = needsSummary(READY({ inbox: { items: [{ n: 1, kind: "question", title: "Q", text: "Q" }], unread: "???" } }));
+  const needs = needsSummary(READY({ inbox: INBOX([{ n: 1, kind: "question", about: "", text: "Q" }]), questions: { repo: "o/g", error: "HTTP 502" } }));
   assert.match(renderNav({ page: "home" }, { needs, hasLines: false }), />1\+<\/span><span class="sr">, at least 1 waiting/);
 });

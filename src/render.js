@@ -1,6 +1,6 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
-import { PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { KINDS, TEXT_MAX, ORDER_BODY_MAX, confirmText, needsSummary } from "./waiting.js";
+import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
+import { KERNEL_CHANGE, KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
 import { STATION_LABELS, formatClock, labelOf } from "./model.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
@@ -30,8 +30,7 @@ export function renderSourceBanner(src, asOf = null) {
   if (!src) return "";
   if (src.contact === "lost") return alertBanner("Contact lost", `${src.serverDown ? "The local server does not answer." : "The factory's data cannot be read now; Home says why."} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
   if (src.kind === "live") return "";
-  if (src.kind === "none") return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
-  return `<p class="banner" role="status"><strong>Sample data</strong><span>Not live. Reason: ${esc(src.reason || "unknown")}</span></p>`;
+  return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
 }
 
 /** Problems in the data that make this page misleading, in plain words; the original text is one click away. None here: "". */
@@ -262,7 +261,7 @@ export function renderDeliverables(dv, runIds = new Set()) {
   const filt = dv.filter.length ? ` · only ${dv.filter.map(esc).join(", ")} (follows the filters above)` : "";
   const head = `<div class="card-head"><h2>Recent deliverables</h2><p class="muted small dv-filter"><span class="num">${n(dv.count)}</span> listed${filt}</p></div>`;
   if (!dv.count) {
-    if (!dv.filter.length) return `${head}${empty("No deliverables yet.", 'Merged pull requests and installed versions are listed here when a Run delivers one. Ask for something on <a href="#/">Home</a>.')}`;
+    if (!dv.filter.length) return `${head}${empty("No deliverables yet.", 'Merged changes and installed versions are listed here when a Run delivers one. Ask for something on <a href="#/">Home</a>.')}`;
     const todayN = dv.today.filter((t) => dv.filter.includes(t.label)).reduce((s, t) => s + n(t.count), 0);
     return `${head}${empty(`${dv.filter.join(", ")}: no deliverables (${todayN} today, none recently).`)}`;
   }
@@ -390,16 +389,48 @@ const wButton = (action, label, { n = "", primary = false, off = "", of = "" } =
 const NOT_KNOWN = `<p class="w-hint">Not known until the server answers.</p>`;
 
 function renderWaitingItem(it, st, off) {
-  const kind = Object.hasOwn(KINDS, it.kind) ? it.kind : "other";
   const key = `reply:${it.n}`;
-  const meta = `<p class="w-meta"><span class="w-kind wk-${kind}">${KINDS[kind]}</span><b class="mono">#${esc(it.n)}</b><span class="muted">${it.run ? `asked by Run ${esc(it.run)}` : "Run not stated"}</span></p>`;
-  const body = `${it.title ? `<p class="w-title">${esc(it.title)}</p>` : ""}<div class="w-text">${esc(it.text)}</div>`;
-  // The controls follow what the Kernel printed as the item's last line, not the console's guess at its kind.
-  let controls = `<p class="w-hint">The inbox does not say which command this item takes, so there is nothing to click here. See what <code>sia inbox</code> printed below and use the terminal.</p>`;
-  if (it.act === "answer") controls = `${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 2, off)}<div class="w-actions">${wButton("answer", "Send answer", { n: it.n, primary: true, off })}</div>`;
-  if (it.act === "verdict")
+  const takes = labelOf(TAKES, it.kind, []);
+  const from = [it.order && `Order ${it.order}`, it.run ? `asked by Run ${it.run}` : "Run not stated"].filter(Boolean).join(" · ");
+  const meta = `<p class="w-meta"><span class="w-kind">${esc(labelOf(KINDS, it.kind))}</span><b class="mono">#${esc(it.n)}</b><span class="muted">${esc(from)}</span></p>`;
+  const title = it.about && it.about !== `Order ${it.order}` ? `<p class="w-title">${esc(it.about)}</p>` : "";
+  const body = `${title}<div class="w-text">${esc(it.text)}</div>${it.triage ? `<p class="w-hint">${esc(it.triage)}</p>` : ""}`;
+  let controls = `<p class="w-hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
+  if (takes.includes("answer")) controls = `${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 2, off)}<div class="w-actions">${wButton("answer", "Send answer", { n: it.n, primary: true, off })}</div>`;
+  if (takes.includes("accept"))
     controls = `${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 2, off)}<p class="w-hint">A note is optional to accept and required to reject.</p><div class="w-actions">${wButton("accept", "Accept", { n: it.n, primary: true, off })}${wButton("reject", "Reject", { n: it.n, off })}</div>`;
   return `<li class="w-item" data-item="${esc(it.n)}">${meta}${body}${controls}</li>`;
+}
+
+const renderHandedUp = (x) => `<li class="w-item"><p class="w-meta"><span class="w-kind">${fromWhom(x)}</span><b class="mono">#${esc(x.number)}</b></p><div class="w-text">${esc(x.text)}</div><p class="w-hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p></li>`;
+
+/** Everything the inbox says that does not wait for the person: what the triage agent decided, what the keeper let past the word screen. */
+function renderSettled({ decided, pastScreen }) {
+  const block = (title, rows, undo) => (rows.length ? `<details class="w-raw"><summary>${title}</summary><ul class="notice-raw">${rows.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><p>${undo}</p></details>` : "");
+  return (
+    block("Decided by the triage agent, not waiting for you", decided.map((r) => `#${r.number} ${r.decision}: ${r.about} (${[r.order && `Order ${r.order}`, r.run && `Run ${r.run}`, r.rule].filter(Boolean).join(", ")})`), `If you disagree, type <code>sia overrule &lt;number&gt; "reason"</code> in a terminal.`) +
+    block("Approved by the keeper although the word screen stopped them", pastScreen.map((o) => `Order ${o.order} ${o.title} (${o.hits.map((h) => `${h.kind}: ${h.text}`).join("; ")})`), "If you disagree, close the Order before work starts, or stop SIA.")
+  );
+}
+
+function renderOrder(o) {
+  const command = `<code>sia approve ${esc(o.n)}</code>`;
+  const how = o.failed ? `It was not done, and SIA does not try it again by itself. Runs says how it ended. In a terminal, ${command} runs it again.` : `Nothing runs before you approve it, in a terminal: ${command}`;
+  return `<li class="w-item"><p class="w-meta"><span class="w-kind">${orderKind(o)}</span><b class="mono">#${esc(o.n)}</b></p><div class="w-text">${esc(o.title)}</div><p class="w-hint">${how}</p></li>`;
+}
+
+function renderKernelChange(c) {
+  return `<li class="w-item"><p class="w-meta"><span class="w-kind">${KERNEL_CHANGE}</span><b>Run <span class="mono">${esc(c.n)}</span></b></p><div class="w-text">${esc(c.text)}</div><p class="w-hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p></li>`;
+}
+
+function renderInbox(st, off) {
+  const { inbox, orders, kernel, questions } = st.data;
+  if (!inbox) return "";
+  if (inbox.error) return `<p class="w-error"><b>The inbox could not be read:</b> ${esc(inbox.error)}</p>`;
+  if (inbox.old) return `<p class="w-error" role="alert"><b>Nothing can be answered from here yet.</b> ${esc(OLD_SIA)}</p><div class="w-raw"><p>Until then, answer in a terminal. This is what <code>sia inbox</code> prints:</p><pre>${esc(inbox.printed)}</pre></div>`;
+  const waits = [...inbox.items.map((it) => renderWaitingItem(it, st, off)), ...inbox.handedUp.map(renderHandedUp)].join("");
+  const none = st.lost || orders?.length || kernel?.length ? "" : questions?.error ? `<p class="w-hint">The inbox is empty.</p>` : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+  return (waits ? `<ul class="w-list">${waits}</ul>` : none) + renderSettled(inbox);
 }
 
 function renderConfirm(st, off) {
@@ -413,31 +444,42 @@ function renderWaitingRuns(st, off) {
   const rows = d.runs
     .map((r) => {
       const what = [r.item !== null ? `#${r.item}` : "", r.title].filter(Boolean).join(" ");
-      const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="w-actions">${wButton("resume", "Resume", { n: r.n, primary: true, off })}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
+      // With one Run at a time, sia resume works on the Run until it ends: that belongs in a terminal
+      const resume = d.home.serial ? `<span class="w-hint">To resume it, type <code>sia resume ${esc(r.n)}</code> in a terminal.</span>` : wButton("resume", "Resume", { n: r.n, primary: true, off });
+      const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="w-actions">${resume}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
       return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b><span class="w-kind">${r.why === "stopped" ? "Stopped" : "All answers in"}</span></p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
     })
     .join("");
   const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
-  const note = rows ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
+  const note = rows && !d.home.serial ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
   return `<h3 class="sub">Stop and resume</h3>${stop}${rows ? `<ul class="w-list">${rows}</ul>${note}` : none}`;
 }
 
 function renderOrderForm(st, off) {
-  const repos = st.data.repos ?? [];
-  if (!repos.length) return `<h3 class="sub">Place an Order</h3><p class="w-hint">No project is registered (<code>orderRepos</code> in the settings file is empty).</p>`;
-  const chosen = st.drafts["order:repo"] ?? repos[0];
-  const options = repos.map((r) => `<option value="${esc(r)}"${r === chosen ? " selected" : ""}>${esc(r)}</option>`).join("");
+  const { places, gh, setup } = st.data;
+  const head = `<h3 class="sub">Place an Order</h3>`;
+  const cannot = (why) => `${head}<p class="w-hint">${why}</p>`;
+  if (!places.length) return cannot("This home's settings name no project and no repository for Orders.");
+  const inHome = places.every((p) => p.where === null);
+  if (inHome && setup) return cannot("Not possible until the console can run SIA's own program: see above.");
+  if (!inHome && !gh) return cannot("This home keeps its Orders on GitHub. The <code>gh</code> program is not on this computer, so the console cannot file one.");
+  const chosen = chosenPlace(st);
+  const option = (key, label) => `<option value="${esc(key)}"${key === chosen.key ? " selected" : ""}>${esc(label)}</option>`;
+  const options = (chosen.place ? "" : option(chosen.key, `${chosen.label}, no longer there`)) + places.map((p) => option(placeKey(p), placeLabel(p))).join("");
+  const how = inHome
+    ? "Adds the Order to this SIA home. It does not approve it: SIA answers with the command that does, for a terminal."
+    : "Files the issue in the chosen project's repository with <code>gh</code>. It does not approve it: the Order still has to be approved before work starts.";
   const title = `<input type="text" data-w-draft="order:title" maxlength="${TITLE_MAX}" aria-label="Order title" placeholder="Title" value="${esc(st.drafts["order:title"] ?? "")}"${off}>`;
-  return `<h3 class="sub">Place an Order</h3><div class="w-form"><select data-w-draft="order:repo" aria-label="Project"${off}>${options}</select>${title}${draftBox("order:body", st.drafts["order:body"], "Order body", 4, off, ORDER_BODY_MAX)}<p class="w-hint">Files the issue in the chosen project's repository with <code>gh</code>. It does not approve it: the Order still has to be approved before work starts.</p><div class="w-actions">${wButton("order", "File Order", { primary: true, off })}</div></div>`;
+  return `${head}<div class="w-form"><select data-w-draft="order:place" aria-label="Project"${off}>${options}</select>${title}${draftBox("order:body", st.drafts["order:body"], "Order body", 4, off, ORDER_BODY_MAX)}<p class="w-hint">${how}</p><div class="w-actions">${wButton("order", "File Order", { primary: true, off })}</div></div>`;
 }
 
-const SETUP_KEYS = { siaHome: "the SIA home directory", siaBin: "the sia program" };
-const SETUP_EXAMPLES = { siaHome: `"siaHome": "/home/you/sia-home"`, siaBin: `"siaBin": "/home/you/sia-home/bin/sia"` };
+/** What stands for the word `sia` in the commands a page shows. */
+export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, type <code>${esc(sia)}</code>.`;
 
 /** The "Waiting on you" panel. Every piece of text from an item, a Run or an issue goes through esc(). */
 export function renderWaiting(st) {
   const d = st.data;
-  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date · " : d ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
+  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date · " : d && !d.setup ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
   if (st.available === false) return `${head}<p class="empty">This panel needs the local server: open the page with <code>npm start</code>.</p>`;
   if (!d) return `${head}<p class="empty">Loading…</p>`;
   const off = st.busy ? " disabled" : "";
@@ -447,21 +489,9 @@ export function renderWaiting(st) {
   const notice = st.notice ? `<p class="w-error" role="alert">${esc(st.notice)}</p>` : "";
   const lost = st.lost ? `<p class="w-error" role="alert"><b>What waits for you now is unknown.</b> ${esc(st.lost)}. Anything below is from the last answer.</p>` : "";
   const busy = st.busy ? `<p class="w-hint" role="status">Working…</p>` : "";
-  const setup = d.missing.length
-    ? `<p class="w-setup" role="status"><b>Not set up:</b> add ${d.missing.map((k) => `<code>${esc(k)}</code>`).join(" and ")} to <code>${esc(d.configFile)}</code>, then restart <code>npm start</code>. ${d.missing.map((k) => `<code>${esc(k)}</code> is the absolute path of ${SETUP_KEYS[k] ?? "that setting"}, for example <code>${esc(SETUP_EXAMPLES[k] ?? "")}</code>.`).join(" ")} Until then the inbox, Stop and Resume are not available.</p>`
-    : "";
-  let inbox = "";
-  if (d.inbox?.error) inbox = `<p class="w-error"><b>The inbox could not be read:</b> ${esc(d.inbox.error)}</p>`;
-  else if (d.inbox) {
-    const raw = d.inbox.raw?.trim() ? `<details class="w-raw"><summary>What <code>sia inbox</code> printed</summary><pre>${esc(d.inbox.raw)}</pre></details>` : "";
-    const decided = d.inbox.decided ? `<details class="w-raw"><summary>Already decided by the triage Agent (not waiting on you)</summary><pre>${esc(d.inbox.decided)}</pre></details>` : "";
-    // Text the console does not recognise is shown in the open, never dropped: it may be something waiting.
-    const unread = d.inbox.unread
-      ? `<p class="w-error" role="alert"><b>Part of the inbox could not be read.</b> This is the text <code>sia inbox</code> printed that the console does not recognise; it has no controls, so use the terminal for it.</p><div class="w-raw"><pre>${esc(d.inbox.unread)}</pre></div>`
-      : "";
-    const none = unread || st.lost ? "" : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
-    inbox = (d.inbox.items.length ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : none) + unread + decided + raw;
-  }
+  const setup = d.setup ? `<div class="w-setup" role="status"><p><b>Not set up.</b> ${esc(d.setup.text)}</p><code class="step-command">${esc(d.setup.command)}</code></div>` : "";
+  const typed = [...(d.kernel ?? []).map(renderKernelChange), ...(d.orders ?? []).map(renderOrder)].join("");
+  const terminal = typed ? `<ul class="w-list">${typed}</ul>` : "";
   const q = d.questions;
   const questions = !q
     ? ""
@@ -471,26 +501,29 @@ export function renderWaiting(st) {
         : q.list.length
           ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
           : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
-  const runs = d.missing.length ? "" : renderWaitingRuns(st, off);
-  return `${head}${lost}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}`;
+  const runs = d.setup ? "" : renderWaitingRuns(st, off);
+  const sia = d.home.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
+  return `${head}${lost}${result}${notice}${busy}${setup}${renderInbox(st, off)}${terminal}${questions}${runs}${renderOrderForm(st, off)}${sia}`;
 }
 
 // ---------- Chat with leader ----------
 
 function renderCard(p, busy) {
   const kind = Object.hasOwn(PROPOSAL_KINDS, p.kind) ? PROPOSAL_KINDS[p.kind] : null;
+  const where = cardTarget(p);
   const field = (name, value) => (value ? `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>` : "");
-  const fields = `<dl class="prop-fields">${field("To", p.repo)}${field("Labels", (p.labels ?? []).join(", "))}${field("Title", p.title)}</dl>${p.body ? `<div class="prop-body">${esc(p.body)}</div>` : ""}`;
+  const fields = `<dl class="prop-fields">${field("To", where === null ? `${p.repo === "sia" ? "SIA itself" : p.repo}, in this SIA home` : where)}${field("Labels", (p.labels ?? []).join(", "))}${field("Title", p.title)}</dl>${p.body ? `<div class="prop-body">${esc(p.body)}</div>` : ""}`;
   const head = `<p class="prop-kind">Proposal · ${esc(kind ? kind.label : p.kind || "unreadable card")}</p>`;
   if (p.status === "invalid") return `<article class="prop is-invalid">${head}${fields}<p class="prop-state">This card is malformed and cannot be filed: ${esc(p.reason)}. Ask leader to rewrite it.</p></article>`;
   if (p.status === "discarded") return `<article class="prop is-discarded">${head}${fields}<p class="prop-state">Discarded, not filed.</p></article>`;
   if (p.status === "filed") {
     const link = GITHUB_ISSUE.test(p.url ?? "") ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">#${esc(p.number)}</a>` : `#${esc(p.number)}`;
-    return `<article class="prop is-filed">${head}${fields}<p class="prop-state">Filed: ${link}</p></article>`;
+    return `<article class="prop is-filed">${head}${fields}<p class="prop-state">${p.said ? `Filed. ${esc(p.said)}` : `Filed: ${link}`}</p></article>`;
   }
   const off = busy ? " disabled" : "";
-  const note = `"File on GitHub" opens this issue in ${esc(p.repo)}. Nothing is filed until you click.${kind?.target === "order" ? " An Order still needs approval before work starts." : ""}`;
-  return `<article class="prop is-open">${head}${fields}<p class="prop-note">${note}</p>${p.error ? `<p class="prop-error">Not filed: ${esc(p.error)}</p>` : ""}${busy ? `<p class="prop-note">Working…</p>` : ""}<div class="prop-actions"><button type="button" class="btn btn-primary" data-file="${esc(p.id)}"${off}>File on GitHub</button><button type="button" class="btn" data-discard="${esc(p.id)}"${off}>Discard</button></div></article>`;
+  const button = where === null ? "File Order" : "File on GitHub";
+  const note = `"${button}" ${where === null ? "adds this Order to this SIA home" : `opens this issue in ${esc(where)}`}. Nothing is filed until you click.${kind?.target === "order" ? " An Order still needs approval before work starts." : ""}`;
+  return `<article class="prop is-open">${head}${fields}<p class="prop-note">${note}</p>${p.error ? `<p class="prop-error">Not filed: ${esc(p.error)}</p>` : ""}${busy ? `<p class="prop-note">Working…</p>` : ""}<div class="prop-actions"><button type="button" class="btn btn-primary" data-file="${esc(p.id)}"${off}>${button}</button><button type="button" class="btn" data-discard="${esc(p.id)}"${off}>Discard</button></div></article>`;
 }
 
 function renderMessage(m, busyCards) {
@@ -503,16 +536,18 @@ function renderMessage(m, busyCards) {
 }
 
 /** The chat log. available false: the page is not served by the local server, so chat cannot work. */
-export function renderChatLog({ available, messages, busyCards = new Set() }) {
+export function renderChatLog({ available, leader = true, messages, busyCards = new Set() }) {
   if (available === false) return `<li class="chat-empty">Chat needs the page opened with <code>npm start</code>. This page is not served by the local server.</li>`;
+  const without = leader ? "" : `<li class="chat-empty">The leader is Claude Code, and the <code>claude</code> program is not on this computer, so there is no chat. The other pages work without it. To ask for something yourself, use <a href="#/needs">Place an Order</a>.</li>`;
+  if (!leader && !messages.length) return without;
   if (!messages.length) return `<li class="chat-empty">No messages yet. The leader first says back what it understood. Anything to record becomes a card, filed only when you click.</li>`;
-  return messages.map((m) => renderMessage(m, busyCards)).join("");
+  return messages.map((m) => renderMessage(m, busyCards)).join("") + without;
 }
 
 /** The reply leader is writing: text arrives in pieces; a proposal card in progress is not shown raw. */
 export function renderChatPending(pending) {
   if (!pending) return "";
   const { text, drafting } = streamingText(pending.raw);
-  const body = text ? `<p class="msg-text">${esc(text)}<i class="caret" aria-hidden="true"></i></p>` : `<p class="msg-text muted">Reading the goal, issues and Agency state…<i class="caret" aria-hidden="true"></i></p>`;
+  const body = text ? `<p class="msg-text">${esc(text)}<i class="caret" aria-hidden="true"></i></p>` : `<p class="msg-text muted">Reading the factory's state…<i class="caret" aria-hidden="true"></i></p>`;
   return `<div class="msg msg-leader is-pending"><p class="msg-meta"><b>leader</b><span>replying</span></p>${body}${drafting ? `<p class="prop-note">Writing a proposal card…</p>` : ""}</div>`;
 }

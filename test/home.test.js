@@ -5,6 +5,7 @@ import { factoryNow, firstSteps } from "../src/home.js";
 import { renderHomeNeeds, renderNow, renderSteps } from "../src/pages.js";
 import { initialWaiting } from "../src/waiting.js";
 
+const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
 const LIVE = { kind: "live", contact: "live", reason: "" };
@@ -34,16 +35,24 @@ test("idle: the reason comes from the records only, and a missing reason is said
   assert.equal(factoryNow(vmOf({ run_stats: { total: 0 } })).why, "No Run has started yet.");
 });
 
-test("old, sample and missing data are never told as the present", () => {
+test("old and missing data are never told as the present", () => {
   const busy = { seats: [{ id: 1, state: "busy", segments: [] }] };
   const stale = factoryNow(vmOf(busy, { clock: Date.parse(AT) + 20 * 60000 }));
   assert.deepEqual([stale.tone, stale.text], ["off", "Last heard from 20 min ago"]);
   assert.match(stale.why, /1 of 1 Seat worked then/);
-  assert.match(factoryNow(vmOf(busy, { source: { kind: "sample", contact: "absent", reason: "HTTP 404" } })).why, /sample data, not your factory/);
   assert.equal(factoryNow(buildConsole(null, { source: { kind: "none", contact: "absent", reason: "x" } })).text, "No factory connected yet");
 });
 
-const READY = { ...initialWaiting(), available: true, data: { configFile: "/s/config.json", missing: [], inbox: { items: [], unread: "" }, questions: null, runs: [], repos: [] } };
+test("a Run that waits needs a decision only until the panel says that all its answers are in", () => {
+  const vm = vmOf({ seats: [{ id: 1, state: "waiting", segments: [] }], run_stats: { total: 2 }, runs: [{ id: "a-0001", state: "waiting", stations: [] }, { id: "a-0002", state: "waiting", stations: [] }] });
+  const now = (...answered) => factoryNow(vm, { home: HOME, runs: [{ n: 7, id: "a-0007", why: "stopped" }, ...answered.map((id) => ({ id, why: "answered" }))] });
+  assert.equal(now().text, "Waiting: 2 Runs need a decision");
+  assert.equal(now("a-0001").text, "Waiting: 1 Run needs a decision");
+  assert.deepEqual(now("a-0001", "a-0002"), { tone: "wait", text: "Answered: 2 Runs can go on", why: "All their answers are in. Needs you says how they go on." });
+  assert.equal(factoryNow(vm).text, "Waiting: 2 Runs need a decision", "without the panel's list nobody knows of an answer");
+});
+
+const READY = { ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: true, inbox: { items: [], decided: [], handedUp: [], pastScreen: [] }, questions: null, runs: [], places: [] } };
 const CHAT = { available: true, messages: [] };
 const states = (steps) => steps.map((s) => `${s.id}:${s.state}`).join(" ");
 
@@ -59,14 +68,14 @@ test("first steps: each is done only when the server or the data shows it, and t
 });
 
 test("first steps: what is missing is named; without the server the first step is to start it", () => {
-  const vm = vmOf({}, { source: { kind: "sample", contact: "absent", reason: "HTTP 404" } });
+  const vm = buildConsole(null, { source: { kind: "none", contact: "absent", reason: "HTTP 404" } });
   const connect = (waiting) => firstSteps({ vm, waiting, chat: CHAT }).find((s) => s.id === "connect");
-  assert.match(connect({ ...READY, data: { ...READY.data, missing: ["siaHome", "siaBin"], inbox: null } }).text, /Add siaHome and siaBin to \/s\/config\.json/);
+  assert.match(connect({ ...READY, data: { ...READY.data, setup: { text: "Name your home:", command: "npm start -- --home ~/sia-home" }, inbox: null } }).text, /^Name your home:$/);
   assert.match(connect({ ...READY, data: { ...READY.data, inbox: { error: "no such program" } } }).text, /SIA did not answer: no such program/);
   assert.match(connect(READY).text, /not here yet \([^)]*HTTP 404\)/);
   const off = firstSteps({ vm, waiting: { ...initialWaiting(), available: false }, chat: { available: false, messages: [] } });
   assert.equal(states(off), "open:next connect:todo project:todo order:todo approve:todo");
-  assert.equal(off[0].command, "npm start");
+  assert.equal(off[0].command, "npm start -- --home ~/sia-home");
 });
 
 test("first steps go away with the first Run, and are not shown while the state is not known", () => {
@@ -100,7 +109,7 @@ test("Home's list of what needs you: at most three rows, all links to the page w
   const none = { state: "ok", count: 0, items: [], resumable: 0, problem: "" };
   assert.match(renderHomeNeeds(none), /Nothing needs you right now/);
   assert.doesNotMatch(renderHomeNeeds({ ...none, problem: "The inbox could not be read: x" }), /Nothing needs you/);
-  assert.match(renderHomeNeeds({ ...none, state: "setup" }), /a setting is missing/);
+  assert.match(renderHomeNeeds({ ...none, state: "setup" }), /cannot read what waits for you yet/);
   for (const state of ["loading", "offline"]) assert.equal(renderHomeNeeds({ ...none, state }), "");
 });
 

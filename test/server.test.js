@@ -1,11 +1,12 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer, allowedRequest } from "../server/main.js";
-import { request, register } from "./request.js";
+import { allowedRequest } from "../server/main.js";
+import { request } from "./request.js";
+import { put, start, tempDir } from "./start.js";
 
 // Fake `claude` and `gh` go first on PATH. Guard: no test may reach the real programs.
 const BIN = realpathSync(mkdtempSync(join(tmpdir(), "sia-fakes-")));
@@ -38,16 +39,11 @@ function fresh({ claude = {}, gh = {} } = {}) {
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
-async function boot(config = {}, stateDir = null) {
-  const root = mkdtempSync(join(tmpdir(), "sia-srv-"));
-  const state = stateDir ?? join(root, "state");
-  mkdirSync(state, { recursive: true });
-  const live = join(root, "live.json");
-  writeFileSync(live, JSON.stringify(LIVE));
-  writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia"], liveJson: live, ...config }));
-  const s = register(await startServer({ stateDir: state, port: 0 }));
+async function boot(settings = {}, root = tempDir("sia-srv-")) {
+  const liveJson = put(join(root, "live.json"), LIVE);
+  const s = await start({ root, settings: { goalRepo: "o/goal", orderRepos: ["o/sia"], liveJson, exportSeconds: 0, ...settings } });
   servers.push(s);
-  return { ...s, state };
+  return s;
 }
 
 const post = (port, path, body, headers = {}) => request(port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json", ...headers } });
@@ -143,7 +139,7 @@ test("the conversation and the leader's session survive a server restart", async
   await say(s.port, "一");
   await s.close();
   claudeScript({ reply: "第二句。" });
-  const again = await boot({}, s.state);
+  const again = await boot({}, s.root);
   assert.deepEqual((await view(again.port)).messages.map((m) => m.text), ["一", "第一句。"]);
   await say(again.port, "二");
   assert.equal(flag(leaderCalls()[1].argv, "--resume"), SID1);
@@ -200,7 +196,7 @@ test("a hostile issue body cannot get anything filed without the owner's click",
   assert.equal((await post(s.port, `/api/proposals/${card.id}/file`, {}, { Origin: "http://evil.com" })).status, 403, "another site cannot click for the owner");
   assert.equal((await post(s.port, `/api/proposals/${card.id}/file`, "{}", { "Content-Type": "text/plain" })).status, 415, "a plain form post cannot click either");
   await s.close();
-  const again = await boot({}, s.state);
+  const again = await boot({}, s.root);
   assert.deepEqual(creates(), [], "nor does a restart");
   assert.equal((await post(again.port, `/api/proposals/${card.id}/discard`, {})).json().proposal.status, "discarded");
   assert.equal((await post(again.port, `/api/proposals/${card.id}/file`, {})).status, 409, "a discarded card stays unfiled");
@@ -219,7 +215,7 @@ test("a card for a repo outside the allowlist cannot be filed, even when the all
   const [card] = (await say(wide.port, "y")).events.at(-1).message.proposals;
   assert.equal(card.status, "open");
   await wide.close();
-  const narrow = await boot({ orderRepos: ["o/sia"] }, wide.state);
+  const narrow = await boot({ orderRepos: ["o/sia"] }, wide.root);
   const r = await post(narrow.port, `/api/proposals/${card.id}/file`, {});
   assert.equal(r.status, 409);
   assert.match(r.json().error, /o\/app/);

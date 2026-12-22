@@ -1,6 +1,9 @@
-// The only place the server runs the `sia` command line: the program from the settings file,
-// with an argument list (no shell). Which arguments are allowed is decided in src/waiting.js (siaCommand).
+// The only place the server runs the `sia` command line, with an argument list (no shell).
+// Which arguments are allowed is decided in src/waiting.js (siaCommand) and, for an Order kept in the home, in addOrder.
 import { execFile } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 
 const TIMEOUT_MS = 60000;
 const lastLine = (text) => String(text ?? "").trim().split("\n").filter((l) => l.trim()).at(-1)?.trim() ?? "";
@@ -14,6 +17,18 @@ export function runSia({ bin, home, args, env }) {
       reject(new Error(why.slice(0, 500)));
     });
   });
+}
+
+/** Files an Order in a home that keeps its own. `sia` reads the text from a file: a private one in `dir`, gone afterwards. */
+export async function addOrder({ bin, home, dir, place, title, body, env }) {
+  const file = join(dir, `order-${randomUUID()}.md`);
+  writeFileSync(file, body, { mode: 0o600 });
+  try {
+    const project = place.id === "sia" ? [] : [`--project=${place.id}`];
+    return await runSia({ bin, home, args: ["order", "add", ...project, `--title=${title}`, `--body-file=${file}`], env });
+  } finally {
+    rmSync(file, { force: true });
+  }
 }
 
 /** The line a command printed last: what the owner is shown as its result. */

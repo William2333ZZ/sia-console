@@ -1,6 +1,7 @@
-# 方向稿和数据样例（需求方给的参考，不是产品代码）
+# Design references
 
-- `direction.html`：需求方手写的方向稿，用户看过并确认“这个方向对，就按这个做”。它是**外观和感觉的参考**：深色控制台、时间线做主角、能看出在干活。里面的数据是编的，代码不要照抄进产品（它不守本仓库的规矩：有十六进制颜色、px、内联脚本）。
-- `live-example.json`：从 SIA 真实记录导出的一份数据，页面要读的就是这个形状。字段说明见仓库根目录 README 的“数据形状”一节（第二单负责写）。
+Not product code.
 
-导出由 SIA 仓库外的脚本做，每隔几秒重写 `data/live.json`；页面只读这个文件，读不到时退回仓库里的样例。
+- `direction.html` is the look the owner chose: a dark console with the timeline as its centre. Its data is made up, and
+  it does not follow the rules in `AGENTS.md`.
+- `live-example.json` is one export of a real home. `docs/design.md` describes the shape.

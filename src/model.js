@@ -856,7 +856,7 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
     const kind = str(r.kind);
     const number = num(r.number);
     const agency = str(r.agency);
-    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind || "Deliverable";
+    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind === "merge" ? "Merged" : kind || "Deliverable";
     return {
       ms: toMs(r.at),
       at: formatDateTime(r.at),
@@ -933,7 +933,7 @@ export function validateData(raw) {
  * Which data to use, and what is known of the factory behind it. `last` is the last live data that was valid, null when there never was any.
  * liveError is "HTTP 404" when the server answered but has no such file, and any text that is not an HTTP status when nothing answered.
  *
- * `kind` is the data on the pages: "live" (the factory's own), "sample" or "none".
+ * `kind` is the data on the pages: "live", the factory's own, or "none". Nothing else ever stands in for it.
  * `contact` is what the page can say about the factory. These are different facts, and no view may take one for another:
  *   "live"    its data is read now
  *   "lost"    it was read before and cannot be read now; the pages keep what was read last
@@ -941,7 +941,7 @@ export function validateData(raw) {
  *   "absent"  there is no data file: no factory has been connected yet
  * `serverDown`: nothing answered, so the server is gone, not only the file.
  */
-export function resolveSource({ live, liveError, liveParseError, sample, last = null }) {
+export function resolveSource({ live, liveError, liveParseError, last = null }) {
   let reason;
   if (liveError) reason = `cannot read data/live.json: ${liveError}`;
   else if (liveParseError) reason = `data/live.json is not valid JSON (${liveParseError})`;
@@ -953,11 +953,7 @@ export function resolveSource({ live, liveError, liveParseError, sample, last = 
   const serverDown = Boolean(liveError) && !/^HTTP \d+$/.test(liveError);
   if (last !== null) return { data: last, source: { kind: "live", contact: "lost", serverDown, reason, warnings: validateData(last).warnings } };
   const contact = liveError === "HTTP 404" ? "absent" : "unread";
-  // The sample is unusable too: empty state, with the reason.
-  if (sample === null || sample === undefined) {
-    return { data: null, source: { kind: "none", contact, serverDown, reason: `${reason}; the sample data/sample.json cannot be read or used either`, warnings: [] } };
-  }
-  return { data: sample, source: { kind: "sample", contact, serverDown, reason, warnings: validateData(sample).warnings } };
+  return { data: null, source: { kind: "none", contact, serverDown, reason, warnings: [] } };
 }
 
 /**
@@ -972,7 +968,7 @@ function recordsOf(d) {
 const SETTINGS_WARNING = /^(Cannot read )?config\.json/;
 /** What an exporter warning is about: the pages it makes misleading (null = every page), and what is missing there. */
 const EXPORT_AREAS = [
-  { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start when sia serve runs." },
+  { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start with the first project you connect." },
   { about: /^(Cannot read )?events\.jsonl/, pages: null, text: "Some of SIA's records could not be read, so Runs, Seats and results may be missing or wrong." },
   { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
   { about: /^(Cannot read )?inbox\.json/, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
@@ -1211,7 +1207,6 @@ function buildWork(seats, rawSeats, now) {
   const last = idleFor(rawSeats.flatMap((s) => list(s.segments)), now);
   return {
     total: seats.length,
-    waiting: seats.filter((s) => s.state === "waiting").length,
     busy: seats.filter((s) => s.busy).map((s) => ({ seat: s.name, item: s.current?.item ?? null, title: s.current?.title ?? "", stationLabel: s.current?.stationLabel ?? "" })),
     idleText: last?.text ?? null,
   };
@@ -1241,8 +1236,8 @@ export function buildConsole(data, opts = {}) {
   const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
   const source = opts.source ?? { kind: "live", contact: "live", reason: "" };
   const records = recordsOf(d);
-  // The moment of viewing: a plan that was reset after the data was written makes its reading old. The sample stays at its own time.
-  const viewed = source.kind === "live" ? Math.max(now, num(opts.clock) ?? now) : now;
+  // The moment of viewing: a plan that was reset after the data was written makes its reading old.
+  const viewed = Math.max(now, num(opts.clock) ?? now);
   // The Runs that ended before the window come after the ones in it; a Run in both is taken from the window
   const inWindow = list(d.runs).filter((r) => isObj(r) && str(r.id) !== "");
   const listed = new Set(inWindow.map((r) => str(r.id)));
@@ -1262,14 +1257,15 @@ export function buildConsole(data, opts = {}) {
     // Without the settings the data has no Seat; that is not a factory without Seats.
     seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
     notices: dataNotices(source.warnings, d.warnings),
-    // Age is stated for live data only: the sample banner already says it is not live. clock is the moment of viewing, from main.js.
-    age: source.kind === "live" ? dataAge(d.generated_at, opts.clock) : null,
+    // clock is the moment of viewing, from main.js.
+    age: dataAge(d.generated_at, opts.clock),
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
     versionToday: num(ver.today),
     // null: not known. Never 0 for records that were not read.
     runsTotal: records === "read" ? num(runs.total) : null,
     runsActive: num(runs.active),
+    ordersOpened: num(d.orders_opened) ?? 0,
     seatTotal: seats.length,
     seatBusy: seats.filter((x) => x.vm.busy).length,
     capacities: buildCapacities(d.capacity, viewed),

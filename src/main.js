@@ -1,4 +1,4 @@
-import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
+import { buildConsole, resolveSource, toggleSelection, clearSelection, pickRun } from "./model.js";
 import { renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
 import { renderHomeNeeds, renderNav, renderNoLines, renderNow, renderRun, renderRuns, renderSteps } from "./pages.js";
 import { ICONS } from "./icons.js";
@@ -17,7 +17,7 @@ const HIDE_EMPTY = ["banner", "notices", "detail", "pipelines", "results-filter"
 let selection = {};
 let runId = null; // the Run selected on Factory; only the same segment again or Esc clears it, the 5 s refresh does not
 let route = parseRoute(location.hash);
-let lastText = null; // the raw text read last time; unchanged means no new sample fetch and no new validation
+let lastText = null; // the raw text read last time; unchanged means no new validation
 let lastSource = null;
 let lastData = null;
 let lastLive = null; // the factory's own data read last: once a factory was seen, no failure turns it into "none"
@@ -74,11 +74,12 @@ function paint(retry = true) {
 function paintSummaries() {
   const needs = needsSummary(waiting, vm?.source.serverDown);
   const steps = firstSteps({ vm, waiting, chat });
+  const home = waiting.data?.home ?? null;
   write({
     nav: renderNav(route, { needs, hasLines: Boolean(vm && (vm.line || vm.pipelines)) }),
-    now: renderNow(vm && factoryNow(vm)),
+    now: renderNow(vm && factoryNow(vm, waiting.data)),
     "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
-    steps: renderSteps(steps),
+    steps: renderSteps(steps, home),
   });
 }
 
@@ -144,24 +145,10 @@ async function tick() {
   }
   // Repaint even when nothing changed: the data's age is counted from now, and only that line changes
   if (text === lastText) return paint();
-  let sample = null;
-  let sampleFailed = false;
-  // The sample is read only when live is unusable and no factory was seen.
-  if (lastLive === null && (liveError || liveParseError || !validateData(live).ok)) {
-    try {
-      const r = await fetchJson("./data/sample.json");
-      if (r.parseError) throw new Error(`malformed: ${r.parseError}`);
-      sample = r.json;
-    } catch (err) {
-      sampleFailed = true;
-      console.warn("Cannot read the sample data either:", err.message);
-    }
-  }
-  const { data, source } = resolveSource({ live, liveError, liveParseError, sample, last: lastLive });
+  const { data, source } = resolveSource({ live, liveError, liveParseError, last: lastLive });
   const serverBack = lastSource?.serverDown && !source.serverDown;
   if (source.contact === "live") lastLive = data;
-  // With no sample, the text is not remembered, so the next poll retries.
-  lastText = sampleFailed ? null : text;
+  lastText = text;
   lastData = data;
   lastSource = source;
   if (source.warnings.length) console.warn("Data check:", ...source.warnings);
@@ -182,7 +169,7 @@ function applyTheme() {
 applyTheme();
 
 // ---- Chat with leader: only when the page is served by the local server (npm start) ----
-let chat = { available: null, messages: [], pending: null, busyCards: new Set(), notice: "" };
+let chat = { available: null, leader: true, messages: [], pending: null, busyCards: new Set(), notice: "" };
 let chatFrame = 0;
 
 function paintChat() {
@@ -192,7 +179,9 @@ function paintChat() {
   const notice = slotOf("chat-notice");
   notice.textContent = chat.notice;
   notice.hidden = !chat.notice;
-  document.getElementById("chat-form").hidden = chat.available === false;
+  const silent = chat.available === false || !chat.leader;
+  document.getElementById("chat-form").hidden = silent;
+  slotOf("home-about").hidden = silent;
   const send = document.getElementById("chat-send");
   send.disabled = chat.available !== true || chat.pending !== null;
   send.textContent = chat.pending ? "leader is replying…" : "Send";
@@ -222,7 +211,7 @@ async function loadChat() {
     const res = await fetch("./api/chat", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const v = await res.json();
-    chat = { ...chat, available: true, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
+    chat = { ...chat, available: true, leader: v.leader, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
     if (v.busy) setTimeout(loadChat, 1500);
   } catch {
     if (chat.available !== true) chat = { ...chat, available: false };
@@ -369,7 +358,7 @@ document.addEventListener("click", (e) => {
     if (request) requestWaiting(request);
     return;
   }
-  const cardBtn = e.target.closest?.("button[data-file], button[data-discard]");
+  const cardBtn = e.isTrusted ? e.target.closest?.("button[data-file], button[data-discard]") : null;
   if (cardBtn) {
     if (!cardBtn.disabled) actOnCard(cardBtn.dataset.file ? "file" : "discard", cardBtn.dataset.file ?? cardBtn.dataset.discard);
     return;

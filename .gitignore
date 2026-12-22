@@ -1,2 +1,2 @@
-# 由仓库外的导出脚本每隔几秒写一次，不提交
+# Where the console kept its data before; a clone may still have it
 data/live.json

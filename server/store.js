@@ -34,7 +34,7 @@ const isChat = (v) =>
 function recover(chat) {
   const messages = chat.messages.map((m) =>
     Array.isArray(m.proposals) && m.proposals.some((p) => p.status === "filing")
-      ? { ...m, proposals: m.proposals.map((p) => (p.status === "filing" ? { ...p, status: "open", error: "The server stopped while filing this. Check GitHub for it before filing again." } : p)) }
+      ? { ...m, proposals: m.proposals.map((p) => (p.status === "filing" ? { ...p, status: "open", error: "The server stopped while filing this. Look whether it was filed before you file it again." } : p)) }
       : m,
   );
   if (messages.at(-1)?.role === "owner") messages.push({ id: `m-${randomUUID()}`, role: "leader", at: localIso(), text: "", proposals: [], error: "The server restarted before this was answered. Send it again." });
@@ -51,6 +51,15 @@ export function loadChat(file) {
   if (isChat(chat)) return recover(chat);
   renameSync(file, `${file}.bad-${Date.now()}`);
   return emptyChat();
+}
+
+/** Whether a chat worth keeping is there. Only looks: loadChat puts a damaged file aside. */
+export function hasMessages(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")).messages.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 export function saveChat(file, chat) {
