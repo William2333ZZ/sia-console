@@ -1,2 +1,2 @@
-# 由仓库外的导出脚本每隔几秒写一次，不提交
+# Written every few seconds by the exporter
 data/live.json

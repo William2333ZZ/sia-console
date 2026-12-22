@@ -53,7 +53,7 @@ Approve: sia accept 366 ["note"]; reject: sia reject 366 "reason"
 ...
 Answer: sia answer 369 "your answer"
 `;
-// The same two items in the markers the older Kernel printed (the shape in the README, from real output).
+// The same two items in the markers the older Kernel printed (from real output).
 const INBOX_ZH = `
 【第 366 项】请批准：选活提出的工作项（尝试 a-0583）
 ...

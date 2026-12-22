@@ -554,7 +554,7 @@ def write_atomic(data, out: Path):
 
 
 def load_pipeline(path: Path):
-    """Read a pipeline file (shape in the README) as-is; on any problem return {"error": "..."}, never raise."""
+    """Read a pipeline file (docs/design.md, Exporter) as-is; on any problem return {"error": "..."}, never raise."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError:

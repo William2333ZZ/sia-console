@@ -1,0 +1,181 @@
+# Design
+
+What a contributor needs beyond the code: how the console learns about a home, its settings file, the data the page
+reads, and the formats it depends on. The rules are in `AGENTS.md`.
+
+## How it fits together
+
+```text
+SIA home ──(read only)──> tools/export_live.py ──> live.json ──> page (src/)
+   ^                                                                │
+   └── bin/sia, gh <── server/ <── a click, checked twice ──────────┘
+```
+
+`server/main.js` serves the page and the API. Every `exportSeconds` it runs the exporter, one round at a time. The page
+polls `live.json` every 5 seconds and redraws only what changed. `GET /api/export` says how the last round went.
+
+## What a home says
+
+`server/home.js` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
+console never writes in a home; `sia` does.
+
+| Question | Answer in the home |
+|---|---|
+| Where is SIA's program? | `repo` in `kernel/kernels/current.json`, else the stored Kernel's `bin/sia`, else a clone in `../sia` beside the console. `--sia` overrules it. |
+| Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
+| What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
+| Which goal repository? | `picking.goal_repo`. Without one, the pages and the leader's prompt have no goal parts. |
+| One Run at a time? | `parallel_attempts` is not over 1. `sia resume` then lasts as long as the Run, so the page shows the command and does not run it. |
+
+A home named with `--home` or `SIA_HOME` has its chat, the leader's empty working folder and `live.json` in
+`~/.sia-console/homes/<name>-<hash of its path>/`. If the settings file names the same home, `~/.sia-console/` is used.
+
+## Settings file
+
+`~/.sia-console/config.json`, or `config.json` in the folder of `--state`. It is optional, and every key is. A key that is
+unknown or malformed stops the start with the reason. `SIA_HOME` counts only when there is no settings file.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `siaHome` | from `--home` | The home, as an absolute path. With it, plain `npm start` is enough. |
+| `siaBin` | from the home | SIA's program, as an absolute path. |
+| `goalRepo` | from the home | `owner/name` with `GOAL.md` and the `question`, `plan` and `from-owner` issues. |
+| `orderRepos` | from the home | A list of `owner/name`. It replaces the home's projects as the list of places for Orders. |
+| `liveJson` | see below | Where the data is written and read, as an absolute path. |
+| `port` | `8790` | |
+| `model` | Claude Code's own | The leader's model. |
+| `proxy` | the environment's | `http://host:port` for the leader and `gh`. |
+| `readDirs` | `[]` | Folders the leader's tools may also read. |
+| `exportSeconds` | `5` | Seconds between exports. 0 turns them off. |
+| `exportArgs` | `[]` | More arguments for the exporter, such as `["--line", "app=my-line"]`. Not `--watch`. |
+
+`liveJson` is `live.json` in the home's own folder with `--home`, and `data/live.json` in the clone when the home comes
+from the settings file.
+
+## Exporter
+
+```bash
+python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--sia-repo owner/name] [--line …] [--pipeline …]
+```
+
+It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
+`plan.json`, `local-queue.json` and `items.json`. It reads no credentials. It writes a temporary file and renames it, so
+the page never sees half a file. A file it cannot read is a line in `warnings`; the page shows it on the pages it touches.
+
+- `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else `default`.
+- `--line <console.json>` shows a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
+  Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`.
+- `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
+  `design/live-example.json` has the shape. The name must be the Agency's name.
+- A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
+
+## Data
+
+Times are ISO 8601 with a zone. Only `window` and `seats` are required: without them the data is refused, with the reason.
+Any other missing part shows as empty. An unknown station, harness, state or kind is shown as it is written.
+
+```jsonc
+{
+  "generated_at": "…",                  // the page's "now"; also how old the data is
+  "records": "read",                    // read | none (a new home) | unreadable; in the last two, counts are unknown
+  "window": { "start": "…", "end": "…", "minutes": 60 },
+  "agencies": ["sia", "my-app"],
+  "version": { "current": 203, "today": 2 },        // SIA's own versions
+  "run_stats": { "total": 295, "active": 1 },       // total: null = not known
+  "orders_opened": 3,                   // Orders filed in a local home
+  "unapproved": [{ "number": 4, "title": "…" }],    // open Orders nobody approved; null when Orders are on GitHub
+  "seats": [{
+    "id": 1, "harness": "claude-code", "machine": "local", "agency": "my-app", "state": "busy",   // busy | idle
+    "models": { "implementer": "…" },
+    "current": { "item": 4, "title": "…", "station": "implement", "model": "…", "last_line": "…" },
+    "segments": [{
+      "run": "a-0315", "item": 4, "title": "…", "agency": "my-app",
+      "category": "line", "line": "default",        // category "picking" is the Kernel choosing work
+      "station": "implement",                       // implement | review | check | land | pick | wait | triage
+      "start": "…", "end": "…", "live": false       // end is after start, or the step is dropped with a warning
+    }]
+  }],
+  "runs": [{                            // not over, or seen in the window
+    "id": "a-0315", "item": 4, "ref": null,         // ref: link to the Order's issue
+    "title": "…", "agency": "my-app", "category": "line", "line": "default", "seat": 1,
+    "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
+    "started": "…", "ended": "…",       // ended: null while it runs
+    "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
+    "result": "…",
+    "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
+  }],
+  "older_runs": [],                     // same shape; the last 200 that ended before the window
+  "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
+                                        // kind: version | pr | merge (into the local home's copy)
+  "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
+  "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
+                                        // kind: thinking | approved | rejected | answered
+  "feed": [{ "at": "…", "seat": 1, "kind": "end", "text": "…" }],     // kind: end | release | review | deliver
+  "capacity": [{ "harness": "claude-code", "percent": 55, "window_days": 7, "resets_at": "…" }],
+                                        // or { "harness", "tokens_today", "tokens_limit" }
+  "paused": ["picking"],
+  "warnings": []
+}
+```
+
+`data/sample.json` stands in only when the console knows no home. It is somebody else's factory, so a known home never
+shows it. Once live data was read, a failure keeps the last data and says "Contact lost".
+
+## Reading `sia inbox`
+
+`parseInbox` in `src/waiting.js` reads what the Kernel prints, and only its own marks:
+
+```text
+2 items wait for you:
+
+[Item 9] Question (Order #5; Run a-0003)
+…text, any number of lines…
+Answer: sia answer 9 "your answer"
+
+[Item 8] Please approve: … (Run a-0002)
+…
+Approve: sia accept 8 ["note"]; reject: sia reject 8 "reason"
+```
+
+- An item runs from its head to the next one. **Its last line alone decides its buttons.** If that names no command with
+  this item's number, there are none.
+- What the triage agent already decided comes last. It is shown apart, without buttons.
+- Text that fits nowhere is shown as printed, under "Part of the inbox could not be read". Then nothing is said to be
+  complete: not "Nothing is waiting", and not that a waiting Run has all its answers.
+- Older Kernels printed `[item N]`, or Chinese. Both still parse (`src/legacy-zh.js`). `test/fakes/sia.cjs` prints the
+  shapes; change it together with the parser.
+
+## The leader
+
+One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
+CLAUDE.md. It resumes the same session. The server builds the context of a turn: the goal and the open issues if there is
+a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `src/chat.js` parses it
+and refuses a place the home does not name. A turn is stopped after 10 minutes.
+
+If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
+
+## Reading a Run's page
+
+- **Done**: the work went on from there. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
+  records have no such Station although a later one was reached.
+- The records show that work went back, not why.
+- Deliver before Check is the normal order for SIA's own versions. The builder's wrap-up after a passed review counts as
+  Review. Neither is work sent back.
+
+## Timeline blocks
+
+A block is at least 0.6% of the axis wide, so short steps stay visible. One rule holds: two steps that do not overlap in
+the data do not overlap on the page. Widening moves neighbours, so a block's place can be off by a little; the times in
+its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
+cases.
+
+## A read-only page for others
+
+```bash
+python3 tools/serve.py <SIA home> --port 8080 --passcode-file <file> [--bind <address>] [--line …]
+```
+
+It serves the page behind a passcode, without the chat, the panel or any other write. The passcode file has mode 600 and
+at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no HTTPS: with `--bind` to anything
+but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode
+nowhere else.
