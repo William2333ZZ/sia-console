@@ -5,6 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isFile, isHome, shellWord } from "./home.js";
 import { isPort, readSettings, settingsFile, settingsFor } from "./settings.js";
+import { hasMessages } from "./store.js";
 
 const NAME_A_HOME = `name your SIA home, the folder that \`sia start\` made:
 
@@ -23,7 +24,7 @@ function real(path) {
 
 /**
  * What startServer needs: { home, sia, stateDir, port, liveJson, … }, the settings with the command line over them, and `unused`,
- * a line on what in the settings file does not count for this home, or null.
+ * a line on what in the settings file's folder does not count for this home, or null.
  * The home is --home, else the settings file's, else SIA_HOME as for `sia` itself. The home the settings file names has its chat
  * and data beside that file; any other gets a folder of its own under homes/.
  */
@@ -53,8 +54,6 @@ export function startOptions(argv, { env, cwd, userHome }) {
   const itsHome = said.siaHome ? real(said.siaHome) : null;
   const { settings: { siaHome, siaBin, ...settings }, left } = settingsFor(said, itsHome === home);
   const stateDir = itsHome === home ? base : join(base, "homes", `${basename(home)}-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`);
-  const [are, they] = left.length === 1 ? ["is", "it counts"] : ["are", "they count"];
-  const why = itsHome ? `is about ${itsHome}, so its ${left.join(", ")} ${are} not used here.` : `names no home, so its ${left.join(", ")} ${are} not used. Add "siaHome": ${JSON.stringify(home)} to it, and ${they} for this home.`;
   return {
     ...settings,
     home,
@@ -62,6 +61,22 @@ export function startOptions(argv, { env, cwd, userHome }) {
     stateDir,
     port: port ?? settings.port,
     liveJson: settings.liveJson ?? join(stateDir, "live.json"),
-    unused: left.length ? `${settingsFile(base)} ${why}` : null,
+    unused: unusedLine({ base, home, itsHome, left }),
   };
+}
+
+/**
+ * What lies beside the settings file and does not count for this home, or null. When the file names no home, a chat there is from
+ * before homes had folders of their own; when it names another, the chat is that one's.
+ */
+function unusedLine({ base, home, itsHome, left }) {
+  const file = settingsFile(base);
+  const [are, they] = left.length === 1 ? ["is", "it counts"] : ["are", "they count"];
+  const its = left.join(", ");
+  if (itsHome) return left.length ? `${file} is about ${itsHome}, so its ${its} ${are} not used here.` : null;
+  const chat = join(base, "chat.json");
+  const key = `"siaHome": ${JSON.stringify(home)}`;
+  const earlier = hasMessages(chat);
+  if (left.length) return `${file} names no home, so its ${its} ${are} not used. Add ${key} to it, and ${they} for this home.${earlier ? ` An earlier chat, in ${chat}, then comes back too.` : ""}`;
+  return earlier ? `An earlier chat is in ${chat}; this home has its own. To bring it back, ${isFile(file) ? `add ${key} to ${file}` : `write {${key}} to ${file}`}.` : null;
 }

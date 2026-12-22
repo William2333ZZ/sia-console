@@ -57,7 +57,8 @@ leaves them out for another.
 | `exportArgs` | `[]` | More arguments for the exporter, such as `["--line", "app=my-line"]`. Not `--watch`. |
 
 The chat, the leader's empty working folder and `live.json` of the home that `siaHome` names are beside the file. Any other
-home has a folder of its own, `~/.sia-console/homes/<name>-<hash of its path>/`.
+home has a folder of its own, `~/.sia-console/homes/<name>-<hash of its path>/`. When the file names no home and a chat is
+beside it, the start says where that chat is and which key brings it back.
 
 ## Exporter
 

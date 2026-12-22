@@ -53,6 +53,15 @@ export function loadChat(file) {
   return emptyChat();
 }
 
+/** Whether a chat worth keeping is there. Only looks: loadChat puts a damaged file aside. */
+export function hasMessages(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")).messages.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function saveChat(file, chat) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.tmp-${process.pid}`;

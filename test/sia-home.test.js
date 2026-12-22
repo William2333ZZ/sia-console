@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { symlinkSync } from "node:fs";
+import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isHome, readHome, shellWord } from "../server/home.js";
 import { startOptions } from "../server/cli.js";
@@ -141,6 +141,28 @@ test("the settings file counts with --home too: all of it for its own home, and 
 
   settingsOf(user)({ goalRepo: "me/goal", exportSeconds: 9 });
   assert.match(start(["--home", other], { user }).unused, /names no home, so its goalRepo is not used\. Add "siaHome": ".*other" to it, and it counts/);
+});
+
+test("a chat from before homes had folders of their own: the start says where it is and which key brings it back", () => {
+  const user = temp();
+  const base = join(user, ".sia-console");
+  const dir = homeWith({}, join(user, "sia-home"));
+  const chat = (...messages) => put(join(base, "chat.json"), { version: 1, sessionId: null, messages });
+  chat();
+  assert.equal(start(["--home", dir], { user }).unused, null, "an empty chat is no loss");
+  put(join(base, "chat.json"), "{damaged");
+  assert.equal(start(["--home", dir], { user }).unused, null);
+  assert.equal(readFileSync(join(base, "chat.json"), "utf8"), "{damaged", "only looked at");
+  chat({ id: "m-1", role: "owner", text: "hello" });
+  assert.equal(start(["--home", dir], { user }).unused, `An earlier chat is in ${base}/chat.json; this home has its own. To bring it back, write {"siaHome": "${dir}"} to ${base}/config.json.`);
+  settingsOf(user)({ port: 8795 });
+  assert.equal(start([], { user, env: { SIA_HOME: dir } }).unused, `An earlier chat is in ${base}/chat.json; this home has its own. To bring it back, add "siaHome": "${dir}" to ${base}/config.json.`);
+  settingsOf(user)({ port: 8795, goalRepo: "me/goal" });
+  assert.match(start(["--home", dir], { user }).unused, /names no home, so its goalRepo is not used\. Add "siaHome": ".*sia-home" to it, and it counts for this home\. An earlier chat, in .*\/chat\.json, then comes back too\.$/);
+  settingsOf(user)({ siaHome: homeWith({}) });
+  assert.equal(start(["--home", dir], { user }).unused, null, "that chat is the other home's");
+  settingsOf(user)({ siaHome: dir });
+  assert.deepEqual([start(["--home", dir], { user }).unused, start([], { user }).stateDir], [null, base]);
 });
 
 test("a bad key in the settings file stops the start with --home as well, and names the file", () => {
