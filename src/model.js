@@ -1062,9 +1062,11 @@ export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(
 /** One entry of `runs` -> what the page says about that Run: the Runs list, the Run page and the side panel all use it. */
 function describeRun(raw, now, names, paintOf) {
   const id = str(raw.id);
-  const clock = (iso) => formatClock(iso);
-  const rows = list(raw.stations)
-    .filter(isObj)
+  const visits = list(raw.stations).filter(isObj);
+  const days = new Set([raw.started, raw.ended, ...visits.map((s) => s.start)].filter(Boolean).map((iso) => str(iso).slice(0, 10)));
+  // A Run that went on for days: an hour alone would not say which one
+  const clock = days.size > 1 ? formatDateTime : formatClock;
+  const rows = visits
     .map((s) => {
       const st = toMs(s.start);
       const en = noEnd(s) ? num(now) : toMs(s.end);
@@ -1102,6 +1104,7 @@ function describeRun(raw, now, names, paintOf) {
     startedAt: formatDateTime(raw.started),
     startText: clock(raw.started),
     endText: e0 === null ? "" : clock(raw.ended),
+    endedAt: formatDateTime(raw.ended),
     totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
     stations,
     result: str(raw.result),
@@ -1239,11 +1242,17 @@ export function buildConsole(data, opts = {}) {
   const records = recordsOf(d);
   // The moment of viewing: a plan that was reset after the data was written makes its reading old. The sample stays at its own time.
   const viewed = source.kind === "live" ? Math.max(now, num(opts.clock) ?? now) : now;
+  // The Runs that ended before the window come after the ones in it; a Run in both is taken from the window
+  const inWindow = list(d.runs).filter((r) => isObj(r) && str(r.id) !== "");
+  const listed = new Set(inWindow.map((r) => str(r.id)));
+  const olderRuns = list(d.older_runs).filter((r) => isObj(r) && str(r.id) !== "" && !listed.has(str(r.id)));
   const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
     selectedRun,
     detail: buildRunDetail(d.runs, selectedRun, now, win, names, paintOf),
-    runs: list(d.runs).filter((r) => isObj(r) && str(r.id) !== "").map((r) => describeRun(r, now, names, paintOf)),
+    runs: [...inWindow, ...olderRuns].map((r) => describeRun(r, now, names, paintOf)),
+    // Older exporters wrote the Runs of the window only
+    listsOlderRuns: Array.isArray(d.older_runs),
     work: buildWork(seats.map((x) => x.vm), rawSeats, now),
     projects: list(d.agencies).map(str).filter((a) => a !== "" && a.toLowerCase() !== "sia"),
     line,

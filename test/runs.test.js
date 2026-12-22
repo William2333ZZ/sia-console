@@ -155,6 +155,35 @@ test("a Run that is not in the data says so and what to do; so do an empty list 
   assert.match(renderRun(vmOf([RUN("a-1", "running", [])]), "a-1"), /No Station records\./);
 });
 
+test("Runs that ended before the window are listed after the newer ones, each with a working page", () => {
+  const old = (id, day, state = "succeeded") => RUN(id, state, ["implement", "review"], { started: `2026-12-${day}T09:00:00+08:00`, ended: `2026-12-${day + 1}T10:30:00+08:00` });
+  const vm = vmOf([RUN("a-0009", "running", ["implement"])], { older_runs: [old("a-0008", 12), old("a-0007", 10, "abandoned"), RUN("a-0009", "failed", []), null, { title: "no id" }] });
+  assert.deepEqual(vm.runs.map((r) => r.id), ["a-0009", "a-0008", "a-0007"]);
+  assert.equal(vm.runs[0].state, "running", "the Run in the window is the newer record");
+  const html = renderRuns(vm, listRuns(vm.runs));
+  assert.match(html, /href="#\/runs\/a-0007"/);
+  assert.match(html, /The newest 3 of the 295 Runs SIA has started\./);
+  assert.doesNotMatch(html, /seen in the last/);
+  const page = renderRun(vm, "a-0007");
+  assert.match(page, /<h1[^>]*>Work a-0007</);
+  assert.match(page, /Abandoned here/);
+  assert.match(page, /Dec 10 09:00/);
+  assert.match(page, /<dt>Ended<\/dt><dd>Dec 11 10:30</, "an hour without its day would read as today");
+  assert.match(renderRun(vm, "a-0001"), /keeps the newest 3 Runs/);
+  const few = vmOf([RUN("a-0009", "running", ["implement"])], { older_runs: [old("a-0008", 12)], run_stats: { total: 2 } });
+  assert.match(renderRuns(few, listRuns(few.runs)), /All 2 Runs SIA has started\./);
+  const unknown = vmOf([], { older_runs: [old("a-0008", 12)], run_stats: { total: null } });
+  assert.match(renderRuns(unknown, listRuns(unknown.runs)), /The newest Runs on record; how many there were in all is not known\./);
+});
+
+test("the steps of a Run that went on for days say which day", () => {
+  const day = (d, h) => `2026-12-${d}T${h}:00:00+08:00`;
+  const over = { started: day(12, "09"), ended: day(14, "09"), stations: [{ station: "implement", start: day(12, "09"), end: day(12, "10") }, { station: "review", start: day(12, "10"), end: day(12, "11") }, { station: "implement", start: day(14, "08"), end: day(14, "09") }] };
+  const html = renderRun(vmOf([RUN("a-1", "succeeded", [], over)]), "a-1");
+  assert.match(html.split("Step by step")[1], /Dec 12 09:00[\s\S]*Dec 12 10:00[\s\S]*Dec 14 08:00/);
+  assert.doesNotMatch(renderRun(vmOf([RUN("a-1", "succeeded", ["implement", "review"])]), "a-1").split("Step by step")[1], /Dec/, "one day needs no date");
+});
+
 test("everything from the data is escaped in the list and on the Run page, and a script address is not a link", () => {
   const vm = vmOf([RUN(evil, evil, ["implement", evil, "implement"], { title: evil, agency: evil, seat: evil, result: evil, ref: "javascript:alert(1)", link: "javascript:alert(1)" })], { line: undefined });
   for (const html of [renderRuns(vm, listRuns(vm.runs)), renderRun(vm, evil), renderRun(vm, `${evil}?`)]) {

@@ -76,11 +76,18 @@ function renderRunRow(r) {
   return `<li><a class="run-row" href="${esc(runHref(r.id))}"><span class="run-main"><b class="run-title">${esc(runName(r))}</b><span class="run-meta">${meta}</span></span>${runState(r)}<span class="run-share">${r.stations.length ? stationShare(r.stations) : ""}</span><span class="run-took"><b class="num">${esc(r.totalText ?? "—")}</b><span class="muted small">${esc(r.startedAt ?? "")}</span></span></a></li>`;
 }
 
+/** Which Runs the list has, and how many there are: a short list must not read as the whole history. */
+function runsCovered(vm) {
+  const span = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "the data's time window";
+  if (!vm.listsOlderRuns) return `Runs seen in ${span}.${vm.runsTotal === null ? "" : ` SIA has started ${vm.runsTotal} in all.`}`;
+  if (vm.runsTotal === null) return "The newest Runs on record; how many there were in all is not known.";
+  if (vm.runsTotal === 0) return "SIA has started no Run yet.";
+  return vm.runs.length < vm.runsTotal ? `The newest ${vm.runs.length} of the ${vm.runsTotal} Runs SIA has started.` : `All ${vm.runsTotal} Runs SIA has started.`;
+}
+
 export function renderRuns(vm, list) {
   const tabs = list.tabs.map((t) => `<li><a class="tab" href="${esc(routeHref({ page: "runs", show: t.key }))}"${t.on ? ' aria-current="page"' : ""}>${esc(t.label)}<span class="num tab-n">${t.count}</span></a></li>`).join("");
-  const span = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "the data's time window";
-  const total = vm.runsTotal === null ? "" : ` SIA has started ${vm.runsTotal} in all.`;
-  const about = `<p class="muted small runs-about">Runs seen in ${esc(span)}.${esc(total)}</p>`;
+  const about = `<p class="muted small runs-about">${esc(runsCovered(vm))}</p>`;
   const nav = `<nav aria-label="Runs by state"><ul class="tabs">${tabs}</ul></nav>`;
   if (list.items.length) return `${nav}<ul class="card run-list">${list.items.map(renderRunRow).join("")}</ul>${about}`;
   const none = vm.records === "unreadable"
@@ -127,13 +134,13 @@ export function renderRun(vm, id) {
   const back = `<p><a class="back" href="#/runs">${ICONS.back}All Runs</a></p>`;
   const run = vm.runs.find((r) => r.id === id);
   if (!run) {
-    const span = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window";
-    return `${back}<h1 id="run-title" tabindex="-1">Run <span class="mono">${esc(id)}</span></h1><div class="card">${empty("This Run is not in the current data.", `The data keeps Runs seen in ${esc(span)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}</div>`;
+    const kept = vm.listsOlderRuns ? `keeps the newest ${vm.runs.length} Runs` : `keeps Runs seen in ${vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window"}`;
+    return `${back}<h1 id="run-title" tabindex="-1">Run <span class="mono">${esc(id)}</span></h1><div class="card">${empty("This Run is not in the current data.", `The data ${esc(kept)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}</div>`;
   }
   const flow = runFlow(run, vm.line);
   const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${run.item === null ? "Open" : `#${esc(run.item)}`}</a>` : run.item !== null ? `<span class="mono">#${esc(run.item)}</span>` : "";
   const fact = (name, value) => (value ? `<div class="fact"><dt>${name}</dt><dd>${value}</dd></div>` : "");
-  const facts = `<dl class="facts">${fact("State", runState(run))}${fact("Order", order)}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endText))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Seat", esc(run.seat))}${fact("Agency", esc(run.agency))}${fact("Line", esc(run.line))}</dl>`;
+  const facts = `<dl class="facts">${fact("State", runState(run))}${fact("Order", order)}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? ""))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Seat", esc(run.seat))}${fact("Agency", esc(run.agency))}${fact("Line", esc(run.line))}</dl>`;
   const about = run.picking
     ? "A picking Run chooses which Order comes next. It delivers nothing itself."
     : flow.returnCount

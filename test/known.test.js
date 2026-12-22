@@ -97,6 +97,13 @@ test("records that cannot be read: what SIA does and how many Runs there were ar
   }
 });
 
+test("before the first Run the list says so, and data from an older exporter still says what it covers", () => {
+  const none = seen({ live: DATA({ run_stats: { total: 0 }, older_runs: [] }) });
+  assert.match(renderRuns(none, listRuns(none.runs)), /No Runs here yet[\s\S]*SIA has started no Run yet\./);
+  const older = seen({ live: DATA() });
+  assert.match(renderRuns(older, listRuns(older.runs)), /Runs seen in the last 1 h\. SIA has started 4 in all\./);
+});
+
 test("a new home without records is not a broken one: the guide stays and asks to start SIA", () => {
   const vm = seen({ live: DATA({ records: "none", run_stats: { total: null }, warnings: ["There is no events.jsonl yet"] }) });
   assert.equal(factoryNow(vm).text, "SIA has no records yet");
