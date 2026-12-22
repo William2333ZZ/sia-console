@@ -1,0 +1,125 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildConsole } from "../src/model.js";
+import { listRuns, runFlow } from "../src/runs.js";
+import { renderNoLines, renderRun, renderRuns } from "../src/pages.js";
+
+const evil = `<img src=x onerror="alert(1)">`;
+const AT = "2026-12-14T10:00:00+08:00";
+const at = (min) => new Date(Date.parse("2026-12-14T01:00:00Z") + min * 60000).toISOString();
+/** Stations one after another, two minutes each; the last one is open when the Run is live. */
+const RUN = (id, state, stations, over = {}) => {
+  const live = state === "running" || state === "waiting";
+  return { id, item: 7, title: `Work ${id}`, agency: "sia", seat: 1, state, started: at(0), ended: live ? null : at(stations.length * 2), stations: stations.map((station, i) => ({ station, start: at(i * 2), end: live && i === stations.length - 1 ? null : at(i * 2 + 2) })), ...over };
+};
+const vmOf = (runs, over = {}) => buildConsole({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, run_stats: { total: 295 }, seats: [{ id: 1, state: "idle", segments: [] }], runs, ...over }, { clock: Date.parse(AT) });
+const flowOf = (run) => runFlow(vmOf([run]).runs[0]);
+const nodes = (flow) => flow.nodes.map((s) => `${s.label}:${s.stateLabel}`);
+
+test("the list: live Runs first, then the newest; picking Runs are apart; a tab shows only when it has Runs or is asked for", () => {
+  const vm = vmOf([
+    RUN("a-1", "succeeded", ["implement"], { started: at(1) }),
+    RUN("a-2", "failed", ["implement"], { started: at(9) }),
+    RUN("a-3", "running", ["implement"], { started: at(0) }),
+    RUN("a-4", "succeeded", ["pick"], { title: "" }),
+    RUN("a-5", "succeeded", ["implement"], { category: "picking" }),
+  ]);
+  const all = listRuns(vm.runs);
+  assert.deepEqual(all.items.map((r) => r.id), ["a-3", "a-2", "a-1"]);
+  assert.deepEqual(all.tabs.map((t) => `${t.label} ${t.count}`), ["All work 3", "Running 1", "Succeeded 1", "Failed 1", "Picking 2"]);
+  assert.deepEqual(listRuns(vm.runs, "failed").items.map((r) => r.id), ["a-2"]);
+  assert.deepEqual(listRuns(vm.runs, "picking").items.map((r) => r.id).sort(), ["a-4", "a-5"]);
+  assert.ok(listRuns(vm.runs, "stopped").tabs.some((t) => t.on && t.label === "Stopped" && t.count === 0));
+  assert.equal(listRuns(vm.runs, "nonsense").show, "", "an unknown tab is all work");
+  assert.deepEqual(listRuns([]).tabs.map((t) => t.label), ["All work"]);
+});
+
+test("a state the console does not know still has a tab and a row", () => {
+  const vm = vmOf([RUN("a-1", "resting", ["implement"])]);
+  const html = renderRuns(vm, listRuns(vm.runs));
+  assert.match(html, /show=resting"[^>]*>resting/);
+  assert.match(html, /class="run-state rs-unknown"/);
+});
+
+test("the flow always shows the four Stations; the ones not reached are said to be not reached, not done", () => {
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "running", ["implement", "review"]))), ["Implement:Done", "Review:Working here now", "Check:Not yet", "Deliver:Not yet"]);
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "failed", ["implement", "review", "check"]))), ["Implement:Done", "Review:Done", "Check:Failed here", "Deliver:Not reached"]);
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "stopped", ["implement"])))[0], "Implement:Stopped here");
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "succeeded", ["implement", "review", "land"]))), ["Implement:Done", "Review:Done", "Check:Not recorded", "Deliver:Done"], "a Station under 15 seconds may be missing from the data");
+});
+
+test("work sent back is counted per pair of Stations, with every visit's time added up", () => {
+  const flow = flowOf(RUN("a-1", "succeeded", ["implement", "review", "implement", "review", "check", "implement", "review", "check", "land"]));
+  assert.deepEqual(flow.returns.map((r) => `${r.from}>${r.to} ${r.count}`), ["Review>Implement 1", "Check>Implement 1"]);
+  assert.equal(flow.returnCount, 2);
+  assert.deepEqual([flow.nodes[0].visits, flow.nodes[0].ms], [3, 6 * 60000]);
+  assert.deepEqual(flow.steps.map((s) => s.backFrom).filter(Boolean), ["Review", "Check"]);
+});
+
+test("the Kernel's checks after the Run's turn to land are the normal order, not work sent back", () => {
+  assert.equal(flowOf(RUN("a-1", "succeeded", ["implement", "review", "land", "check"])).returnCount, 0);
+  assert.equal(flowOf(RUN("a-1", "succeeded", ["implement", "review", "land", "implement", "land"])).returnCount, 1);
+});
+
+test("waiting is told apart from the Stations, and waiting in between hides no way back", () => {
+  const flow = flowOf(RUN("a-1", "waiting", ["implement", "review", "wait", "implement", "wait"]));
+  assert.deepEqual(flow.aside.map((a) => [a.label, a.count, a.ms > 0]), [["Waiting", 2, true]]);
+  assert.equal(flow.nodes[0].stateLabel, "Waiting here");
+  assert.equal(flow.returnCount, 1);
+});
+
+test("a picking Run is one Station; an unknown Station is added at the end with its own name", () => {
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "succeeded", ["pick"]))), ["Pick:Done"]);
+  assert.deepEqual(flowOf(RUN("a-1", "running", ["implement", "polish"])).nodes.map((s) => s.station), ["implement", "review", "check", "land", "polish"]);
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "running", []))), ["Implement:Not yet", "Review:Not yet", "Check:Not yet", "Deliver:Not yet"]);
+});
+
+test("with a Line pack, a Run on that Line shows the Line's Stations and colours", () => {
+  const line = { line: "x", name: "X", stations: [{ id: "cut", label: "Cut", color: "#112233", icon: "circle" }, { id: "sew", label: "Sew", color: "#445566", icon: "square" }] };
+  const vm = vmOf([RUN("a-1", "running", ["cut"]), RUN("a-2", "running", ["implement"])], { line });
+  if (!vm.line) return assert.fail("the test's Line pack must be valid");
+  assert.deepEqual(runFlow(vm.runs[0], vm.line).nodes.map((s) => s.label), ["Cut", "Sew"]);
+  assert.deepEqual(runFlow(vm.runs[1], vm.line).nodes.map((s) => s.station), ["implement", "review", "check", "land"]);
+});
+
+test("the Run page: state, times, result, a link to the Order, and no button", () => {
+  const vm = vmOf([RUN("a-0061", "succeeded", ["implement", "review", "implement", "land"], { ref: "https://github.com/o/app/issues/7", result: "Added it.", link: "https://github.com/o/app/pull/9" })]);
+  const html = renderRun(vm, "a-0061");
+  assert.match(html, /<h1 id="run-title" tabindex="-1">Work a-0061<\/h1>/);
+  assert.match(html, /href="https:\/\/github\.com\/o\/app\/issues\/7"[^>]*>#7</);
+  assert.match(html, /Review back to Implement, once/);
+  assert.match(html, /back from Review/);
+  assert.match(html, /Added it\./);
+  assert.match(html, /href="https:\/\/github\.com\/o\/app\/pull\/9"/);
+  assert.match(html, /href="#\/runs">/);
+  assert.doesNotMatch(html, /<button|<form|<input|<textarea/);
+});
+
+test("a Run that is not in the data says so and what to do; so do an empty list and an empty Lines page", () => {
+  assert.match(renderRun(vmOf([]), "a-0001"), /This Run is not in the current data\.[\s\S]*last 1 h[\s\S]*href="#\/results"/);
+  const vm = vmOf([]);
+  assert.match(renderRuns(vm, listRuns(vm.runs)), /No Runs here yet\.[\s\S]*approve the Order/);
+  assert.match(renderRuns(vm, listRuns(vm.runs, "failed")), /No Runs under “Failed”[\s\S]*href="#\/runs"/);
+  assert.match(renderRuns(vm, listRuns(vm.runs)), /Runs seen in the last 1 h\. SIA has started 295 in all\./);
+  assert.match(renderNoLines(), /No Line to show\.[\s\S]*A Line is/);
+  assert.match(renderRun(vmOf([RUN("a-1", "running", [])]), "a-1"), /No Station records\./);
+});
+
+test("everything from the data is escaped in the list and on the Run page, and a script address is not a link", () => {
+  const vm = vmOf([RUN(evil, evil, ["implement", evil, "implement"], { title: evil, agency: evil, seat: evil, result: evil, ref: "javascript:alert(1)", link: "javascript:alert(1)" })], { line: undefined });
+  for (const html of [renderRuns(vm, listRuns(vm.runs)), renderRun(vm, evil), renderRun(vm, `${evil}?`)]) {
+    assert.ok(!html.includes("<img"));
+    assert.match(html, /&lt;img/);
+    assert.doesNotMatch(html, /href="javascript/);
+  }
+});
+
+test("the example data: every Run draws its page, and versions known only from releases are listed as results", () => {
+  const data = JSON.parse(readFileSync(new URL("../design/live-example.json", import.meta.url), "utf8"));
+  const vm = buildConsole(data, { clock: Date.parse(data.generated_at) });
+  assert.equal(vm.runs.length, data.runs.length);
+  for (const r of vm.runs) assert.match(renderRun(vm, r.id), /class="nodes"/, r.id);
+  assert.equal(vm.deliverables.items.filter((d) => d.kind === "version").length, data.releases.length);
+  assert.ok(vm.deliverables.today.every((t) => t.count === 0), "the count per Agency today still counts deliverables only");
+});

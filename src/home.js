@@ -25,6 +25,7 @@ export function factoryNow(vm) {
   }
   if (waiting) return { tone: "wait", text: `Waiting: ${plural(waiting, "Run needs", "Runs need")} a decision`, why: "No other work is going on." };
   if (!total) return { tone: "idle", text: "Idle: SIA has no Seats", why: "A Seat is room for one Run at a time. SIA's own settings say how many there are." };
+  if (vm.runsTotal === 0 && !vm.runs.length) return { tone: "idle", text: "Idle", why: "No Run has started yet." };
   const reasons = idleReasons(vm);
   return { tone: "idle", text: idleText ? `Idle for ${idleText}` : "Idle", why: reasons.length ? reasons.join(" ") : "The records give no reason: there may be no approved Order, or SIA may not be running." };
 }

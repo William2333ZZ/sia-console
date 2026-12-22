@@ -53,6 +53,21 @@ test("窄屏“现在”线补段只在一栏时显示；很窄的段的刻痕�
   for (const k of ["review", "check", "land", "pick", "wait", "triage", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-notch`), k);
 });
 
+test("a tooltip stays inside its Seat's row: the left edge is a valid length, and only one shows at a time", () => {
+  const css = app();
+  assert.match(css, /left: max\(calc\(var\(--at\) \* -1cqw\), min\(0rem,/, "min() of a plain 0 and a length is invalid, and the browser then drops the whole line");
+  assert.match(css, /\.lanes:has\(\.seg:hover\) \.seg:not\(:hover\) \.seg-tip \{ display: none; \}/);
+});
+
+test("the icon bar: at the bottom on a narrow screen, a column on the left from 48em; its labels are never removed, only faded", () => {
+  const css = app();
+  const wide = css.slice(css.indexOf("@media (min-width: 48em)"), css.indexOf("@media (min-width: 69em)"));
+  assert.match(css, /\.rail \{\s*position: fixed; inset: auto var\(--space-0\) var\(--space-0\)/);
+  assert.match(wide, /\.rail \{ position: sticky;[^}]*flex-direction: column/);
+  assert.match(wide, /\.rail-item:hover \.rail-label, \.rail-item:focus-visible \.rail-label \{ opacity: 1; \}/);
+  assert.doesNotMatch(css, /\.rail-label[^{]*\{[^}]*(display: none|visibility: hidden)/, "a screen reader reads the label");
+});
+
 test("悬停/聚焦时整条道抬高，提示框才不会被下一条道盖住", () => {
   const css = app();
   assert.match(css, /\.lane \{ position: relative; \}/);
@@ -152,7 +167,10 @@ test("明暗两套：正文/背景及关键组合对比度 >= 4.5", () => {
     ["live", "bg"], ["live", "surface"],
     ["ok", "surface"], ["warn", "surface"], ["danger", "surface"], ["warn", "bg"],
     ["danger", "surface-sunken"],
-    ["on-station", "accent"],
+    ["on-station", "accent"], ["on-accent", "accent"], ["on-badge", "badge"],
+    ["accent", "surface-raised"], ["accent", "accent-soft"], ["text", "accent-soft"], ["text-muted", "accent-soft"],
+    ...["text", "text-muted", "accent"].flatMap((c) => [[c, "rail-bg"], [c, "selected"]]),
+    ["version", "surface"], ["warn", "surface-raised"], ["danger", "surface-raised"], ["live", "surface-raised"],
     ["run-a", "surface"], ["run-b", "surface"],
     ...["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"].flatMap((k) => [[`st-${k}`, "surface"], ["on-station", `st-${k}`]]),
   ];

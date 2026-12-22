@@ -190,10 +190,10 @@ test("375 宽：详情只用 min-width:0 / 换行，不设固定宽度，也在 
   assert.match(css, /\.detail \{[^}]*grid-column: 1 \/ -1/);
   assert.match(css, /\.kv dd \{[^}]*overflow-wrap: anywhere/);
   assert.doesNotMatch(css.slice(css.indexOf("/* Run details")), /white-space: nowrap/);
-  // 窄屏 .page 单列：timeline 在前，.side（含详情）在后
+  // 窄屏 .factory 单列：timeline 在前，.side（含详情）在后
   const idx = (s) => read("../index.html").indexOf(s);
   assert.ok(idx('data-slot="timeline"') < idx('data-slot="detail"'));
-  // 详情紧接时间线，排在流水线区块之前（窄屏 DOM 顺序即显示顺序）
+  // 详情紧接时间线，两者同在 Factory 页（窄屏 DOM 顺序即显示顺序）
   assert.ok(idx('data-slot="detail"') < idx('data-slot="pipelines"'));
 });
 

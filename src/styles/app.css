@@ -87,6 +87,7 @@ code { font-family: var(--font-mono); }
 .page-home .page-head { margin-top: var(--space-4); text-align: center; }
 .page-home h1 { font-size: var(--text-hero); line-height: 1.2; }
 .home-needs { display: grid; gap: var(--space-2); }
+.home-needs > p { text-align: center; }
 .home-quiet { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
 .home-quiet .icon { color: var(--ok); }
 .home-problem { color: var(--danger); font-size: var(--text-xs); }
@@ -365,7 +366,7 @@ code { font-family: var(--font-mono); }
   display: none; position: absolute; z-index: 5; top: calc(100% + var(--space-2));
   --tw: min(var(--tip-width), 100cqw);
   width: var(--tw);
-  left: max(calc(var(--at) * -1cqw), min(var(--space-0), calc((100 - var(--at)) * 1cqw - var(--tw))));
+  left: max(calc(var(--at) * -1cqw), min(0rem, calc((100 - var(--at)) * 1cqw - var(--tw)))); /* 0rem, not 0: min() of a number and a length is invalid */
   flex-direction: column; gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
   background: var(--surface-raised); color: var(--text);
@@ -374,6 +375,8 @@ code { font-family: var(--font-mono); }
   font-size: var(--text-xs); font-weight: var(--weight-normal); white-space: normal; text-align: left;
 }
 .seg:hover .seg-tip, .seg:focus .seg-tip, .seg:focus-visible .seg-tip { display: flex; }
+/* One tooltip at a time: the hovered block wins over the clicked one */
+.lanes:has(.seg:hover) .seg:not(:hover) .seg-tip { display: none; }
 
 .say { margin-top: var(--space-1); padding-right: var(--space-2); font-size: var(--text-xs); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .say b { font-weight: var(--weight-strong); }
@@ -430,7 +433,7 @@ code { font-family: var(--font-mono); }
 .detail { grid-column: 1 / -1; }
 .detail-more { margin-top: var(--space-3); font-size: var(--text-sm); }
 .kvs { display: grid; gap: var(--space-2); font-size: var(--text-sm); }
-.kv { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
+.kv { display: grid; grid-template-columns: var(--label-width) minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
 .kv dt { color: var(--text-muted); font-size: var(--text-xs); }
 .kv dd { min-width: 0; overflow-wrap: anywhere; }
 .run-state { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0) var(--space-2); border-radius: var(--radius-pill); border: var(--border-width) solid currentColor; font-weight: var(--weight-strong); font-size: var(--text-xs); }
@@ -566,6 +569,7 @@ code { font-family: var(--font-mono); }
 .chat-form textarea::placeholder { color: var(--text-muted); }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chat-hint { color: var(--text-muted); font-size: var(--text-2xs); }
+.chat-actions .btn { margin-left: auto; }
 
 /* Waiting on you: items awaiting the owner, pause/resume, placing an Order. Kind and result have text, not color alone; long text wraps, no horizontal scroll */
 .waiting { grid-column: 1 / -1; display: grid; gap: var(--space-2); min-width: 0; }
