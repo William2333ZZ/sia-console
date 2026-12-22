@@ -51,7 +51,6 @@ function orderPlaces(config) {
 
 /** Why no `sia` command can run yet, with what to type instead: { text, command }; null when one can. */
 export function setupNeeded(home, sia) {
-  if (!home) return { text: "The console was started without a SIA home, so it has no inbox to read and nothing to stop. Stop it with Ctrl+C and name your home:", command: "npm start -- --home ~/sia-home" };
   if (sia) return null;
   const again = `npm start -- --home ${shellWord(home.dir)}`;
   if (home.error) return { text: `${home.error}. Stop the console with Ctrl+C and name your home again:`, command: again };

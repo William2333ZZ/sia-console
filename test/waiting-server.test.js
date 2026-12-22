@@ -1,11 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer } from "../server/main.js";
-import { request, register } from "./request.js";
+import { request } from "./request.js";
+import { put, start, tempDir } from "./start.js";
 import { renderWaiting } from "../src/render.js";
 import { initialWaiting } from "../src/waiting.js";
 
@@ -18,7 +18,8 @@ for (const name of ["claude", "gh", "sia"]) {
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 assert.equal(execFileSync("sh", ["-c", "command -v claude; command -v gh; command -v sia"], { encoding: "utf8" }), `${BIN}/claude\n${BIN}/gh\n${BIN}/sia\n`);
 
-const HOME = "/srv/sia-home";
+const ROOT = tempDir("sia-srv-");
+const HOME = join(ROOT, "sia-home");
 const NASTY = `<img src=x onerror=alert(1)> $(touch ${BIN}/pwned) ; \`touch ${BIN}/pwned\` && echo "hi" | cat > ${BIN}/pwned 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
 const ask = (number, kind, over = {}) => ({ number, kind, run: "a-0315", order: "#82", about: "Order #82", text: "Which?", triage: "", ...over });
 const ITEMS = [
@@ -42,16 +43,11 @@ function fresh({ sia = {}, gh = {} } = {}) {
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
-async function boot(config = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sia-srv-"));
-  const state = join(root, "state");
-  mkdirSync(state, { recursive: true });
-  const live = join(root, "live.json");
-  writeFileSync(live, JSON.stringify(LIVE));
-  writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia", "o/console"], liveJson: live, siaHome: HOME, siaBin: join(BIN, "sia"), exportSeconds: 0, ...config }));
-  const s = register(await startServer({ stateDir: state, port: 0 }));
+async function boot(settings = {}) {
+  const liveJson = put(join(ROOT, "live.json"), LIVE);
+  const s = await start({ root: ROOT, settings: { goalRepo: "o/goal", orderRepos: ["o/sia", "o/console"], liveJson, siaBin: join(BIN, "sia"), exportSeconds: 0, ...settings } });
   servers.push(s);
-  return { ...s, state };
+  return s;
 }
 
 const post = (port, action, body = {}, headers = {}) => request(port, { method: "POST", path: `/api/waiting/${action}`, body, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json", ...headers } });
@@ -263,9 +259,9 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
   assert.deepEqual([r.status, r.json().error], [502, "error: item 12 is not open"]);
   assert.equal((await list(s.port)).inbox.items.length, 3);
 
-  fresh({ sia: { fail: { inbox: "error: no SIA home at /srv/sia-home" } } });
+  fresh({ sia: { fail: { inbox: "error: the inbox is locked" } } });
   const v = await list(s.port);
-  assert.deepEqual(v.inbox, { error: "error: no SIA home at /srv/sia-home" });
+  assert.deepEqual(v.inbox, { error: "error: the inbox is locked" });
   assert.deepEqual(v.runs.map((x) => x.n), [310], "without the inbox only stopped Runs are offered");
 
   const gone = await boot({ siaBin: join(BIN, "no-such-sia") });
@@ -274,27 +270,6 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
   const w = await list(nolive.port);
   assert.deepEqual(w.runs, []);
   assert.match(w.runsError, /no-live\.json does not exist/);
-});
-
-test("with a settings file that names no home the panel says what to run, and no sia command runs", async () => {
-  fresh({ gh: { issues: [ISSUE(5, "question", "Android first?")] } });
-  const s = await boot({ siaHome: null, siaBin: null });
-  const v = await list(s.port);
-  assert.deepEqual([v.setup.command, v.inbox, v.runs], ["npm start -- --home ~/sia-home", null, []]);
-  assert.equal(v.questions.list.length, 1, "the goal repository's questions are still listed");
-  assert.match(renderWaiting({ ...initialWaiting(), available: true, data: v }), /Not set up\.[\s\S]*npm start -- --home/);
-  const r = await post(s.port, "answer", { n: 12, text: "x" });
-  assert.equal(r.status, 409);
-  assert.match(r.json().error, /started without a SIA home/);
-  assert.equal((await post(s.port, "order", { repo: "o/sia", where: "o/sia", title: "t", body: "b" })).status, 200, "an Order needs only gh");
-  assert.deepEqual(siaCalls(), []);
-});
-
-test("the settings file: siaHome and siaBin must be absolute paths", async () => {
-  fresh();
-  await assert.rejects(boot({ siaHome: "relative/home" }), /siaHome must be an absolute path/);
-  await assert.rejects(boot({ siaBin: "sia" }), /siaBin must be an absolute path/);
-  await assert.rejects(boot({ siaBin: ["/bin/sh", "-c"] }), /siaBin must be an absolute path/);
 });
 
 test("the page has the panel's slot, and the server's source never builds a shell command", () => {

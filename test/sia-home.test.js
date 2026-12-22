@@ -1,17 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { isHome, readHome, shellWord } from "../server/home.js";
 import { startOptions } from "../server/cli.js";
+import { put, tempDir as temp } from "./start.js";
 
-const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "sia-any-home-")));
-const put = (file, content) => {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
-  return file;
-};
 const homeWith = (config, dir = join(temp(), "sia-home")) => {
   put(join(dir, "kernel/config.json"), config);
   return dir;
@@ -106,22 +100,86 @@ test("--home is all it takes: the state goes to a folder of that home's own, and
   assert.deepEqual(start([], { user, env: { SIA_HOME: dir } }), a, "SIA_HOME names the home, as it does for sia");
 });
 
-test("a settings file goes on as before: it is what plain npm start uses, and its own home keeps its chat", () => {
+const settingsOf = (user) => (content) => put(join(user, ".sia-console/config.json"), content);
+
+test("the settings file names the home when nothing else does, and that home's chat is kept beside the file", () => {
   const user = temp();
   const base = join(user, ".sia-console");
   const dir = homeWith({}, join(user, "sia-home"));
-  put(join(base, "config.json"), { siaHome: dir });
-  assert.deepEqual(start([], { user }), { stateDir: base, port: undefined, home: null, sia: null });
-  assert.deepEqual(start([], { user, env: { SIA_HOME: homeWith({}) } }).home, null, "SIA_HOME does not overrule a settings file");
-  assert.deepEqual(start(["--home", dir], { user }), { stateDir: base, port: undefined, home: dir, sia: null });
-  assert.match(start(["--home", homeWith({})], { user }).stateDir, /\/homes\//);
-  put(join(user, "s/config.json"), {});
-  assert.deepEqual(start(["--state", join(user, "s"), "--port", "8791"], { user }), { stateDir: join(user, "s"), port: 8791, home: null, sia: null });
+  settingsOf(user)({ siaHome: dir, goalRepo: "me/goal", siaBin: "/x/sia" });
+  const a = start([], { user });
+  assert.deepEqual([a.home, a.stateDir, a.liveJson, a.goalRepo, a.sia, a.unused], [dir, base, join(base, "live.json"), "me/goal", "/x/sia", null]);
+  assert.deepEqual(start(["--home", dir], { user }), a);
+  assert.equal(start([], { user, env: { SIA_HOME: homeWith({}) } }).home, dir, "SIA_HOME does not overrule it");
+  assert.equal(start(["--home", homeWith({})], { user }).stateDir.startsWith(join(base, "homes/")), true);
 });
 
-test("without a home it says what to run", () => {
+test("SIA_HOME is used when there is a settings file that names no home", () => {
   const user = temp();
-  assert.throws(() => start([], { user }), /npm start -- --home ~\/sia-home[\s\S]*bin\/sia start[\s\S]*bin\/sia demo/);
+  const dir = homeWith({}, join(user, "sia-home"));
+  settingsOf(user)({ proxy: "http://127.0.0.1:7890" });
+  const a = start([], { user, env: { SIA_HOME: dir } });
+  assert.deepEqual([a.home, a.proxy], [dir, "http://127.0.0.1:7890"]);
+  assert.match(a.stateDir, /\/homes\/sia-home-/);
+});
+
+test("the settings file counts with --home too: all of it for its own home, and for another home what is not about a home", () => {
+  const user = temp();
+  const other = homeWith({}, join(user, "other"));
+  const mine = homeWith({}, join(user, "sia-home"));
+  const GENERAL = { port: 8795, model: "opus", proxy: "http://127.0.0.1:7890", exportSeconds: 9 };
+  const ITS_HOME = { siaBin: "/x/sia", goalRepo: "me/goal", orderRepos: ["me/orders"], liveJson: "/x/live.json", readDirs: ["/x"], exportArgs: ["--window", "30"] };
+  settingsOf(user)({ siaHome: mine, ...GENERAL, ...ITS_HOME });
+  const pick = (o, keys) => Object.fromEntries(Object.keys(keys).map((k) => [k, o[k]]));
+  const own = start(["--home", mine], { user });
+  assert.deepEqual([pick(own, GENERAL), own.sia, own.orderRepos, own.liveJson, own.unused], [GENERAL, "/x/sia", ["me/orders"], "/x/live.json", null]);
+  const a = start(["--home", other], { user });
+  assert.deepEqual(pick(a, GENERAL), GENERAL);
+  assert.deepEqual([a.sia, a.goalRepo, a.orderRepos, a.readDirs, a.exportArgs, a.liveJson], [null, null, null, [], [], join(a.stateDir, "live.json")], "another home gets nothing that is about this one");
+  assert.equal(a.unused, `${join(user, ".sia-console/config.json")} is about ${mine}, so its siaBin, goalRepo, orderRepos, liveJson, readDirs, exportArgs are not used here.`);
+  assert.equal(start(["--home", other, "--port", "8796"], { user }).port, 8796);
+
+  settingsOf(user)({ goalRepo: "me/goal", exportSeconds: 9 });
+  assert.match(start(["--home", other], { user }).unused, /names no home, so its goalRepo is not used\. Add "siaHome": ".*other" to it, and it counts/);
+});
+
+test("a bad key in the settings file stops the start with --home as well, and names the file", () => {
+  const user = temp();
+  const dir = homeWith({}, join(user, "sia-home"));
+  for (const [content, why] of [[{ proxi: "x" }, /unknown settings: proxi/], [{ proxy: "x" }, /proxy must be/], [{ goalRepo: "x" }, /goalRepo must be/], [{ siaHome: "relative/home" }, /siaHome must be an absolute path/], [{ siaBin: "sia" }, /siaBin must be an absolute path/], [{ siaBin: ["/bin/sh", "-c"] }, /siaBin must be/], [{ exportSeconds: -1 }, /exportSeconds must be/], [{ exportArgs: "--window 30" }, /exportArgs must be/], [{ exportArgs: ["--watch", "5"] }, /must not have --watch/], ["{oops", /not valid JSON/], ["[]", /must be an object/]]) {
+    settingsOf(user)(content);
+    assert.throws(() => start(["--home", dir], { user }), (e) => e.message.includes(join(user, ".sia-console/config.json")) && why.test(e.message), String(why));
+  }
+});
+
+test("--state names another folder than ~/.sia-console for the settings, the chat and the data", () => {
+  const user = temp();
+  const dir = homeWith({}, join(user, "sia-home"));
+  put(join(user, "s/config.json"), { siaHome: dir, port: 8791 });
+  settingsOf(user)("{oops");
+  const a = start(["--state", join(user, "s")], { user });
+  assert.deepEqual([a.home, a.stateDir, a.port], [dir, join(user, "s"), 8791]);
+});
+
+test("without a home it says what to run, with a settings file as without one", () => {
+  const user = temp();
+  const says = /npm start -- --home ~\/sia-home[\s\S]*bin\/sia start[\s\S]*bin\/sia demo/;
+  assert.throws(() => start([], { user }), says);
+  settingsOf(user)({ exportSeconds: 9 });
+  assert.throws(() => start([], { user }), says);
+});
+
+test("a home that is gone is refused, wherever its name came from", () => {
+  const user = temp();
+  settingsOf(user)({ siaHome: "/nowhere/sia-home" });
+  assert.throws(() => start([], { user }), /\/nowhere\/sia-home is not a SIA home/);
+  assert.throws(() => start([], { user: temp(), env: { SIA_HOME: "/nowhere/sia-home" } }), /\/nowhere\/sia-home is not a SIA home/);
+});
+
+test("a port that is none is refused", () => {
+  const user = temp();
+  const dir = homeWith({}, join(user, "sia-home"));
+  for (const port of ["x", "-1", "70000", "1.5", ""]) assert.throws(() => start(["--home", dir, `--port=${port}`], { user }), /--port must be/, port);
 });
 
 test("a path is shown as a person has to type it", () => {

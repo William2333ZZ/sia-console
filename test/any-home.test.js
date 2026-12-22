@@ -1,11 +1,11 @@
 // The console on somebody else's SIA home: started with the home alone, no settings file. Fake `sia`, `gh` and `claude` only.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer } from "../server/main.js";
-import { request, register } from "./request.js";
+import { request } from "./request.js";
+import { start } from "./start.js";
 
 const NODE_DIR = realpathSync(mkdtempSync(join(tmpdir(), "sia-node-")));
 writeFileSync(join(NODE_DIR, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
@@ -40,21 +40,13 @@ const GITHUB = { github: { kind: "gh", repo: "me/orders" }, picking: { goal_repo
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
-async function boot(homeConfig, { path = pathWith(BIN), sia = SIA, settings = null } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "sia-any-")));
-  const home = join(root, "sia-home");
-  const state = join(root, "state");
-  mkdirSync(join(home, "kernel"), { recursive: true });
-  mkdirSync(state);
-  const set = (config) => writeFileSync(join(home, "kernel/config.json"), JSON.stringify(config));
-  set(homeConfig);
-  if (settings) writeFileSync(join(state, "config.json"), JSON.stringify(settings));
+async function boot(config, { path = pathWith(BIN), sia = SIA, settings = null } = {}) {
   const before = process.env.PATH;
   process.env.PATH = path;
   try {
-    const s = register(await startServer({ stateDir: state, port: 0, home, sia }));
+    const s = await start({ config, settings, argv: sia ? ["--sia", sia] : [] });
     servers.push(s);
-    return { ...s, home, state, set };
+    return { ...s, set: (next) => writeFileSync(join(s.home, "kernel/config.json"), JSON.stringify(next)) };
   } finally {
     process.env.PATH = before;
   }
@@ -187,6 +179,10 @@ test("without SIA's own program the console says how to name it, and runs nothin
     assert.match(r.json().error, /where SIA's own program is/);
   }
   assert.deepEqual([siaCalls(), siaOrders()], [[], []]);
+
+  const github = await boot(GITHUB, { sia: null });
+  assert.match((await list(github)).setup.text, /where SIA's own program is/);
+  assert.equal((await post(github.port, "/api/waiting/order", { repo: "my-app", where: "me/orders", title: "t", body: "b" })).status, 200, "an Order on GitHub needs only gh");
 });
 
 test("a machine without gh or claude: the page is told so in plain words", async () => {
@@ -204,7 +200,7 @@ test("a machine without gh or claude: the page is told so in plain words", async
   assert.equal((await request(full.port, { path: "/api/chat" })).json().leader, true);
 });
 
-test("the data of a home named at the start is that home's own: kept with its chat, and never mixed with the sample", async () => {
+test("the data of a home named at the start is that home's own: kept with its chat", async () => {
   fresh();
   const s = await boot(LOCAL, { path: process.env.PATH });
   for (let i = 0; i < 300 && !existsSync(join(s.state, "live.json")); i++) await new Promise((r) => setTimeout(r, 20));

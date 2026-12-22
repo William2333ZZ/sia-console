@@ -1,9 +1,10 @@
-// The command line: which SIA home the console shows, and where it keeps its own state for that home.
+// The command line and the settings file: which SIA home the console shows, how, and where it keeps its own state for that home.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isFile, isHome, shellWord } from "./home.js";
+import { isPort, readSettings, settingsFile, settingsFor } from "./settings.js";
 
 const NAME_A_HOME = `name your SIA home, the folder that \`sia start\` made:
 
@@ -20,33 +21,23 @@ function real(path) {
   }
 }
 
-/** The home an existing settings file names; undefined without a settings file. A broken file is reported when it is read in full. */
-function homeInSettings(dir) {
-  const file = join(dir, "config.json");
-  if (!existsSync(file)) return undefined;
-  try {
-    return JSON.parse(readFileSync(file, "utf8"))?.siaHome ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * { stateDir, port, home, sia } for startServer. `home` and `sia` are null when the settings file has the say.
- * A home named here (--home, or SIA_HOME as for `sia` itself) needs no settings file: its chat and data get a folder of
- * their own under ~/.sia-console/homes, unless the settings file is about this very home.
+ * What startServer needs: { home, sia, stateDir, port, liveJson, … }, the settings with the command line over them, and `unused`,
+ * a line on what in the settings file does not count for this home, or null.
+ * The home is --home, else the settings file's, else SIA_HOME as for `sia` itself. The home the settings file names has its chat
+ * and data beside that file; any other gets a folder of its own under homes/.
  */
 export function startOptions(argv, { env, cwd, userHome }) {
   const { values, positionals } = parseArgs({ args: argv, options: { home: { type: "string" }, sia: { type: "string" }, state: { type: "string" }, port: { type: "string" } }, allowPositionals: true });
   if (positionals.length) throw new Error(`unexpected "${positionals[0]}". To name a home: npm start -- --home ${shellWord(positionals[0])}`);
   const at = (path) => real(resolve(env.INIT_CWD || cwd, path.replace(/^~(?=\/|$)/, userHome)));
   const base = values.state ? at(values.state) : join(userHome, ".sia-console");
-  const settings = homeInSettings(base);
-  const named = values.home ?? (settings === undefined ? env.SIA_HOME || null : null);
-  if (named === null && settings === undefined) throw new Error(NAME_A_HOME);
+  const said = readSettings(base);
+  const named = values.home ?? said.siaHome ?? (env.SIA_HOME || null);
+  if (named === null) throw new Error(NAME_A_HOME);
 
-  const home = named === null ? null : at(named);
-  if (home !== null && !isHome(home)) {
+  const home = at(named);
+  if (!isHome(home)) {
     const inside = join(home, "sia-home");
     throw new Error(`${home} is not a SIA home: it has no kernel/config.json.${isHome(inside) ? ` The home is ${inside}:\n\n    npm start -- --home ${shellWord(inside)}` : ""}`);
   }
@@ -56,11 +47,21 @@ export function startOptions(argv, { env, cwd, userHome }) {
     sia = [join(path, "bin/sia"), path].find(isFile);
     if (!sia) throw new Error(`${path} has no bin/sia: --sia is the folder you cloned SIA into`);
   }
-  const ownFolder = home !== null && !values.state && !(settings && real(settings) === home);
+  const port = values.port === undefined ? null : values.port === "" ? NaN : Number(values.port);
+  if (port !== null && !isPort(port)) throw new Error("--port must be a whole number from 0 to 65535");
+
+  const itsHome = said.siaHome ? real(said.siaHome) : null;
+  const { settings: { siaHome, siaBin, ...settings }, left } = settingsFor(said, itsHome === home);
+  const stateDir = itsHome === home ? base : join(base, "homes", `${basename(home)}-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`);
+  const [are, they] = left.length === 1 ? ["is", "it counts"] : ["are", "they count"];
+  const why = itsHome ? `is about ${itsHome}, so its ${left.join(", ")} ${are} not used here.` : `names no home, so its ${left.join(", ")} ${are} not used. Add "siaHome": ${JSON.stringify(home)} to it, and ${they} for this home.`;
   return {
-    stateDir: ownFolder ? join(base, "homes", `${basename(home)}-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`) : base,
-    port: values.port === undefined ? undefined : Number(values.port),
+    ...settings,
     home,
-    sia,
+    sia: sia ?? siaBin,
+    stateDir,
+    port: port ?? settings.port,
+    liveJson: settings.liveJson ?? join(stateDir, "live.json"),
+    unused: left.length ? `${settingsFile(base)} ${why}` : null,
   };
 }

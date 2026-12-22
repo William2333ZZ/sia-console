@@ -1,30 +1,23 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { startServer } from "../server/main.js";
-import { request, register } from "./request.js";
+import { request } from "./request.js";
+import { put, start, tempDir } from "./start.js";
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
 
-/** A minimal SIA home (one Run in the records) and a state directory whose settings point the server at it. */
-async function boot(config = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sia-exp-"));
-  const home = join(root, "home");
-  const state = join(root, "state");
-  mkdirSync(join(home, "kernel/records"), { recursive: true });
-  mkdirSync(state);
-  writeFileSync(join(home, "kernel/records/events.jsonl"), JSON.stringify({ time: new Date(Date.now() - 60000).toISOString(), event: "attempt_started", attempt: "a-0001", request: "#5 做点事" }) + "\n");
-  writeFileSync(join(home, "kernel/config.json"), JSON.stringify({ agent: { slots: [{}] } }));
-  const live = join(root, "live.json");
-  writeFileSync(join(state, "config.json"), JSON.stringify({ goalRepo: "o/goal", orderRepos: ["o/sia"], liveJson: live, siaHome: home, exportSeconds: 0.05, ...config }));
+/** A minimal SIA home with one Run in the records. */
+async function boot(settings = {}) {
+  const root = tempDir("sia-exp-");
+  put(join(root, "sia-home/kernel/records/events.jsonl"), JSON.stringify({ time: new Date(Date.now() - 60000).toISOString(), event: "attempt_started", attempt: "a-0001", request: "#5 做点事" }) + "\n");
+  const live = join(root, "state/live.json");
   // Looked at before the server starts: its first round runs at once and may win against a check made after
   assert.equal(existsSync(live), false, "nothing writes live.json before the server does");
-  const s = register(await startServer({ stateDir: state, port: 0 }));
+  const s = await start({ root, config: { agent: { slots: [{}] } }, settings: { exportSeconds: 0.05, ...settings } });
   servers.push(s);
-  return { ...s, home, live };
+  return { ...s, live };
 }
 
 const status = async (port) => (await request(port, { path: "/api/export" })).json();
@@ -36,7 +29,7 @@ async function waitFor(check, what) {
   assert.fail(`timed out waiting for ${what}`);
 }
 
-test("with siaHome set the server exports by itself, keeps the last good data when a round fails, and stops on close", async () => {
+test("the server exports by itself, keeps the last good data when a round fails, and stops on close", async () => {
   const s = await boot({ exportArgs: ["--window", "30"] });
   await waitFor(async () => (await status(s.port)).lastOkAt !== null, "the first export");
   const page = await request(s.port, { path: "/data/live.json" });
@@ -73,23 +66,9 @@ test("with siaHome set the server exports by itself, keeps the last good data wh
   JSON.parse(readFileSync(s.live, "utf8"));
 });
 
-test("without siaHome nothing is exported", async () => {
-  const s = await boot({ siaHome: null });
-  writeFileSync(s.live, "{}");
-  await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual(await status(s.port), { enabled: false });
-  assert.equal(readFileSync(s.live, "utf8"), "{}");
-});
-
-test("exportSeconds 0 turns the export off even with siaHome set", async () => {
+test("exportSeconds 0 turns the export off", async () => {
   const s = await boot({ exportSeconds: 0 });
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual(await status(s.port), { enabled: false });
   assert.equal(existsSync(s.live), false);
-});
-
-test("the settings file: exportSeconds and exportArgs are checked", async () => {
-  await assert.rejects(boot({ exportSeconds: -1 }), /exportSeconds/);
-  await assert.rejects(boot({ exportArgs: "--window 30" }), /exportArgs/);
-  await assert.rejects(boot({ exportArgs: ["--watch", "5"] }), /--watch/);
 });
