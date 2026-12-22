@@ -128,6 +128,11 @@ class LocalHome(ExportCase):
     def test_the_result_is_how_sia_says_it_ended_in_full(self):
         self.assertEqual(self.runs["a-0001"]["result"], LOCAL_REASON)
 
+    def test_orders_filed_in_the_home_are_counted(self):
+        opened = [{"time": T(12, 5), "event": "order_opened", "attempt": None, "issue": n} for n in (1, 2)]
+        self.assertEqual(self.build(events=opened)["orders_opened"], 2)
+        self.assertEqual(self.d["orders_opened"], 0)
+
     def test_one_program_is_one_seat(self):
         self.assertEqual([(s["name"], s["harness"]) for s in self.d["seats"]], [("Seat 1 · OpenCode", "opencode")])
 

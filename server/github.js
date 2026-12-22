@@ -7,6 +7,7 @@ function gh(args, env) {
   return new Promise((resolve, reject) => {
     execFile("gh", args, { env, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
+      if (err.code === "ENOENT") return reject(new Error("the gh program is not on this computer"));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
       reject(new Error(why.slice(0, 300)));
     });

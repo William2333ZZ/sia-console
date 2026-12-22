@@ -42,7 +42,7 @@ test("after a crash, a half-filed card is offered again with a warning, and an u
   const chat = loadChat(file);
   const p = chat.messages[0].proposals[0];
   assert.equal(p.status, "open");
-  assert.match(p.error, /Check GitHub for it before filing again/);
+  assert.match(p.error, /Look whether it was filed before you file it again/);
   assert.equal(chat.messages.length, 3);
   assert.deepEqual([chat.messages[2].role, chat.messages[2].text], ["leader", ""]);
   assert.match(chat.messages[2].error, /Send it again/);

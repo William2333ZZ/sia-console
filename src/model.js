@@ -972,7 +972,7 @@ function recordsOf(d) {
 const SETTINGS_WARNING = /^(Cannot read )?config\.json/;
 /** What an exporter warning is about: the pages it makes misleading (null = every page), and what is missing there. */
 const EXPORT_AREAS = [
-  { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start when sia serve runs." },
+  { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start with the first project you connect." },
   { about: /^(Cannot read )?events\.jsonl/, pages: null, text: "Some of SIA's records could not be read, so Runs, Seats and results may be missing or wrong." },
   { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
   { about: /^(Cannot read )?inbox\.json/, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
@@ -1270,6 +1270,7 @@ export function buildConsole(data, opts = {}) {
     // null: not known. Never 0 for records that were not read.
     runsTotal: records === "read" ? num(runs.total) : null,
     runsActive: num(runs.active),
+    ordersOpened: num(d.orders_opened) ?? 0,
     seatTotal: seats.length,
     seatBusy: seats.filter((x) => x.vm.busy).length,
     capacities: buildCapacities(d.capacity, viewed),

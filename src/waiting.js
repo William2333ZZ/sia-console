@@ -115,12 +115,12 @@ export function siaCommand(action, body) {
   }
 }
 
-/** An Order typed into the form: { repo, title, body } or { error }. The repo must be on the allowlist. */
-export function orderRequest(body, repos) {
+/** An Order typed into the form: { repo, title, body } or { error }. `repo` is the id of one of the places an Order can go to. */
+export function orderRequest(body, places) {
   const b = isObj(body) ? body : {};
   const title = typeof b.title === "string" ? b.title.trim() : "";
   const text = typeof b.body === "string" ? b.body.trim() : "";
-  if (typeof b.repo !== "string" || !repos.includes(b.repo)) return { error: "Choose one of the registered projects." };
+  if (!places.some((p) => p.id === b.repo)) return { error: "Choose one of the registered projects." };
   if (!title) return { error: "The Order needs a title." };
   if (/[\r\n]/.test(title)) return { error: "The title must be one line." };
   if (title.length > TITLE_MAX) return { error: `The title is too long (more than ${TITLE_MAX} characters).` };
@@ -177,8 +177,8 @@ export function clickWaiting(state, click) {
   }
   if (action === "order") {
     const d = state.drafts;
-    const body = { repo: d["order:repo"] ?? state.data?.repos?.[0] ?? "", title: (d["order:title"] ?? "").trim(), body: (d["order:body"] ?? "").trim() };
-    const checked = orderRequest(body, state.data?.repos ?? []);
+    const body = { repo: d["order:repo"] ?? state.data?.places?.[0]?.id ?? "", title: (d["order:title"] ?? "").trim(), body: (d["order:body"] ?? "").trim() };
+    const checked = orderRequest(body, state.data?.places ?? []);
     return checked.error ? { state: { ...idle, notice: checked.error }, request: null } : { state: idle, request: { action, body: checked } };
   }
   const text = (state.drafts[draftKey(n)] ?? "").trim();
@@ -220,7 +220,7 @@ const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) 
 
 /**
  * What needs the person, in short, for the icon bar's badge and for Home:
- *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (settings missing) | "ok"
+ *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (no `sia` command can run yet) | "ok"
  *   items: open inbox items, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
  *   resumable: how many Runs are stopped, or have all their answers and can go on
  *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
@@ -237,7 +237,7 @@ export function needsSummary(state, serverDown = false) {
   const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };
   if (state.lost || serverDown) return { state: "lost", ...known, problem: state.lost || "The local server does not answer" };
   const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.unread ? "Part of the inbox could not be read." : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : d.runsError ? `Which Runs can go on could not be read: ${d.runsError}` : "";
-  return { state: d.missing?.length ? "setup" : "ok", ...known, problem };
+  return { state: d.setup ? "setup" : "ok", ...known, problem };
 }
 
 /** What a confirmation says will happen, before the second click. */

@@ -27,7 +27,9 @@ Change ticket 2: drop the dark-mode clause.
 分诊 Agent 直接决定了的（不用你处理）：
 【分诊 7】问题（尝试 a-0300）：用哪个端口 → 8790
 `;
-const DATA = (over = {}) => ({ configFile: "/home/o/.sia-console/config.json", missing: [], inbox: { ...parseInbox(INBOX), raw: INBOX }, questions: { repo: "o/goal", list: [] }, runs: [], runsError: null, repos: ["o/sia", "o/console"], ...over });
+const place = (repo) => ({ id: repo, name: repo, where: repo, labels: [] });
+const PLACES = ["o/sia", "o/console"].map(place);
+const DATA = (over = {}) => ({ setup: null, home: null, gh: true, inbox: { ...parseInbox(INBOX), raw: INBOX }, questions: { repo: "o/goal", list: [] }, runs: [], runsError: null, places: PLACES, ...over });
 const state = (over = {}, data = {}) => ({ ...initialWaiting(), available: true, data: DATA(data), ...over });
 const buttons = (html) => [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
 
@@ -184,10 +186,9 @@ test("the command set refuses: other commands, non-integer numbers, missing or o
 });
 
 test("an Order from the form: only to a registered project, with a one-line title and a body", () => {
-  const repos = ["o/sia", "o/console"];
-  assert.deepEqual(orderRequest({ repo: "o/console", title: "  Add a legend ", body: " What: a legend\n" }, repos), { repo: "o/console", title: "Add a legend", body: "What: a legend" });
+  assert.deepEqual(orderRequest({ repo: "o/console", title: "  Add a legend ", body: " What: a legend\n" }, PLACES), { repo: "o/console", title: "Add a legend", body: "What: a legend" });
   for (const bad of [{ repo: "evil/repo", title: "t", body: "b" }, { title: "t", body: "b" }, { repo: "o/sia", title: "", body: "b" }, { repo: "o/sia", title: "a\nb", body: "b" }, { repo: "o/sia", title: "t", body: " " }, { repo: "o/sia", title: "t".repeat(201), body: "b" }, null])
-    assert.ok(orderRequest(bad, repos).error, JSON.stringify(bad));
+    assert.ok(orderRequest(bad, PLACES).error, JSON.stringify(bad));
   assert.ok(orderRequest({ repo: "o/sia", title: "t", body: "b" }, []).error);
 });
 
@@ -309,7 +310,7 @@ test("text with HTML and shell metacharacters is shown literally, wherever it co
   assert.deepEqual([parsed.items[0].title, parsed.items[0].text, parsed.items[0].act], [`问题 ${NASTY}（尝试 a-0400）`, NASTY, "answer"]);
   const st = state(
     { drafts: { "reply:21": NASTY, "order:title": NASTY, "order:body": `</textarea>${NASTY}` }, result: { ok: true, text: NASTY }, notice: NASTY },
-    { inbox: { ...parsed, raw: NASTY }, questions: { repo: "o/goal", list: [{ number: 5, title: NASTY, url: "https://github.com/o/goal/issues/5" }] }, runs: [{ n: 400, id: "a-0400", why: "stopped", item: 82, title: NASTY }], repos: ["o/sia"] },
+    { inbox: { ...parsed, raw: NASTY }, questions: { repo: "o/goal", list: [{ number: 5, title: NASTY, url: "https://github.com/o/goal/issues/5" }] }, runs: [{ n: 400, id: "a-0400", why: "stopped", item: 82, title: NASTY }], places: [place("o/sia")] },
   );
   const html = renderWaiting(st);
   assert.doesNotMatch(html, /<img|<script|onerror=alert\(1\)>/);
@@ -357,20 +358,16 @@ test("Stop and Abandon show what will happen and a confirmation button instead o
 });
 
 test("the panel says so when it is not set up, cannot read something, is empty, or has no server", () => {
-  const unset = renderWaiting(state({}, { missing: ["siaHome", "siaBin"], inbox: null }));
-  assert.match(unset, /<b>Not set up:<\/b> add <code>siaHome<\/code> and <code>siaBin<\/code> to <code>\/home\/o\/\.sia-console\/config\.json<\/code>, then restart <code>npm start<\/code>\./);
-  assert.match(unset, /<code>siaHome<\/code> is the absolute path of the SIA home directory, for example <code>&quot;siaHome&quot;: &quot;\/home\/you\/sia-home&quot;<\/code>\./);
-  assert.match(unset, /<code>siaBin<\/code> is the absolute path of the sia program, for example <code>&quot;siaBin&quot;: &quot;[^&]+&quot;<\/code>\./);
-  const half = renderWaiting(state({}, { missing: ["siaBin"], inbox: null }));
-  assert.match(half, /<b>Not set up:<\/b> add <code>siaBin<\/code> to /);
-  assert.doesNotMatch(half, /siaHome/, "only what is missing is asked for");
+  const unset = renderWaiting(state({}, { setup: { text: `The console has no home ${NASTY}`, command: "npm start -- --home ~/sia-home" }, inbox: null }));
+  assert.match(unset, /<b>Not set up\.<\/b> The console has no home &lt;img/);
+  assert.match(unset, /<code class="step-command">npm start -- --home ~\/sia-home<\/code>/);
   assert.doesNotMatch(unset, /data-w="(stop|resume|abandon|answer|accept|reject)"/);
-  assert.match(unset, /data-w="order"/, "an Order can still be placed");
+  assert.match(unset, /data-w="order"/, "an Order can still be placed on GitHub");
   assert.match(renderWaiting(state({}, { inbox: { error: "cannot run /x/sia (no such program)" } })), /The inbox could not be read:<\/b> cannot run \/x\/sia/);
   assert.match(renderWaiting(state({}, { inbox: { items: [], decided: "", raw: "没有等你处理的事。\n" } })), /Nothing is waiting on you\./);
   assert.match(renderWaiting(state({}, { questions: { repo: "o/goal", error: "HTTP 502" } })), /Open questions in o\/goal<\/h3><p class="w-error">Could not be read: HTTP 502/);
   assert.match(renderWaiting(state({}, { runsError: "/x/live.json does not exist" })), /The Runs could not be read: \/x\/live\.json does not exist/);
-  assert.match(renderWaiting(state({}, { repos: [] })), /No project is registered/);
+  assert.match(renderWaiting(state({}, { places: [] })), /The console knows no project until it has a SIA home/);
   assert.match(renderWaiting({ ...initialWaiting(), available: false }), /needs the local server/);
   assert.doesNotMatch(renderWaiting({ ...initialWaiting(), available: false }), /<button|<textarea/);
   assert.match(renderWaiting(initialWaiting()), /Loading…/);

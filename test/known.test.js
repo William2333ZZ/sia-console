@@ -13,7 +13,7 @@ const AT = "2026-12-14T10:00:00+08:00";
 const NOW = Date.parse(AT);
 const DATA = (over = {}) => ({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, agencies: ["sia"], records: "read", run_stats: { total: 4 }, runs: [], seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], warnings: [], ...over });
 const SAMPLE = DATA({ run_stats: { total: 99 } });
-const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { configFile: "/s/config.json", missing: [], inbox: { items: [], unread: "" }, questions: null, runs: [], runsError: null, repos: [], ...over } });
+const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: { items: [], unread: "" }, questions: null, runs: [], runsError: null, places: [], ...over } });
 const CHAT = { available: true, messages: [] };
 const seen = (what, clock = NOW) => {
   const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", sample: SAMPLE, last: null, ...what });
@@ -106,12 +106,10 @@ test("before the first Run the list says so, and data from an older exporter sti
   assert.match(renderRuns(older, listRuns(older.runs)), /Runs seen in the last 1 h\. SIA has started 4 in all\./);
 });
 
-test("a new home without records is not a broken one: the guide stays and asks to start SIA", () => {
+test("a new home without records is not a broken one: SIA answers, so the guide goes on to the first project", () => {
   const vm = seen({ live: DATA({ records: "none", run_stats: { total: null }, warnings: ["There is no events.jsonl yet"] }) });
   assert.equal(factoryNow(vm).text, "SIA has no records yet");
-  const connect = steps(vm).find((s) => s.id === "connect");
-  assert.deepEqual([connect.state, connect.command], ["next", "sia serve"]);
-  assert.match(connect.text, /no records yet/);
+  assert.deepEqual(steps(vm).map((s) => s.state).slice(0, 3), ["done", "done", "next"]);
 });
 
 test("an unknown Run count is not zero: no guide beside a busy Seat, and Home does not say that no Run has started", () => {

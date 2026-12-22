@@ -15,6 +15,7 @@
 //   Answer: sia answer N "your answer"       (takes: "answer")
 //   Approve: sia accept N ["note"]; reject: sia reject N "reason"   (takes: "verdict")
 // and `Nothing waits for your answer or approval.` when nothing is open.
+// `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
 // Script: { lang: "en" | absent, items: [{ n, head, text, takes }], decided: "…", inboxText: "printed verbatim instead", fail: { <command>: "message" } }
 const fs = require("node:fs");
 const path = require("node:path");
@@ -59,4 +60,10 @@ else if (cmd === "reject" && rest.length === 2) handle(`第 ${rest[0]} 项没有
 else if (cmd === "stop" && rest.length === 0) process.stdout.write("已停下。\n");
 else if (cmd === "resume" && rest.length === 1) process.stdout.write(`第 ${rest[0]} 次尝试接着做。\n`);
 else if (cmd === "abandon" && rest.length === 1) process.stdout.write(`第 ${rest[0]} 次尝试已放弃。\n`);
+else if (cmd === "order" && rest[0] === "add") {
+  const of = (name) => (rest.find((a) => a.startsWith(`--${name}=`)) || "").slice(name.length + 3);
+  const file = of("body-file");
+  fs.appendFileSync(here("sia-orders.jsonl"), JSON.stringify({ project: of("project"), title: of("title"), body: fs.readFileSync(file, "utf8"), file, mode: fs.statSync(file).mode & 0o777 }) + "\n");
+  process.stdout.write("Opened: #7. It is not approved yet; to approve it, write `sia approve 7`.\n");
+}
 else fail(`fake sia: unexpected ${argv.join(" ")}`);

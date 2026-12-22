@@ -1,0 +1,114 @@
+// What the pages say on somebody else's SIA home: Orders kept in the home, no goal repository, no gh, no claude.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildConsole } from "../src/model.js";
+import { factoryNow, firstSteps } from "../src/home.js";
+import { renderChatLog, renderWaiting } from "../src/render.js";
+import { renderSteps } from "../src/pages.js";
+import { initialWaiting, needsSummary } from "../src/waiting.js";
+
+const evil = `<img src=x onerror="alert(1)">`;
+const AT = "2026-12-14T10:00:00+08:00";
+const LIVE = { kind: "live", contact: "live", reason: "" };
+const vmOf = (over = {}, source = LIVE) => buildConsole({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, agencies: ["sia", "my-app"], run_stats: { total: 0 }, seats: [{ id: 1, state: "idle", segments: [] }], ...over }, { source, clock: Date.parse(AT) });
+
+const HOME = { dir: "/u/sia-home", local: true, serial: true, sia: "/u/sia/bin/sia --home /u/sia-home" };
+const PLACES = [{ id: "my-app", name: "my-app", where: null, labels: [] }, { id: "sia", name: "SIA itself", where: null, labels: [] }];
+const ON_GITHUB = [{ id: "my-app", name: "my-app", where: "me/orders", labels: ["project:my-app"] }];
+const waiting = (data = {}, over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: false, inbox: { items: [], decided: "", unread: "", raw: "" }, questions: null, runs: [], runsError: null, places: PLACES, ...data }, ...over });
+const CHAT = { available: true, leader: true, messages: [] };
+const step = (steps, id) => steps.find((s) => s.id === id);
+
+test("Needs you on a home without GitHub: no goal repository section, no gh, and how to type sia", () => {
+  const html = renderWaiting(waiting());
+  assert.match(html, /Nothing is waiting on you\./);
+  assert.doesNotMatch(html, /Open questions|<code>gh<\/code>|GitHub|repository/);
+  assert.match(html, /<option value="my-app" selected>my-app<\/option><option value="sia">SIA itself<\/option>/);
+  assert.match(html, /Adds the Order to this SIA home\. It does not approve it/);
+  assert.match(html, /Where this page says <code>sia<\/code>, type <code>\/u\/sia\/bin\/sia --home \/u\/sia-home<\/code>/);
+  assert.ok(!renderWaiting(waiting({ home: { ...HOME, sia: evil } })).includes("<img"));
+});
+
+test("an Order for GitHub names its repository; without gh there is no form that could only fail", () => {
+  const html = renderWaiting(waiting({ places: ON_GITHUB, gh: true, home: { ...HOME, local: false } }));
+  assert.match(html, /<option value="my-app" selected>my-app \(me\/orders\)<\/option>/);
+  assert.match(html, /<code>gh<\/code>/);
+  const without = renderWaiting(waiting({ places: ON_GITHUB, home: { ...HOME, local: false } }));
+  assert.match(without, /The <code>gh<\/code> program is not on this computer/);
+  assert.doesNotMatch(without, /data-w="order"/);
+});
+
+test("without SIA's own program the panel says what to type and offers nothing that needs it", () => {
+  const w = waiting({ setup: { text: "Name the folder.", command: "npm start -- --home /h --sia ~/sia" }, inbox: null, home: { ...HOME, sia: null } });
+  const html = renderWaiting(w);
+  assert.match(html, /<code class="step-command">npm start -- --home \/h --sia ~\/sia<\/code>/);
+  assert.doesNotMatch(html, /data-w="(order|stop|resume)"|Where this page says/);
+  assert.equal(needsSummary(w).state, "setup");
+});
+
+test("a stopped Run on a home that does one at a time shows the command to resume it, not a button that would time out", () => {
+  const runs = [{ n: 3, id: "a-0003", why: "stopped", item: 1, title: "t" }];
+  const html = renderWaiting(waiting({ runs }));
+  assert.match(html, /<code>sia resume 3<\/code>/);
+  assert.doesNotMatch(html, /data-w="resume"/);
+  assert.match(html, /data-w="abandon"/);
+  assert.match(renderWaiting(waiting({ runs, home: { ...HOME, serial: false } })), /data-w="resume" data-n="3"/);
+});
+
+const card = (over) => ({ id: "p-1", kind: "order", repo: "my-app", where: null, labels: [], title: "t", body: "b", status: "open", ...over });
+const log = (p, over = {}) => renderChatLog({ available: true, leader: true, messages: [{ id: "m-1", role: "leader", at: AT, text: "", proposals: [card(p)] }], ...over });
+
+test("a card for the home itself says so, and shows what SIA answered once it is filed", () => {
+  const open = log({});
+  assert.match(open, /<dt>To<\/dt><dd>my-app, in this SIA home<\/dd>/);
+  assert.match(open, />File Order<\/button>/);
+  assert.doesNotMatch(open, /GitHub/);
+  assert.match(log({ status: "filed", said: `Opened: #7. ${evil}` }), /Filed\. Opened: #7\. &lt;img/);
+  const github = log({ where: "me/orders", labels: ["project:my-app"] });
+  assert.match(github, /<dt>To<\/dt><dd>me\/orders<\/dd>[\s\S]*project:my-app[\s\S]*>File on GitHub<\/button>/);
+  assert.match(log({ where: undefined, repo: "o/sia" }), /<dt>To<\/dt><dd>o\/sia<\/dd>/, "a card from before");
+});
+
+test("without claude the chat says what it needs and what works without it; what was said before stays", () => {
+  const none = renderChatLog({ available: true, leader: false, messages: [] });
+  assert.match(none, /The leader is Claude Code, and the <code>claude<\/code> program is not on this computer/);
+  assert.match(none, /href="#\/needs"/);
+  assert.match(log({}, { leader: false }), /not on this computer[\s\S]*my-app, in this SIA home|my-app, in this SIA home[\s\S]*not on this computer/);
+});
+
+test("the first steps on a new home: connected once SIA answers, then the commands that fit where its Orders live", () => {
+  const fresh = vmOf({ agencies: ["sia"], records: "none", run_stats: { total: null } });
+  const steps = firstSteps({ vm: fresh, waiting: waiting(), chat: CHAT });
+  assert.deepEqual(steps.map((s) => s.state), ["done", "done", "next", "todo", "todo"]);
+  assert.equal(step(steps, "project").command, "sia start <your project's folder>");
+  assert.match(step(steps, "order").text, /click File Order/);
+  assert.equal(step(steps, "approve").command, "sia approve <number> && sia serve");
+  assert.match(renderSteps(steps, waiting().data.home), /Where a step says <code>sia<\/code>, type <code>\/u\/sia\/bin\/sia --home \/u\/sia-home<\/code>/);
+
+  const github = firstSteps({ vm: fresh, waiting: waiting({ home: { ...HOME, local: false }, places: ON_GITHUB }), chat: CHAT });
+  assert.match(step(github, "project").command, /^sia project onboard <owner>\/<repo> --check/);
+  assert.match(step(github, "order").text, /click File on GitHub/);
+});
+
+test("the first steps without claude, and with an Order that did not come from the chat", () => {
+  const steps = firstSteps({ vm: vmOf(), waiting: waiting(), chat: { ...CHAT, leader: false } });
+  assert.equal(step(steps, "order").state, "next");
+  assert.match(step(steps, "order").text, /Needs you page, under Place an Order/);
+  const placed = firstSteps({ vm: vmOf({ orders_opened: 1 }), waiting: waiting(), chat: { ...CHAT, leader: false } });
+  assert.deepEqual([step(placed, "order").state, step(placed, "approve").state], ["done", "next"]);
+});
+
+test("a console that was given no home says what to run", () => {
+  const vm = buildConsole(null, { source: { kind: "none", contact: "absent", reason: "HTTP 404" } });
+  const w = waiting({ setup: { text: "No home.", command: "npm start -- --home ~/sia-home" }, home: null, inbox: null, places: [] });
+  const connect = step(firstSteps({ vm, waiting: w, chat: CHAT }), "connect");
+  assert.deepEqual([connect.state, connect.text, connect.command], ["next", "No home.", "npm start -- --home ~/sia-home"]);
+  assert.equal(factoryNow(vm).text, "No factory connected yet");
+});
+
+test("the first seconds of a home that is known are not told as having no factory", () => {
+  const vm = buildConsole(null, { source: { kind: "none", contact: "absent", reason: "HTTP 404" } });
+  const now = factoryNow(vm, HOME);
+  assert.equal(now.text, "Reading your factory's records");
+  assert.match(now.why, /the terminal npm start runs in says why/);
+});

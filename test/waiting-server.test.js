@@ -90,7 +90,7 @@ test("the listing: open inbox items parsed from `sia --home <home> inbox`, quest
   const s = await boot();
   const v = await list(s.port);
   assert.deepEqual(siaCalls(), [["--home", HOME, "inbox"]]);
-  assert.deepEqual(v.missing, []);
+  assert.equal(v.setup, null);
   assert.deepEqual(v.inbox.items.map((i) => [i.n, i.kind, i.act, i.run]), [[14, "approval", "verdict", "a-0316"], [13, "amendment", "verdict", "a-0315"], [12, "question", "answer", "a-0315"]]);
   assert.equal(v.inbox.items[2].title, "问题（工作项 console#82；尝试 a-0315）");
   assert.equal(v.inbox.items[2].text, "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite\n  ▸ 分诊 Agent 的建议：SQLite");
@@ -98,8 +98,7 @@ test("the listing: open inbox items parsed from `sia --home <home> inbox`, quest
   assert.match(v.inbox.raw, /^\n【第 12 项】问题（工作项 console#82；尝试 a-0315）\n/);
   assert.deepEqual(v.questions, { repo: "o/goal", list: [{ number: 5, title: "Android first?", url: "https://github.com/o/goal/issues/5" }] });
   assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[317, "answered"], [310, "stopped"]], "a-0315 still has open items");
-  assert.deepEqual(v.repos, ["o/sia", "o/console"]);
-  assert.equal(v.configFile, join(s.state, "config.json"));
+  assert.deepEqual(v.places.map((p) => [p.id, p.where]), [["o/sia", "o/sia"], ["o/console", "o/console"]]);
   assert.match(renderWaiting({ ...initialWaiting(), available: true, data: v }), /data-item="14"[\s\S]*data-item="13"[\s\S]*data-item="12"[\s\S]*Android first\?/);
 });
 
@@ -249,19 +248,17 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
   assert.match(w.runsError, /no-live\.json does not exist/);
 });
 
-test("without siaHome and siaBin in the settings file the panel says what to set, and no sia command runs", async () => {
+test("with a settings file that names no home the panel says what to run, and no sia command runs", async () => {
   fresh({ gh: { issues: [ISSUE(5, "question", "Android first?")] } });
   const s = await boot({ siaHome: null, siaBin: null });
   const v = await list(s.port);
-  assert.deepEqual([v.missing, v.inbox, v.runs], [["siaHome", "siaBin"], null, []]);
+  assert.deepEqual([v.setup.command, v.inbox, v.runs], ["npm start -- --home ~/sia-home", null, []]);
   assert.equal(v.questions.list.length, 1, "the goal repository's questions are still listed");
-  assert.match(renderWaiting({ ...initialWaiting(), available: true, data: v }), /Not set up:[\s\S]*siaHome[\s\S]*siaBin/);
+  assert.match(renderWaiting({ ...initialWaiting(), available: true, data: v }), /Not set up\.[\s\S]*npm start -- --home/);
   const r = await post(s.port, "answer", { n: 12, text: "x" });
   assert.equal(r.status, 409);
-  assert.match(r.json().error, /Set siaHome and siaBin in .*config\.json first/);
+  assert.match(r.json().error, /started without a SIA home/);
   assert.equal((await post(s.port, "order", { repo: "o/sia", title: "t", body: "b" })).status, 200, "an Order needs only gh");
-  const half = await boot({ siaBin: null });
-  assert.deepEqual((await list(half.port)).missing, ["siaBin"]);
   assert.deepEqual(siaCalls(), []);
 });
 

@@ -43,7 +43,7 @@ test("old, sample and missing data are never told as the present", () => {
   assert.equal(factoryNow(buildConsole(null, { source: { kind: "none", contact: "absent", reason: "x" } })).text, "No factory connected yet");
 });
 
-const READY = { ...initialWaiting(), available: true, data: { configFile: "/s/config.json", missing: [], inbox: { items: [], unread: "" }, questions: null, runs: [], repos: [] } };
+const READY = { ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: { items: [], unread: "" }, questions: null, runs: [], places: [] } };
 const CHAT = { available: true, messages: [] };
 const states = (steps) => steps.map((s) => `${s.id}:${s.state}`).join(" ");
 
@@ -61,12 +61,12 @@ test("first steps: each is done only when the server or the data shows it, and t
 test("first steps: what is missing is named; without the server the first step is to start it", () => {
   const vm = vmOf({}, { source: { kind: "sample", contact: "absent", reason: "HTTP 404" } });
   const connect = (waiting) => firstSteps({ vm, waiting, chat: CHAT }).find((s) => s.id === "connect");
-  assert.match(connect({ ...READY, data: { ...READY.data, missing: ["siaHome", "siaBin"], inbox: null } }).text, /Add siaHome and siaBin to \/s\/config\.json/);
+  assert.match(connect({ ...READY, data: { ...READY.data, setup: { text: "Name your home:", command: "npm start -- --home ~/sia-home" }, inbox: null } }).text, /^Name your home:$/);
   assert.match(connect({ ...READY, data: { ...READY.data, inbox: { error: "no such program" } } }).text, /SIA did not answer: no such program/);
   assert.match(connect(READY).text, /not here yet \([^)]*HTTP 404\)/);
   const off = firstSteps({ vm, waiting: { ...initialWaiting(), available: false }, chat: { available: false, messages: [] } });
   assert.equal(states(off), "open:next connect:todo project:todo order:todo approve:todo");
-  assert.equal(off[0].command, "npm start");
+  assert.equal(off[0].command, "npm start -- --home ~/sia-home");
 });
 
 test("first steps go away with the first Run, and are not shown while the state is not known", () => {
@@ -100,7 +100,7 @@ test("Home's list of what needs you: at most three rows, all links to the page w
   const none = { state: "ok", count: 0, items: [], resumable: 0, problem: "" };
   assert.match(renderHomeNeeds(none), /Nothing needs you right now/);
   assert.doesNotMatch(renderHomeNeeds({ ...none, problem: "The inbox could not be read: x" }), /Nothing needs you/);
-  assert.match(renderHomeNeeds({ ...none, state: "setup" }), /a setting is missing/);
+  assert.match(renderHomeNeeds({ ...none, state: "setup" }), /cannot read what waits for you yet/);
   for (const state of ["loading", "offline"]) assert.equal(renderHomeNeeds({ ...none, state }), "");
 });
 

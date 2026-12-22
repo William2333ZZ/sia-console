@@ -510,6 +510,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         "older_runs": older,
         # None: not known. Zero is only said when every line was read
         "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},
+        "orders_opened": sum(1 for e in ev if e["event"] == "order_opened"),
         "capacity": usage,
         "paused": sorted(set(p for p in paused if p)),
         "seats": seats,

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseReply, streamingText, PROPOSAL_KINDS, TITLE_MAX } from "../src/chat.js";
 
-const repos = { goalRepo: "William2333ZZ/sia-goal", orderRepos: ["William2333ZZ/sia"] };
+const repos = { goalRepo: "William2333ZZ/sia-goal", places: [{ id: "William2333ZZ/sia", name: "William2333ZZ/sia", where: "William2333ZZ/sia", labels: [] }] };
 const block = (obj) => "```sia-proposal\n" + (typeof obj === "string" ? obj : JSON.stringify(obj, null, 2)) + "\n```";
 
 test("a reply without a proposal block is returned as it is", () => {
@@ -13,7 +13,7 @@ test("a note goes to the goal repo with the from-owner label, and the block leav
   const out = parseReply(`我记下了。\n\n${block({ kind: "note", title: "下周先做安卓转鸿蒙", body: "主人说：下周先做安卓转鸿蒙。" })}`, repos);
   assert.equal(out.text, "我记下了。");
   assert.deepEqual(out.proposals, [
-    { kind: "note", repo: "William2333ZZ/sia-goal", labels: ["from-owner"], title: "下周先做安卓转鸿蒙", body: "主人说：下周先做安卓转鸿蒙。", status: "open" },
+    { kind: "note", repo: "William2333ZZ/sia-goal", where: "William2333ZZ/sia-goal", labels: ["from-owner"], title: "下周先做安卓转鸿蒙", body: "主人说：下周先做安卓转鸿蒙。", status: "open" },
   ]);
 });
 

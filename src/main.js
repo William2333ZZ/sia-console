@@ -74,11 +74,12 @@ function paint(retry = true) {
 function paintSummaries() {
   const needs = needsSummary(waiting, vm?.source.serverDown);
   const steps = firstSteps({ vm, waiting, chat });
+  const home = waiting.data?.home ?? null;
   write({
     nav: renderNav(route, { needs, hasLines: Boolean(vm && (vm.line || vm.pipelines)) }),
-    now: renderNow(vm && factoryNow(vm)),
+    now: renderNow(vm && factoryNow(vm, home)),
     "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
-    steps: renderSteps(steps),
+    steps: renderSteps(steps, home),
   });
 }
 
@@ -182,7 +183,7 @@ function applyTheme() {
 applyTheme();
 
 // ---- Chat with leader: only when the page is served by the local server (npm start) ----
-let chat = { available: null, messages: [], pending: null, busyCards: new Set(), notice: "" };
+let chat = { available: null, leader: true, messages: [], pending: null, busyCards: new Set(), notice: "" };
 let chatFrame = 0;
 
 function paintChat() {
@@ -192,7 +193,9 @@ function paintChat() {
   const notice = slotOf("chat-notice");
   notice.textContent = chat.notice;
   notice.hidden = !chat.notice;
-  document.getElementById("chat-form").hidden = chat.available === false;
+  const silent = chat.available === false || !chat.leader;
+  document.getElementById("chat-form").hidden = silent;
+  slotOf("home-about").hidden = silent;
   const send = document.getElementById("chat-send");
   send.disabled = chat.available !== true || chat.pending !== null;
   send.textContent = chat.pending ? "leader is replying…" : "Send";
@@ -222,7 +225,7 @@ async function loadChat() {
     const res = await fetch("./api/chat", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const v = await res.json();
-    chat = { ...chat, available: true, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
+    chat = { ...chat, available: true, leader: v.leader, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
     if (v.busy) setTimeout(loadChat, 1500);
   } catch {
     if (chat.available !== true) chat = { ...chat, available: false };

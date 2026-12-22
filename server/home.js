@@ -1,0 +1,84 @@
+// What a SIA home says about itself: SIA's own program, where its Orders go, its goal repository.
+// It is read again on every use, so a project connected later shows up by itself, and it is never written.
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const CONSOLE_DIR = fileURLToPath(new URL("..", import.meta.url));
+export const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const obj = (v) => (isObj(v) ? v : {});
+const repoOf = (v) => (typeof v === "string" && REPO.test(v) && !v.startsWith("-") ? v : null);
+export const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** A word as a person has to type it in a shell. For the commands the console shows; it runs none through a shell. */
+export const shellWord = (text) => (/^[\w./:@%+=~-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+
+/** SIA's own test for a home: this file is there. */
+export const isHome = (dir) => isFile(join(dir, "kernel/config.json"));
+
+/** bin/sia in a clone of SIA, or null when the folder is something else. */
+const programIn = (dir) => (isFile(join(dir, "bin/sia")) && existsSync(join(dir, "kernel")) ? join(dir, "bin/sia") : null);
+
+/**
+ * SIA's program for this home. A home records its clone and its Kernel only once a Kernel was stored in it; one made by
+ * `sia start` has neither, so the last try is a clone of SIA beside the console's own folder.
+ */
+function findSia(dir, consoleDir) {
+  let store = {};
+  try {
+    store = obj(JSON.parse(readFileSync(join(dir, "kernel/kernels/current.json"), "utf8")));
+  } catch {}
+  const stored = typeof store.current === "string" ? join(dir, "kernel/kernels", store.current, "bin/sia") : null;
+  return (typeof store.repo === "string" && programIn(store.repo)) || (stored && isFile(stored) ? stored : null) || programIn(join(consoleDir, "../sia"));
+}
+
+/**
+ * The places an Order can go to, and so the whole list of what may be written to: { id, name, where, labels }.
+ * `where` is the GitHub repository SIA reads that project's Orders from, or null when the home keeps them itself.
+ */
+function orderPlaces(config) {
+  const github = obj(config.github);
+  const local = github.kind === "local";
+  const shared = github.kind === "gh" ? repoOf(github.repo) : null;
+  const projects = Object.entries(obj(config.projects)).filter(([id, p]) => id !== "sia" && PROJECT.test(id) && isObj(p));
+  const places = projects.map(([id, p]) => {
+    const own = github.kind === "gh" && p.queue === "own";
+    return { id, name: id, where: local ? null : own ? repoOf(p.repo) : shared, labels: local || own ? [] : [`project:${id}`] };
+  });
+  return [...places.sort((a, b) => (a.id < b.id ? -1 : 1)), { id: "sia", name: "SIA itself", where: shared, labels: [] }].filter((p) => local || p.where !== null);
+}
+
+/** Why no `sia` command can run yet, with what to type instead: { text, command }; null when one can. */
+export function setupNeeded(home, sia) {
+  if (!home) return { text: "The console was started without a SIA home, so it has no inbox to read and nothing to stop. Stop it with Ctrl+C and name your home:", command: "npm start -- --home ~/sia-home" };
+  if (sia) return null;
+  const again = `npm start -- --home ${shellWord(home.dir)}`;
+  if (home.error) return { text: `${home.error}. Stop the console with Ctrl+C and name your home again:`, command: again };
+  return { text: "This home does not say where SIA's own program is, so the console cannot read the inbox, file an Order or stop SIA. Stop the console with Ctrl+C and name the folder you cloned SIA into:", command: `${again} --sia ~/sia` };
+}
+
+/** Never throws: a home that cannot be read has `error`, no places and no goal repository. */
+export function readHome(dir, { consoleDir = CONSOLE_DIR } = {}) {
+  const file = join(dir, "kernel/config.json");
+  let config = null;
+  let error = null;
+  try {
+    config = JSON.parse(readFileSync(file, "utf8"));
+    if (!isObj(config)) error = `${file} is not an object`;
+  } catch (e) {
+    error = e.code === "ENOENT" ? `${dir} is not a SIA home: it has no kernel/config.json` : e instanceof SyntaxError ? `${file} is not valid JSON` : `${file} cannot be read: ${e.message}`;
+  }
+  const c = error ? {} : config;
+  return {
+    dir,
+    error,
+    sia: findSia(dir, consoleDir),
+    local: obj(c.github).kind === "local",
+    places: orderPlaces(c),
+    goalRepo: repoOf(obj(c.picking).goal_repo),
+    serial: !error && !(c.parallel_attempts > 1),
+  };
+}

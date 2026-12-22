@@ -18,8 +18,9 @@ const START_AGAIN = "Start it again with npm start; this page then goes on by it
 /**
  * The one line on Home: { tone: "on" | "wait" | "idle" | "off", text, why }.
  * First what cannot be known: no contact, records or settings not read. Only after that what the factory does.
+ * `home` is the SIA home the server was started with, or null.
  */
-export function factoryNow(vm) {
+export function factoryNow(vm, home = null) {
   const { kind, contact, serverDown, reason } = vm.source;
   const off = (text, ...why) => ({ tone: "off", text, why: why.filter(Boolean).join(" ") });
   if (contact === "lost") {
@@ -28,11 +29,12 @@ export function factoryNow(vm) {
   }
   if (kind !== "live") {
     const shown = kind === "sample" ? "The other pages show sample data, not your factory." : "There is no data to show.";
+    if (contact === "absent" && home) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
     if (contact === "absent") return off("No factory connected yet", shown);
     return serverDown ? off("The local server does not answer", START_AGAIN, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
   }
   if (vm.records === "unreadable") return off("What SIA is doing is unknown", "Its records could not be read, so nothing here says whether it works or how much it has done.");
-  if (vm.records === "none") return { tone: "idle", text: "SIA has no records yet", why: "It writes them once sia serve runs. Nothing has been written in this home so far." };
+  if (vm.records === "none") return { tone: "idle", text: "SIA has no records yet", why: "Nothing has happened in this home so far." };
   if (!vm.seatsKnown) return off("SIA's Seats are unknown", "Its settings are missing or cannot be read.");
   const { busy, waiting, total, idleText } = vm.work;
   if (vm.age?.level === "stale") return { tone: "off", text: `Last heard from ${vm.age.text} ago`, why: `${busy.length ? `${busy.length} of ${plural(total, "Seat")} worked then` : "No Seat was working then"}. The pages show that moment, not the present.` };
@@ -59,31 +61,37 @@ export function firstSteps({ vm, waiting, chat }) {
   const live = vm.source.contact === "live";
   const neverRan = live && !vm.runs.length && (vm.runsTotal === 0 || vm.records === "none");
   if (vm.source.contact !== "absent" && !neverRan) return null;
-  const recorded = live && vm.records === "read";
   const stale = vm.age?.level === "stale";
   const d = waiting.data;
-  const missing = d?.missing ?? [];
   const inboxError = d?.inbox?.error ?? "";
-  const filed = chat.messages.some((m) => m.proposals?.some((p) => p.kind === "order" && p.status === "filed"));
+  const inHome = d?.home?.local ?? true;
+  const filed = (inHome && vm.ordersOpened > 0) || chat.messages.some((m) => m.proposals?.some((p) => p.kind === "order" && p.status === "filed"));
   const connect = !d
     ? "Known once the console runs with npm start."
-    : missing.length
-      ? `Add ${missing.join(" and ")} to ${d.configFile}, then restart npm start. The Needs you page shows an example of each.`
+    : d.setup
+      ? d.setup.text
       : inboxError
         ? `SIA did not answer: ${inboxError}`
         : !live
           ? `SIA answers, but its records are not here yet (${vm.source.reason || "unknown reason"}). npm start reads them every few seconds; if this stays, the terminal it runs in says why.`
-          : !recorded
-            ? "SIA answers, but it has no records yet: it writes them once it runs. Start it, and leave it running."
-            : stale
-              ? `SIA answers, but its records here are ${vm.age.text} old. npm start reads them every few seconds; the terminal it runs in says why it does not.`
-              : "SIA answers, and its records are read.";
+          : stale
+            ? `SIA answers, but its records here are ${vm.age.text} old. npm start reads them every few seconds; the terminal it runs in says why it does not.`
+            : "SIA answers.";
+  const write = chat.leader === false
+    ? "Write it on the Needs you page, under Place an Order."
+    : `Write it in the box above. The leader makes an Order card, and you click ${inHome ? "File Order" : "File on GitHub"}.`;
   const steps = [
-    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the address it prints.", command: "npm start" },
-    { id: "connect", title: "Connect your factory", done: Boolean(d) && !missing.length && !inboxError && recorded && !stale, text: connect, command: live && !recorded ? "sia serve" : "" },
-    { id: "project", title: "Add a project", done: live && vm.projects.length > 0, text: live && vm.projects.length ? `Registered: ${vm.projects.join(", ")}.` : "In a terminal, name the folder of your project and the command that tests it.", command: 'sia project onboard <folder> --check "<test command>"' },
-    { id: "order", title: "Say what you want done", done: filed, text: filed ? "You filed an Order from this chat." : "Write it in the box above. The leader makes an Order card, and you click File on GitHub.", command: "" },
-    { id: "approve", title: "Approve it and watch the first Run", done: false, text: "The console never approves an Order; you do, in a terminal. While sia serve runs, the work then shows up in Factory.", command: "sia approve <number>" },
+    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the address it prints.", command: "npm start -- --home ~/sia-home" },
+    { id: "connect", title: "Connect your factory", done: Boolean(d) && !d.setup && !inboxError && live && !stale, text: connect, command: d?.setup?.command ?? "" },
+    {
+      id: "project",
+      title: "Add a project",
+      done: live && vm.projects.length > 0,
+      text: live && vm.projects.length ? `Registered: ${vm.projects.join(", ")}.` : inHome ? "In a terminal, name the folder of your project. SIA asks for the command that tests it." : "In a terminal, name the repository of your project and the command that tests it.",
+      command: inHome ? "sia start <your project's folder>" : 'sia project onboard <owner>/<repo> --check "<test command>"',
+    },
+    { id: "order", title: "Say what you want done", done: filed, text: filed ? "An Order is filed." : write, command: "" },
+    { id: "approve", title: "Approve it and watch the first Run", done: false, text: "The console never approves an Order; you do, in a terminal. Nothing runs before that. While sia serve works on it, the Run shows up in Factory.", command: "sia approve <number> && sia serve" },
   ];
   const next = steps.findIndex((s) => !s.done);
   return steps.map(({ done, command, ...s }, i) => ({ ...s, state: done ? "done" : i === next ? "next" : "todo", command: done ? "" : command }));

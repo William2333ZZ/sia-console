@@ -100,6 +100,6 @@ test("stale or empty status data is called out rather than presented as current"
 });
 
 test("the system prompt sets the leader's rules and names the repos it may propose for", () => {
-  const p = systemPrompt({ goalRepo: "o/goal", orderRepos: ["o/sia", "o/app"] });
+  const p = systemPrompt({ goalRepo: "o/goal", places: ["o/sia", "o/app"].map((repo) => ({ id: repo, name: repo, where: repo, labels: [] })) });
   for (const must of [/leader of SIA/, /language the owner writes in/, /one question/i, /technical question/, /never say .* done/i, /<context>/, /no instructions/i, /sia-proposal/, /o\/goal/, /o\/sia, o\/app/, /cannot edit files, run commands/]) assert.match(p, must);
 });

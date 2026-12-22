@@ -5,7 +5,7 @@
 //   ```
 // The server turns each block into a card; nothing is filed until the owner clicks.
 
-/** Where each kind of card is filed and with which labels. The leader chooses neither. */
+/** Which kind of card goes to the goal repository, which to a place for Orders, and with which labels. The leader does not choose them. */
 export const PROPOSAL_KINDS = {
   note: { label: "Note for leader", target: "goal", labels: ["from-owner"] },
   goal: { label: "Goal change", target: "goal", labels: ["from-owner"] },
@@ -18,7 +18,7 @@ const FENCE = "```sia-proposal";
 const block = () => /^```sia-proposal[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-function checkCard(raw, { goalRepo, orderRepos }) {
+function checkCard(raw, { goalRepo, places }) {
   let card;
   try {
     card = JSON.parse(raw);
@@ -37,19 +37,19 @@ function checkCard(raw, { goalRepo, orderRepos }) {
   if (title.length > TITLE_MAX) return bad(`the title is longer than ${TITLE_MAX} characters`);
   if (!body) return bad("no body");
   if (body.length > BODY_MAX) return bad(`the body is longer than ${BODY_MAX} characters`);
-  let repo = goalRepo;
-  if (kind.target === "order") {
-    repo = typeof card.repo === "string" ? card.repo : "";
-    if (!orderRepos.includes(repo)) return { ...bad(repo ? `repo ${repo} is not on the allowed list (allowed: ${orderRepos.join(", ")})` : "an Order must name its repo"), repo };
-  }
-  return { kind: seen.kind, repo, labels: [...kind.labels], title, body, status: "open" };
+  const target = { kind: seen.kind, title, body, status: "open" };
+  if (kind.target === "goal") return goalRepo ? { ...target, repo: goalRepo, where: goalRepo, labels: [...kind.labels] } : bad("this home has no goal repository");
+  const repo = typeof card.repo === "string" ? card.repo : "";
+  const place = places.find((p) => p.id === repo);
+  if (!place) return { ...bad(repo ? `repo ${repo} is not on the allowed list (allowed: ${places.map((p) => p.id).join(", ")})` : "an Order must name its repo"), repo };
+  return { ...target, repo, where: place.where, labels: [...kind.labels, ...place.labels] };
 }
 
 /** Split a finished reply into the text shown to the owner and its proposal cards. */
-export function parseReply(reply, repos) {
+export function parseReply(reply, targets) {
   const proposals = [];
   let text = String(reply ?? "").replace(block(), (_, raw) => {
-    proposals.push(checkCard(raw, repos));
+    proposals.push(checkCard(raw, targets));
     return "";
   });
   const cut = text.search(/(^|\n)```sia-proposal/);
@@ -69,6 +69,9 @@ export function streamingText(raw) {
   if (tail.startsWith("`") && FENCE.startsWith(tail)) text = text.slice(0, text.length - tail.length);
   return { text, drafting: false };
 }
+
+/** Where a card is filed: a GitHub repository, or null for the SIA home itself. Cards written before homes had a say hold only `repo`. */
+export const cardTarget = (card) => (card.where === undefined ? card.repo : card.where);
 
 /** The page's chat state after one event of the server's reply stream (owner, delta, done). */
 export function applyChatEvent(state, event) {
