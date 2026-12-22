@@ -104,6 +104,10 @@ class Lines(ExportCase):
         self.assertEqual([s["name"] for s in self.d["seats"]], ["Seat 1 · Claude Code", "Seat 2 · Claude Code", "Seat 3 · Claude Code", "Seat 4 · Claude Code"])
         self.assertNotIn("席位", json.dumps(self.d, ensure_ascii=False))
 
+    def test_known_programs_have_proper_names(self):
+        d = self.build(config={"agent": {"slots": [{"implementer": "cursor"}, {"implementer": "mcode"}, {"implementer": "newcomer"}]}})
+        self.assertEqual([s["name"] for s in d["seats"]], ["Seat 1 · Cursor", "Seat 2 · MiniMax Code", "Seat 3 · newcomer"])
+
     def test_run_stations_in_order(self):
         segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0001"]
         self.assertEqual([(s["station"], s["start"], s["end"]) for s in segs], [
@@ -286,6 +290,26 @@ class Window(ExportCase):
 class Warnings(ExportCase):
     def check(self, d, needle):
         self.assertTrue(any(needle in w for w in d["warnings"]), d["warnings"])
+
+    def test_records_and_the_run_count_are_known_only_when_they_were_read(self):
+        """Not read is not zero; a home where nothing was ever written is neither broken nor counted."""
+        d = self.build()
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("read", 4))
+        d = self.build(events="")
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("read", 0))
+        d = self.build(events="not json\n")
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("read", None))
+        never = self.home(events=None)  # SIA makes the records folder with its first event
+        d = export_live.build(never, 60, now=NOW)
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("none", None))
+        self.check(d, "There is no events.jsonl yet")
+        self.assertFalse(any("Cannot read events" in w for w in d["warnings"]))
+        (never / "kernel/records").mkdir()  # the folder is there, its file is gone
+        d = export_live.build(never, 60, now=NOW)
+        self.assertEqual((d["records"], d["run_stats"]["total"], d["version"]["today"]), ("unreadable", None, None))
+        self.check(d, "Cannot read events.jsonl")
+        d = export_live.build(never / "nowhere", 60, now=NOW)
+        self.assertEqual(d["records"], "unreadable")
 
     def test_missing_events(self):
         d = self.build(events=None)

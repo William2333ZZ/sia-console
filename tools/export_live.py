@@ -24,9 +24,12 @@ from pathlib import Path
 
 ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "triage"}
 MACHINE = "local"
-HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode"}
+HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code"}
 DELIVERABLE_LIMIT = 60  # newest first
+OLDER_RUNS = 200  # how many Runs that ended before the window are listed, the last to end first
 MIN_SEG = 15  # seconds: shorter finished steps merge into the previous one, which keeps its station
+NO_RECORDS = "There is no events.jsonl yet"
+RECORDS_UNREADABLE = "Cannot read events.jsonl"
 
 
 def ts(s):
@@ -80,7 +83,9 @@ def read_json(path: Path, warnings, what, default):
 
 
 def load(home: Path, warnings=None):
-    """Read events.jsonl. Missing: empty list and a warning. Bad lines are skipped with one warning."""
+    """Read events.jsonl. Missing: empty list and a warning. Bad lines are skipped with one warning.
+    SIA makes the records folder together with the file, at its first event. No folder in a home that is there: nothing was
+    ever written. A folder without the file, or no such home: something is wrong, and what happened is unknown."""
     warnings = [] if warnings is None else warnings
     out, bad = [], 0
     try:
@@ -99,7 +104,8 @@ def load(home: Path, warnings=None):
                     continue
                 out.append(e)
     except (OSError, UnicodeDecodeError):
-        warnings.append("Cannot read events.jsonl")
+        new_home = (home / "kernel").is_dir() and not (home / "kernel/records").exists()
+        warnings.append(NO_RECORDS if new_home else RECORDS_UNREADABLE)
     if bad:
         warnings.append(f"events.jsonl: skipped {bad} unreadable lines")
     return out
@@ -147,12 +153,14 @@ def version_link(e, r, cfg):
 
 def run_stations(run_segs, nowi):
     """A Run's stations by start time; a repeat of the same station, or a short finished step, merges into
-    the previous one (same rule as the timeline). A station still open has end None."""
+    the previous one (same rule as the timeline). The last step is where the Run is or ended, so it stays however short.
+    A station still open has end None."""
     out = []
-    for s in sorted(run_segs, key=lambda x: x["start"]):
+    steps = sorted(run_segs, key=lambda x: x["start"])
+    for s in steps:
         dur = (ts(s["end"] or nowi) - ts(s["start"])).total_seconds()
         p = out[-1] if out else None
-        if p and (p["station"] == s["station"] or (dur < MIN_SEG and s["end"])):
+        if p and (p["station"] == s["station"] or (dur < MIN_SEG and s["end"] and s is not steps[-1])):
             p["end"] = s["end"]
             continue
         out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
@@ -160,32 +168,42 @@ def run_stations(run_segs, nowi):
 
 
 def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"):
-    """One entry per Run seen in the window (a step overlaps it, still running / waiting, or ended in it)."""
+    """(runs, older): one entry per Run that is not over (running, waiting, or stopped and able to go on) or was seen in the
+    window (a step overlaps it, or it ended in it), by start; and of all the others the last OLDER_RUNS to end, newest first."""
     rel = {r["run"]: r for r in releases}
-    out = []
-    for a, r in runs.items():
-        mine = [s for s in segs if s["run"] == a]
-        live = r["state"] in ("running", "waiting")
+    steps = {}
+    for s in segs:
+        steps.setdefault(s["run"], []).append(s)
+
+    def ended_at(r):
         # a stopped Run has no attempt_ended: end it at the pause so its duration stops growing
-        ended = r["ended"] or (r.get("paused_at") if r["state"] == "stopped" else None)
-        in_window = any(ts(s["end"] or nowi) >= start for s in mine) or (ended and ts(ended) >= start)
-        if not (live or in_window):
-            continue
+        return r["ended"] or (r.get("paused_at") if r["state"] == "stopped" else None)
+
+    def entry(a, r):
+        mine, ended = steps.get(a, []), ended_at(r)
         state = r["state"]  # unknown statuses pass through as-is
         v = rel.get(a)
         if v:
             result = f"Installed v{v['version']}: {v['summary']}"
-        elif live:
+        elif state in ("running", "waiting"):
             result = ""
         else:
-            word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped"}.get(state, "Ended")
+            word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = word + (f": {r['last']}" if r["last"] else "")
-        out.append({"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
-                    "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
-                    "started": r["started"], "ended": ended, "stations": run_stations(mine, nowi),
-                    "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)})
-    out.sort(key=lambda x: x["started"] or "")
-    return out
+        return {"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
+                "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
+                "started": r["started"], "ended": ended, "stations": run_stations(mine, nowi),
+                "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)}
+
+    now_or_seen, older = [], []
+    for a, r in runs.items():
+        ended = ended_at(r)
+        seen = r["state"] in ("running", "waiting", "stopped") or (ended and ts(ended) >= start) or \
+            any(ts(s["end"] or nowi) >= start for s in steps.get(a, []))
+        (now_or_seen if seen else older).append((a, r))
+    now_or_seen.sort(key=lambda x: x[1]["started"] or "")
+    older.sort(key=lambda x: ended_at(x[1]) or x[1]["started"] or "", reverse=True)
+    return [entry(a, r) for a, r in now_or_seen], [entry(a, r) for a, r in older[:OLDER_RUNS]]
 
 
 def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
@@ -198,6 +216,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
 
     warnings = []
     ev = load(home, warnings)
+    records = "none" if NO_RECORDS in warnings else "unreadable" if RECORDS_UNREADABLE in warnings else "read"
+    all_lines = not warnings
     cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
@@ -334,7 +354,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r["state"], r["ended"] = e.get("status", "ended"), t
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
-                             "text": f"#{r['item']} " + {"succeeded": "done", "failed": "failed"}.get(e.get("status"), "ended")})
+                             "text": f"#{r['item']} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
         elif k == "segment_ended":
             r = run(a)
             feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(e.get("reason"), 60)})
@@ -443,14 +463,18 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                               "resets_at": datetime.fromtimestamp(w["resets_at"]).astimezone().isoformat(timespec="minutes")})
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    seen, older = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     return {
         "generated_at": nowi,
+        "records": records,
         "window": {"start": cut, "end": nowi, "minutes": window_min},
         "agencies": ["sia"] + projects,
-        "version": {"current": version, "today": versions_today},
-        # runs: Runs seen in the window (for details); counts live in run_stats
-        "runs": run_list(runs, segs, releases, cfg, start, nowi, line_of),
-        "run_stats": {"total": len(runs), "active": sum(1 for s in seats if s["state"] != "idle")},
+        "version": {"current": version, "today": versions_today if records == "read" else None},
+        # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
+        "runs": seen,
+        "older_runs": older,
+        # None: not known. Zero is only said when every line was read
+        "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},
         "capacity": usage,
         "paused": sorted(set(p for p in paused if p)),
         "seats": seats,
@@ -466,7 +490,7 @@ def write_atomic(data, out: Path):
     """Write a temp file then rename, so readers never see half a file; on failure remove the temp, keep the old."""
     tmp = out.with_suffix(out.suffix + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         os.replace(tmp, out)
     except BaseException:
         tmp.unlink(missing_ok=True)
