@@ -7,8 +7,8 @@ It has no dependencies and nothing to install or set up.
 
 ## Open it
 
-You need Node.js 22 or newer, Python 3, a SIA that knows `sia inbox --json`, and a SIA home, the folder that `sia start` made. Clone the console **beside**
-your clone of SIA, so that it finds SIA's own program:
+You need Node.js 22 or newer, Python 3, an up-to-date clone of SIA, and a SIA home, the folder that `sia start` made.
+Clone the console **beside** your clone of SIA, so that it finds SIA's own program:
 
 ```bash
 git clone https://github.com/William2333ZZ/sia-console.git
