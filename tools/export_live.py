@@ -269,7 +269,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         s = open_seg.pop(a, None)
         if s:
             s["end"] = t
-            if t <= s["start"]:  # zero-length step: cannot be drawn and the page would flag it as bad data
+            if t <= s["start"] and not s.get("done"):  # over within a second, and nothing says it did its work
                 segs.remove(s)
 
     def begin(a, station, t, label=None):
@@ -333,6 +333,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             run(a)["self_check"] = k == "self_check_started"
             if k == "kernel_checks_started":
                 run(a)["last"] = "Candidate Kernel approved; running full checks before install"
+        elif k == "candidate_checks_passed":
+            if a in open_seg:
+                open_seg[a]["done"] = True
         elif k in ("merge_conflict", "overwrite_handed_back"):
             run(a)["self_check"] = False
         elif k in ("landing_queued", "landing_turn"):
@@ -375,8 +378,11 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                 number = int(number) if number is not None else None
             except (TypeError, ValueError):
                 number = None
+            begin(a, "land", t)
+            open_seg[a]["done"] = True
             if local:  # SIA merged into its own copy of the project; the number it records names no pull request
                 number = None
+                r["pr_url"] = "Merged"
             agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], 90),
@@ -428,7 +434,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     for i, sl in enumerate(slots):
         sid = i + 1
         harness = sl.get("implementer", "claude-code")
-        mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start]
+        # a step without length cannot be drawn on the timeline; the Run's own page still lists it
+        mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start and s["end"] != s["start"]]
         live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
         cur = max(live, key=lambda r: r["started"] or "") if live else None
         models = {}  # role -> latest recorded model on this Seat; empty when records name none

@@ -95,6 +95,8 @@ test("the first steps on a new home: connected once SIA answers, then the comman
 test("the Runs page of a home where nothing happened says that no Run has started", () => {
   const vm = vmOf({ records: "none", run_stats: { total: null }, older_runs: [], runs: [] });
   assert.match(renderRuns(vm, listRuns(vm.runs)), /SIA has started no Run yet\./);
+  const one = vmOf({ run_stats: { total: 1 }, older_runs: [], runs: [{ id: "a-0001", state: "succeeded", stations: [] }] });
+  assert.match(renderRuns(one, listRuns(one.runs)), /The only Run SIA has started\./);
 });
 
 test("the first steps without claude, and with an Order that did not come from the chat", () => {

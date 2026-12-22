@@ -591,6 +591,7 @@ code { font-family: var(--font-mono); }
 .w-text { max-height: var(--decision-max); overflow-y: auto; font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .w-hint { color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .w-error { color: var(--danger); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.w-typed, .steps-typed { margin-top: var(--space-3); overflow-wrap: anywhere; }
 .w-setup { padding: var(--space-2) var(--space-3); border: var(--border-width) dashed var(--warn); border-radius: var(--radius-sm); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .w-result { padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--ok); border-radius: var(--radius-sm); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .w-result.is-failed { border-style: dashed; border-color: var(--danger); }

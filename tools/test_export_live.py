@@ -103,6 +103,8 @@ LOCAL_EVENTS = [
     {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {"implementer": "opencode"}},
     {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "opencode"},
     {"time": T(12, 20), "event": "call_finished", "attempt": "a-0001", "output": "I am done"},
+    {"time": T(12, 21), "event": "candidate_checks_started", "attempt": "a-0001", "project": "my-app"},
+    {"time": T(12, 21), "event": "candidate_checks_passed", "attempt": "a-0001"},
     {"time": T(12, 21), "event": "project_pr_merged", "attempt": "a-0001", "project": "my-app", "pr": 1001},
     {"time": T(12, 22), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded", "reason": LOCAL_REASON},
     {"time": T(12, 30), "event": "attempt_started", "attempt": "a-0002", "request": "#2 Improve SIA", "item": 2},
@@ -127,6 +129,14 @@ class LocalHome(ExportCase):
 
     def test_the_result_is_how_sia_says_it_ended_in_full(self):
         self.assertEqual(self.runs["a-0001"]["result"], LOCAL_REASON)
+
+    def test_a_check_and_a_merge_within_one_second_are_still_on_the_run_but_not_on_the_timeline(self):
+        self.assertEqual([s["station"] for s in self.runs["a-0001"]["stations"]], ["implement", "check", "land"])
+        self.assertEqual([s["station"] for s in self.d["seats"][0]["segments"]], ["implement", "land"])
+
+    def test_the_run_says_it_was_merged(self):
+        self.assertEqual(self.runs["a-0001"]["link"], "Merged")
+        self.assertIsNone(self.runs["a-0002"]["link"])
 
     def test_orders_filed_in_the_home_are_counted(self):
         opened = [{"time": T(12, 5), "event": "order_opened", "attempt": None, "issue": n} for n in (1, 2)]
