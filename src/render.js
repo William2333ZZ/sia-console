@@ -467,7 +467,7 @@ export function renderWaiting(st) {
     const unread = d.inbox.unread
       ? `<p class="w-error" role="alert"><b>Part of the inbox could not be read.</b> This is the text <code>sia inbox</code> printed that the console does not recognise; it has no controls, so use the terminal for it.</p><div class="w-raw"><pre>${esc(d.inbox.unread)}</pre></div>`
       : "";
-    const none = unread || st.lost || d.orders?.length ? "" : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+    const none = unread || st.lost || d.orders?.length ? "" : d.questions?.error ? `<p class="w-hint">The inbox is empty.</p>` : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
     inbox = (d.inbox.items.length ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : none) + unread + decided + raw;
   }
   const orders = d.orders?.length

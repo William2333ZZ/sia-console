@@ -57,6 +57,13 @@ test("a stopped Run on a home that does one at a time shows the command to resum
   assert.match(renderWaiting(waiting({ runs, home: { ...HOME, serial: false } })), /data-w="resume" data-n="3"/);
 });
 
+test("nothing is said to be waiting only when the open questions could be read too", () => {
+  const unread = renderWaiting(waiting({ questions: { repo: "example/goal", error: "the gh program is not on this computer" } }));
+  assert.doesNotMatch(unread, /Nothing is waiting on you/);
+  assert.match(unread, /The inbox is empty\.[\s\S]*Could not be read: the gh program is not on this computer/);
+  assert.match(renderWaiting(waiting({ questions: { repo: "example/goal", list: [] } })), /Nothing is waiting on you/);
+});
+
 test("an Order that waits for approval is listed with the command, counted, and never approved from here", () => {
   const w = waiting({ orders: [{ n: 3, title: evil }] });
   const html = renderWaiting(w);
