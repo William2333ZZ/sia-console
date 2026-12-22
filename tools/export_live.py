@@ -142,7 +142,8 @@ def ticket_url(cfg, agency, item):
 
 
 def unapproved_orders(home: Path, cfg, warnings):
-    """The open Orders of the home's own queue that nobody approved yet, oldest first. None when Orders live on GitHub."""
+    """The open Orders of the home's own queue that wait for an approval, oldest first: new ones, and ones whose Run failed,
+    which SIA then labels. None when Orders live on GitHub."""
     if not is_local(cfg):
         return None
     queue = read_json(home / "kernel/state/local-queue.json", warnings, "local-queue.json", {}, may_be_absent=True).get("issues")
@@ -150,7 +151,8 @@ def unapproved_orders(home: Path, cfg, warnings):
     issues = [i for i in queue.values() if isinstance(i, dict)] if isinstance(queue, dict) else []
     waiting = [i for i in issues if i.get("state") == "open" and isinstance(i.get("number"), int)
                and not (items.get(str(i["number"])) or {}).get("approved")]
-    return [{"number": i["number"], "title": short(i.get("title"), 90)} for i in sorted(waiting, key=lambda i: i["number"])]
+    return [{"number": i["number"], "title": short(i.get("title"), 90), "failed": "sia-failed" in (i.get("labels") or [])}
+            for i in sorted(waiting, key=lambda i: i["number"])]
 
 
 def seat_programs(cfg):

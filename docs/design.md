@@ -83,7 +83,9 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   "version": { "current": 203, "today": 2 },        // SIA's own versions
   "run_stats": { "total": 295, "active": 1 },       // total: null = not known
   "orders_opened": 3,                   // Orders filed in a local home
-  "unapproved": [{ "number": 4, "title": "…" }],    // open Orders nobody approved; null when Orders are on GitHub
+  "unapproved": [{ "number": 4, "title": "…", "failed": false }],
+                                        // open Orders without an approval; failed: its last Run did not do it, and
+                                        // approving runs it again. null when Orders are on GitHub
   "seats": [{
     "id": 1, "harness": "claude-code", "machine": "local", "agency": "my-app", "state": "busy",   // busy | idle
     "models": { "implementer": "…" },

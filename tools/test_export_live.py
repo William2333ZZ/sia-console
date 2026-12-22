@@ -150,11 +150,12 @@ class LocalHome(ExportCase):
 
     def test_open_orders_nobody_approved_are_listed(self):
         home = self.home(config=self.cfg, events=LOCAL_EVENTS)
-        issues = {str(n): {"number": n, "title": t, "state": s} for n, t, s in ((1, "Done", "closed"), (2, "Approved", "open"), (3, "Waits", "open"), (10, "Waits too", "open"))}
+        issues = {str(n): {"number": n, "title": t, "state": s} for n, t, s in ((1, "Done", "closed"), (2, "Approved", "open"), (3, "Waits", "open"), (10, "Failed", "open"))}
+        issues["10"]["labels"] = ["project:my-app", "sia-failed"]
         (home / "kernel/state/local-queue.json").write_text(json.dumps({"next": 11, "issues": issues}), encoding="utf-8")
         (home / "kernel/state/items.json").write_text(json.dumps({"1": {"approved": False}, "2": {"approved": True}, "3": {"approved": False}}), encoding="utf-8")
         d = export_live.build(home, 60, now=NOW)
-        self.assertEqual(d["unapproved"], [{"number": 3, "title": "Waits"}, {"number": 10, "title": "Waits too"}])
+        self.assertEqual(d["unapproved"], [{"number": 3, "title": "Waits", "failed": False}, {"number": 10, "title": "Failed", "failed": True}])
         self.assertEqual(self.d["unapproved"], [])
         self.assertIsNone(self.build()["unapproved"], "Orders on GitHub: the records do not say")
 

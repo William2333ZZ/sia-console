@@ -85,11 +85,15 @@ export function resumableRuns(live, items) {
   return out.sort((a, b) => b.n - a.n);
 }
 
-/** Orders kept in the home that nobody approved yet, from the console's data file: [{ n, title }]. Approving stays in a terminal. */
+/**
+ * Orders kept in the home that wait for an approval, from the console's data file: [{ n, title, failed }]. A failed one was
+ * approved before; its Run ended without the work done. Approving stays in a terminal.
+ */
 export function unapprovedOrders(live) {
   const orders = isObj(live) && Array.isArray(live.unapproved) ? live.unapproved : [];
-  return orders.filter((o) => isObj(o) && isNumber(o.number)).map((o) => ({ n: o.number, title: typeof o.title === "string" ? o.title : "" }));
+  return orders.filter((o) => isObj(o) && isNumber(o.number)).map((o) => ({ n: o.number, title: typeof o.title === "string" ? o.title : "", failed: o.failed === true }));
 }
+export const orderKind = (o) => (o.failed ? "Failed Order" : "Order to approve");
 
 // ---------- the page's panel state ----------
 
@@ -180,7 +184,7 @@ export function needsSummary(state, serverDown = false) {
   const items = [
     ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), text: headline(it) })),
     ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), text: x.text })),
-    ...(d.orders ?? []).map((o) => ({ kind: "Order to approve", text: o.title })),
+    ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
   ];
   const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };

@@ -65,12 +65,20 @@ test("nothing is said to be waiting only when the open questions could be read t
 });
 
 test("an Order that waits for approval is listed with the command, counted, and never approved from here", () => {
-  const w = waiting({ orders: [{ n: 3, title: evil }] });
+  const w = waiting({ orders: [{ n: 3, title: evil, failed: false }] });
   const html = renderWaiting(w);
   assert.match(html, /Order to approve[\s\S]*#3[\s\S]*&lt;img[\s\S]*<code>sia approve 3<\/code>/);
   assert.doesNotMatch(html, /<img|Nothing is waiting on you|data-w="approve"/);
   const needs = needsSummary(w);
   assert.deepEqual([needs.count, needs.items], [1, [{ kind: "Order to approve", text: evil }]]);
+});
+
+test("an Order whose Run failed is told as failed, and that approving it runs it again", () => {
+  const w = waiting({ orders: [{ n: 5, title: "Rename it", failed: true }] });
+  const html = renderWaiting(w);
+  assert.match(html, /<span class="w-kind">Failed Order<\/span><b class="mono">#5<\/b>[\s\S]*It was not done, and SIA does not try it again by itself\.[\s\S]*<code>sia approve 5<\/code>[\s\S]*runs it again/);
+  assert.doesNotMatch(html, /Order to approve|Nothing runs before/);
+  assert.deepEqual(needsSummary(w).items, [{ kind: "Failed Order", text: "Rename it" }]);
 });
 
 const card = (over) => ({ id: "p-1", kind: "order", repo: "my-app", where: null, labels: [], title: "t", body: "b", status: "open", ...over });

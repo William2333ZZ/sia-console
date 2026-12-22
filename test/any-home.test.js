@@ -144,8 +144,8 @@ test("Orders nobody approved yet are part of what waits, as the exported data ha
   fresh();
   const s = await boot(LOCAL, { settings: { exportSeconds: 0 } });
   assert.deepEqual((await list(s)).orders, []);
-  writeFileSync(join(s.state, "live.json"), JSON.stringify({ runs: [], unapproved: [{ number: 3, title: "Add a flag" }, { number: "4; rm" }, null] }));
-  assert.deepEqual((await list(s)).orders, [{ n: 3, title: "Add a flag" }]);
+  writeFileSync(join(s.state, "live.json"), JSON.stringify({ runs: [], unapproved: [{ number: 3, title: "Add a flag" }, { number: 5, title: "Rename it", failed: true }, { number: "4; rm" }, null] }));
+  assert.deepEqual((await list(s)).orders, [{ n: 3, title: "Add a flag", failed: false }, { n: 5, title: "Rename it", failed: true }]);
 });
 
 test("resuming a Run on a home that does one at a time is left to a terminal: it lasts as long as the Run", async () => {
