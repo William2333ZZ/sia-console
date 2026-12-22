@@ -211,6 +211,27 @@ export function applyWaitingResult(state, request, response) {
   return { ...next, drafts, data, result };
 }
 
+const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) => l.trim())?.trim() : "") || it.title || `Item ${it.n}`;
+
+/**
+ * What needs the person, in short, for the icon bar's badge and for Home:
+ *   state: "loading" | "offline" (no local server) | "setup" (settings missing) | "ok"
+ *   items: open inbox items, then open question issues, each { kind, text }; count is how many
+ *   resumable: how many Runs are stopped, or have all their answers and can go on
+ *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
+ */
+export function needsSummary(state) {
+  const d = state.data;
+  if (state.available === false) return { state: "offline", count: 0, items: [], resumable: 0, problem: "" };
+  if (!d) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
+  const items = [
+    ...(d.inbox?.items ?? []).map((it) => ({ kind: KINDS[it.kind] ?? KINDS.other, text: headline(it) })),
+    ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
+  ];
+  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.unread ? "Part of the inbox could not be read." : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : "";
+  return { state: d.missing?.length ? "setup" : "ok", count: items.length, items, resumable: d.runs?.length ?? 0, problem };
+}
+
 /** What a confirmation says will happen, before the second click. */
 export function confirmText(confirm) {
   if (confirm?.action === "stop") return "Stop SIA? This runs `sia stop`: Runs in progress stop where they are, and nothing continues until you resume it.";

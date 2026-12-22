@@ -1,3 +1,4 @@
+/* Neutral surfaces, violet accent, radii and shadows follow LoopForge's tokens (MIT, see THIRD_PARTY_NOTICES.md); the Station colors are SIA's own. */
 /* Design tokens: the only file allowed color literals. Dark by default (system preference ignored); light only under <html data-theme="light">, set by the page toggle. */
 :root {
   color-scheme: dark;
@@ -8,14 +9,13 @@
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
-  --text-md: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.75rem;
-  --text-hero: 2.25rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.375rem;
+  --text-hero: 1.875rem;
   --leading: 1.5;
   --weight-normal: 400;
   --weight-strong: 600;
-  --tracking-caps: 0.12em;
 
   /* Spacing scale */
   --space-0: 0;
@@ -29,17 +29,29 @@
 
   /* Radii, line widths, sizes */
   --radius-xs: 0.1875rem;
-  --radius-sm: 0.3125rem;
-  --radius-md: 0.625rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.875rem;
   --radius-pill: 62.5rem;
   --border-width: 0.0625rem;
   --focus-width: 0.125rem;
   --icon-size: 1rem;
+  --icon-lg: 1.25rem;
+  --rail-width: 3.5rem;
+  --rail-item: 2.5rem;
+  --bar-height: 3.75rem;
+  --page-max: 48rem;
+  --runs-max: 64rem;
+  --return-step: 1.75rem;
+  --side-min: 13rem;
+  --results-side: 22rem;
+  --step-mark: 1.625rem;
+  --state-width: 7rem;
+  --share-width: 9.25rem;
+  --took-width: 5.5rem;
   --meter-height: 0.375rem;
-  --meter-width: 7.5rem;
   --dot-size: 0.5rem;
-  --content-max: 90rem;
-  --lane-label: 10.5rem;
+  --content-max: 96rem;
+  --lane-label: 11rem;
   --track-height: 1.5rem;
   --seg-height: 1.375rem;
   --seg-min-width: 0.1875rem;
@@ -52,11 +64,11 @@
   --tip-width: 18rem;
   --side-width: 17rem;
   --stage-min: 15rem;
-  --feed-max: 14rem;
+  --feed-max: 24rem;
   --decision-max: 24rem;
   --glow: 0.75rem;
   --sweep-size: 3.75rem;
-  --chat-max: 32rem;
+  --chat-max: 28rem;
   --prop-body-max: 12rem;
   --msg-max: 92%;
 
@@ -66,21 +78,27 @@
   --dur-caret: 1s;
 
   /* Dark (default) */
-  --bg: #0a0b0d;
-  --bg-glow: rgba(232, 180, 90, 0.07);
-  --surface: #111317;
-  --surface-sunken: #0d0f12;
-  --surface-raised: #181c22;
-  --text: #e8eaed;
-  --text-muted: #9aa3b0;
-  --border: #232830;
-  --border-strong: #343b46;
+  --bg: #111114;
+  --surface: #141417;
+  --surface-sunken: #0f0f12;
+  --surface-raised: #1c1c21;
+  --rail-bg: #0a0a0b;
+  --selected: #26262c;
+  --text: #ededf0;
+  --text-muted: #a1a1ac;
+  --border: #26262b;
+  --border-strong: #393940;
   --grid-line: rgba(255, 255, 255, 0.05);
-  --accent: #f0c36d;
+  --accent: #a08aff;
+  --accent-soft: #242033;
+  --on-accent: #141417;
+  --version: #f0c36d;
   --live: #4fe3b0;
   --ok: #4fe3b0;
   --warn: #f0b34a;
   --danger: #ff8a80;
+  --badge: #d92d20;
+  --on-badge: #ffffff;
   --banner-bg: #33200f;
   --banner-text: #ffd2a8;
   --banner-border: #f0933f;
@@ -96,26 +114,33 @@
   --run-a: #8a93a1;
   --run-b: #b9c0cb;
   --sweep: rgba(255, 255, 255, 0.55);
-  --shadow-tip: 0 0.25rem 1rem rgba(0, 0, 0, 0.7);
+  --shadow-card: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 1rem 2.75rem rgba(0, 0, 0, 0.32), 0 0.1875rem 0.625rem rgba(0, 0, 0, 0.12);
 }
 
 :root[data-theme="light"] {
     color-scheme: light;
-    --bg: #f4f5f8;
-    --bg-glow: rgba(190, 130, 30, 0.08);
+    --bg: #fafafb;
     --surface: #ffffff;
-    --surface-sunken: #eef0f4;
-    --surface-raised: #f7f8fb;
-    --text: #1a1d24;
-    --text-muted: #4b5262;
-    --border: #d5d9e2;
-    --border-strong: #aab1c0;
+    --surface-sunken: #f5f6f7;
+    --surface-raised: #f4f3f8;
+    --rail-bg: #f6f6f6;
+    --selected: #ebebee;
+    --text: #252529;
+    --text-muted: #62626c;
+    --border: #eae9ee;
+    --border-strong: #dcdbe3;
     --grid-line: rgba(20, 24, 35, 0.06);
-    --accent: #8a5a00;
+    --accent: #684ce9;
+    --accent-soft: #f0edff;
+    --on-accent: #ffffff;
+    --version: #8a5a00;
     --live: #0b7a55;
     --ok: #0b7a55;
     --warn: #8a5a00;
     --danger: #b3261e;
+    --badge: #d92d20;
+    --on-badge: #ffffff;
     --banner-bg: #fff1e6;
     --banner-text: #7a3300;
     --banner-border: #c2570c;
@@ -131,5 +156,6 @@
     --run-a: #5f6877;
     --run-b: #14171d;
     --sweep: rgba(255, 255, 255, 0.6);
-    --shadow-tip: 0 0.25rem 1rem rgba(20, 24, 35, 0.2);
+    --shadow-card: 0 0.0625rem 0.1875rem rgba(24, 24, 27, 0.04), 0 0.125rem 0.3125rem rgba(24, 24, 27, 0.024);
+    --shadow-pop: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.07), 0 0.125rem 0.5rem rgba(0, 0, 0, 0.024);
 }

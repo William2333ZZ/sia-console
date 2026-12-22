@@ -77,10 +77,10 @@ test("默认深色且不看系统偏好：没有 prefers-color-scheme，浅色�
 
 test("布局：宽屏两栏的断点是 em，约 1100px；窄屏一栏", () => {
   const css = app();
-  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.page \{ grid-template-columns: minmax\(0, 3fr\)/.exec(css);
+  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.factory \{ grid-template-columns: minmax\(0, 3fr\)/.exec(css);
   assert.ok(m, "宽屏应是 3fr + 侧栏两栏");
   assert.ok(Number(m[1]) * 16 >= 1050 && Number(m[1]) * 16 <= 1150, `断点 ${m[1]}em 应约 1100px`);
-  assert.match(css, /\.page \{\s*display: grid; gap: var\(--space-4\);\s*grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(css, /\.factory \{\s*display: grid; gap: var\(--space-4\);\s*grid-template-columns: minmax\(0, 1fr\);/);
 });
 
 test("页面在画出来之前就设好主题：theme-init.js 是外部经典脚本，排在样式之后、模块之前", () => {

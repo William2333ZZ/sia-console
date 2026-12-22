@@ -833,37 +833,45 @@ export function dayStartMs(iso) {
   return toMs(`${m[1]}T00:00:00${m[2] ?? ""}`);
 }
 
-export function buildDeliverables(raw, { selection = {}, now = null, nowIso = "", agencies = [], limit = DELIVERABLE_LIMIT, names = new Map() } = {}) {
-  const all = list(raw)
-    .filter(isObj)
-    .map((r) => {
-      const kind = str(r.kind);
-      const number = num(r.number);
-      const agency = str(r.agency);
-      const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind || "Deliverable";
-      return {
-        ms: toMs(r.at),
-        at: formatDateTime(r.at),
-        agency,
-        agencyLabel: agencyLabel(agency),
-        kind,
-        number,
-        text,
-        summary: str(r.summary),
-        run: str(r.run),
-        seat: r.seat === null || r.seat === undefined || r.seat === "" ? null : r.seat,
-        seatLabel: r.seat === null || r.seat === undefined || r.seat === "" ? "" : (names.get(str(r.seat)) ?? seatLabel(r.seat)),
-        link: safeLink(r.link),
-      };
-    })
-    .sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity));
+/** Versions in `releases` that `deliverables` does not list (an older export has no `deliverables`), in the shape of deliverables. */
+function versionsOnlyInReleases(raw, releases) {
+  const listed = new Set(raw.filter((d) => d.kind === "version").map((d) => d.number));
+  return list(releases)
+    .filter((r) => isObj(r) && num(r.version) !== null && !listed.has(r.version))
+    .map((r) => ({ at: r.at, agency: "sia", kind: "version", number: r.version, summary: r.summary, run: r.run, seat: r.seat }));
+}
+
+export function buildDeliverables(rawList, { selection = {}, now = null, nowIso = "", agencies = [], releases = [], limit = DELIVERABLE_LIMIT, names = new Map() } = {}) {
+  const raw = list(rawList).filter(isObj);
+  const describe = (r) => {
+    const kind = str(r.kind);
+    const number = num(r.number);
+    const agency = str(r.agency);
+    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind || "Deliverable";
+    return {
+      ms: toMs(r.at),
+      at: formatDateTime(r.at),
+      agency,
+      agencyLabel: agencyLabel(agency),
+      kind,
+      number,
+      text,
+      summary: str(r.summary),
+      run: str(r.run),
+      seat: r.seat === null || r.seat === undefined || r.seat === "" ? null : r.seat,
+      seatLabel: r.seat === null || r.seat === undefined || r.seat === "" ? "" : (names.get(str(r.seat)) ?? seatLabel(r.seat)),
+      link: safeLink(r.link),
+    };
+  };
+  const delivered = raw.map(describe);
+  const all = [...delivered, ...versionsOnlyInReleases(raw, releases).map(describe)].sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity));
   const wanted = list(selection?.agency);
   const shown = wanted.length ? all.filter((d) => wanted.includes(d.agency)) : all;
   // Deliverables per Agency today, whatever the filters; today = the day of generated_at.
   const day0 = dayStartMs(nowIso) ?? (now === null ? null : new Date(now).setHours(0, 0, 0, 0));
   const today = new Map();
   for (const a of list(agencies)) if (str(a)) today.set(str(a), 0);
-  for (const d of all) {
+  for (const d of delivered) {
     if (!d.agency) continue;
     if (!today.has(d.agency)) today.set(d.agency, 0);
     if (day0 !== null && d.ms !== null && d.ms >= day0 && (now === null || d.ms <= now + 60000)) today.set(d.agency, today.get(d.agency) + 1);
@@ -988,7 +996,12 @@ export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(
   if (runId === null || runId === undefined || runId === "") return null;
   const id = str(runId);
   const raw = Array.isArray(rawRuns) ? rawRuns.find((r) => isObj(r) && str(r.id) === id) : null;
-  if (!raw) return { id, ordinal: runOrdinal(id), missing: true };
+  return raw ? describeRun(raw, now, names, paintOf) : { id, ordinal: runOrdinal(id), missing: true };
+}
+
+/** One entry of `runs` -> what the page says about that Run: the Runs list, the Run page and the side panel all use it. */
+function describeRun(raw, now, names, paintOf) {
+  const id = str(raw.id);
   const clock = (iso) => formatClock(iso);
   const rows = list(raw.stations)
     .filter(isObj)
@@ -997,7 +1010,7 @@ export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(
       const en = noEnd(s) ? num(now) : toMs(s.end);
       const ms = st !== null && en !== null && en >= st ? en - st : null;
       const paint = paintOf ? paintOf(s.station) : null;
-      return { station: str(s.station), paint, label: paint ? paint.label : stationLabel(s.station), known: paint ? paint.known : isKnownStation(s.station), ms, startText: clock(s.start), endText: noEnd(s) ? "" : clock(s.end) };
+      return { station: str(s.station), paint, label: paint ? paint.label : stationLabel(s.station), known: paint ? paint.known : isKnownStation(s.station), ms, open: noEnd(s), startText: clock(s.start), endText: noEnd(s) ? "" : clock(s.end) };
     });
   const total = rows.reduce((a, r) => a + (r.ms ?? 0), 0);
   const stations = rows.map((r) => ({
@@ -1021,9 +1034,12 @@ export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(
     agency: str(raw.agency),
     seat,
     line: lineLabel(lineKey(raw.category, raw.line)),
+    picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),
     state,
     stateLabel: RUN_STATE_LABELS[state] ?? (state || "State unknown"),
     stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
+    startMs: s0,
+    startedAt: formatDateTime(raw.started),
     startText: clock(raw.started),
     endText: e0 === null ? "" : clock(raw.ended),
     totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
@@ -1126,6 +1142,17 @@ export function buildPipelines(raw, selection) {
   return { total: names.length, filter: wanted.map(agencyLabel), items: shown.map((n) => buildPipeline(n, raw[n])) };
 }
 
+/** Who is working over every Seat, whatever the filters, and how long ago the last work ended (null: nothing recorded). */
+function buildWork(seats, rawSeats, now) {
+  const last = idleFor(rawSeats.flatMap((s) => list(s.segments)), now);
+  return {
+    total: seats.length,
+    waiting: seats.filter((s) => s.state === "waiting").length,
+    busy: seats.filter((s) => s.busy).map((s) => ({ seat: s.name, item: s.current?.item ?? null, title: s.current?.title ?? "", stationLabel: s.current?.stationLabel ?? "" })),
+    idleText: last?.text ?? null,
+  };
+}
+
 export function buildConsole(data, opts = {}) {
   const d = isObj(data) ? data : {};
   const win = parseWindow(d.window);
@@ -1152,6 +1179,9 @@ export function buildConsole(data, opts = {}) {
   return {
     selectedRun,
     detail: buildRunDetail(d.runs, selectedRun, now, win, names, paintOf),
+    runs: list(d.runs).filter((r) => isObj(r) && str(r.id) !== "").map((r) => describeRun(r, now, names, paintOf)),
+    work: buildWork(seats.map((x) => x.vm), rawSeats, now),
+    projects: list(d.agencies).map(str).filter((a) => a !== "" && a.toLowerCase() !== "sia"),
     line,
     source: opts.source ?? { kind: "live", reason: "" },
     // Age is stated for live data only: the sample banner already says it is not live. clock is the moment of viewing, from main.js.
@@ -1177,6 +1207,6 @@ export function buildConsole(data, opts = {}) {
     decisions: buildDecisions(d.decisions, now),
     feed: buildFeed(d.feed, FEED_LIMIT, names),
     releases: { count: releases.count, items: releases.items },
-    deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies), names }),
+    deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies), releases: d.releases, names }),
   };
 }
