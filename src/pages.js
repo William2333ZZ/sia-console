@@ -8,9 +8,10 @@ import { runFlow } from "./runs.js";
 const times = (n) => (n === 1 ? "once" : `${n} times`);
 const dots = (parts) => parts.filter(Boolean).join('<span aria-hidden="true"> · </span>');
 
-/** The badge says how many things wait; "!" when some of it could not be read, so silence is never mistaken for "nothing". */
+/** The badge says how many things wait; "!" when that is not known, so silence is never mistaken for "nothing"; "3+" when only part of it is. */
 function needsBadge(needs) {
-  if (needs.count) return `<span class="badge num" aria-hidden="true">${needs.count > 99 ? "99+" : needs.count}</span><span class="sr">, ${needs.count} waiting</span>`;
+  if (needs.state === "lost") return `<span class="badge" aria-hidden="true">!</span><span class="sr">, unknown</span>`;
+  if (needs.count) return `<span class="badge num" aria-hidden="true">${needs.count > 99 ? "99+" : `${needs.count}${needs.problem ? "+" : ""}`}</span><span class="sr">, ${needs.problem ? "at least " : ""}${needs.count} waiting</span>`;
   return needs.problem ? `<span class="badge" aria-hidden="true">!</span><span class="sr">, could not be read in full</span>` : "";
 }
 
@@ -35,6 +36,10 @@ const HOME_NEEDS = 3;
 export function renderHomeNeeds(needs) {
   if (needs.state === "loading" || needs.state === "offline") return "";
   const go = (text) => `<a href="#/needs">${text}</a>`;
+  if (needs.state === "lost") {
+    const last = needs.count ? ` When it was last read, ${needs.count === 1 ? "1 thing waited" : `${needs.count} things waited`}.` : "";
+    return `<p class="home-problem">What needs you is unknown: ${esc(needs.problem)}.${last} ${go("Open Needs you")}</p>`;
+  }
   const problem = needs.problem ? `<p class="home-problem">${esc(needs.problem)} ${go("Open Needs you")}</p>` : "";
   const resumable = needs.resumable ? `<p class="muted small">${needs.resumable === 1 ? "1 Run is" : `${needs.resumable} Runs are`} stopped or ready to go on. ${go("Resume or abandon")}</p>` : "";
   if (!needs.count) {
@@ -78,7 +83,9 @@ export function renderRuns(vm, list) {
   const about = `<p class="muted small runs-about">Runs seen in ${esc(span)}.${esc(total)}</p>`;
   const nav = `<nav aria-label="Runs by state"><ul class="tabs">${tabs}</ul></nav>`;
   if (list.items.length) return `${nav}<ul class="card run-list">${list.items.map(renderRunRow).join("")}</ul>${about}`;
-  const none = list.show === ""
+  const none = vm.records === "unreadable"
+    ? empty("The Runs are unknown.", "SIA's records could not be read. That does not mean that there are none.")
+    : list.show === ""
     ? empty("No Runs here yet.", 'A Run is one Order on its way through the factory. Ask for something on <a href="#/">Home</a> and approve the Order; its Run is then listed here.')
     : empty(`No Runs under “${list.label}”.`, 'See <a href="#/runs">all work</a>.');
   return `${nav}<div class="card">${none}</div>${about}`;
@@ -86,7 +93,7 @@ export function renderRuns(vm, list) {
 
 // ---------- one Run ----------
 
-const NODE_ICONS = { now: '<i class="beat" aria-hidden="true"></i>', wait: ICONS.person, done: ICONS.check, failed: ICONS.alert, stopped: ICONS.pause, none: ICONS.todo };
+const NODE_ICONS = { now: '<i class="beat" aria-hidden="true"></i>', wait: ICONS.person, done: ICONS.check, failed: ICONS.alert, stopped: ICONS.pause, back: ICONS.returned, seen: ICONS.doing, none: ICONS.todo };
 /** More Stations than this do not fit in one row and stay a list. */
 const ROW_MAX = 6;
 

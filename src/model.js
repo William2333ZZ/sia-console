@@ -3,7 +3,7 @@
 
 /** The one table of stage names: the timeline, the legend, the filters and the tests all read it. */
 export const STATION_LABELS = { implement: "Implement", review: "Review", check: "Check", land: "Deliver", pick: "Pick", wait: "Waiting", triage: "Triage" };
-export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
+export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code" };
 /** Line names. An empty or `default` line is the default Line; picking is a Kernel chore, not a Line. */
 export const LINE_LABELS = { default: "Default Line", "android-to-harmony": "Android to HarmonyOS", picking: STATION_LABELS.pick };
 /** The Line of a segment or Run: category picking -> picking; another category that is not `line` is kept; otherwise the line field, empty = default. */
@@ -14,7 +14,7 @@ export function lineKey(category, line) {
   const l = str(line).trim();
   return l === "" ? "default" : l;
 }
-export const lineLabel = (key) => LINE_LABELS[key] ?? str(key);
+export const lineLabel = (key) => labelOf(LINE_LABELS, key);
 /** The name of a timeline row: "Seat 1 · Claude Code". */
 export const seatLabel = (id, harness) => `Seat ${str(id)}${harness ? ` · ${harnessLabel(harness)}` : ""}`;
 export const PAUSED_LABELS = { picking: STATION_LABELS.pick };
@@ -50,6 +50,9 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v) => (v === null || v === undefined ? "" : String(v));
+
+/** A key's entry in a table, or `other` (the key as it is). Own entries only: data may say "constructor", which every object inherits. */
+export const labelOf = (table, key, other = str(key)) => (Object.hasOwn(table, str(key)) ? table[str(key)] : other);
 
 export function toMs(v) {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
@@ -178,10 +181,10 @@ export function nowPct(now, win) {
 // ---------- Seats ----------
 
 export function harnessLabel(h) {
-  return HARNESS_LABELS[h] ?? str(h);
+  return labelOf(HARNESS_LABELS, h);
 }
 export function stationLabel(st) {
-  return STATION_LABELS[st] ?? str(st);
+  return labelOf(STATION_LABELS, st);
 }
 export const isKnownStation = (st) => Object.hasOwn(STATION_LABELS, st);
 
@@ -472,7 +475,7 @@ export function buildLine(raw, rawSeats = []) {
     const state = str(s.state);
     stations.push({
       id,
-      label: str(s.label ?? s.name).trim() || STATION_LABELS[id] || id,
+      label: str(s.label ?? s.name).trim() || stationLabel(id),
       color,
       ink: color ? inkFor(color) : null,
       state,
@@ -575,8 +578,8 @@ function modelsOf(raw) {
 export function buildCurrent(raw, seat, paintOf = null) {
   if (!isObj(raw)) return null;
   const station = str(raw.station);
-  const role = STATION_ROLE[station];
-  const fallback = role && isObj(seat.models) ? str(seat.models[role]) : "";
+  const role = labelOf(STATION_ROLE, station, "");
+  const fallback = role && isObj(seat.models) ? str(labelOf(seat.models, role, "")) : "";
   return {
     item: num(raw.item ?? raw.order ?? raw.id),
     title: str(raw.title),
@@ -714,10 +717,13 @@ export function tokenText(v) {
   return x.toLocaleString("en-US");
 }
 
+/** `now` is the moment of viewing. A reading whose reset has passed since is old: it says nothing about the plan now, so it has no level. */
 export function buildCapacities(raw, now) {
   return list(raw)
     .filter(isObj)
     .map((c) => {
+      const reset = toMs(c.resets_at);
+      const old = reset !== null && num(now) !== null && reset <= now;
       // Tokens used today / limit: these two numbers only, no percentage
       const used = num(c.tokens_today);
       const cap = num(c.tokens_limit);
@@ -727,7 +733,8 @@ export function buildCapacities(raw, now) {
           harnessLabel: c.harness ? harnessLabel(c.harness) : "Plan",
           percent: null,
           tokens: { used, limit: cap, usedText: tokenText(used), limitText: tokenText(cap) },
-          level: used >= cap ? "critical" : "normal",
+          old,
+          level: old ? "old" : used >= cap ? "critical" : "normal",
           windowDays: null,
           resetsAt: formatDateTime(c.resets_at),
           resetsIn: remainingUntil(c.resets_at, now),
@@ -740,7 +747,8 @@ export function buildCapacities(raw, now) {
         harness: str(c.harness),
         harnessLabel: c.harness ? harnessLabel(c.harness) : "Plan",
         percent,
-        level: percent >= 90 ? "critical" : percent >= 70 ? "high" : "normal",
+        old,
+        level: old ? "old" : percent >= 90 ? "critical" : percent >= 70 ? "high" : "normal",
         windowDays: num(c.window_days),
         resetsAt: formatDateTime(c.resets_at),
         resetsIn: remainingUntil(c.resets_at, now),
@@ -752,7 +760,7 @@ export function buildCapacities(raw, now) {
 export function buildPaused(raw) {
   return list(raw)
     .filter((p) => typeof p === "string" && p)
-    .map((p) => ({ key: p, label: PAUSED_LABELS[p] ?? p }));
+    .map((p) => ({ key: p, label: labelOf(PAUSED_LABELS, p, harnessLabel(p)) }));
 }
 
 // ---------- Decisions / feed / versions ----------
@@ -765,7 +773,7 @@ export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
       return {
         kind,
         known: Object.hasOwn(DECISION_LABELS, kind),
-        kindLabel: DECISION_LABELS[kind] ?? kind,
+        kindLabel: labelOf(DECISION_LABELS, kind),
         subject: str(d.subject),
         reason: str(d.reason),
         by: str(d.by),
@@ -789,7 +797,7 @@ export function buildFeed(raw, limit = FEED_LIMIT, names = new Map()) {
     .filter(isObj)
     .map((e) => ({
       kind: str(e.kind),
-      kindLabel: FEED_LABELS[e.kind] ?? str(e.kind),
+      kindLabel: labelOf(FEED_LABELS, e.kind),
       seat: e.seat === null || e.seat === undefined ? null : e.seat,
       seatLabel: e.seat === null || e.seat === undefined ? "" : (names.get(str(e.seat)) ?? seatLabel(e.seat)),
       text: str(e.text),
@@ -920,21 +928,73 @@ export function validateData(raw) {
   return { ok: errors.length === 0, errors, warnings };
 }
 
-/** Which data to use: live when valid, otherwise the sample, with the reason. */
-export function resolveSource({ live, liveError, liveParseError, sample }) {
+/**
+ * Which data to use, and what is known of the factory behind it. `last` is the last live data that was valid, null when there never was any.
+ * liveError is "HTTP 404" when the server answered but has no such file, and any text that is not an HTTP status when nothing answered.
+ *
+ * `kind` is the data on the pages: "live" (the factory's own), "sample" or "none".
+ * `contact` is what the page can say about the factory. These are different facts, and no view may take one for another:
+ *   "live"    its data is read now
+ *   "lost"    it was read before and cannot be read now; the pages keep what was read last
+ *   "unread"  something is there, but it was never readable
+ *   "absent"  there is no data file: no factory has been connected yet
+ * `serverDown`: nothing answered, so the server is gone, not only the file.
+ */
+export function resolveSource({ live, liveError, liveParseError, sample, last = null }) {
   let reason;
   if (liveError) reason = `cannot read data/live.json: ${liveError}`;
   else if (liveParseError) reason = `data/live.json is not valid JSON (${liveParseError})`;
   else {
     const v = validateData(live);
-    if (v.ok) return { data: live, source: { kind: "live", reason: "", warnings: v.warnings } };
+    if (v.ok) return { data: live, source: { kind: "live", contact: "live", serverDown: false, reason: "", warnings: v.warnings } };
     reason = `data/live.json is malformed: ${v.errors.slice(0, 3).join("; ")}`;
   }
+  const serverDown = Boolean(liveError) && !/^HTTP \d+$/.test(liveError);
+  if (last !== null) return { data: last, source: { kind: "live", contact: "lost", serverDown, reason, warnings: validateData(last).warnings } };
+  const contact = liveError === "HTTP 404" ? "absent" : "unread";
   // The sample is unusable too: empty state, with the reason.
   if (sample === null || sample === undefined) {
-    return { data: null, source: { kind: "none", reason: `${reason}; the sample data/sample.json cannot be read or used either` } };
+    return { data: null, source: { kind: "none", contact, serverDown, reason: `${reason}; the sample data/sample.json cannot be read or used either`, warnings: [] } };
   }
-  return { data: sample, source: { kind: "sample", reason, warnings: validateData(sample).warnings } };
+  return { data: sample, source: { kind: "sample", contact, serverDown, reason, warnings: validateData(sample).warnings } };
+}
+
+/**
+ * What is known of SIA's own records: "read"; "none" (a new home, nothing was ever written); "unreadable".
+ * Data from an exporter that does not write `records` yet says it only in its warnings.
+ */
+function recordsOf(d) {
+  if (["read", "none", "unreadable"].includes(d.records)) return d.records;
+  return list(d.warnings).some((w) => /^Cannot read events\.jsonl/.test(str(w))) ? "unreadable" : "read";
+}
+
+const SETTINGS_WARNING = /^(Cannot read )?config\.json/;
+/** What an exporter warning is about: the pages it makes misleading (null = every page), and what is missing there. */
+const EXPORT_AREAS = [
+  { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start when sia serve runs." },
+  { about: /^(Cannot read )?events\.jsonl/, pages: null, text: "Some of SIA's records could not be read, so Runs, Seats and results may be missing or wrong." },
+  { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
+  { about: /^(Cannot read )?inbox\.json/, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
+  { about: /^(Cannot read )?plan\.json/, pages: ["factory"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
+  { about: /^(pipeline |(Cannot read )?Line package )/, pages: ["lines"], text: "A Line's own file has a problem, so its Stations or its name may be missing." },
+];
+const UNKNOWN_AREA = { pages: null, text: "The export of SIA's records reported a problem, and this page cannot tell what it affects." };
+
+/**
+ * The problems found in the data, in plain words: { pages, text, raw }. `checked` is what validateData dropped (timeline blocks only),
+ * `exported` is the exporter's own `warnings`. `raw` is the original text, for whoever has to fix it.
+ */
+export function dataNotices(checked, exported) {
+  const notices = [];
+  const dropped = list(checked).map(str);
+  if (dropped.length) notices.push({ pages: ["factory"], text: `${dropped.length === 1 ? "1 block of work is" : `${dropped.length} blocks of work are`} missing from the timeline, because the times in the data make no sense.`, raw: dropped });
+  const areas = new Map();
+  for (const w of list(exported).filter((x) => typeof x === "string" && x !== "")) {
+    const area = EXPORT_AREAS.find((a) => a.about.test(w)) ?? UNKNOWN_AREA;
+    areas.set(area, [...(areas.get(area) ?? []), w]);
+  }
+  for (const [{ pages, text }, raw] of areas) notices.push({ pages, text, raw });
+  return notices;
 }
 
 // ---------- How old the data is ----------
@@ -954,7 +1014,7 @@ export function dataAge(generatedAt, clock) {
 // ---------- Run detail ----------
 
 /** Run states the exporter writes; any other value is shown as it is. */
-export const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", ended: "Ended" };
+export const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", abandoned: "Abandoned", ended: "Ended" };
 
 /** Durations to the second: under a minute "N s", otherwise as formatDuration. */
 export function formatSpan(ms) {
@@ -1036,7 +1096,7 @@ function describeRun(raw, now, names, paintOf) {
     line: lineLabel(lineKey(raw.category, raw.line)),
     picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),
     state,
-    stateLabel: RUN_STATE_LABELS[state] ?? (state || "State unknown"),
+    stateLabel: labelOf(RUN_STATE_LABELS, state, state || "State unknown"),
     stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
     startMs: s0,
     startedAt: formatDateTime(raw.started),
@@ -1081,7 +1141,7 @@ export function buildPipeline(name, raw) {
         name: str(s.name) || `Stage ${str(s.id) || index}`,
         status: known ? status : "unknown",
         statusLabel: known ? PIPE_STATUS_LABELS[status] : status || "State unknown",
-        who: whoRaw.map(str).filter(Boolean).map((w) => ({ key: w, label: PIPE_WHO_LABELS[w] ?? w })),
+        who: whoRaw.map(str).filter(Boolean).map((w) => ({ key: w, label: labelOf(PIPE_WHO_LABELS, w) })),
         blockedBy: str(s.blocked_by),
         doneWhen: str(s.done_when),
         evidence: str(s.evidence),
@@ -1175,6 +1235,10 @@ export function buildConsole(data, opts = {}) {
   const ver = isObj(d.version) ? d.version : {};
   // Top-level runs is the list of Runs seen in the window; totals are in run_stats. Older data has runs as {total, active}, still read.
   const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
+  const source = opts.source ?? { kind: "live", contact: "live", reason: "" };
+  const records = recordsOf(d);
+  // The moment of viewing: a plan that was reset after the data was written makes its reading old. The sample stays at its own time.
+  const viewed = source.kind === "live" ? Math.max(now, num(opts.clock) ?? now) : now;
   const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
     selectedRun,
@@ -1183,17 +1247,22 @@ export function buildConsole(data, opts = {}) {
     work: buildWork(seats.map((x) => x.vm), rawSeats, now),
     projects: list(d.agencies).map(str).filter((a) => a !== "" && a.toLowerCase() !== "sia"),
     line,
-    source: opts.source ?? { kind: "live", reason: "" },
+    source,
+    records,
+    // Without the settings the data has no Seat; that is not a factory without Seats.
+    seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
+    notices: dataNotices(source.warnings, d.warnings),
     // Age is stated for live data only: the sample banner already says it is not live. clock is the moment of viewing, from main.js.
-    age: (opts.source?.kind ?? "live") === "live" ? dataAge(d.generated_at, opts.clock) : null,
+    age: source.kind === "live" ? dataAge(d.generated_at, opts.clock) : null,
     asOf: formatDateTime(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
     versionToday: num(ver.today),
-    runsTotal: num(runs.total),
+    // null: not known. Never 0 for records that were not read.
+    runsTotal: records === "read" ? num(runs.total) : null,
     runsActive: num(runs.active),
     seatTotal: seats.length,
     seatBusy: seats.filter((x) => x.vm.busy).length,
-    capacities: buildCapacities(d.capacity, now),
+    capacities: buildCapacities(d.capacity, viewed),
     paused: buildPaused(d.paused),
     window: win ? { minutes: win.minutes, from: formatClockMs(win.start, win), to: formatClockMs(win.end, win) } : null,
     ticks: buildTicks(win),

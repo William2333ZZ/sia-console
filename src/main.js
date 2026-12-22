@@ -1,17 +1,18 @@
 import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
-import { renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderWaiting } from "./render.js";
+import { renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
 import { renderHomeNeeds, renderNav, renderNoLines, renderNow, renderRun, renderRuns, renderSteps } from "./pages.js";
 import { ICONS } from "./icons.js";
 import { PAGES, parseRoute } from "./route.js";
 import { factoryNow, firstSteps } from "./home.js";
 import { listRuns } from "./runs.js";
+import { focusKeyOf } from "./focus.js";
 import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
 /** Blocks that take no room when they are empty. */
-const HIDE_EMPTY = ["banner", "detail", "pipelines", "results-filter", "lines-filter", "no-lines", "steps", "home-needs"];
+const HIDE_EMPTY = ["banner", "notices", "detail", "pipelines", "results-filter", "lines-filter", "no-lines", "steps", "home-needs"];
 
 let selection = {};
 let runId = null; // the Run selected on Factory; only the same segment again or Esc clears it, the 5 s refresh does not
@@ -19,21 +20,11 @@ let route = parseRoute(location.hash);
 let lastText = null; // the raw text read last time; unchanged means no new sample fetch and no new validation
 let lastSource = null;
 let lastData = null;
+let lastLive = null; // the factory's own data read last: once a factory was seen, no failure turns it into "none"
 let vm = null; // the view model painted last; null until the first data
 const painted = {}; // the HTML last written per block; an unchanged block is left alone
 
 const slotOf = (key) => document.querySelector(`[data-slot="${key}"]`);
-
-/** What to find again after a block is redrawn, so that keyboard focus survives the refresh. */
-function focusKeyOf(el) {
-  const { seg, group, value, clear, file, discard } = el.dataset;
-  if (seg) return `[data-seg="${CSS.escape(seg)}"]`;
-  if (group) return `[data-group="${CSS.escape(group)}"][data-value="${CSS.escape(value)}"]`;
-  if (clear) return "[data-clear]";
-  if (file) return `[data-file="${CSS.escape(file)}"]`;
-  if (discard) return `[data-discard="${CSS.escape(discard)}"]`;
-  return el.tagName === "A" ? `a[href="${CSS.escape(el.getAttribute("href"))}"]` : null;
-}
 
 /** Writes the blocks whose HTML changed. */
 function write(html) {
@@ -42,7 +33,7 @@ function write(html) {
     const el = slotOf(key);
     if (!el) continue;
     const active = el.contains(document.activeElement) ? document.activeElement : null;
-    const again = active ? focusKeyOf(active) : null;
+    const again = active ? focusKeyOf(active, CSS.escape) : null;
     el.innerHTML = value;
     painted[key] = value;
     if (HIDE_EMPTY.includes(key)) el.hidden = value === "";
@@ -66,6 +57,7 @@ function paint(retry = true) {
   const agencies = renderAgencyFilter(vm);
   write({
     ...html,
+    notices: renderNotices(vm.notices, route.page),
     runs: renderRuns(vm, listRuns(vm.runs, route.show)),
     run: route.run ? renderRun(vm, route.run) : "",
     "results-filter": agencies,
@@ -80,7 +72,7 @@ function paint(retry = true) {
 
 /** The icon bar and Home's short lines: they sum up the data, the "Waiting on you" list and the chat, so a change in any of them repaints them. */
 function paintSummaries() {
-  const needs = needsSummary(waiting);
+  const needs = needsSummary(waiting, vm?.source.serverDown);
   const steps = firstSteps({ vm, waiting, chat });
   write({
     nav: renderNav(route, { needs, hasLines: Boolean(vm && (vm.line || vm.pipelines)) }),
@@ -154,8 +146,8 @@ async function tick() {
   if (text === lastText) return paint();
   let sample = null;
   let sampleFailed = false;
-  // The sample is read only when live is unusable.
-  if (liveError || liveParseError || !validateData(live).ok) {
+  // The sample is read only when live is unusable and no factory was seen.
+  if (lastLive === null && (liveError || liveParseError || !validateData(live).ok)) {
     try {
       const r = await fetchJson("./data/sample.json");
       if (r.parseError) throw new Error(`malformed: ${r.parseError}`);
@@ -165,13 +157,16 @@ async function tick() {
       console.warn("Cannot read the sample data either:", err.message);
     }
   }
-  const { data, source } = resolveSource({ live, liveError, liveParseError, sample });
+  const { data, source } = resolveSource({ live, liveError, liveParseError, sample, last: lastLive });
+  const serverBack = lastSource?.serverDown && !source.serverDown;
+  if (source.contact === "live") lastLive = data;
   // With no sample, the text is not remembered, so the next poll retries.
   lastText = sampleFailed ? null : text;
   lastData = data;
   lastSource = source;
-  if (source.warnings?.length) console.warn("Data check:", ...source.warnings);
+  if (source.warnings.length) console.warn("Data check:", ...source.warnings);
   paint();
+  if (serverBack && waiting.available && !waiting.busy) requestWaiting({ action: "list", body: {} });
 }
 
 let theme = loadTheme(globalThis.localStorage);

@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { KINDS, TEXT_MAX, ORDER_BODY_MAX, confirmText, needsSummary } from "./waiting.js";
-import { STATION_LABELS, formatClock } from "./model.js";
+import { STATION_LABELS, formatClock, labelOf } from "./model.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
 
@@ -23,13 +23,23 @@ const paintStyle = (s) => (s.paint?.style ? `${s.paint.style};` : "");
 const DECISION_CLASS = ["thinking", "approved", "rejected", "answered"];
 const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` : "dk-unknown");
 
-export function renderSourceBanner(src) {
+const alertBanner = (title, text) => `<p class="banner banner-stale" role="alert"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><strong>${title}</strong><span>${text}</span></p>`;
+
+/** On every page: the data is not the factory's own, or not the present. `asOf` is when the data on the pages was written. */
+export function renderSourceBanner(src, asOf = null) {
   if (!src) return "";
-  const warns = Array.isArray(src.warnings) ? src.warnings : [];
-  const warnLine = warns.length ? `<span class="banner-warn">${warns.length} data ${warns.length === 1 ? "problem" : "problems"}: ${warns.slice(0, 3).map(esc).join("; ")}${warns.length > 3 ? " … (all in the browser console)" : ""}</span>` : "";
-  if (src.kind === "live") return warns.length ? `<p class="banner" role="status"><strong>Data check</strong>${warnLine}</p>` : "";
+  if (src.contact === "lost") return alertBanner("Contact lost", `${src.serverDown ? "The local server does not answer." : `The factory's data cannot be read now: ${esc(src.reason)}.`} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
+  if (src.kind === "live") return "";
   if (src.kind === "none") return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
-  return `<p class="banner" role="status"><strong>Sample data</strong><span>Not live. Reason: ${esc(src.reason || "unknown")}</span>${warnLine}</p>`;
+  return `<p class="banner" role="status"><strong>Sample data</strong><span>Not live. Reason: ${esc(src.reason || "unknown")}</span></p>`;
+}
+
+/** Problems in the data that make this page misleading, in plain words; the original text is one click away. None here: "". */
+export function renderNotices(notices, page) {
+  const here = notices.filter((x) => x.pages === null || x.pages.includes(page));
+  if (!here.length) return "";
+  const raw = here.flatMap((x) => x.raw).map((t) => `<li>${esc(t)}</li>`).join("");
+  return `<div class="banner notices"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><div class="notice-body">${here.map((x) => `<p role="status">${esc(x.text)}</p>`).join("")}<details><summary>Details for whoever fixes it</summary><ul class="notice-raw mono">${raw}</ul></details></div></div>`;
 }
 
 /** How old the data is: a small line past 30 s, a warning past 5 min. Told by words and an icon, not colour alone. */
@@ -37,8 +47,14 @@ export function renderAge(age) {
   if (!age) return "";
   const asOf = age.asOf ? ` (${esc(age.asOf)})` : "";
   if (age.level === "stale")
-    return `<p class="banner banner-stale" role="alert"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><strong>Stale data</strong><span>The data is ${esc(age.text)} old${asOf} and has not updated since. What is below is not the present.</span></p>`;
+    return alertBanner("Stale data", `The data is ${esc(age.text)} old${asOf} and has not updated since. What is below is not the present.`);
   return `<p class="age" role="status"><span class="age-icon" aria-hidden="true">${ICONS.clock}</span>Data is ${esc(age.text)} old</p>`;
+}
+
+/** A plan reading from before the last reset: what it was, never drawn as the usage now. */
+function oldPlan(c) {
+  const last = c.tokens ? `${c.tokens.usedText} / ${c.tokens.limitText} tokens` : `${n(c.percent)}%`;
+  return `<div class="quota"><div class="stat"><b class="num muted">—</b><span class="stat-label">${esc(c.harnessLabel)} plan usage: unknown since the reset on ${esc(c.resetsAt)} (last reading, before it: ${esc(last)})</span></div></div>`;
 }
 
 /** The factory's numbers: version, Runs, busy Seats, plan usage, what is paused. */
@@ -52,7 +68,9 @@ export function renderHeader(vm) {
     ? vm.capacities
         .map(
           (c) =>
-            c.tokens
+            c.old
+              ? oldPlan(c)
+              : c.tokens
               ? `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${esc(c.tokens.usedText)} / ${esc(c.tokens.limitText)}</b><span class="stat-label">${esc(c.harnessLabel)} tokens today / limit${c.resetsAt ? ` · resets ${esc(c.resetsAt)}` : ""}</span></div></div>`
               : `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${n(c.percent)}%</b><span class="stat-label">${esc(c.harnessLabel)} plan usage${c.windowDays ? ` · ${n(c.windowDays)} d` : ""}${c.resetsAt ? ` · resets ${esc(c.resetsAt)}` : ""}</span></div><div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n(c.percent)}" aria-label="${esc(c.harnessLabel)} plan used"><i class="meter-fill level-${esc(c.level)}" style="width:${n(c.percent)}%"></i></div></div>`,
         )
@@ -61,7 +79,7 @@ export function renderHeader(vm) {
   const paused = vm.paused.length
     ? `<div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>Paused: ${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join(", ")}</span></div>`
     : "";
-  return `<div class="card-head"><h2>In numbers</h2></div><div class="stats">${stat(ver, "Version", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "Runs")}${stat(`${esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "Busy")}</div><div class="plans">${caps}${paused}</div>`;
+  return `<div class="card-head"><h2>In numbers</h2></div><div class="stats">${stat(ver, "Version", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "Runs")}${stat(`${vm.records === "unreadable" ? "—" : esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "Busy")}</div><div class="plans">${caps}${paused}</div>`;
 }
 
 function renderFilterGroup(vm, g) {
@@ -182,8 +200,8 @@ export const stationMark = (s) => `<i class="swatch ${stationClass(s)}"${s.paint
 /** One bar: each Station visit's share of the time. */
 export const stationShare = (stations) => `<div class="stbar" role="img" aria-label="Share of time per Station">${stations.map((s) => `<i class="${stationClass(s)}" style="${paintStyle(s)}width:${n(s.pct)}%"></i>`).join("")}</div>`;
 
-export const runState = (d) => `<span class="run-state rs-${d.stateKnown ? esc(d.state) : "unknown"}">${RUN_STATE_ICONS[d.state] ?? ICONS.unknown}<span>${esc(d.stateLabel)}</span></span>`;
-const RUN_STATE_ICONS = { running: '<i class="beat" aria-hidden="true"></i>', waiting: ICONS.person, succeeded: ICONS.check, failed: ICONS.alert, stopped: ICONS.pause, ended: ICONS.done };
+export const runState = (d) => `<span class="run-state rs-${d.stateKnown ? esc(d.state) : "unknown"}">${labelOf(RUN_STATE_ICONS, d.state, ICONS.unknown)}<span>${esc(d.stateLabel)}</span></span>`;
+const RUN_STATE_ICONS = { running: '<i class="beat" aria-hidden="true"></i>', waiting: ICONS.person, succeeded: ICONS.check, failed: ICONS.alert, stopped: ICONS.pause, abandoned: ICONS.blocked, ended: ICONS.done };
 
 /** What a Run delivered: a link when the data gives a web address. "" when nothing is recorded. */
 export const deliveredLink = (d) => (d.link ? (d.link.url ? `<a href="${esc(d.link.url)}" target="_blank" rel="noopener noreferrer">${esc(d.link.text)}</a>` : `<span class="mono">${esc(d.link.text)}</span>`) : "");
@@ -347,7 +365,8 @@ export function renderPipelines(vm) {
 /** The blocks drawn from the data alone: HTML per block; main.js puts each into its slot. pages.js draws the rest. */
 export function renderConsole(vm, measure = {}) {
   return {
-    banner: renderAge(vm.age) + renderSourceBanner(vm.source),
+    // Lost contact says how old the data is itself
+    banner: (vm.source.contact === "lost" ? "" : renderAge(vm.age)) + renderSourceBanner(vm.source, vm.asOf),
     header: renderHeader(vm),
     filters: renderFilters(vm),
     timeline: renderTimeline(vm, measure),
@@ -396,7 +415,7 @@ function renderWaitingRuns(st, off) {
       return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b><span class="w-kind">${r.why === "stopped" ? "Stopped" : "All answers in"}</span></p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
     })
     .join("");
-  const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
+  const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? "" : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
   const note = rows ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
   return `<h3 class="sub">Stop and resume</h3>${stop}${rows ? `<ul class="w-list">${rows}</ul>${note}` : none}`;
 }
@@ -416,7 +435,7 @@ const SETUP_EXAMPLES = { siaHome: `"siaHome": "/home/you/sia-home"`, siaBin: `"s
 /** The "Waiting on you" panel. Every piece of text from an item, a Run or an issue goes through esc(). */
 export function renderWaiting(st) {
   const d = st.data;
-  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${d ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
+  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date · " : d ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
   if (st.available === false) return `${head}<p class="empty">This panel needs the local server: open the page with <code>npm start</code>.</p>`;
   if (!d) return `${head}<p class="empty">Loading…</p>`;
   const off = st.busy ? " disabled" : "";
@@ -424,6 +443,7 @@ export function renderWaiting(st) {
     ? `<p class="w-result ${st.result.ok ? "is-ok" : "is-failed"}" role="status"><b>${st.result.ok ? "Done" : "Failed"}:</b> ${st.result.url ? issueLink(st.result.url, st.result.text) : esc(st.result.text)}</p>`
     : "";
   const notice = st.notice ? `<p class="w-error" role="alert">${esc(st.notice)}</p>` : "";
+  const lost = st.lost ? `<p class="w-error" role="alert"><b>What waits for you now is unknown.</b> ${esc(st.lost)}. Anything below is from the last answer.</p>` : "";
   const busy = st.busy ? `<p class="w-hint" role="status">Working…</p>` : "";
   const setup = d.missing.length
     ? `<p class="w-setup" role="status"><b>Not set up:</b> add ${d.missing.map((k) => `<code>${esc(k)}</code>`).join(" and ")} to <code>${esc(d.configFile)}</code>, then restart <code>npm start</code>. ${d.missing.map((k) => `<code>${esc(k)}</code> is the absolute path of ${SETUP_KEYS[k] ?? "that setting"}, for example <code>${esc(SETUP_EXAMPLES[k] ?? "")}</code>.`).join(" ")} Until then the inbox, Stop and Resume are not available.</p>`
@@ -437,7 +457,7 @@ export function renderWaiting(st) {
     const unread = d.inbox.unread
       ? `<p class="w-error" role="alert"><b>Part of the inbox could not be read.</b> This is the text <code>sia inbox</code> printed that the console does not recognise; it has no controls, so use the terminal for it.</p><div class="w-raw"><pre>${esc(d.inbox.unread)}</pre></div>`
       : "";
-    const none = unread ? "" : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+    const none = unread || st.lost ? "" : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
     inbox = (d.inbox.items.length ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : none) + unread + decided + raw;
   }
   const q = d.questions;
@@ -448,9 +468,9 @@ export function renderWaiting(st) {
         ? `<p class="w-error">Could not be read: ${esc(q.error)}</p>`
         : q.list.length
           ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
-          : `<p class="w-hint">No open question issues.</p>`);
+          : st.lost ? "" : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.missing.length ? "" : renderWaitingRuns(st, off);
-  return `${head}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}`;
+  return `${head}${lost}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}`;
 }
 
 // ---------- Chat with leader ----------

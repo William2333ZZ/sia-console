@@ -59,13 +59,12 @@ test("a tooltip stays inside its Seat's row: the left edge is a valid length, an
   assert.match(css, /\.lanes:has\(\.seg:hover\) \.seg:not\(:hover\) \.seg-tip \{ display: none; \}/);
 });
 
-test("the icon bar: at the bottom on a narrow screen, a column on the left from 48em; its labels are never removed, only faded", () => {
+test("the icon bar: at the bottom on a narrow screen, a column on the left from 48em; the label under each icon always shows", () => {
   const css = app();
   const wide = css.slice(css.indexOf("@media (min-width: 48em)"), css.indexOf("@media (min-width: 69em)"));
   assert.match(css, /\.rail \{\s*position: fixed; inset: auto var\(--space-0\) var\(--space-0\)/);
   assert.match(wide, /\.rail \{ position: sticky;[^}]*flex-direction: column/);
-  assert.match(wide, /\.rail-item:hover \.rail-label, \.rail-item:focus-visible \.rail-label \{ opacity: 1; \}/);
-  assert.doesNotMatch(css, /\.rail-label[^{]*\{[^}]*(display: none|visibility: hidden)/, "a screen reader reads the label");
+  assert.doesNotMatch(css, /\.rail-label[^{]*\{[^}]*(display: none|visibility: hidden|opacity|position: absolute)/, "nobody has to hover to learn what an icon means");
 });
 
 test("悬停/聚焦时整条道抬高，提示框才不会被下一条道盖住", () => {

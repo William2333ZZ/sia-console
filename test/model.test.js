@@ -494,3 +494,23 @@ test("用 design/live-example.json：8 个席位，段数与数据一致（窗�
     assert.equal(covered, inWin.length, `席位 ${s.id}`);
   }
 });
+
+test("known programs have proper names, a paused one too; an unknown one is shown as it is", () => {
+  const vm = buildConsole({ window: WIN, seats: ["cursor", "mcode", "newcomer"].map((harness, id) => ({ id, harness, segments: [] })), paused: ["mcode", "picking", "newcomer"] });
+  assert.deepEqual(vm.seats.map((s) => s.name), ["Seat 0 · Cursor", "Seat 1 · MiniMax Code", "Seat 2 · newcomer"]);
+  assert.deepEqual(vm.paused.map((p) => p.label), ["MiniMax Code", "Pick", "newcomer"]);
+});
+
+test("a plan reading whose reset has passed is old: it has no level and is told apart from a current one", () => {
+  const now = Date.parse("2026-12-22T09:54:07+08:00");
+  const [passed, current, undated] = buildCapacities([
+    { harness: "claude-code", percent: 95, window_days: 7, resets_at: "2026-12-19T22:00+08:00" },
+    { harness: "claude-code", percent: 95, window_days: 7, resets_at: "2026-12-24T22:00+08:00" },
+    { harness: "claude-code", percent: 95 },
+  ], now);
+  assert.deepEqual([passed.old, passed.level, passed.percent, passed.resetsAt], [true, "old", 95, "Dec 19 22:00"]);
+  assert.deepEqual([current.old, current.level], [false, "critical"]);
+  assert.equal(undated.old, false);
+  const [tokens] = buildCapacities([{ harness: "opencode", tokens_today: 9, tokens_limit: 9, resets_at: "2026-12-19T22:00+08:00" }], now);
+  assert.deepEqual([tokens.old, tokens.level], [true, "old"]);
+});

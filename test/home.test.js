@@ -7,7 +7,7 @@ import { initialWaiting } from "../src/waiting.js";
 
 const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
-const LIVE = { kind: "live", reason: "" };
+const LIVE = { kind: "live", contact: "live", reason: "" };
 const DATA = (over = {}) => ({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, agencies: ["sia"], run_stats: { total: 4 }, seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], ...over });
 const vmOf = (over, { source = LIVE, clock = Date.parse(AT) } = {}) => buildConsole(DATA(over), { source, clock });
 const seg = (end) => ({ run: "a-1", station: "check", start: "2026-12-14T09:10:00+08:00", end, title: "" });
@@ -28,6 +28,8 @@ test("idle: the reason comes from the records only, and a missing reason is said
   assert.match(factoryNow(vmOf({ seats, paused: ["claude-code"] })).why, /^Claude Code is paused/);
   const full = factoryNow(vmOf({ seats, capacity: [{ harness: "claude-code", percent: 96, resets_at: "2026-12-14T17:00:00+08:00" }] }));
   assert.match(full.why, /Claude Code has used 96% of its plan \(resets Dec 14 17:00\)/);
+  const reset = factoryNow(vmOf({ seats, capacity: [{ harness: "claude-code", percent: 96, resets_at: "2026-12-12T17:00:00+08:00" }] }));
+  assert.match(reset.why, /The records give no reason/, "a plan that has been reset since is no reason");
   assert.equal(factoryNow(vmOf({ seats: [], run_stats: { total: 4 } })).text, "Idle: SIA has no Seats");
   assert.equal(factoryNow(vmOf({ run_stats: { total: 0 } })).why, "No Run has started yet.");
 });
@@ -37,8 +39,8 @@ test("old, sample and missing data are never told as the present", () => {
   const stale = factoryNow(vmOf(busy, { clock: Date.parse(AT) + 20 * 60000 }));
   assert.deepEqual([stale.tone, stale.text], ["off", "Last heard from 20 min ago"]);
   assert.match(stale.why, /1 of 1 Seat worked then/);
-  assert.match(factoryNow(vmOf(busy, { source: { kind: "sample", reason: "HTTP 404" } })).why, /sample data, not your factory/);
-  assert.equal(factoryNow(buildConsole(null, { source: { kind: "none", reason: "x" } })).text, "No factory connected yet");
+  assert.match(factoryNow(vmOf(busy, { source: { kind: "sample", contact: "absent", reason: "HTTP 404" } })).why, /sample data, not your factory/);
+  assert.equal(factoryNow(buildConsole(null, { source: { kind: "none", contact: "absent", reason: "x" } })).text, "No factory connected yet");
 });
 
 const READY = { ...initialWaiting(), available: true, data: { configFile: "/s/config.json", missing: [], inbox: { items: [], unread: "" }, questions: null, runs: [], repos: [] } };
@@ -57,7 +59,7 @@ test("first steps: each is done only when the server or the data shows it, and t
 });
 
 test("first steps: what is missing is named; without the server the first step is to start it", () => {
-  const vm = vmOf({}, { source: { kind: "sample", reason: "HTTP 404" } });
+  const vm = vmOf({}, { source: { kind: "sample", contact: "absent", reason: "HTTP 404" } });
   const connect = (waiting) => firstSteps({ vm, waiting, chat: CHAT }).find((s) => s.id === "connect");
   assert.match(connect({ ...READY, data: { ...READY.data, missing: ["siaHome", "siaBin"], inbox: null } }).text, /Add siaHome and siaBin to \/s\/config\.json/);
   assert.match(connect({ ...READY, data: { ...READY.data, inbox: { error: "no such program" } } }).text, /SIA did not answer: no such program/);

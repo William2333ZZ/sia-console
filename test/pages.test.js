@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { PAGES, parseRoute, routeHref, runHref } from "../src/route.js";
-import { renderNav } from "../src/pages.js";
+import { renderNav, renderRun } from "../src/pages.js";
+import { focusKeyOf } from "../src/focus.js";
 import { needsSummary, initialWaiting } from "../src/waiting.js";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -66,6 +67,23 @@ test("the page has one section per address, only Home open before the script run
   assert.deepEqual(sections.map((m) => m[1]).sort(), [...PAGES.map((p) => p.id), "run"].sort());
   assert.deepEqual(sections.filter((m) => !/\bhidden\b/.test(m[2])).map((m) => m[1]), ["home"]);
   assert.equal((html.match(/<h1 /g) ?? []).length, PAGES.length, "the Run page writes its own");
+});
+
+test("a redraw can find what had the keyboard focus again: a heading by its id, a link by its address, a block by its key", () => {
+  const el = (tagName, more = {}) => ({ id: "", tagName, dataset: {}, getAttribute: () => null, ...more });
+  const key = (e) => focusKeyOf(e, (s) => `<${s}>`);
+  assert.equal(key(el("H1", { id: "run-title" })), "#<run-title>");
+  assert.equal(key(el("A", { getAttribute: () => "#/runs/a-1" })), 'a[href="<#/runs/a-1>"]');
+  assert.equal(key(el("LI", { dataset: { seg: "1:a|b" } })), '[data-seg="<1:a|b>"]');
+  assert.equal(key(el("BUTTON", { dataset: { group: "harness", value: "codex" } })), '[data-group="<harness>"][data-value="<codex>"]');
+  assert.equal(key(el("P")), null);
+  assert.match(renderRun({ runs: [], notices: [] }, "a-1"), /<h1 id="run-title" tabindex="-1">/, "the heading that gets the focus has that id");
+});
+
+test("the page has a place for data problems above every page, apart from the banner whose age changes every few seconds", () => {
+  const html = read("../index.html");
+  assert.match(html, /<main[^>]*>\s*<div data-slot="banner" hidden><\/div>\s*<div data-slot="notices" hidden><\/div>/);
+  assert.match(read("../src/main.js"), /notices: renderNotices\(vm\.notices, route\.page\)/);
 });
 
 test("only main.js touches the page; theme-init.js is the one exception", () => {

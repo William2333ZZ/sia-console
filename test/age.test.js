@@ -41,10 +41,11 @@ test("算不出来就不写：没有 generated_at、没有时钟、数据的时�
   assert.equal(renderConsole(buildConsole(DATA)).banner, "");
 });
 
-test("样例数据不写新旧（提示条已经写明不是实时数据）；实时数据的校验提示和新旧一起显示", () => {
+test("样例数据不写新旧（提示条已经写明不是实时数据）；数据的校验问题不进这条提示", () => {
   const sample = banner(999999, { kind: "sample", reason: "读不到" });
   assert.match(sample, /Sample data/);
   assert.doesNotMatch(sample, /Stale data| old\b/);
-  const both = banner(999999, { kind: "live", reason: "", warnings: ["x"] });
-  assert.match(both, /Stale data[\s\S]*Data check/);
+  const both = banner(999999, { kind: "live", contact: "live", reason: "", warnings: ["x"] });
+  assert.match(both, /Stale data/);
+  assert.doesNotMatch(both, />x</);
 });

@@ -3,6 +3,7 @@
 //
 import { TITLE_MAX } from "./chat.js";
 import { ZH_INBOX as ZH } from "./legacy-zh.js";
+import { labelOf } from "./model.js";
 
 export const TEXT_MAX = 8000;
 export const ORDER_BODY_MAX = 20000;
@@ -149,7 +150,7 @@ export function resumableRuns(live, items) {
 
 // ---------- the page's panel state ----------
 
-export const initialWaiting = () => ({ available: null, data: null, drafts: {}, confirm: null, busy: false, result: null, notice: "" });
+export const initialWaiting = () => ({ available: null, data: null, drafts: {}, confirm: null, busy: false, result: null, notice: "", lost: "" });
 
 const draftKey = (n) => `reply:${n}`;
 const NEEDS_CONFIRM = ["stop", "abandon"];
@@ -190,10 +191,13 @@ export function clickWaiting(state, click) {
   return checked.error ? { state: { ...idle, notice: checked.error }, request: null } : { state: idle, request: { action, body } };
 }
 
-/** The state after the server answered a request: the handled item leaves the list and the command's result line is kept. */
+/**
+ * The state after the server answered a request: the handled item leaves the list and the command's result line is kept.
+ * `lost` is why the last listing failed: the items stay on the page, but nobody knows whether they still wait, or what else does.
+ */
 export function applyWaitingResult(state, request, response) {
   const next = { ...state, busy: false };
-  if (request.action === "list") return response.ok ? { ...next, available: true, data: response.data } : { ...next, notice: response.error ?? "The list could not be read." };
+  if (request.action === "list") return response.ok ? { ...next, available: true, data: response.data, lost: "" } : { ...next, lost: response.error ?? "The list could not be read" };
   if (!response.ok) return { ...next, result: { ok: false, text: response.error ?? "The command failed." } };
   const result = { ok: true, text: response.result ?? "", ...(response.url ? { url: response.url } : {}) };
   const drafts = { ...next.drafts };
@@ -215,21 +219,24 @@ const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) 
 
 /**
  * What needs the person, in short, for the icon bar's badge and for Home:
- *   state: "loading" | "offline" (no local server) | "setup" (settings missing) | "ok"
- *   items: open inbox items, then open question issues, each { kind, text }; count is how many
+ *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (settings missing) | "ok"
+ *   items: open inbox items, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
  *   resumable: how many Runs are stopped, or have all their answers and can go on
  *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
+ * `serverDown`: the page already knows that nothing answers, before the list's own next poll finds out.
  */
-export function needsSummary(state) {
+export function needsSummary(state, serverDown = false) {
   const d = state.data;
   if (state.available === false) return { state: "offline", count: 0, items: [], resumable: 0, problem: "" };
   if (!d) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
-    ...(d.inbox?.items ?? []).map((it) => ({ kind: KINDS[it.kind] ?? KINDS.other, text: headline(it) })),
+    ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, KINDS.other), text: headline(it) })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
   ];
-  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.unread ? "Part of the inbox could not be read." : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : "";
-  return { state: d.missing?.length ? "setup" : "ok", count: items.length, items, resumable: d.runs?.length ?? 0, problem };
+  const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };
+  if (state.lost || serverDown) return { state: "lost", ...known, problem: state.lost || "The local server does not answer" };
+  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.unread ? "Part of the inbox could not be read." : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : d.runsError ? `Which Runs can go on could not be read: ${d.runsError}` : "";
+  return { state: d.missing?.length ? "setup" : "ok", ...known, problem };
 }
 
 /** What a confirmation says will happen, before the second click. */

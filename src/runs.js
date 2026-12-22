@@ -1,6 +1,6 @@
 // Pure functions for the Runs page: the list with its tabs, and one Run drawn as a flow of Stations.
 // They work on what model.js says about each Run (describeRun), never on the raw data.
-import { CHORE_STATIONS, RUN_STATE_LABELS, STATION_LABELS } from "./model.js";
+import { CHORE_STATIONS, RUN_STATE_LABELS, labelOf, stationLabel } from "./model.js";
 
 /** The Stations an Order goes through, in order. A Line pack brings its own list. */
 export const FLOW_STATIONS = ["implement", "review", "check", "land"];
@@ -18,7 +18,7 @@ export function listRuns(runs, show = "") {
   const states = [...new Set([...Object.keys(RUN_STATE_LABELS), ...work.map((r) => r.state)])];
   const all = [
     { key: "", label: "All work", runs: work },
-    ...states.map((state) => ({ key: state, label: RUN_STATE_LABELS[state] ?? state, runs: work.filter((r) => r.state === state) })).filter((t) => t.key !== ""),
+    ...states.map((state) => ({ key: state, label: labelOf(RUN_STATE_LABELS, state), runs: work.filter((r) => r.state === state) })).filter((t) => t.key !== ""),
     { key: "picking", label: "Picking", runs: runs.filter((r) => r.picking) },
   ];
   const chosen = all.find((t) => t.key === show) ?? all[0];
@@ -30,10 +30,33 @@ export function listRuns(runs, show = "") {
   };
 }
 
-const HERE = { running: ["now", "Working here now"], waiting: ["wait", "Waiting here"], failed: ["failed", "Failed here"], stopped: ["stopped", "Stopped here"] };
+/** What a Run's state says about the Station it is at. A succeeded Run passed it; a state the console does not know says nothing. */
+const HERE = { running: ["now", "Working here now"], waiting: ["wait", "Waiting here"], failed: ["failed", "Failed here"], stopped: ["stopped", "Stopped here"], abandoned: ["stopped", "Abandoned here"], ended: ["seen", "Ended here"], succeeded: ["done", "Done"] };
 
 /** Deliver before Check is the normal order for SIA's own versions: the Kernel's last checks start when the Run's turn to land comes. */
 const isReturn = (order, from, to) => order.indexOf(to) < order.indexOf(from) && !(from === "land" && to === "check");
+
+/**
+ * What the records show about one Station of a Run: [state, words]. `at` is its place in the order; `visits` are the Run's steps in the flow, in time.
+ *   passed    only when the work went on from the last visit to a later Station, or the Run succeeded
+ *   sent back when it went from there to an earlier one
+ *   missing   before the furthest Station reached it was there but is not recorded: the exporter leaves out steps under 15 s. After it, the Run
+ *             has not been there, which only a Run state that the console knows can tell
+ */
+function stationState(run, order, at, visits) {
+  const known = Object.hasOwn(HERE, run.state);
+  const lastHere = visits.findLastIndex((v) => v.station === order[at]);
+  if (lastHere < 0) {
+    const furthest = Math.max(-1, ...visits.map((v) => order.indexOf(v.station)));
+    if (at < furthest || !known || run.state === "succeeded") return ["none", "Not recorded"];
+    return LIVE_STATES.includes(run.state) ? ["none", "Not yet"] : ["none", "Not reached"];
+  }
+  if (lastHere === visits.length - 1) return known ? HERE[run.state] : ["seen", "Visited"];
+  const next = visits[lastHere + 1].station;
+  if (isReturn(order, order[at], next)) return ["back", "Sent back"];
+  const wentOn = order.indexOf(next) > at;
+  return known && (wentOn || run.state === "succeeded") ? ["done", "Done"] : ["seen", "Visited"];
+}
 
 /**
  * One Run as a flow. `nodes` are the Stations in order, each with its total time, number of visits and state; `returns` says how
@@ -46,7 +69,6 @@ export function runFlow(run, line = null) {
   const lineIds = line ? line.stations.map((s) => s.id) : [];
   const base = run.picking ? ["pick"] : visits.some((v) => lineIds.includes(v.station)) ? lineIds : FLOW_STATIONS;
   const order = [...new Set([...base, ...visits.map((v) => v.station)])];
-  const last = visits.at(-1) ?? null;
 
   const returns = new Map();
   const steps = [];
@@ -63,14 +85,12 @@ export function runFlow(run, line = null) {
   }
 
   const total = (list) => list.reduce((sum, v) => sum + (v.ms ?? 0), 0);
-  const nodes = order.map((station) => {
+  const nodes = order.map((station, i) => {
     const mine = visits.filter((v) => v.station === station);
     const inLine = line?.stations.find((s) => s.id === station);
-    const label = mine[0]?.label ?? inLine?.label ?? STATION_LABELS[station] ?? station;
+    const label = mine[0]?.label ?? inLine?.label ?? stationLabel(station);
     const paint = mine[0]?.paint ?? inLine?.paint ?? null;
-    const [state, stateLabel] = !mine.length
-      ? LIVE_STATES.includes(run.state) ? ["none", "Not yet"] : run.state === "succeeded" ? ["none", "Not recorded"] : ["none", "Not reached"]
-      : last.station === station && Object.hasOwn(HERE, run.state) ? HERE[run.state] : ["done", "Done"];
+    const [state, stateLabel] = stationState(run, order, i, visits);
     return { station, label, paint, known: mine[0]?.known ?? true, state, stateLabel, visits: mine.length, ms: mine.length ? total(mine) : null, startText: mine[0]?.startText ?? "" };
   });
 

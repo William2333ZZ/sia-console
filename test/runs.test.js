@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildConsole } from "../src/model.js";
 import { listRuns, runFlow } from "../src/runs.js";
 import { renderNoLines, renderRun, renderRuns } from "../src/pages.js";
+import { renderConsole } from "../src/render.js";
 
 const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
@@ -47,6 +48,54 @@ test("the flow always shows the four Stations; the ones not reached are said to 
   assert.deepEqual(nodes(flowOf(RUN("a-1", "failed", ["implement", "review", "check"]))), ["Implement:Done", "Review:Done", "Check:Failed here", "Deliver:Not reached"]);
   assert.deepEqual(nodes(flowOf(RUN("a-1", "stopped", ["implement"])))[0], "Implement:Stopped here");
   assert.deepEqual(nodes(flowOf(RUN("a-1", "succeeded", ["implement", "review", "land"]))), ["Implement:Done", "Review:Done", "Check:Not recorded", "Deliver:Done"], "a Station under 15 seconds may be missing from the data");
+});
+
+test("a Station missing before the furthest one reached is not recorded, in every state: the exporter leaves out short steps", () => {
+  for (const [state, here] of [["running", "Working here now"], ["waiting", "Waiting here"], ["failed", "Failed here"], ["stopped", "Stopped here"], ["abandoned", "Abandoned here"], ["succeeded", "Done"], ["ended", "Ended here"], ["resting", "Visited"]])
+    assert.deepEqual(nodes(flowOf(RUN("a-1", state, ["implement", "review", "land"]))).slice(2), ["Check:Not recorded", `Deliver:${here}`], state);
+  assert.deepEqual(nodes(flowOf(RUN("a-1", "running", ["implement", "review", "land", "implement"]))).slice(1), ["Review:Done", "Check:Not recorded", "Deliver:Sent back"], "the furthest one reached counts, not the last one");
+});
+
+test("a Station whose last visit sent the work back is not shown as passed, in every state", () => {
+  for (const state of ["running", "waiting", "failed", "stopped", "succeeded", "resting"]) {
+    const flow = flowOf(RUN("a-1", state, ["implement", "review", "implement"]));
+    assert.equal(nodes(flow)[1], "Review:Sent back", state);
+    assert.equal(flow.nodes[1].state, "back");
+  }
+  assert.equal(nodes(flowOf(RUN("a-1", "running", ["implement", "review", "implement", "review", "check"])))[1], "Review:Done", "the last visit let it through");
+  const html = renderRun(vmOf([RUN("a-1", "running", ["implement", "review", "implement"])]), "a-1");
+  assert.match(html, /class="node is-back"/);
+  assert.equal(html.match(/<svg class="icon"[^>]*><path d="M5 12l5 5 9-11"\/><\/svg><span>Done/g), null, "no tick on the Station that sent it back, nor on the one at work");
+});
+
+test("Deliver is not done while the Kernel's checks after it still run or have failed", () => {
+  assert.equal(nodes(flowOf(RUN("a-1", "running", ["implement", "review", "land", "check"])))[3], "Deliver:Visited");
+  assert.equal(nodes(flowOf(RUN("a-1", "failed", ["implement", "review", "land", "check"])))[3], "Deliver:Visited");
+  assert.equal(nodes(flowOf(RUN("a-1", "succeeded", ["implement", "review", "land", "check"])))[3], "Deliver:Done");
+});
+
+test("with an unknown Run state no Station is said to be done or not reached", () => {
+  for (const state of ["resting", "", "constructor"]) {
+    const all = nodes(flowOf(RUN("a-1", state, ["implement", "review"])));
+    assert.deepEqual(all, ["Implement:Visited", "Review:Visited", "Check:Not recorded", "Deliver:Not recorded"], state);
+  }
+});
+
+test("a state named like a built-in is shown as its own word, with the mark for unknown", () => {
+  for (const state of ["constructor", "toString", "__proto__"]) {
+    const vm = vmOf([RUN("a-1", state, ["implement"], { category: state, line: state })], { paused: [state], feed: [{ kind: state, text: "x" }], decisions: [{ kind: state, subject: "x" }], seats: [{ id: 1, harness: state, state: "busy", models: { implementer: "m" }, current: { station: state }, segments: [] }] });
+    assert.equal(vm.runs[0].stateLabel, state);
+    const html = [renderRuns(vm, listRuns(vm.runs)), renderRun(vm, "a-1"), ...Object.values(renderConsole(vm))].join("");
+    assert.doesNotMatch(html, /native code|\[object|undefined/);
+    assert.match(html, /class="run-state rs-unknown"/);
+  }
+});
+
+test("an abandoned Run has a proper name and its own mark", () => {
+  const vm = vmOf([RUN("a-1", "abandoned", ["implement"])]);
+  const html = renderRuns(vm, listRuns(vm.runs));
+  assert.match(html, /show=abandoned"[^>]*>Abandoned/);
+  assert.match(html, /class="run-state rs-abandoned"/);
 });
 
 test("work sent back is counted per pair of Stations, with every visit's time added up", () => {
