@@ -1,6 +1,6 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { KINDS, TEXT_MAX, ORDER_BODY_MAX, confirmText, needsSummary } from "./waiting.js";
+import { KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, confirmText, fromWhom, needsSummary } from "./waiting.js";
 import { STATION_LABELS, formatClock, labelOf } from "./model.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
@@ -390,16 +390,38 @@ const wButton = (action, label, { n = "", primary = false, off = "", of = "" } =
 const NOT_KNOWN = `<p class="w-hint">Not known until the server answers.</p>`;
 
 function renderWaitingItem(it, st, off) {
-  const kind = Object.hasOwn(KINDS, it.kind) ? it.kind : "other";
   const key = `reply:${it.n}`;
-  const meta = `<p class="w-meta"><span class="w-kind wk-${kind}">${KINDS[kind]}</span><b class="mono">#${esc(it.n)}</b><span class="muted">${it.run ? `asked by Run ${esc(it.run)}` : "Run not stated"}</span></p>`;
-  const body = `${it.title ? `<p class="w-title">${esc(it.title)}</p>` : ""}<div class="w-text">${esc(it.text)}</div>`;
-  // The controls follow what the Kernel printed as the item's last line, not the console's guess at its kind.
-  let controls = `<p class="w-hint">The inbox does not say which command this item takes, so there is nothing to click here. See what <code>sia inbox</code> printed below and use the terminal.</p>`;
-  if (it.act === "answer") controls = `${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 2, off)}<div class="w-actions">${wButton("answer", "Send answer", { n: it.n, primary: true, off })}</div>`;
-  if (it.act === "verdict")
+  const takes = labelOf(TAKES, it.kind, []);
+  const from = [it.order && `Order ${it.order}`, it.run ? `asked by Run ${it.run}` : "Run not stated"].filter(Boolean).join(" · ");
+  const meta = `<p class="w-meta"><span class="w-kind">${esc(labelOf(KINDS, it.kind))}</span><b class="mono">#${esc(it.n)}</b><span class="muted">${esc(from)}</span></p>`;
+  const title = it.about && it.about !== `Order ${it.order}` ? `<p class="w-title">${esc(it.about)}</p>` : "";
+  const body = `${title}<div class="w-text">${esc(it.text)}</div>${it.triage ? `<p class="w-hint">${esc(it.triage)}</p>` : ""}`;
+  let controls = `<p class="w-hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
+  if (takes.includes("answer")) controls = `${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 2, off)}<div class="w-actions">${wButton("answer", "Send answer", { n: it.n, primary: true, off })}</div>`;
+  if (takes.includes("accept"))
     controls = `${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 2, off)}<p class="w-hint">A note is optional to accept and required to reject.</p><div class="w-actions">${wButton("accept", "Accept", { n: it.n, primary: true, off })}${wButton("reject", "Reject", { n: it.n, off })}</div>`;
   return `<li class="w-item" data-item="${esc(it.n)}">${meta}${body}${controls}</li>`;
+}
+
+const renderHandedUp = (x) => `<li class="w-item"><p class="w-meta"><span class="w-kind">${fromWhom(x)}</span><b class="mono">#${esc(x.number)}</b></p><div class="w-text">${esc(x.text)}</div><p class="w-hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p></li>`;
+
+/** Everything the inbox says that does not wait for the person: what the triage agent decided, what the keeper let past the word screen. */
+function renderSettled({ decided, pastScreen }) {
+  const block = (title, rows, undo) => (rows.length ? `<details class="w-raw"><summary>${title}</summary><ul class="notice-raw">${rows.map((r) => `<li>${esc(r)}</li>`).join("")}</ul><p>${undo}</p></details>` : "");
+  return (
+    block("Decided by the triage agent, not waiting for you", decided.map((r) => `#${r.number} ${r.decision}: ${r.about} (${[r.order && `Order ${r.order}`, r.run && `Run ${r.run}`, r.rule].filter(Boolean).join(", ")})`), `If you disagree, type <code>sia overrule &lt;number&gt; "reason"</code> in a terminal.`) +
+    block("Approved by the keeper although the word screen stopped them", pastScreen.map((o) => `Order ${o.order} ${o.title} (${o.hits.map((h) => `${h.kind}: ${h.text}`).join("; ")})`), "If you disagree, close the Order before work starts, or stop SIA.")
+  );
+}
+
+function renderInbox(st, off) {
+  const { inbox, orders, questions } = st.data;
+  if (!inbox) return "";
+  if (inbox.error) return `<p class="w-error"><b>The inbox could not be read:</b> ${esc(inbox.error)}</p>`;
+  if (inbox.old) return `<p class="w-error" role="alert"><b>Nothing can be answered from here yet.</b> ${esc(OLD_SIA)}</p><div class="w-raw"><p>Until then, answer in a terminal. This is what <code>sia inbox</code> prints:</p><pre>${esc(inbox.printed)}</pre></div>`;
+  const waits = [...inbox.items.map((it) => renderWaitingItem(it, st, off)), ...inbox.handedUp.map(renderHandedUp)].join("");
+  const none = st.lost || orders?.length ? "" : questions?.error ? `<p class="w-hint">The inbox is empty.</p>` : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+  return (waits ? `<ul class="w-list">${waits}</ul>` : none) + renderSettled(inbox);
 }
 
 function renderConfirm(st, off) {
@@ -458,18 +480,6 @@ export function renderWaiting(st) {
   const lost = st.lost ? `<p class="w-error" role="alert"><b>What waits for you now is unknown.</b> ${esc(st.lost)}. Anything below is from the last answer.</p>` : "";
   const busy = st.busy ? `<p class="w-hint" role="status">Working…</p>` : "";
   const setup = d.setup ? `<div class="w-setup" role="status"><p><b>Not set up.</b> ${esc(d.setup.text)}</p><code class="step-command">${esc(d.setup.command)}</code></div>` : "";
-  let inbox = "";
-  if (d.inbox?.error) inbox = `<p class="w-error"><b>The inbox could not be read:</b> ${esc(d.inbox.error)}</p>`;
-  else if (d.inbox) {
-    const raw = d.inbox.raw?.trim() ? `<details class="w-raw"><summary>What <code>sia inbox</code> printed</summary><pre>${esc(d.inbox.raw)}</pre></details>` : "";
-    const decided = d.inbox.decided ? `<details class="w-raw"><summary>Already decided by the triage Agent (not waiting on you)</summary><pre>${esc(d.inbox.decided)}</pre></details>` : "";
-    // Text the console does not recognise is shown in the open, never dropped: it may be something waiting.
-    const unread = d.inbox.unread
-      ? `<p class="w-error" role="alert"><b>Part of the inbox could not be read.</b> This is the text <code>sia inbox</code> printed that the console does not recognise; it has no controls, so use the terminal for it.</p><div class="w-raw"><pre>${esc(d.inbox.unread)}</pre></div>`
-      : "";
-    const none = unread || st.lost || d.orders?.length ? "" : d.questions?.error ? `<p class="w-hint">The inbox is empty.</p>` : empty("Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
-    inbox = (d.inbox.items.length ? `<ul class="w-list">${d.inbox.items.map((it) => renderWaitingItem(it, st, off)).join("")}</ul>` : none) + unread + decided + raw;
-  }
   const orders = d.orders?.length
     ? `<ul class="w-list">${d.orders.map((o) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Order to approve</span><b class="mono">#${esc(o.n)}</b></p><div class="w-text">${esc(o.title)}</div><p class="w-hint">Nothing runs before you approve it, in a terminal: <code>sia approve ${esc(o.n)}</code></p></li>`).join("")}</ul>`
     : "";
@@ -484,7 +494,7 @@ export function renderWaiting(st) {
           : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.setup ? "" : renderWaitingRuns(st, off);
   const typed = d.home?.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
-  return `${head}${lost}${result}${notice}${busy}${setup}${inbox}${orders}${questions}${runs}${renderOrderForm(st, off)}${typed}`;
+  return `${head}${lost}${result}${notice}${busy}${setup}${renderInbox(st, off)}${orders}${questions}${runs}${renderOrderForm(st, off)}${typed}`;
 }
 
 // ---------- Chat with leader ----------

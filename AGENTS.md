@@ -33,7 +33,8 @@ Two ways, both by a real click (`isTrusted`), and no others:
 1. **A card in the chat.** The leader proposes; the server files it only after the click, only where the card said, and
    only while the home still names that place.
 2. **The "Waiting on you" panel** (`src/waiting.js`, `renderWaiting`, `POST /api/waiting/<action>`). It runs a fixed set of
-   `sia` commands, built in `siaCommand()` alone. Stop and Abandon take a second click.
+   `sia` commands, built in `siaCommand()` alone. Stop and Abandon take a second click. An answer or a verdict counts only
+   for the text the page showed (`server/inbox.js`). Items come from `sia inbox --json`; never parse printed text.
 
 - **The console never approves an Order**, and never changes the Kernel's config, limits, credentials or a repository's
   visibility.
@@ -63,5 +64,5 @@ Two ways, both by a real click (`isTrusted`), and no others:
 - One page for each job, named by the part after `#` (`src/route.js`). The controls live in one place, Needs you; other
   pages link to it. An empty page says what would be there and what to do.
 - English throughout, short, with SIA's words: Agency, Line, Station, Run, Order, Seat, Kernel, Harness, Workflow, Agent,
-  leader. The one file with Chinese is `src/legacy-zh.js`, the markers of older Kernel output. A test checks it.
+  leader. A test checks that there is no Chinese.
 - Station names come from `STATION_LABELS` in `src/model.js`. `picking` is a chore of the Kernel, not a Line.

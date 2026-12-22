@@ -30,7 +30,7 @@ const block = (o) => "```sia-proposal\n" + JSON.stringify(o) + "\n```";
 function fresh({ sia = {}, reply = "ok" } = {}) {
   for (const f of ["sia-calls.jsonl", "sia-orders.jsonl", "sia-done.json"]) rmSync(join(SIA_DIR, f), { force: true });
   for (const f of ["gh-calls.jsonl", "claude-calls.jsonl"]) rmSync(join(BIN, f), { force: true });
-  writeFileSync(join(SIA_DIR, "sia-script.json"), JSON.stringify({ inboxText: "Nothing is waiting for your answer or approval.\n", ...sia }));
+  writeFileSync(join(SIA_DIR, "sia-script.json"), JSON.stringify(sia));
   writeFileSync(join(BIN, "gh-script.json"), JSON.stringify({ goal: "# Goal", issues: [] }));
   writeFileSync(join(BIN, "claude-script.json"), JSON.stringify({ sessionId: "11111111-2222-4333-8444-555555555555", reply, delayMs: 0, exitCode: 0 }));
 }
@@ -68,7 +68,7 @@ test("a home from sia start needs no settings file: its inbox and its projects a
   const s = await boot(LOCAL);
   const v = await list(s);
   assert.equal(v.setup, null);
-  assert.deepEqual(v.inbox, { items: [], decided: "", unread: "", raw: "Nothing is waiting for your answer or approval.\n" });
+  assert.deepEqual(v.inbox, { items: [], decided: [], handedUp: [], pastScreen: [] });
   assert.deepEqual(v.places.map((p) => p.id), ["my-app", "sia"]);
   assert.equal(v.questions, null, "no goal repository, so no question issues to look for");
   assert.deepEqual(v.home, { dir: s.home, local: true, serial: true, sia: `${SIA} --home ${s.home}` });

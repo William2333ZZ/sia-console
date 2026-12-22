@@ -121,29 +121,18 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
 `data/sample.json` stands in only when the console knows no home. It is somebody else's factory, so a known home never
 shows it. Once live data was read, a failure keeps the last data and says "Contact lost".
 
-## Reading `sia inbox`
+## The inbox
 
-`parseInbox` in `src/waiting.js` reads what the Kernel prints, and only its own marks:
+`server/inbox.js` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide
+describes it. The printed `sia inbox` is never taken apart: an agent's question can hold text that looks like another item.
 
-```text
-2 items wait for you:
-
-[Item 9] Question (Order #5; Run a-0003)
-…text, any number of lines…
-Answer: sia answer 9 "your answer"
-
-[Item 8] Please approve: … (Run a-0002)
-…
-Approve: sia accept 8 ["note"]; reject: sia reject 8 "reason"
-```
-
-- An item runs from its head to the next one. **Its last line alone decides its buttons.** If that names no command with
-  this item's number, there are none.
-- What the triage agent already decided comes last. It is shown apart, without buttons.
-- Text that fits nowhere is shown as printed, under "Part of the inbox could not be read". Then nothing is said to be
-  complete: not "Nothing is waiting", and not that a waiting Run has all its answers.
-- Older Kernels printed `[item N]`, or Chinese. Both still parse (`src/legacy-zh.js`). `test/fakes/sia.cjs` prints the
-  shapes; change it together with the parser.
+- An item's `kind` alone decides its buttons: a question takes an answer, an approval a verdict. An unknown kind has none.
+- Each item gets a digest of all that SIA says about it. A click on Accept, Reject or Send answer sends it back; the server
+  reads the inbox again and refuses (409) when the item is gone or its digest is another one. The page then reads the list.
+- A SIA without `--json` is told by its refusal of that option. The page then says to update SIA and shows the printed
+  text, without buttons, and the server refuses a click.
+- What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
+- `test/fakes/sia.cjs` prints the same shape.
 
 ## The leader
 

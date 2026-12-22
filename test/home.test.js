@@ -43,7 +43,7 @@ test("old, sample and missing data are never told as the present", () => {
   assert.equal(factoryNow(buildConsole(null, { source: { kind: "none", contact: "absent", reason: "x" } })).text, "No factory connected yet");
 });
 
-const READY = { ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: { items: [], unread: "" }, questions: null, runs: [], places: [] } };
+const READY = { ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: { items: [], decided: [], handedUp: [], pastScreen: [] }, questions: null, runs: [], places: [] } };
 const CHAT = { available: true, messages: [] };
 const states = (steps) => steps.map((s) => `${s.id}:${s.state}`).join(" ");
 

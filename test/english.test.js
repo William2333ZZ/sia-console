@@ -8,9 +8,7 @@ import { renderTimeline, renderFilters } from "../src/render.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-// The interface is English. Chinese may live in one file only: the markers of the Kernel's
-// older Chinese output that the parsers still read. Data fixtures (data/, design/, test/) are not scanned.
-const ALLOWED = ["src/legacy-zh.js"];
+// The interface is English. Data fixtures (data/, design/, test/) are not scanned.
 const SCANNED = ["src", "server", "index.html", "package.json"];
 // Han characters, CJK punctuation and full-width forms.
 const CHINESE = /[⺀-〿㐀-鿿豈-﫿＀-￯]/;
@@ -32,10 +30,10 @@ test("the Chinese check sees Han characters and full-width punctuation, and pass
 });
 
 test("no Chinese in src/, server/, index.html or package.json", () => {
-  const files = SCANNED.flatMap((p) => (p.includes(".") ? [p] : filesUnder(p))).filter((f) => !ALLOWED.includes(f));
+  const files = SCANNED.flatMap((p) => (p.includes(".") ? [p] : filesUnder(p)));
   assert.ok(files.includes("src/render.js") && files.includes("server/main.js"), "the scan found the source files");
   const found = files.flatMap((f) => chineseLines(readFileSync(join(root, f), "utf8")).map((hit) => `${f}:${hit.line}  ${hit.text}`));
-  assert.deepEqual(found, [], "interface text is English; Chinese markers of old Kernel output belong in src/legacy-zh.js");
+  assert.deepEqual(found, [], "interface text is English");
 });
 
 test("stage names come from STATION_LABELS everywhere they are shown", () => {

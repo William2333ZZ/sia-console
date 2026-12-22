@@ -1,78 +1,14 @@
 // Pure functions for the "Waiting on you" panel, shared by the page and the local server.
 // Nothing here touches the DOM, the network or a child process.
-//
 import { TITLE_MAX } from "./chat.js";
-import { ZH_INBOX as ZH } from "./legacy-zh.js";
 import { labelOf } from "./model.js";
 
 export const TEXT_MAX = 8000;
 export const ORDER_BODY_MAX = 20000;
-export const KINDS = { question: "Question", approval: "Approval", amendment: "Amendment", other: "Other" };
-
-// The Kernel's own markers. A home with the triage Agent and one without word them a little differently, and older Kernels
-// printed Chinese (ZH, from legacy-zh.js).
-const ITEM_HEAD = new RegExp(`^(?:\\[[Ii]tem (\\d{1,9})\\]|${ZH.itemHeadPattern})(.*)$`);
-const DECIDED_HEADS = ["Decided directly by the triage agent", ZH.decidedHead];
-const COUNT_LINE = /^\d{1,9} (?:waiting|items wait) for you:$/;
-const NOTHING_LINES = ["Nothing waits for your answer or approval.", "Nothing is waiting for your answer or approval.", ZH.nothing];
-const RUN_IN_HEAD = new RegExp(`(?:Run|${ZH.run}) (a-(\\d{1,9}))(?!\\d)`, "g");
-const ACT_LINE = new RegExp(`^(?:(Answer: sia answer|${ZH.answer})|(?:Approve: sia accept|${ZH.approve})) (\\d{1,9})(?!\\d)`);
-
-function kindOf(head) {
-  if (head.startsWith("Question") || head.startsWith(ZH.question)) return "question";
-  if (head.startsWith(ZH.amendment)) return "amendment";
-  if (head.startsWith("Please approve:") || head.startsWith(ZH.approval)) return "approval";
-  return "other";
-}
-
-/** Which commands the Kernel says it accepts for item n, read from the item's last line; null when it says neither. */
-function actOf(last, n) {
-  const m = ACT_LINE.exec(last);
-  if (!m || Number(m[2]) !== n) return null;
-  return m[1] ? "answer" : "verdict";
-}
-
-/**
- * What `sia inbox` printed, split on the Kernel's own markers, English or Chinese (the Chinese forms are in legacy-zh.js):
- *   [item 369] Question (...; Run a-0588)
- *   ...free text, any number of lines...
- *   Answer: sia answer 369 "your answer"
- * The first line starts an item and carries its kind and Run; the last line says which commands it takes.
- * A trailing section that starts with the "decided by the triage Agent" head lists what is already decided: it is returned
- * apart as `decided` and is never an item. Any other line outside an item, except the count line and the
- * "nothing waits" line, is returned in `unread` so that the panel can show it instead of dropping it.
- * Returns { items (newest first), decided, unread }.
- * Each item: { n, kind, title, run, runN, text, act } with act "answer" | "verdict" | null.
- */
-export function parseInbox(output) {
-  const lines = String(output ?? "").replace(/\r\n?/g, "\n").split("\n");
-  const cut = lines.findIndex((l) => DECIDED_HEADS.some((h) => l.startsWith(h)));
-  const open = cut < 0 ? lines : lines.slice(0, cut);
-  const decided = cut < 0 ? "" : lines.slice(cut).join("\n").trim();
-  const found = [];
-  const stray = [];
-  let cur = null;
-  for (const line of open) {
-    const m = ITEM_HEAD.exec(line);
-    if (m) {
-      cur = { n: Number(m[1] ?? m[2]), title: m[3].trim(), body: [] };
-      found.push(cur);
-    } else if (cur) cur.body.push(line);
-    else if (!COUNT_LINE.test(line) && !NOTHING_LINES.includes(line)) stray.push(line);
-  }
-  const seen = new Set();
-  const items = found
-    .filter((it) => !seen.has(it.n) && seen.add(it.n))
-    .map(({ n, title, body }) => {
-      while (body.length && !body.at(-1).trim()) body.pop();
-      const act = body.length ? actOf(body.at(-1), n) : null;
-      const run = [...title.matchAll(RUN_IN_HEAD)].at(-1);
-      const text = (act ? body.slice(0, -1) : body).join("\n").trim();
-      return { n, kind: kindOf(title), title, run: run ? run[1] : "", runN: run ? Number(run[2]) : null, text, act };
-    })
-    .sort((a, b) => b.n - a.n);
-  return { items, decided, unread: stray.join("\n").trim() };
-}
+export const KINDS = { question: "Question", approval: "Approval" };
+/** Which commands an item takes: an answer for a question, a verdict for an approval, none for a kind from a newer SIA. */
+export const TAKES = { question: ["answer"], approval: ["accept", "reject"] };
+export const OLD_SIA = "This SIA is too old for the console to know what waits for you. Update SIA: in the folder you cloned it into, run git pull. Then click Refresh.";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -131,19 +67,19 @@ export function orderRequest(body, places) {
 
 /**
  * Runs that can be resumed or abandoned, from the console's data file: stopped ones, and waiting ones
- * none of whose questions is still open. `items` is the parsed inbox, or null when it could not be read
- * in full (then only stopped Runs are listed, because nobody knows whether the answers are in).
+ * none of whose questions is still open. `items` is the inbox, or null when it could not be read
+ * (then only stopped Runs are listed, because nobody knows whether the answers are in).
  */
 export function resumableRuns(live, items) {
   const runs = isObj(live) && Array.isArray(live.runs) ? live.runs : [];
-  const inboxKnown = Array.isArray(items) && items.every((it) => it.runN !== null);
-  const asking = new Set((items ?? []).map((it) => it.runN));
+  const inboxKnown = Array.isArray(items) && items.every((it) => it.run !== null);
+  const asking = new Set((items ?? []).map((it) => it.run));
   const out = [];
   for (const r of runs) {
     const m = isObj(r) && typeof r.id === "string" ? /^a-(\d{1,9})$/.exec(r.id) : null;
     if (!m) continue;
     const n = Number(m[1]);
-    const why = r.state === "stopped" ? "stopped" : r.state === "waiting" && inboxKnown && !asking.has(n) ? "answered" : null;
+    const why = r.state === "stopped" ? "stopped" : r.state === "waiting" && inboxKnown && !asking.has(r.id) ? "answered" : null;
     if (why) out.push({ n, id: r.id, why, item: isNumber(r.item) ? r.item : null, title: typeof r.title === "string" ? r.title : "" });
   }
   return out.sort((a, b) => b.n - a.n);
@@ -161,6 +97,8 @@ export const initialWaiting = () => ({ available: null, data: null, drafts: {}, 
 
 const draftKey = (n) => `reply:${n}`;
 const NEEDS_CONFIRM = ["stop", "abandon"];
+/** The actions on one inbox item. */
+export const ON_ITEM = Object.values(TAKES).flat();
 const sameConfirm = (a, b) => a !== null && b !== null && a.action === b.action && a.n === b.n;
 
 /**
@@ -188,12 +126,13 @@ export function clickWaiting(state, click) {
     return checked.error ? { state: { ...idle, notice: checked.error }, request: null } : { state: idle, request: { action, body: checked } };
   }
   const text = (state.drafts[draftKey(n)] ?? "").trim();
-  if (["answer", "accept", "reject"].includes(action)) {
-    // Only what the Kernel said this item takes: an answer for a question, a verdict for an approval.
+  let body = { n };
+  if (ON_ITEM.includes(action)) {
     const item = state.data?.inbox?.items?.find((it) => it.n === n);
-    if (!item || item.act !== (action === "answer" ? "answer" : "verdict")) return { state: { ...idle, notice: `Item ${n} does not take that action.` }, request: null };
+    if (!item || !labelOf(TAKES, item.kind, []).includes(action)) return { state: { ...idle, notice: `Item ${n} does not take that action.` }, request: null };
+    // The digest says which text was on the page, so that the server can refuse a click on anything else
+    body = { n, digest: item.digest, ...(action === "answer" ? { text } : action === "reject" ? { reason: text } : text ? { note: text } : {}) };
   }
-  const body = action === "answer" ? { n, text } : action === "accept" ? (text ? { n, note: text } : { n }) : action === "reject" ? { n, reason: text } : { n };
   const checked = siaCommand(action, body);
   return checked.error ? { state: { ...idle, notice: checked.error }, request: null } : { state: idle, request: { action, body } };
 }
@@ -210,7 +149,7 @@ export function applyWaitingResult(state, request, response) {
   const drafts = { ...next.drafts };
   const data = next.data ? { ...next.data } : null;
   const n = request.body?.n;
-  if (["answer", "accept", "reject"].includes(request.action)) {
+  if (ON_ITEM.includes(request.action)) {
     delete drafts[draftKey(n)];
     if (data?.inbox?.items) data.inbox = { ...data.inbox, items: data.inbox.items.filter((it) => it.n !== n) };
   } else if (["resume", "abandon"].includes(request.action)) {
@@ -222,12 +161,14 @@ export function applyWaitingResult(state, request, response) {
   return { ...next, drafts, data, result };
 }
 
-const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) => l.trim())?.trim() : "") || it.title || `Item ${it.n}`;
+const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) => l.trim())?.trim() : it.about) || `Item ${it.n}`;
+/** Who handed a matter up to the person. */
+export const fromWhom = (x) => (x.by === "keeper" ? "From the keeper" : "From the Kernel");
 
 /**
  * What needs the person, in short, for the icon bar's badge and for Home:
  *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (no `sia` command can run yet) | "ok"
- *   items: open inbox items, then Orders to approve, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
+ *   items: open inbox items, then what the keeper or the Kernel handed up, then Orders to approve, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
  *   resumable: how many Runs are stopped, or have all their answers and can go on
  *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
  * `serverDown`: the page already knows that nothing answers, before the list's own next poll finds out.
@@ -237,13 +178,14 @@ export function needsSummary(state, serverDown = false) {
   if (state.available === false) return { state: "offline", count: 0, items: [], resumable: 0, problem: "" };
   if (!d) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
-    ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, KINDS.other), text: headline(it) })),
+    ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), text: headline(it) })),
+    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), text: x.text })),
     ...(d.orders ?? []).map((o) => ({ kind: "Order to approve", text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
   ];
   const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };
   if (state.lost || serverDown) return { state: "lost", ...known, problem: state.lost || "The local server does not answer" };
-  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.unread ? "Part of the inbox could not be read." : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : d.runsError ? `Which Runs can go on could not be read: ${d.runsError}` : "";
+  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.old ? OLD_SIA : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : d.runsError ? `Which Runs can go on could not be read: ${d.runsError}` : "";
   return { state: d.setup ? "setup" : "ok", ...known, problem };
 }
 

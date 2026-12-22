@@ -587,7 +587,6 @@ code { font-family: var(--font-mono); }
 .w-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .w-kind { padding: var(--space-0) var(--space-2); border: var(--border-width) solid var(--accent); border-radius: var(--radius-pill); color: var(--accent); font-weight: var(--weight-strong); }
 .w-title { font-size: var(--text-sm); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-.w-kind.wk-other { border-style: dashed; border-color: var(--border-strong); color: var(--text-muted); }
 .w-text { max-height: var(--decision-max); overflow-y: auto; font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .w-hint { color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .w-error { color: var(--danger); font-size: var(--text-xs); overflow-wrap: anywhere; }

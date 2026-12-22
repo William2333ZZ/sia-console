@@ -16,7 +16,7 @@ const vmOf = (over = {}, source = LIVE) => buildConsole({ generated_at: AT, wind
 const HOME = { dir: "/u/sia-home", local: true, serial: true, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const PLACES = [{ id: "my-app", name: "my-app", where: null, labels: [] }, { id: "sia", name: "SIA itself", where: null, labels: [] }];
 const ON_GITHUB = [{ id: "my-app", name: "my-app", where: "me/orders", labels: ["project:my-app"] }];
-const waiting = (data = {}, over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: false, inbox: { items: [], decided: "", unread: "", raw: "" }, questions: null, orders: [], runs: [], runsError: null, places: PLACES, ...data }, ...over });
+const waiting = (data = {}, over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: HOME, gh: false, inbox: { items: [], decided: [], handedUp: [], pastScreen: [] }, questions: null, orders: [], runs: [], runsError: null, places: PLACES, ...data }, ...over });
 const CHAT = { available: true, leader: true, messages: [] };
 const step = (steps, id) => steps.find((s) => s.id === id);
 

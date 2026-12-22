@@ -17,7 +17,8 @@ import { addOrder, runSia, resultLine } from "./sia.js";
 import { readHome, setupNeeded, shellWord, REPO } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
-import { parseInbox, siaCommand, orderRequest, resumableRuns, unapprovedOrders } from "../src/waiting.js";
+import { ON_ITEM, siaCommand, orderRequest, resumableRuns, unapprovedOrders } from "../src/waiting.js";
+import { clickProblem, readInbox } from "./inbox.js";
 import { startExporter } from "./exporter.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -35,7 +36,6 @@ const DEFAULTS = {
   exportSeconds: 5,
   exportArgs: [],
 };
-const RAW_MAX = 20000;
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const TEXT_MAX = 8000;
 const BODY_LIMIT = 64 * 1024;
@@ -269,7 +269,7 @@ export async function startServer({ stateDir, port, home = null, sia: siaBin = n
   async function listWaiting(res) {
     const { home: at, sia, typed, goalRepo, places, setup } = known();
     const [inbox, issues] = await Promise.all([
-      setup ? null : runSia({ bin: sia, home: config.siaHome, args: ["inbox"], env }).then((out) => ({ ...parseInbox(out), raw: out.slice(0, RAW_MAX) }), (e) => ({ error: e.message })),
+      setup ? null : readInbox({ bin: sia, home: config.siaHome, env }).catch((e) => ({ error: e.message })),
       goalRepo ? fetchOpenIssues(goalRepo, env) : null,
     ]);
     const questions = !issues
@@ -283,7 +283,7 @@ export async function startServer({ stateDir, port, home = null, sia: siaBin = n
     if (!setup) {
       try {
         const live = JSON.parse(readFileSync(config.liveJson, "utf8"));
-        runs = resumableRuns(live, inbox.items && !inbox.unread ? inbox.items : null);
+        runs = resumableRuns(live, inbox.items ?? null);
         orders = unapprovedOrders(live);
       } catch (e) {
         runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
@@ -313,8 +313,11 @@ export async function startServer({ stateDir, port, home = null, sia: siaBin = n
     if (action === "resume" && at.serial) return send(res, 409, { error: `This SIA does one Run at a time, so resuming one lasts as long as the Run. Type it in a terminal: ${typed} ${command.args.join(" ")}` });
     if (siaBusy) return send(res, 409, { error: "Another command is still running. Wait for it to finish." });
     siaBusy = true;
+    const run = { bin: sia, home: config.siaHome, env };
     try {
-      send(res, 200, { result: resultLine(await runSia({ bin: sia, home: config.siaHome, args: command.args, env })) });
+      const problem = ON_ITEM.includes(action) ? clickProblem(await readInbox(run), body) : null;
+      if (problem) return send(res, 409, { error: problem });
+      send(res, 200, { result: resultLine(await runSia({ ...run, args: command.args })) });
     } catch (e) {
       send(res, 502, { error: e.message });
     } finally {

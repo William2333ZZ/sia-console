@@ -44,12 +44,12 @@ test("the badge counts what waits, in words too; what could not be read shows as
 });
 
 test("what needs you: open inbox items and question issues; not loaded, no server and not set up are told apart", () => {
-  const data = { setup: null, inbox: { items: [{ n: 1, kind: "question", title: "Question (Run a-1)", text: "\nWhich colour?\nBlue or red." }, { n: 2, kind: "approval", title: "Please approve: x", text: "" }, { n: 3, kind: "new", title: "", text: "" }], unread: "" }, questions: { repo: "o/g", list: [{ number: 5, title: "Which first?" }] }, runs: [{ n: 9 }] };
+  const data = { setup: null, inbox: { items: [{ n: 1, kind: "question", about: "Order #5", text: "\nWhich colour?\nBlue or red." }, { n: 2, kind: "approval", about: "spec", text: "" }, { n: 3, kind: "new", about: "", text: "" }], decided: [], handedUp: [], pastScreen: [] }, questions: { repo: "o/g", list: [{ number: 5, title: "Which first?" }] }, runs: [{ n: 9 }] };
   const of = (d, more = {}) => needsSummary({ ...initialWaiting(), available: true, data: d, ...more });
   assert.deepEqual(of(data), {
     state: "ok",
     count: 4,
-    items: [{ kind: "Question", text: "Which colour?" }, { kind: "Approval", text: "Please approve: x" }, { kind: "Other", text: "Item 3" }, { kind: "Question issue", text: "Which first?" }],
+    items: [{ kind: "Question", text: "Which colour?" }, { kind: "Approval", text: "spec" }, { kind: "Other", text: "Item 3" }, { kind: "Question issue", text: "Which first?" }],
     resumable: 1,
     problem: "",
   });
@@ -57,7 +57,7 @@ test("what needs you: open inbox items and question issues; not loaded, no serve
   assert.equal(needsSummary({ ...initialWaiting(), available: false }).state, "offline");
   assert.equal(of({ setup: { text: "x", command: "y" }, inbox: null, questions: null, runs: [] }).state, "setup");
   assert.match(of({ ...data, inbox: { error: "no such program" } }).problem, /inbox could not be read: no such program/);
-  assert.match(of({ ...data, inbox: { items: [], unread: "???" } }).problem, /Part of the inbox/);
+  assert.match(of({ ...data, inbox: { old: true, printed: "x" } }).problem, /Update SIA/);
   assert.match(of({ ...data, questions: { repo: "o/g", error: "HTTP 502" } }).problem, /Question issues could not be read: HTTP 502/);
 });
 

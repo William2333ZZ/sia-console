@@ -13,7 +13,8 @@ const AT = "2026-12-14T10:00:00+08:00";
 const NOW = Date.parse(AT);
 const DATA = (over = {}) => ({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, agencies: ["sia"], records: "read", run_stats: { total: 4 }, runs: [], seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], warnings: [], ...over });
 const SAMPLE = DATA({ run_stats: { total: 99 } });
-const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: { items: [], unread: "" }, questions: null, runs: [], runsError: null, places: [], ...over } });
+const INBOX = (items = []) => ({ items, decided: [], handedUp: [], pastScreen: [] });
+const READY = (over = {}) => ({ ...initialWaiting(), available: true, data: { setup: null, home: null, gh: true, inbox: INBOX(), questions: null, runs: [], runsError: null, places: [], ...over } });
 const CHAT = { available: true, messages: [] };
 const seen = (what, clock = NOW) => {
   const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", sample: SAMPLE, last: null, ...what });
@@ -176,7 +177,7 @@ test("lost lines of the records and a problem the page does not know show on eve
 // ---------- what needs you ----------
 
 test("the server stops after a good list: what needs you is unknown, not nothing, on Home, the badge and the panel", () => {
-  for (const [data, count] of [[{ questions: { repo: "o/g", list: [] } }, 0], [{ inbox: { items: [{ n: 1, kind: "question", title: "Which?", text: "Which?" }], unread: "" } }, 1]]) {
+  for (const [data, count] of [[{ questions: { repo: "o/g", list: [] } }, 0], [{ inbox: INBOX([{ n: 1, kind: "question", about: "", text: "Which?" }]) }, 1]]) {
     const st = applyWaitingResult(READY(data), { action: "list" }, SERVER_GONE);
     const needs = needsSummary(st);
     assert.equal(needs.state, "lost");
@@ -208,6 +209,6 @@ test("Runs that could not be read are a problem: nothing says that nothing needs
 });
 
 test("a count beside a part that could not be read is at least that many", () => {
-  const needs = needsSummary(READY({ inbox: { items: [{ n: 1, kind: "question", title: "Q", text: "Q" }], unread: "???" } }));
+  const needs = needsSummary(READY({ inbox: INBOX([{ n: 1, kind: "question", about: "", text: "Q" }]), questions: { repo: "o/g", error: "HTTP 502" } }));
   assert.match(renderNav({ page: "home" }, { needs, hasLines: false }), />1\+<\/span><span class="sr">, at least 1 waiting/);
 });
