@@ -134,6 +134,16 @@ class LocalHome(ExportCase):
         self.assertEqual([s["station"] for s in self.runs["a-0001"]["stations"]], ["implement", "check", "land"])
         self.assertEqual([s["station"] for s in self.d["seats"][0]["segments"]], ["implement", "land"])
 
+    def test_a_step_that_starts_in_the_second_of_the_export_waits_for_the_next_one(self):
+        a = "a-0003"
+        started = [{"time": NOWI, "event": "attempt_started", "attempt": a, "request": "#3 Add a flag", "item": 3},
+                   {"time": NOWI, "event": "project_started", "attempt": a, "project": "my-app", "repo": "local/my-app"},
+                   {"time": NOWI, "event": "programs_assigned", "attempt": a, "slot": 0, "programs": {"implementer": "opencode"}},
+                   {"time": NOWI, "event": "call_started", "attempt": a, "role": "implementer", "adapter": "opencode"}]
+        d = self.build(config=self.cfg, events=[*LOCAL_EVENTS, *started])
+        self.assertEqual([r["state"] for r in d["runs"] if r["id"] == a], ["running"])
+        self.assertEqual([s for s in d["seats"][0]["segments"] if s["end"] <= s["start"]], [])
+
     def test_the_run_says_it_was_merged(self):
         self.assertEqual(self.runs["a-0001"]["link"], "Merged")
         self.assertIsNone(self.runs["a-0002"]["link"])

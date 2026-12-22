@@ -447,7 +447,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         sid = i + 1
         harness = sl.get("implementer", "claude-code")
         # a step without length cannot be drawn on the timeline; the Run's own page still lists it
-        mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start and s["end"] != s["start"]]
+        mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start and (s["end"] or nowi) != s["start"]]
         live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
         cur = max(live, key=lambda r: r["started"] or "") if live else None
         models = {}  # role -> latest recorded model on this Seat; empty when records name none
