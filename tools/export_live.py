@@ -23,11 +23,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "triage"}
+# How SIA starts the builder's wrap-up call after a passed review, now and in older records. No work went back, so that call
+# is still the review. New words for it in SIA (sia/kickoff.py PASS) belong here too, or a pass reads as sent back.
+PASSED = ("The reviewer passed the change.", "把关方审查通过")
 MACHINE = "local"
 HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code"}
 DELIVERABLE_LIMIT = 60  # newest first
 OLDER_RUNS = 200  # how many Runs that ended before the window are listed, the last to end first
-MIN_SEG = 15  # seconds: shorter finished steps merge into the previous one, which keeps its station
+MIN_SEG = 15  # seconds: on the timeline, shorter finished steps merge into the previous one, which keeps its station
 NO_RECORDS = "There is no events.jsonl yet"
 RECORDS_UNREADABLE = "Cannot read events.jsonl"
 
@@ -151,16 +154,13 @@ def version_link(e, r, cfg):
     return ""
 
 
-def run_stations(run_segs, nowi):
-    """A Run's stations by start time; a repeat of the same station, or a short finished step, merges into
-    the previous one (same rule as the timeline). The last step is where the Run is or ended, so it stays however short.
-    A station still open has end None."""
+def run_stations(run_segs):
+    """A Run's stations by start time; a repeat of the same station merges into the previous one. Short steps stay, unlike on
+    the timeline: a check that fails in seconds is what sent the work back. A station still open has end None."""
     out = []
-    steps = sorted(run_segs, key=lambda x: x["start"])
-    for s in steps:
-        dur = (ts(s["end"] or nowi) - ts(s["start"])).total_seconds()
+    for s in sorted(run_segs, key=lambda x: x["start"]):
         p = out[-1] if out else None
-        if p and (p["station"] == s["station"] or (dur < MIN_SEG and s["end"] and s is not steps[-1])):
+        if p and p["station"] == s["station"]:
             p["end"] = s["end"]
             continue
         out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
@@ -192,7 +192,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"
             result = word + (f": {r['last']}" if r["last"] else "")
         return {"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
                 "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
-                "started": r["started"], "ended": ended, "stations": run_stations(mine, nowi),
+                "started": r["started"], "ended": ended, "stations": run_stations(mine),
                 "result": short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
@@ -289,6 +289,13 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             if r["category"] != "picking":
                 named = e.get("station")  # the event's own station, else inferred from the role
                 station = named.strip() if isinstance(named, str) and named.strip() else ROLE_STATION.get(e.get("role"), "implement")
+                # the builder may need more than one call for its wrap-up: the open step is then Review with the builder in it
+                at = open_seg.get(a)
+                goes_on = r.get("role") == "implementer" and at and at["station"] == "review"
+                if e.get("role") == "implementer" and (goes_on or str(e.get("prompt")).startswith(PASSED)):
+                    station = "review"
+                if r.get("self_check"):  # the Kernel tries SIA's new version with agents of its own: all of it is Check
+                    station = "check"
                 begin(a, station, t)
             r["role"] = e.get("role")
             r["harness"] = e.get("adapter")
@@ -300,8 +307,11 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             run(a)["last"] = short(e.get("output"), 120)
         elif k in ("candidate_checks_started", "self_check_started", "kernel_checks_started"):
             begin(a, "check", t)
+            run(a)["self_check"] = k == "self_check_started"
             if k == "kernel_checks_started":
                 run(a)["last"] = "Candidate Kernel approved; running full checks before install"
+        elif k in ("merge_conflict", "overwrite_handed_back"):
+            run(a)["self_check"] = False
         elif k in ("landing_queued", "landing_turn"):
             begin(a, "land", t)
         elif k == "attempt_paused":

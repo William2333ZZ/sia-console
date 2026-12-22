@@ -40,7 +40,7 @@ const isReturn = (order, from, to) => order.indexOf(to) < order.indexOf(from) &&
  * What the records show about one Station of a Run: [state, words]. `at` is its place in the order; `visits` are the Run's steps in the flow, in time.
  *   passed    only when the work went on from the last visit to a later Station, or the Run succeeded
  *   sent back when it went from there to an earlier one
- *   missing   before the furthest Station reached it was there but is not recorded: the exporter leaves out steps under 15 s. After it, the Run
+ *   missing   before the furthest Station reached it was there but is not recorded: older data left out steps under 15 s. After it, the Run
  *             has not been there, which only a Run state that the console knows can tell
  */
 function stationState(run, order, at, visits) {

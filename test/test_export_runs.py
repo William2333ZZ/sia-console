@@ -116,12 +116,47 @@ class RunsExport(unittest.TestCase):
         self.assertIsNotNone(r["stations"][0]["end"])
         self.assertIsNone(r["stations"][1]["end"])
 
-    def test_short_finished_station_still_merges(self):
+    def test_a_check_that_fails_in_seconds_is_listed_and_is_what_sent_the_work_back(self):
         t = self.t
+        after = lambda m, s: (datetime.fromisoformat(t(m)) + timedelta(seconds=s)).isoformat(timespec="seconds")
         r = self._one_run([{"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
-                           {"time": (datetime.fromisoformat(t(5)) + timedelta(seconds=5)).isoformat(timespec="seconds"),
-                            "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code"}])
-        self.assertEqual([s["station"] for s in r["stations"]], ["implement"])
+                           {"time": t(3), "event": "candidate_checks_started", "attempt": "a-0020"},
+                           {"time": after(3, 6), "event": "call_started", "attempt": "a-0020", "role": "implementer",
+                            "adapter": "claude-code", "prompt": "The Kernel's checks failed: ..."}])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "implement"])
+
+    def test_the_builders_wrap_up_after_a_pass_is_not_work_sent_back(self):
+        t = self.t
+        for prompt in export_live.PASSED:  # what SIA tells the builder then, today's words and the ones in older records
+            with self.subTest(prompt=prompt):
+                r = self._one_run([
+                    {"time": t(8), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                    {"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code",
+                     "prompt": prompt + ' Write {"done": "..."}.'},
+                    # the same wrap-up goes on: the builder asked for something and gets the Kernel's answer
+                    {"time": t(4), "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code",
+                     "prompt": "Kernel reply: the Kernel opens the pull request"},
+                    {"time": t(3), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                    {"time": t(1), "event": "candidate_checks_started", "attempt": "a-0020"}])
+                self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check"])
+
+    def test_the_agents_of_the_kernels_self_check_are_part_of_check(self):
+        t = self.t
+        call = lambda m, role: {"time": t(m), "event": "call_started", "attempt": "a-0020", "role": role, "adapter": "claude-code"}
+        ev = [call(8, "reviewer"), {"time": t(6), "event": "self_check_started", "attempt": "a-0020"},
+              call(6, "implementer"), call(5, "reviewer")]
+        r = self._one_run(ev)
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check"])
+        # a conflict ends the self-check: now the work did go back
+        r = self._one_run(ev + [{"time": t(3), "event": "merge_conflict", "attempt": "a-0020"}, call(3, "implementer")])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "implement"])
+
+    def test_a_failed_review_sends_the_work_back(self):
+        t = self.t
+        r = self._one_run([{"time": t(8), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                           {"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "implementer",
+                            "adapter": "claude-code", "prompt": "The reviewer failed the change. Report: ..."}])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "implement"])
 
     def test_the_last_step_is_kept_however_short(self):
         # a Run that ends 5 s into its review ended there, not in implement
