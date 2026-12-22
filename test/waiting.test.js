@@ -88,8 +88,30 @@ test("the English inbox and the old Chinese one give the same items: number, kin
   assert.deepEqual([mid.act, mid.text], [null, 'Answer: sia answer 5 "x"\nand then more']);
 });
 
+test("the inbox of a home without the triage Agent, as SIA's kernel/decision.py prints it, gives the same items", () => {
+  const text = `2 items wait for you:
+
+[Item 1] Question (Order #3; Run a-0002)
+Which database should I use?
+Answer: sia answer 1 "your answer"
+
+[Item 2] Please approve: a new Kernel (Run a-0004)
+It changes the limits.
+Approve: sia accept 2 ["note"]; reject: sia reject 2 "reason"
+`;
+  const { items, decided, unread } = parseInbox(text);
+  assert.deepEqual(items.map((i) => [i.n, i.kind, i.act, i.run, i.text]), [[2, "approval", "verdict", "a-0004", "It changes the limits."], [1, "question", "answer", "a-0002", "Which database should I use?"]]);
+  assert.deepEqual([decided, unread], ["", ""]);
+  assert.equal(parseInbox("1 items wait for you:\n\n[Item 1] Question (; Run a-0002)\nx\n").unread, "");
+});
+
+test("what the triage Agent decided is kept apart in English too", () => {
+  const section = 'Decided directly by the triage agent (the latest 1; if you disagree, change it: sia overrule <number> "reason"):\n[triage 7] approve: Which port? (Run a-0300; small)';
+  assert.deepEqual(parseInbox(`Nothing waits for your answer or approval.\n\n${section}\n`), { items: [], decided: section, unread: "" });
+});
+
 test("nothing waiting, in either language, is an empty list and not unread text", () => {
-  for (const none of ["", undefined, "没有等你处理的事。\n", "Nothing waits for your answer or approval.\n", "\n\n"]) {
+  for (const none of ["", undefined, "没有等你处理的事。\n", "Nothing waits for your answer or approval.\n", "Nothing is waiting for your answer or approval.\n", "\n\n"]) {
     assert.deepEqual(parseInbox(none), { items: [], decided: "", unread: "" }, String(none));
     const html = renderWaiting(state({}, { inbox: { ...parseInbox(none), raw: String(none ?? "") } }));
     assert.match(html, /Nothing is waiting on you\./);
@@ -98,7 +120,7 @@ test("nothing waiting, in either language, is an empty list and not unread text"
 });
 
 test("text that is not in the Kernel's markers is kept and shown with a note, never dropped", () => {
-  for (const odd of ["#5 question a-0001\nfoo", "[5] 问题", " 【第 5 项】问题", "【第5项】问题", "[item5] Question", "[Item 5] Question", "2 items are waiting:", "Nothing waits."]) {
+  for (const odd of ["#5 question a-0001\nfoo", "[5] 问题", " 【第 5 项】问题", "【第5项】问题", "[item5] Question", "[ITEM 5] Question", "2 items are waiting:", "Nothing waits."]) {
     const parsed = parseInbox(`${odd}\n`);
     assert.deepEqual(parsed, { items: [], decided: "", unread: odd.trim() }, odd);
     const html = renderWaiting(state({}, { inbox: { ...parsed, raw: "" } }));

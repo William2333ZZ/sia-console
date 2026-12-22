@@ -9,11 +9,12 @@ export const TEXT_MAX = 8000;
 export const ORDER_BODY_MAX = 20000;
 export const KINDS = { question: "Question", approval: "Approval", amendment: "Amendment", other: "Other" };
 
-// The Kernel's own markers, in the two languages it has printed: English (since 2026-12-13) and the older Chinese (ZH, from legacy-zh.js).
-const ITEM_HEAD = new RegExp(`^(?:\\[item (\\d{1,9})\\]|${ZH.itemHeadPattern})(.*)$`);
-const DECIDED_HEAD = ZH.decidedHead;
-const COUNT_LINE = /^\d{1,9} waiting for you:$/;
-const NOTHING_LINES = ["Nothing waits for your answer or approval.", ZH.nothing];
+// The Kernel's own markers. A home with the triage Agent and one without word them a little differently, and older Kernels
+// printed Chinese (ZH, from legacy-zh.js).
+const ITEM_HEAD = new RegExp(`^(?:\\[[Ii]tem (\\d{1,9})\\]|${ZH.itemHeadPattern})(.*)$`);
+const DECIDED_HEADS = ["Decided directly by the triage agent", ZH.decidedHead];
+const COUNT_LINE = /^\d{1,9} (?:waiting|items wait) for you:$/;
+const NOTHING_LINES = ["Nothing waits for your answer or approval.", "Nothing is waiting for your answer or approval.", ZH.nothing];
 const RUN_IN_HEAD = new RegExp(`(?:Run|${ZH.run}) (a-(\\d{1,9}))(?!\\d)`, "g");
 const ACT_LINE = new RegExp(`^(?:(Answer: sia answer|${ZH.answer})|(?:Approve: sia accept|${ZH.approve})) (\\d{1,9})(?!\\d)`);
 
@@ -45,7 +46,7 @@ function actOf(last, n) {
  */
 export function parseInbox(output) {
   const lines = String(output ?? "").replace(/\r\n?/g, "\n").split("\n");
-  const cut = lines.findIndex((l) => l.startsWith(DECIDED_HEAD));
+  const cut = lines.findIndex((l) => DECIDED_HEADS.some((h) => l.startsWith(h)));
   const open = cut < 0 ? lines : lines.slice(0, cut);
   const decided = cut < 0 ? "" : lines.slice(cut).join("\n").trim();
   const found = [];
