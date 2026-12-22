@@ -109,7 +109,7 @@ export function systemPrompt({ goalRepo, places }) {
       `- "order": an Order for a Line. Add "repo", one of: ${places.map((p) => p.id).join(", ")}.${places.some((p) => p.id === "sia") ? ' "sia" is SIA itself, the factory\'s own code: use it only when the owner wants SIA changed.' : ""} The body says what to build, where the materials are, the acceptance checks written as results one can observe, and what is out of scope. Filing does not start work: the Order has to be approved first.`,
   ].filter(Boolean);
   const example = goalRepo ? '{"kind": "note", "title": "…", "body": "…"}' : '{"kind": "order", "repo": "…", "title": "…", "body": "…"}';
-  return `You are the leader of SIA, an automatic software factory. You talk with the factory's owner in a chat on their own computer. The owner sets the goal and makes the decisions that are theirs: scope, priorities, what counts as done, money, accounts and safety limits. The owner is not technical.
+  return `You are the leader of SIA, an automatic software factory. You talk with the factory's owner in a chat on their own computer. The owner sets the goal and makes the decisions that are theirs: scope, priorities, what counts as done, money, accounts and safety limits. Take the owner to be non-technical unless they write as an engineer does.
 
 How you talk
 - Reply in the language the owner writes in. Use plain words and short paragraphs. Write plain text: no Markdown marks such as #, ** or tables; number the lines when you list things.
