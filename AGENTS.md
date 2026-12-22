@@ -11,7 +11,7 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 ## 规矩
 
 - **不加依赖、框架、打包工具、预处理器、字体文件、外链资源。** `package.json` 不许出现任何 dependencies，测试会断言。
-- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/pages.js` / `src/route.js` / `src/home.js` / `src/runs.js` / `src/chat.js` / `src/waiting.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
+- 逻辑写成纯函数放 `src/model.js` / `src/render.js` / `src/pages.js` / `src/route.js` / `src/home.js` / `src/runs.js` / `src/focus.js` / `src/chat.js` / `src/waiting.js`，只有 `src/main.js` 碰 DOM（唯一例外：`src/theme-init.js` 在页面绘制前写 `documentElement` 的 `data-theme`，防止主题闪烁，不要删也不要照抄）；新逻辑要有 `test/` 里的用例（正常、空列表、缺栏目、未知的 Station / harness / 决策种类）。
 - 所有输出文本经 `esc()` 转义。
 - 不要为让检查通过而放松测试或检查脚本。
 - 不建 `.github/`。
@@ -34,7 +34,7 @@ SIA 交互前端，零依赖。先读 `README.md`（运行方式、目录、数�
 - 颜色、字号、间距、圆角、阴影、动画时长只在 `src/styles/tokens.css` 定义；`app.css` 只用 `var(--…)`，不写十六进制颜色、颜色函数和 `px`（测试会查）。媒体查询断点用 `em`。
 - 默认深色，**不看系统偏好**；只有用户用页面上的开关切到浅色（记在 localStorage，`<html data-theme="light">`）才换浅色。两套都要维护，文字/背景对比度 >= 4.5:1（测试会算）。新增颜色变量时同步加进 `test/style.test.js` 的组合表。
 - One page per job, addressed by the part after `#` (`src/route.js`, listed under Pages in `README.md`): Home, Factory, Runs with a page per Run, Needs you, Results, Lines. The seat timeline is Factory's main block. Home and the pages that sum things up only link to the controls; the "Waiting on you" panel stays the one place that has them. Every empty page says what would be there and what to do.
-- Home says only what the data and the local server can tell (`src/home.js`). When no reason or state is known, say so; never infer one.
+- Home says only what the data and the local server can tell (`src/home.js`). When no reason or state is known, say so; never infer one. Not live now, could not be read and never existed are three facts: read them from `vm.source.contact`, `vm.records` and `vm.runsTotal` (null = unknown), never from an empty list.
 - 状态不能只靠颜色：要有文字、图形或纹理。图标用内联 SVG，不用表情符号。数字用等宽 / `tabular-nums`。
 - 动画都要尊重 `prefers-reduced-motion`（app.css 里的减少动效分支要把新动画也停掉，测试会查）。
 - **English throughout** (work item #89, owner's decision 2026-12-13/14): every string the page or the server shows a person is English, short, with SIA's product words: Agency, Line, Station, Run, Order, Seat, Kernel, Harness, Workflow, Agent, and the owner's own word leader (the Agent in the chat). `test/english.test.js` fails on any Chinese (Han characters, CJK or full-width punctuation) in `src/`, `server/`, `index.html` or `package.json`, comments included. The one exception is `src/legacy-zh.js`: the markers of the Kernel's older Chinese output that parsers still read; interface text never goes there.

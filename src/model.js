@@ -17,6 +17,7 @@ export function lineKey(category, line) {
 export const lineLabel = (key) => labelOf(LINE_LABELS, key);
 /** The name of a timeline row: "Seat 1 · Claude Code". */
 export const seatLabel = (id, harness) => `Seat ${str(id)}${harness ? ` · ${harnessLabel(harness)}` : ""}`;
+export const SEAT_STATE_LABELS = { idle: "Idle", busy: "Busy", waiting: STATION_LABELS.wait };
 export const PAUSED_LABELS = { picking: STATION_LABELS.pick };
 export const DECISION_LABELS = { thinking: "Thinking", approved: "Approved", rejected: "Rejected", answered: "Answered" };
 export const DECISION_ORDER = ["thinking", "approved", "rejected", "answered"];
@@ -693,7 +694,7 @@ export function buildSeat(raw, ctx) {
     models: modelsOf(raw.models).map(([role, model]) => ({ role, model })),
     busy,
     state: str(raw.state),
-    stateLabel: busy ? "Busy" : raw.state === "idle" || !raw.state ? "Idle" : str(raw.state),
+    stateLabel: labelOf(SEAT_STATE_LABELS, raw.state || "idle"),
     current: busy ? buildCurrent(raw.current, raw, ctx.paintOf ?? null) : null,
     idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
     idleLine: busy ? "" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),

@@ -28,7 +28,7 @@ const alertBanner = (title, text) => `<p class="banner banner-stale" role="alert
 /** On every page: the data is not the factory's own, or not the present. `asOf` is when the data on the pages was written. */
 export function renderSourceBanner(src, asOf = null) {
   if (!src) return "";
-  if (src.contact === "lost") return alertBanner("Contact lost", `${src.serverDown ? "The local server does not answer." : `The factory's data cannot be read now: ${esc(src.reason)}.`} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
+  if (src.contact === "lost") return alertBanner("Contact lost", `${src.serverDown ? "The local server does not answer." : "The factory's data cannot be read now; Home says why."} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
   if (src.kind === "live") return "";
   if (src.kind === "none") return `<p class="banner" role="status"><strong>No data to show</strong><span>Reason: ${esc(src.reason || "unknown")}</span></p>`;
   return `<p class="banner" role="status"><strong>Sample data</strong><span>Not live. Reason: ${esc(src.reason || "unknown")}</span></p>`;
@@ -135,7 +135,7 @@ function renderSay(seat) {
     ].filter(Boolean);
     return `<p class="say">${bits.join('<span class="sep" aria-hidden="true"> · </span>')}</p>`;
   }
-  const text = seat.state === "idle" || !seat.state ? seat.idleLine : `${seat.stateLabel} · ${seat.idleLine}`;
+  const text = seat.state === "waiting" ? "Waiting for a decision" : seat.state === "idle" || !seat.state ? seat.idleLine : `${seat.stateLabel} · ${seat.idleLine}`;
   return `<p class="say muted">${esc(text)}</p>`;
 }
 
@@ -387,6 +387,8 @@ const draftBox = (key, value, label, rows, off, max = TEXT_MAX) => `<textarea da
 const wButton = (action, label, { n = "", primary = false, off = "", of = "" } = {}) =>
   `<button type="button" class="btn${primary ? " btn-primary" : ""}" data-w="${esc(action)}"${n === "" ? "" : ` data-n="${esc(n)}"`}${of ? ` data-of="${esc(of)}"` : ""}${off}>${esc(label)}</button>`;
 
+const NOT_KNOWN = `<p class="w-hint">Not known until the server answers.</p>`;
+
 function renderWaitingItem(it, st, off) {
   const kind = Object.hasOwn(KINDS, it.kind) ? it.kind : "other";
   const key = `reply:${it.n}`;
@@ -415,7 +417,7 @@ function renderWaitingRuns(st, off) {
       return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b><span class="w-kind">${r.why === "stopped" ? "Stopped" : "All answers in"}</span></p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
     })
     .join("");
-  const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? "" : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
+  const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
   const note = rows ? `<p class="w-hint">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>` : "";
   return `<h3 class="sub">Stop and resume</h3>${stop}${rows ? `<ul class="w-list">${rows}</ul>${note}` : none}`;
 }
@@ -468,7 +470,7 @@ export function renderWaiting(st) {
         ? `<p class="w-error">Could not be read: ${esc(q.error)}</p>`
         : q.list.length
           ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
-          : st.lost ? "" : `<p class="w-hint">No open question issues.</p>`);
+          : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.missing.length ? "" : renderWaitingRuns(st, off);
   return `${head}${lost}${result}${notice}${busy}${setup}${inbox}${questions}${runs}${renderOrderForm(st, off)}`;
 }

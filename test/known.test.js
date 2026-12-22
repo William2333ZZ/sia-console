@@ -46,6 +46,8 @@ test("a factory that was read once and then its file turns malformed: the data i
     assert.equal(vm.source.contact, "lost", JSON.stringify(what));
     assert.equal(factoryNow(vm).text, "The console cannot read the factory's data");
     assert.match(factoryNow(vm).why, /live\.json/);
+    assert.match(renderConsole(vm).banner, /cannot be read now[\s\S]*Dec 14 10:00/);
+    assert.doesNotMatch(renderConsole(vm).banner, /live\.json/, "the bar on every page is in plain words");
     assert.equal(steps(vm), null, "not even when no Run had started: the present is not known");
   }
 });
@@ -128,6 +130,14 @@ test("settings that could not be read: the Seats are unknown, not none", () => {
   assert.equal(factoryNow(seen({ live: DATA({ seats: [] }) })).text, "Idle: SIA has no Seats");
 });
 
+test("a Seat whose Run waits for a decision is not called idle", () => {
+  const wait = { run: "a-1", station: "wait", start: "2026-12-14T09:30:00+08:00", end: AT, live: true };
+  const html = renderConsole(seen({ live: DATA({ seats: [{ id: 1, state: "waiting", segments: [wait] }] }) })).timeline;
+  assert.match(html, /<span class="state-text">Waiting</);
+  assert.match(html, /<p class="say muted">Waiting for a decision</);
+  assert.doesNotMatch(html, /Idle/);
+});
+
 test("the connect step does not say that old records are read now", () => {
   const vm = seen({ live: DATA({ run_stats: { total: 0 } }) }, NOW + 20 * 60000);
   const connect = steps(vm).find((s) => s.id === "connect");
@@ -168,7 +178,7 @@ test("lost lines of the records and a problem the page does not know show on eve
 // ---------- what needs you ----------
 
 test("the server stops after a good list: what needs you is unknown, not nothing, on Home, the badge and the panel", () => {
-  for (const [data, count] of [[{}, 0], [{ inbox: { items: [{ n: 1, kind: "question", title: "Which?", text: "Which?" }], unread: "" } }, 1]]) {
+  for (const [data, count] of [[{ questions: { repo: "o/g", list: [] } }, 0], [{ inbox: { items: [{ n: 1, kind: "question", title: "Which?", text: "Which?" }], unread: "" } }, 1]]) {
     const st = applyWaitingResult(READY(data), { action: "list" }, SERVER_GONE);
     const needs = needsSummary(st);
     assert.equal(needs.state, "lost");
@@ -179,7 +189,8 @@ test("the server stops after a good list: what needs you is unknown, not nothing
     assert.match(renderNav({ page: "home" }, { needs, hasLines: false }), /class="badge"[^>]*>!<\/span><span class="sr">, unknown/);
     const panel = renderWaiting(st);
     assert.match(panel, /did not answer/);
-    assert.doesNotMatch(panel, /Nothing is waiting on you|No Run is stopped or waiting|\d<\/span> open/);
+    assert.doesNotMatch(panel, /Nothing is waiting on you|No Run is stopped or waiting|No open question issues|\d<\/span> open/);
+    assert.match(panel, /Stop and resume[\s\S]*Not known until the server answers/);
   }
   const back = applyWaitingResult(applyWaitingResult(READY(), { action: "list" }, SERVER_GONE), { action: "list" }, { ok: true, data: READY().data });
   assert.equal(needsSummary(back).state, "ok");
