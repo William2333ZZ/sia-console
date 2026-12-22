@@ -1,0 +1,90 @@
+// Pure functions for Home: one line on what the factory is doing, and the first steps for someone who has no Runs yet.
+// Both say only what the data file, the "Waiting on you" list and the chat tell; anything else is said to be unknown.
+import { harnessLabel } from "./model.js";
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What the records give as reasons for no work: pauses, then a plan that is nearly used up. */
+function idleReasons(vm) {
+  const paused = vm.paused.map((p) => (p.key === "picking" ? "Picking is paused, so SIA does not choose new work by itself." : `${harnessLabel(p.key)} is paused, so it takes no new work.`));
+  const plans = vm.capacities
+    .filter((c) => c.level === "critical") // never an old reading
+    .map((c) => `${c.harnessLabel} has used ${c.tokens ? "today's token limit" : `${c.percent}% of its plan`}${c.resetsAt ? ` (resets ${c.resetsAt})` : ""}.`);
+  return [...paused, ...plans];
+}
+
+const START_AGAIN = "Start it again with npm start; this page then goes on by itself.";
+
+/**
+ * The one line on Home: { tone: "on" | "wait" | "idle" | "off", text, why }.
+ * First what cannot be known: no contact, records or settings not read. Only after that what the factory does.
+ */
+export function factoryNow(vm) {
+  const { kind, contact, serverDown, reason } = vm.source;
+  const off = (text, ...why) => ({ tone: "off", text, why: why.filter(Boolean).join(" ") });
+  if (contact === "lost") {
+    const last = `The pages show what was read last${vm.asOf ? `, from ${vm.asOf}` : ""}.`;
+    return serverDown ? off("The console lost its local server", START_AGAIN, last) : off("The console cannot read the factory's data", `Now: ${reason}.`, last);
+  }
+  if (kind !== "live") {
+    const shown = kind === "sample" ? "The other pages show sample data, not your factory." : "There is no data to show.";
+    if (contact === "absent") return off("No factory connected yet", shown);
+    return serverDown ? off("The local server does not answer", START_AGAIN, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
+  }
+  if (vm.records === "unreadable") return off("What SIA is doing is unknown", "Its records could not be read, so nothing here says whether it works or how much it has done.");
+  if (vm.records === "none") return { tone: "idle", text: "SIA has no records yet", why: "It writes them once sia serve runs. Nothing has been written in this home so far." };
+  if (!vm.seatsKnown) return off("SIA's Seats are unknown", "Its settings are missing or cannot be read.");
+  const { busy, waiting, total, idleText } = vm.work;
+  if (vm.age?.level === "stale") return { tone: "off", text: `Last heard from ${vm.age.text} ago`, why: `${busy.length ? `${busy.length} of ${plural(total, "Seat")} worked then` : "No Seat was working then"}. The pages show that moment, not the present.` };
+  if (busy.length) {
+    const first = busy[0];
+    const what = [first.item === null ? "" : `#${first.item}`, first.title].filter(Boolean).join(" ");
+    return { tone: "on", text: `Working: ${busy.length} of ${plural(total, "Seat")} busy`, why: `${first.seat}${first.stationLabel ? ` · ${first.stationLabel}` : ""}${what ? ` · ${what}` : ""}` };
+  }
+  if (waiting) return { tone: "wait", text: `Waiting: ${plural(waiting, "Run needs", "Runs need")} a decision`, why: "No other work is going on." };
+  if (!total) return { tone: "idle", text: "Idle: SIA has no Seats", why: "A Seat is room for one Run at a time. SIA's own settings say how many there are." };
+  if (vm.runsTotal === 0 && !vm.runs.length) return { tone: "idle", text: "Idle", why: "No Run has started yet." };
+  const reasons = idleReasons(vm);
+  return { tone: "idle", text: idleText ? `Idle for ${idleText}` : "Idle", why: reasons.length ? reasons.join(" ") : "The records give no reason: there may be no approved Order, or SIA may not be running." };
+}
+
+/**
+ * The first steps, or null when there is nothing to guide. They are for a factory that never ran: there is no data file yet, or the
+ * records say that no Run has started. A factory that was seen before, or whose data or Run count cannot be read, is not a first use.
+ * Each step: { id, title, state: "done" | "next" | "todo", text, command }. The first step that is not done is "next".
+ * What cannot be told from here is never marked done: approving, for one, is seen only by the Run it starts.
+ */
+export function firstSteps({ vm, waiting, chat }) {
+  if (!vm || waiting.available === null || chat.available === null) return null;
+  const live = vm.source.contact === "live";
+  const neverRan = live && !vm.runs.length && (vm.runsTotal === 0 || vm.records === "none");
+  if (vm.source.contact !== "absent" && !neverRan) return null;
+  const recorded = live && vm.records === "read";
+  const stale = vm.age?.level === "stale";
+  const d = waiting.data;
+  const missing = d?.missing ?? [];
+  const inboxError = d?.inbox?.error ?? "";
+  const filed = chat.messages.some((m) => m.proposals?.some((p) => p.kind === "order" && p.status === "filed"));
+  const connect = !d
+    ? "Known once the console runs with npm start."
+    : missing.length
+      ? `Add ${missing.join(" and ")} to ${d.configFile}, then restart npm start. The Needs you page shows an example of each.`
+      : inboxError
+        ? `SIA did not answer: ${inboxError}`
+        : !live
+          ? `SIA answers, but its records are not here yet (${vm.source.reason || "unknown reason"}). npm start reads them every few seconds; if this stays, the terminal it runs in says why.`
+          : !recorded
+            ? "SIA answers, but it has no records yet: it writes them once it runs. Start it, and leave it running."
+            : stale
+              ? `SIA answers, but its records here are ${vm.age.text} old. npm start reads them every few seconds; the terminal it runs in says why it does not.`
+              : "SIA answers, and its records are read.";
+  const steps = [
+    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the address it prints.", command: "npm start" },
+    { id: "connect", title: "Connect your factory", done: Boolean(d) && !missing.length && !inboxError && recorded && !stale, text: connect, command: live && !recorded ? "sia serve" : "" },
+    { id: "project", title: "Add a project", done: live && vm.projects.length > 0, text: live && vm.projects.length ? `Registered: ${vm.projects.join(", ")}.` : "In a terminal, name the folder of your project and the command that tests it.", command: 'sia project onboard <folder> --check "<test command>"' },
+    { id: "order", title: "Say what you want done", done: filed, text: filed ? "You filed an Order from this chat." : "Write it in the box above. The leader makes an Order card, and you click File on GitHub.", command: "" },
+    { id: "approve", title: "Approve it and watch the first Run", done: false, text: "The console never approves an Order; you do, in a terminal. While sia serve runs, the work then shows up in Factory.", command: "sia approve <number>" },
+  ];
+  const next = steps.findIndex((s) => !s.done);
+  return steps.map(({ done, command, ...s }, i) => ({ ...s, state: done ? "done" : i === next ? "next" : "todo", command: done ? "" : command }));
+}

@@ -1,22 +1,49 @@
 import { buildConsole, resolveSource, validateData, toggleSelection, clearSelection, pickRun } from "./model.js";
-import { renderConsole, renderChatLog, renderChatPending, renderWaiting } from "./render.js";
-import { initialWaiting, clickWaiting, applyWaitingResult } from "./waiting.js";
+import { renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
+import { renderHomeNeeds, renderNav, renderNoLines, renderNow, renderRun, renderRuns, renderSteps } from "./pages.js";
+import { ICONS } from "./icons.js";
+import { PAGES, parseRoute } from "./route.js";
+import { factoryNow, firstSteps } from "./home.js";
+import { listRuns } from "./runs.js";
+import { focusKeyOf } from "./focus.js";
+import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
-const slots = ["banner", "header", "filters", "timeline", "pipelines", "detail", "decisions", "feed", "deliverables"];
+/** Blocks that take no room when they are empty. */
+const HIDE_EMPTY = ["banner", "notices", "detail", "pipelines", "results-filter", "lines-filter", "no-lines", "steps", "home-needs"];
 
 let selection = {};
-let runId = null; // the selected Run; only the same segment again or Esc clears it, the 5 s refresh does not
+let runId = null; // the Run selected on Factory; only the same segment again or Esc clears it, the 5 s refresh does not
+let route = parseRoute(location.hash);
 let lastText = null; // the raw text read last time; unchanged means no new sample fetch and no new validation
 let lastSource = null;
 let lastData = null;
+let lastLive = null; // the factory's own data read last: once a factory was seen, no failure turns it into "none"
+let vm = null; // the view model painted last; null until the first data
 const painted = {}; // the HTML last written per block; an unchanged block is left alone
+
+const slotOf = (key) => document.querySelector(`[data-slot="${key}"]`);
+
+/** Writes the blocks whose HTML changed. */
+function write(html) {
+  for (const [key, value] of Object.entries(html)) {
+    if (painted[key] === value) continue;
+    const el = slotOf(key);
+    if (!el) continue;
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const again = active ? focusKeyOf(active, CSS.escape) : null;
+    el.innerHTML = value;
+    painted[key] = value;
+    if (HIDE_EMPTY.includes(key)) el.hidden = value === "";
+    if (again) el.querySelector(again)?.focus({ preventScroll: true });
+  }
+}
 
 /** Measures the axis width and tick font size, so that renderConsole can make room for "Now" in pixels. */
 function measureAxis() {
-  const slot = document.querySelector('[data-slot="timeline"]');
+  const slot = slotOf("timeline");
   const ticks = slot?.querySelector(".ticks");
   if (ticks) return { axisPx: ticks.getBoundingClientRect().width, fontPx: parseFloat(getComputedStyle(ticks).fontSize) };
   return { axisPx: slot ? slot.clientWidth : 0, fontPx: 0 };
@@ -25,25 +52,66 @@ function measureAxis() {
 function paint(retry = true) {
   if (lastSource === null) return;
   const measure = measureAxis();
-  const html = renderConsole(buildConsole(lastData, { selection, source: lastSource, runId, clock: Date.now() }), measure);
-  const active = document.activeElement;
-  const focusKey = active?.dataset?.seg ? `[data-seg="${CSS.escape(active.dataset.seg)}"]` : active?.dataset?.group ? `[data-group="${CSS.escape(active.dataset.group)}"][data-value="${CSS.escape(active.dataset.value)}"]` : active?.dataset?.clear ? "[data-clear]" : null;
-  for (const key of slots) {
-    if (painted[key] === html[key]) continue;
-    const el = document.querySelector(`[data-slot="${key}"]`);
-    if (!el) continue;
-    el.innerHTML = html[key];
-    painted[key] = html[key];
-    if (key === "banner" || key === "detail" || key === "pipelines") el.hidden = html[key] === "";
-  }
-  if (focusKey) document.querySelector(focusKey)?.focus();
+  vm = buildConsole(lastData, { selection, source: lastSource, runId, clock: Date.now() });
+  const html = renderConsole(vm, measure);
+  const agencies = renderAgencyFilter(vm);
+  write({
+    ...html,
+    notices: renderNotices(vm.notices, route.page),
+    runs: renderRuns(vm, listRuns(vm.runs, route.show)),
+    run: route.run ? renderRun(vm, route.run) : "",
+    "results-filter": agencies,
+    "lines-filter": vm.pipelines ? agencies : "",
+    "no-lines": html.pipelines ? "" : renderNoLines(),
+  });
+  paintSummaries();
   // The first paint has no axis to measure; paint again if the width turned out different
   const after = measureAxis();
   if (retry && Math.abs(after.axisPx - measure.axisPx) > 1) paint(false);
 }
 
+/** The icon bar and Home's short lines: they sum up the data, the "Waiting on you" list and the chat, so a change in any of them repaints them. */
+function paintSummaries() {
+  const needs = needsSummary(waiting, vm?.source.serverDown);
+  const steps = firstSteps({ vm, waiting, chat });
+  write({
+    nav: renderNav(route, { needs, hasLines: Boolean(vm && (vm.line || vm.pipelines)) }),
+    now: renderNow(vm && factoryNow(vm)),
+    "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
+    steps: renderSteps(steps),
+  });
+}
+
+// ---- Pages: the address after "#" says which one is shown ----
+history.scrollRestoration = "manual"; // the browser cannot restore a position on a page that is still hidden
+const scrolls = new Map(); // address -> where the reader was, for the back button
+let shownHash = location.hash;
+let freshVisit = false; // a followed link starts at the top; the back button returns to where the reader was
+
+function showPage() {
+  const page = route.run ? "run" : route.page;
+  for (const el of document.querySelectorAll("[data-page]")) el.hidden = el.dataset.page !== page;
+  document.title = `${route.run || PAGES.find((p) => p.id === route.page).label} · SIA console`;
+}
+
+globalThis.addEventListener("hashchange", () => {
+  const before = route;
+  scrolls.set(shownHash, scrollY);
+  shownHash = location.hash;
+  route = parseRoute(location.hash);
+  showPage();
+  if (vm) paint();
+  else paintSummaries();
+  const samePage = before.page === route.page && before.run === route.run; // another tab of the same list
+  if (!samePage) {
+    scrollTo(0, freshVisit ? 0 : (scrolls.get(shownHash) ?? 0));
+    document.querySelector("[data-page]:not([hidden]) h1")?.focus({ preventScroll: true });
+  }
+  freshVisit = false;
+});
+
 let resizeTimer = 0;
-globalThis.addEventListener?.("resize", () => {
+globalThis.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => paint(), 100);
 });
@@ -78,8 +146,8 @@ async function tick() {
   if (text === lastText) return paint();
   let sample = null;
   let sampleFailed = false;
-  // The sample is read only when live is unusable.
-  if (liveError || liveParseError || !validateData(live).ok) {
+  // The sample is read only when live is unusable and no factory was seen.
+  if (lastLive === null && (liveError || liveParseError || !validateData(live).ok)) {
     try {
       const r = await fetchJson("./data/sample.json");
       if (r.parseError) throw new Error(`malformed: ${r.parseError}`);
@@ -89,13 +157,16 @@ async function tick() {
       console.warn("Cannot read the sample data either:", err.message);
     }
   }
-  const { data, source } = resolveSource({ live, liveError, liveParseError, sample });
+  const { data, source } = resolveSource({ live, liveError, liveParseError, sample, last: lastLive });
+  const serverBack = lastSource?.serverDown && !source.serverDown;
+  if (source.contact === "live") lastLive = data;
   // With no sample, the text is not remembered, so the next poll retries.
   lastText = sampleFailed ? null : text;
   lastData = data;
   lastSource = source;
-  if (source.warnings?.length) console.warn("Data check:", ...source.warnings);
+  if (source.warnings.length) console.warn("Data check:", ...source.warnings);
   paint();
+  if (serverBack && waiting.available && !waiting.busy) requestWaiting({ action: "list", body: {} });
 }
 
 let theme = loadTheme(globalThis.localStorage);
@@ -104,7 +175,7 @@ function applyTheme() {
   const btn = document.getElementById("theme-toggle");
   if (!btn) return;
   const b = themeButton(theme);
-  btn.textContent = b.text;
+  btn.innerHTML = `${theme === "light" ? ICONS.sun : ICONS.moon}<span class="rail-label">${b.text}</span>`;
   btn.setAttribute("aria-label", b.label);
   btn.setAttribute("aria-pressed", String(b.pressed));
 }
@@ -112,34 +183,24 @@ applyTheme();
 
 // ---- Chat with leader: only when the page is served by the local server (npm start) ----
 let chat = { available: null, messages: [], pending: null, busyCards: new Set(), notice: "" };
-const chatPainted = {};
 let chatFrame = 0;
-const chatSlot = (key) => document.querySelector(`[data-slot="${key}"]`);
 
 function paintChat() {
   chatFrame = 0;
-  if (!chatSlot("chat-scroll")) return;
-  const active = document.activeElement;
-  const focusKey = active?.dataset?.file ? `[data-file="${CSS.escape(active.dataset.file)}"]` : active?.dataset?.discard ? `[data-discard="${CSS.escape(active.dataset.discard)}"]` : null;
-  const html = { "chat-log": renderChatLog(chat), "chat-pending": renderChatPending(chat.pending) };
-  for (const [key, value] of Object.entries(html)) {
-    if (chatPainted[key] === value) continue;
-    chatSlot(key).innerHTML = value;
-    chatPainted[key] = value;
-  }
-  if (focusKey) document.querySelector(focusKey)?.focus();
-  chatSlot("chat-log").setAttribute("aria-busy", String(chat.pending !== null));
-  const notice = chatSlot("chat-notice");
+  write({ "chat-log": renderChatLog(chat), "chat-pending": renderChatPending(chat.pending) });
+  slotOf("chat-log").setAttribute("aria-busy", String(chat.pending !== null));
+  const notice = slotOf("chat-notice");
   notice.textContent = chat.notice;
   notice.hidden = !chat.notice;
   document.getElementById("chat-form").hidden = chat.available === false;
   const send = document.getElementById("chat-send");
   send.disabled = chat.available !== true || chat.pending !== null;
   send.textContent = chat.pending ? "leader is replying…" : "Send";
+  paintSummaries();
 }
 // At the bottom, new content or a reflow keeps the newest message in view; scrolled up, it is left alone.
 let chatStick = true;
-const chatScroller = chatSlot("chat-scroll");
+const chatScroller = slotOf("chat-scroll");
 chatScroller?.addEventListener("scroll", () => {
   chatStick = chatScroller.scrollHeight - chatScroller.scrollTop - chatScroller.clientHeight < 48;
 });
@@ -147,7 +208,7 @@ if (chatScroller && globalThis.ResizeObserver) {
   const keep = new ResizeObserver(() => {
     if (chatStick) chatScroller.scrollTop = chatScroller.scrollHeight;
   });
-  for (const key of ["chat-log", "chat-pending"]) keep.observe(chatSlot(key));
+  for (const key of ["chat-log", "chat-pending"]) keep.observe(slotOf(key));
 }
 const paintChatSoon = () => {
   chatFrame ||= requestAnimationFrame(paintChat);
@@ -222,8 +283,8 @@ let waiting = initialWaiting();
 let waitingPainted = null;
 
 function paintWaiting() {
-  const slot = chatSlot("waiting");
-  if (!slot) return;
+  paintSummaries();
+  const slot = slotOf("waiting");
   const html = renderWaiting(waiting);
   if (html === waitingPainted) return;
   const active = slot.contains(document.activeElement) ? document.activeElement : null;
@@ -297,6 +358,8 @@ chatInput?.addEventListener("keydown", (e) => {
 });
 
 document.addEventListener("click", (e) => {
+  const link = e.target.closest?.('a[href^="#/"]');
+  freshVisit = Boolean(link) && link.hash !== location.hash;
   const wBtn = e.isTrusted ? e.target.closest?.('[data-slot="waiting"] button[data-w]') : null;
   if (wBtn) {
     if (wBtn.disabled) return;
@@ -352,6 +415,8 @@ async function loop() {
   setTimeout(loop, POLL_MS);
 }
 
+showPage();
+paintSummaries();
 loop();
 loadChat();
 pollWaiting();

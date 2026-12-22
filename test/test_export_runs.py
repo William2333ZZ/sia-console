@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("export_live", ROOT / "tools" / "export_live.py")
@@ -115,12 +116,54 @@ class RunsExport(unittest.TestCase):
         self.assertIsNotNone(r["stations"][0]["end"])
         self.assertIsNone(r["stations"][1]["end"])
 
-    def test_short_finished_station_still_merges(self):
+    def test_a_check_that_fails_in_seconds_is_listed_and_is_what_sent_the_work_back(self):
         t = self.t
+        after = lambda m, s: (datetime.fromisoformat(t(m)) + timedelta(seconds=s)).isoformat(timespec="seconds")
         r = self._one_run([{"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
-                           {"time": (datetime.fromisoformat(t(5)) + timedelta(seconds=5)).isoformat(timespec="seconds"),
-                            "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code"}])
-        self.assertEqual([s["station"] for s in r["stations"]], ["implement"])
+                           {"time": t(3), "event": "candidate_checks_started", "attempt": "a-0020"},
+                           {"time": after(3, 6), "event": "call_started", "attempt": "a-0020", "role": "implementer",
+                            "adapter": "claude-code", "prompt": "The Kernel's checks failed: ..."}])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "implement"])
+
+    def test_the_builders_wrap_up_after_a_pass_is_not_work_sent_back(self):
+        t = self.t
+        for prompt in export_live.PASSED:  # what SIA tells the builder then, today's words and the ones in older records
+            with self.subTest(prompt=prompt):
+                r = self._one_run([
+                    {"time": t(8), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                    {"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code",
+                     "prompt": prompt + ' Write {"done": "..."}.'},
+                    # the same wrap-up goes on: the builder asked for something and gets the Kernel's answer
+                    {"time": t(4), "event": "call_started", "attempt": "a-0020", "role": "implementer", "adapter": "claude-code",
+                     "prompt": "Kernel reply: the Kernel opens the pull request"},
+                    {"time": t(3), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                    {"time": t(1), "event": "candidate_checks_started", "attempt": "a-0020"}])
+                self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check"])
+
+    def test_the_agents_of_the_kernels_self_check_are_part_of_check(self):
+        t = self.t
+        call = lambda m, role: {"time": t(m), "event": "call_started", "attempt": "a-0020", "role": role, "adapter": "claude-code"}
+        ev = [call(8, "reviewer"), {"time": t(6), "event": "self_check_started", "attempt": "a-0020"},
+              call(6, "implementer"), call(5, "reviewer")]
+        r = self._one_run(ev)
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check"])
+        # a conflict ends the self-check: now the work did go back
+        r = self._one_run(ev + [{"time": t(3), "event": "merge_conflict", "attempt": "a-0020"}, call(3, "implementer")])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "implement"])
+
+    def test_a_failed_review_sends_the_work_back(self):
+        t = self.t
+        r = self._one_run([{"time": t(8), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                           {"time": t(5), "event": "call_started", "attempt": "a-0020", "role": "implementer",
+                            "adapter": "claude-code", "prompt": "The reviewer failed the change. Report: ..."}])
+        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "implement"])
+
+    def test_the_last_step_is_kept_however_short(self):
+        # a Run that ends 5 s into its review ended there, not in implement
+        end = (datetime.fromisoformat(self.t(5)) + timedelta(seconds=5)).isoformat(timespec="seconds")
+        r = self._one_run([{"time": self.t(5), "event": "call_started", "attempt": "a-0020", "role": "reviewer", "adapter": "claude-code"},
+                           {"time": end, "event": "attempt_ended", "attempt": "a-0020", "status": "failed"}])
+        self.assertEqual([(s["station"], s["end"]) for s in r["stations"]], [("implement", self.t(5)), ("review", end)])
 
     def test_stopped_run_ends_at_pause_time(self):
         r = self._one_run([{"time": self.t(4), "event": "attempt_paused", "attempt": "a-0020", "status": "stopped", "reason": "x"}])
@@ -169,6 +212,54 @@ class RunsExport(unittest.TestCase):
     def test_version_never_borrows_project_pr_link(self):
         d = {x["kind"]: x for x in self.data["deliverables"]}
         self.assertEqual(d["version"]["link"], "")
+
+
+class OlderRuns(unittest.TestCase):
+    """Runs that ended before the window: what the Runs page lists beyond the timeline's hour."""
+
+    def setUp(self):
+        self.now = datetime.now().astimezone().replace(microsecond=0)
+
+    def ago(self, hours, minutes=0):
+        return (self.now - timedelta(hours=hours, minutes=minutes)).isoformat(timespec="seconds")
+
+    def a_run(self, n, hours, status="succeeded"):
+        a = f"a-{n:04d}"
+        return [{"time": self.ago(hours, 20), "event": "attempt_started", "attempt": a, "request": f"#{n} Order {n}", "project": "console"},
+                {"time": self.ago(hours, 20), "event": "programs_assigned", "attempt": a, "slot": 0, "programs": {}},
+                {"time": self.ago(hours, 20), "event": "call_started", "attempt": a, "role": "implementer"},
+                {"time": self.ago(hours, 10), "event": "call_started", "attempt": a, "role": "reviewer"},
+                {"time": self.ago(hours), "event": "call_finished", "attempt": a, "output": "All good."},
+                {"time": self.ago(hours), "event": "attempt_ended", "attempt": a, "status": status}]
+
+    def build(self, events, window=60):
+        return export_live.build(make_home(events), window)
+
+    def test_same_fields_as_a_run_in_the_window_newest_first_and_never_both(self):
+        d = self.build(self.a_run(1, 30, "abandoned") + self.a_run(2, 20) + self.a_run(3, 0))
+        self.assertEqual([r["id"] for r in d["runs"]], ["a-0003"])
+        self.assertEqual([r["id"] for r in d["older_runs"]], ["a-0002", "a-0001"])
+        old = d["older_runs"][1]
+        self.assertEqual(set(old), set(d["runs"][0]))
+        self.assertEqual((old["item"], old["title"], old["agency"], old["state"], old["seat"]), (1, "Order 1", "console", "abandoned", 1))
+        self.assertEqual((old["started"], old["ended"]), (self.ago(30, 20), self.ago(30)))
+        self.assertEqual([s["station"] for s in old["stations"]], ["implement", "review"])
+        self.assertEqual(old["result"], "Abandoned: All good.")
+        self.assertEqual(old["ref"], "https://github.com/owner/console/issues/1")
+
+    def test_only_the_last_ones_to_end_and_the_timeline_stays_as_it_was(self):
+        ev = [e for n in range(1, 9) for e in self.a_run(n, 100 - n)]
+        with mock.patch.object(export_live, "OLDER_RUNS", 5):
+            d = self.build(ev)
+        self.assertEqual([r["id"] for r in d["older_runs"]], ["a-0008", "a-0007", "a-0006", "a-0005", "a-0004"])
+        self.assertEqual(d["run_stats"]["total"], 8)
+        self.assertEqual((d["runs"], d["seats"][0]["segments"], d["window"]["minutes"]), ([], [], 60))
+
+    def test_a_stopped_run_is_not_over_so_it_stays_in_runs_however_old(self):
+        # it can still be resumed, and the page and the server look for that in runs
+        d = self.build(self.a_run(1, 30)[:-1] + [{"time": self.ago(29), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x"}])
+        self.assertEqual([(r["id"], r["state"], r["ended"]) for r in d["runs"]], [("a-0001", "stopped", self.ago(29))])
+        self.assertEqual(d["older_runs"], [])
 
 
 if __name__ == "__main__":

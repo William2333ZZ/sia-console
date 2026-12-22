@@ -31,7 +31,7 @@ EVENTS = [
     {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
     {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer", "adapter": "claude-code"},
     {"time": T(12, 20), "event": "call_finished", "attempt": "a-0001", "output": "做完了"},
-    {"time": T(12, 20), "event": "self_check_started", "attempt": "a-0001"},
+    {"time": T(12, 20), "event": "candidate_checks_started", "attempt": "a-0001"},
     {"time": T(12, 20, 10), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "adapter": "claude-code"},
     {"time": T(12, 30), "event": "candidate_checks_started", "attempt": "a-0001"},
     {"time": T(12, 35), "event": "landing_queued", "attempt": "a-0001"},
@@ -104,6 +104,10 @@ class Lines(ExportCase):
         self.assertEqual([s["name"] for s in self.d["seats"]], ["Seat 1 · Claude Code", "Seat 2 · Claude Code", "Seat 3 · Claude Code", "Seat 4 · Claude Code"])
         self.assertNotIn("席位", json.dumps(self.d, ensure_ascii=False))
 
+    def test_known_programs_have_proper_names(self):
+        d = self.build(config={"agent": {"slots": [{"implementer": "cursor"}, {"implementer": "mcode"}, {"implementer": "newcomer"}]}})
+        self.assertEqual([s["name"] for s in d["seats"]], ["Seat 1 · Cursor", "Seat 2 · MiniMax Code", "Seat 3 · newcomer"])
+
     def test_run_stations_in_order(self):
         segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0001"]
         self.assertEqual([(s["station"], s["start"], s["end"]) for s in segs], [
@@ -114,7 +118,7 @@ class Lines(ExportCase):
         ])
         self.assertTrue(all(s["live"] is False for s in segs))
         run = next(r for r in self.d["runs"] if r["id"] == "a-0001")
-        self.assertEqual([s["station"] for s in run["stations"]], ["implement", "review", "check", "land"])
+        self.assertEqual([s["station"] for s in run["stations"]], ["implement", "check", "review", "check", "land"])
 
     def test_short_gap_merges_into_previous_without_renaming_it(self):
         # a 10 s check after implement (under 15 s) merges into it: still implement, end extended to the check's end
@@ -123,14 +127,16 @@ class Lines(ExportCase):
         self.assertEqual(segs[0]["end"], T(12, 20, 10))
         self.assertEqual(sum(1 for s in segs if s["station"] == "check"), 1)  # only the real 12:30 check is left
         run = next(r for r in self.d["runs"] if r["id"] == "a-0001")
-        self.assertEqual(run["stations"][0], {"station": "implement", "start": T(12, 10), "end": T(12, 20, 10)})
+        # the Run's own list keeps it
+        self.assertEqual(run["stations"][:2], [{"station": "implement", "start": T(12, 10), "end": T(12, 20)},
+                                               {"station": "check", "start": T(12, 20), "end": T(12, 20, 10)}])
 
     def test_gap_of_exactly_min_seg_is_not_merged(self):
         ev = [
             {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
             {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
             {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer"},
-            {"time": T(12, 20), "event": "self_check_started", "attempt": "a-0001"},
+            {"time": T(12, 20), "event": "candidate_checks_started", "attempt": "a-0001"},
             {"time": T(12, 20, 15), "event": "call_started", "attempt": "a-0001", "role": "reviewer"},
             {"time": T(12, 30), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"},
         ]
@@ -286,6 +292,26 @@ class Window(ExportCase):
 class Warnings(ExportCase):
     def check(self, d, needle):
         self.assertTrue(any(needle in w for w in d["warnings"]), d["warnings"])
+
+    def test_records_and_the_run_count_are_known_only_when_they_were_read(self):
+        """Not read is not zero; a home where nothing was ever written is neither broken nor counted."""
+        d = self.build()
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("read", 4))
+        d = self.build(events="")
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("read", 0))
+        d = self.build(events="not json\n")
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("read", None))
+        never = self.home(events=None)  # SIA makes the records folder with its first event
+        d = export_live.build(never, 60, now=NOW)
+        self.assertEqual((d["records"], d["run_stats"]["total"]), ("none", None))
+        self.check(d, "There is no events.jsonl yet")
+        self.assertFalse(any("Cannot read events" in w for w in d["warnings"]))
+        (never / "kernel/records").mkdir()  # the folder is there, its file is gone
+        d = export_live.build(never, 60, now=NOW)
+        self.assertEqual((d["records"], d["run_stats"]["total"], d["version"]["today"]), ("unreadable", None, None))
+        self.check(d, "Cannot read events.jsonl")
+        d = export_live.build(never / "nowhere", 60, now=NOW)
+        self.assertEqual(d["records"], "unreadable")
 
     def test_missing_events(self):
         d = self.build(events=None)

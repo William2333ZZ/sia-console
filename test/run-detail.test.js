@@ -54,7 +54,7 @@ test("取不到：没选是 null；runs 缺失或没有这条都如实写“没�
 
 test("状态文案：在做 / 等决定 / 做完 / 没做成 / 停下，未知原样", () => {
   const label = (state) => buildRunDetail([run({ state })], "a-0315", 0).stateLabel;
-  assert.deepEqual(RUN_STATE_LABELS, { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", ended: "Ended" });
+  assert.deepEqual(RUN_STATE_LABELS, { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", abandoned: "Abandoned", ended: "Ended" });
   assert.equal(label("running"), RUN_STATE_LABELS.running);
   assert.equal(label("waiting"), STATION_LABELS.wait);
   assert.equal(label("succeeded"), RUN_STATE_LABELS.succeeded);
@@ -182,7 +182,8 @@ test("页面骨架：详情区在右侧栏最前、默认隐藏、没有按钮�
   const main = read("../src/main.js");
   assert.match(main, /"Escape"/);
   assert.match(main, /"Enter"/);
-  assert.match(main, /data-seg/);
+  assert.match(main, /focusKeyOf\(active, CSS\.escape\)/);
+  assert.match(read("../src/focus.js"), /data-seg/);
 });
 
 test("375 宽：详情只用 min-width:0 / 换行，不设固定宽度，也在 .side 里排在时间线之后", () => {
@@ -190,10 +191,10 @@ test("375 宽：详情只用 min-width:0 / 换行，不设固定宽度，也在 
   assert.match(css, /\.detail \{[^}]*grid-column: 1 \/ -1/);
   assert.match(css, /\.kv dd \{[^}]*overflow-wrap: anywhere/);
   assert.doesNotMatch(css.slice(css.indexOf("/* Run details")), /white-space: nowrap/);
-  // 窄屏 .page 单列：timeline 在前，.side（含详情）在后
+  // 窄屏 .factory 单列：timeline 在前，.side（含详情）在后
   const idx = (s) => read("../index.html").indexOf(s);
   assert.ok(idx('data-slot="timeline"') < idx('data-slot="detail"'));
-  // 详情紧接时间线，排在流水线区块之前（窄屏 DOM 顺序即显示顺序）
+  // 详情紧接时间线，两者同在 Factory 页（窄屏 DOM 顺序即显示顺序）
   assert.ok(idx('data-slot="detail"') < idx('data-slot="pipelines"'));
 });
 

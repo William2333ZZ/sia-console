@@ -2,7 +2,7 @@
 
 > The interface is English throughout since work item #89 (rules and wording in `AGENTS.md`; stage names in `STATION_LABELS`, `src/model.js`). This README still describes the page with the earlier Chinese labels: 时间线 is Timeline, “N 号 Claude Code” is "Seat N · Claude Code", 产线 is Line, 决策 is Decisions, 正在发生 is Happening now, 最近交付 is Recent deliverables, “提交到 GitHub” / “不要” are "File on GitHub" / "Discard". The `seatText()` rewrite it mentions is gone: data is shown as it is.
 
-SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**控制台**——默认深色（页面右上有开关，选择记在 localStorage），**时间线**是主角，右栏顶上是**和 leader 对话**（要用 `npm start` 打开，见下面“和 leader 对话”），接着是 **“Waiting on you” 面板**（回答提问、同意或拒绝、停下和继续、下 Order，见下面同名一节），再下面是只读的决策栏和事件流，最下面是“最近交付”（各 Agency 的 Deliverable 列在一起）。零依赖：没有 `dependencies`，不需要 `npm install`。
+SIA（Super Intelligent Agency）的交互前端。默认深色（图标栏最下面有开关，选择记在 localStorage）。左边一条图标栏（窄屏在底部），一件事一个页面，见下面 “Pages”。零依赖：没有 `dependencies`，不需要 `npm install`。
 
 ## 运行
 
@@ -12,7 +12,7 @@ SIA（Super Intelligent Agency）的交互前端。当前只有一个页面：**
 - **可用：静态服务**。在仓库根目录运行 `python3 -m http.server 8000`，打开 <http://127.0.0.1:8000/>。时间线能看，对话用不了（对话框里会写明要用 `npm start`）。
 - **不可用：直接双击打开 `index.html`（`file://`）**。浏览器会拦截 `file://` 下的 ES 模块和 `fetch`。此时页面读不到任何数据，会显示空状态。
 
-页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就只重算“数据有多旧”那一行；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由 `tools/export_live.py` 写（见下面“导出脚本”），**不提交**（已在 `.gitignore`）。读不到（文件不存在、网络错误）或格式不对（见下面“校验”）时，退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；`live.json` 恢复后下一次轮询自动切回。
+页面每 5 秒读一次 `data/live.json`（带时间戳绕过缓存）。内容没变就只重算“数据有多旧”那一行；变了只重画有变化的区块（不整页重画、不闪）。`data/live.json` 由 `tools/export_live.py` 写（见下面“导出脚本”），**不提交**（已在 `.gitignore`）。**从没读到过**实时数据时（文件不存在、网络错误，或格式不对，见下面“校验”），退回 `data/sample.json`，并在页面顶部用“样例数据”提示条写明原因；**读到过之后**再读不到，留着上一次读到的数据，每一页顶上写“Contact lost”和那份数据的时间，不换成样例。恢复后下一次轮询自动接上。
 
 想看效果：`cp design/live-example.json data/live.json`。
 
@@ -100,7 +100,7 @@ npm start
 
 ## “Waiting on you” 面板（`npm start`）
 
-右栏对话下面的一块，界面文字是英文。它把主人原来要在终端里敲的命令搬到页面上；要先在 `~/.sia-console/config.json` 里写好 `siaHome` 和 `siaBin`（见上面“设置与数据”），没写时面板里有一句说明。
+Needs you 页（`#/needs`）上的一块，界面文字是英文。它把主人原来要在终端里敲的命令搬到页面上；要先在 `~/.sia-console/config.json` 里写好 `siaHome` 和 `siaBin`（见上面“设置与数据”），没写时面板里有一句说明。
 
 **你能做什么**
 
@@ -194,7 +194,7 @@ python3 tools/serve.py <SIA 主目录> --port N [--bind 地址] --passcode-file 
 
 **它只读不写 SIA 的任何东西**：对 SIA 主目录只打开读，不写、不改、不删，也不读任何凭据；唯一写的是命令行里给的输出文件（先写 `.tmp` 临时文件再改名，页面不会读到写了一半的文件）。
 
-**读不到或读坏输入文件时**：不崩，照常写出能导出的部分，并在输出的 `warnings` 数组里写明缺了什么（如“读不到 inbox.json”）；一切正常时 `warnings` 是空数组。分诊 Agent 的调用导出成 Station `triage`；时间线每行的 `name` 写成“N 号 Claude Code”（序号 + Harness 名；字段名 `seats` 不变）。
+**读不到或读坏输入文件时**：不崩，照常写出能导出的部分，并在输出的 `warnings` 数组里写明缺了什么（如“读不到 inbox.json”）；一切正常时 `warnings` 是空数组。页面把这些话换成大白话，只在受影响的页面上写（`src/model.js` 的 `EXPORT_AREAS`），原文收在下面的折叠里；事件记录缺了一部分，或者认不出是哪类问题，每一页都写。事件记录的情况另写在 `records`：`read` 读到了；`none` 新的主目录，SIA 还没写过记录（`kernel/records/` 都还没有）；`unreadable` 读不到。没读到时 `run_stats.total` 是 null，不写 0。分诊 Agent 的调用导出成 Station `triage`；时间线每行的 `name` 写成“N 号 Claude Code”（序号 + Harness 名；字段名 `seats` 不变）。
 
 **产线定义**：`--pipeline 名字=文件路径`（可重复）把某个 Agency 仓库根目录的 `pipeline.json` 原样放进输出的 `pipelines[名字]`（每轮 `--watch` 重读）。文件不存在、不是合法 JSON、顶层不是对象、`stages` 不是对象列表、`flow` / `owner_needs` 存在但不是对象列表时，该名字下是 `{"error": "……"}`，页面写“读不到产线数据”。不给这个参数就没有 `pipelines` 键，页面不画“产线”区块。形状见 `design/live-example.json` 的 `pipelines.harmony`（`stages[].status`：done / doing / blocked / todo；`who`：repo / server / owner；`flow[].status`：ready / not_ready；`owner_needs[].status`：open / done；别的值原样显示）。
 
@@ -203,14 +203,20 @@ python3 tools/serve.py <SIA 主目录> --port N [--bind 地址] --passcode-file 
 - `--line` 给了而该 Agency 的 `pipelines[名字]` 里没写 `line` 时，导出会用 `--line` 的值补上，这样产线区块标题和 Run 的产线一致（页面区块标题只读 `pipelines[名字].line`）。
 - `--pipeline 名字=…` 的名字**必须与 Agency 名相同**：用 pipeline 里的 `line` 当后备时，就是拿这个名字去对 Run 的 Agency；名字对不上，后备静默失效（导出会在 `warnings` 里提示）。
 - **Line 包**：`--line <console.json>`（值里没有 `=`，或本身是存在的文件；和上面 `--line Agency名=Line名` 共用一个参数名，靠值区分）把文件内容原样放进输出的 `line`：`{"line": "android-to-harmony", "stations": [{"id": "translate", "label": "转写", "color": "#aa66cc", "state": "blocked", "why": "缺真机"}]}`（`id` 必需；`color` 是 `#rgb` / `#rrggbb`，别的当没写；`state` 为 `blocked` 的站发灰并写 `why`）。读不到、读坏、`stations` 不是对象列表：不写 `line`，`warnings` 写明，页面和没给时一样。Run 的每一段优先用 `call_started` 事件里的 `station`，没有（或不是非空字符串）照旧按角色推。页面有 `line` 时：图例、时间线的段、Run 详情的各站用 `line.stations` 的名字和颜色（字色按底色取黑 / 白）；`line.stations` 里没有的站画灰色；选活、分诊、等决定是 Kernel 的杂务，图例里单独一组、颜色固定，写在 `line.stations` 里也不算 Line 的站；“产线”面板换成一行站（在跑的亮边 + “在跑”，blocked 的虚线框 + 删除线 + `why`），不再画 `pipelines`。
-- **套餐用量**：`kernel/state/plan.json` 里某个程序写了数字 `tokens_today`（今天用了多少词元）和 `tokens_limit`（上限，> 0）时，`capacity` 里是 `{"harness", "tokens_today", "tokens_limit"}`，页面写“1.2M / 5M”，不显示百分比；没写就仍是 `seven_day.used_percent` 的百分比。程序名单有 `opencode`（“OpenCode”）。
+- **套餐用量**：`kernel/state/plan.json` 里某个程序写了数字 `tokens_today`（今天用了多少词元）和 `tokens_limit`（上限，> 0）时，`capacity` 里是 `{"harness", "tokens_today", "tokens_limit"}`，页面写“1.2M / 5M”，不显示百分比；没写就仍是 `seven_day.used_percent` 的百分比。程序名单有 `opencode`（“OpenCode”）、`cursor`（“Cursor”）和 `mcode`（“MiniMax Code”）。
 - pipeline 文件校验没过（如 `stages` 写坏）时，只要还是合法 JSON 对象，仍会取它顶层的 `line`；取不到、又没给 `--line` 时，`warnings` 会写一条，该 Agency 的 Run 按默认产线显示。
 
 ## 目录
 
 ```
 index.html            页面骨架
-src/main.js           轮询、选标签、对话、把内容放进页面（唯一碰 DOM 的地方）
+src/main.js           轮询、换页、选标签、对话、把内容放进页面（唯一碰 DOM 的地方）
+src/route.js          pure: the pages and their addresses (the part after "#")
+src/pages.js          pure: icon bar, Home, Runs and Run page -> HTML
+src/home.js           pure: the line on what the factory does, and the first steps
+src/runs.js           pure: the Runs list with its tabs, and one Run as a flow of Stations
+src/focus.js          pure: what names the focused element, so that a redraw can give the focus back
+src/icons.js          inline SVG icons
 src/chat.js           纯函数：提议卡的解析与仓库名单、对话的状态更新（页面和服务共用）
 src/model.js          纯函数：原始数据 -> 视图模型（时间轴、标签、校验与回退等）
 src/render.js         纯函数：视图模型 -> HTML 字符串（转义）
@@ -232,20 +238,33 @@ server/sia.js         跑 sia 命令行（设置里的 siaBin，参数列表，�
 server/exporter.js    按间隔跑 tools/export_live.py，让 live.json 保持新；记下上一次成功和失败
 src/waiting.js        纯函数：“Waiting on you” 面板（解析 sia inbox、写死的命令表、面板状态；页面和服务共用）
 test/                 node --test 测试（test/fakes/ 是假的 claude、gh 和 sia）
+THIRD_PARTY_NOTICES.md  licences of the work that the look and the icons are adapted from
 ```
+
+## Pages
+
+The address after `#` says which page is open, so reload and the back button work with every server that can serve the files.
+
+- **Home** `#/`: the message box to the leader; the open items that need you, with a link to Needs you; one line on what the factory does now, or why it is idle. The reason comes only from the data (picking or a program paused, plan used up); without one it says that the records give none. Five first steps show what is done and what comes next, only for a factory that never ran: there is no data file yet, or the records say that no Run has started. A step is done only when the server or the data shows it. Approving is never marked done, because only the Run it starts can show it. When the server stops, or the data or the records cannot be read, the line says so and nothing is told as the present.
+- **Factory** `#/factory`: the seat timeline with its filters, the selected Run, and the numbers (version, Runs, busy Seats, plan usage).
+- **Runs** `#/runs`, one tab per state (`#/runs?show=failed`): the Runs in the data's window and the last 200 that ended before it, live ones first. The line under the list says how many of all Runs that is. The Kernel's picking Runs have a tab of their own.
+- **A Run** `#/runs/a-0315`: its Stations as a flow with time and state, each way back from one Station to an earlier one, the result, and every step. The records show that work went back, not why. Deliver before Check is the normal order for SIA's own versions, so it is not counted as sent back. A Station is Done only when the work went on from its last visit; "Sent back" when it went from there to an earlier one. "Not recorded" means that the data has no such Station although a later one was reached, or that the Run's state is unknown. The builder's short wrap-up call after a passed review counts as Review, and the agents of the Kernel's self-check count as Check; neither is work sent back. "Visited" says only that the Run was there.
+- **Needs you** `#/needs`: the "Waiting on you" panel. The badge on the icon bar counts open inbox items and question issues, shows `2+` when part of them could not be read, and `!` when the number is not known.
+- **Results** `#/results`: deliverables (with the versions that only `releases` has), decisions and events.
+- **Lines** `#/lines`: in the bar only when the data has a Line.
 
 ## 使用说明
 
 - **时间线**（数据字段仍是 `seats`；每行是一个 Agent 的位置，叫“N 号 Claude Code”“N 号 Codex”：序号 + Harness 名；不叫“席位”“工位”，也不叫“产线 N”——**产线 = Line**，见下）：每行一条横道（约 56–64px 高），按 `id` 从小到大排，空闲的也在，不因忙闲换位置。道左边两行：“N 号 Claude Code”+状态点，和“程序 · 机器 · Agency”小字；模型放在悬停信息和当前活动那一行。横轴是数据里的 `window`（长短由数据定），顶上是刻度，一条贯穿所有道的竖线是“现在”，顶上写着“现在”。色块是实色的 Station，靠左端的小图形区分：实现（方）、审查（圆）、检查（菱形）、交付（三角）、选活（空心圆）、等决定（双竖条）、分诊（上半实心的方框），另有文字。很短的段（短于横轴的 0.6%）画成最小宽度 0.6%：优先在原位撑；右边紧挨着原本不相交的段放不下时，向左撑一点；左右都放不下就向右撑，原本不相交的后一段被推开（让出的部分从它的左端削掉，窄到最小宽度为止，再窄就整体顺延），撑到“现在”线或横轴右端为止（不够就把前面的段削窄或整体左移）。规则只有一条：**数据里两段不相交（首尾相接也算），画出来也不相交**；数据里本来就重叠的两段互不避让、不被推开（判断重叠时和它前面的每一段比，不只看紧挨着的前一段）。边界：（1）一串连续的短段会把后面的段一路往右推，每个短段最多多占 0.6%，所以 n 个连续短段后面的段最多偏离真实位置约 n×0.6%（画出来的位置会偏，悬停里的起止时间始终是真的）；被推得窄过 0.6% 的段也画成 0.6%；（2）“现在”线或横轴两端放不下时（例如现在线在 0.3%、前面有三个 0.1% 的段），把最小宽度压小到放得下的最大值（二分求得；压缩作用于整条道，一处放不下，同一条道里所有短段一起变窄），数据里本来就与别的段重叠的短段，向左撑不早于与它重叠的段的真实开始（后面也有段与它重叠时，还不早于自己的真实开始），并且左端比前面重叠的段的左端至少晚最小宽度的四分之一，否则退回原位只向右撑；唯一的例外是贴着“现在”线或横轴右端被挤得放不下时，后面的段向左挪、重叠的短段为保留这个间隔也跟着向左让，此时可以早于真实开始，最坏退回数据里的原位置，不越过“现在”线，也不叠在一起。不到横轴 3% 的段去掉左右内边距（内边距合计约 8px，只有色块窄到这个程度才会被撑宽：1440 约 1%、375 约 2.7%），让实际像素宽度跟百分比一致，图形仍靠左端（0.6% 在 1440 宽屏约 5px，在 375 窄屏约 2px，这是 0.6% 的本意；要更宽请调 `MIN_SEG_PCT`）；3% 以上的段保留内边距，同样图形靠左。被撑宽或挪动的框，所在 Run 的底带取这个 Run 各个框的外包，相邻（时间上不相交）的两个 Run 的底带不会叠在一起。悬停里的起止时间仍是真实的。太窄的段不写字（小于横轴的 6%）或连图形也不画（小于 2%），**悬停或键盘聚焦**给出完整信息（Station、单号、标题、起止时间和时长、Run、类别、Agency）。同一个 Run 的各段后面垫一条淡色底带，相邻的 Run 深浅交替。进行中的段（`live: true`）有扫过的光和贴着“现在”线的会呼吸的亮边；系统设了“减少动效”时扫光和呼吸都停掉，只留亮边。换上新版本的时刻是道上的金色竖线加版本号。
-- **Run 详情**（只读，没有按钮）：点（或键盘聚焦后按 Enter / 空格）时间线上任意一段，右侧栏顶部展开这次 Run：第几次、哪张单（标题 + 链接）、Agency、Agent（“N 号 Claude Code”）、产线（Line 的中文名）、各站用时（分段条 + 列表）、状态、结果、交付链接。再点同一段或按 Esc 收起；点别的 Run 就换。选中的 Run 的各段有粗外框、底带描虚线，5 秒一次的刷新不会丢选中（数据里暂时没有这次 Run 时详情如实写“没有这次 Run 的详情”）。窄屏下详情紧接在时间线下面（在流水线区块之前）。
+- **Run 详情**（只读，没有按钮）：点（或键盘聚焦后按 Enter / 空格）时间线上任意一段，时间线旁边展开这次 Run（下面有链接通到它自己的页面）：第几次、哪张单（标题 + 链接）、Agency、Agent（“N 号 Claude Code”）、产线（Line 的中文名）、各站用时（分段条 + 列表）、状态、结果、交付链接。再点同一段或按 Esc 收起；点别的 Run 就换。选中的 Run 的各段有粗外框、底带描虚线，5 秒一次的刷新不会丢选中（数据里暂时没有这次 Run 时详情如实写“没有这次 Run 的详情”）。窄屏下详情紧接在时间线下面。
 - **道下一行**：在忙的显示 `current` 的单号、标题、Station、模型、`last_line`；空闲的写一句：“空闲 12 分钟（13:20 起）”（从最后一段的结束算到 `generated_at`），整个窗口没有活动就写“空闲 · 这一小时没有活”。
-- **标签**：时间线上方，分 Harness / 模型 / 机器 / Agency / 产线五组（产线组的选项是 Line 的中文名：`line` 为空或 `default` 是“默认产线”，`android-to-harmony` 是“安卓转鸿蒙”，其它 `line` 值原样；`category` 为 `picking` 的是“选活”，它不是产线，是 Kernel 的杂务，单列），选项从数据里现算（出现一个新 harness 或机器就多一个标签，代码里没有写死任何名字）。同一组内是“或”，不同组之间是“且”，“清除”去掉全部。整排收紧成一行（放不下才换行），选中的标签是实心高亮并带对勾，计数保留。被筛掉的行隐藏，剩下的仍按 `id` 排。刷新数据后，已经不存在的选项会从选择里自动去掉。
-- **产线**（时间线下面，有 `pipelines` 才显示，每个 Agency 一块，块标题“<Agency> · <Line 的中文名>”，Line 取 `pipelines[名字].line`，缺省“默认产线”；顶栏 Agency 标签选中时只显示它的）：“这条产线的站”是横向的一条链（窄屏竖排，数据是 `flow`，形状不变），已开通（`ready`）的带对勾，未开通（`not_ready`）的虚线框、带禁止图形，并写“等阶段 N”；可选字段 `flow[].who`（“Agent”/“机器作业”/“Kernel”/“决定角色”）有就显示成标签，`flow[].back_to`（不合格退回哪一站，站 id）有就写一行“不合格 → 退回 <站名>”，都没有时照旧能画。站的下面是一个默认收起的 `<details>`，一行汇总“搭建进度 x/y 已完成 · 等负责人提供 n 项未给”，点开看全部：“搭建进度”按阶段编号排，显示状态（图形 + 文字）、谁来做、被卡住的卡在什么上，点开看完成判据和证据；“等负责人提供”已给的打勾划掉，没给的写为什么和卡住哪个阶段（它们是在搭这条产线，不是产线本身）。只读，不写催办的话。
-- **布局**：宽屏（≥ 69em，约 1100px）两栏：左边时间线（约 3/4），右边“决策”和“正在发生”，版本条在底部通栏；窄屏叠成一栏。
-- **窄屏（375 宽）**：行名放在横道上方，横道占满宽度（不加横向滚动）；段按同样的比例缩小，窄的不写字，靠点按/聚焦看详情；提示框宽度限制在本条道之内。顶栏、标签、决策栏、版本条自动换行或叠成一列。
-- **最近交付**（页面最下面）：按时间倒序列出 `deliverables`，每条有时间、Agency 标记、“换上第 N 版”或“合并了 PR #N”、一句话说明、Run、Agent（“N 号 Claude Code”）、链接（只认 http(s)）。没有自己的筛选按钮：跟着上方标签栏的 Agency 走（选了 console 这里就只剩 console，并写明“只看 console”）；所选 Agency 没有交付时显示“X 今天没有交付”。顶栏“今天 +N”旁的小字是今天各 Agency 交付了几个（如“SIA 3 · console 9”），不受筛选影响；“今天”指 `generated_at` 所在那天（按它自带的时区），`agencies` 里列了但没交付的写 0。
+- **标签**：时间线上方，分 Harness / 模型 / 机器 / Agency / 产线五组（产线组的选项是 Line 的中文名：`line` 为空或 `default` 是“默认产线”，`android-to-harmony` 是“安卓转鸿蒙”，其它 `line` 值原样；`category` 为 `picking` 的是“选活”，它不是产线，是 Kernel 的杂务，单列），选项从数据里现算（出现一个新 harness 或机器就多一个标签，代码里没有写死任何名字）。同一组内是“或”，不同组之间是“且”，“清除”去掉全部。整排收紧成一行（放不下才换行），选中的标签是浅强调底、强调色边框并带对勾，计数保留。被筛掉的行隐藏，剩下的仍按 `id` 排。刷新数据后，已经不存在的选项会从选择里自动去掉。
+- **产线**（Lines 页，有 `pipelines` 才在图标栏里出现，每个 Agency 一块，块标题“<Agency> · <Line 的中文名>”，Line 取 `pipelines[名字].line`，缺省“默认产线”；Agency 标签选中时只显示它的）：“这条产线的站”是横向的一条链（窄屏竖排，数据是 `flow`，形状不变），已开通（`ready`）的带对勾，未开通（`not_ready`）的虚线框、带禁止图形，并写“等阶段 N”；可选字段 `flow[].who`（“Agent”/“机器作业”/“Kernel”/“决定角色”）有就显示成标签，`flow[].back_to`（不合格退回哪一站，站 id）有就写一行“不合格 → 退回 <站名>”，都没有时照旧能画。站的下面是一个默认收起的 `<details>`，一行汇总“搭建进度 x/y 已完成 · 等负责人提供 n 项未给”，点开看全部：“搭建进度”按阶段编号排，显示状态（图形 + 文字）、谁来做、被卡住的卡在什么上，点开看完成判据和证据；“等负责人提供”已给的打勾划掉，没给的写为什么和卡住哪个阶段（它们是在搭这条产线，不是产线本身）。只读，不写催办的话。
+- **布局**：图标栏在 48em 以上在左边，以下移到底部；图标下面总写着名字。Factory 页在宽屏（≥ 69em，约 1100px）两栏：左边时间线（约 3/4），右边选中的 Run 和数字；Results 页左边交付，右边“决策”和“正在发生”；窄屏叠成一栏。
+- **窄屏（375 宽）**：行名放在横道上方，横道占满宽度（不加横向滚动）；段按同样的比例缩小，窄的不写字，靠点按/聚焦看详情；提示框宽度限制在本条道之内。标签、数字、决策栏自动换行或叠成一列。
+- **最近交付**（Results 页）：按时间倒序列出 `deliverables`，每条有时间、Agency 标记、“换上第 N 版”或“合并了 PR #N”、一句话说明、Run、Agent（“N 号 Claude Code”）、链接（只认 http(s)）。上方只有 Agency 一组标签，和 Factory 页是同一个选择（选了 console 这里就只剩 console，并写明“只看 console”）；所选 Agency 没有交付时显示“X 今天没有交付”。Factory 页“今天 +N”旁的小字是今天各 Agency 交付了几个（如“SIA 3 · console 9”），不受筛选影响；“今天”指 `generated_at` 所在那天（按它自带的时区），`agencies` 里列了但没交付的写 0。
 - **决策栏**只读：没有任何按钮或“等你处理”。“在想”排最前（最多列最新 6 条，免得历史记录把已有结论的挤掉），其余按时间新的在上；最多列 30 条。每条是“种类徽标 + 对象 + 时间 + 理由”，理由最多两行，悬停或聚焦看全；“在想”用实心徽标和左边的强调线；数据里有 `waited_seconds`（等了多久才定，秒）就显示“等了 12 秒”，没有或为负就不显示。
-- **深浅**：默认深色，**不看系统偏好**。右上角的开关切到浅色，选择记在 `localStorage`（键 `sia-theme`），刷新后保持；`theme-init.js` 在页面画出来之前就设好 `<html data-theme>`，避免闪一下。两套对比度都 >= 4.5。
+- **深浅**：默认深色，**不看系统偏好**。图标栏最下面的开关切到浅色，选择记在 `localStorage`（键 `sia-theme`），刷新后保持；`theme-init.js` 在页面画出来之前就设好 `<html data-theme>`，避免闪一下。两套对比度都 >= 4.5。
 
 ## 数据形状（`data/live.json` 与 `data/sample.json`）
 
@@ -258,24 +277,26 @@ test/                 node --test 测试（test/fakes/ 是假的 claude、gh 和
     "start": "...", "end": "...",               //   必需，end 必须晚于 start
     "minutes": 240                              //   可缺，页面自己按起止算
   },
+  "records": "read",                            // 可缺。SIA 的事件记录：read 读到了 | none 新主目录，还没写过 | unreadable 读不到（后两种 Run 数都是未知，不是 0）
   "agencies": ["sia"],                          // 可缺。目前页面不用
   "version": { "current": 203, "today": 100 },  // 可缺。当前版本号（大）；今天换上了几版
-  "run_stats": { "total": 295, "active": 0 },   // 可缺。累计 Run；active 目前页面不用。（旧数据里这两个数写在 runs 对象上，页面仍认）
-  "runs": [                                     // 可缺。窗口内出现过的 Run，各一条；点时间线上的段，右侧栏顶部的“Run 详情”从这里取
+  "run_stats": { "total": 295, "active": 0 },   // 可缺。累计 Run，null = 不知道；active 目前页面不用。（旧数据里这两个数写在 runs 对象上，页面仍认）
+  "runs": [                                     // 可缺。没结束的（在做、等决定、停下还能接着跑），和窗口内出现过的 Run，各一条；Factory 页的“Run 详情”只从这里取
     {
       "id": "a-0315",                           //   必需。与 seats[].segments[].run 对应；“a-0315”显示成“第 315 次 Run”
       "item": 26, "ref": "https://…/issues/26", //   单号；ref 是单的链接（http/https，导出脚本在配置里有该 Agency 的 repo 时才拼；SIA 自己的 Run 用 `--sia-repo owner/name` 或 config.json 顶层的 `sia_repo`；都没有就是 null，只显示单号）
       "title": "…", "agency": "console",        //   标题；属于哪个 Agency
       "category": "line", "line": "android-to-harmony", //   可缺。category：line / picking / …（picking 是选活，不是产线）；line：Line 名，缺或 default = 默认产线，页面“产线”一行和“产线”标签读这两个字段
       "seat": 2,                                //   在哪个 Agent 的位置（对应 seats[].id，页面写“2 号 Claude Code”）
-      "state": "succeeded",                     //   running 在做 | waiting 等决定 | succeeded 做完 | failed 没做成 | stopped 停下；其它值（导出时 attempt_ended 的未知 status 原样带出）原样显示
+      "state": "succeeded",                     //   running 在做 | waiting 等决定 | succeeded 做完 | failed 没做成 | stopped 停下 | abandoned 放弃了；其它值（导出时 attempt_ended 的未知 status 原样带出）原样显示
       "started": "…", "ended": null,            //   起止；进行中 ended 为 null；停下（stopped）的以暂停时刻为 ended
-      "stations": [ { "station": "implement", "start": "…", "end": "…" } ], // 各站依次；end 缺 / null = 还在做，按 generated_at 算
+      "stations": [ { "station": "implement", "start": "…", "end": "…" } ], // 各站依次；end 缺 / null = 还在做，按 generated_at 算。再短的站也保留（时间线才并短段）
       "result": "换上第 7 版：…",                //   结果的一句话；没有就空串
       "link": "https://…/pull/9"                //   交付：PR 地址、版本号（数字或 "v7"）或 null；非 http(s) 的地址不做成链接
     }
   ],                                            //   取不到（缺 runs 或没有这条）时，详情写“没有这次 Run 的详情”
-  "capacity": [                                 // 可缺，可为空，可有多个。套餐用量，按 harness
+  "older_runs": [],                             // 可缺。窗口之前结束的 Run，后结束的在前，最多 200 条；字段和 runs 一样，不重复 runs 里的。Runs 页和 Run 页用
+  "capacity": [                                 // 可缺，可为空，可有多个。套餐用量，按 harness；resets_at 已经过去的是旧读数，页面不当成现在的用量
     { "harness": "claude-code", "percent": 55, "window_days": 7, "resets_at": "..." } // percent 必需（0-100）；其余可缺
   ],
   "paused": ["picking"],                        // 可缺。暂停着的东西，字符串；已知 picking = 选活，其它原样显示
@@ -283,7 +304,7 @@ test/                 node --test 测试（test/fakes/ 是假的 claude、gh 和
     {
       "id": 1,                                  // 必需。排序用；数字或字符串
       "name": "1 号 Claude Code",               // 可缺；页面一律用“id 号 + Harness 名”自己拼，不读这个字段
-      "harness": "claude-code",                 // 可缺。claude-code / codex / opencode / …，任意字符串
+      "harness": "claude-code",                 // 可缺。claude-code / codex / opencode / cursor / mcode（MiniMax Code）/ …，任意字符串，不认识的照写
       "machine": "local",                       // 可缺。跑在哪台机器上
       "agency": "sia",                          // 可缺
       "models": { "implementer": "…", "reviewer": "…" }, // 可缺。角色 -> 模型名；每个模型都是一个“模型”标签
@@ -302,7 +323,7 @@ test/                 node --test 测试（test/fakes/ 是假的 claude、gh 和
           "station": "implement",               //   implement | review | check | land | pick | wait | triage（分诊）；其它原样显示为“未知”
           "start": "...", "end": "...",         //   start 必需；end 须晚于 start，否则这一段被丢掉。
                                                 //   例外：live 为 true 且 end 缺 / null / 空串时，画到 generated_at（没有 generated_at 用 window.end）；
-                                                //   live 不是 true 又没有 end 的丢掉，并在 validateData 的 warnings 里报出来（不让整份数据不合格；live 且没有 end、但 start 不早于 generated_at 或 start 无法解析的也丢掉并报；有 end 但 end 不晚于 start（含零长度）、start 或 end 无法解析的、段本身不是对象的同样丢掉并报；完全在窗口外的段不报）。warnings 总是返回（可为空），页面顶上的提示条和控制台都会显示
+                                                //   live 不是 true 又没有 end 的丢掉，并在 validateData 的 warnings 里报出来（不让整份数据不合格；live 且没有 end、但 start 不早于 generated_at 或 start 无法解析的也丢掉并报；有 end 但 end 不晚于 start（含零长度）、start 或 end 无法解析的、段本身不是对象的同样丢掉并报；完全在窗口外的段不报）。warnings 总是返回（可为空），Factory 页顶上写少了几块（原文在折叠里），控制台也会显示
           "live": false                         //   true = 正在进行；可缺
         }
       ]

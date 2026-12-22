@@ -53,6 +53,20 @@ test("窄屏“现在”线补段只在一栏时显示；很窄的段的刻痕�
   for (const k of ["review", "check", "land", "pick", "wait", "triage", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-notch`), k);
 });
 
+test("a tooltip stays inside its Seat's row: the left edge is a valid length, and only one shows at a time", () => {
+  const css = app();
+  assert.match(css, /left: max\(calc\(var\(--at\) \* -1cqw\), min\(0rem,/, "min() of a plain 0 and a length is invalid, and the browser then drops the whole line");
+  assert.match(css, /\.lanes:has\(\.seg:hover\) \.seg:not\(:hover\) \.seg-tip \{ display: none; \}/);
+});
+
+test("the icon bar: at the bottom on a narrow screen, a column on the left from 48em; the label under each icon always shows", () => {
+  const css = app();
+  const wide = css.slice(css.indexOf("@media (min-width: 48em)"), css.indexOf("@media (min-width: 69em)"));
+  assert.match(css, /\.rail \{\s*position: fixed; inset: auto var\(--space-0\) var\(--space-0\)/);
+  assert.match(wide, /\.rail \{ position: sticky;[^}]*flex-direction: column/);
+  assert.doesNotMatch(css, /\.rail-label[^{]*\{[^}]*(display: none|visibility: hidden|opacity|position: absolute)/, "nobody has to hover to learn what an icon means");
+});
+
 test("悬停/聚焦时整条道抬高，提示框才不会被下一条道盖住", () => {
   const css = app();
   assert.match(css, /\.lane \{ position: relative; \}/);
@@ -77,10 +91,10 @@ test("默认深色且不看系统偏好：没有 prefers-color-scheme，浅色�
 
 test("布局：宽屏两栏的断点是 em，约 1100px；窄屏一栏", () => {
   const css = app();
-  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.page \{ grid-template-columns: minmax\(0, 3fr\)/.exec(css);
+  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.factory \{ grid-template-columns: minmax\(0, 3fr\)/.exec(css);
   assert.ok(m, "宽屏应是 3fr + 侧栏两栏");
   assert.ok(Number(m[1]) * 16 >= 1050 && Number(m[1]) * 16 <= 1150, `断点 ${m[1]}em 应约 1100px`);
-  assert.match(css, /\.page \{\s*display: grid; gap: var\(--space-4\);\s*grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(css, /\.factory \{\s*display: grid; gap: var\(--space-4\);\s*grid-template-columns: minmax\(0, 1fr\);/);
 });
 
 test("页面在画出来之前就设好主题：theme-init.js 是外部经典脚本，排在样式之后、模块之前", () => {
@@ -152,7 +166,10 @@ test("明暗两套：正文/背景及关键组合对比度 >= 4.5", () => {
     ["live", "bg"], ["live", "surface"],
     ["ok", "surface"], ["warn", "surface"], ["danger", "surface"], ["warn", "bg"],
     ["danger", "surface-sunken"],
-    ["on-station", "accent"],
+    ["on-station", "accent"], ["on-accent", "accent"], ["on-badge", "badge"],
+    ["accent", "surface-raised"], ["accent", "accent-soft"], ["text", "accent-soft"], ["text-muted", "accent-soft"],
+    ...["text", "text-muted", "accent"].flatMap((c) => [[c, "rail-bg"], [c, "selected"]]),
+    ["version", "surface"], ["warn", "surface-raised"], ["danger", "surface-raised"], ["live", "surface-raised"],
     ["run-a", "surface"], ["run-b", "surface"],
     ...["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"].flatMap((k) => [[`st-${k}`, "surface"], ["on-station", `st-${k}`]]),
   ];

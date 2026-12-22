@@ -388,3 +388,13 @@ test("样例数据提示：样例时如实标出原因，实时数据不显示",
   assert.match(renderSourceBanner({ kind: "sample", reason: "HTTP 404" }), /Sample data[\s\S]*HTTP 404/);
   assert.equal(renderSourceBanner({ kind: "live", reason: "" }), "");
 });
+
+test("an old plan reading is not drawn as current usage", () => {
+  const at = { generated_at: "2026-12-22T09:54:07+08:00", window: { start: "2026-12-22T08:54:07+08:00", end: "2026-12-22T09:54:07+08:00" }, seats: [{ id: 1, state: "idle", segments: [] }], run_stats: { total: 4 } };
+  const html = renderHeader(buildConsole({ ...at, capacity: [{ harness: "claude-code", percent: 85, window_days: 7, resets_at: "2026-12-19T22:00+08:00" }] }));
+  assert.match(html, /Claude Code plan usage: unknown since the reset on Dec 19 22:00/);
+  assert.match(html, /last reading, before it: 85%/);
+  assert.doesNotMatch(html, /role="progressbar"|resets Dec 19|<b class="num[^"]*">85%/);
+  const tokens = renderHeader(buildConsole({ ...at, capacity: [{ harness: "opencode", tokens_today: 90, tokens_limit: 100, resets_at: "2026-12-19T22:00+08:00" }] }));
+  assert.match(tokens, /last reading, before it: 90 \/ 100 tokens/);
+});
