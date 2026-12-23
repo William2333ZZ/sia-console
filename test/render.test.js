@@ -452,7 +452,7 @@ test("Home's latest delivery is the newest one whatever the filter, and leads to
   const run = { id: "a-0300", item: 77, title: "t", seat: 2, state: "succeeded", started: WIN.start, ended: WIN.end, stations: [] };
   const known = renderLatest(dvState({}, { runs: [run] }));
   assert.match(known, /href="#\/runs\/a-0300"><span class="latest-v"/);
-  assert.match(known, /Order 77 · Seat 2 · a-0300/);
+  assert.match(known, /Order 77 · Seat 2 · <span class="run-id">a-0300<\/span>/);
   assert.equal(renderLatest(dvState({}, { deliverables: [] })), "");
   assert.equal(renderLatest(null), "");
 });

@@ -80,7 +80,7 @@ export function renderLatest(vm) {
   const d = vm?.deliverables.all[0];
   if (!d) return "";
   const run = vm.runs.find((r) => r.id === d.run);
-  return `${subHead("Latest delivery", '<a href="#/results">All results <span aria-hidden="true">→</span></a>')}<a class="latest" href="${esc(run ? runHref(run.id) : routeHref({ page: "results" }))}"><span class="latest-v">${esc(deliverableName(d))}</span><span class="latest-sum">${esc(d.summary || "No summary is recorded.")}</span><span class="latest-meta">${dots([...deliverableFacts(d, run?.item), esc(d.run)])}</span></a>`;
+  return `${subHead("Latest delivery", '<a href="#/results">All results <span aria-hidden="true">→</span></a>')}<a class="latest" href="${esc(run ? runHref(run.id) : routeHref({ page: "results" }))}"><span class="latest-v">${esc(deliverableName(d))}</span><span class="latest-sum">${esc(d.summary || "No summary is recorded.")}</span><span class="latest-meta">${dots([...deliverableFacts(d, run?.item), d.run ? `<span class="run-id">${esc(d.run)}</span>` : ""])}</span></a>`;
 }
 
 const STEP_STAMPS = { done: ["Done", "", "✓"], next: ["Do this next", "act", "●"], todo: ["Later", "dash"] };
@@ -122,13 +122,16 @@ function runsCovered(vm) {
   return vm.runs.length < vm.runsTotal ? `The newest ${vm.runs.length} of the ${vm.runsTotal} Runs SIA has started.` : `All ${vm.runsTotal} Runs SIA has started.`;
 }
 
-export const renderRunsFigures = (vm) => figure(vm.records === "unreadable" ? null : vm.runs.length, "listed here") + figure(vm.runsTotal, "started in all");
+const runsUnknown = (vm) => vm.records === "unreadable" && !vm.runs.length;
+
+export const renderRunsFigures = (vm) => figure(runsUnknown(vm) ? null : vm.runs.length, "listed here") + figure(vm.runsTotal, "started in all");
 
 /** How many Runs the list shows at first, and how many more each click adds. */
 export const RUNS_FIRST = 12;
 export const RUNS_MORE = 30;
 
-export const renderRunsCount = (list, shown) => {
+export const renderRunsCount = (vm, list, shown) => {
+  if (runsUnknown(vm)) return "";
   const { length } = list.items;
   return `${length} ${length === 1 ? "Run" : "Runs"}${length === list.total ? "" : ` of ${list.total}`}${length > shown ? ` · showing ${shown}` : ""}`;
 };
@@ -145,6 +148,7 @@ export function renderRunPicks({ seats, agencies }, find) {
 }
 
 export function renderRuns(vm, list, shown = RUNS_FIRST) {
+  if (runsUnknown(vm)) return empty("The Runs are unknown.", "SIA's records could not be read. That does not mean that there are none.");
   const chips = list.tabs.map((t) => `<a class="chip" href="${esc(routeHref({ page: "runs", show: t.key }))}"${t.on ? ' aria-current="page"' : ""}>${esc(t.label)}<span class="n">${t.count}</span></a>`).join("");
   const nav = `<nav class="chips runs-chips" aria-label="Runs by state">${chips}</nav>`;
   const about = `<p class="hint note">${esc(runsCovered(vm))}</p>`;
@@ -154,9 +158,7 @@ export function renderRuns(vm, list, shown = RUNS_FIRST) {
     const more = left > 0 ? `<p class="more"><button type="button" class="btn" data-more="1">Show ${Math.min(RUNS_MORE, left)} more of ${list.items.length}</button></p>` : "";
     return `${nav}${head}<ul>${list.items.slice(0, shown).map(renderRunRow).join("")}</ul>${more}${about}`;
   }
-  const none = vm.records === "unreadable"
-    ? empty("The Runs are unknown.", "SIA's records could not be read. That does not mean that there are none.")
-    : list.total
+  const none = list.total
     ? empty("No Run matches.", `None of the ${list.total} under “${esc(list.label)}” matches what you look for.`)
     : list.show === ""
     ? empty("No Runs here yet.", 'A Run is one Order on its way through the factory. Ask for something on <a href="#/">Home</a> and approve the Order; its Run is then listed here.')
@@ -234,5 +236,6 @@ export function renderRun(vm, id, panel = null) {
   const fact = (name, value) => (value ? `<div><dt>${name}</dt><dd>${value}</dd></div>` : "");
   const facts = `<dl class="facts">${fact("Order", order)}${fact("Agency", esc(run.agency))}${fact("Seat", esc(run.seat))}${fact("Line", esc(run.line))}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? (isLive(run) ? "still going" : "")))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Delivered", link)}</dl>`;
   const result = run.result ? `<p class="result">${esc(run.result)}</p>` : run.endText ? empty(link ? "No words on the result are recorded." : "No result is recorded.") : empty("No result yet.", "What the Run delivers, or why it stopped, shows here when it ends.");
-  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header><div class="columns"><div><section>${renderStations(run, runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div><aside>${renderRunWaits(run, panel)}${renderRecord(vm, run)}</aside></div>`;
+  const beside = renderRunWaits(run, panel) + renderRecord(vm, run);
+  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header><div class="columns"><div><section>${renderStations(run, runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
 }

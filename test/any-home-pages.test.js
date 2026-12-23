@@ -141,12 +141,17 @@ test("the first seconds of a home that is known are not told as having no factor
 });
 
 test("that no Order waits for approval is said only when the records say it", () => {
-  const side = (data, over = {}) => renderWaiting(waiting(data, over)).split("Orders to approve")[1]?.split("Stop and resume")[0] ?? null;
+  const side = (data, over = {}, notices = []) => renderWaiting(waiting(data, over), notices).split("Orders to approve")[1]?.split("Stop and resume")[0] ?? null;
   assert.match(side({}), /No Order waits for your approval\./);
   const github = side({ home: { ...HOME, local: false } });
   assert.match(github, /keeps its Orders on GitHub\. One that waits for your approval is listed there/);
   assert.doesNotMatch(github, /No Order waits/);
   assert.match(side({ runsError: "/x/live.json does not exist" }), /The Orders could not be read: \/x\/live\.json does not exist/);
   assert.match(side({}, { lost: "The local server did not answer" }), /Not known until the server answers\./);
+  const unread = side({}, {}, [{ pages: null, text: "", raw: [] }]);
+  assert.match(unread, /Not known: some of SIA's records could not be read\./);
+  assert.doesNotMatch(unread, /No Order waits/);
+  assert.doesNotMatch(renderWaiting(waiting(), [{ pages: null, text: "", raw: [] }]), /No Run is stopped/);
+  assert.match(side({}, {}, [{ pages: ["lines"], text: "", raw: [] }]), /No Order waits/, "a problem of another page says nothing about Orders");
   assert.equal(side({ setup: { text: "Name the folder.", command: "npm start" } }), null, "not set up: nobody read any Order");
 });

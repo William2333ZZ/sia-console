@@ -226,7 +226,7 @@ test("the list can be narrowed by words, by Seat and by Agency; the tabs still s
   assert.deepEqual(ids({ agency: "app" }, "failed"), ["a-0062"]);
   const list = listRuns(vm.runs, "", { ...FIND_ALL, text: "dark" });
   assert.deepEqual(list.tabs.map((t) => t.count), [3, 2, 1]);
-  assert.equal(renderRunsCount(list, RUNS_FIRST), "1 Run of 3");
+  assert.equal(renderRunsCount(vm, list, RUNS_FIRST), "1 Run of 3");
   assert.deepEqual(pickFrom(vm.runs), { seats: ["Seat 1", "Seat 2", "Seat 10"], agencies: ["app", "sia"] });
   const none = renderRuns(vm, listRuns(vm.runs, "", { ...FIND_ALL, text: "nothing like it" }));
   assert.match(none, /No Run matches\.[\s\S]*None of the 3 under “All work”/);
@@ -247,12 +247,17 @@ test("a long list starts with the first ones and says how many there are; each c
   const rows = (shown) => renderRuns(vm, list, shown).match(/class="rrow"/g).length;
   assert.equal(rows(), RUNS_FIRST);
   assert.match(renderRuns(vm, list), new RegExp(`<button type="button" class="btn" data-more="1">Show ${RUNS_MORE} more of 50</button>`));
-  assert.equal(renderRunsCount(list, RUNS_FIRST), `50 Runs · showing ${RUNS_FIRST}`);
+  assert.equal(renderRunsCount(vm, list, RUNS_FIRST), `50 Runs · showing ${RUNS_FIRST}`);
   assert.match(renderRuns(vm, list, RUNS_FIRST + RUNS_MORE), /Show 8 more of 50/);
   assert.equal(rows(RUNS_FIRST + 2 * RUNS_MORE), 50);
   assert.doesNotMatch(renderRuns(vm, list, 50), /<button/);
   assert.match(text(renderRunsFigures(vm)), /50 listed here 295 started in all/);
   assert.match(text(renderRunsFigures(vmOf([], { records: "unreadable" }))), /— listed here — started in all/);
+  const unread = vmOf([], { records: "unreadable" });
+  assert.equal(renderRunsCount(unread, listRuns([]), RUNS_FIRST), "", "no count of what is not known");
+  const says = renderRuns(unread, listRuns([]));
+  assert.match(says, /The Runs are unknown\.[\s\S]*does not mean that there are none/);
+  assert.doesNotMatch(says, /class="n"/);
 });
 
 test("a row says the state in a word and a mark, and a Run that stopped without a time is not said to go on", () => {
@@ -283,5 +288,6 @@ test("what waits for the person on this Run is on its page, with the way to the 
   assert.match(page({ inbox: null, runs: [{ n: 61, id: "a-0061", why: "stopped" }] }), /This Run is stopped\. You can resume it or abandon it\./);
   assert.match(page({ inbox: null, runs: [{ n: 61, id: "a-0061", why: "answered" }] }), /All its answers are in/);
   for (const panel of [null, { inbox: { items: [] }, runs: [] }]) assert.doesNotMatch(page(panel), /Go to Needs you/);
+  assert.doesNotMatch(page(null), /<aside/, "nothing to say beside the Stations leaves no empty column");
   assert.doesNotMatch(page({ inbox: { items: [{ n: 3, run: "a-0061" }] }, runs: [] }), /<button/);
 });

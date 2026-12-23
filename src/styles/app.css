@@ -108,6 +108,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .sub-meta button { font-weight: inherit; letter-spacing: inherit; text-transform: inherit; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(var(--side-min), 1fr); gap: 0 var(--gap-columns); align-items: start; }
 .columns > * { min-width: 0; }
+.columns > :only-child { grid-column: 1 / -1; }
 
 /* ---------- buttons, stamps, chips, notes ---------- */
 
@@ -392,7 +393,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .slip-text b, .prop-body b { color: var(--ink); }
 .slip > .hint { margin-top: var(--sp-14); }
 .triage { margin-top: var(--sp-16); padding-left: var(--sp-16); border-left: var(--line-2) solid var(--ink); }
-.triage p { font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
+.triage-label + p { font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
 .field { margin-top: var(--sp-20); padding-top: var(--sp-16); border-top: var(--line) solid var(--rule); }
 .field-label { display: block; margin-bottom: var(--sp-8); color: var(--ink-2); }
 .field-label:not(:first-child) { margin-top: var(--sp-16); }
@@ -433,6 +434,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .rel-ver.is-word { font-size: var(--text-section); }
 .rel-sum { font-size: var(--text-read); font-weight: 500; line-height: 1.75; }
 .rel-meta { margin-top: var(--sp-8); }
+.rel-meta a, .run-id { white-space: nowrap; }
 .dispatches li { display: grid; grid-template-columns: var(--col-clock) var(--col-who) minmax(0, 1fr); gap: var(--sp-12); align-items: baseline; padding: var(--sp-10) 0; border-bottom: var(--line) solid var(--rule); font-size: var(--text-body); line-height: 1.6; color: var(--ink-2); }
 .drow { padding: var(--sp-14) 0; border-bottom: var(--line) solid var(--rule); }
 .drow-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-10); margin-bottom: var(--sp-6); }

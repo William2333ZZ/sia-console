@@ -77,10 +77,12 @@ function paint(retry = true) {
 function paintRuns() {
   if (!vm) return;
   const list = listRuns(vm.runs, route.show, find);
-  write({ "runs-figures": renderRunsFigures(vm), "runs-count": renderRunsCount(list, runsShown), "runs-picks": renderRunPicks(pickFrom(vm.runs), find), runs: renderRuns(vm, list, runsShown) });
+  write({ "runs-figures": renderRunsFigures(vm), "runs-count": renderRunsCount(vm, list, runsShown), "runs-picks": renderRunPicks(pickFrom(vm.runs), find), runs: renderRuns(vm, list, runsShown) });
 }
 
-/** What sums up the data, the "Waiting on you" list and the chat together: a change in any of them repaints it. */
+const waitingPage = () => renderWaiting(waiting, vm?.notices);
+
+/** What reads the data, the "Waiting on you" list and the chat together: a change in any of them repaints it. */
 function paintSummaries() {
   const needs = needsSummary(waiting, vm?.source.serverDown);
   const figs = figures(vm, needs);
@@ -94,6 +96,7 @@ function paintSummaries() {
     steps: renderSteps(steps, home),
     "factory-figures": renderFactoryFigures(figs),
     "needs-figures": renderNeedsFigures(needs, figs),
+    waiting: waitingPage(),
     run: vm && route.run ? renderRun(vm, route.run, waiting.lost ? null : waiting.data) : "",
   });
 }
@@ -303,14 +306,9 @@ async function actOnCard(action, id) {
 export const WAITING_POLL_MS = 30000;
 let waiting = initialWaiting();
 
-function paintWaiting() {
-  paintSummaries();
-  write({ waiting: renderWaiting(waiting) });
-}
-
 async function requestWaiting(request) {
   waiting = { ...waiting, busy: request.action !== "list" };
-  paintWaiting();
+  paintSummaries();
   let response;
   try {
     const res = await postJson(`./api/waiting/${request.action}`, request.body);
@@ -318,18 +316,18 @@ async function requestWaiting(request) {
     if (request.action === "list" && !res.ok && waiting.available !== true) {
       // The page is not served by the local server (a static server has no such endpoint)
       waiting = { ...waiting, busy: false, available: false };
-      return paintWaiting();
+      return paintSummaries();
     }
     response = res.ok ? { ok: true, data: out, result: out?.result, url: out?.url } : { ok: false, error: out?.error ?? `HTTP ${res.status}` };
   } catch (err) {
     if (request.action === "list" && waiting.available !== true) {
       waiting = { ...waiting, busy: false, available: false };
-      return paintWaiting();
+      return paintSummaries();
     }
     response = { ok: false, error: `The local server did not answer: ${err.message}` };
   }
   waiting = applyWaitingResult(waiting, request, response);
-  paintWaiting();
+  paintSummaries();
   if (request.action !== "list") requestWaiting({ action: "list", body: {} });
 }
 
@@ -343,7 +341,7 @@ document.addEventListener("input", (e) => {
   if (wDraft) {
     waiting = { ...waiting, drafts: { ...waiting.drafts, [wDraft]: e.target.value } };
     // The page already shows this value: record the HTML without repainting, so typing is not interrupted
-    painted.waiting = renderWaiting(waiting);
+    painted.waiting = waitingPage();
   }
   if (looksFor) {
     find = { ...find, [looksFor]: e.target.value };
@@ -389,7 +387,7 @@ document.addEventListener("click", (e) => {
     if (wBtn.disabled) return;
     const { state, request } = clickWaiting(waiting, { action: wBtn.dataset.w, n: wBtn.dataset.n, of: wBtn.dataset.of });
     waiting = state;
-    paintWaiting();
+    paintSummaries();
     if (request) requestWaiting(request);
     return;
   }

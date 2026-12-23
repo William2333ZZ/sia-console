@@ -450,6 +450,7 @@ const wButton = (action, label, { n = "", tone = "", off = "", of = "" } = {}) =
   `<button type="button" class="btn${tone ? ` ${tone}` : ""}" data-w="${esc(action)}"${n === "" ? "" : ` data-n="${esc(n)}"`}${of ? ` data-of="${esc(of)}"` : ""}${off}>${esc(label)}</button>`;
 
 const NOT_KNOWN = `<p class="hint note">Not known until the server answers.</p>`;
+const NOT_READ = `<p class="hint note">Not known: some of SIA's records could not be read.</p>`;
 const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
@@ -518,11 +519,11 @@ function renderOrder(o, sia) {
   return `<li class="order-card"><p class="slip-top">${kindStamp(orderKind(o))}<span class="slip-meta">#${esc(o.n)}</span></p><h3 class="order-title">${esc(o.title)}</h3><p class="hint">${how}</p><div class="cmd">${command}<button type="button" class="btn small" data-copy="${esc(o.n)}">Copy</button></div></li>`;
 }
 
-function renderOrders(st) {
+function renderOrders(st, unread) {
   const { orders, home, setup, runsError } = st.data;
   if (!orders || setup) return "";
   // An empty list is "none" only while it is known: the records say it of the home's own Orders, and nobody says it of those on GitHub
-  const none = !home.local ? `<p class="hint note">This home keeps its Orders on GitHub. One that waits for your approval is listed there, not here.</p>` : st.lost ? NOT_KNOWN : runsError ? `<p class="err">The Orders could not be read: ${esc(runsError)}</p>` : empty("No Order waits for your approval.");
+  const none = !home.local ? `<p class="hint note">This home keeps its Orders on GitHub. One that waits for your approval is listed there, not here.</p>` : st.lost ? NOT_KNOWN : runsError ? `<p class="err">The Orders could not be read: ${esc(runsError)}</p>` : unread ? NOT_READ : empty("No Order waits for your approval.");
   return subHead("Orders to approve", orders.length ? `${orders.length} open` : "") + (orders.length ? `<ul>${orders.map((o) => renderOrder(o, home.sia)).join("")}</ul>` : none);
 }
 
@@ -531,7 +532,7 @@ function renderConfirm(st, off) {
   return `<div class="confirm" role="alert"><p>${esc(confirmText(c))}</p><div class="actions">${wButton("confirm", c.action === "stop" ? "Yes, stop" : `Yes, abandon Run ${c.n}`, { n: c.n ?? "", of: c.action, tone: "danger", off })}${wButton("cancel", "Cancel", { off })}</div></div>`;
 }
 
-function renderControls(st, off) {
+function renderControls(st, off, unread) {
   const d = st.data;
   if (d.setup) return "";
   const stop = st.confirm?.action === "stop" ? renderConfirm(st, off) : `<div class="actions stop-row">${wButton("stop", "Stop SIA", { off })}<p class="hint">Asks once before it runs <code>sia stop</code>.</p></div>`;
@@ -544,7 +545,7 @@ function renderControls(st, off) {
       return `<li class="run-row" data-run="${esc(r.n)}"><p class="slip-top"><b>Run ${esc(r.n)}</b>${kindStamp(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<p class="run-row-title">${esc(what)}</p>` : ""}${act}</li>`;
     })
     .join("");
-  const none = d.runsError ? `<p class="err">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : `<p class="hint note">No Run is stopped or waiting with all its answers.</p>`;
+  const none = d.runsError ? `<p class="err">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : unread ? NOT_READ : `<p class="hint note">No Run is stopped or waiting with all its answers.</p>`;
   const again = d.home.serial ? "" : `<p class="hint note">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>`;
   return `${subHead("Stop and resume")}${stop}${rows ? `<ul>${rows}</ul>${again}` : none}`;
 }
@@ -571,8 +572,8 @@ function renderOrderForm(st, off) {
 /** What stands for the word `sia` in the commands a page shows. */
 export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, type <code>${esc(sia)}</code>.`;
 
-/** The Needs you page below its head. Every piece of text from an item, a Run or an issue goes through esc(). */
-export function renderWaiting(st) {
+/** The Needs you page below its head. Every piece of text from an item, a Run or an issue goes through esc(). `notices` are the problems in SIA's data. */
+export function renderWaiting(st, notices = []) {
   const d = st.data;
   if (st.available === false) return empty("This page needs the local server.", "Open the console with <code>npm start</code>.");
   if (!d) return empty("Loading…");
@@ -587,8 +588,9 @@ export function renderWaiting(st) {
     st.busy && `<p class="note" role="status">Working…</p>`,
     d.setup && `<div class="note" role="status">${stamp("Not set up", "thick", "?")}${esc(d.setup.text)}<code class="command">${esc(d.setup.command)}</code></div>`,
   ].filter(Boolean).join("");
+  const unread = notices.some((x) => x.pages === null);
   const typed = d.home.sia ? `<p class="hint note">${typedSia("this page", d.home.sia)}</p>` : "";
-  return `<div class="needs-grid"><section class="needs-main">${subHead("Waiting on you", `<span>${count}</span>${refresh}`)}${says}${renderInbox(st, off)}${renderQuestions(st)}</section><div class="needs-side">${renderOrders(st)}${renderControls(st, off)}${typed}</div><section class="needs-form">${renderOrderForm(st, off)}</section></div>`;
+  return `<div class="needs-grid"><section class="needs-main">${subHead("Waiting on you", `<span>${count}</span>${refresh}`)}${says}${renderInbox(st, off)}${renderQuestions(st)}</section><div class="needs-side">${renderOrders(st, unread)}${renderControls(st, off, unread)}${typed}</div><section class="needs-form">${renderOrderForm(st, off)}</section></div>`;
 }
 
 // ---------- Chat with leader ----------
