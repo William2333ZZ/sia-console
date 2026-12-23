@@ -1,16 +1,33 @@
-// Pure functions for Home: one line on what the factory is doing, and the first steps for someone who has no Runs yet.
+// Pure functions for Home: what the factory is doing in a line and in numbers, and the first steps for someone who has no Runs yet.
 // Both say only what the data file, the "Waiting on you" list and the chat tell; anything else is said to be unknown.
-import { harnessLabel } from "./model.js";
+import { harnessLabel, versionText } from "./model.js";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** What is paused, and what that means. */
+export const pausedWhy = (p) => (p.key === "picking" ? "Picking is paused, so SIA does not choose new work by itself." : `${harnessLabel(p.key)} is paused, so it takes no new work.`);
+
 /** What the records give as reasons for no work: pauses, then a plan that is nearly used up. */
 export function idleReasons(vm) {
-  const paused = vm.paused.map((p) => (p.key === "picking" ? "Picking is paused, so SIA does not choose new work by itself." : `${harnessLabel(p.key)} is paused, so it takes no new work.`));
   const plans = vm.capacities
     .filter((c) => c.level === "critical") // never an old reading
     .map((c) => `${c.harnessLabel} has used ${c.tokens ? "today's token limit" : `${c.percent}% of its plan`}${c.resetsAt ? ` (resets ${c.resetsAt})` : ""}.`);
-  return [...paused, ...plans];
+  return [...vm.paused.map(pausedWhy), ...plans];
+}
+
+/**
+ * The numbers that the menu, Home and Factory share, so that no two pages count differently. null: not known now, which is never
+ * said as 0. Who works is only told of data that is read and not stale; `needs` is needsSummary's.
+ */
+export function figures(vm, needs) {
+  const heard = vm !== null && vm.source.contact === "live" && vm.age?.level !== "stale" && vm.records !== "unreadable";
+  const waits = needs.state === "ok" && (needs.count > 0 || !needs.problem);
+  return {
+    busy: heard && vm.seatsKnown ? `${vm.seatBusy}/${vm.seatTotal}` : null,
+    inFlight: heard ? vm.runs.filter((r) => r.state === "running").length : null,
+    waiting: waits ? `${needs.count}${needs.problem ? "+" : ""}` : null,
+    version: vm?.version === null || vm?.version === undefined ? null : versionText(vm.version),
+  };
 }
 
 const START_AGAIN = "Start it again with npm start; this page then goes on by itself.";

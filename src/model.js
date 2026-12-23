@@ -31,17 +31,9 @@ export const FILTER_GROUPS = [
   { key: "agency", label: "Agency" },
   { key: "category", label: "Line" },
 ];
-export const RELEASE_LIMIT = 12;
 export const FEED_LIMIT = 30;
 export const DECISION_LIMIT = 30;
 export const THINKING_LIMIT = 6;
-/** A segment narrower than this share of the axis carries no text. */
-export const MIN_LABEL_PCT = 6;
-export const LONG_LABEL_PCT = 16;
-/** A segment narrower than this loses its side padding (about 8px in all, which would widen so narrow a block: 2.7% at 375 wide, 1% at 1440). */
-export const THIN_PCT = 3;
-/** A segment narrower than this has no status mark either (colour and hover only). */
-export const MIN_MARK_PCT = 2;
 /** Neighbouring segments of one Run and Station merge when the gap is at most this many ms. */
 export const MERGE_GAP_MS = 1000;
 /** Smallest drawn width (% of the axis). A shorter segment is widened to it, without covering a neighbour or crossing the "now" line. */
@@ -92,11 +84,23 @@ export function formatClock(iso) {
   return m ? `${m[1]}:${m[2]}` : null;
 }
 
+/** The moment written in the ISO string, for the masthead: { time: "16:27:44", zone: "+08:00" }. */
+export function formatMoment(iso) {
+  const m = /T(\d{2}:\d{2}(?::\d{2})?)[\d.]*(Z|[+-]\d{2}:\d{2})?$/.exec(String(iso ?? ""));
+  return m ? { time: m[1], zone: m[2] ?? "" } : null;
+}
+
+/** "23 December 2026" for the day written in the ISO string. */
+export function formatDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
+  return m && MONTHS[Number(m[2]) - 1] ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
+}
+
 export function formatDateTime(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso ?? ""));
-  return m ? `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])} ${m[4]}:${m[5]}` : null;
+  return m ? `${MONTHS[Number(m[2]) - 1]?.slice(0, 3) ?? m[2]} ${Number(m[3])} ${m[4]}:${m[5]}` : null;
 }
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // ---------- Time axis ----------
 
@@ -107,6 +111,13 @@ export function parseWindow(raw) {
   const end = toMs(raw.end);
   if (start === null || end === null || end <= start) return null;
   return { start, end, span: end - start, startIso: str(raw.start), minutes: Math.round((end - start) / 60000) };
+}
+
+/** The last `minutes` of a window, or all of it when it is not longer than that or `minutes` is not given. */
+export function lastPart(win, minutes = null) {
+  if (!win || num(minutes) === null || minutes <= 0 || win.minutes <= minutes) return win;
+  const span = minutes * 60000;
+  return { ...win, start: win.end - span, span, minutes };
 }
 
 /** A moment -> % along the axis (not clipped; may be < 0 or > 100). */
@@ -507,8 +518,6 @@ export function buildLine(raw, rawSeats = []) {
 
 function buildSegments(rawSegs, win, now, paintOf = null) {
   const segs = cleanSegments(rawSegs, win, now);
-  const runs = [];
-  const runIndex = new Map();
   const boxes = applyMinWidth(
     segs.map((s) => {
       const left = round2(toPct(s.startMs, win));
@@ -516,56 +525,27 @@ function buildSegments(rawSegs, win, now, paintOf = null) {
     }),
     nowPct(now, win) ?? 100,
   );
-  const items = segs.map((s, i) => {
-    const { left, width } = boxes[i];
-    if (!runIndex.has(s.run)) {
-      runIndex.set(s.run, runs.length);
-      runs.push({ run: s.run, item: s.item, title: s.title, startMs: s.startMs, endMs: s.endMs });
-    }
-    const r = runs[runIndex.get(s.run)];
-    r.startMs = Math.min(r.startMs, s.startMs);
-    r.endMs = Math.max(r.endMs, s.endMs);
+  return segs.map((s, i) => {
+    const paint = paintOf ? paintOf(s.station) : null;
     return {
       run: s.run,
-      runTone: runIndex.get(s.run) % 2 ? "b" : "a",
       item: s.item,
       title: s.title,
       station: s.station,
-      paint: paintOf ? paintOf(s.station) : null,
-      stationLabel: paintOf ? paintOf(s.station).label : stationLabel(s.station),
-      known: paintOf ? paintOf(s.station).known : isKnownStation(s.station),
-      category: s.category,
-      lineKey: lineKey(s.category, s.line),
+      paint,
+      stationLabel: paint ? paint.label : stationLabel(s.station),
+      known: paint ? paint.known : isKnownStation(s.station),
       lineLabel: lineLabel(lineKey(s.category, s.line)),
       agency: s.agency,
       live: s.live,
       parts: s.raw,
       // Stable id: Run + Station + the real start in the data (not the clipped one).
       segId: `${s.run}|${s.station}|${s.realStart}`,
-      left,
-      width,
-      showText: width >= MIN_LABEL_PCT,
-      showMark: width >= MIN_MARK_PCT,
-      showLong: width >= LONG_LABEL_PCT,
-      thin: width < THIN_PCT,
+      ...boxes[i],
       timeText: `${formatClockMs(s.startMs, win)}–${formatClockMs(s.endMs, win)} (${formatDuration(s.endMs - s.startMs)})`,
       clippedStart: s.clippedStart,
-      clippedEnd: s.clippedEnd,
     };
   });
-  // The band is the bounding box of the Run's drawn boxes. Those are already laid out disjoint,
-  // so the bands of two Runs disjoint in time do not overlap, and no box leaves its band.
-  const runSpans = runs.map((r) => {
-    let lo = Infinity;
-    let hi = -Infinity;
-    items.forEach((it) => {
-      if (it.run !== r.run) return;
-      lo = Math.min(lo, it.left);
-      hi = Math.max(hi, round2(it.left + it.width));
-    });
-    return { run: r.run, left: lo, width: round2(hi - lo), tone: runIndex.get(r.run) % 2 ? "b" : "a" };
-  });
-  return { items, runSpans };
 }
 
 function formatClockMs(ms, win) {
@@ -676,13 +656,10 @@ function compareId(a, b) {
 }
 
 export function buildSeat(raw, ctx) {
-  const { win, now, releases } = ctx;
+  const { win, now } = ctx;
   const id = isObj(raw) ? raw.id : null;
   const busy = raw.state === "busy";
-  const { items, runSpans } = win ? buildSegments(raw.segments, win, now, ctx.paintOf ?? null) :{ items: [], runSpans: [] };
-  const marks = releases
-    .filter((r) => r.seat !== null && String(r.seat) === String(id) && r.ms !== null && win && r.ms >= win.start && r.ms <= win.end)
-    .map((r) => ({ version: r.version, left: round2(toPct(r.ms, win)), at: r.at }));
+  const items = win ? buildSegments(raw.segments, win, now, ctx.paintOf ?? null) : [];
   const idle = busy ? null : idleFor(raw.segments, now);
   // Who works comes from the records. An exporter that could not read them calls every Seat idle; that is not known.
   const unknown = ctx.records === "unreadable" && !busy;
@@ -700,12 +677,8 @@ export function buildSeat(raw, ctx) {
     currentRun: str(raw.current?.run),
     current: busy ? buildCurrent(raw.current, raw, ctx.paintOf ?? null) : null,
     idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
-    idleLine: busy ? "" : unknown ? "Unknown" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),
-    hasSegments: list(raw.segments).length > 0,
+    idleLine: busy ? "" : unknown ? "Unknown" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, ctx.windowMinutes ?? null),
     segments: items,
-    runSpans,
-    marks,
-    now: win ? nowPct(now, win) : null,
   };
 }
 
@@ -767,7 +740,7 @@ export function buildPaused(raw) {
     .map((p) => ({ key: p, label: labelOf(PAUSED_LABELS, p, harnessLabel(p)) }));
 }
 
-// ---------- Decisions / feed / versions ----------
+// ---------- Decisions / feed ----------
 
 export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
   const all = list(raw)
@@ -812,26 +785,10 @@ export function buildFeed(raw, limit = FEED_LIMIT, names = new Map()) {
   return { count: items.length, items: items.slice(0, limit) };
 }
 
-export function buildReleases(raw, limit = RELEASE_LIMIT) {
-  const items = list(raw)
-    .filter(isObj)
-    .map((r) => ({
-      version: num(r.version) ?? str(r.version),
-      summary: str(r.summary),
-      item: num(r.item),
-      run: str(r.run),
-      seat: r.seat === null || r.seat === undefined ? null : r.seat,
-      ms: toMs(r.at),
-      at: formatClock(r.at),
-      date: formatDateTime(r.at),
-    }))
-    .sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity));
-  return { count: items.length, all: items, items: items.slice(0, limit) };
-}
-
 // ---------- Recent deliverables ----------
 
 export const DELIVERABLE_LIMIT = 30;
+export const versionText = (v) => (typeof v === "number" ? `v${v}` : str(v));
 export const agencyLabel = (a) => (str(a).toLowerCase() === "sia" ? "SIA" : str(a));
 
 /** Only http(s) is a link; anything else (javascript: and so on) is not. */
@@ -892,6 +849,7 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
   return {
     count: shown.length,
     total: all.length,
+    all, // whatever the filter
     items: shown.slice(0, limit),
     filter: wanted.map((a) => agencyLabel(a)),
     today: order.map((a) => ({ agency: a, label: agencyLabel(a), count: today.get(a) })),
@@ -1011,7 +969,7 @@ export function dataAge(generatedAt, clock) {
   return { level: ms > AGE_WARN_MS ? "stale" : "old", text: formatSpan(ms), asOf: formatDateTime(generatedAt) };
 }
 
-// ---------- Run detail ----------
+// ---------- Runs ----------
 
 /** Run states the exporter writes; any other value is shown as it is. */
 export const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", abandoned: "Abandoned", ended: "Ended" };
@@ -1044,23 +1002,8 @@ export function runOrdinal(id) {
   return `Run ${m ? m[1] : str(id)}`;
 }
 
-/** A click on a segment: the selected Run closes (null), a segment with no Run id changes nothing, otherwise select it. */
-export function pickRun(current, clicked) {
-  const id = str(clicked);
-  if (id === "") return current ?? null;
-  return current === id ? null : id;
-}
-
-/** The selected Run -> detail view model. None selected: null; not in runs: {missing: true}. */
-export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(), paintOf = null) {
-  if (runId === null || runId === undefined || runId === "") return null;
-  const id = str(runId);
-  const raw = Array.isArray(rawRuns) ? rawRuns.find((r) => isObj(r) && str(r.id) === id) : null;
-  return raw ? describeRun(raw, now, names, paintOf) : { id, ordinal: runOrdinal(id), missing: true };
-}
-
-/** One entry of `runs` -> what the page says about that Run: the Runs list, the Run page and the side panel all use it. */
-function describeRun(raw, now, names, paintOf) {
+/** One entry of `runs` -> what the page says about that Run: the Runs list, the Run page and the Seats all use it. */
+function describeRun(raw, now, names, paintOf, today) {
   const id = str(raw.id);
   const visits = list(raw.stations).filter(isObj);
   const days = new Set([raw.started, raw.ended, ...visits.map((s) => s.start)].filter(Boolean).map((iso) => str(iso).slice(0, 10)));
@@ -1089,12 +1032,12 @@ function describeRun(raw, now, names, paintOf) {
   return {
     id,
     ordinal: runOrdinal(id),
-    missing: false,
     item: num(raw.item),
     title: str(raw.title),
     ref: { text: ref, url: safeUrl(ref) },
     agency: str(raw.agency),
     seat,
+    seatId: str(raw.seat),
     line: lineLabel(lineKey(raw.category, raw.line)),
     picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),
     state,
@@ -1102,7 +1045,8 @@ function describeRun(raw, now, names, paintOf) {
     stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
     startMs: s0,
     startedAt: formatDateTime(raw.started),
-    startText: clock(raw.started),
+    // A Run of another day says which one, also where only its times are shown
+    startText: str(raw.started).slice(0, 10) === today ? clock(raw.started) : formatDateTime(raw.started),
     endText: e0 === null ? "" : clock(raw.ended),
     endedAt: formatDateTime(raw.ended),
     totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
@@ -1219,7 +1163,6 @@ export function buildConsole(data, opts = {}) {
   const d = isObj(data) ? data : {};
   const win = parseWindow(d.window);
   const now = toMs(d.generated_at) ?? (win ? win.end : Date.now());
-  const releases = buildReleases(d.releases);
   const rawSeats = list(d.seats).filter(isObj);
   const pipeNames = isObj(d.pipelines) ? Object.keys(d.pipelines) : [];
   const deliverAgencies = [...list(d.agencies), ...pipeNames, ...list(d.deliverables).filter(isObj).map((x) => x.agency)];
@@ -1229,7 +1172,9 @@ export function buildConsole(data, opts = {}) {
   const line = buildLine(d.line, rawSeats);
   const paintOf = line ? line.paintOf : null;
   const records = recordsOf(d);
-  const ctx = { win, now, releases: releases.all, paintOf, records };
+  // The part of the window that is on the timeline
+  const view = lastPart(win, opts.range);
+  const ctx = { win: view, windowMinutes: win?.minutes ?? null, now, paintOf, records };
   const seats = rawSeats
     .slice()
     .sort((a, b) => compareId(a.id, b.id))
@@ -1245,11 +1190,8 @@ export function buildConsole(data, opts = {}) {
   const inWindow = list(d.runs).filter((r) => isObj(r) && str(r.id) !== "");
   const listed = new Set(inWindow.map((r) => str(r.id)));
   const olderRuns = list(d.older_runs).filter((r) => isObj(r) && str(r.id) !== "" && !listed.has(str(r.id)));
-  const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
-    selectedRun,
-    detail: buildRunDetail(d.runs, selectedRun, now, win, names, paintOf),
-    runs: [...inWindow, ...olderRuns].map((r) => describeRun(r, now, names, paintOf)),
+    runs: [...inWindow, ...olderRuns].map((r) => describeRun(r, now, names, paintOf, str(d.generated_at).slice(0, 10))),
     // Older exporters wrote the Runs of the window only
     listsOlderRuns: Array.isArray(d.older_runs),
     work: buildWork(seats.map((x) => x.vm), rawSeats, now),
@@ -1263,6 +1205,8 @@ export function buildConsole(data, opts = {}) {
     // clock is the moment of viewing, from main.js.
     age: dataAge(d.generated_at, opts.clock),
     asOf: formatDateTime(d.generated_at),
+    moment: formatMoment(d.generated_at),
+    day: formatDay(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
     versionToday: num(ver.today),
     // null: not known. Never 0 for records that were not read.
@@ -1274,8 +1218,9 @@ export function buildConsole(data, opts = {}) {
     capacities: buildCapacities(d.capacity, viewed),
     paused: buildPaused(d.paused),
     window: win ? { minutes: win.minutes, from: formatClockMs(win.start, win), to: formatClockMs(win.end, win) } : null,
-    ticks: buildTicks(win),
-    nowPct: win ? nowPct(now, win) : null,
+    view: view ? { minutes: view.minutes, from: formatClockMs(view.start, view) } : null,
+    ticks: buildTicks(view),
+    nowPct: nowPct(now, view),
     filters,
     selection,
     selectedCount: Object.values(selection).reduce((n, a) => n + a.length, 0),
@@ -1284,7 +1229,6 @@ export function buildConsole(data, opts = {}) {
     pipelines: buildPipelines(d.pipelines, selection),
     decisions: buildDecisions(d.decisions, now),
     feed: buildFeed(d.feed, FEED_LIMIT, names),
-    releases: { count: releases.count, items: releases.items },
     deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies), releases: d.releases, names }),
   };
 }

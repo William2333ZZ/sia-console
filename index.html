@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="light dark">
   <title>SIA console</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./src/styles/tokens.css">
@@ -12,93 +12,147 @@
   <script type="module" src="./src/main.js"></script>
 </head>
 <body>
-  <nav class="rail" aria-label="Pages">
-    <div class="rail-pages" data-slot="nav"></div>
-    <button type="button" class="rail-item" id="theme-toggle" aria-pressed="false"></button>
-  </nav>
-  <main class="wrap">
+  <button type="button" class="skip" id="skip">Skip to content</button>
+  <header class="xhead">
+    <div class="xhead-top">
+      <a class="brand" href="#/" aria-label="SIA, home page"><span class="brand-mark">SIA</span><span class="brand-sub">Super Intelligent Agency<span class="brand-dir" data-slot="home-dir"></span></span></a>
+      <div class="xhead-meta">
+        <span class="meta-clock" data-slot="clock"></span>
+        <button type="button" class="mode-btn" id="theme-toggle"></button>
+      </div>
+    </div>
+  </header>
+  <div class="nav-wrap"><nav aria-label="Pages" data-slot="nav"></nav></div>
+  <main>
     <div data-slot="banner" hidden></div>
     <div data-slot="notices" hidden></div>
 
-    <section class="page page-home" data-page="home" aria-labelledby="home-title">
-      <div data-slot="now"></div>
+    <section class="page" data-page="home" aria-labelledby="home-title">
       <header class="page-head">
-        <h1 id="home-title" tabindex="-1">What should the factory do next?</h1>
-        <p class="page-about" data-slot="home-about">Tell the leader in your own words. It writes the Order; you decide whether it is filed.</p>
-      </header>
-      <section class="card chat" aria-label="Chat with leader">
-        <div class="card-head"><h2>Chat with leader</h2></div>
-        <div class="chat-scroll" data-slot="chat-scroll">
-          <ol class="chat-log" data-slot="chat-log" aria-live="polite"></ol>
-          <div data-slot="chat-pending"></div>
+        <p class="eyebrow"><span class="eyebrow-id">01</span>Leader</p>
+        <div class="page-head-grid">
+          <h1 class="page-title is-statement" id="home-title" tabindex="-1">What should the factory do next?</h1>
+          <div class="page-aside">
+            <p class="page-desc" data-slot="home-about">Tell the leader in your own words. It drafts an Order; you decide whether it is filed.</p>
+            <p class="page-aside-meta head-date" data-slot="dateline"></p>
+          </div>
         </div>
-        <p class="chat-notice" data-slot="chat-notice" role="status" hidden></p>
-        <form class="chat-form" id="chat-form">
-          <textarea id="chat-input" rows="3" maxlength="8000" placeholder="For example: add a dark mode to my app" aria-label="Message to leader"></textarea>
-          <div class="chat-actions"><small class="chat-hint">Enter sends, Shift+Enter breaks the line. leader replies once per message, on your plan.</small><button type="submit" class="btn btn-primary" id="chat-send" disabled>Send</button></div>
-        </form>
-      </section>
-      <div class="home-needs" data-slot="home-needs"></div>
-      <div data-slot="steps"></div>
-    </section>
-
-    <section class="page" data-page="factory" aria-labelledby="factory-title" hidden>
-      <header class="page-head">
-        <h1 id="factory-title" tabindex="-1">Factory</h1>
-        <p class="page-about">Who is working, live. Select a block to see its Run.</p>
       </header>
-      <section class="card numbers" data-slot="header" aria-label="In numbers"><p class="empty">Loading…</p></section>
-      <section class="filters" data-slot="filters" aria-label="Filters" hidden></section>
-      <div class="factory">
-        <section class="card timeline" data-slot="timeline" aria-label="Timeline"></section>
-        <section class="card detail" data-slot="detail" aria-label="Run detail" hidden></section>
+      <div class="home-grid">
+        <section class="home-chat" aria-labelledby="chat-title">
+          <div class="sub-head"><h2 class="sub-title" id="chat-title">Leader</h2><p class="sub-meta"><span class="mono">Claude Code · on your plan</span></p></div>
+          <div class="chat-scroll" data-slot="chat-scroll">
+            <ol data-slot="chat-log" aria-live="polite"></ol>
+            <div data-slot="chat-pending"></div>
+          </div>
+          <p class="err" data-slot="chat-notice" role="status" hidden></p>
+          <form class="composer" id="chat-form">
+            <textarea id="chat-input" rows="3" maxlength="8000" placeholder="Tell the leader what you want next…" aria-label="Message to the leader"></textarea>
+            <div class="composer-bar"><p class="composer-hint">Enter sends · Shift+Enter breaks the line</p><button type="submit" class="btn primary" id="chat-send" disabled>Send</button></div>
+          </form>
+        </section>
+        <aside class="home-now" data-slot="now" aria-label="Now"></aside>
+        <section class="home-needs" data-slot="home-needs" aria-label="Needs you"></section>
+        <section class="home-steps" data-slot="steps" aria-label="First steps"></section>
+        <section class="home-latest" data-slot="latest" aria-label="Latest delivery"></section>
       </div>
     </section>
 
-    <section class="page page-runs" data-page="runs" aria-labelledby="runs-title" hidden>
-      <header class="page-head">
-        <h1 id="runs-title" tabindex="-1">Runs</h1>
-        <p class="page-about">Each Run is one Order on its way through the factory. Open one to see where it is.</p>
+    <section class="page" data-page="factory" aria-labelledby="factory-title" hidden>
+      <header class="page-head is-short">
+        <p class="eyebrow"><span class="eyebrow-id">02</span>Operations</p>
+        <div class="page-head-grid">
+          <h1 class="page-title" id="factory-title" tabindex="-1">Factory</h1>
+          <div class="page-aside">
+            <p class="page-desc">Who is working on what. Every bar is one Station of one Run; select it to open that Run.</p>
+            <p class="page-aside-meta head-figures" data-slot="factory-figures"></p>
+          </div>
+        </div>
       </header>
-      <div class="stack" data-slot="runs"></div>
+      <div data-slot="factory-state"></div>
+      <div class="factory-bar">
+        <p class="factory-window" data-slot="factory-window"></p>
+        <div class="seg" role="group" aria-label="Time range" data-slot="range"></div>
+        <div class="filters" data-slot="filters"></div>
+      </div>
+      <section data-slot="timeline" aria-label="Timeline"></section>
+      <section data-slot="seats" aria-label="Seats"></section>
     </section>
 
-    <section class="page page-runs" data-page="run" aria-labelledby="run-title" hidden>
-      <div class="stack" data-slot="run"></div>
+    <section class="page" data-page="runs" aria-labelledby="runs-title" hidden>
+      <header class="page-head">
+        <p class="eyebrow"><span class="eyebrow-id">03</span>Ledger</p>
+        <div class="page-head-grid">
+          <h1 class="page-title" id="runs-title" tabindex="-1">Runs</h1>
+          <div class="page-aside">
+            <p class="page-desc">Each Run is one Order on its way through the factory. Open one to read its Stations and its result.</p>
+            <p class="page-aside-meta head-figures" data-slot="runs-figures"></p>
+          </div>
+        </div>
+      </header>
+      <div class="sub-head"><h2 class="sub-title">All Runs</h2><p class="sub-meta" data-slot="runs-count" role="status"></p></div>
+      <div class="runs-tools">
+        <label class="runs-search"><span class="search-k">Find</span><input type="search" id="runs-find" data-find="text" placeholder="Title, Run id or Order" aria-label="Find a Run"></label>
+        <div class="runs-picks" data-slot="runs-picks"></div>
+      </div>
+      <div data-slot="runs"></div>
     </section>
 
-    <section class="page page-needs" data-page="needs" aria-labelledby="needs-title" hidden>
+    <section class="page" data-page="run" aria-labelledby="run-title" data-slot="run" hidden></section>
+
+    <section class="page" data-page="needs" aria-labelledby="needs-title" hidden>
       <header class="page-head">
-        <h1 id="needs-title" tabindex="-1">Needs you</h1>
-        <p class="page-about">Questions and verdicts only you can give, and the controls to stop or resume work.</p>
+        <p class="eyebrow"><span class="eyebrow-id">04</span>Waiting</p>
+        <div class="page-head-grid">
+          <h1 class="page-title" id="needs-title" tabindex="-1">Needs you</h1>
+          <div class="page-aside">
+            <p class="page-desc">Questions and approvals from a Run, Orders waiting to be approved, and the controls to stop or resume SIA.</p>
+            <p class="page-aside-meta head-figures" data-slot="needs-figures"></p>
+          </div>
+        </div>
       </header>
-      <section class="card waiting" data-slot="waiting" lang="en" aria-label="Waiting on you"></section>
+      <div data-slot="waiting"></div>
     </section>
 
     <section class="page" data-page="results" aria-labelledby="results-title" hidden>
       <header class="page-head">
-        <h1 id="results-title" tabindex="-1">Results</h1>
-        <p class="page-about">What the factory delivered, what was decided for you, and what just happened.</p>
-      </header>
-      <div class="filters" data-slot="results-filter"></div>
-      <div class="results">
-        <section class="card deliverables" data-slot="deliverables" aria-label="Recent deliverables"></section>
-        <div class="side">
-          <section class="card" data-slot="decisions" aria-label="Decisions"></section>
-          <section class="card" data-slot="feed" aria-label="Happening now"></section>
+        <p class="eyebrow"><span class="eyebrow-id">05</span>Delivered &amp; decided</p>
+        <div class="page-head-grid">
+          <h1 class="page-title" id="results-title" tabindex="-1">Results</h1>
+          <div class="page-aside">
+            <p class="page-desc">What was delivered, what was decided for you, and what just happened.</p>
+            <p class="page-aside-meta head-figures" data-slot="results-figures"></p>
+          </div>
         </div>
+      </header>
+      <div class="filters is-row" data-slot="results-filter" hidden></div>
+      <div class="columns">
+        <div>
+          <section data-slot="deliverables" aria-label="Delivered"></section>
+          <section data-slot="feed" aria-label="Dispatches"></section>
+        </div>
+        <section data-slot="decisions" aria-label="Decided"></section>
       </div>
     </section>
 
     <section class="page" data-page="lines" aria-labelledby="lines-title" hidden>
       <header class="page-head">
-        <h1 id="lines-title" tabindex="-1">Lines</h1>
-        <p class="page-about">A Line is the set of Stations one kind of work goes through.</p>
+        <p class="eyebrow"><span class="eyebrow-id">06</span>Pipelines</p>
+        <div class="page-head-grid">
+          <h1 class="page-title" id="lines-title" tabindex="-1">Lines</h1>
+          <div class="page-aside">
+            <p class="page-desc">What each Line is built to do, what only you can give it, and how much room is left.</p>
+            <p class="page-aside-meta head-figures" data-slot="lines-figures"></p>
+          </div>
+        </div>
       </header>
-      <div class="filters" data-slot="lines-filter"></div>
-      <section class="card pipelines" data-slot="pipelines" aria-label="Line" hidden></section>
-      <div data-slot="no-lines"></div>
+      <div class="filters is-row" data-slot="lines-filter" hidden></div>
+      <div class="columns">
+        <section data-slot="pipelines" aria-label="Lines"></section>
+        <aside data-slot="lines-side" aria-label="Capacity"></aside>
+      </div>
     </section>
   </main>
+  <footer class="foot"><div class="foot-in"><p><b>SIA console</b></p><p>Shows what SIA's own records say, read again every few seconds</p></div></footer>
 </body>
 </html>
