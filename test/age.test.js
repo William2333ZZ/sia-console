@@ -1,47 +1,50 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildConsole, dataAge, AGE_SHOW_MS, AGE_WARN_MS } from "../src/model.js";
-import { renderConsole, renderAge } from "../src/render.js";
+import { renderConsole } from "../src/render.js";
 
 const AT = "2026-12-14T10:00:00+08:00";
 const T0 = Date.parse(AT);
 const DATA = { generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, seats: [] };
-const banner = (ageMs, source) => renderConsole(buildConsole(DATA, { clock: T0 + ageMs, ...(source ? { source } : {}) })).banner;
+const at = (ageMs, source) => renderConsole(buildConsole(DATA, { clock: T0 + ageMs, ...(source ? { source } : {}) }));
+const banner = (ageMs, source) => at(ageMs, source).banner;
+const clock = (ageMs) => at(ageMs).clock.replace(/<[^>]*>/g, "");
 
-test("30 秒以内的数据不写新旧；刚过 30 秒就写", () => {
+test("data up to 30 seconds old says no age; just past 30 seconds it does, in the masthead", () => {
   assert.equal(AGE_SHOW_MS, 30000);
   assert.equal(dataAge(AT, T0), null);
   assert.equal(dataAge(AT, T0 + 30000), null);
-  assert.equal(banner(30000), "");
+  assert.equal(clock(30000), "as of 10:00:00 +08:00");
   assert.deepEqual(dataAge(AT, T0 + 30001), { level: "old", text: "30 s", asOf: "Dec 14 10:00" });
-  assert.match(banner(45000), /class="age"[^>]*>.*Data is 45 s old/);
-  assert.match(banner(2 * 60000 + 5000), /Data is 2 min old/);
-  assert.doesNotMatch(banner(2 * 60000), /Stale data|role="alert"/);
+  assert.equal(clock(45000), "as of 10:00:00 · 45 s old");
+  assert.equal(clock(2 * 60000 + 5000), "as of 10:00:00 · 2 min old");
+  assert.equal(banner(2 * 60000), "", "no alarm yet");
 });
 
-test("刚好 5 分钟还只是写新旧；过了 5 分钟是警告", () => {
+test("at 5 minutes the page still only says the age; past 5 minutes it is a warning", () => {
   assert.equal(AGE_WARN_MS, 300000);
   assert.equal(dataAge(AT, T0 + 300000).level, "old");
-  assert.doesNotMatch(banner(300000), /Stale data/);
+  assert.equal(banner(300000), "");
+  assert.equal(clock(300000), "as of 10:00:00 · 5 min old");
   assert.equal(dataAge(AT, T0 + 300001).level, "stale");
   const html = banner(300001);
-  assert.match(html, /class="banner banner-stale" role="alert"/);
-  assert.match(html, /<strong>Stale data<\/strong>/);
+  assert.match(html, /class="banner is-alert" role="alert"/);
+  assert.match(html, /<span aria-hidden="true">✕<\/span><span>Stale data<\/span>/, "a mark and words, not colour alone");
   assert.match(html, /The data is 5 min old \(Dec 14 10:00\)/);
-  assert.match(html, /<svg/, "警告不只靠颜色：有图标和文字");
+  assert.match(clock(300001), /^as of Dec 14 10:00, not current$/);
   assert.match(banner(2 * 24 * 3600000 + 3 * 3600000), /The data is 2 d 3 h old/);
 });
 
-test("算不出来就不写：没有 generated_at、没有时钟、数据的时间在将来", () => {
+test("an age that cannot be told is not told: no generated_at, no clock, or a time in the future", () => {
   assert.equal(dataAge(undefined, T0 + 999999), null);
   assert.equal(dataAge("不是时间", T0 + 999999), null);
   assert.equal(dataAge(AT, undefined), null);
   assert.equal(dataAge(AT, T0 - 60000), null);
-  assert.equal(renderAge(null), "");
+  assert.equal(at(-60000).clock.includes("old"), false);
   assert.equal(renderConsole(buildConsole(DATA)).banner, "");
 });
 
-test("数据的校验问题不进新旧提示", () => {
+test("problems in the data are not part of the notice about its age", () => {
   const both = banner(999999, { kind: "live", contact: "live", reason: "", warnings: ["x"] });
   assert.match(both, /Stale data/);
   assert.doesNotMatch(both, />x</);

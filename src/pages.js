@@ -40,7 +40,7 @@ export const renderFactoryFigures = (figs) => figure(figs.busy, "Seats busy") + 
 export function renderNeedsFigures(needs, figs) {
   if (needs.state === "offline" || needs.state === "loading") return "";
   const orders = needs.items.filter((i) => APPROVE_KINDS.includes(i.kind)).length;
-  return figure(figs.waiting, "open") + (figs.waiting !== null && orders ? figure(orders, "to approve") : "");
+  return figure(figs.waiting, "open") + (figs.waiting !== null && orders ? figure(orders, orders === 1 ? "Order to approve" : "Orders to approve") : "");
 }
 
 // ---------- Home ----------

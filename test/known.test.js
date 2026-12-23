@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildConsole, resolveSource } from "../src/model.js";
-import { factoryNow, firstSteps } from "../src/home.js";
-import { renderHomeNeeds, renderNav, renderRuns } from "../src/pages.js";
-import { renderConsole, renderHeader, renderNotices, renderWaiting } from "../src/render.js";
+import { factoryNow, figures, firstSteps } from "../src/home.js";
+import { renderHomeNeeds, renderNav, renderNow, renderRuns } from "../src/pages.js";
+import { renderConsole, renderNotices, renderWaiting } from "../src/render.js";
 import { listRuns } from "../src/runs.js";
 import { applyWaitingResult, initialWaiting, needsSummary } from "../src/waiting.js";
 
@@ -20,6 +20,10 @@ const seen = (what, clock = NOW) => {
   const { data, source } = resolveSource({ live: null, liveError: "", liveParseError: "", last: null, ...what });
   return buildConsole(data, { source, clock });
 };
+const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const NOTHING = { state: "ok", count: 0, items: [], resumable: 0, problem: "" };
+/** What the menu says beside "Needs you". */
+const menu = (needs) => /href="#\/needs"[\s\S]*?(?:<span class="nav-c">([^<]*)<\/span>)?<\/a>/.exec(renderNav({ page: "home" }, { needs, figs: figures(null, needs), vm: null }))[1] ?? "";
 const steps = (vm, waiting = READY()) => firstSteps({ vm, waiting, chat: CHAT });
 const SERVER_GONE = { ok: false, error: "The local server did not answer: Failed to fetch" };
 
@@ -95,27 +99,27 @@ test("records that cannot be read: what SIA does and how many Runs there were ar
     const list = renderRuns(vm, listRuns(vm.runs));
     assert.doesNotMatch(list, /No Runs here yet/);
     assert.match(list, /Runs are unknown/);
-    assert.match(renderHeader(vm), /<b class="num">—<span class="of">\/1/, "busy Seats come from the records too");
+    assert.match(text(renderNow(vm, now, figures(vm, NOTHING))), /Seats busy — not known Runs in flight — not known/, "busy Seats come from the records too");
   }
 });
 
 test("an idle Factory says only what is known: no hour without work when the records are unread, no next Run while something holds it back", () => {
-  const panel = (what, clock) => renderConsole(seen(what, clock)).timeline.match(/<div class="quiet">[\s\S]*?<\/p><\/div><\/div>/)[0].replace(/<[^>]*>/g, " ");
+  const standing = (what, clock) => text(renderConsole(seen(what, clock))["factory-state"]);
   const promise = /next Run shows up/;
-  assert.match(panel({ live: DATA() }), /no work in the last hour[\s\S]*The next Run shows up here by itself/);
-  const unread = seen({ live: DATA({ records: "unreadable", run_stats: { total: null }, warnings: ["Cannot read events.jsonl"] }) });
-  const { timeline } = renderConsole(unread);
-  assert.match(timeline, /What SIA is doing is unknown[\s\S]*Its records could not be read/);
-  assert.match(timeline, /<span class="state-text">Unknown<\/span>/);
-  assert.doesNotMatch(timeline, /no work in|Idle|next Run shows up/);
-  const picking = panel({ live: DATA({ paused: ["picking"] }) });
+  assert.match(standing({ live: DATA() }), /no work in the last hour[\s\S]*The next Run shows up here by itself/);
+  const unread = renderConsole(seen({ live: DATA({ records: "unreadable", run_stats: { total: null }, warnings: ["Cannot read events.jsonl"] }) }));
+  assert.match(text(unread["factory-state"]), /What SIA is doing is unknown[\s\S]*Its records could not be read/);
+  assert.match(unread.timeline, /<em>Unknown<\/em>/);
+  assert.match(unread.seats, /<span>Unknown<\/span>/);
+  for (const block of [unread["factory-state"], unread.timeline, unread.seats]) assert.doesNotMatch(block, /no work in|Idle|next Run shows up/);
+  const picking = standing({ live: DATA({ paused: ["picking"] }) });
   assert.match(picking, /no work in the last hour[\s\S]*Picking is paused, so SIA does not choose new work by itself\./);
   assert.doesNotMatch(picking, promise);
-  const harness = panel({ live: DATA({ paused: ["picking", "claude-code"] }) });
+  const harness = standing({ live: DATA({ paused: ["picking", "claude-code"] }) });
   assert.match(harness, /Picking is paused[\s\S]*Claude Code is paused, so it takes no new work\./);
   assert.doesNotMatch(harness, promise);
-  assert.doesNotMatch(panel({ liveError: "Failed to fetch", last: DATA() }), promise, "the page hears nothing any more");
-  assert.doesNotMatch(panel({ live: DATA() }, NOW + 3600e3), promise, "the data is an hour old");
+  assert.doesNotMatch(standing({ liveError: "Failed to fetch", last: DATA() }), promise, "the page hears nothing any more");
+  assert.doesNotMatch(standing({ live: DATA() }, NOW + 3600e3), promise, "the data is an hour old");
 });
 
 test("before the first Run the list says so, and data from an older exporter still says what it covers", () => {
@@ -149,10 +153,10 @@ test("settings that could not be read: the Seats are unknown, not none", () => {
 
 test("a Seat whose Run waits for a decision is not called idle", () => {
   const wait = { run: "a-1", station: "wait", start: "2026-12-14T09:30:00+08:00", end: AT, live: true };
-  const html = renderConsole(seen({ live: DATA({ seats: [{ id: 1, state: "waiting", segments: [wait] }] }) })).timeline;
-  assert.match(html, /<span class="state-text">Waiting</);
-  assert.match(html, /<p class="say muted">Waiting for a decision</);
-  assert.doesNotMatch(html, /Idle/);
+  const html = renderConsole(seen({ live: DATA({ seats: [{ id: 1, state: "waiting", segments: [wait] }] }) }));
+  assert.match(html.timeline, /class="frow is-waiting"[\s\S]*<em>Waiting<\/em>/);
+  assert.match(html.seats, /<span>Waiting<\/span>[\s\S]*<p class="seat-title">Waiting for a decision<\/p>/);
+  for (const block of [html["factory-state"], html.timeline, html.seats]) assert.doesNotMatch(block, /Idle/);
 });
 
 test("the connect step does not say that old records are read now", () => {
@@ -172,7 +176,8 @@ test("a problem is told in plain words, only where it matters, with the raw text
   const [plain, raw] = on("factory").split("<details");
   assert.doesNotMatch(plain, /segments\[/);
   assert.match(raw, /seats\[0\]\.segments\[1\]: end is not after start, dropped/);
-  assert.match(on("factory"), /plan usage/i);
+  assert.doesNotMatch(on("factory"), /plan usage/i);
+  assert.match(on("lines"), /plan usage/i, "the plan readings are on the Lines page");
   assert.match(on("results"), /Decisions/);
   assert.match(on("lines"), /Line/);
   for (const page of ["home", "runs", "needs"]) assert.equal(on(page), "", page);
@@ -203,7 +208,7 @@ test("the server stops after a good list: what needs you is unknown, not nothing
     assert.doesNotMatch(home, /Nothing needs you/);
     assert.match(home, /unknown[\s\S]*did not answer/);
     if (count) assert.match(home, /1 thing waited/);
-    assert.match(renderNav({ page: "home" }, { needs, hasLines: false }), /class="badge"[^>]*>!<\/span><span class="sr">, unknown/);
+    assert.equal(menu(needs), "unknown");
     const panel = renderWaiting(st);
     assert.match(panel, /did not answer/);
     assert.doesNotMatch(panel, /Nothing is waiting on you|No Run is stopped or waiting|No open question issues|\d<\/span> open/);
@@ -223,10 +228,10 @@ test("Runs that could not be read are a problem: nothing says that nothing needs
   const needs = needsSummary(READY({ runsError: "live.json does not exist" }));
   assert.match(needs.problem, /live\.json does not exist/);
   assert.doesNotMatch(renderHomeNeeds(needs), /Nothing needs you/);
-  assert.match(renderNav({ page: "home" }, { needs, hasLines: false }), />!</);
+  assert.equal(menu(needs), "unknown");
 });
 
 test("a count beside a part that could not be read is at least that many", () => {
   const needs = needsSummary(READY({ inbox: INBOX([{ n: 1, kind: "question", about: "", text: "Q" }]), questions: { repo: "o/g", error: "HTTP 502" } }));
-  assert.match(renderNav({ page: "home" }, { needs, hasLines: false }), />1\+<\/span><span class="sr">, at least 1 waiting/);
+  assert.equal(menu(needs), "1+ open");
 });

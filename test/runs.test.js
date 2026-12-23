@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildConsole } from "../src/model.js";
-import { listRuns, runFlow } from "../src/runs.js";
-import { renderNoLines, renderRun, renderRuns } from "../src/pages.js";
+import { FIND_ALL, listRuns, pickFrom, runFlow } from "../src/runs.js";
+import { RUNS_FIRST, RUNS_MORE, renderRun, renderRunPicks, renderRuns, renderRunsCount, renderRunsFigures } from "../src/pages.js";
 import { renderConsole } from "../src/render.js";
 
 const evil = `<img src=x onerror="alert(1)">`;
@@ -16,6 +16,9 @@ const RUN = (id, state, stations, over = {}) => {
 };
 const vmOf = (runs, over = {}) => buildConsole({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, run_stats: { total: 295 }, seats: [{ id: 1, state: "idle", segments: [] }], runs, ...over }, { clock: Date.parse(AT) });
 const flowOf = (run) => runFlow(vmOf([run]).runs[0]);
+const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+/** The Stations section of a Run's page, a string for each row. */
+const stationRows = (html) => [...html.matchAll(/<li class="station[\s\S]*?<\/li>/g)].map((m) => m[0]);
 const nodes = (flow) => flow.nodes.map((s) => `${s.label}:${s.stateLabel}`);
 
 test("the list: live Runs first, then the newest; picking Runs are apart; a tab shows only when it has Runs or is asked for", () => {
@@ -40,7 +43,7 @@ test("a state the console does not know still has a tab and a row", () => {
   const vm = vmOf([RUN("a-1", "resting", ["implement"])]);
   const html = renderRuns(vm, listRuns(vm.runs));
   assert.match(html, /show=resting"[^>]*>resting/);
-  assert.match(html, /class="run-state rs-unknown"/);
+  assert.match(html, /<span class="stamp is-raw"><span aria-hidden="true">\?<\/span><span>resting<\/span>/);
 });
 
 test("the flow always shows the four Stations; the ones not reached are said to be not reached, not done", () => {
@@ -64,8 +67,11 @@ test("a Station whose last visit sent the work back is not shown as passed, in e
   }
   assert.equal(nodes(flowOf(RUN("a-1", "running", ["implement", "review", "implement", "review", "check"])))[1], "Review:Done", "the last visit let it through");
   const html = renderRun(vmOf([RUN("a-1", "running", ["implement", "review", "implement"])]), "a-1");
-  assert.match(html, /class="node is-back"/);
-  assert.equal(html.match(/<svg class="icon"[^>]*><path d="M5 12l5 5 9-11"\/><\/svg><span>Done/g), null, "no tick on the Station that sent it back, nor on the one at work");
+  const [implement, review, again] = stationRows(html);
+  assert.match(review, /<span aria-hidden="true">←<\/span><span>Sent back<\/span>/);
+  assert.match(text(again), /03 ● Implement [\s\S]*back from Review/);
+  assert.doesNotMatch(implement, /Sent back/);
+  assert.doesNotMatch(html, /✓/, "no tick on the Station that sent it back, nor on the one at work");
 });
 
 test("Deliver is not done while the Kernel's checks after it still run or have failed", () => {
@@ -87,7 +93,7 @@ test("a state named like a built-in is shown as its own word, with the mark for 
     assert.equal(vm.runs[0].stateLabel, state);
     const html = [renderRuns(vm, listRuns(vm.runs)), renderRun(vm, "a-1"), ...Object.values(renderConsole(vm))].join("");
     assert.doesNotMatch(html, /native code|\[object|undefined/);
-    assert.match(html, /class="run-state rs-unknown"/);
+    assert.ok(html.includes(`<span class="stamp is-raw"><span aria-hidden="true">?</span><span>${state}</span></span>`));
   }
 });
 
@@ -95,14 +101,14 @@ test("an abandoned Run has a proper name and its own mark", () => {
   const vm = vmOf([RUN("a-1", "abandoned", ["implement"])]);
   const html = renderRuns(vm, listRuns(vm.runs));
   assert.match(html, /show=abandoned"[^>]*>Abandoned/);
-  assert.match(html, /class="run-state rs-abandoned"/);
+  assert.match(html, /<span class="stamp dash"><span aria-hidden="true">⊘<\/span><span>Abandoned<\/span>/);
 });
 
-test("work sent back is counted per pair of Stations, with every visit's time added up", () => {
+test("work sent back is counted per pair of Stations, and every visit stands in the order it happened", () => {
   const flow = flowOf(RUN("a-1", "succeeded", ["implement", "review", "implement", "review", "check", "implement", "review", "check", "land"]));
   assert.deepEqual(flow.returns.map((r) => `${r.from}>${r.to} ${r.count}`), ["Review>Implement 1", "Check>Implement 1"]);
   assert.equal(flow.returnCount, 2);
-  assert.deepEqual([flow.nodes[0].visits, flow.nodes[0].ms], [3, 6 * 60000]);
+  assert.deepEqual(flow.steps.map((s) => s.label), ["Implement", "Review", "Implement", "Review", "Check", "Implement", "Review", "Check", "Deliver"]);
   assert.deepEqual(flow.steps.map((s) => s.backFrom).filter(Boolean), ["Review", "Check"]);
 });
 
@@ -113,7 +119,7 @@ test("the Kernel's checks after the Run's turn to land are the normal order, not
 
 test("waiting is told apart from the Stations, and waiting in between hides no way back", () => {
   const flow = flowOf(RUN("a-1", "waiting", ["implement", "review", "wait", "implement", "wait"]));
-  assert.deepEqual(flow.aside.map((a) => [a.label, a.count, a.ms > 0]), [["Waiting", 2, true]]);
+  assert.deepEqual(flow.steps.map((s) => `${s.label}:${s.state}`), ["Implement:done", "Review:back", "Waiting:seen", "Implement:wait", "Waiting:wait"]);
   assert.equal(flow.nodes[0].stateLabel, "Waiting here");
   assert.equal(flow.returnCount, 1);
 });
@@ -135,9 +141,10 @@ test("with a Line pack, a Run on that Line shows the Line's Stations and colours
 test("the Run page: state, times, result, a link to the Order, and no button", () => {
   const vm = vmOf([RUN("a-0061", "succeeded", ["implement", "review", "implement", "land"], { ref: "https://github.com/o/app/issues/7", result: "Added it.", link: "https://github.com/o/app/pull/9" })]);
   const html = renderRun(vm, "a-0061");
-  assert.match(html, /<h1 id="run-title" tabindex="-1">Work a-0061<\/h1>/);
+  assert.match(html, /<h1 class="run-title" id="run-title" tabindex="-1">Work a-0061<\/h1>/);
+  assert.match(html, /<p class="run-top"><span class="stamp"><span aria-hidden="true">✓<\/span><span>Succeeded<\/span><\/span><span class="run-id">a-0061</);
   assert.match(html, /href="https:\/\/github\.com\/o\/app\/issues\/7"[^>]*>#7</);
-  assert.match(html, /Review: <\/span>back to Implement, once/);
+  assert.match(html, /The work went back: Review to Implement once\. That is normal/);
   assert.match(html, /back from Review/);
   assert.match(html, /Added it\./);
   assert.match(html, /href="https:\/\/github\.com\/o\/app\/pull\/9"/);
@@ -145,13 +152,12 @@ test("the Run page: state, times, result, a link to the Order, and no button", (
   assert.doesNotMatch(html, /<button|<form|<input|<textarea/);
 });
 
-test("a Run that is not in the data says so and what to do; so do an empty list and an empty Lines page", () => {
+test("a Run that is not in the data says so and what to do; so does an empty list", () => {
   assert.match(renderRun(vmOf([]), "a-0001"), /This Run is not in the current data\.[\s\S]*last 1 h[\s\S]*href="#\/results"/);
   const vm = vmOf([]);
   assert.match(renderRuns(vm, listRuns(vm.runs)), /No Runs here yet\.[\s\S]*approve the Order/);
   assert.match(renderRuns(vm, listRuns(vm.runs, "failed")), /No Runs under “Failed”[\s\S]*href="#\/runs"/);
   assert.match(renderRuns(vm, listRuns(vm.runs)), /Runs seen in the last 1 h\. SIA has started 295 in all\./);
-  assert.match(renderNoLines(), /No Line to show\.[\s\S]*A Line is/);
   assert.match(renderRun(vmOf([RUN("a-1", "running", [])]), "a-1"), /No Station records\./);
 });
 
@@ -179,9 +185,9 @@ test("Runs that ended before the window are listed after the newer ones, each wi
 test("the steps of a Run that went on for days say which day", () => {
   const day = (d, h) => `2026-12-${d}T${h}:00:00+08:00`;
   const over = { started: day(12, "09"), ended: day(14, "09"), stations: [{ station: "implement", start: day(12, "09"), end: day(12, "10") }, { station: "review", start: day(12, "10"), end: day(12, "11") }, { station: "implement", start: day(14, "08"), end: day(14, "09") }] };
-  const html = renderRun(vmOf([RUN("a-1", "succeeded", [], over)]), "a-1");
-  assert.match(html.split("Step by step")[1], /Dec 12 09:00[\s\S]*Dec 12 10:00[\s\S]*Dec 14 08:00/);
-  assert.doesNotMatch(renderRun(vmOf([RUN("a-1", "succeeded", ["implement", "review"])]), "a-1").split("Step by step")[1], /Dec/, "one day needs no date");
+  const times = (run) => stationRows(renderRun(vmOf([run]), "a-1")).filter((r) => r.includes("st-time")).map((r) => text(/<span class="st-time">([\s\S]*?)<span class="st-bar"/.exec(r)[1]).trim());
+  assert.deepEqual(times(RUN("a-1", "succeeded", [], over)), ["Dec 12 09:00 → Dec 12 10:00", "Dec 12 10:00 → Dec 12 11:00", "Dec 14 08:00 → Dec 14 09:00"]);
+  for (const t of times(RUN("a-1", "succeeded", ["implement", "review"]))) assert.doesNotMatch(t, /Dec/, "one day needs no date");
 });
 
 test("everything from the data is escaped in the list and on the Run page, and a script address is not a link", () => {
@@ -197,7 +203,85 @@ test("the example data: every Run draws its page, and versions known only from r
   const data = JSON.parse(readFileSync(new URL("../design/live-example.json", import.meta.url), "utf8"));
   const vm = buildConsole(data, { clock: Date.parse(data.generated_at) });
   assert.equal(vm.runs.length, data.runs.length);
-  for (const r of vm.runs) assert.match(renderRun(vm, r.id), /class="nodes"/, r.id);
+  for (const r of vm.runs) assert.ok(stationRows(renderRun(vm, r.id)).length > 0, r.id);
   assert.equal(vm.deliverables.items.filter((d) => d.kind === "version").length, data.releases.length);
   assert.ok(vm.deliverables.today.every((t) => t.count === 0), "the count per Agency today still counts deliverables only");
+});
+
+test("the list can be narrowed by words, by Seat and by Agency; the tabs still say how many there are", () => {
+  const vm = vmOf([
+    RUN("a-0061", "succeeded", ["implement"], { title: "Dark theme", item: 12, seat: 1, agency: "sia" }),
+    RUN("a-0062", "failed", ["implement"], { title: "修复搜索", item: 61, seat: 2, agency: "app" }),
+    RUN("a-0063", "succeeded", ["implement"], { title: "Search box", item: 5, seat: 10, agency: "app" }),
+  ]);
+  const ids = (find, show = "") => listRuns(vm.runs, show, { ...FIND_ALL, ...find }).items.map((r) => r.id).sort();
+  assert.deepEqual(ids({}), ["a-0061", "a-0062", "a-0063"]);
+  assert.deepEqual(ids({ text: " DARK " }), ["a-0061"], "neither case nor spaces matter");
+  assert.deepEqual(ids({ text: "搜索" }), ["a-0062"]);
+  assert.deepEqual(ids({ text: "a-0063" }), ["a-0063"]);
+  assert.deepEqual(ids({ text: "run 63" }), ["a-0063"]);
+  assert.deepEqual(ids({ text: "#61" }), ["a-0062"], "an Order by its number");
+  assert.deepEqual(ids({ seat: "Seat 2" }), ["a-0062"]);
+  assert.deepEqual(ids({ agency: "app", text: "search" }), ["a-0063"]);
+  assert.deepEqual(ids({ agency: "app" }, "failed"), ["a-0062"]);
+  const list = listRuns(vm.runs, "", { ...FIND_ALL, text: "dark" });
+  assert.deepEqual(list.tabs.map((t) => t.count), [3, 2, 1]);
+  assert.equal(renderRunsCount(list, RUNS_FIRST), "1 Run of 3");
+  assert.deepEqual(pickFrom(vm.runs), { seats: ["Seat 1", "Seat 2", "Seat 10"], agencies: ["app", "sia"] });
+  const none = renderRuns(vm, listRuns(vm.runs, "", { ...FIND_ALL, text: "nothing like it" }));
+  assert.match(none, /No Run matches\.[\s\S]*None of the 3 under “All work”/);
+  assert.doesNotMatch(none, /No Runs here yet/);
+});
+
+test("the Seat and the Agency are offered only when there is a choice, and a choice made stays there although the data lost it", () => {
+  const picks = (seats, agencies, find = {}) => renderRunPicks({ seats, agencies }, { ...FIND_ALL, ...find });
+  assert.equal(picks(["Seat 1"], ["sia"]), "");
+  assert.match(picks(["Seat 1", "Seat 2"], ["sia"]), /^<select id="runs-seat" data-find="seat" aria-label="Seat"><option value="">All Seats<\/option>/);
+  assert.match(picks(["Seat 1"], [], { seat: "Seat 9" }), /<option value="Seat 9" selected>Seat 9</);
+  assert.ok(picks([evil, "Seat 1"], []).includes('<option value="&lt;img src=x onerror=&quot;alert(1)&quot;&gt;">'));
+});
+
+test("a long list starts with the first ones and says how many there are; each click shows more", () => {
+  const vm = vmOf(Array.from({ length: 50 }, (_, i) => RUN(`a-${i}`, "succeeded", ["implement"], { started: at(i) })));
+  const list = listRuns(vm.runs);
+  const rows = (shown) => renderRuns(vm, list, shown).match(/class="rrow"/g).length;
+  assert.equal(rows(), RUNS_FIRST);
+  assert.match(renderRuns(vm, list), new RegExp(`<button type="button" class="btn" data-more="1">Show ${RUNS_MORE} more of 50</button>`));
+  assert.equal(renderRunsCount(list, RUNS_FIRST), `50 Runs · showing ${RUNS_FIRST}`);
+  assert.match(renderRuns(vm, list, RUNS_FIRST + RUNS_MORE), /Show 8 more of 50/);
+  assert.equal(rows(RUNS_FIRST + 2 * RUNS_MORE), 50);
+  assert.doesNotMatch(renderRuns(vm, list, 50), /<button/);
+  assert.match(text(renderRunsFigures(vm)), /50 listed here 295 started in all/);
+  assert.match(text(renderRunsFigures(vmOf([], { records: "unreadable" }))), /— listed here — started in all/);
+});
+
+test("a row says the state in a word and a mark, and a Run that stopped without a time is not said to go on", () => {
+  const row = (state, over) => text(renderRuns(vmOf([RUN("a-1", state, ["implement"], over)]), listRuns(vmOf([RUN("a-1", state, ["implement"], over)]).runs)).match(/<a class="rrow"[\s\S]*?<\/a>/)[0]).trim();
+  assert.match(row("running"), /^a-1 ● Running Work a-1 #7 Seat 1 \S+ \S* ?→ now →$/);
+  assert.match(row("failed", { ended: at(30) }), /✕ Failed/);
+  assert.match(row("stopped", { ended: null }), /❚❚ Stopped[\s\S]*→ \? →$/);
+});
+
+test("a Run's page has what the records say about it: what it delivered, what was decided on its Order, the Order's other Runs", () => {
+  const runs = [RUN("a-0002", "succeeded", ["implement"]), RUN("a-0001", "failed", ["implement"]), RUN("a-0003", "succeeded", ["implement"], { item: 70 })];
+  const decisions = [{ at: AT, kind: "approved", subject: "#7 Add it", reason: "Small and clear" }, { at: AT, kind: "rejected", subject: "#70 Something else", reason: "No" }];
+  const deliverables = [{ at: AT, agency: "sia", kind: "pr", number: 9, summary: "It is there", run: "a-0002" }];
+  const html = renderRun(vmOf(runs, { decisions, deliverables }), "a-0002");
+  assert.match(html, /On the record[\s\S]*#9[\s\S]*It is there[\s\S]*#7 Add it[\s\S]*Small and clear/);
+  assert.doesNotMatch(html, /Something else/, "#70 is another Order than #7");
+  assert.match(html, /Other Runs of the Order[\s\S]*href="#\/runs\/a-0001"/);
+  assert.doesNotMatch(html, /a-0003/);
+  const two = renderRun(vmOf([...runs, RUN("a-0009", "succeeded", ["implement"], { agency: "app" })], { decisions }), "a-0002");
+  assert.doesNotMatch(two, /#7 Add it/, "two projects have an Order 7 and a decision does not say which");
+  assert.doesNotMatch(two, /a-0009/, "the other project's Order 7 is another Order");
+});
+
+test("what waits for the person on this Run is on its page, with the way to the controls and none of them", () => {
+  const vm = vmOf([RUN("a-0061", "waiting", ["implement", "wait"])]);
+  const page = (panel) => renderRun(vm, "a-0061", panel);
+  assert.match(page({ inbox: { items: [{ n: 3, run: "a-0061" }, { n: 4, run: "a-0007" }] }, runs: [] }), /Waiting on you[\s\S]*1 item waits on this Run\.[\s\S]*href="#\/needs"/);
+  assert.match(page({ inbox: null, runs: [{ n: 61, id: "a-0061", why: "stopped" }] }), /This Run is stopped\. You can resume it or abandon it\./);
+  assert.match(page({ inbox: null, runs: [{ n: 61, id: "a-0061", why: "answered" }] }), /All its answers are in/);
+  for (const panel of [null, { inbox: { items: [] }, runs: [] }]) assert.doesNotMatch(page(panel), /Go to Needs you/);
+  assert.doesNotMatch(page({ inbox: { items: [{ n: 3, run: "a-0061" }] }, runs: [] }), /<button/);
 });

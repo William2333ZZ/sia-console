@@ -42,10 +42,10 @@ test("an Order for GitHub names its repository; without gh there is no form that
 test("without SIA's own program the panel says what to type and offers nothing that needs it", () => {
   const w = waiting({ setup: { text: "Name the folder.", command: "npm start -- --home /h --sia ~/sia" }, inbox: null, home: { ...HOME, sia: null } });
   const html = renderWaiting(w);
-  assert.match(html, /<code class="step-command">npm start -- --home \/h --sia ~\/sia<\/code>/);
+  assert.match(html, /<code class="command">npm start -- --home \/h --sia ~\/sia<\/code>/);
   assert.doesNotMatch(html, /data-w="(order|stop|resume)"|Where this page says/);
   assert.equal(needsSummary(w).state, "setup");
-  assert.doesNotMatch(html, /open/, "nobody read how many things wait");
+  assert.doesNotMatch(html, /\d open|>clear</, "nobody read how many things wait");
 });
 
 test("a stopped Run on a home that does one at a time shows the command to resume it, not a button that would time out", () => {
@@ -67,18 +67,20 @@ test("nothing is said to be waiting only when the open questions could be read t
 test("an Order that waits for approval is listed with the command, counted, and never approved from here", () => {
   const w = waiting({ orders: [{ n: 3, title: evil, failed: false }] });
   const html = renderWaiting(w);
-  assert.match(html, /Order to approve[\s\S]*#3[\s\S]*&lt;img[\s\S]*<code>sia approve 3<\/code>/);
+  assert.match(html, /Order to approve[\s\S]*#3[\s\S]*&lt;img[\s\S]*<code><span class="cmd-path">\/u\/sia\/bin\/sia --home \/u\/sia-home<\/span> approve 3<\/code>/);
   assert.doesNotMatch(html, /<img|Nothing is waiting on you|data-w="approve"/);
   const needs = needsSummary(w);
-  assert.deepEqual([needs.count, needs.items], [1, [{ kind: "Order to approve", text: evil }]]);
+  assert.deepEqual([needs.count, needs.items], [1, [{ kind: "Order to approve", from: "#3", text: evil }]]);
+  assert.deepEqual([...html.matchAll(/<button[^>]*data-copy="3"[^>]*>([^<]*)</g)].map((m) => m[1]), ["Copy"], "the one button beside it copies the command");
+  assert.match(renderWaiting(waiting({ orders: [{ n: 3, title: "t", failed: false }], home: { ...HOME, sia: null } })), /<code>sia approve 3<\/code>/, "without a known program the command is the plain one");
 });
 
 test("an Order whose Run failed is told as failed, and that approving it runs it again", () => {
   const w = waiting({ orders: [{ n: 5, title: "Rename it", failed: true }] });
   const html = renderWaiting(w);
-  assert.match(html, /<span class="w-kind"><svg.*?<\/svg>Failed Order<\/span><b class="mono">#5<\/b>[\s\S]*It was not done, and SIA does not try it again by itself\.[\s\S]*<code>sia approve 5<\/code>[\s\S]*runs it again/);
+  assert.match(html, /<span class="stamp failed"><span aria-hidden="true">✕<\/span><span>Failed Order<\/span><\/span><span class="slip-meta">#5<\/span>[\s\S]*It was not done, and SIA does not try it again by itself\.[\s\S]*This runs it again[\s\S]*<\/span> approve 5<\/code>/);
   assert.doesNotMatch(html, /Order to approve|Nothing runs before/);
-  assert.deepEqual(needsSummary(w).items, [{ kind: "Failed Order", text: "Rename it" }]);
+  assert.deepEqual(needsSummary(w).items, [{ kind: "Failed Order", from: "#5", text: "Rename it" }]);
 });
 
 const card = (over) => ({ id: "p-1", kind: "order", repo: "my-app", where: null, labels: [], title: "t", body: "b", status: "open", ...over });
@@ -86,13 +88,13 @@ const log = (p, over = {}) => renderChatLog({ available: true, leader: true, mes
 
 test("a card for the home itself says so, and shows what SIA answered once it is filed", () => {
   const open = log({});
-  assert.match(open, /<dt>To<\/dt><dd>my-app, in this SIA home<\/dd>/);
+  assert.match(open, /<span class="prop-repo">to my-app, in this SIA home<\/span>/);
   assert.match(open, />File Order<\/button>/);
   assert.doesNotMatch(open, /GitHub/);
-  assert.match(log({ status: "filed", said: `Opened: #7. ${evil}` }), /Filed\. Opened: #7\. &lt;img/);
+  assert.match(log({ status: "filed", said: `Opened: #7. ${evil}` }), /<span>Filed<\/span><\/span><span class="hint">Opened: #7\. &lt;img/);
   const github = log({ where: "me/orders", labels: ["project:my-app"] });
-  assert.match(github, /<dt>To<\/dt><dd>me\/orders<\/dd>[\s\S]*project:my-app[\s\S]*>File on GitHub<\/button>/);
-  assert.match(log({ where: undefined, repo: "o/sia" }), /<dt>To<\/dt><dd>o\/sia<\/dd>/, "a card from before");
+  assert.match(github, /<span class="prop-repo">to me\/orders · labels project:my-app<\/span>[\s\S]*>File on GitHub<\/button>/);
+  assert.match(log({ where: undefined, repo: "o/sia" }), /<span class="prop-repo">to o\/sia<\/span>/, "a card from before");
 });
 
 test("without claude the chat says what it needs and what works without it; what was said before stays", () => {

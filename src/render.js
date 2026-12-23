@@ -109,10 +109,10 @@ export function renderFilters(vm) {
 
 /** The last part of the window, or all of it. "" when there is nothing to choose. */
 export const RANGE_MINUTES = 30;
-export function renderRange({ window, view }) {
-  if (!window || window.minutes <= RANGE_MINUTES) return "";
+export function renderRange({ window: win, view }) {
+  if (!win || win.minutes <= RANGE_MINUTES) return "";
   const button = (minutes, label) => `<button type="button" data-range="${minutes}" aria-pressed="${view.minutes === minutes}">${label}</button>`;
-  return button(RANGE_MINUTES, `${RANGE_MINUTES} min`) + button(window.minutes, "Whole window");
+  return button(RANGE_MINUTES, `${RANGE_MINUTES} min`) + button(win.minutes, "Whole window");
 }
 
 export const renderWindow = ({ window: w }) => (w ? `${esc(w.from)} → ${esc(w.to)} · ${n(w.minutes)} min` : "Window unknown");

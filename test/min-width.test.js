@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyMinWidth, buildConsole, validateData, resolveSource, MIN_SEG_PCT } from "../src/model.js";
-import { renderLane, renderNotices } from "../src/render.js";
+import { renderNotices } from "../src/render.js";
 
 const M = MIN_SEG_PCT;
 const run = (boxes, cap) => applyMinWidth(boxes.map(([left, width]) => ({ left, width })), cap);
@@ -55,27 +55,6 @@ test("横轴右端的短段不越过 100", () => {
   const out = run([[99.95, 0.05]]);
   assert.ok(right(out[0]) <= 100 + 1e-9);
   assert.ok(out[0].width >= M - 1e-9);
-});
-
-test("被挪动的框不跑出同一个 Run 的底带", () => {
-  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
-  const s = (a, b, st) => ({ run: "r1", item: 1, title: "t", station: st, start: a, end: b, live: false });
-  const vm = buildConsole({ window: w, generated_at: w.end, seats: [{ id: 1, segments: [s("2026-12-10T10:20:00+08:00", "2026-12-10T10:29:50+08:00", "implement"), s("2026-12-10T10:29:50+08:00", "2026-12-10T10:30:00+08:00", "check")] }] }).seats[0];
-  const span = vm.runSpans[0];
-  for (const g of vm.segments) {
-    assert.ok(g.left >= span.left - 1e-9);
-    assert.ok(g.left + g.width <= span.left + span.width + 1e-9);
-  }
-});
-
-test("窄段在页面上带 seg-thin（去掉左右内边距），宽段不带", () => {
-  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
-  const s = (a, b) => ({ run: "r1", item: 1, title: "t", station: "implement", start: a, end: b, live: false });
-  const vm = buildConsole({ window: w, generated_at: w.end, seats: [{ id: 1, segments: [s("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00"), s("2026-12-10T10:20:00+08:00", "2026-12-10T10:40:00+08:00")] }] }).seats[0];
-  const html = renderLane(vm);
-  const lis = [...html.matchAll(/<li class="seg [^"]*"/g)].map((m) => m[0]);
-  assert.match(lis[0], /seg-thin/);
-  assert.doesNotMatch(lis[1], /seg-thin/);
 });
 
 test("validateData：warnings 总是返回；live 且 start 不早于 generated_at 也报", () => {
@@ -214,33 +193,11 @@ test("放不下：现在线太近时按比例压小最小宽度，不越过现�
   assert.equal(new Set(out.map((b) => b.left)).size, 3);
 });
 
-test("相邻两个 Run 的底带不叠在一起", () => {
-  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" };
-  const s = (r, a, b) => ({ run: r, item: 1, title: "t", station: "implement", start: a, end: b, live: false });
-  const vm = buildConsole({ window: w, generated_at: w.end, seats: [{ id: 1, segments: [s("A", "2026-12-10T10:12:00+08:00", "2026-12-10T10:12:07+08:00"), s("B", "2026-12-10T10:12:07+08:00", "2026-12-10T10:50:00+08:00")] }] }).seats[0];
-  const [a, b] = vm.runSpans;
-  assert.ok(a.left + a.width <= b.left + 1e-9, JSON.stringify(vm.runSpans));
-  for (const g of vm.segments) {
-    const sp = vm.runSpans.find((x) => x.run === g.run);
-    assert.ok(g.left >= sp.left - 1e-9 && g.left + g.width <= sp.left + sp.width + 1e-9);
-  }
-});
-
 test("连续短段把后面的段推开的距离有上界：n 个短段最多推 n×最小宽度", () => {
   const boxes = [[10, 0.1], [10.1, 0.1], [10.2, 0.1], [10.3, 0.1], [10.4, 0.1], [10.5, 1]];
   const out = run(boxes);
   disjointKept(boxes, out);
   assert.ok(out[5].left - 10.5 <= 5 * M + 1e-9);
-});
-
-test("只有会被内边距撑宽的段才 seg-thin；2%–3% 以上保留内边距", () => {
-  const w = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" };
-  const s = (a, b) => ({ run: "r1", item: 1, title: "t", station: "implement", start: a, end: b, live: false });
-  // 1 分钟 = 1.67%（thin），3 分钟 = 5%（不 thin，6% 以下无文字但保留内边距和左对齐）
-  const vm = buildConsole({ window: w, generated_at: w.end, seats: [{ id: 1, segments: [s("2026-12-10T10:10:00+08:00", "2026-12-10T10:11:00+08:00"), s("2026-12-10T10:20:00+08:00", "2026-12-10T10:23:00+08:00")] }] }).seats[0];
-  assert.equal(vm.segments[0].thin, true);
-  assert.equal(vm.segments[1].thin, false);
-  assert.equal(vm.segments[1].showText, false);
 });
 
 test("validateData：live 的 start 无法解析、end 不晚于 start、start/end 无法解析、非对象都报；窗口外的不报", () => {

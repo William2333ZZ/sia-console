@@ -80,9 +80,9 @@ test("a change to the Kernel that waits for its approval is no Run with all its 
   assert.deepEqual(kernelChanges(live), [{ n: 9, text: why }]);
   for (const empty of [null, {}, { runs: "x" }]) assert.deepEqual(kernelChanges(empty), []);
   const waits = state({}, { inbox: INBOX({ items: [] }), kernel: kernelChanges(live) });
-  assert.deepEqual([needsSummary(waits).count, needsSummary(waits).items], [1, [{ kind: "Kernel change", text: why }]]);
+  assert.deepEqual([needsSummary(waits).count, needsSummary(waits).items], [1, [{ kind: "Kernel change", from: "Run 9", text: why }]]);
   const html = renderWaiting(waits);
-  assert.match(html, /Kernel change[\s\S]*Run <span class="mono">9<\/span>[\s\S]*The candidate Kernel is frozen[\s\S]*<code>sia kernel-pending<\/code>/);
+  assert.match(html, /<b class="slip-n">Run 9<\/b><span class="stamp accent"><span>Kernel change<\/span><\/span>[\s\S]*The candidate Kernel is frozen[\s\S]*<code>sia kernel-pending<\/code>/);
   assert.doesNotMatch(html, /Nothing is waiting on you|data-n="9"/, "nothing about it can be clicked");
 });
 
@@ -166,37 +166,37 @@ test("after an action the item leaves the list and the command's result line is 
   assert.deepEqual(ok.data.inbox.items.map((i) => i.n), [14, 13]);
   assert.deepEqual([ok.busy, ok.result, ok.drafts], [false, { ok: true, text: "answered #12" }, {}]);
   const html = renderWaiting(ok);
-  assert.match(html, /<p class="w-result is-ok" role="status"><b>Done:<\/b> answered #12<\/p>/);
+  assert.match(html, /<p class="note" role="status"><span class="stamp solid"><span aria-hidden="true">✓<\/span><span>Done<\/span><\/span>answered #12<\/p>/);
   assert.doesNotMatch(html, /data-item="12"/);
 
   const failed = applyWaitingResult(typed, { action: "answer", body: { n: 12, text: "x" } }, { ok: false, error: "item 12 is <not> open" });
   assert.equal(failed.data.inbox.items.length, 3);
   assert.equal(failed.drafts["reply:12"], "Use SQLite.");
-  assert.match(renderWaiting(failed), /<b>Failed:<\/b> item 12 is &lt;not&gt; open/);
+  assert.match(renderWaiting(failed), /<span aria-hidden="true">✕<\/span><span>Failed<\/span><\/span>item 12 is &lt;not&gt; open/);
 
   const runs = state({}, { runs: [{ n: 315, id: "a-0315", why: "stopped", item: null, title: "" }] });
   assert.deepEqual(applyWaitingResult(runs, { action: "abandon", body: { n: 315, confirm: true } }, { ok: true, result: "abandoned" }).data.runs, []);
   const filed = applyWaitingResult(state({ drafts: { "order:title": "t", "order:body": "b", "order:place": "o/console" } }), { action: "order", body: {} }, { ok: true, result: "Filed o/console#42.", url: "https://github.com/o/console/issues/42" });
   assert.deepEqual(filed.drafts, { "order:place": "o/console" });
-  assert.match(renderWaiting(filed), /<a href="https:\/\/github\.com\/o\/console\/issues\/42" target="_blank" rel="noopener noreferrer">Filed o\/console#42\.<\/a>/);
-  assert.doesNotMatch(renderWaiting({ ...filed, result: { ok: true, text: "x", url: "javascript:alert(1)" } }), /<a /);
+  assert.match(renderWaiting(filed), /<a class="link" href="https:\/\/github\.com\/o\/console\/issues\/42" target="_blank" rel="noopener noreferrer">Filed o\/console#42\.<\/a>/);
+  assert.doesNotMatch(renderWaiting({ ...filed, result: { ok: true, text: "x", url: "javascript:alert(1)" } }), /<a [^>]*href="(?!#\/runs\/)/, "the only links left lead to a Run's page");
   const first = applyWaitingResult(initialWaiting(), { action: "list", body: {} }, { ok: true, data: DATA() });
   assert.deepEqual([first.available, first.data.inbox.items.length], [true, 3]);
 });
 
 test("the panel lists each item with its number, kind, Order, Run and full text, and the controls its kind takes", () => {
   const html = renderWaiting(state());
-  assert.match(html, /<h2>Waiting on you<\/h2>/);
+  assert.match(html, /<h2 class="sub-title">Waiting on you<\/h2>/);
   assert.ok(html.indexOf('data-item="14"') < html.indexOf('data-item="13"') && html.indexOf('data-item="13"') < html.indexOf('data-item="12"'), "newest first");
-  assert.match(html, /<span class="w-kind"><svg.*?<\/svg>Question<\/span><b class="mono">#12<\/b><span class="muted">Order #82 · asked by Run a-0315<\/span>/);
-  assert.match(html, /<span class="w-kind"><svg.*?<\/svg>Approval<\/span><b class="mono">#14<\/b><span class="muted">asked by Run a-0316<\/span><\/p><p class="w-title">spec<\/p>/);
-  assert.match(html, /<p class="w-title">a change to the locked tickets<\/p><div class="w-text">Change ticket 2: drop the dark-mode clause\.<\/div>/);
-  assert.match(html, /<div class="w-text">Which database should I use\?\n\n<b class="prose-h"><span class="muted">## <\/span>Options<\/b>\n {2}1\. Postgres\n {2}2\. SQLite<\/div><p class="w-hint">Triage agent&#39;s suggestion: SQLite<\/p>/, "the suggestion stands apart from what was asked");
-  assert.doesNotMatch(html, /<p class="w-title">Order #82/, "an Order's number is said once");
-  assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { order: null, about: "Order #4", run: null })] }) })), /<span class="muted">Run not stated<\/span><\/p><p class="w-title">Order #4<\/p>/);
+  assert.match(html, /<b class="slip-n">#12<\/b><span class="stamp solid"><span>Question<\/span><\/span><span class="slip-meta">Run <a href="#\/runs\/a-0315">a-0315<\/a> · #82<\/span>/);
+  assert.match(html, /<b class="slip-n">#14<\/b><span class="stamp accent"><span>Approval<\/span><\/span><span class="slip-meta">Run <a href="#\/runs\/a-0316">a-0316<\/a><\/span><\/p><h3 class="slip-head">spec<\/h3>/);
+  assert.match(html, /<h3 class="slip-head">a change to the locked tickets<\/h3><div class="slip-text">Change ticket 2: drop the dark-mode clause\.<\/div>/);
+  assert.match(html, /<h3 class="slip-head">Which database should I use\?<\/h3><div class="slip-text"><b>## Options<\/b>\n {2}1\. Postgres\n {2}2\. SQLite<\/div><div class="triage"><p class="triage-label">Triage suggests<\/p><p>Triage agent&#39;s suggestion: SQLite<\/p><\/div>/, "the suggestion stands apart from what was asked");
+  assert.doesNotMatch(html, /<h3 class="slip-head">Order #82/, "an Order's number is said once");
+  assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { order: null, about: "Order #4", run: null })] }) })), /<span class="slip-meta">Run not stated<\/span><\/p><h3 class="slip-head">Order #4<\/h3>/);
   const of = (n) => buttons(html).filter((b) => b.includes(`data-n="${n}"`)).map((b) => /data-w="(\w+)"/.exec(b)[1]);
   assert.deepEqual([of(12), of(14), of(13)], [["answer"], ["accept", "reject"], ["accept", "reject"]]);
-  assert.match(html, /<textarea data-w-draft="reply:12"/);
+  assert.match(html, /<label class="field-label" for="draft-reply-12">Your answer to #12<\/label><textarea class="draft" id="draft-reply-12" data-w-draft="reply:12"/);
   assert.ok(!buttons(html).some((b) => /approv/i.test(b)), "no control approves an Order");
   // A kind this console does not know, from a newer SIA, is shown and can only be handled in a terminal
   const odd = renderWaiting(state({}, { inbox: INBOX({ items: [item(9, "constructor")] }) }));
@@ -207,9 +207,9 @@ test("the panel lists each item with its number, kind, Order, Run and full text,
 test("long text is set for reading with every character still there: headings, fenced blocks, marks, spaces", () => {
   const shown = (text) => prose(text).replace(/<\/?(b|span|code)( class="[^"]*")?>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
   for (const text of ["# One\n\ntext\n## Two  \n\n- a\n- b", "```sh\n# not a heading\nnpm test\n```\n### After", "##", "#5 is an Order", "a\r\n## b\r\nc", "   indented\n\ttab", "&amp; <b>not bold</b>", "```\nnever closed\n## in it", ""]) assert.equal(shown(text), text, JSON.stringify(text));
-  assert.match(prose("## Goal\nx"), /<b class="prose-h"><span class="muted">## <\/span>Goal<\/b>\nx/);
-  assert.match(prose("## Goal\r\nx"), /prose-h/, "GitHub ends its lines with both characters");
-  assert.doesNotMatch(prose("#5 is an Order\n```\n# a comment\n```"), /prose-h/);
+  assert.match(prose("## Goal\nx"), /<b>## Goal<\/b>\nx/);
+  assert.match(prose("## Goal\r\nx"), /^<b>## Goal\r<\/b>/, "GitHub ends its lines with both characters");
+  assert.doesNotMatch(prose("#5 is an Order\n```\n# a comment\n```"), /<b>/);
   assert.ok(!prose(`## ${NASTY}\n\`\`\`\n${NASTY}`).includes("<img"));
 });
 
@@ -224,9 +224,9 @@ test("what the triage agent decided and what the keeper let past the word screen
 test("what the keeper or the Kernel handed up waits for the person: it is listed, counted, and marked as read in a terminal", () => {
   const st = state({}, { inbox: INBOX({ items: [], handedUp: [{ number: 3, at: "2026-12-22T10:00:00+08:00", by: "keeper", text: NASTY }, { number: 4, at: "", by: "kernel", text: "Look" }] }) });
   const html = renderWaiting(st);
-  assert.match(html, /From the keeper<\/span><b class="mono">#3<\/b>[\s\S]*&lt;img[\s\S]*<code>sia keeper read 3<\/code>[\s\S]*From the Kernel/);
+  assert.match(html, /<b class="slip-n">#3<\/b><span class="stamp solid"><span>From the keeper<\/span>[\s\S]*&lt;img[\s\S]*<code>sia keeper read 3<\/code>[\s\S]*From the Kernel/);
   assert.doesNotMatch(html, /Nothing is waiting on you|<img|data-n="3"/);
-  assert.deepEqual([needsSummary(st).count, needsSummary(st).items[1]], [2, { kind: "From the Kernel", text: "Look" }]);
+  assert.deepEqual([needsSummary(st).count, needsSummary(st).items[1]], [2, { kind: "From the Kernel", from: "#4", text: "Look" }]);
 });
 
 test("text with HTML and shell metacharacters is shown literally, wherever it comes from", () => {
@@ -238,40 +238,44 @@ test("text with HTML and shell metacharacters is shown literally, wherever it co
   assert.doesNotMatch(html, /<img|<script|onerror=alert\(1\)>/);
   assert.equal(html.split("&lt;img src=x onerror=alert(1)&gt; $(rm -rf ~) ; `id` &amp;&amp; echo &quot;hi&quot; | cat &gt; /tmp/x &#39;q&#39; \\ &amp; &lt;script&gt;").length - 1, 10, "what the item is about, its text, the suggestion, draft, question title, Run title, order title and body, result, notice");
   assert.equal(html.split("</textarea>").length - 1, 2, "typed text cannot close its box");
-  assert.match(html, /<a href="https:\/\/github\.com\/o\/goal\/issues\/5" target="_blank" rel="noopener noreferrer">#5<\/a>/);
+  assert.match(html, /<a class="link" href="https:\/\/github\.com\/o\/goal\/issues\/5" target="_blank" rel="noopener noreferrer">open #5<\/a>/);
   // The item's text never becomes a control or an attribute: the only buttons are the panel's own.
   assert.deepEqual([...new Set(buttons(html).map((b) => /data-w="([^"]*)"/.exec(b)[1]))].sort(), ["abandon", "answer", "order", "refresh", "resume", "stop"]);
   // A question link that is not a GitHub issue address is not made a link.
-  assert.doesNotMatch(renderWaiting(state({}, { questions: { repo: "o/goal", list: [{ number: 5, title: "t", url: "javascript:alert(1)" }] } })), /<a /);
+  assert.doesNotMatch(renderWaiting(state({}, { questions: { repo: "o/goal", list: [{ number: 5, title: "t", url: "javascript:alert(1)" }] }, inbox: INBOX({ items: [] }) })), /<a /);
 });
 
-test("375 and 1440 wide: the panel's text wraps instead of scrolling sideways, and the fields never exceed the panel", () => {
+test("375 and 1440 wide: the page's text wraps instead of scrolling sideways, and the fields never exceed it", () => {
   const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
-  const start = css.indexOf("/* Waiting on you");
-  const own = css.slice(start, css.indexOf("\n:focus-visible", start));
-  assert.ok(start > 0 && own.length > 0);
-  assert.match(own, /\.waiting \{[^}]*grid-column: 1 \/ -1;[^}]*min-width: 0/);
-  for (const cls of ["w-text", "w-meta", "w-hint", "w-error", "w-setup", "w-result", "w-confirm", "w-raw pre"]) assert.match(own, new RegExp(`\\.${cls} \\{[^}]*overflow-wrap: anywhere`), cls);
-  assert.match(own, /\.w-text \{[^}]*white-space: pre-wrap/);
-  assert.doesNotMatch(own.slice(0, own.indexOf(".w-raw")), /max-height|overflow-y|line-clamp/, "what a person approves is all on the page: no scroll box in it, nothing cut");
-  assert.match(own, /\.w-actions \{[^}]*flex-wrap: wrap/);
-  assert.match(own, /\.waiting textarea, \.waiting input, \.waiting select \{\s*width: 100%; min-width: 0/);
-  assert.doesNotMatch(own, /white-space: nowrap|overflow-x|min-width: (?!0)/);
-  assert.doesNotMatch(own, /animation|transition/, "nothing moves, so there is nothing to stop for reduced motion");
+  const start = css.indexOf("04 Needs you");
+  const own = css.slice(start, css.indexOf("05 Results", start));
+  assert.ok(start > 0 && own.length > 500);
+  assert.match(css, /body \{[^}]*overflow-wrap: anywhere/, "every text on the page, however long a word in it is");
+  assert.match(own, /\.needs-grid \{[^}]*grid-template-columns: minmax\(0, /);
+  assert.match(css, /\.needs-grid[^{}]*\{ grid-template-columns: minmax\(0, 1fr\)/, "one column on a narrow screen");
+  assert.match(own, /\.slip-text \{[^}]*white-space: pre-wrap/);
+  assert.match(css, /\.actions \{[^}]*flex-wrap: wrap/);
+  assert.match(css, /\.draft \{[^}]*width: 100%/);
+  for (const cls of ["slip-text", "slip-head", "order-title", "prop-body"]) {
+    const rules = [...css.matchAll(new RegExp(`\\.${cls}[^{}]*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(" ");
+    assert.ok(rules, cls);
+    assert.doesNotMatch(rules, /max-height|overflow|line-clamp|text-overflow/, `${cls}: what a person approves is all on the page, no scroll box in it and nothing cut`);
+  }
+  assert.doesNotMatch(own, /white-space: nowrap|overflow-x|min-width: (?!0)|animation|transition/);
 });
 
 test("Stop and Abandon show what will happen and a confirmation button instead of acting", () => {
   const runs = [{ n: 315, id: "a-0315", why: "stopped", item: 82, title: "Panel" }, { n: 317, id: "a-0317", why: "answered", item: null, title: "" }];
   const idle = renderWaiting(state({}, { runs }));
-  assert.match(idle, /<button type="button" class="btn" data-w="stop">Stop<\/button>/);
-  assert.match(idle, /Run <span class="mono">315<\/span><\/b><span class="w-kind"><svg.*?<\/svg>Stopped<\/span>/);
-  assert.match(idle, /Run <span class="mono">317<\/span><\/b><span class="w-kind"><svg.*?<\/svg>All answers in<\/span>/);
+  assert.match(idle, /<button type="button" class="btn" data-w="stop">Stop SIA<\/button>/);
+  assert.match(idle, /<b>Run 315<\/b><span class="stamp thick"><span aria-hidden="true">❚❚<\/span><span>Stopped<\/span>/);
+  assert.match(idle, /<b>Run 317<\/b><span class="stamp thick"><span aria-hidden="true">✓<\/span><span>All answers in<\/span>/);
   assert.deepEqual(buttons(idle).filter((b) => /data-n="31[57]"/.test(b)).map((b) => /data-w="(\w+)" data-n="(\d+)"/.exec(b).slice(1).join(" ")), ["resume 315", "abandon 315", "resume 317", "abandon 317"]);
   assert.doesNotMatch(idle, /data-w="confirm"/);
 
   const stop = renderWaiting(clickWaiting(state({}, { runs }), { action: "stop" }).state);
-  assert.match(stop, /<div class="w-confirm" role="alert"><p>Stop SIA\? This runs `sia stop`/);
-  assert.match(stop, /<button type="button" class="btn btn-primary" data-w="confirm" data-of="stop">Yes, stop<\/button>/);
+  assert.match(stop, /<div class="confirm" role="alert"><p>Stop SIA\? This runs `sia stop`/);
+  assert.match(stop, /<button type="button" class="btn danger" data-w="confirm" data-of="stop">Yes, stop<\/button>/);
   assert.doesNotMatch(stop, /data-w="stop"/);
 
   const abandon = renderWaiting(clickWaiting(state({}, { runs }), { action: "abandon", n: "315" }).state);
@@ -282,13 +286,13 @@ test("Stop and Abandon show what will happen and a confirmation button instead o
 
 test("the panel says so when it is not set up, cannot read something, is empty, or has no server", () => {
   const unset = renderWaiting(state({}, { setup: { text: `The console has no home ${NASTY}`, command: "npm start -- --home ~/sia-home" }, inbox: null }));
-  assert.match(unset, /<b>Not set up\.<\/b> The console has no home &lt;img/);
-  assert.match(unset, /<code class="step-command">npm start -- --home ~\/sia-home<\/code>/);
+  assert.match(unset, /<span>Not set up<\/span><\/span>The console has no home &lt;img/);
+  assert.match(unset, /<code class="command">npm start -- --home ~\/sia-home<\/code>/);
   assert.doesNotMatch(unset, /data-w="(stop|resume|abandon|answer|accept|reject)"/);
   assert.match(unset, /data-w="order"/, "an Order can still be placed on GitHub");
   assert.match(renderWaiting(state({}, { inbox: { error: "cannot run /x/sia (no such program)" } })), /The inbox could not be read:<\/b> cannot run \/x\/sia/);
   assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [] }) })), /Nothing is waiting on you\./);
-  assert.match(renderWaiting(state({}, { questions: { repo: "o/goal", error: "HTTP 502" } })), /Open questions in o\/goal<\/h3><p class="w-error">Could not be read: HTTP 502/);
+  assert.match(renderWaiting(state({}, { questions: { repo: "o/goal", error: "HTTP 502" } })), /Open questions in <span class="mono">o\/goal<\/span><\/p><p class="err">Could not be read: HTTP 502/);
   assert.match(renderWaiting(state({}, { runsError: "/x/live.json does not exist" })), /The Runs could not be read: \/x\/live\.json does not exist/);
   assert.match(renderWaiting(state({}, { places: [] })), /settings name no project and no repository for Orders/);
   assert.match(renderWaiting({ ...initialWaiting(), available: false }), /needs the local server/);
@@ -296,4 +300,23 @@ test("the panel says so when it is not set up, cannot read something, is empty, 
   assert.match(renderWaiting(initialWaiting()), /Loading…/);
   const busy = renderWaiting(state({ busy: true }));
   assert.ok(buttons(busy).length > 0 && buttons(busy).every((b) => b.includes(" disabled")), "nothing can be clicked while a command runs");
+});
+
+test("the short first line of a question is set larger; with what follows it is still the whole text", () => {
+  const parts = (text, over = {}) => {
+    const html = renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { text, ...over })] }) }));
+    return [/<h3 class="slip-head">([\s\S]*?)<\/h3>/.exec(html)?.[1] ?? "", (/<div class="slip-text">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/?(b|code)>/g, "")];
+  };
+  assert.deepEqual(parts("Which one?"), ["Which one?", ""]);
+  assert.deepEqual(parts("Which one?\n\n  1. a\n\n  2. b\n"), ["Which one?", "  1. a\n\n  2. b\n"]);
+  const long = "字".repeat(141);
+  assert.deepEqual(parts(`${long}\nx`), ["", `${long}\nx`], "a long one stays in the reading size, whole");
+  assert.deepEqual(parts("```\ncode\n```"), ["", "```\ncode\n```"]);
+  assert.deepEqual(parts("\nLater"), ["", "\nLater"]);
+  assert.deepEqual(parts("a\nb", { kind: "approval" }), ["", "a\nb"], "what is approved is never taken apart");
+});
+
+test("Stop, Resume, Abandon, Accept and Reject say the command they run or record", () => {
+  const html = renderWaiting(state({}, { runs: [{ n: 315, id: "a-0315", why: "stopped", item: null, title: "" }] }));
+  for (const command of ["sia stop", "sia answer 12", "sia accept 14", "sia reject 14"]) assert.ok(html.includes(`<code>${command}`), command);
 });

@@ -20,7 +20,6 @@ export const seatLabel = (id, harness) => `Seat ${str(id)}${harness ? ` · ${har
 export const SEAT_STATE_LABELS = { idle: "Idle", busy: "Busy", waiting: STATION_LABELS.wait };
 export const PAUSED_LABELS = { picking: STATION_LABELS.pick };
 export const DECISION_LABELS = { thinking: "Thinking", approved: "Approved", rejected: "Rejected", answered: "Answered" };
-export const DECISION_ORDER = ["thinking", "approved", "rejected", "answered"];
 export const FEED_LABELS = { end: "Done", release: "Release", review: STATION_LABELS.review, deliver: STATION_LABELS.land };
 /** Which model role a Station uses when `current` names no model. */
 export const STATION_ROLE = { implement: "implementer", review: "reviewer" };
@@ -70,12 +69,6 @@ export function elapsedSince(iso, now) {
   const t = toMs(iso);
   const n = toMs(now);
   return t === null || n === null ? null : formatDuration(n - t);
-}
-
-export function remainingUntil(iso, now) {
-  const t = toMs(iso);
-  const n = toMs(now);
-  return t === null || n === null ? null : formatDuration(t - n);
 }
 
 /** The local HH:MM written in the ISO string, whatever the runtime's time zone. */
@@ -492,7 +485,6 @@ export function buildLine(raw, rawSeats = []) {
   };
   return {
     name: str(raw.name),
-    lineKey: lineKey("", raw.line),
     lineLabel: lineLabel(lineKey("", raw.line)),
     stations: stations.map((s) => ({ ...s, paint: paintOf(s.id) })),
     chores: CHORE_STATIONS.map((id) => ({ id, label: STATION_LABELS[id], paint: paintOf(id) })),
@@ -607,10 +599,6 @@ export function matchesSelection(seat, selection) {
   return true;
 }
 
-export function filterSeats(seats, selection) {
-  return list(seats).filter((s) => matchesSelection(s, selection));
-}
-
 export function toggleSelection(selection, group, value) {
   const cur = list(selection?.[group]);
   const next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
@@ -666,7 +654,7 @@ export function buildSeat(raw, ctx) {
   };
 }
 
-// ---------- Top bar ----------
+// ---------- Capacity and pauses ----------
 
 /** Short token counts: 1234 -> "1,234", 1200000 -> "1.2M", 12000 -> "12K". */
 export function tokenText(v) {
@@ -698,7 +686,6 @@ export function buildCapacities(raw, now) {
           level: old ? "old" : used >= cap ? "critical" : "normal",
           windowDays: null,
           resetsAt: formatDateTime(c.resets_at),
-          resetsIn: remainingUntil(c.resets_at, now),
         };
       }
       const p = num(c.percent ?? c.used_percent);
@@ -712,7 +699,6 @@ export function buildCapacities(raw, now) {
         level: old ? "old" : percent >= 90 ? "critical" : percent >= 70 ? "high" : "normal",
         windowDays: num(c.window_days),
         resetsAt: formatDateTime(c.resets_at),
-        resetsIn: remainingUntil(c.resets_at, now),
       };
     })
     .filter(Boolean);
@@ -918,7 +904,7 @@ const EXPORT_AREAS = [
   { about: /^(Cannot read )?events\.jsonl/, pages: null, text: "Some of SIA's records could not be read, so Runs, Seats and results may be missing or wrong." },
   { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
   { about: /^(Cannot read )?inbox\.json/, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
-  { about: /^(Cannot read )?plan\.json/, pages: ["factory"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
+  { about: /^(Cannot read )?plan\.json/, pages: ["lines"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
   { about: /^(pipeline |(Cannot read )?Line package )/, pages: ["lines"], text: "A Line's own file has a problem, so its Stations or its name may be missing." },
 ];
 const UNKNOWN_AREA = { pages: null, text: "The export of SIA's records reported a problem, and this page cannot tell what it affects." };
@@ -1099,7 +1085,7 @@ export function buildPipeline(name, raw) {
     });
   const needs = list(raw.owner_needs)
     .filter(isObj)
-    .map((o) => ({ item: str(o.item), why: str(o.why), stage: str(o.stage), done: str(o.status) === "done", statusText: str(o.status) }));
+    .map((o) => ({ item: str(o.item), why: str(o.why), stage: str(o.stage), done: str(o.status) === "done" }));
   return {
     ...base,
     error: null,
@@ -1194,7 +1180,6 @@ export function buildConsole(data, opts = {}) {
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
     // null: not known. Never 0 for records that were not read.
     runsTotal: records === "read" ? num(runs.total) : null,
-    runsActive: num(runs.active),
     ordersOpened: num(d.orders_opened) ?? 0,
     seatTotal: seats.length,
     seatBusy: seats.filter((x) => x.vm.busy).length,
@@ -1208,7 +1193,6 @@ export function buildConsole(data, opts = {}) {
     selection,
     selectedCount: Object.values(selection).reduce((n, a) => n + a.length, 0),
     seats: shown,
-    hiddenSeats: seats.length - shown.length,
     pipelines: buildPipelines(d.pipelines, selection),
     decisions: buildDecisions(d.decisions, now),
     feed: buildFeed(d.feed, FEED_LIMIT, names),

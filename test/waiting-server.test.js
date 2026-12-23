@@ -119,7 +119,7 @@ test("a SIA from before `inbox --json`: the page says to update it and shows the
   assert.deepEqual(v.inbox, { old: true, printed });
   assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[310, "stopped"]], "nobody knows whether a-0315 and a-0317 still wait for an answer");
   const html = renderWaiting({ ...initialWaiting(), available: true, data: v });
-  assert.match(html, /git fetch --tags[\s\S]*sia switch-kernel [\s\S]*<pre>1 items wait for you:[\s\S]*Which &lt;b&gt;database&lt;\/b&gt;\?/);
+  assert.match(html, /git fetch --tags[\s\S]*sia switch-kernel [\s\S]*<pre class="printed">1 items wait for you:[\s\S]*Which &lt;b&gt;database&lt;\/b&gt;\?/);
   assert.doesNotMatch(html, /Nothing is waiting on you|data-w="(answer|accept|reject)"|data-w-draft="reply/);
   for (const [action, body] of [["answer", { n: 12, text: "x" }], ["accept", { n: 12 }], ["reject", { n: 12, reason: "x" }]]) {
     const r = await post(s.port, action, body);
@@ -274,8 +274,8 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
 
 test("the page has the panel's slot, and the server's source never builds a shell command", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /data-slot="waiting" lang="en" aria-label="Waiting on you"/);
-  assert.ok(html.indexOf("<h2>Chat with leader</h2>") < html.indexOf('data-slot="waiting"') && html.indexOf('data-slot="waiting"') < html.indexOf('data-slot="decisions"'));
+  assert.match(html, /<section class="page" data-page="needs" aria-labelledby="needs-title" hidden>(?:(?!<\/section>)[\s\S])*<div data-slot="waiting"><\/div>\s*<\/section>/, "on the page named Needs you, and only there");
+  assert.equal(html.split('data-slot="waiting"').length, 2);
   for (const f of ["main.js", "sia.js", "github.js"]) {
     const src = readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /execSync|shell\s*:|spawn/, f);

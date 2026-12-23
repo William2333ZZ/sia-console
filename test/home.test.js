@@ -99,10 +99,10 @@ test("the steps say their state in words, never approve anything, and escape wha
 });
 
 test("Home's list of what needs you: at most three rows, all links to the page with the controls", () => {
-  const items = [1, 2, 3, 4].map((i) => ({ kind: "Question", text: `${evil} ${i}` }));
+  const items = [1, 2, 3, 4].map((i) => ({ kind: "Question", from: `Run ${evil}`, text: `${evil} ${i}` }));
   const html = renderHomeNeeds({ state: "ok", count: 4, items, resumable: 2, problem: "" });
   assert.ok(!html.includes("<img"));
-  assert.equal(html.match(/class="need-row" href="#\/needs"/g).length, 3);
+  assert.equal(html.match(/<li><a class="mini-item" href="#\/needs">/g).length, 3);
   assert.match(html, /See all 4/);
   assert.match(html, /2 Runs are stopped or ready to go on/);
   assert.doesNotMatch(html, /<button/);
@@ -113,9 +113,16 @@ test("Home's list of what needs you: at most three rows, all links to the page w
   for (const state of ["loading", "offline"]) assert.equal(renderHomeNeeds({ ...none, state }), "");
 });
 
-test("the line about the factory is escaped, and says Loading before the first data", () => {
-  assert.match(renderNow(null), /Loading/);
-  const html = renderNow({ tone: "on", text: evil, why: evil });
+test("the panel beside the chat: the four figures, and what the factory does in a line, escaped; Loading before the first data", () => {
+  const none = { busy: null, inFlight: null, waiting: null, version: null };
+  const first = renderNow(null, null, none);
+  assert.match(first, /role="status">Loading…/);
+  assert.equal(first.match(/<span class="sr">not known<\/span>/g).length, 4);
+  const html = renderNow(vmOf({}), { tone: "on", text: evil, why: evil }, { ...none, busy: "1/2", waiting: "3" });
   assert.ok(!html.includes("<img"));
-  assert.match(html, /class="now-line now-on"/);
+  assert.match(html, /<p class="now-say" role="status"><b>&lt;img[\s\S]*href="#\/factory"/);
+  assert.match(html, /<dt>Seats busy<\/dt><dd>1\/2<\/dd>/);
+  assert.match(html, /<div class="stat is-alert"><dt>Waiting on you<\/dt><dd>3<\/dd>/, "what waits on the person stands out");
+  assert.doesNotMatch(renderNow(vmOf({}), null, { ...none, waiting: "0" }), /is-alert/);
+  assert.match(renderNow(vmOf({}), { tone: "off", text: "Lost", why: "" }, none), /class="now-say is-off"/);
 });
