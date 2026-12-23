@@ -185,11 +185,15 @@ is the Line that SIA follows, and it leaves out what they do not say.
 - Check and Deliver are the Kernel's. It adds them to every Line, and no Line can leave them out.
 - The default Line is drawn only from a workflow that was read. A home that has no version yet gets the two Stations that SIA
   comes with; so does an older version, whose workflow has no definition. Otherwise the Line has an error.
-- The command of a project's check is not exported: a setting may hold a secret, and `live.json` is shown to others too
-  (`tools/serve.py`). It is also taken out of every text of the records that quotes it, whole or cut: "the project's check"
-  stands there instead, or "…" for a part of it that may be a secret by itself. A command of one plain word stays, and so does
-  what a check printed, unless it is a part of the command. A package's own words on itself are exported, cut to a few hundred
-  characters.
+- A password does not belong in the command of a project's check: SIA writes the command into its records, and gives it to its
+  agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
+  Run that failed at the check, which quotes the command and what it printed. The page says that it failed, the exit code, and
+  that `sia status` shows the rest. Any other reason of a failed Run that quotes a registered command is not exported either.
+- In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
+  for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
+  like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:
+  not a part of it, not a command that is no longer registered. The title of an Order is never changed.
+- A package's own words on itself are exported, cut to a few hundred characters.
 - What is wrong with one Line or setting is that Line's `error`, and the rest is exported. A Line of more than 100 steps is
   not drawn. A number that JSON does not have is written as null.
 - What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when

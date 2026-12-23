@@ -870,43 +870,57 @@ class HomeLines(ExportCase):
         self.assertEqual(len(exported({**PORT, "purpose": "x" * 9000})["purpose"]), 400)
         self.assertEqual(export_live.finite({"a": [float("nan"), 1.5], "b": float("-inf")}), {"a": [None, 1.5], "b": None})
 
-    KEY = "sk-live-SECRET123"
+    def checked(self, argv, *events, github=None, inbox=(), title="x"):
+        """The one Run of a home whose project has this check command; the Order's title is in the queue too."""
+        config = self.on(github=github or {"kind": "local"}, agent={"adapter": "claude-code"})
+        config["projects"]["my-app"]["check"] = argv
+        home = self.home_with(config, [{"time": T(12, 10), "attempt": "a-0001", **e} for e in (
+            {"event": "attempt_started", "request": f"#5 {title}"}, {"event": "programs_assigned", "slot": 0, "programs": {}}, {"event": "call_started", "role": "implementer"}, *events)],
+                              {"channel/inbox.json": {"items": [{"status": "pending", "asked_at": T(12, 0), **x} for x in inbox]},
+                               "state/local-queue.json": {"issues": {"7": {"number": 7, "state": "open", "title": title}}}})
+        self.d = export_live.build(home, 60, now=NOW)
+        return self.d["runs"][0]
 
-    def test_the_command_of_a_check_leaves_in_no_text(self):
-        """live.json is shown to others too (tools/serve.py), and a command may hold a secret."""
-        argv = ["env", f"API_TOKEN={self.KEY}", "sh", "-c", "npm test && echo `date`)"]
-        joined, quoted = " ".join(argv), f"env API_TOKEN={self.KEY} sh -c 'npm test && echo `date`)'"
-        kernel = f"The project's check (`{joined}`) failed with exit code 1. Its last output: x"
-        old = f"项目的检查（`{joined}`）没通过，退出码 1"
-        other = "The project's check (`env OLD=sk-live-SECRET99 make`) failed with exit code 2."  # the settings had another command then
-        texts = [kernel, old, other, f"I ran `{quoted}`: all pass", f"check is {argv}", f"bad key {self.KEY}", *(kernel[:n] for n in range(30, len(kernel), 7)),
-                 *(f"I ran {quoted}"[:n] + "…. So nothing was delivered" for n in range(14, len(quoted), 7))]
-        base = [{"event": "attempt_started", "request": "#5 x"}, {"event": "programs_assigned", "slot": 0, "programs": {}}, {"event": "call_started", "role": "implementer"}]
-        for github in ({"kind": "local"}, {"kind": "gh", "repo": "o/r"}):
-            config = self.on(github=github, agent={"adapter": "claude-code"})
-            config["projects"]["my-app"]["check"] = argv
-            for text in texts:
-                for events in ([{"event": "call_finished", "output": text}], [{"event": "attempt_paused", "status": "stopped", "reason": text}],
-                               [{"event": "segment_ended", "reason": text}, {"event": "attempt_ended", "status": "failed", "reason": text}],
-                               [{"event": "version_installed", "version": 2, "change_note": text}, {"event": "attempt_ended", "status": "succeeded"}],
-                               [{**base[0], "request": f"#5 {text}"}, {"event": "question_asked", "question": text}]):
-                    home = self.home_with(config, [{"time": T(12, 10 + i), "attempt": "a-0001", **e} for i, e in enumerate([*base, *events])],
-                                          {"state/local-queue.json": {"issues": {"7": {"number": 7, "state": "open", "title": text}}},
-                                           "channel/inbox.json": {"items": [{"status": "pending", "asked_at": T(12, 0), "question": text}]}})
-                    told = json.dumps(export_live.build(home, 60, now=NOW))
-                    self.assertNotRegex(told, "SECRET|sk-l|date`", text)
-        self.lines(config, [{"time": T(12, 10 + i), "attempt": "a-0001", **e} for i, e in enumerate([*base, {"event": "attempt_ended", "status": "failed", "reason": kernel}])])
-        self.assertEqual(self.d["runs"][0]["result"], "The project's check failed with exit code 1. Its last output: x")
+    def test_a_failed_check_is_told_without_its_command_and_what_it_printed(self):
+        """live.json is shown to others too (tools/serve.py), and either may hold a secret."""
+        said = "The project's check failed with exit code 2. In a terminal, sia status shows what it printed."
+        for argv, out in ((["psql", "postgres://me:hunterpw@db/x", "-f", "t.sql"], "psql: error: connection to postgres://me:hunterpw@db/x refused"),
+                          (["./check.sh", "--password", "correcthorsebatterystaple"], "check.sh: login with correcthorsebatterystaple refused"),
+                          (["sh", "-c", "echo `date`) failed"], "x")):
+            told = f"The project's check (`{' '.join(argv)}`) failed with exit code 2. Its last output: {out} (handed back to the implementer 2 times, and not handed back again)"
+            for reason in (told, f"项目的检查（`{' '.join(argv)}`）没通过，退出码 2，最后的输出是： {out}。所以没有交付", told.replace(argv[0], "older-command")):
+                for github in ({"kind": "local"}, {"kind": "gh", "repo": "o/r"}):
+                    r = self.checked(argv, {"event": "segment_ended", "reason": reason}, {"event": "attempt_ended", "status": "failed", "reason": reason}, github=github)
+                    self.assertEqual(r["result"], said)
+                    self.assertNotRegex(json.dumps(self.d, ensure_ascii=False), "hunterpw|correcthorse|date`|psql|older-command")
+                self.assertEqual(self.checked(argv, {"event": "attempt_paused", "status": "waiting", "phase": "kernel_waiting", "reason": reason})["kernel_waiting"], said)
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": told[:30]})["result"], "The project's check failed. In a terminal, sia status shows what it printed.")
 
-    def test_a_check_takes_no_other_word_out_and_no_name(self):
-        config = self.on(github={"kind": "gh", "repo": "o/r"})
-        config["projects"] = {"my-app-2024x": {"repo": "o/my-app-2024x", "queue": "own", "check": ["make", "-C", "my-app-2024x"]}, "b": {"repo": "o/b", "check": ["true"]}, "c": {"repo": "o/c", "check": 3}}
-        self.lines(config, [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "Say true when npm test passes", "ref": "my-app-2024x#3"},
-                            {"time": T(12, 11), "event": "attempt_ended", "attempt": "a-0001", "status": "failed", "reason": "make -C my-app-2024x-old is not true"}])
-        [r] = self.d["runs"]
-        self.assertEqual((r["title"], r["agency"], r["ref"], r["order"]), ("Say true when npm test passes", "my-app-2024x", "https://github.com/o/my-app-2024x/issues/3", "my-app-2024x#3"))
-        self.assertIn("my-app-2024x", self.d["agencies"])
-        self.assertEqual(self.d["lines"][0]["agencies"], ["b", "c", "my-app-2024x"])
+    def test_a_reason_in_other_words_that_quotes_the_command_is_not_told(self):
+        argv, said = ["bash", "-c", "make test"], "The reason quotes the project's check command. In a terminal, sia status shows it."
+        for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "Now The project's check (`old --pw x`) failed"):
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], said, reason)
+        for argv, reason in ((["make"], "SIA could not make a copy"), (["npm", "test"], "No npm testing here"), ([], "x"), ([""], "x"), ("make", "It did make a mess"), (None, "x"), ([3], "x")):
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], reason)
+        self.assertEqual(self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": "`make` gave 1"})["result"], said)
+
+    def test_what_may_be_a_secret_in_the_command_is_taken_out_of_what_agents_say_and_nothing_else(self):
+        self.assertEqual(export_live.check_secrets([["env", "API_TOKEN=abcdef1", "CI=1", "sh", "-c", "DB=postgres://me:pw@db/x npm test", "--token", "t0", "--api-key", "k-longer", "-p", "hunter22", "--password", "--fast", "-k", "slow_ones", "http://localhost:80/a"]]) - {"DB=postgres://me:pw@db/x npm test", "postgres://me:pw@db/x npm test"},
+                         {"API_TOKEN=abcdef1", "abcdef1", "CI=1", "DB=postgres://me:pw@db/x", "postgres://me:pw@db/x", "--token t0", "--api-key k-longer", "k-longer", "-p hunter22", "hunter22"})
+        argv = ["env", "CI=1", "./check.sh", "--password", "correcthorse", "--db", "postgres://me:hunterpw@db/x"]
+        plain = "I ran ./check.sh, then npm test: correcthorses, CI=11 and check.sh --password pass now"
+        said = "Ran env CI=1 ./check.sh --password correcthorse; (correcthorse) and postgres://me:hunterpw@db/x work"
+        hidden = "Ran env … ./check.sh …; (…) and … work"
+        self.assertEqual(self.checked(argv, {"event": "call_finished", "output": plain}) and self.d["seats"][0]["current"]["last_line"], plain)
+        self.checked(argv, {"event": "call_finished", "output": said}, {"event": "version_installed", "version": 2, "change_note": said}, inbox=[{"question": said}, {"status": "answered", "answered_at": T(12, 30), "kind": "question", "question": "x", "answer": said}])
+        self.assertEqual((self.d["seats"][0]["current"]["last_line"], self.d["releases"][0]["summary"], [(d["subject"], d["reason"]) for d in self.d["decisions"]]),
+                         (hidden, hidden, [(hidden, ""), ("x", hidden)]))
+        self.assertEqual(self.checked(argv, {"event": "call_finished", "output": said}, {"event": "attempt_ended", "status": "succeeded"}, github={"kind": "gh", "repo": "o/r"})["result"], f"Done: {hidden}")
+
+    def test_the_title_of_an_order_is_never_rewritten(self):
+        for title, argv in (("The hooks make check slower", ["make", "check"]), ("Make check pass with MODE=fast", ["make", "check", "MODE=fast"]), ("Say what --token abcdefgh does", ["x", "--token", "abcdefgh"])):
+            r = self.checked(argv, inbox=[{"issue": 5, "what": "An Order"}], title=title)
+            self.assertEqual([r["title"], self.d["unapproved"][0]["title"], self.d["seats"][0]["current"]["title"], self.d["decisions"][0]["subject"]], [title, title, title, f"#5 {title}"])
 
     def test_why_a_run_failed_is_told_in_every_home(self):
         start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}

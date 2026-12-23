@@ -226,52 +226,57 @@ def number_in(path: Path, name):
 
 # The Kernel's own words, now and in older records, for a Run whose change was in the project, or in SIA's version, before it could deliver
 ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merge|^This Run's changes are all in version \d+ already|改动已经都在第 ?\d+ ?版里|已经是这次的改动，没有要合并")
-# How the Kernel quotes a project's check, now and in older records, also when the text was cut or the command is another one today
-CHECK_QUOTED = re.compile(r"(The project's check|项目的检查) ?[(（]`(?:.*?`[)）](?= failed|没通过)|.*?`[)）]|.*)", re.S)
-NAMES = {"agency", "agencies", "triage_approves", "name", "line", "id", "station", "to", "run", "order", "ref", "link", "url", "harness", "model", "models"}
+# How the Kernel says that a project's check failed, now and in older records: the command, the exit code, then what the check printed
+CHECK_FAILED = re.compile(r"(?:The project's check|项目的检查) ?[(（]`(?:.*?`[)）] ?(?:failed with exit code|没通过，退出码) ?(-?\d+))?", re.S)
+SECRET_NAME = re.compile(r"passw|passphrase|pwd|token|secret|credential|api_?key|(?:^|[-_])(?:p|pw|pass|key|auth)(?:$|[-_])", re.I)
+SHORT_VALUE = 5  # a value up to this long may be any word or number
 
 
-def check_hider(cfg):
-    """A function that takes the projects' check commands out of a text: a command may hold a secret, and live.json is shown to others
-    too. It finds a command however SIA or an agent quotes it, a part of it that sets something (A=b) or looks like a key, and
-    either of them where the text was cut in the middle. A command of one plain word stays: it could be any word."""
-    whole, parts = set(), set()
-    for p in (cfg.get("projects") or {}).values():
-        argv = p.get("check") if isinstance(p, dict) else None
-        argv = [a for a in ([argv] if isinstance(argv, str) else argv if isinstance(argv, list) else []) if isinstance(a, str)]
-        for quoted in (" ".join(argv), shlex.join(argv), str(argv), json.dumps(argv), json.dumps(argv, ensure_ascii=False)):
-            whole |= {q for q in (quoted.strip(), short(quoted, len(quoted))) if " " in q}
-        for word in re.findall(r"[^\s'\"]+", " ".join(argv)):
-            parts |= {word} if "=" in word and len(word) > 7 else set()
-            parts |= {x for x in (word, word.partition("=")[2]) if len(x) > 11 and re.search(r"\d", x) and re.search(r"[A-Za-z]", x)}
-    quotes = sorted(whole | parts, key=len, reverse=True)
-    if not quotes:
-        return lambda text: CHECK_QUOTED.sub(r"\1", text)
-    found = re.compile("|".join(rf"(?<![\w-]){re.escape(q)}(?![\w-])" if q in whole else re.escape(q) for q in quotes))
+def exact(words):
+    """Finds one of these texts where it stands as it is, never as a part of a longer word."""
+    return re.compile(rf"(?<![\w-])(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True))) or '(?!)'})(?![\w-])")
 
-    def instead(quote):
-        return "the project's check" if quote in whole else "…"
 
-    def uncut(text):
-        for q in quotes:
-            for m in re.finditer(re.escape(q[:8]), text):
-                if q.startswith(text[m.start():]):
-                    return text[:m.start()] + instead(q)
-        return text
+def check_secrets(commands):
+    """The arguments of the check commands that may hold a secret: a setting (NAME=value), an address with a user in it, and what follows
+    an option like --password, --token or -p. A short value counts only together with its name."""
+    found = set()
+    for argv in commands:
+        for words in (argv, *(arg.split() for arg in argv)):  # a script that is one argument has words of its own
+            for before, word in zip(["", *words], words):
+                name, value = "", word
+                if m := re.fullmatch(r"(-{0,2}\w[\w.-]*)=(.+)", word, re.S):
+                    found.add(word)
+                    name, value = m.groups()
+                elif re.fullmatch(r"--?\w[\w-]*", before) and SECRET_NAME.search(before) and not word.startswith("-"):
+                    found.add(f"{before} {word}")
+                    name = before
+                if re.search(r"://[^/\s]*@", value) or SECRET_NAME.search(name) and len(value) > SHORT_VALUE:
+                    found.add(value)
+    return found
+
+
+def tellers(cfg):
+    """(hide, reason): what to do with words that may quote a project's check command. A command may hold a secret, and live.json is shown to
+    others too. hide(text) takes out the arguments that may be one, and nothing else; it is for what agents and people wrote, never for
+    an Order's title. reason(event) is the Kernel's reason; that a check failed is said in words of our own, without the
+    command and what it printed. `sia status` prints every Run's whole reason."""
+    commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
+                for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
+    secrets = exact(check_secrets(commands))
+    quotes = exact({q if " " in q else f"`{q}`" for argv in commands for q in (" ".join(argv), shlex.join(argv)) if q.strip()})
 
     def hide(text):
-        text = found.sub(lambda m: instead(m[0]), CHECK_QUOTED.sub(r"\1", text))
-        return "…".join(map(uncut, text.split("…")))
-    return hide
+        return secrets.sub("…", str(text or ""))
 
-
-def without_checks(v, hide, key=""):
-    """The data with `hide` done to every text in it. Names and links stay as they are: the page finds things by them."""
-    if isinstance(v, dict):
-        return {k: without_checks(x, hide, k) for k, x in v.items()}
-    if isinstance(v, list):
-        return [without_checks(x, hide, key) for x in v]
-    return hide(v) if isinstance(v, str) and key not in NAMES else v
+    def reason(e):
+        text = str(e.get("reason") or "")
+        if m := CHECK_FAILED.match(text):
+            return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. In a terminal, sia status shows what it printed."
+        if e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
+            return "The reason quotes the project's check command. In a terminal, sia status shows it."
+        return hide(text)
+    return hide, reason
 
 
 def number_file(path: Path):
@@ -362,10 +367,10 @@ def station_labels(name, line_dir: Path, warnings):
     return {s["id"]: s.get("label") for s in good}
 
 
-def package_line(name, line_dir: Path, warnings):
+def package_line(name, line_dir: Path, warnings, hide):
     """An installed Line package's Stations. `does` is a Station's purpose as the package wrote it."""
     def said(v, n):
-        return short(v, n) if isinstance(v, str) else ""
+        return short(hide(v), n) if isinstance(v, str) else ""
 
     problems, own, files = [], {}, sorted(line_dir.glob("stations/*.json"))
     if len(files) > LINE_MAX:
@@ -408,7 +413,7 @@ def approvals(cfg, own, agencies, projects):
             "triage_approves": [a for a in agencies if follows_up(a)]}
 
 
-def line_list(home: Path, cfg, runs, lines, warnings):
+def line_list(home: Path, cfg, runs, lines, warnings, hide):
     """The Lines of this home, each once: those its projects are on now, SIA's own where it works on itself, and any other that a
     Run used (`agencies` is empty then). Read from the home's settings, its installed Lines and the version and Kernel in use.
     docs/design.md has the fields. None: the settings cannot be read, so nobody can say. What is wrong with one Line is that
@@ -444,7 +449,7 @@ def line_list(home: Path, cfg, runs, lines, warnings):
             elif copy is None:
                 raise NotDrawn("The Line is not installed in this home, so SIA does not start its projects' Orders")
             else:
-                line = package_line(name, kernel / f"lines/{name}/{copy}/line", warnings)
+                line = package_line(name, kernel / f"lines/{name}/{copy}/line", warnings, hide)
         except Exception as e:  # SIA checks a package only when a Run starts, so anything may be in it
             if agencies and name not in lines.values():  # a name given on the command line promises no package
                 out.append({**entry, "error": str(e) if isinstance(e, NotDrawn) else "Its package has something in it that is not a Line"})
@@ -542,6 +547,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
     slots, local = seat_programs(cfg), is_local(cfg)
+    hide, reason = tellers(cfg)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
@@ -634,7 +640,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             if r["model"] and isinstance(e.get("role"), str) and e["role"]:
                 r["models"][e["role"]] = r["model"]
         elif k == "call_finished":
-            run(a)["last"] = short(e.get("output"), 120)
+            run(a)["last"] = short(hide(e.get("output")), 120)
         elif k in ("candidate_checks_started", "self_check_started", "kernel_checks_started"):
             begin(a, "check", t)
             run(a)["self_check"] = k == "self_check_started"
@@ -652,9 +658,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r = run(a)
             r["state"] = "waiting" if e.get("status") == "waiting" else "stopped"
             r["paused_at"] = t
-            r["last"] = short(e.get("reason"), 120)
+            r["last"] = short(reason(e), 120)
             # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
-            r["kernel_waiting"] = str(e.get("reason") or "") if e.get("phase") == "kernel_waiting" else None
+            r["kernel_waiting"] = reason(e) if e.get("phase") == "kernel_waiting" else None
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
@@ -671,7 +677,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             version = int(e["version"])
             begin(a, "land", t)
             open_seg[a]["done"] = True
-            summary = first_sentence(e.get("change_note"))
+            summary = first_sentence(hide(e.get("change_note")))
             r = run(a)
             releases.append({"version": version, "at": t, "summary": summary, "run": a,
                              "item": r["item"], "seat": r["seat"]})
@@ -714,7 +720,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         elif k == "attempt_ended":
             close(a, t)
             r = run(a)
-            r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, str(e.get("reason") or "")
+            r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, reason(e)
             if r["left"] and r["state"] == "succeeded":
                 deliverables.append({"at": t, "agency": r["agency"], "kind": "pr", "number": r["left"]["number"], "left": True,
                                      "summary": short(r["title"], TITLE_MAX), "run": a, "seat": r["seat"], "link": r["left"]["url"]})
@@ -723,7 +729,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                              "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
         elif k == "segment_ended":
             r = run(a)
-            feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(e.get("reason"), 60)})
+            feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(reason(e), 60)})
         elif k == "item_approved":
             decisions.append({"at": t, "kind": "approved", "subject": f"#{e.get('issue')}", "reason": "", "by": "decision-maker"})
         elif k == "label_rejected":
@@ -804,13 +810,13 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         try:
             issue = it.get("issue")
             subject = (f"#{issue} " + short(titles.get(int(issue), ""), TITLE_MAX)).strip() if issue else \
-                short(it.get("question") or it.get("what") or it.get("content"), 60)
+                short(hide(it.get("question")) or it.get("what") or it.get("content"), 60)
             if it.get("status") == "pending":
                 pend.append({"at": it.get("asked_at"), "kind": "thinking", "subject": subject, "reason": "", "by": "decision-maker"})
             elif it.get("status") == "answered" and (it.get("answered_at") or "") >= day0.isoformat():
                 kind = "answered" if it.get("kind") == "question" else ("approved" if it.get("approved") else "rejected")
                 decisions.append({"at": it["answered_at"], "kind": kind, "subject": subject,
-                                  "reason": short(it.get("answer") or it.get("note"), 110), "by": "decision-maker",
+                                  "reason": short(hide(it.get("answer") or it.get("note")), 110), "by": "decision-maker",
                                   "waited_seconds": int((ts(it["answered_at"]) - ts(it["asked_at"])).total_seconds())})
         except (AttributeError, KeyError, ValueError, TypeError):
             bad_items += 1
@@ -833,7 +839,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         pass
     seen, older = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     orders = open_orders(home, cfg, warnings)
-    return without_checks({
+    return {
         "generated_at": nowi,
         "records": records,
         "window": {"start": cut, "end": nowi, "minutes": window_min},
@@ -842,7 +848,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
         "runs": seen,
         "older_runs": older,
-        "lines": line_list(home, cfg, runs, lines, warnings),
+        "lines": line_list(home, cfg, runs, lines, warnings, hide),
         # None: not known. Zero is only said when every line was read
         "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},
         "unapproved": None if orders is None else [{k: v for k, v in o.items() if k != "approved"} for o in orders if not o["approved"]],
@@ -856,7 +862,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         "decisions": (decisions[-40:] + pend)[::-1],
         "feed": [f for f in feed if f["at"] >= cut][-40:][::-1],
         "warnings": warnings,
-    }, check_hider(cfg))
+    }
 
 
 def finite(v):
