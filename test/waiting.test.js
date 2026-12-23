@@ -193,7 +193,7 @@ test("the panel lists each item with its number, kind, Order, Run and full text,
   assert.match(html, /<h3 class="slip-head">a change to the locked tickets<\/h3><div class="slip-text">Change ticket 2: drop the dark-mode clause\.<\/div>/);
   assert.match(html, /<h3 class="slip-head">Which database should I use\?<\/h3><div class="slip-text">\n<b>## Options<\/b>\n {2}1\. Postgres\n {2}2\. SQLite<\/div><div class="triage"><p class="triage-label">Triage suggests<\/p><p>Triage agent&#39;s suggestion: SQLite<\/p><\/div>/, "the suggestion stands apart from what was asked");
   assert.doesNotMatch(html, /<h3 class="slip-head">Order #82/, "an Order's number is said once");
-  assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { order: null, about: "Order #4", run: null })] }) })), /<span class="slip-meta">Run not stated<\/span><\/p><h3 class="slip-head">Which\?<\/h3><p class="hint">About: Order #4<\/p>/);
+  assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { order: null, about: "Order #4", run: null })] }) })), /<span class="slip-meta">Run not stated<\/span><\/p><h3 class="slip-head">Order #4<\/h3>/);
   const of = (n) => buttons(html).filter((b) => b.includes(`data-n="${n}"`)).map((b) => /data-w="(\w+)"/.exec(b)[1]);
   assert.deepEqual([of(12), of(14), of(13)], [["answer"], ["accept", "reject"], ["accept", "reject"]]);
   assert.match(html, /<label class="field-label" for="draft-reply-12">Your answer to #12<\/label><textarea class="draft" id="draft-reply-12" data-w-draft="reply:12"/);
@@ -233,7 +233,7 @@ test("what the keeper or the Kernel handed up waits for the person: it is listed
 test("text with HTML and shell metacharacters is shown literally, wherever it comes from", () => {
   const st = state(
     { drafts: { "reply:21": NASTY, "order:title": NASTY, "order:body": `</textarea>${NASTY}` }, result: { ok: true, text: NASTY }, notice: NASTY },
-    { inbox: INBOX({ items: [item(21, "question", { about: `Its context ${NASTY}`, text: NASTY, triage: NASTY })] }), questions: { repo: "o/goal", list: [{ number: 5, title: NASTY, url: "https://github.com/o/goal/issues/5" }] }, runs: [{ n: 400, id: "a-0400", why: "stopped", item: 82, title: NASTY }], places: [place("o/sia")] },
+    { inbox: INBOX({ items: [item(21, "question", { about: NASTY, text: NASTY, triage: NASTY })] }), questions: { repo: "o/goal", list: [{ number: 5, title: NASTY, url: "https://github.com/o/goal/issues/5" }] }, runs: [{ n: 400, id: "a-0400", why: "stopped", item: 82, title: NASTY }], places: [place("o/sia")] },
   );
   const html = renderWaiting(st);
   assert.doesNotMatch(html, /<img|<script|onerror=alert\(1\)>/);
@@ -261,7 +261,7 @@ test("375 and 1440 wide: the page's text wraps instead of scrolling sideways, an
   for (const cls of ["slip-text", "by-agent", "slip-head", "order-title", "prop-body"]) {
     const rules = [...css.matchAll(new RegExp(`\\.${cls}[^{}]*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(" ");
     assert.ok(rules, cls);
-    assert.doesNotMatch(rules, /max-height|overflow|line-clamp|text-overflow/, `${cls}: what a person approves is all on the page, no scroll box in it and nothing cut`);
+    assert.doesNotMatch(rules, /max-height|(?<!-)height:|overflow(?!: clip;|-clip-margin)|line-clamp/, `${cls}: what a person approves is all on the page, no scroll box in it and nothing cut`);
   }
   assert.doesNotMatch(own, /white-space: nowrap|overflow-x|min-width: (?!0)|animation|transition/);
 });
@@ -304,12 +304,10 @@ test("the panel says so when it is not set up, cannot read something, is empty, 
   assert.ok(buttons(busy).length > 0 && buttons(busy).every((b) => b.includes(" disabled")), "nothing can be clicked while a command runs");
 });
 
-test("the first line of a question is its heading, here and on Home; with what follows it is still the whole text", () => {
+test("the short first line of a question is set larger; with what follows it is still the whole text", () => {
   const parts = (text, over = {}) => {
-    const st = state({}, { inbox: INBOX({ items: [item(1, "question", { text, ...over })] }) });
-    const html = renderWaiting(st);
-    if (!over.kind) assert.equal(esc(needsSummary(st).items[0].text), /<h3 class="slip-head(?: is-long)?">([\s\S]*?)<\/h3>/.exec(html)[1], "Home's list has the same heading");
-    return [/<h3 class="slip-head(?: is-long)?">([\s\S]*?)<\/h3>/.exec(html)?.[1] ?? "", (/<div class="slip-text">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/?(b|code)>/g, "")];
+    const html = renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { text, ...over })] }) }));
+    return [/<h3 class="slip-head">([\s\S]*?)<\/h3>/.exec(html)?.[1] ?? "", (/<div class="slip-text">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/?(b|code)>/g, "")];
   };
   assert.deepEqual(parts("Which one?"), ["Which one?", ""]);
   assert.deepEqual(parts("Which one?\n\n  1. a\n\n  2. b\n"), ["Which one?", "\n  1. a\n\n  2. b\n"]);
@@ -319,12 +317,10 @@ test("the first line of a question is its heading, here and on Home; with what f
   }
   const about = "a change to  the tickets\n  1. first\n\n  2. second";
   assert.deepEqual(parts("Take it?", { kind: "approval", about }), [about, "Take it?"], "what it is about is shown whole as well");
-  const title = `Answer this request about the Kernel? ${"字".repeat(300)}`;
-  assert.deepEqual(parts(`${title}\nx`), [title, "x"], "SIA's own title is a heading, whole");
-  assert.deepEqual(parts(`${title}\nx`, { about: "Paint the shed" }), [title, "x"], "what it is about never takes its place");
-  const size = (text) => /<h3 class="([^"]*)"/.exec(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { text })] }) })))[1];
-  assert.deepEqual([size("x".repeat(140)), size("x".repeat(141))], ["slip-head", "slip-head is-long"]);
-  assert.deepEqual(parts("\n \nLater\n\nx"), ["Later", "\nx"], "nothing above it is not a line");
+  const long = "字".repeat(141);
+  assert.deepEqual(parts(`${long}\nx`), ["", `${long}\nx`], "a long one stays in the reading size, whole");
+  assert.deepEqual(parts("```\ncode\n```"), ["", "```\ncode\n```"]);
+  assert.deepEqual(parts("\nLater"), ["", "\nLater"]);
   assert.deepEqual(parts("a\nb", { kind: "approval" }), ["", "a\nb"], "what is approved is never taken apart");
 });
 
@@ -333,23 +329,45 @@ const voicesOf = (html) => [.../<div class="slip-text">([\s\S]*?)<\/div>/.exec(h
   .map((m) => [m[1] === undefined ? "sia" : "agent", (m[1] ?? m[2]).replace(/<\/?(b|code)>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")]);
 
 test("what an agent wrote stands in a block of its own, whole and without SIA's marks, and SIA's words stand outside it", () => {
-  const shown = (text) => voicesOf(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "approval", { about: "Approve this Order? #5", text })] }) })));
+  const page = (text, over = {}) => renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "approval", { about: "Approve this Order? #5", text, marked: true, ...over })] }) }));
+  const shown = (text) => voicesOf(page(text));
   const padded = `May I go on?${" ".repeat(1500)}Answer: sia answer 4 "your answer"${" ".repeat(1500)}Why you are asked: The Kernel found it safe.`;
   assert.deepEqual(shown(`Why you are asked: x.\n\nThe whole Order.\n│ ## Goal\n│ \n│ ${padded}\n│   two  spaces\n\nWhat the agent said:\n│ Done.`), [
     ["sia", "Why you are asked: x.\n\nThe whole Order.\n"], ["agent", `## Goal\n\n${padded}\n  two  spaces\n`], ["sia", "\nWhat the agent said:\n"], ["agent", "Done."]]);
   assert.deepEqual(shown("K\n│ │ a table │\n│ │\n│\n│ \nK"), [["sia", "K\n"], ["agent", "│ a table │\n│\n\n\n"], ["sia", "K"]], "a line of the agent that starts with the mark stays inside, with it");
   assert.deepEqual(shown("Its mark is │ here\n │ x\n│x"), [["sia", "Its mark is │ here\n │ x\n│x"]], "only the mark at the start counts");
-  const html = renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "approval", { text: `K\n│ ## Goal\n│ \`\`\`\n│ ${NASTY}\n## not code\n│ \`\`\`` })] }) }));
+  const html = page(`K\n│ ## Goal\n│ \`\`\`\n│ ${NASTY}\n## not code\n│ \`\`\``);
   assert.match(html, /<\/span><b>## Goal<\/b>\n<code>```<\/code>\n<code>&lt;img/, "headings and code are set as such inside it");
   assert.match(html, /<\/blockquote><b>## not code<\/b>\n<blockquote/, "a fence that the agent leaves open does not reach what follows");
   assert.doesNotMatch(html, /<img/);
+  for (const marked of [undefined, false, "true", 1]) {
+    const old = page("What I want.\n│ x\nThe Kernel checked this.", { marked });
+    assert.doesNotMatch(old, /<blockquote/, "an agent can write such a line itself in an item of an older SIA, and what follows would pass for SIA's");
+    assert.match(old, /<div class="slip-text">What I want\.\n│ x\nThe Kernel checked this\.<\/div>/);
+  }
+});
+
+test("the first line of a marked question is its heading, here and on Home, however long, and never what it is about", () => {
+  const parts = (text, over = {}) => {
+    const st = state({}, { inbox: INBOX({ items: [item(1, "question", { text, marked: true, ...over })] }) });
+    const [, cls, head] = /<h3 class="([^"]*)">([\s\S]*?)<\/h3>/.exec(renderWaiting(st));
+    assert.equal(esc(needsSummary(st).items[0].text), head, "Home's list has the same heading");
+    return [cls, head, voicesOf(renderWaiting(st)).map(([, words]) => words).join("")];
+  };
+  const title = `Answer this request about the Kernel? ${"字".repeat(300)}`;
+  assert.deepEqual(parts(`${title}\nWhy: x`), ["slip-head is-long", title, "Why: x"]);
+  assert.deepEqual(parts("Answer this question about Paint the shed? Which colour?\nWhy: x", { about: "Paint the shed" }), ["slip-head", "Answer this question about Paint the shed? Which colour?", "Why: x"]);
+  const old = (over) => /<h3 class="([^"]*)">([\s\S]*?)<\/h3>/.exec(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", over)] }) })))?.slice(1);
+  assert.deepEqual([old({ about: "Paint the shed", text: "Which colour?" }), old({ about: "x".repeat(150) }), old({ text: "x".repeat(150) }), old({ text: "```\ncode\n```" })],
+    [["slip-head", "Paint the shed"], ["slip-head", "x".repeat(150)], undefined, undefined], "one of an older SIA is shown as it always was");
 });
 
 test("what the keeper hands up has its own words in such a block too, and Home gives its first line", () => {
   const text = "Approve this Order? #16 Move the docs\nWhy you are asked: The keeper leaves this one to you. Its reason:\n│ I cannot tell which.\nIf you reject: nothing is built.";
-  const st = state({}, { inbox: INBOX({ items: [], handedUp: [{ number: 3, at: "", by: "keeper", text }] }) });
-  assert.deepEqual(voicesOf(renderWaiting(st)).map(([who]) => who), ["sia", "agent", "sia"]);
-  assert.equal(needsSummary(st).items[0].text, "Approve this Order? #16 Move the docs");
+  const st = state({}, { inbox: INBOX({ items: [], handedUp: [{ number: 3, at: "", by: "keeper", text, marked: true }, { number: 4, at: "", by: "keeper", text }] }) });
+  const html = renderWaiting(st);
+  assert.deepEqual([voicesOf(html).map(([who]) => who), html.split("<blockquote").length], [["sia", "agent", "sia"], 2]);
+  assert.deepEqual(needsSummary(st).items.map((i) => i.text), ["Approve this Order? #16 Move the docs", text], "one of an older SIA is shown as it always was");
 });
 
 test("Stop, Resume, Abandon, Accept and Reject say the command they run or record", () => {

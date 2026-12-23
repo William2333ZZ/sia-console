@@ -1,6 +1,6 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, firstLine, fromWhom, needsCount, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
+import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsCount, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
 import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, WHO_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
@@ -513,17 +513,31 @@ const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 const spot = (key) => ` data-spot="${esc(key)}" tabindex="-1"`;
 
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
-const slip = ({ attr = "", no, kind, meta = "", head = "", body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head${head.length > HEAD_BIG ? " is-long" : ""}">${esc(head)}</h3>` : ""}${body}</li>`;
+const slip = ({ attr = "", no, kind, meta = "", head = "", marked = false, body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head${marked && head.length > HEAD_BIG ? " is-long" : ""}">${esc(head)}</h3>` : ""}${body}</li>`;
 
-/** The longest heading in the larger type. One that is longer is still a heading, in a smaller size. */
+/** The longest heading in the larger type. A longer one is set smaller in a marked item; in one of an older SIA, a longer first line is no heading. */
 const HEAD_BIG = 140;
-/** SIA starts every line that an agent wrote with this, and none of its own. */
+/**
+ * The line above an item's text, and the rest. In a marked item SIA makes the first line of a question its title, whatever the length.
+ * An item of an older SIA has what it is about, or the first line of a question when that is short; then the two, with the line
+ * break between them, are the whole text.
+ */
+function splitHead(it) {
+  const [first, ...rest] = it.text.split("\n");
+  const question = it.kind === "question";
+  if (!(question && it.marked) && it.about && it.about !== `Order ${it.order}`) return { head: it.about, rest: it.text };
+  return question && (it.marked || (first.trim() && first.length <= HEAD_BIG && !/^\s*```/.test(first))) ? { head: first, rest: rest.join("\n") } : { head: "", rest: it.text };
+}
+
+/** In a marked item, SIA starts every line that an agent wrote with this, and none of its own. */
 const AGENTS_LINE = /^│(?: |$)/;
 /**
- * A text of SIA's inbox in its two voices. The lines of an agent stand together in a block of their own, which takes the place of
- * their marks: a line that wraps, or is padded with spaces, would show rows without one, and they would read as SIA's own words.
+ * The text of an item of SIA's inbox. In a marked one, the lines of an agent stand together in a block of their own, which takes the
+ * place of their marks: a line that wraps, or is padded with spaces, would show rows without one, and they would read as SIA's own
+ * words. In an item of an older SIA an agent can write such lines itself, so nothing there is told apart.
  */
-function voices(text) {
+function itemText(text, marked) {
+  if (marked !== true) return `<div class="slip-text">${prose(text)}</div>`;
   const parts = [];
   for (const line of text.split("\n")) {
     const agents = AGENTS_LINE.test(line);
@@ -540,22 +554,18 @@ function voices(text) {
 function renderWaitingItem(it, st, off) {
   const key = `reply:${it.n}`;
   const takes = labelOf(TAKES, it.kind, []);
-  const about = it.about === `Order ${it.order}` ? "" : it.about;
-  const question = it.kind === "question";
-  const { head, rest } = question ? firstLine(it.text) : { head: about, rest: it.text };
-  // An older SIA does not say in a question what it is about
-  const context = question && about && !head.includes(about) ? `<p class="hint">About: ${esc(about)}</p>` : "";
+  const { head, rest } = splitHead(it);
   const triage = it.triage ? `<div class="triage"><p class="triage-label">Triage suggests</p><p>${esc(it.triage)}</p></div>` : "";
   let controls = `<p class="hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
   if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div></div>`;
   if (takes.includes("accept"))
     controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div></div>`;
-  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, body: `${rest ? voices(rest) : ""}${context}${triage}${controls}` });
+  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, marked: it.marked, body: `${rest ? itemText(rest, it.marked) : ""}${triage}${controls}` });
 }
 
-const renderHandedUp = (x) => slip({ no: `#${x.number}`, kind: fromWhom(x), body: `${voices(x.text)}<p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` });
+const renderHandedUp = (x) => slip({ no: `#${x.number}`, kind: fromWhom(x), body: `${itemText(x.text, x.marked)}<p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` });
 
-const renderKernelChange = (c) => slip({ no: `Run ${c.n}`, kind: KERNEL_CHANGE, body: `${voices(c.text)}<p class="hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p>` });
+const renderKernelChange = (c) => slip({ no: `Run ${c.n}`, kind: KERNEL_CHANGE, body: `<div class="slip-text">${prose(c.text)}</div><p class="hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p>` });
 
 /** Everything the inbox says that does not wait for the person: what the triage agent decided, what the keeper let past the word screen. */
 function renderSettled({ decided, pastScreen }) {

@@ -214,16 +214,7 @@ export function applyWaitingResult(state, request, response) {
   return { ...next, drafts, data, result };
 }
 
-/**
- * A text of SIA's inbox: its first line and the rest. For a question that line is the heading, here and on Home, whatever `about`
- * says: SIA makes the line, and says in it what the question is about.
- */
-export function firstLine(text) {
-  const lines = text.split("\n");
-  const at = lines.findIndex((l) => l.trim());
-  return at < 0 ? { head: "", rest: text } : { head: lines[at], rest: lines.slice(at + 1).join("\n") };
-}
-const headline = (it) => (it.kind === "question" ? firstLine(it.text).head : it.about) || `Item ${it.n}`;
+const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) => l.trim())?.trim() : it.about) || `Item ${it.n}`;
 export const FROM_KEEPER = "From the keeper";
 export const FROM_KERNEL = "From the Kernel";
 /** Who handed a matter up to the person. */
@@ -245,7 +236,7 @@ export function needsSummary(state, { loading = false, serverDown = false, gap =
   if (!d || loading) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
     ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), from: [it.run && `Run ${it.run}`, it.order].filter(Boolean).join(" · "), text: headline(it) })),
-    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: firstLine(x.text).head })),
+    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: x.marked === true ? x.text.split("\n")[0] : x.text })),
     ...(d.kernel ?? []).map((c) => ({ kind: KERNEL_CHANGE, from: `Run ${c.n}`, text: c.text })),
     ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), from: `#${o.n}`, text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: QUESTION_ISSUE, from: `#${q.number}`, text: q.title })),
