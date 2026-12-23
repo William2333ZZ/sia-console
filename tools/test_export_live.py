@@ -157,7 +157,12 @@ class LocalHome(ExportCase):
         d = export_live.build(home, 60, now=NOW)
         self.assertEqual(d["unapproved"], [{"number": 3, "title": "Waits", "failed": False}, {"number": 10, "title": "Failed", "failed": True}])
         self.assertEqual(self.d["unapproved"], [])
-        self.assertIsNone(self.build()["unapproved"], "Orders on GitHub: the records do not say")
+        self.assertEqual((d["orders_open"], self.d["orders_open"]), (3, 0))
+        on_github = self.build()
+        self.assertEqual((on_github["unapproved"], on_github["orders_open"]), (None, None), "Orders on GitHub: the records do not say")
+        (home / "kernel/state/local-queue.json").write_text("{broken", encoding="utf-8")
+        d = export_live.build(home, 60, now=NOW)
+        self.assertEqual((d["unapproved"], d["orders_open"]), (None, None), "a queue that cannot be read is not an empty one")
 
     def test_orders_filed_in_the_home_are_counted(self):
         opened = [{"time": T(12, 5), "event": "order_opened", "attempt": None, "issue": n} for n in (1, 2)]
@@ -726,6 +731,380 @@ class LineField(ExportCase):
         export_live.main(["x", str(self.home()), str(out), "--pipeline", f"other={pf}"])
         data = json.loads(out.read_text(encoding="utf-8"))
         self.assertTrue(any("other" in w for w in data["warnings"]))
+
+
+DEFAULT_SOURCE = """
+from sia import definition
+MAX_RETURNS = 3      # how often
+DEFAULT_DEFINITION = definition.parse({
+    "name": "default",
+    "nodes": [
+        {"id": "review", "kind": "agent", "station": "review", "needs": ["review-copy"], "criteria": SOME_LIST},
+        {"id": "work", "kind": "agent", "station": "implement", "brief": BRIEF[IMPLEMENTER]},
+        {"id": "review-copy", "kind": "gate", "needs": ["work"], "op": "review_copy"},
+    ],
+    "after": ["check", "install"],
+})
+"""
+PORT = {"name": "page-port", "purpose": "Port one page.", "nodes": [
+    {"id": "review", "kind": "agent", "station": "page-review", "role": "judge", "needs": ["review-copy"], "reject_to": "build", "max_reworks": 1},
+    {"id": "plan", "kind": "agent", "station": "page-plan", "role": "planner", "seat": "implementer"},
+    {"id": "build", "kind": "agent", "station": "implement", "role": "builder", "needs": ["plan"]},
+    {"id": "review-copy", "kind": "gate", "op": "review_copy", "role": "implementer", "needs": ["build"]}]}
+
+
+class HomeLines(ExportCase):
+    """`lines`: the way of an Order through this home, read from the home's own files."""
+
+    def home_with(self, config, events=(), files=None):
+        home = self.home(config=config, events=list(events), inbox=None, plan=None)
+        for rel, content in (files or {}).items():
+            f = home / "kernel" / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+        return home
+
+    def lines(self, config, events=(), files=None, given=None):
+        self.d = export_live.build(self.home_with(config, events, files), 60, now=NOW, lines=given)
+        return self.d["lines"]
+
+    def on(self, line=None, **config):
+        return {"github": {"kind": "local"}, "projects": {"my-app": {"repo": "local/my-app", "check": ["npm", "run", "a b"], **({"line": line} if line else {})}}, **config}
+
+    def way(self, line):
+        return [(s["id"], s["by"], s["back"] and (s["back"]["to"], s["back"]["most"])) for s in line["stations"]]
+
+    def port(self, definition=PORT, **files):
+        return {"lines/page-port/current": "2", "lines/page-port/2/line/definition.json": definition,
+                "lines/page-port/2/line/stations/plan.json": {"name": "page-plan", "purpose": "Write the plan."},
+                "lines/page-port/2/line/console.json": {"stations": [{"id": "build", "label": "Port it"}]}, **files}
+
+    def test_a_new_home_has_the_default_line_and_does_not_make_up_its_limits(self):
+        [line] = self.lines(self.on())
+        self.assertEqual((line["name"], line["copy"], line["agencies"], line["delivers"]), ("default", None, ["my-app"], "copy"))
+        self.assertEqual(self.way(line), [("implement", "agent", None), ("review", "reviewer", ("implement", None)), ("check", "kernel", ("implement", None)), ("land", "kernel", None)])
+
+    def test_the_default_line_is_the_one_of_the_version_and_the_kernel_in_use(self):
+        files = {"versions/current": "12", "versions/v-0012/tree/sia/workflow.py": DEFAULT_SOURCE,
+                 "kernels/current.json": {"current": "seed"}, "kernels/seed/kernel/landing.py": "MAX_HAND_BACKS = 4\n"}
+        [line] = self.lines(self.on(), files=files)
+        self.assertEqual(self.way(line), [("implement", "agent", None), ("review", "reviewer", ("implement", 3)), ("check", "kernel", ("implement", 4)), ("land", "kernel", None)])
+        extra = DEFAULT_SOURCE.replace('"nodes": [', '"nodes": [{"id": "plan", "kind": "agent", "station": "solution-design"},').replace('"brief": BRIEF', '"needs": ["plan"], "brief": BRIEF')
+        [line] = self.lines(self.on(), files={**files, "versions/v-0012/tree/sia/workflow.py": extra})
+        self.assertEqual(self.way(line)[:3], [("solution-design", "agent", None), ("implement", "agent", None), ("review", "reviewer", ("implement", 3))])
+        [line] = self.lines(self.on(), files={**files, "versions/v-0012/tree/sia/workflow.py": "MAX_RETURNS = 2\n"})
+        self.assertEqual(self.way(line)[:2], [("implement", "agent", None), ("review", "reviewer", ("implement", 2))], "an older version, without a definition")
+
+    def test_a_version_whose_stations_cannot_be_read_is_not_drawn_from_memory(self):
+        at = "versions/v-0012/tree/sia/workflow.py"
+        for broken in ("def (", "MAX_RETURNS = 2\nDEFAULT_DEFINITION = definition.parse(NODES)\n", DEFAULT_SOURCE.replace('"station": "review"', '"station": NAME'),
+                       DEFAULT_SOURCE.replace('"needs": ["work"]', '"needs": ["review"]'), "x = 1\n", "x = " + "[" * 5000 + "]" * 5000):
+            [line] = self.lines(self.on(), files={"versions/current": "12", at: broken})
+            self.assertIn("could not be read", line.get("error", ""), broken[:80])
+            self.assertNotIn("stations", line)
+        for files in ({"versions/current": "12"}, {"versions/current": "x", at: DEFAULT_SOURCE}):
+            self.assertIn("could not be read", self.lines(self.on(), files=files)[0].get("error", ""), files)
+
+    def test_a_home_with_its_own_line_has_that_one_and_the_kernel_after_it(self):
+        [line] = self.lines(self.on("page-port"), files=self.port())
+        self.assertEqual((line["name"], line["copy"], line["purpose"]), ("page-port", 2, "Port one page."))
+        self.assertEqual(self.way(line), [("plan", "agent", None), ("build", "agent", None), ("review", "reviewer", ("build", 1)), ("check", "kernel", ("plan", None)), ("land", "kernel", None)])
+        self.assertEqual([(s.get("station"), s.get("label"), s.get("does")) for s in line["stations"]][:3], [("page-plan", "", "Write the plan."), ("implement", "Port it", ""), ("page-review", "", "")])
+        self.assertEqual(self.lines(self.on(line="page-port"), files=self.port())[0]["name"], "page-port", "a Line for every project")
+
+    def test_the_seat_says_who_does_it_before_the_role_does(self):
+        nodes = [{"id": "a", "kind": "agent", "seat": "implementer", "role": "reviewer"}, {"id": "b", "kind": "agent", "role": "reviewer"}]
+        [line] = self.lines(self.on("page-port"), files=self.port({"nodes": nodes}))
+        self.assertEqual([s["by"] for s in line["stations"]][:2], ["agent", "reviewer"])
+
+    def test_a_line_that_cannot_be_read_says_so_and_is_not_drawn(self):
+        [line] = self.lines(self.on("page-port"))
+        self.assertIn("not installed", line["error"])
+        self.assertNotIn("stations", line)
+        a, b = {"id": "a", "kind": "agent"}, {"id": "b", "kind": "agent", "needs": ["a"]}
+        for definition, why in (("{broken", "not valid JSON"), ([], "wrong top-level type"), ("[" * 200000, "not valid JSON"),
+                                ({"nodes": "x"}, "not a Line"), ({"nodes": [3]}, "not a Line"), ({"nodes": [{**a, "needs": 3}]}, "not a Line"), ({"nodes": [{**a, "station": ["x"]}]}, "not a Line"),
+                                ({"nodes": []}, "no Stations"), ({"nodes": [{**a, "kind": "gate"}]}, "no Stations"), ({"nodes": [a, a]}, "the same id"),
+                                ({"nodes": [{**a, "needs": ["b"]}, b]}, "never start"), ({"nodes": [b]}, "never start"), ({"nodes": [a, {**b, "reject_to": "gone"}]}, "not there"),
+                                ({"nodes": [{"id": f"n{i}", "kind": "agent", "needs": [f"n{i + 1}"]} for i in range(20000)]}, "more than 100 steps")):
+            [line] = self.lines(self.on("page-port"), files=self.port(definition))
+            self.assertIn(why, line.get("error", ""), str(definition)[:80])
+            self.assertNotIn("stations", line)
+        for files, why in (({"bad.json": "{"}, "stations/bad.json"), ({"deep.json": "[" * 200000}, "stations/deep.json"), ({f"s{i}.json": {} for i in range(101)}, "more than 100 Station files")):
+            [line] = self.lines(self.on("page-port"), files=self.port(**{f"lines/page-port/2/line/stations/{f}": c for f, c in files.items()}))
+            self.assertIn(why, line["error"])
+
+    def test_a_bad_console_json_costs_only_the_labels(self):
+        at = "lines/page-port/2/line/console.json"
+        for bad in ("{", [], {"stations": 3}, {"stations": [3]}, {"stations": [{"id": ["a"]}]}, {"stations": [{"label": "x"}]}):
+            [line] = self.lines(self.on("page-port"), files=self.port(**{at: bad}))
+            self.assertEqual((line.get("error"), len(line["stations"]), [w for w in self.d["warnings"] if "console.json" in w]),
+                             (None, 5, ["Line page-port: console.json has something wrong in it, so some Stations have no label of their own"]), bad)
+        [line] = self.lines(self.on("page-port"), files=self.port(**{at: {"stations": [{"id": ["a"]}, {"id": "build", "label": "Port it"}, {"id": "review", "label": 3}]}}))
+        self.assertEqual([s.get("label") for s in line["stations"]], ["", "Port it", "", None, None], "the good ones still count")
+        files = self.port()
+        del files[at]
+        self.lines(self.on("page-port"), files=files)
+        self.assertEqual(self.d["warnings"], [], "a package need not have one")
+
+    def test_a_setting_of_the_wrong_type_stops_no_export(self):
+        for config in (self.on(["x"]), self.on("../../etc"), {**self.on(), "projects": {"my-app": "x"}}):
+            [line] = self.lines(config)
+            self.assertEqual((line["agencies"], "do not say which Line" in line.get("error", "")), (["my-app"], True), config)
+        for key in ("picking", "keeper", "decision_maker"):
+            [line] = self.lines(self.on(**{key: True}))
+            self.assertEqual((line["name"], self.d["warnings"]), ("default", [f"config.json: {key} has the wrong type"]))
+        self.assertEqual(self.lines({**self.on(), "projects": ["my-app"]})[0]["agencies"], ["sia"])
+        self.lines({**self.on(), "github": "local"})
+
+    def test_what_json_cannot_hold_never_reaches_the_file(self):
+        def exported(definition):
+            home = self.home_with(self.on("page-port"), files=self.port(definition))
+            self.assertEqual(export_live.main(["x", str(home), str(home / "live.json")]), 0)
+            return json.loads((home / "live.json").read_text(encoding="utf-8"), parse_constant=self.fail)["lines"][0]
+        for number in ("1e999", "NaN", "-1", "0", "true", '"2"', "1" * 400):
+            line = exported(json.dumps(PORT).replace('"max_reworks": 1', f'"max_reworks": {number}'))
+            self.assertEqual(line["stations"][2]["back"], {"to": "build", "most": None}, number[:9])
+        self.assertEqual(exported(json.dumps({**PORT, "purpose": "X"}).replace('"X"', '"a \\ud800"'))["purpose"], "a ?")
+        self.assertEqual(exported({**PORT, "purpose": ["x"]})["purpose"], "")
+        self.assertEqual(len(exported({**PORT, "purpose": "x" * 9000})["purpose"]), 400)
+        self.assertEqual(export_live.finite({"a": [float("nan"), 1.5], "b": float("-inf")}), {"a": [None, 1.5], "b": None})
+
+    def checked(self, argv, *events, github=None, inbox=(), title="x"):
+        """The one Run of a home whose project has this check command; the Order's title is in the queue too."""
+        config = self.on(github=github or {"kind": "local"}, agent={"adapter": "claude-code"})
+        config["projects"]["my-app"]["check"] = argv
+        home = self.home_with(config, [{"time": T(12, 10), "attempt": "a-0001", **e} for e in (
+            {"event": "attempt_started", "request": f"#5 {title}"}, {"event": "programs_assigned", "slot": 0, "programs": {}}, {"event": "call_started", "role": "implementer"}, *events)],
+                              {"channel/inbox.json": {"items": [{"status": "pending", "asked_at": T(12, 0), **x} for x in inbox]},
+                               "state/local-queue.json": {"issues": {"7": {"number": 7, "state": "open", "title": title}}}})
+        self.d = export_live.build(home, 60, now=NOW)
+        return self.d["runs"][0]
+
+    def test_a_failed_check_is_told_without_its_command_and_what_it_printed(self):
+        """live.json is shown to others too (tools/serve.py), and either may hold a secret."""
+        said = "The project's check failed with exit code 2. In a terminal, sia status shows what it printed."
+        for argv, out in ((["psql", "postgres://me:hunterpw@db/x", "-f", "t.sql"], "psql: error: connection to postgres://me:hunterpw@db/x refused"),
+                          (["./check.sh", "--password", "correcthorsebatterystaple"], "check.sh: login with correcthorsebatterystaple refused"),
+                          (["sh", "-c", "echo `date`) failed"], "x")):
+            told = f"The project's check (`{' '.join(argv)}`) failed with exit code 2. Its last output: {out} (handed back to the implementer 2 times, and not handed back again)"
+            for reason in (told, f"项目的检查（`{' '.join(argv)}`）没通过，退出码 2，最后的输出是： {out}。所以没有交付", told.replace(argv[0], "older-command")):
+                for github in ({"kind": "local"}, {"kind": "gh", "repo": "o/r"}):
+                    r = self.checked(argv, {"event": "segment_ended", "reason": reason}, {"event": "attempt_ended", "status": "failed", "reason": reason}, github=github)
+                    self.assertEqual(r["result"], said)
+                    self.assertNotRegex(json.dumps(self.d, ensure_ascii=False), "hunterpw|correcthorse|date`|psql|older-command")
+                self.assertEqual(self.checked(argv, {"event": "attempt_paused", "status": "waiting", "phase": "kernel_waiting", "reason": reason})["kernel_waiting"], said)
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": told[:30]})["result"], "The project's check failed. In a terminal, sia status shows what it printed.")
+
+    def test_a_reason_in_other_words_that_quotes_the_command_is_not_told(self):
+        argv, said = ["bash", "-c", "make test"], "The reason quotes the project's check command. In a terminal, sia status shows it."
+        for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "Now The project's check (`old --pw x`) failed"):
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], said, reason)
+        for argv, reason in ((["make"], "SIA could not make a copy"), (["npm", "test"], "No npm testing here"), ([], "x"), ([""], "x"), ("make", "It did make a mess"), (None, "x"), ([3], "x")):
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], reason)
+        self.assertEqual(self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": "`make` gave 1"})["result"], said)
+
+    def test_a_secret_is_found_beside_chinese_and_in_a_quoted_script(self):
+        found = export_live.exact(export_live.check_secrets([["x", "--password", "correcthorse"], ["sh", "-c", "export TOKEN='abcdef123'; npm test"]]))
+        for text in ("密码correcthorse被拒绝", "got TOKEN=abcdef123 here", "it printed abcdef123", "_correcthorse_"):
+            self.assertRegex(text, found)
+        for text in ("npm test", "correcthorses", "export"):
+            self.assertNotRegex(text, found)
+
+    def test_what_may_be_a_secret_in_the_command_is_taken_out_of_what_agents_say_and_nothing_else(self):
+        self.assertEqual(export_live.check_secrets([["env", "API_TOKEN=abcdef1", "CI=1", "sh", "-c", "DB=postgres://me:pw@db/x npm test", "--token", "t0", "--api-key", "k-longer", "-p", "hunter22", "--password", "--fast", "-k", "slow_ones", "http://localhost:80/a"]]) - {"DB=postgres://me:pw@db/x npm test", "postgres://me:pw@db/x npm test"},
+                         {"API_TOKEN=abcdef1", "abcdef1", "CI=1", "DB=postgres://me:pw@db/x", "postgres://me:pw@db/x", "--token t0", "--api-key k-longer", "k-longer", "-p hunter22", "hunter22"})
+        argv = ["env", "CI=1", "./check.sh", "--password", "correcthorse", "--db", "postgres://me:hunterpw@db/x"]
+        plain = "I ran ./check.sh, then npm test: correcthorses, CI=11 and check.sh --password pass now"
+        said = "Ran env CI=1 ./check.sh --password correcthorse; (correcthorse) and postgres://me:hunterpw@db/x work"
+        hidden = "Ran env … ./check.sh …; (…) and … work"
+        self.assertEqual(self.checked(argv, {"event": "call_finished", "output": plain}) and self.d["seats"][0]["current"]["last_line"], plain)
+        self.checked(argv, {"event": "call_finished", "output": said}, {"event": "version_installed", "version": 2, "change_note": said}, inbox=[{"question": said}, {"status": "answered", "answered_at": T(12, 30), "kind": "question", "question": "x", "answer": said}])
+        self.assertEqual((self.d["seats"][0]["current"]["last_line"], self.d["releases"][0]["summary"], [(d["subject"], d["reason"]) for d in self.d["decisions"]]),
+                         (hidden, hidden, [(hidden, ""), ("x", hidden)]))
+        self.assertEqual(self.checked(argv, {"event": "call_finished", "output": said}, {"event": "attempt_ended", "status": "succeeded"}, github={"kind": "gh", "repo": "o/r"})["result"], f"Done: {hidden}")
+
+    def test_the_title_of_an_order_is_never_rewritten(self):
+        for title, argv in (("The hooks make check slower", ["make", "check"]), ("Make check pass with MODE=fast", ["make", "check", "MODE=fast"]), ("Say what --token abcdefgh does", ["x", "--token", "abcdefgh"])):
+            r = self.checked(argv, inbox=[{"issue": 5, "what": "An Order"}], title=title)
+            self.assertEqual([r["title"], self.d["unapproved"][0]["title"], self.d["seats"][0]["current"]["title"], self.d["decisions"][0]["subject"]], [title, title, title, f"#5 {title}"])
+
+    def test_why_a_run_failed_is_told_in_every_home(self):
+        start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
+        for github in ({"kind": "local"}, {"kind": "gh", "repo": "o/r"}):
+            for status in ("failed", "abandoned"):
+                self.lines(self.on(github=github), [start, {"time": T(12, 11), "event": "call_finished", "attempt": "a-0001", "output": "I am done"},
+                                                    {"time": T(12, 12), "event": "attempt_ended", "attempt": "a-0001", "status": status, "reason": "Project repo o/app: no branch main"}])
+                self.assertEqual(self.d["runs"][0]["result"], "Project repo o/app: no branch main", (github, status))
+        self.lines(self.on(github=github), [start, {"time": T(12, 12), "event": "attempt_ended", "attempt": "a-0001", "status": "failed", "reason": "x" * 2000}])
+        self.assertEqual(len(self.d["runs"][0]["result"]), 600)
+
+    def test_a_station_named_like_a_step_of_the_kernels_is_told_apart_from_it(self):
+        nodes = [{"id": "build", "kind": "agent", "station": "implement"}, {"id": "check", "kind": "agent", "station": "visual-check", "needs": ["build"]},
+                 {"id": "look", "kind": "agent", "station": "review", "needs": ["check"], "reject_to": "check", "max_reworks": 2}]
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "line": {"name": "page-port", "number": 2}},
+               {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "check"},
+               {"time": T(12, 15), "event": "candidate_checks_started", "attempt": "a-0001"}]
+        [line] = self.lines(self.on("page-port"), run, self.port({"nodes": nodes}))
+        self.assertEqual([(s["id"], s["by"]) for s in line["stations"]], [("build", "agent"), ("page-port check", "agent"), ("look", "reviewer"), ("check", "kernel"), ("land", "kernel")])
+        self.assertEqual(line["stations"][2]["back"]["to"], "page-port check")
+        self.assertEqual([s["station"] for s in self.d["runs"][0]["stations"]], ["page-port check", "check"])
+
+    def test_what_happens_at_the_end_is_what_the_settings_say(self):
+        gh = {"github": {"kind": "gh", "repo": "o/r"}}
+        self.assertEqual(self.lines(self.on(**gh))[0]["delivers"], "merge")
+        self.assertEqual(self.lines(self.on(merge_projects=False, **gh))[0]["delivers"], "pr")
+        self.assertEqual(self.lines(self.on(merge_projects=False))[0]["delivers"], "copy", "a home without GitHub always merges into its copy")
+
+    def test_sias_own_line_is_there_when_it_works_on_itself(self):
+        start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
+        own = [start, {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer"}]
+        picking = [start, {"time": T(12, 10), "event": "picking_started", "attempt": "a-0001"}, own[1]]
+        self.assertEqual([x["agencies"] for x in self.lines(self.on())], [["my-app"]])
+        self.assertEqual([x["agencies"] for x in self.lines(self.on(), picking)], [["my-app"]], "picking is no Line")
+        for config, events in ((self.on(), own), (self.on(picking={"enabled": True}), ()), ({"github": {"kind": "local"}}, ())):
+            line = self.lines(config, events)[-1]
+            self.assertEqual((line["agencies"], line["delivers"]), (["sia"], "version"))
+        kernel = {"kernels/current.json": {"current": "seed"}, "kernels/seed/kernel/landing.py": "MAX_HAND_BACKS = 2\n"}
+        self.assertEqual([x["stations"][2]["back"] for x in self.lines(self.on(), own, kernel)], [{"to": "implement", "most": 2}, {"to": "implement", "most": None}],
+                         "SIA's own Runs have more than one such count")
+
+    def test_who_picks_and_who_may_approve_is_what_the_settings_say(self):
+        project = {"repo": "o/app", "queue": "own", "goal": "Be good."}
+
+        def told(project=project, **config):
+            lines = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "projects": {"my-app": project}, "picking": {"enabled": True}, **config})
+            return [(x["picks"], x["keeper_approves"], x["kernel_approves"], x["triage_approves"]) for x in lines]
+        nobody = (False, False, False, [])
+        self.assertEqual(told(), [nobody, (True, False, False, [])])
+        self.assertEqual(told(picking={"enabled": True, "auto_approve": True}), [nobody, (True, False, True, [])])
+        self.assertEqual(told(picking={"enabled": True, "auto_approve": True, "auto_approve_per_round": 0})[1], (True, False, False, []))
+        self.assertEqual(told(picking={"auto_approve": True}), [nobody])
+        self.assertEqual(told(keeper={"mode": "on", "orders": "act"}), [nobody, (True, True, False, [])], "a project's Order is never the keeper's")
+        for keeper in ({"mode": "shadow", "orders": "act"}, {"mode": "on", "orders": "advise"}, {"mode": "on"}):
+            self.assertEqual(told(keeper=keeper)[1], (True, False, False, []), keeper)
+        both = {"labels": "on", "projects": "on"}
+        for triage, whose in (("on", [[], ["sia"]]), (both, [["my-app"], ["sia"]]), ({"labels": "shadow", "projects": "on"}, [[], []]), (["on"], [[], []])):
+            self.assertEqual([x[3] for x in told(decision_maker={"triage": triage})], whose, triage)
+        self.assertEqual(told({**project, "goal": ""}, decision_maker={"triage": both})[0], nobody)
+        self.assertEqual(told({**project, "queue": "sia"}, decision_maker={"triage": "on"})[0][3], ["my-app"], "in SIA's queue its follow-ups are SIA's items")
+        [line] = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "decision_maker": {"triage": both}, "projects": {"my-app": project, "other": {**project, "goal": ""}}})
+        self.assertEqual((line["agencies"], line["triage_approves"]), (["my-app", "other"], ["my-app"]), "not for each project on the Line because it is so for one")
+
+    def test_a_run_is_nobodys_until_the_records_say_whose_work_it_is(self):
+        start = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 [Kernel] x"},
+                 {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}}]
+        refused = [*start, {"time": T(12, 11), "event": "attempt_ended", "attempt": "a-0001", "status": "failed", "reason": "Nothing started."}]
+        waits = [*start, {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "Cannot fetch the project"}]
+        for events in (start, waits, refused):  # it may still be a project's, or a change to the Kernel that was refused
+            self.assertEqual([x["agencies"] for x in self.lines(self.on(), events)], [["my-app"]])
+            [r] = self.d["runs"]
+            self.assertEqual((r["agency"], r["category"], self.d["seats"][0]["agency"] if self.d["seats"] else ""), ("", "line", ""))
+        call = {"time": T(12, 12), "event": "call_started", "attempt": "a-0001", "role": "implementer"}
+        for event, agency in ((None, "sia"), ({"event": "project_started", "project": "my-app"}, "my-app"), ({"event": "kernel_line_started"}, "sia"), ({"event": "picking_started"}, "sia")):
+            self.lines(self.on(), [*start, *([{"time": T(12, 11), "attempt": "a-0001", **event}] if event else []), call])
+            self.assertEqual(self.d["runs"][0]["agency"], agency, event)
+
+    def test_an_order_of_a_projects_own_queue_says_so_from_the_start(self):
+        events = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "my-app#3 Fix it", "item": None, "ref": "my-app#3"},
+                  {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "failed"}]
+        config = {"github": {"kind": "gh", "repo": "o/sia"}, "projects": {"my-app": {"repo": "o/app", "queue": "own"}}}
+        self.lines(config, events)
+        [r] = self.d["runs"]
+        self.assertEqual((r["order"], r["item"], r["agency"], r["ref"]), ("my-app#3", None, "my-app", "https://github.com/o/app/issues/3"), "#3 in SIA's own queue is another Order")
+        self.assertEqual(self.d["feed"][0]["text"], "my-app#3 failed")
+        self.lines(config, [{**events[0], "request": "#3 Fix it", "item": 3, "ref": None}])
+        [r] = self.d["runs"]
+        self.assertEqual((r["order"], r["item"], r["agency"], r["ref"]), ("#3", 3, "", "https://github.com/o/sia/issues/3"))
+
+    def test_a_run_names_its_line_and_its_copy_which_stays_in_the_list(self):
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "line": {"name": "page-port", "number": 1}},
+               {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+               {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "build"},
+               {"time": T(12, 15), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "station": "look"},
+               {"time": T(12, 18), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "wrapup-ok"}]
+        old = {"nodes": [{"id": "build", "kind": "agent"}, {"id": "look", "kind": "agent", "seat": "reviewer", "needs": ["build"], "reject_to": "build"}]}
+        now_on, before = self.lines(self.on("page-port"), run, self.port(**{"lines/page-port/1/line/definition.json": old}))
+        self.assertEqual((now_on["copy"], now_on["agencies"], before["copy"], before["agencies"]), (2, ["my-app"], 1, []))
+        self.assertEqual([s["id"] for s in before["stations"]], ["build", "look", "check", "land"])
+        [r] = self.d["runs"]
+        self.assertEqual((r["line"], r["line_copy"]), ("page-port", 1))
+        self.assertEqual([s["station"] for s in r["stations"]], ["build", "look"], "the wrap-up after a passed review belongs to it")
+        gone = self.lines(self.on(), run)
+        self.assertEqual([x["name"] for x in gone], ["default"], "a Line that is gone from the home is not made up for its old Runs")
+
+    def test_a_run_is_at_deliver_from_the_moment_its_work_is_delivered(self):
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+               {"time": T(12, 18), "event": "candidate_checks_started", "attempt": "a-0001"}]
+        for event in ({"event": "project_pr_opened", "pr": 3}, {"event": "version_installed", "version": 2, "change_note": "x"}):
+            self.lines(self.on(), [*run, {"time": T(12, 20), "attempt": "a-0001", **event}, {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"}])
+            self.assertEqual([s["station"] for s in self.d["runs"][0]["stations"]], ["check", "land"], event["event"])
+
+    def test_a_run_that_ends_without_a_change_says_so_and_why(self):
+        reason = "The README has no such typo. " + "x" * 300
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app"},
+               {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer"}]
+        end = {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded", "reason": reason}
+        for config in (self.on(), self.on(github={"kind": "gh", "repo": "o/r"})):
+            self.lines(config, [*run, {"time": T(12, 20), "event": "no_candidate", "attempt": "a-0001"}, end])
+            [r] = self.d["runs"]
+            self.assertEqual((r["no_delivery"], r["result"], r["link"]), ("unchanged", reason, None))
+        self.lines(self.on(), [*run, end])
+        self.assertIsNone(self.d["runs"][0]["no_delivery"])
+
+    def test_a_change_that_was_already_in_place_is_not_told_as_no_change(self):
+        start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
+        none = {"time": T(12, 20), "event": "no_candidate", "attempt": "a-0001", "version": 13}
+        for reason, events in (("Done. main already has this Run's changes. There is nothing to merge.", []), ("做完了。main 上已经是这次的改动，没有要合并的。", []),
+                               ("This Run's changes are all in version 13 already. There is nothing to swap in. The current version stays as it is: version 13.", [none]),
+                               ("这次尝试的改动已经都在第 13 版里了，没有要换上的；运行版本不变。", [none])):
+            for github in ({"kind": "local"}, {"kind": "gh", "repo": "o/r"}):
+                for status, told in (("succeeded", "already"), ("failed", None)):
+                    self.lines(self.on(github=github), [start, *events, {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": status, "reason": reason}])
+                    self.assertEqual((self.d["runs"][0]["no_delivery"], self.d["runs"][0]["result"]), (told, reason))
+
+    def test_a_pull_request_left_to_a_person_is_told_until_sia_merges_it(self):
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 Say hello"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "repo": "o/app"}]
+        opened, merged = ({"time": T(12, 20), "event": e, "attempt": "a-0001", "project": "my-app", "pr": 4} for e in ("project_pr_opened", "project_pr_merged"))
+        done, failed = ({"time": T(12, 21), "event": "attempt_ended", "attempt": "a-0001", "status": s} for s in ("succeeded", "failed"))
+        gh = self.on(github={"kind": "gh", "repo": "o/r"}, merge_projects=False)
+        url = "https://github.com/o/app/pull/4"
+
+        def told(config, *events):
+            self.lines(config, [*run, *events])
+            return self.d["runs"][0]["to_merge"], self.d["runs"][0]["link"], [(d["number"], d.get("left"), d["link"], d["summary"]) for d in self.d["deliverables"]]
+        self.assertEqual(told(gh, opened, done), ({"number": 4, "url": url}, url, [(4, True, url, "Say hello")]))
+        self.assertEqual(told(gh, opened, merged, done)[0], None)
+        self.assertEqual(told(gh, opened, failed), (None, None, []))
+        self.assertEqual(told(gh, opened), (None, None, []), "the Run goes on")
+        self.assertEqual(told(self.on(), opened, done)[0], None, "a home without GitHub has no pull requests")
+        run[1]["repo"] = "javascript:x"
+        self.assertEqual(told(gh, opened, done)[0], {"number": 4, "url": ""})
+
+    def test_a_line_named_on_the_command_line_promises_no_package(self):
+        self.assertEqual(self.lines(self.on(), given={"my-app": "android-to-harmony"}), [])
+
+    def test_a_change_to_the_kernel_has_a_way_of_its_own(self):
+        ev = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+              {"time": T(12, 10), "event": "kernel_line_started", "attempt": "a-0001", "kernel": "k"}]
+        self.assertEqual([x["agencies"] for x in self.lines(self.on(), ev)], [["my-app"]])
+        self.assertEqual(self.d["runs"][0]["category"], "kernel")
+
+    def test_settings_that_cannot_be_read_leave_the_lines_unknown(self):
+        self.assertIsNone(self.lines(None))
+        self.assertIsNone(self.lines("{broken"))
+
+    def test_the_first_version_is_known_before_sia_installs_one(self):
+        seed = {"time": T(12, 1), "event": "seed_version_stored", "attempt": None, "version": 1}
+        self.lines(self.on(), [seed])
+        self.assertEqual(self.d["version"], {"current": 1, "today": 0})
+        self.lines(self.on(), [seed, {"time": T(12, 2), "event": "version_installed", "attempt": "a-0001", "version": 2, "change_note": "x"}])
+        self.assertEqual(self.d["version"]["current"], 2)
 
 
 class LinePackage(ExportCase):

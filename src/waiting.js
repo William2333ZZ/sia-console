@@ -236,7 +236,7 @@ export function needsSummary(state, { loading = false, serverDown = false, gap =
   if (!d || loading) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
     ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), from: [it.run && `Run ${it.run}`, it.order].filter(Boolean).join(" · "), text: headline(it) })),
-    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: x.text })),
+    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: x.marked === true ? x.text.split("\n")[0] : x.text })),
     ...(d.kernel ?? []).map((c) => ({ kind: KERNEL_CHANGE, from: `Run ${c.n}`, text: c.text })),
     ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), from: `#${o.n}`, text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: QUESTION_ISSUE, from: `#${q.number}`, text: q.title })),

@@ -89,6 +89,11 @@ test("the status summary says what each Agent is doing, versions, pauses, plan u
   );
 });
 
+test("the leader hears of a pull request that is left to the person as one that is not merged", () => {
+  const deliverables = [{ at: "2026-12-11T14:34:53+08:00", agency: "my-app", kind: "pr", number: 4, left: true, summary: "Say hello" }];
+  assert.match(summarizeStatus({ ...live, deliverables }, 0), /my-app opened PR #4, which the person merges: Say hello/);
+});
+
 test("a change merged without GitHub is told to the leader without a pull request number", () => {
   const s = summarizeStatus({ deliverables: [{ at: "2026-12-11T14:34:53+08:00", agency: "my-app", kind: "merge", number: null, summary: "Add a flag" }] }, Date.parse(AT));
   assert.match(s, /my-app merged: Add a flag/);

@@ -1,11 +1,9 @@
 // Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
+import { cellSays, decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, renderWay, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
 import { formatSpan, seatLabel } from "./model.js";
-import { runFlow, isLive } from "./runs.js";
+import { runFlow, isLive, lineOfRun, runOnLine, times } from "./runs.js";
 import { APPROVE_KINDS, needsCount } from "./waiting.js";
-
-const times = (n) => (n === 1 ? "once" : `${n} times`);
 
 /**
  * The menu. A page has a count only when the data knows it, and no filter of a page changes it; `figs` are the figures that the other
@@ -75,6 +73,14 @@ export function renderLatest(vm) {
   if (!d) return "";
   const run = vm.runs.find((r) => r.id === d.run);
   return `${subHead("Latest delivery", '<a href="#/results">All results <span aria-hidden="true">→</span></a>')}<a class="latest" href="${esc(run ? runHref(run.id) : routeHref({ page: "results" }))}"><span class="latest-v">${esc(deliverableName(d))}</span><span class="latest-sum">${esc(d.summary || "No summary is recorded.")}</span><span class="latest-meta">${dots([...deliverableFacts(d, run?.item), d.run ? `<span class="run-id">${esc(d.run)}</span>` : ""])}</span></a>`;
+}
+
+/** What SIA did with the first Order of this home, and what comes next. */
+export function renderFirstRun(first) {
+  if (!first) return "";
+  const { run, cells, says, next } = first;
+  const steps = next.steps.map((s) => `<p class="next-text">${esc(s.text)}</p>${s.link?.url ? `<p class="next-text"><a class="link" href="${esc(s.link.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(s.link.name)} on GitHub</a></p>` : ""}${s.command ? `<code class="command">${esc(s.command)}</code>` : ""}`).join("");
+  return `${subHead("What SIA did", `<a href="${esc(runHref(run.id))}">Open the Run <span aria-hidden="true">→</span></a>`)}<p class="note">${esc(says)}</p>${cells.length ? renderWay(cells, "What happened to the Order, step by step", cellSays, false) : ""}<div class="next"><h3 class="next-title">${esc(next.title)}</h3>${steps}</div>`;
 }
 
 const STEP_STAMPS = { done: ["Done", "", "✓"], next: ["Do this next", "act", "●"], todo: ["Later", "dash"] };
@@ -227,11 +233,14 @@ export function renderRun(vm, id, panel = null) {
     const kept = vm.listsOlderRuns ? `keeps the newest ${vm.runs.length} Runs` : `keeps Runs seen in ${vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window"}`;
     return `${crumb}<header class="run-head">${title(`Run ${id}`)}</header>${empty("This Run is not in the current data.", `The data ${esc(kept)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}`;
   }
-  const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${run.item === null ? "Open" : `#${esc(run.item)}`}</a>` : run.item !== null ? `#${esc(run.item)}` : "";
+  const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${esc(run.order || "Open")}</a>` : esc(run.order);
   const link = deliveredLink(run);
   const fact = (name, value) => (value ? `<div><dt>${name}</dt><dd>${value}</dd></div>` : "");
   const facts = `<dl class="facts">${fact("Order", order)}${fact("Agency", esc(run.agency))}${fact("Seat", esc(run.seat))}${fact("Line", esc(run.line))}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? (isLive(run) ? "still going" : "")))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Delivered", link)}</dl>`;
   const result = run.result ? `<p class="result">${esc(run.result)}</p>` : run.endText ? empty(link ? "No words on the result are recorded." : "No result is recorded.") : empty("No result yet.", "What the Run delivers, or why it stopped, shows here when it ends.");
   const beside = renderRunWaits(run, panel) + renderRecord(vm, run);
-  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header><div class="columns"><div><section>${renderStations(run, runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
+  const line = lineOfRun(run, vm.lines);
+  const on = line && runOnLine(run, line);
+  const way = on ? `<section>${subHead("On its Line", `<a href="#/lines">${esc(run.line)} <span aria-hidden="true">→</span></a>`)}${on.says ? `<p class="note">${esc(on.says)}</p>` : ""}${renderWay(on.cells, "The Stations of this Run's Line, in order")}</section>` : "";
+  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header>${way}<div class="columns"><div><section>${renderStations(run, on?.flow ?? runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
 }

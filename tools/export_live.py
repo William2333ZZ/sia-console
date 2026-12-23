@@ -11,12 +11,15 @@ Usage: export_live.py <sia-home> <out-file> [--window MINUTES] [--watch SECONDS]
       line (stations: name, color, state / why); if unreadable, no line key and a warning.
       Each Run step uses the station from call_started, else one inferred from the role.
   --line AGENCY=LINE (repeatable): line field for that Agency's Runs and steps (e.g. harmony=android-to-harmony);
-      otherwise the line in its pipeline.json, else "default".
+      otherwise the line in its pipeline.json, else the one that the Run's own record names, else "default".
   --sia-repo: repo for links to SIA's own Orders (or "sia_repo" at the top of config.json); without it, the repo SIA's Orders share (github.repo), else null.
 """
+import ast
 import json
+import math
 import os
 import re
+import shlex
 import sys
 import time
 from datetime import datetime, timedelta
@@ -93,7 +96,7 @@ def read_json(path: Path, warnings, what, default, may_be_absent=False):
             return default
         warnings.append(f"Cannot read {what}")
         return default
-    except ValueError:
+    except (ValueError, RecursionError):
         warnings.append(f"{what} is not valid JSON")
         return default
     if not isinstance(data, type(default)):
@@ -155,18 +158,19 @@ def ticket_url(cfg, agency, item):
     return f"https://github.com/{repo}/issues/{item}" if repo else None
 
 
-def unapproved_orders(home: Path, cfg, warnings):
-    """The open Orders of the home's own queue that wait for an approval, oldest first: new ones, and ones whose Run failed,
-    which SIA then labels. None when Orders live on GitHub."""
+def open_orders(home: Path, cfg, warnings):
+    """The open Orders of the home's own queue, oldest first: `approved` or not; `failed` when a Run of it failed, which SIA then
+    labels. None when they are not known: Orders live on GitHub, or the queue cannot be read."""
     if not is_local(cfg):
         return None
     queue = read_json(home / "kernel/state/local-queue.json", warnings, "local-queue.json", {}, may_be_absent=True).get("issues")
+    if any("local-queue.json" in w for w in warnings):
+        return None
     items = read_json(home / "kernel/state/items.json", warnings, "items.json", {}, may_be_absent=True)
     issues = [i for i in queue.values() if isinstance(i, dict)] if isinstance(queue, dict) else []
-    waiting = [i for i in issues if i.get("state") == "open" and isinstance(i.get("number"), int)
-               and not (items.get(str(i["number"])) or {}).get("approved")]
-    return [{"number": i["number"], "title": short(i.get("title"), TITLE_MAX), "failed": "sia-failed" in (i.get("labels") or [])}
-            for i in sorted(waiting, key=lambda i: i["number"])]
+    still = [i for i in issues if i.get("state") == "open" and isinstance(i.get("number"), int)]
+    return [{"number": i["number"], "title": short(i.get("title"), TITLE_MAX), "failed": "sia-failed" in (i.get("labels") or []),
+             "approved": bool((items.get(str(i["number"])) or {}).get("approved"))} for i in sorted(still, key=lambda i: i["number"])]
 
 
 def seat_programs(cfg):
@@ -181,13 +185,20 @@ def seat_programs(cfg):
 
 
 def pr_agency(e, r, projects):
-    """A PR's Agency: event project > the Run's known Agency > the only configured project > "" (unknown).
+    """A PR's Agency: event project > the Run's project > the only configured project > "" (unknown).
     Merged PRs belong to projects, so never fall back to sia."""
     if e.get("project"):
         return e["project"]
-    if r.get("agency_known"):
+    if r["agency"] not in ("", "sia"):
         return r["agency"]
     return projects[0] if len(projects) == 1 else ""
+
+
+def left_pull(e, r):
+    """A pull request as the page shows one that SIA leaves to a person: its number and, when the Run's record names a GitHub repository, its address."""
+    number = e["pr"] if isinstance(e.get("pr"), int) else None
+    known = number is not None and re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"])
+    return {"number": number, "url": f"https://github.com/{r['repo']}/pull/{number}" if known else ""}
 
 
 def version_link(e, r, cfg):
@@ -204,6 +215,255 @@ def version_link(e, r, cfg):
     return ""
 
 
+def number_in(path: Path, name):
+    """The whole number that a Python file sets `name` to. The file is read as text and never run. None: it does not say."""
+    try:
+        m = re.search(rf"^{name} = (\d+)\b", path.read_text(encoding="utf-8"), re.M)
+    except (OSError, UnicodeDecodeError):
+        return None
+    return int(m.group(1)) if m else None
+
+
+# The Kernel's own words, now and in older records, for a Run whose change was in the project, or in SIA's version, before it could deliver
+ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merge|^This Run's changes are all in version \d+ already|改动已经都在第 ?\d+ ?版里|已经是这次的改动，没有要合并")
+# How the Kernel says that a project's check failed, now and in older records: the command, the exit code, then what the check printed
+CHECK_FAILED = re.compile(r"(?:The project's check|项目的检查) ?[(（]`(?:.*?`[)）] ?(?:failed with exit code|没通过，退出码) ?(-?\d+))?", re.S)
+SECRET_NAME = re.compile(r"passw|passphrase|pwd|token|secret|credential|api_?key|(?:^|[-_])(?:p|pw|pass|key|auth)(?:$|[-_])", re.I)
+SHORT_VALUE = 5  # a value up to this long may be any word or number
+
+
+def exact(words):
+    """Finds one of these texts where it stands as it is, never as a part of a longer word. Chinese has no space around it."""
+    return re.compile(rf"(?<![A-Za-z0-9-])(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True))) or '(?!)'})(?![A-Za-z0-9-])")
+
+
+def check_secrets(commands):
+    """The arguments of the check commands that may hold a secret: a setting (NAME=value), an address with a user in it, and what follows
+    an option like --password, --token or -p. A short value counts only together with its name."""
+    found = set()
+    for argv in commands:
+        # A script that is one argument has words of its own, and its quotes and semicolons are no part of them
+        for words in (argv, *(arg.split() for arg in argv), *(re.sub("[\"';]", "", arg).split() for arg in argv)):
+            for before, word in zip(["", *words], words):
+                name, value = "", word
+                if m := re.fullmatch(r"(-{0,2}\w[\w.-]*)=(.+)", word, re.S):
+                    found.add(word)
+                    name, value = m.groups()
+                elif re.fullmatch(r"--?\w[\w-]*", before) and SECRET_NAME.search(before) and not word.startswith("-"):
+                    found.add(f"{before} {word}")
+                    name = before
+                if re.search(r"://[^/\s]*@", value) or SECRET_NAME.search(name) and len(value) > SHORT_VALUE:
+                    found.add(value)
+    return found
+
+
+def tellers(cfg):
+    """(hide, reason): what to do with words that may quote a project's check command. A command may hold a secret, and live.json is shown to
+    others too. hide(text) takes out the arguments that may be one, and nothing else; it is for what agents and people wrote, never for
+    an Order's title. reason(event) is the Kernel's reason; that a check failed is said in words of our own, without the
+    command and what it printed. `sia status` prints every Run's whole reason."""
+    commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
+                for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
+    secrets = exact(check_secrets(commands))
+    quotes = exact({q if " " in q else f"`{q}`" for argv in commands for q in (" ".join(argv), shlex.join(argv)) if q.strip()})
+
+    def hide(text):
+        return secrets.sub("…", str(text or ""))
+
+    def reason(e):
+        text = str(e.get("reason") or "")
+        if m := CHECK_FAILED.match(text):
+            return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. In a terminal, sia status shows what it printed."
+        if e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
+            return "The reason quotes the project's check command. In a terminal, sia status shows it."
+        return hide(text)
+    return hide, reason
+
+
+def number_file(path: Path):
+    """A file that holds one number: the version or the copy in use. None when it is not there."""
+    try:
+        return int(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+class NotDrawn(Exception):
+    """Why a Line cannot be drawn: a sentence for the page."""
+
+
+LINE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # SIA's own rule
+LINE_MAX = 100  # steps of a Line, and Station files of its package: more is no Line that a page can draw
+KERNEL_STEPS = ("check", "land", "wait", "pick", "triage")
+
+
+def station_id(line, name):
+    """A package may name a Station like a step of the Kernel's. It gets its Line's name with it, so that the two stay apart."""
+    return f"{line} {name}" if name in KERNEL_STEPS else name
+
+
+def default_nodes(source):
+    """The nodes of DEFAULT_DEFINITION in SIA's workflow, read from its text and never run; [] when they cannot be made out."""
+    def plain(v):
+        return v.value if isinstance(v, ast.Constant) else [plain(x) for x in v.elts] if isinstance(v, ast.List) else None
+
+    def fields(d):
+        return {plain(k): v for k, v in zip(d.keys, d.values)}
+
+    for made in ast.parse(source).body:
+        if isinstance(made, ast.Assign) and getattr(made.targets[0], "id", "") == "DEFAULT_DEFINITION" and isinstance(made.value, ast.Call):
+            nodes = next((fields(a).get("nodes") for a in made.value.args if isinstance(a, ast.Dict)), None)
+            return [{k: plain(v) for k, v in fields(n).items()} for n in getattr(nodes, "elts", []) if isinstance(n, ast.Dict)]
+    return []
+
+
+def in_order(nodes):
+    """The agents' Stations in the order SIA takes them: always the first in the file whose `needs` are all done. The Kernel's own
+    steps between are no Stations."""
+    if len(nodes) > LINE_MAX:
+        raise NotDrawn(f"The Line has more than {LINE_MAX} steps, too many to draw")
+    left, done, out = {n["id"]: n for n in nodes}, set(), []
+    if len(left) < len(nodes):
+        raise NotDrawn("Two steps of the Line have the same id")
+    while left:
+        n = next((n for n in left.values() if done.issuperset(n.get("needs") or [])), None)
+        if n is None:
+            raise NotDrawn("The Line has a step that can never start: it waits for itself, or for one that is not there")
+        done.add(n["id"])
+        if left.pop(n["id"]).get("kind") == "agent":
+            out.append(n)
+    if not out:
+        raise NotDrawn("The Line has no Stations")
+    return out
+
+
+def default_line(kernel: Path):
+    """SIA's own Line, as the version in use has it."""
+    names, most = ["implement", "review"], None  # what SIA comes with, for a home that has no version yet
+    if (kernel / "versions/current").exists():
+        unknown = NotDrawn("SIA's version in use could not be read, so its Stations are not known")
+        try:
+            workflow = kernel / f"versions/v-{number_file(kernel / 'versions/current') or 0:04d}/tree/sia/workflow.py"
+            source, most = workflow.read_text(encoding="utf-8"), number_in(workflow, "MAX_RETURNS")
+            if "DEFAULT_DEFINITION" in source:
+                names = [n["station"] for n in in_order(default_nodes(source))]
+        except (NotDrawn, OSError, ValueError, SyntaxError, KeyError, RecursionError, MemoryError):
+            raise unknown from None
+        # An older version has no definition: its two Stations are fixed, and it has the same limit
+        if most is None or not all(isinstance(n, str) for n in names) or len(set(names)) < len(names):
+            raise unknown
+    back = {"to": "implement" if "implement" in names else names[0], "most": most}
+    return {"purpose": "", "stations": [{"id": n, "station": n, "by": "reviewer" if n == "review" else "agent", "back": back if n == "review" else None} for n in names]}
+
+
+def station_labels(name, line_dir: Path, warnings):
+    """What a package's console.json calls its Stations. It holds only labels and colors, so a bad one is a warning, and the Line is
+    still drawn."""
+    problems = []
+    shown = read_json(line_dir / "console.json", problems, "console.json", {}, may_be_absent=True).get("stations", [])
+    good = [s for s in shown if isinstance(s, dict) and isinstance(s.get("id"), str)] if isinstance(shown, list) else []
+    says = f"Line {name}: console.json has something wrong in it, so some Stations have no label of their own"
+    if (problems or good != shown) and says not in warnings:
+        warnings.append(says)
+    return {s["id"]: s.get("label") for s in good}
+
+
+def package_line(name, line_dir: Path, warnings, hide):
+    """An installed Line package's Stations. `does` is a Station's purpose as the package wrote it."""
+    def said(v, n):
+        return short(hide(v), n) if isinstance(v, str) else ""
+
+    problems, own, files = [], {}, sorted(line_dir.glob("stations/*.json"))
+    if len(files) > LINE_MAX:
+        raise NotDrawn(f"The Line has more than {LINE_MAX} Station files, too many to draw")
+    d = read_json(line_dir / "definition.json", problems, "definition.json", {})
+    for f in files:
+        st = read_json(f, problems, f"stations/{f.name}", {})
+        own[st.get("name")] = st
+    if problems:
+        raise NotDrawn(problems[0])
+    steps, labels = in_order(d["nodes"]), station_labels(name, line_dir, warnings)
+    stations = []
+    for n in steps:
+        # SIA's own rule for whose place a node is: its seat, else a role that is a seat, else the reviewer's where the Station reviews
+        seat = next((s for s in (n.get("seat"), n.get("role")) if s in ("implementer", "reviewer")), "reviewer" if n.get("reject_to") else "implementer")
+        to, most = n.get("reject_to"), n.get("max_reworks")
+        if to and to not in [s["id"] for s in steps]:
+            raise NotDrawn("A Station of the Line sends work back to one that is not there")
+        stations.append({"id": station_id(name, n["id"]), "station": n.get("station"), "by": "reviewer" if seat == "reviewer" else "agent",
+                         "label": said(labels.get(n["id"]), 80), "does": said(own.get(n.get("station"), {}).get("purpose"), 400),
+                         "back": {"to": station_id(name, to), "most": most if type(most) is int and 0 < most < 1000 else None} if to else None})
+    return {"purpose": said(d.get("purpose"), 400), "stations": stations}
+
+
+def approvals(cfg, own, agencies, projects):
+    """Who may approve an Order besides the person, as SIA's settings have it. The keeper: any of SIA's own. The Kernel: one that SIA
+    picked. The triage agent: only a follow-up Order that a Run filed, never one that the person asks for. Orders of a project with
+    a queue of its own go to it only where the settings say so for projects and that project has a goal."""
+    keeper, picking = cfg.get("keeper") or {}, cfg.get("picking") or {}
+    triage = (cfg.get("decision_maker") or {}).get("triage")
+    triage = triage if isinstance(triage, dict) else {"labels": triage}
+
+    def follows_up(agency):
+        p = projects.get(agency)
+        its_own = not own and isinstance(p, dict) and p.get("queue") == "own"
+        return triage.get("labels") == "on" and (not its_own or triage.get("projects") == "on" and bool(p.get("goal")))
+
+    return {"keeper_approves": own and keeper.get("mode") == "on" and keeper.get("orders") == "act",
+            "kernel_approves": own and all(picking.get(k) is True for k in ("enabled", "auto_approve")) and picking.get("auto_approve_per_round") != 0,
+            "triage_approves": [a for a in agencies if follows_up(a)]}
+
+
+def line_list(home: Path, cfg, runs, lines, warnings, hide):
+    """The Lines of this home, each once: those its projects are on now, SIA's own where it works on itself, and any other that a
+    Run used (`agencies` is empty then). Read from the home's settings, its installed Lines and the version and Kernel in use.
+    docs/design.md has the fields. None: the settings cannot be read, so nobody can say. What is wrong with one Line is that
+    Line's `error`, and never the end of the export."""
+    if not cfg:
+        return None
+    kernel, projects = home / "kernel", {k: p for k, p in (cfg.get("projects") or {}).items() if k != "sia"}
+    wanted = {}  # (Line, copy, SIA's own work) -> the Agencies on it now
+    for agency, p in sorted(projects.items()):
+        line = lines.get(agency) or (p.get("line") or cfg.get("line") or "default" if isinstance(p, dict) else "")
+        line = line if isinstance(line, str) else ""
+        copy = number_file(kernel / f"lines/{line}/current") if line != "default" and LINE_NAME.fullmatch(line) else None
+        wanted.setdefault((line, copy, False), []).append(agency)
+    work = [r for r in runs.values() if r["category"] == "line" and r["agency"]]  # whose work is not known is on no Line
+    picks = (cfg.get("picking") or {}).get("enabled") is True
+    if not projects or picks or any(r["agency"] == "sia" for r in work):
+        wanted[("default", None, True)] = ["sia"]
+    for r in work:
+        wanted.setdefault((lines.get(r["agency"]) or r["line"], r["line_copy"], r["agency"] == "sia"), [])
+
+    store = read_json(kernel / "kernels/current.json", [], "", {}).get("current")
+    hand_backs = number_in(kernel / f"kernels/{store}/kernel/landing.py", "MAX_HAND_BACKS")
+    out = []
+    for (name, copy, own), agencies in wanted.items():
+        entry = {"name": name, "copy": copy, "agencies": agencies,
+                 "delivers": "version" if own else "copy" if is_local(cfg) else "pr" if cfg.get("merge_projects") is False else "merge",
+                 "picks": own and picks, **approvals(cfg, own, agencies, projects)}
+        try:
+            if name == "default":
+                line = default_line(kernel)
+            elif not LINE_NAME.fullmatch(name):
+                raise NotDrawn("SIA's settings do not say which Line it is")
+            elif copy is None:
+                raise NotDrawn("The Line is not installed in this home, so SIA does not start its projects' Orders")
+            else:
+                line = package_line(name, kernel / f"lines/{name}/{copy}/line", warnings, hide)
+        except Exception as e:  # SIA checks a package only when a Run starts, so anything may be in it
+            if agencies and name not in lines.values():  # a name given on the command line promises no package
+                out.append({**entry, "error": str(e) if isinstance(e, NotDrawn) else "Its package has something in it that is not a Line"})
+            continue
+        # The Kernel adds these two to every Line, and no Line can leave them out. What it hands back starts again at the first
+        # Station: at most `hand_backs` times in a Run of a project's. SIA's own Runs have several such counts, so no single number.
+        first = line["stations"][0]["id"]
+        line["stations"] += [{"id": "check", "station": "check", "by": "kernel", "back": {"to": first, "most": None if own else hand_backs}},
+                             {"id": "land", "station": "land", "by": "kernel", "back": None}]
+        out.append({**entry, **line})
+    return out
+
+
 def run_stations(run_segs):
     """A Run's stations by start time; a repeat of the same station merges into the previous one. Short steps stay, unlike on
     the timeline: a check that fails in seconds is what sent the work back. A station still open has end None."""
@@ -217,7 +477,7 @@ def run_stations(run_segs):
     return out
 
 
-def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"):
+def run_list(runs, segs, releases, cfg, start, nowi, line_of):
     """(runs, older): one entry per Run that is not over (running, waiting, or stopped and able to go on) or was seen in the
     window (a step overlaps it, or it ended in it), by start; and of all the others the last OLDER_RUNS to end, newest first."""
     rel = {r["run"]: r for r in releases}
@@ -232,21 +492,30 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"
     def entry(a, r):
         mine, ended = steps.get(a, []), ended_at(r)
         state = r["state"]  # unknown statuses pass through as-is
+        left, none = r["left"], "already" if ALREADY.search(r["reason"]) else "unchanged" if r["unchanged"] else None
+        if state != "succeeded":
+            left = none = None
         v = rel.get(a)
         if v:
             result = f"Installed v{v['version']}: {v['summary']}"
+            result = short(result, 240)
         elif state in ("running", "waiting"):
             result = ""
         elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
+        elif r["reason"] and (none or state in ("failed", "abandoned")):  # why nothing came of it
+            result = short(r["reason"], 600)
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
-            result = word + (f": {r['last']}" if r["last"] else "")
-        return {"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
+            result = short(word + (f": {r['last']}" if r["last"] else ""), 240)
+        order = re.search(r"\d+$", r["order"])
+        return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "order": r["order"],
+                "ref": ticket_url(cfg, r["agency"] or "sia", order and order.group()),  # an Order without a project's name is in SIA's queue
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
-                "result": result if result == r["reason"] else short(result, 240), "link": r.get("pr_url") or (v["version"] if v else None)}
+                "no_delivery": none, "to_merge": left,
+                "result": result, "link": r.get("pr_url") or (left and left["url"]) or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
     for a, r in runs.items():
@@ -261,20 +530,25 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"
 
 def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     """now is for tests: an aware datetime; defaults to the current time.
-    lines: {Agency: Line}; Runs and steps take their Agency's Line, else "default"."""
+    lines: {Agency: Line}; Runs and steps take their Agency's Line, else the one their record names, else "default"."""
     lines = lines or {}
 
     def line_of(r):
-        return lines.get(r["agency"]) or "default"
+        return lines.get(r["agency"]) or r["line"]
 
     warnings = []
     ev = load(home, warnings)
     records = "none" if NO_RECORDS in warnings else "unreadable" if RECORDS_UNREADABLE in warnings else "read"
     all_lines = not warnings
     cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
+    for key in ("github", "projects", "picking", "keeper", "decision_maker"):
+        if not isinstance(cfg.get(key) or {}, dict):
+            warnings.append(f"config.json: {key} has the wrong type")
+            del cfg[key]
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
     slots, local = seat_programs(cfg), is_local(cfg)
+    hide, reason = tellers(cfg)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
@@ -290,9 +564,11 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     paused = []
 
     def run(a):
-        return runs.setdefault(a, {"id": a, "seat": None, "item": None, "title": "", "agency": "sia", "category": "line",
-                                   "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
-                                   "model": "", "models": {}, "kernel_waiting": None})
+        # agency: "" until the records say whose work it is
+        return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
+                                   "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
+                                   "repo": "", "left": None, "unchanged": False,
+                                   "model": "", "models": {}, "kernel_waiting": None, "review": "review"})
 
     def close(a, t):
         s = open_seg.pop(a, None)
@@ -319,15 +595,19 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             req = str(e.get("request", ""))
             m = re.match(r"#(\d+)\s*(.*)", req)
             r["item"], r["title"] = (int(m.group(1)), m.group(2)) if m else (None, req)
-            if "[console]" in req or e.get("project"):
-                r["agency"] = e.get("project") or "console"
-                r["agency_known"] = True
+            r["order"] = str(e.get("ref") or (f"#{m.group(1)}" if m else ""))  # "my-app#3": from the queue in a project's own repository
+            r["agency"] = e.get("project") or ("console" if "[console]" in req else r["order"].partition("#")[0])
         elif k == "project_started":
-            run(a)["agency"] = e.get("project", "console")
-            run(a)["agency_known"] = True
+            r = run(a)
+            r["agency"], r["repo"] = e.get("project", "console"), str(e.get("repo") or "")
+            on = e.get("line")  # only when the project was on a Line of its own
+            if isinstance(on, dict) and on.get("name"):
+                r["line"], r["line_copy"] = str(on["name"]), on["number"] if isinstance(on.get("number"), int) else None
+        elif k == "kernel_line_started":
+            run(a).update(category="kernel", agency="sia")  # SIA changes its own Kernel: another way, approved half-way
         elif k == "picking_started":
             r = run(a)
-            r["category"], r["title"] = "picking", "Picking"
+            r.update(category="picking", title="Picking", agency="sia")
             begin(a, "pick", t)
         elif k == "programs_assigned":
             r = run(a)
@@ -338,14 +618,19 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                     s["seat"] = r["seat"]
         elif k == "call_started":
             r = run(a)
+            # A project's work and a change to the Kernel say so before their first call. A Run that is refused earlier stays unknown.
+            r["agency"] = r["agency"] or "sia"
             if r["category"] != "picking":
-                named = e.get("station")  # the event's own station, else inferred from the role
-                station = named.strip() if isinstance(named, str) and named.strip() else ROLE_STATION.get(e.get("role"), "implement")
-                # the builder may need more than one call for its wrap-up: the open step is then Review with the builder in it
+                named = e["station"].strip() if isinstance(e.get("station"), str) else ""  # the event's own station, else inferred from the role
+                named = station_id(r["line"], named) if r["line"] != "default" else named
+                station = named or ROLE_STATION.get(e.get("role"), "implement")
+                # the builder may need more than one call for its wrap-up: the open step is then the review with the builder in it
                 at = open_seg.get(a)
-                goes_on = r.get("role") == "implementer" and at and at["station"] == "review"
-                if e.get("role") == "implementer" and (goes_on or str(e.get("prompt")).startswith(PASSED)):
-                    station = "review"
+                goes_on = r.get("role") == "implementer" and at and at["station"] == r["review"]
+                if named.startswith("wrapup-") or e.get("role") == "implementer" and (goes_on or str(e.get("prompt")).startswith(PASSED)):
+                    station = r["review"]
+                elif e.get("role") == "reviewer":
+                    r["review"] = station
                 if r.get("self_check"):  # the Kernel tries SIA's new version with agents of its own: all of it is Check
                     station = "check"
                 begin(a, station, t)
@@ -356,7 +641,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             if r["model"] and isinstance(e.get("role"), str) and e["role"]:
                 r["models"][e["role"]] = r["model"]
         elif k == "call_finished":
-            run(a)["last"] = short(e.get("output"), 120)
+            run(a)["last"] = short(hide(e.get("output")), 120)
         elif k in ("candidate_checks_started", "self_check_started", "kernel_checks_started"):
             begin(a, "check", t)
             run(a)["self_check"] = k == "self_check_started"
@@ -374,9 +659,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r = run(a)
             r["state"] = "waiting" if e.get("status") == "waiting" else "stopped"
             r["paused_at"] = t
-            r["last"] = short(e.get("reason"), 120)
+            r["last"] = short(reason(e), 120)
             # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
-            r["kernel_waiting"] = str(e.get("reason") or "") if e.get("phase") == "kernel_waiting" else None
+            r["kernel_waiting"] = reason(e) if e.get("phase") == "kernel_waiting" else None
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
@@ -387,9 +672,13 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             runs[a]["kernel_waiting"] = None
         elif k == "kernel_verdict_given":
             run(a)["kernel_waiting"] = None
+        elif k == "seed_version_stored":
+            version = version or int(e["version"])
         elif k == "version_installed":
             version = int(e["version"])
-            summary = first_sentence(e.get("change_note"))
+            begin(a, "land", t)
+            open_seg[a]["done"] = True
+            summary = first_sentence(hide(e.get("change_note")))
             r = run(a)
             releases.append({"version": version, "at": t, "summary": summary, "run": a,
                              "item": r["item"], "seat": r["seat"]})
@@ -399,8 +688,15 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             if ts(t) >= day0:
                 versions_today += 1
             feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"Installed v{version}"})
+        elif k == "no_candidate":
+            run(a)["unchanged"] = True  # nothing to deliver; also when the same change was there first, which only the reason tells
+        elif k == "project_pr_opened":
+            begin(a, "land", t)
+            open_seg[a]["done"] = True
+            run(a)["left"] = None if local else left_pull(e, run(a))  # unless SIA merges it next
         elif k == "project_pr_merged":
             r = run(a)
+            r["left"] = None
             r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url")
             link = str(first_of(e, "pr_url", "url", "link") or "")
             number = first_of(e, "pr", "pr_number", "number")
@@ -425,13 +721,16 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         elif k == "attempt_ended":
             close(a, t)
             r = run(a)
-            r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, str(e.get("reason") or "")
+            r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, reason(e)
+            if r["left"] and r["state"] == "succeeded":
+                deliverables.append({"at": t, "agency": r["agency"], "kind": "pr", "number": r["left"]["number"], "left": True,
+                                     "summary": short(r["title"], TITLE_MAX), "run": a, "seat": r["seat"], "link": r["left"]["url"]})
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
-                             "text": f"#{r['item']} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
+                             "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
         elif k == "segment_ended":
             r = run(a)
-            feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(e.get("reason"), 60)})
+            feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(reason(e), 60)})
         elif k == "item_approved":
             decisions.append({"at": t, "kind": "approved", "subject": f"#{e.get('issue')}", "reason": "", "by": "decision-maker"})
         elif k == "label_rejected":
@@ -471,11 +770,12 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         mine = [s for s in segs if s["seat"] == sid and ts(s["end"] or nowi) >= start and (s["end"] or nowi) != s["start"]]
         live = [r for r in runs.values() if r["seat"] == sid and r["state"] in ("running", "waiting")]
         cur = max(live, key=lambda r: r["started"] or "") if live else None
-        models = {}  # role -> latest recorded model on this Seat; empty when records name none
+        models, agency = {}, sl.get("agency", "sia")  # role -> latest recorded model on this Seat; empty when records name none
         for r in sorted((r for r in runs.values() if r["seat"] == sid), key=lambda r: r["started"] or ""):
             models.update(r["models"])
+            agency = r["agency"] or agency  # whom an idle Seat worked for last
         seat = {"id": sid, "name": f"Seat {sid} · {HARNESS_NAMES.get(harness, harness)}", "harness": harness, "machine": MACHINE,
-                "agency": sl.get("agency", "sia"),
+                "agency": agency,
                 "models": models,
                 "state": "idle" if not cur else ("waiting" if cur["state"] == "waiting" else "busy"),
                 "current": None, "segments": []}
@@ -511,13 +811,13 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         try:
             issue = it.get("issue")
             subject = (f"#{issue} " + short(titles.get(int(issue), ""), TITLE_MAX)).strip() if issue else \
-                short(it.get("question") or it.get("what") or it.get("content"), 60)
+                short(hide(it.get("question")) or it.get("what") or it.get("content"), 60)
             if it.get("status") == "pending":
                 pend.append({"at": it.get("asked_at"), "kind": "thinking", "subject": subject, "reason": "", "by": "decision-maker"})
             elif it.get("status") == "answered" and (it.get("answered_at") or "") >= day0.isoformat():
                 kind = "answered" if it.get("kind") == "question" else ("approved" if it.get("approved") else "rejected")
                 decisions.append({"at": it["answered_at"], "kind": kind, "subject": subject,
-                                  "reason": short(it.get("answer") or it.get("note"), 110), "by": "decision-maker",
+                                  "reason": short(hide(it.get("answer") or it.get("note")), 110), "by": "decision-maker",
                                   "waited_seconds": int((ts(it["answered_at"]) - ts(it["asked_at"])).total_seconds())})
         except (AttributeError, KeyError, ValueError, TypeError):
             bad_items += 1
@@ -539,6 +839,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     except (OSError, ValueError, KeyError, TypeError):
         pass
     seen, older = run_list(runs, segs, releases, cfg, start, nowi, line_of)
+    orders = open_orders(home, cfg, warnings)
     return {
         "generated_at": nowi,
         "records": records,
@@ -548,9 +849,11 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
         "runs": seen,
         "older_runs": older,
+        "lines": line_list(home, cfg, runs, lines, warnings, hide),
         # None: not known. Zero is only said when every line was read
         "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},
-        "unapproved": unapproved_orders(home, cfg, warnings),
+        "unapproved": None if orders is None else [{k: v for k, v in o.items() if k != "approved"} for o in orders if not o["approved"]],
+        "orders_open": None if orders is None else len(orders),
         "orders_opened": sum(1 for e in ev if e["event"] == "order_opened"),
         "capacity": usage,
         "paused": sorted(set(p for p in paused if p)),
@@ -563,11 +866,21 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     }
 
 
+def finite(v):
+    """A copy without NaN and infinity: JSON has no such numbers, and the page would refuse the whole file for one."""
+    if isinstance(v, dict):
+        return {k: finite(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [finite(x) for x in v]
+    return None if isinstance(v, float) and not math.isfinite(v) else v
+
+
 def write_atomic(data, out: Path):
     """Write a temp file then rename, so readers never see half a file; on failure remove the temp, keep the old."""
     tmp = out.with_suffix(out.suffix + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        # half a character, which JSON can hold and a file cannot, becomes "?"
+        tmp.write_text(json.dumps(finite(data), ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8", errors="replace")
         os.replace(tmp, out)
     except BaseException:
         tmp.unlink(missing_ok=True)

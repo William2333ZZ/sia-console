@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsCount, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
-import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
+import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, WHO_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
 
@@ -388,12 +388,50 @@ export function renderLineBoard(line) {
   return `<article><h2 class="line-title">${esc(line.name || line.lineLabel)}</h2>${line.name && line.name !== line.lineLabel ? `<p class="line-meta">${esc(line.lineLabel)}</p>` : ""}${subHead("Flow", "what runs, in order")}<ol class="flow">${rows}</ol></article>`;
 }
 
-/** The Lines that the data has, or what would be here. */
+const CELL_STAMPS = { now: ["solid", "●"], wait: ["act", "◐"], failed: ["failed", "✕"], stopped: ["thick", "❚❚"], done: ["thick", "✓"], back: ["thick", "←"], seen: ["", "■"], none: ["dash", "·"] };
+const WHO_MARKS = { you: "○", helped: "○", picks: "◆", agent: "■", reviewer: "□", kernel: "▣" };
+/** Whether the cells fit side by side with the words on their ways back; else they stand below each other, as on a phone. */
+const fitsWide = (cells) => cells.length <= 6 && cells.every((c, i) => c.backs.every((b) => b.text.length <= 50 * (i - b.to)));
+
+/**
+ * A Line as a drawing: a cell for each Station with who is at it, what a Run's work came to there if the cells are a Run's, and the
+ * ways back, which go over the cells where these stand side by side. `says` gives the words of a cell.
+ */
+export function renderWay(cells, label, says = () => "", wide = fitsWide(cells)) {
+  const backs = cells.flatMap((c, from) => c.backs.map((b) => ({ ...b, from })).filter((b) => b.to < from)).sort((a, b) => b.from - b.to - (a.from - a.to));
+  const pct = (cell) => ((cell / cells.length) * 100).toFixed(2);
+  const items = cells.map((c, i) => {
+    const state = c.stateLabel ? `<p class="way-state">${stamp(c.stateLabel, ...CELL_STAMPS[c.state])}${c.took ? `<span class="st-dur">${esc(c.took)}</span>` : ""}</p>` : "";
+    const mine = backs.map((b, lane) => (b.from === i ? `<p class="way-back" style="--lane:${lane};left:${pct(b.to)}%;right:${pct(cells.length - i - 0.6)}%">${esc(b.text)}</p>` : "")).join("");
+    const who = `<p class="way-who"><span><span aria-hidden="true">${labelOf(WHO_MARKS, c.who, "?")}</span> ${esc(labelOf(WHO_LABELS, c.who, "Not known who"))}</span>${i < cells.length - 1 ? '<span class="way-on" aria-hidden="true">→</span>' : ""}</p>`;
+    const name = `<h3 class="way-name">${c.n === null ? "" : `<span class="way-n">${pad2(c.n)}</span> `}${esc(c.name)}</h3>`;
+    return `<li class="way-cell${c.who === "kernel" ? " is-kernel" : ""}"${c.state === "now" || c.state === "wait" ? ' aria-current="step"' : ""}>${who}${name}${state}${says(c)}${mine}</li>`;
+  });
+  return `<ol class="way${wide ? " is-wide" : ""}" style="--n:${cells.length};--lanes:${backs.length}" aria-label="${esc(label)}">${items.join("")}</ol>`;
+}
+
+/** What is done in a cell. */
+export const cellSays = (c) => `<p class="way-says">${esc(c.does || "Its Line does not say what it does.")}</p>`;
+
+const usedLines = (vm) => (vm.source.kind === "live" ? (vm.lines ?? []).filter((l) => l.agencies.length) : []);
+
+/** Every Line that the home's projects are on, as a drawing. "" when the data does not say. */
+export function renderHomeLines(vm) {
+  const lines = usedLines(vm);
+  const drawn = lines.map((l) => {
+    const head = `<h2 class="line-title">${esc(l.label)}</h2><p class="line-meta">Used by ${esc(l.agencies.join(", "))}${l.error ? "" : l.name === "default" ? " · comes with SIA" : " · installed in this home"}</p>${l.purpose ? `<p class="note line-purpose">${esc(l.purpose)}</p>` : ""}`;
+    return `<article>${head}${l.error ? `<p class="err">${esc(l.error)}.</p>` : renderWay(l.cells, `The Stations of ${l.label}, in order`, cellSays)}</article>`;
+  });
+  const limit = lines.some((l) => l.cells.some((c) => c.backs.length)) ? '<p class="hint note">Work goes back only so often. After that the Run ends as failed, and nothing is delivered.</p>' : "";
+  return drawn.join("") + limit;
+}
+
+/** What the data has on how a Line is being built, or what would be here. */
 export function renderLines(vm) {
   if (vm.source.kind !== "live") return subHead("Lines") + unknownList(vm, "Lines");
   if (vm.line) return renderLineBoard(vm.line);
   const p = vm.pipelines;
-  if (!p) return `${subHead("No Line to show")}${empty("The data has no Line of its own.", "A Line is a set of Stations made for one kind of work. When a project of yours brings its own Line, its Stations and what each waits for show here.")}`;
+  if (!p) return usedLines(vm).length ? "" : `${subHead("No Line to show")}${empty("The data does not say which Line your projects use.", "A Line is a set of Stations that an Order goes through. SIA's settings name the one of each project; once they can be read, its Stations, who is at each and the ways back show here.")}`;
   return p.items.length ? p.items.map(renderPipeline).join("") : `${subHead("Lines")}${empty(`${p.filter.join(", ")}: no Line data.`)}`;
 }
 
@@ -430,7 +468,7 @@ export function renderLinesSide(vm) {
 /** Like the menu's count, whatever the filter. */
 export function renderLinesFigures(vm) {
   const open = vm.pipelines?.open ?? null;
-  const lines = vm.line ? 1 : (vm.pipelines?.total ?? 0);
+  const lines = new Set(usedLines(vm).map((l) => l.name)).size || (vm.line ? 1 : (vm.pipelines?.total ?? 0));
   return (open === null ? "" : figure(open, "from you")) + (lines ? figure(lines, lines === 1 ? "Line" : "Lines") : "");
 }
 
@@ -450,6 +488,7 @@ export function renderConsole(vm, measure = {}) {
     decisions: renderDecisions(vm),
     feed: renderFeed(vm),
     "lines-figures": renderLinesFigures(vm),
+    lines: renderHomeLines(vm),
     pipelines: renderLines(vm),
     "lines-side": renderLinesSide(vm),
   };
@@ -474,18 +513,42 @@ const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 const spot = (key) => ` data-spot="${esc(key)}" tabindex="-1"`;
 
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
-const slip = ({ attr = "", no, kind, meta = "", head = "", body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head">${esc(head)}</h3>` : ""}${body}</li>`;
+const slip = ({ attr = "", no, kind, meta = "", head = "", marked = false, body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head${marked && head.length > HEAD_BIG ? " is-long" : ""}">${esc(head)}</h3>` : ""}${body}</li>`;
 
-/** The longest line that is set in the larger type; what is longer stays in the reading size. */
-const HEAD_MAX = 140;
+/** The longest heading in the larger type. A longer one is set smaller in a marked item; in one of an older SIA, a longer first line is no heading. */
+const HEAD_BIG = 140;
 /**
- * The line above an item's text: what it is about, or the first line of a question when that is short. Then the two, with the line
- * break between them, are the whole text: every other break and space is on the page.
+ * The line above an item's text, and the rest. In a marked item SIA makes the first line of a question its title, whatever the length.
+ * An item of an older SIA has what it is about, or the first line of a question when that is short; then the two, with the line
+ * break between them, are the whole text.
  */
 function splitHead(it) {
-  if (it.about && it.about !== `Order ${it.order}`) return { head: it.about, rest: it.text };
   const [first, ...rest] = it.text.split("\n");
-  return it.kind === "question" && first.trim() && first.length <= HEAD_MAX && !/^\s*```/.test(first) ? { head: first, rest: rest.join("\n") } : { head: "", rest: it.text };
+  const question = it.kind === "question";
+  if (!(question && it.marked) && it.about && it.about !== `Order ${it.order}`) return { head: it.about, rest: it.text };
+  return question && (it.marked || (first.trim() && first.length <= HEAD_BIG && !/^\s*```/.test(first))) ? { head: first, rest: rest.join("\n") } : { head: "", rest: it.text };
+}
+
+/** In a marked item, SIA starts every line that an agent wrote with this, and none of its own. */
+const AGENTS_LINE = /^│(?: |$)/;
+/**
+ * The text of an item of SIA's inbox. In a marked one, the lines of an agent stand together in a block of their own, which takes the
+ * place of their marks: a line that wraps, or is padded with spaces, would show rows without one, and they would read as SIA's own
+ * words. In an item of an older SIA an agent can write such lines itself, so nothing there is told apart.
+ */
+function itemText(text, marked) {
+  if (marked !== true) return `<div class="slip-text">${prose(text)}</div>`;
+  const parts = [];
+  for (const line of text.split("\n")) {
+    const agents = AGENTS_LINE.test(line);
+    if (parts.at(-1)?.agents !== agents) parts.push({ agents, lines: [] });
+    parts.at(-1).lines.push(agents ? line.slice(2) : line);
+  }
+  // Each part ends with its line break, so that an empty line beside a block is still a row
+  return `<div class="slip-text">${parts.map(({ agents, lines }, i) => {
+    const said = `${prose(lines.join("\n"))}${i < parts.length - 1 ? "\n" : ""}`;
+    return agents ? `<blockquote class="by-agent"><span class="sr">An agent's words: </span>${said}</blockquote>` : said;
+  }).join("")}</div>`;
 }
 
 function renderWaitingItem(it, st, off) {
@@ -497,10 +560,10 @@ function renderWaitingItem(it, st, off) {
   if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div></div>`;
   if (takes.includes("accept"))
     controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div></div>`;
-  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, body: `${rest ? `<div class="slip-text">${prose(rest)}</div>` : ""}${triage}${controls}` });
+  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, marked: it.marked, body: `${rest ? itemText(rest, it.marked) : ""}${triage}${controls}` });
 }
 
-const renderHandedUp = (x) => slip({ no: `#${x.number}`, kind: fromWhom(x), body: `<div class="slip-text">${prose(x.text)}</div><p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` });
+const renderHandedUp = (x) => slip({ no: `#${x.number}`, kind: fromWhom(x), body: `${itemText(x.text, x.marked)}<p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` });
 
 const renderKernelChange = (c) => slip({ no: `Run ${c.n}`, kind: KERNEL_CHANGE, body: `<div class="slip-text">${prose(c.text)}</div><p class="hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p>` });
 
@@ -537,7 +600,7 @@ function renderQuestions(st, lost) {
 
 /** The command that approves an Order, as it has to be typed, with a button that copies it. The console never runs it. */
 function renderOrder(o, sia) {
-  const how = o.failed ? "It was not done, and SIA does not try it again by itself. Runs says how it ended. This runs it again, in a terminal:" : "Nothing runs before you approve it. The console cannot; type this in a terminal:";
+  const how = o.failed ? "It was not done, and SIA does not try it again by itself. Runs says how it ended. This runs it again, in a terminal:" : "Nothing runs before it is approved. The console cannot do that; type this in a terminal:";
   const command = `<code>${sia ? `<span class="cmd-path">${esc(sia)}</span>` : "sia"} approve ${esc(o.n)}</code>`;
   return `<li class="order-card"><p class="slip-top">${kindStamp(orderKind(o))}<span class="slip-meta">#${esc(o.n)}</span></p><h3 class="order-title">${esc(o.title)}</h3><p class="hint">${how}</p><div class="cmd">${command}<button type="button" class="btn small" data-copy="${esc(o.n)}">Copy</button></div></li>`;
 }

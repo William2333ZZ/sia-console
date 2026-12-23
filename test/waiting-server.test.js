@@ -23,7 +23,7 @@ const HOME = join(ROOT, "sia-home");
 const NASTY = `<img src=x onerror=alert(1)> $(touch ${BIN}/pwned) ; \`touch ${BIN}/pwned\` && echo "hi" | cat > ${BIN}/pwned 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
 const ask = (number, kind, over = {}) => ({ number, kind, run: "a-0315", order: "#82", about: "Order #82", text: "Which?", triage: "", ...over });
 const ITEMS = [
-  ask(12, "question", { text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite", triage: "Triage agent's suggestion: SQLite" }),
+  ask(12, "question", { text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite", triage: "Triage agent's suggestion: SQLite", marked: true }),
   ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause." }),
   ask(14, "approval", { run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?' }),
 ];
@@ -91,9 +91,9 @@ test("the listing: open inbox items from `sia inbox --json`, question issues of 
   assert.deepEqual(siaCalls(), [INBOX], "the printed inbox is not even asked for");
   assert.equal(v.setup, null);
   assert.deepEqual(v.inbox.items.map(({ digest, ...i }) => i), [
-    { n: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "" },
-    { n: 13, kind: "approval", run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "" },
-    { n: 12, kind: "question", run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite" },
+    { n: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false },
+    { n: 13, kind: "approval", run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false },
+    { n: 12, kind: "question", run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true },
   ]);
   assert.deepEqual(v.questions, { repo: "o/goal", list: [{ number: 5, title: "Android first?", url: "https://github.com/o/goal/issues/5" }] });
   assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[317, "answered"], [310, "stopped"]], "a-0315 still has open items");
