@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { KERNEL_CHANGE, KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
-import { STATION_LABELS, formatClock, labelOf } from "./model.js";
+import { STATION_LABELS, formatClock, labelOf, seatLabel } from "./model.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
 
@@ -15,12 +15,28 @@ const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 /** An empty block. With a hint it also says what would be here and what to do; the hint is the page's own markup, never data. */
 export const empty = (text, hint = "") => (hint ? `<div class="empty"><p class="empty-title">${esc(text)}</p><p>${hint}</p></div>` : `<p class="empty">${esc(text)}</p>`);
 const itemRef = (id) => (id === null || id === undefined ? "" : `<span class="ref mono">#${esc(id)}</span>`);
+/**
+ * Long text for reading, with every character of it still there: a heading line is set as a heading, a fenced block in the
+ * fixed-width font. The marks stay, so what a person approves is what was written.
+ */
+export function prose(text) {
+  let fenced = false;
+  return String(text ?? "").split("\n").map((line) => {
+    const fence = /^\s*```/.test(line);
+    const code = fenced || fence;
+    if (fence) fenced = !fenced;
+    if (code) return `<code>${esc(line)}</code>`;
+    const h = /^(#{1,6}[ \t]+)(\S[\s\S]*)$/.exec(line);
+    return h ? `<b class="prose-h"><span class="muted">${esc(h[1])}</span>${esc(h[2])}</b>` : esc(line);
+  }).join("\n");
+}
 const verText = (v) => (typeof v === "number" ? `v${v}` : v === null || v === undefined || v === "" ? "—" : String(v));
 const STATION_CLASS = ["implement", "review", "check", "land", "pick", "wait", "triage"];
 const stationClass = (s) => (s.paint ? s.paint.cls : s.known && STATION_CLASS.includes(s.station) ? `st-${s.station}` : "st-unknown");
 /** With a Line pack, a block's colours come from the data (validated to #rrggbb in the model); otherwise "". */
 const paintStyle = (s) => (s.paint?.style ? `${s.paint.style};` : "");
 const DECISION_CLASS = ["thinking", "approved", "rejected", "answered"];
+const DECISION_ICONS = { thinking: ICONS.doing, approved: ICONS.check, rejected: ICONS.blocked, answered: ICONS.reply };
 const decisionClass = (d) => (DECISION_CLASS.includes(d.kind) ? `dk-${d.kind}` : "dk-unknown");
 
 const alertBanner = (title, text) => `<p class="banner banner-stale" role="alert"><span class="banner-icon" aria-hidden="true">${ICONS.alert}</span><strong>${title}</strong><span>${text}</span></p>`;
@@ -50,35 +66,35 @@ export function renderAge(age) {
   return `<p class="age" role="status"><span class="age-icon" aria-hidden="true">${ICONS.clock}</span>Data is ${esc(age.text)} old</p>`;
 }
 
-/** A plan reading from before the last reset: what it was, never drawn as the usage now. */
-function oldPlan(c) {
-  const last = c.tokens ? `${c.tokens.usedText} / ${c.tokens.limitText} tokens` : `${n(c.percent)}%`;
-  return `<div class="quota"><div class="stat"><b class="num muted">—</b><span class="stat-label">${esc(c.harnessLabel)} plan usage: unknown since the reset on ${esc(c.resetsAt)} (last reading, before it: ${esc(last)})</span></div></div>`;
+const stat = (label, value, note = "", cls = "") => `<div class="stat${cls}"><span class="stat-label">${label}</span><span class="stat-value">${value}</span>${note}</div>`;
+const statNote = (text) => `<span class="stat-note">${text}</span>`;
+const meter = (percent, level, label) => `<div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n(percent)}" aria-label="${esc(label)}"><i class="meter-fill level-${esc(level)}" style="width:${n(percent)}%"></i></div>`;
+
+/** One plan's usage. A reading from before the last reset says what it was; it is never drawn as the usage now. */
+function renderPlan(c) {
+  const resets = c.resetsAt ? `resets ${esc(c.resetsAt)}` : "";
+  if (c.old) {
+    const last = c.tokens ? `${c.tokens.usedText} / ${c.tokens.limitText} tokens` : `${n(c.percent)}%`;
+    return stat(`${esc(c.harnessLabel)} plan usage: unknown since the reset on ${esc(c.resetsAt)}`, `<b class="num">—</b>`, statNote(`last reading, before it: ${esc(last)}`), " quota");
+  }
+  const value = (text) => `<b class="num level-${esc(c.level)}">${text}</b>`;
+  if (c.tokens) return stat(`${esc(c.harnessLabel)} tokens today / limit`, value(`${esc(c.tokens.usedText)} / ${esc(c.tokens.limitText)}`), resets && statNote(resets), " quota");
+  const span = [c.windowDays ? `${n(c.windowDays)} d` : "", resets].filter(Boolean).join(" · ");
+  return stat(`${esc(c.harnessLabel)} plan usage`, value(`${n(c.percent)}%`), meter(c.percent, c.level, `${c.harnessLabel} plan used`) + (span && statNote(span)), " quota");
 }
 
-/** The factory's numbers: version, Runs, busy Seats, plan usage, what is paused. */
+/** The factory's numbers in one strip: version, Runs, busy Seats, plan usage, what is paused. */
 export function renderHeader(vm) {
-  const stat = (value, label, extra = "") =>
-    `<div class="stat"><span class="stat-value"><b class="num">${value}</b>${extra}</span><span class="stat-label">${esc(label)}</span></div>`;
   const ver = vm.version === null || vm.version === undefined ? "—" : esc(verText(vm.version));
   const by = todayByAgency(vm.deliverables);
-  const today = (vm.versionToday === null ? "" : `<em class="up num">Today +${esc(vm.versionToday)}</em>`) + (by ? `<small class="today-by" title="Deliverables per Agency today">${by}</small>` : "");
-  const caps = vm.capacities.length
-    ? vm.capacities
-        .map(
-          (c) =>
-            c.old
-              ? oldPlan(c)
-              : c.tokens
-              ? `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${esc(c.tokens.usedText)} / ${esc(c.tokens.limitText)}</b><span class="stat-label">${esc(c.harnessLabel)} tokens today / limit${c.resetsAt ? ` · resets ${esc(c.resetsAt)}` : ""}</span></div></div>`
-              : `<div class="quota"><div class="stat"><b class="num level-${esc(c.level)}">${n(c.percent)}%</b><span class="stat-label">${esc(c.harnessLabel)} plan usage${c.windowDays ? ` · ${n(c.windowDays)} d` : ""}${c.resetsAt ? ` · resets ${esc(c.resetsAt)}` : ""}</span></div><div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n(c.percent)}" aria-label="${esc(c.harnessLabel)} plan used"><i class="meter-fill level-${esc(c.level)}" style="width:${n(c.percent)}%"></i></div></div>`,
-        )
-        .join("")
-    : `<div class="quota"><div class="stat"><b class="num muted">—</b><span class="stat-label">Plan usage: none</span></div></div>`;
+  const today = vm.versionToday === null ? "" : `<em class="up num">Today +${esc(vm.versionToday)}</em>`;
+  const byToday = by ? `<span class="stat-note" title="Deliverables per Agency today">${by}</span>` : "";
+  const caps = vm.capacities.map(renderPlan).join("") || stat("Plan usage: none", `<b class="num">—</b>`, "", " quota");
   const paused = vm.paused.length
-    ? `<div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>Paused: ${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join(", ")}</span></div>`
+    ? `<div class="stat stat-paused"><div class="paused" role="status"><span class="paused-icon" aria-hidden="true">${ICONS.pause}</span><span>Paused: ${vm.paused.map((p) => `<b>${esc(p.label)}</b>`).join(", ")}</span></div></div>`
     : "";
-  return `<div class="card-head"><h2>In numbers</h2></div><div class="stats">${stat(ver, "Version", today)}${stat(vm.runsTotal === null ? "—" : esc(vm.runsTotal), "Runs")}${stat(`${vm.records === "unreadable" ? "—" : esc(vm.seatBusy)}<span class="of">/${esc(vm.seatTotal)}</span>`, "Busy")}</div><div class="plans">${caps}${paused}</div>`;
+  const busy = vm.records === "unreadable" ? "—" : esc(vm.seatBusy);
+  return stat("Version", `<b class="num">${ver}</b>${today}`, byToday) + stat("Runs", `<b class="num">${vm.runsTotal === null ? "—" : esc(vm.runsTotal)}</b>`) + stat("Busy", `<b class="num">${busy}<span class="of">/${esc(vm.seatTotal)}</span></b>`, statNote("Seats")) + caps + paused;
 }
 
 function renderFilterGroup(vm, g) {
@@ -98,62 +114,69 @@ export function renderAgencyFilter(vm) {
   return g && g.options.length > 1 ? renderFilterGroup(vm, g) : "";
 }
 
+/** A group with one option has nothing to choose and is left out, unless it is selected. */
 export function renderFilters(vm) {
-  if (!vm.filters.length) return `<div class="filters-empty muted small">No filters.</div>`;
-  const groups = vm.filters.map((g) => renderFilterGroup(vm, g)).join("");
+  const groups = vm.filters.filter((g) => g.options.length > 1 || vm.selection[g.key]?.length).map((g) => renderFilterGroup(vm, g)).join("");
+  if (!groups) return "";
   const clear = `<button type="button" class="chip clear" data-clear="1"${vm.selectedCount ? "" : " disabled"}>Clear</button>`;
   const status = vm.selectedCount ? `<span class="muted small" role="status">Showing <span class="num">${vm.seats.length}</span> / <span class="num">${vm.seatTotal}</span> Seats</span>` : "";
   return `${groups}<div class="fgroup fgroup-end">${clear}${status}</div>`;
 }
 
-function renderSegment(s, key = "", selectedRun = null) {
+/** `past`: the block's Run is over on this Seat, so it stands back behind the live ones. */
+function renderSegment(s, { key, selectedRun, past }) {
   const selected = selectedRun !== null && selectedRun !== "" && s.run === selectedRun;
   const mark = s.showMark ? `<i class="seg-mark" aria-hidden="true"></i>` : `<i class="seg-notch" aria-hidden="true"></i>`;
   const lbl = s.showText ? `<span class="seg-text">${esc(s.stationLabel)}${s.showLong && s.item !== null ? ` ${itemRef(s.item)}` : ""}</span>` : "";
   const tipLines = [
     `<b>${esc(s.stationLabel)}${s.item !== null ? ` · #${esc(s.item)}` : ""}</b>`,
     s.title ? `<span>${esc(s.title)}</span>` : "",
-    `<span class="mono">${esc(s.timeText)}${s.clippedStart ? " · starts before the window" : ""}</span>`,
-    `<span class="mono muted">Run ${esc(s.run || "—")}${s.lineLabel ? ` · ${esc(s.lineLabel)}` : ""}${s.agency ? ` · ${esc(s.agency)}` : ""}</span>`,
+    `<span class="num">${esc(s.timeText)}${s.clippedStart ? " · starts before the window" : ""}</span>`,
+    `<span class="muted">Run <span class="mono">${esc(s.run || "—")}</span>${s.lineLabel ? ` · ${esc(s.lineLabel)}` : ""}${s.agency ? ` · ${esc(s.agency)}` : ""}</span>`,
     s.live ? `<span>Live</span>` : "",
   ].join("");
   const aria = `${s.stationLabel}${s.item !== null ? ` #${s.item}` : ""} ${s.title} ${s.timeText}${s.live ? " live" : ""}`;
-  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.thin ? " seg-thin" : ""}${s.live ? " is-live" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}${selected ? " is-selected" : ""}" style="${paintStyle(s)}left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}${selected ? " (selected, detail in the side panel)" : ""}"${selected ? ' aria-current="true"' : ""} data-run="${esc(s.run)}" data-seg="${esc(key)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
+  return `<li class="seg ${stationClass(s)} run-${esc(s.runTone)}${s.thin ? " seg-thin" : ""}${s.live ? " is-live" : ""}${past ? " is-past" : ""}${s.clippedStart ? " clip-l" : ""}${s.clippedEnd ? " clip-r" : ""}${selected ? " is-selected" : ""}" style="${paintStyle(s)}left:${n(s.left)}%;width:${n(s.width)}%;--at:${n(s.left)}" tabindex="0" aria-label="${esc(aria)}${selected ? " (selected, detail in the side panel)" : ""}"${selected ? ' aria-current="true"' : ""} data-run="${esc(s.run)}" data-seg="${esc(key)}">${mark}${lbl}<span class="seg-tip" role="tooltip">${tipLines}</span></li>`;
 }
+
+const idleText = (seat) => (seat.state === "idle" || !seat.state ? seat.idleLine : `${seat.stateLabel} · ${seat.idleLine}`);
 
 function renderSay(seat) {
   if (seat.busy) {
     const c = seat.current;
-    if (!c) return `<p class="say"><b>Busy</b><span class="muted"> · no detail of the current task</span></p>`;
+    if (!c) return `<p class="say"><b>Busy</b><span class="muted">no detail of the current task</span></p>`;
     const bits = [
-      c.item !== null ? `<b class="mono">#${esc(c.item)}</b>` : "",
-      c.title ? `<b>${esc(c.title)}</b>` : "",
+      c.item !== null || c.title ? `<b class="say-what">${c.item !== null ? `<span class="mono">#${esc(c.item)}</span> ` : ""}${esc(c.title)}</b>` : "",
       c.stationLabel ? `<span class="tag">${esc(c.stationLabel)}</span>` : "",
-      c.model ? `<span class="mono muted">${esc(c.model)}</span>` : "",
-      c.lastLine ? `<span class="mono last-line">${esc(c.lastLine)}</span><span class="caret" aria-hidden="true"></span>` : "",
-    ].filter(Boolean);
-    return `<p class="say">${bits.join('<span class="sep" aria-hidden="true"> · </span>')}</p>`;
+      c.model ? `<span class="muted">${esc(c.model)}</span>` : "",
+      c.lastLine ? `<span class="last-line muted">${esc(c.lastLine)}<span class="caret" aria-hidden="true"></span></span>` : "",
+    ];
+    return `<p class="say">${bits.join("")}</p>`;
   }
-  const text = seat.state === "waiting" ? "Waiting for a decision" : seat.state === "idle" || !seat.state ? seat.idleLine : `${seat.stateLabel} · ${seat.idleLine}`;
-  return `<p class="say muted">${esc(text)}</p>`;
+  return `<p class="say muted">${esc(seat.state === "waiting" ? "Waiting for a decision" : idleText(seat))}</p>`;
 }
 
-export function renderLane(seat, selectedRun = null) {
-  const segs = seat.segments.map((s, i) => renderSegment(s, `${seat.id}:${s.segId ?? i}`, selectedRun)).join("");
+/** An idle Seat with nothing on its track: it takes one line. */
+const isBare = (seat) => !seat.busy && seat.state !== "waiting" && !seat.segments.length && !seat.marks.length;
+
+/** `quiet`: what this Seat would say is said once for all of them, above the lanes. `machine`: false when all Seats are on one, so naming it tells nothing. */
+export function renderLane(seat, { selectedRun = null, quiet = false, machine = true } = {}) {
+  const liveRuns = new Set(seat.segments.filter((s) => s.live).map((s) => s.run));
+  const segs = seat.segments.map((s, i) => renderSegment(s, { key: `${seat.id}:${s.segId ?? i}`, selectedRun, past: !liveRuns.has(s.run) })).join("");
   const runs = seat.runSpans.map((r) => `<li class="run-span run-${esc(r.tone)}${selectedRun !== null && r.run === selectedRun ? " is-selected" : ""}" style="left:${n(r.left)}%;width:${n(r.width)}%" aria-hidden="true"></li>`).join("");
   const marks = seat.marks
     .map((m) => `<li class="ship${m.left > 80 ? " ship-r" : ""}" style="left:${n(m.left)}%" data-v="${esc(verText(m.version))}" title="${esc(verText(m.version))} · installed ${esc(m.at ?? "")}" aria-hidden="true"></li>`)
     .join("");
   const now = seat.now === null ? "" : `<i class="now" style="left:${n(seat.now)}%" aria-hidden="true"></i>`;
-  const metaParts = [seat.harnessLabel, seat.machine, seat.agency].filter(Boolean);
-  const meta = metaParts.map(esc).join(" · ");
-  const hover = [metaParts.join(" · "), ...seat.models.map((m) => `${m.role}: ${m.model}`)].filter(Boolean).join("\n");
-  return `<li class="lane ${seat.busy ? "is-busy" : "is-idle"}" data-seat="${esc(seat.id)}"><div class="who"${hover ? ` title="${esc(hover)}"` : ""}>${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seat.name)}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${renderSay(seat)}</div></li>`;
+  const meta = [seat.harnessLabel, machine && seat.machine, seat.agency].filter(Boolean).map(esc).join(" · ");
+  const hover = [[seat.name, seat.machine, seat.agency].filter(Boolean).join(" · "), ...seat.models.map((m) => `${m.role}: ${m.model}`)].join("\n");
+  const state = seat.busy ? "is-busy" : seat.state === "waiting" ? "is-waiting" : "is-idle";
+  return `<li class="lane ${state}${isBare(seat) ? " is-bare" : ""}" data-seat="${esc(seat.id)}"><div class="who" title="${esc(hover)}">${now ? now.replace('class="now"', 'class="now-top"') : ""}<b><i class="dot" aria-hidden="true"></i>${esc(seatLabel(seat.id))}<span class="state-text">${esc(seat.stateLabel)}</span></b><small>${meta}</small></div><div class="lane-body"><ul class="track">${runs}${segs}${marks}</ul>${now}${quiet ? "" : renderSay(seat)}</div></li>`;
 }
 
 /** Axis width assumed before it is measured (narrow on purpose: better to hide a tick than to overlap text). */
 export const DEFAULT_AXIS_PX = 320;
-export const DEFAULT_FONT_PX = 11;
+export const DEFAULT_FONT_PX = 12;
 
 /**
  * Ticks give way to the "Now" label, in pixels: measure = { axisPx: width of the tick row, fontPx: tick font size }.
@@ -169,11 +192,33 @@ export function clashRange(nowPct, nowRight, label, measure = {}) {
   return [nowPct - toPct(1.1 * f + half + gap), nowPct + toPct(1.1 * f + half + gap)];
 }
 
+/** What the lanes would each say when all of them are idle with nothing to show: one sentence. null when they differ or something is there. */
+function quietText(seats) {
+  if (!seats.every(isBare)) return null;
+  const said = new Set(seats.map(idleText));
+  return said.size === 1 ? [...said][0] : null;
+}
+
+/** The Stations on the timeline, each once. With a Line pack: all of the Line's, then the Kernel's chores. */
+function renderLegend(vm) {
+  const row = ({ cls, style, label }) => `<li><i class="swatch ${esc(cls)}"${style ? ` style="${style}"` : ""}><i class="seg-mark"></i></i>${esc(label)}</li>`;
+  const segs = vm.seats.flatMap((s) => s.segments);
+  const order = Object.keys(STATION_LABELS);
+  const at = (s) => (order.includes(s.station) ? order.indexOf(s.station) : order.length);
+  const shown = [...new Map(segs.map((s) => [s.station, s])).values()].sort((a, b) => at(a) - at(b));
+  const stations = vm.line
+    ? vm.line.stations.map((s) => row({ ...s.paint, label: s.label })).join("") + `<li class="legend-group">Kernel chores</li>` + vm.line.chores.map((c) => row({ ...c.paint, label: c.label })).join("")
+    : shown.map((s) => row({ cls: stationClass(s), style: "", label: s.stationLabel })).join("");
+  const ship = vm.seats.some((s) => s.marks.length) ? `<li><i class="swatch-ship"></i>New version installed</li>` : "";
+  return stations || ship ? `<ul class="legend">${stations}${ship}</ul>` : "";
+}
+
 export function renderTimeline(vm, measure = {}) {
   const win = vm.window ? `${esc(vm.window.from)} – ${esc(vm.window.to)} · ${n(vm.window.minutes)} min` : "Window unknown";
   const head = `<div class="card-head"><h2>Timeline</h2><p class="muted small">${win} · each row is a Seat, each block a Station</p></div>`;
   if (!vm.window) return `${head}${empty("The data has no valid window, so there is no timeline.")}`;
   if (!vm.seatTotal) return `${head}${empty("No Seats yet.", "Each Seat gets a row here, and each block on it is a Station at work. SIA's own settings say how many Seats there are.")}`;
+  if (!vm.seats.length) return `${head}${empty("No Seat matches the selected filters.")}`;
   const hasNow = vm.nowPct !== null && vm.nowPct !== undefined;
   const nowRight = hasNow && vm.nowPct > 90;
   const nowLabel = hasNow ? `<span class="now-label${nowRight ? " now-label-r" : ""}" style="left:${n(vm.nowPct)}%">Now</span>` : "";
@@ -182,15 +227,14 @@ export function renderTimeline(vm, measure = {}) {
     return t.pct > lo && t.pct < hi;
   };
   const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
-  const lanes = vm.seats.length ? `<ul class="lanes">${vm.seats.map((s) => renderLane(s, vm.selectedRun ?? null)).join("")}</ul>` : empty("No Seat matches the selected filters.");
-  const swatches = (items) => items.map(({ cls, style, label }) => `<li><i class="swatch ${esc(cls)}"${style ? ` style="${style}"` : ""}><i class="seg-mark"></i></i><i class="swatch swatch-notch ${esc(cls)}"${style ? ` style="${style}"` : ""} title="Notch on narrow segments: ${esc(label)}"><i class="seg-notch"></i></i>${esc(label)}</li>`).join("");
-  const legendItems = vm.line
-    ? swatches(vm.line.stations.map((s) => ({ ...s.paint, label: s.label }))) +
-      `<li class="legend-group"><span class="muted">Kernel chores</span></li>` +
-      swatches(vm.line.chores.map((c) => ({ ...c.paint, label: c.label })))
-    : swatches(Object.entries(STATION_LABELS).map(([k, label]) => ({ cls: `st-${k}`, style: "", label })));
-  const legend = legendItems + `<li><i class="swatch-ship"></i>New version installed</li><li><i class="swatch-now"></i>Now</li>`;
-  return `${head}<div class="board"><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}<ul class="legend">${legend}</ul></div>`;
+  const quiet = quietText(vm.seats);
+  const calm = quiet === null ? "" : `<div class="quiet"><span class="quiet-icon" aria-hidden="true">${ICONS.moon}</span><div><p class="say muted">${esc(quiet)}</p><p class="muted small">The next Run shows up here by itself.</p></div></div>`;
+  const machines = vm.filters.find((g) => g.key === "machine")?.options.length ?? 0;
+  const lane = { selectedRun: vm.selectedRun ?? null, quiet: quiet !== null, machine: machines > 1 };
+  const lanes = `<ul class="lanes">${vm.seats.map((s) => renderLane(s, lane)).join("")}</ul>`;
+  const [first, second] = vm.ticks;
+  const grid = second ? ` style="--tick:${n(first.pct)}%;--tick-step:${n(second.pct - first.pct)}%"` : "";
+  return `${head}${calm}<div class="board"${grid}><div class="axis"><div class="ticks" aria-hidden="true">${ticks}</div></div>${lanes}${renderLegend(vm)}</div>`;
 }
 
 /** A Station's mark: its colour with its shape. */
@@ -234,7 +278,7 @@ export function renderDecisions(d) {
       const waited = i.waited ? `<span class="d-waited num">${esc(i.waited)}</span>` : "";
       const reason = i.reason ? `<p class="d-reason small muted" title="${esc(i.reason)}">${esc(i.reason)}</p>` : "";
       const full = [i.subject, i.at, i.waited, i.reason, i.by].filter(Boolean).join("\n");
-      return `<li class="decision ${decisionClass(i)}" tabindex="0" title="${esc(full)}"><span class="dk">${esc(i.kindLabel || "Unknown")}</span><div class="d-body"><p class="d-subject">${esc(i.subject)}</p><p class="d-meta small muted"><span class="num">${esc(when)}</span>${waited}</p>${reason}</div></li>`;
+      return `<li class="decision ${decisionClass(i)}" tabindex="0" title="${esc(full)}"><span class="dk">${labelOf(DECISION_ICONS, i.kind, ICONS.unknown)}${esc(i.kindLabel || "Unknown")}</span><div class="d-body"><p class="d-subject">${esc(i.subject)}</p><p class="d-meta small muted"><span class="num">${esc(when)}</span>${waited}</p>${reason}</div></li>`;
     })
     .join("");
   const more = d.total > d.items.length ? `<p class="small muted">${d.total - d.items.length} older not listed.</p>` : "";
@@ -269,7 +313,7 @@ export function renderDeliverables(dv, runIds = new Set()) {
     .map((i) => {
       const meta = [i.run ? (runIds.has(i.run) ? `<a href="${esc(runHref(i.run))}">Run ${esc(i.run)}</a>` : `Run ${esc(i.run)}`) : "", i.seat !== null ? esc(i.seatLabel) : ""].filter(Boolean).join(" · ");
       const link = i.link ? `<a class="dv-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Link</a>` : "";
-      return `<li class="dv"><span class="dv-at mono">${esc(i.at ?? "time unknown")}</span><span class="tag">${esc(i.agencyLabel || "Unknown")}</span><b class="dv-what">${esc(i.text)}</b><span class="dv-sum">${esc(i.summary)}</span><span class="dv-meta mono">${meta}</span>${link}</li>`;
+      return `<li class="dv"><span class="dv-mark" aria-hidden="true">${ICONS.check}</span><b class="dv-what">${esc(i.text)}</b><span class="dv-at num">${esc(i.at ?? "time unknown")}</span><span class="dv-sum">${esc(i.summary)}</span><span class="dv-meta"><span class="tag">${esc(i.agencyLabel || "Unknown")}</span><span>${meta}</span>${link}</span></li>`;
     })
     .join("");
   return `${head}<ol class="dv-list">${rows}</ol>`;
@@ -382,9 +426,13 @@ export function renderConsole(vm, measure = {}) {
 const GITHUB_ISSUE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/;
 const issueLink = (url, text) => (GITHUB_ISSUE.test(url ?? "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
 // A leading newline right after <textarea> is dropped by the HTML parser, so one is always written first.
-const draftBox = (key, value, label, rows, off, max = TEXT_MAX) => `<textarea data-w-draft="${esc(key)}" rows="${rows}" maxlength="${max}" aria-label="${esc(label)}"${off}>\n${esc(value ?? "")}</textarea>`;
+const draftBox = (key, value, label, rows, off, max = TEXT_MAX) => `<textarea data-w-draft="${esc(key)}" rows="${rows}" maxlength="${max}" aria-label="${esc(label)}" placeholder="${esc(label)}"${off}>\n${esc(value ?? "")}</textarea>`;
 const wButton = (action, label, { n = "", primary = false, off = "", of = "" } = {}) =>
   `<button type="button" class="btn${primary ? " btn-primary" : ""}" data-w="${esc(action)}"${n === "" ? "" : ` data-n="${esc(n)}"`}${of ? ` data-of="${esc(of)}"` : ""}${off}>${esc(label)}</button>`;
+
+const KIND_ICONS = { [KINDS.question]: ICONS.unknown, [KINDS.approval]: ICONS.needs, "Question issue": ICONS.unknown, "Failed Order": ICONS.alert };
+/** What kind of thing waits for the person: always amber, with a mark and the word. */
+export const kindBadge = (kind) => `<span class="w-kind">${labelOf(KIND_ICONS, kind, ICONS.person)}${esc(kind)}</span>`;
 
 const NOT_KNOWN = `<p class="w-hint">Not known until the server answers.</p>`;
 
@@ -392,9 +440,9 @@ function renderWaitingItem(it, st, off) {
   const key = `reply:${it.n}`;
   const takes = labelOf(TAKES, it.kind, []);
   const from = [it.order && `Order ${it.order}`, it.run ? `asked by Run ${it.run}` : "Run not stated"].filter(Boolean).join(" · ");
-  const meta = `<p class="w-meta"><span class="w-kind">${esc(labelOf(KINDS, it.kind))}</span><b class="mono">#${esc(it.n)}</b><span class="muted">${esc(from)}</span></p>`;
+  const meta = `<p class="w-meta">${kindBadge(labelOf(KINDS, it.kind))}<b class="mono">#${esc(it.n)}</b><span class="muted">${esc(from)}</span></p>`;
   const title = it.about && it.about !== `Order ${it.order}` ? `<p class="w-title">${esc(it.about)}</p>` : "";
-  const body = `${title}<div class="w-text">${esc(it.text)}</div>${it.triage ? `<p class="w-hint">${esc(it.triage)}</p>` : ""}`;
+  const body = `${title}<div class="w-text">${prose(it.text)}</div>${it.triage ? `<p class="w-hint">${esc(it.triage)}</p>` : ""}`;
   let controls = `<p class="w-hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
   if (takes.includes("answer")) controls = `${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 2, off)}<div class="w-actions">${wButton("answer", "Send answer", { n: it.n, primary: true, off })}</div>`;
   if (takes.includes("accept"))
@@ -402,7 +450,7 @@ function renderWaitingItem(it, st, off) {
   return `<li class="w-item" data-item="${esc(it.n)}">${meta}${body}${controls}</li>`;
 }
 
-const renderHandedUp = (x) => `<li class="w-item"><p class="w-meta"><span class="w-kind">${fromWhom(x)}</span><b class="mono">#${esc(x.number)}</b></p><div class="w-text">${esc(x.text)}</div><p class="w-hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p></li>`;
+const renderHandedUp = (x) => `<li class="w-item"><p class="w-meta">${kindBadge(fromWhom(x))}<b class="mono">#${esc(x.number)}</b></p><div class="w-text">${prose(x.text)}</div><p class="w-hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p></li>`;
 
 /** Everything the inbox says that does not wait for the person: what the triage agent decided, what the keeper let past the word screen. */
 function renderSettled({ decided, pastScreen }) {
@@ -416,11 +464,11 @@ function renderSettled({ decided, pastScreen }) {
 function renderOrder(o) {
   const command = `<code>sia approve ${esc(o.n)}</code>`;
   const how = o.failed ? `It was not done, and SIA does not try it again by itself. Runs says how it ended. In a terminal, ${command} runs it again.` : `Nothing runs before you approve it, in a terminal: ${command}`;
-  return `<li class="w-item"><p class="w-meta"><span class="w-kind">${orderKind(o)}</span><b class="mono">#${esc(o.n)}</b></p><div class="w-text">${esc(o.title)}</div><p class="w-hint">${how}</p></li>`;
+  return `<li class="w-item"><p class="w-meta">${kindBadge(orderKind(o))}<b class="mono">#${esc(o.n)}</b></p><div class="w-text">${esc(o.title)}</div><p class="w-hint">${how}</p></li>`;
 }
 
 function renderKernelChange(c) {
-  return `<li class="w-item"><p class="w-meta"><span class="w-kind">${KERNEL_CHANGE}</span><b>Run <span class="mono">${esc(c.n)}</span></b></p><div class="w-text">${esc(c.text)}</div><p class="w-hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p></li>`;
+  return `<li class="w-item"><p class="w-meta">${kindBadge(KERNEL_CHANGE)}<b>Run <span class="mono">${esc(c.n)}</span></b></p><div class="w-text">${prose(c.text)}</div><p class="w-hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p></li>`;
 }
 
 function renderInbox(st, off) {
@@ -447,7 +495,7 @@ function renderWaitingRuns(st, off) {
       // With one Run at a time, sia resume works on the Run until it ends: that belongs in a terminal
       const resume = d.home.serial ? `<span class="w-hint">To resume it, type <code>sia resume ${esc(r.n)}</code> in a terminal.</span>` : wButton("resume", "Resume", { n: r.n, primary: true, off });
       const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="w-actions">${resume}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
-      return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b><span class="w-kind">${r.why === "stopped" ? "Stopped" : "All answers in"}</span></p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
+      return `<li class="w-item" data-run="${esc(r.n)}"><p class="w-meta"><b>Run <span class="mono">${esc(r.n)}</span></b>${kindBadge(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<div class="w-text">${esc(what)}</div>` : ""}${act}</li>`;
     })
     .join("");
   const none = d.runsError ? `<p class="w-error">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : `<p class="w-hint">No Run is stopped or waiting with all its answers.</p>`;
@@ -479,7 +527,7 @@ export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, t
 /** The "Waiting on you" panel. Every piece of text from an item, a Run or an issue goes through esc(). */
 export function renderWaiting(st) {
   const d = st.data;
-  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date · " : d && !d.setup ? `<span class="num">${needsSummary(st).count}</span> open · ` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
+  const head = `<div class="card-head"><h2>Waiting on you</h2><p class="muted small">${st.lost ? "Not up to date" : d && !d.setup ? `<span><span class="num">${needsSummary(st).count}</span> open</span>` : ""}${st.available === true ? wButton("refresh", "Refresh", { off: st.busy ? " disabled" : "" }) : ""}</p></div>`;
   if (st.available === false) return `${head}<p class="empty">This panel needs the local server: open the page with <code>npm start</code>.</p>`;
   if (!d) return `${head}<p class="empty">Loading…</p>`;
   const off = st.busy ? " disabled" : "";
@@ -499,7 +547,7 @@ export function renderWaiting(st) {
       (q.error
         ? `<p class="w-error">Could not be read: ${esc(q.error)}</p>`
         : q.list.length
-          ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta"><span class="w-kind">Question issue</span>${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
+          ? `<ul class="w-list">${q.list.map((i) => `<li class="w-item"><p class="w-meta">${kindBadge("Question issue")}${issueLink(i.url, `#${i.number}`)}</p><div class="w-text">${esc(i.title)}</div><p class="w-hint">Answered on GitHub: open the link.</p></li>`).join("")}</ul>`
           : st.lost ? NOT_KNOWN : `<p class="w-hint">No open question issues.</p>`);
   const runs = d.setup ? "" : renderWaitingRuns(st, off);
   const sia = d.home.sia ? `<p class="w-hint w-typed">${typedSia("this page", d.home.sia)}</p>` : "";
@@ -512,7 +560,7 @@ function renderCard(p, busy) {
   const kind = Object.hasOwn(PROPOSAL_KINDS, p.kind) ? PROPOSAL_KINDS[p.kind] : null;
   const where = cardTarget(p);
   const field = (name, value) => (value ? `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>` : "");
-  const fields = `<dl class="prop-fields">${field("To", where === null ? `${p.repo === "sia" ? "SIA itself" : p.repo}, in this SIA home` : where)}${field("Labels", (p.labels ?? []).join(", "))}${field("Title", p.title)}</dl>${p.body ? `<div class="prop-body">${esc(p.body)}</div>` : ""}`;
+  const fields = `<dl class="prop-fields">${field("To", where === null ? `${p.repo === "sia" ? "SIA itself" : p.repo}, in this SIA home` : where)}${field("Labels", (p.labels ?? []).join(", "))}${field("Title", p.title)}</dl>${p.body ? `<div class="prop-body">${prose(p.body)}</div>` : ""}`;
   const head = `<p class="prop-kind">Proposal · ${esc(kind ? kind.label : p.kind || "unreadable card")}</p>`;
   if (p.status === "invalid") return `<article class="prop is-invalid">${head}${fields}<p class="prop-state">This card is malformed and cannot be filed: ${esc(p.reason)}. Ask leader to rewrite it.</p></article>`;
   if (p.status === "discarded") return `<article class="prop is-discarded">${head}${fields}<p class="prop-state">Discarded, not filed.</p></article>`;
@@ -532,7 +580,7 @@ function renderMessage(m, busyCards) {
   const text = m.text ? `<p class="msg-text">${esc(m.text)}</p>` : "";
   const error = m.error ? `<p class="msg-error">${esc(m.error)}</p>` : "";
   const cards = (m.proposals ?? []).map((p) => renderCard(p, busyCards.has(p.id))).join("");
-  return `<li class="${cls}"><p class="msg-meta"><b>${who}</b><time class="mono">${esc(formatClock(m.at) ?? "")}</time></p>${text}${error}${cards}</li>`;
+  return `<li class="${cls}"><p class="msg-meta"><b>${who}</b><time class="num">${esc(formatClock(m.at) ?? "")}</time></p>${text}${error}${cards}</li>`;
 }
 
 /** The chat log. available false: the page is not served by the local server, so chat cannot work. */

@@ -76,6 +76,7 @@ the page never sees half a file. A file it cannot read is a line in `warnings`; 
 - `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
   `design/live-example.json` has the shape. The name must be the Agency's name.
 - A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
+- Titles come out whole. The summary of a version is the first sentence of its change note after any heading.
 
 ## Data
 
@@ -171,6 +172,10 @@ A block is at least 0.6% of the axis wide, so short steps stay visible. One rule
 the data do not overlap on the page. Widening moves neighbours, so a block's place can be off by a little; the times in
 its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
 cases.
+
+The blocks of a Run that is over on that Seat stand back. Seats that are idle with nothing in the window take one line, and
+when all of them are, what they would each say is said once. The legend lists the Stations on the timeline. A filter with
+one option, and the machine when all Seats share it, are left out: they tell nothing apart.
 
 ## A read-only page for others
 

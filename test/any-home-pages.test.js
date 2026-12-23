@@ -76,7 +76,7 @@ test("an Order that waits for approval is listed with the command, counted, and 
 test("an Order whose Run failed is told as failed, and that approving it runs it again", () => {
   const w = waiting({ orders: [{ n: 5, title: "Rename it", failed: true }] });
   const html = renderWaiting(w);
-  assert.match(html, /<span class="w-kind">Failed Order<\/span><b class="mono">#5<\/b>[\s\S]*It was not done, and SIA does not try it again by itself\.[\s\S]*<code>sia approve 5<\/code>[\s\S]*runs it again/);
+  assert.match(html, /<span class="w-kind"><svg.*?<\/svg>Failed Order<\/span><b class="mono">#5<\/b>[\s\S]*It was not done, and SIA does not try it again by itself\.[\s\S]*<code>sia approve 5<\/code>[\s\S]*runs it again/);
   assert.doesNotMatch(html, /Order to approve|Nothing runs before/);
   assert.deepEqual(needsSummary(w).items, [{ kind: "Failed Order", text: "Rename it" }]);
 });

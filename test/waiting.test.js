@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { siaCommand, orderRequest, kernelChanges, resumableRuns, initialWaiting, clickWaiting, applyWaitingResult, confirmText, needsSummary, TEXT_MAX } from "../src/waiting.js";
-import { renderWaiting } from "../src/render.js";
+import { prose, renderWaiting } from "../src/render.js";
 
 const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
 const NASTY = `<img src=x onerror=alert(1)> $(rm -rf ~) ; \`id\` && echo "hi" | cat > /tmp/x 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
@@ -188,10 +188,10 @@ test("the panel lists each item with its number, kind, Order, Run and full text,
   const html = renderWaiting(state());
   assert.match(html, /<h2>Waiting on you<\/h2>/);
   assert.ok(html.indexOf('data-item="14"') < html.indexOf('data-item="13"') && html.indexOf('data-item="13"') < html.indexOf('data-item="12"'), "newest first");
-  assert.match(html, /<span class="w-kind">Question<\/span><b class="mono">#12<\/b><span class="muted">Order #82 · asked by Run a-0315<\/span>/);
-  assert.match(html, /<span class="w-kind">Approval<\/span><b class="mono">#14<\/b><span class="muted">asked by Run a-0316<\/span><\/p><p class="w-title">spec<\/p>/);
+  assert.match(html, /<span class="w-kind"><svg.*?<\/svg>Question<\/span><b class="mono">#12<\/b><span class="muted">Order #82 · asked by Run a-0315<\/span>/);
+  assert.match(html, /<span class="w-kind"><svg.*?<\/svg>Approval<\/span><b class="mono">#14<\/b><span class="muted">asked by Run a-0316<\/span><\/p><p class="w-title">spec<\/p>/);
   assert.match(html, /<p class="w-title">a change to the locked tickets<\/p><div class="w-text">Change ticket 2: drop the dark-mode clause\.<\/div>/);
-  assert.match(html, /<div class="w-text">Which database should I use\?\n\n## Options\n {2}1\. Postgres\n {2}2\. SQLite<\/div><p class="w-hint">Triage agent&#39;s suggestion: SQLite<\/p>/, "the suggestion stands apart from what was asked");
+  assert.match(html, /<div class="w-text">Which database should I use\?\n\n<b class="prose-h"><span class="muted">## <\/span>Options<\/b>\n {2}1\. Postgres\n {2}2\. SQLite<\/div><p class="w-hint">Triage agent&#39;s suggestion: SQLite<\/p>/, "the suggestion stands apart from what was asked");
   assert.doesNotMatch(html, /<p class="w-title">Order #82/, "an Order's number is said once");
   assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { order: null, about: "Order #4", run: null })] }) })), /<span class="muted">Run not stated<\/span><\/p><p class="w-title">Order #4<\/p>/);
   const of = (n) => buttons(html).filter((b) => b.includes(`data-n="${n}"`)).map((b) => /data-w="(\w+)"/.exec(b)[1]);
@@ -202,6 +202,15 @@ test("the panel lists each item with its number, kind, Order, Run and full text,
   const odd = renderWaiting(state({}, { inbox: INBOX({ items: [item(9, "constructor")] }) }));
   assert.match(odd, /data-item="9"[\s\S]*Use a terminal: <code>sia inbox<\/code>/);
   assert.doesNotMatch(odd, /data-n="9"|data-w-draft="reply:9"/);
+});
+
+test("long text is set for reading with every character still there: headings, fenced blocks, marks, spaces", () => {
+  const shown = (text) => prose(text).replace(/<\/?(b|span|code)( class="[^"]*")?>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  for (const text of ["# One\n\ntext\n## Two  \n\n- a\n- b", "```sh\n# not a heading\nnpm test\n```\n### After", "##", "#5 is an Order", "a\r\n## b\r\nc", "   indented\n\ttab", "&amp; <b>not bold</b>", "```\nnever closed\n## in it", ""]) assert.equal(shown(text), text, JSON.stringify(text));
+  assert.match(prose("## Goal\nx"), /<b class="prose-h"><span class="muted">## <\/span>Goal<\/b>\nx/);
+  assert.match(prose("## Goal\r\nx"), /prose-h/, "GitHub ends its lines with both characters");
+  assert.doesNotMatch(prose("#5 is an Order\n```\n# a comment\n```"), /prose-h/);
+  assert.ok(!prose(`## ${NASTY}\n\`\`\`\n${NASTY}`).includes("<img"));
 });
 
 test("what the triage agent decided and what the keeper let past the word screen are told apart from what waits, without controls", () => {
@@ -244,6 +253,7 @@ test("375 and 1440 wide: the panel's text wraps instead of scrolling sideways, a
   assert.match(own, /\.waiting \{[^}]*grid-column: 1 \/ -1;[^}]*min-width: 0/);
   for (const cls of ["w-text", "w-meta", "w-hint", "w-error", "w-setup", "w-result", "w-confirm", "w-raw pre"]) assert.match(own, new RegExp(`\\.${cls} \\{[^}]*overflow-wrap: anywhere`), cls);
   assert.match(own, /\.w-text \{[^}]*white-space: pre-wrap/);
+  assert.doesNotMatch(own.slice(0, own.indexOf(".w-raw")), /max-height|overflow-y|line-clamp/, "what a person approves is all on the page: no scroll box in it, nothing cut");
   assert.match(own, /\.w-actions \{[^}]*flex-wrap: wrap/);
   assert.match(own, /\.waiting textarea, \.waiting input, \.waiting select \{\s*width: 100%; min-width: 0/);
   assert.doesNotMatch(own, /white-space: nowrap|overflow-x|min-width: (?!0)/);
@@ -254,8 +264,8 @@ test("Stop and Abandon show what will happen and a confirmation button instead o
   const runs = [{ n: 315, id: "a-0315", why: "stopped", item: 82, title: "Panel" }, { n: 317, id: "a-0317", why: "answered", item: null, title: "" }];
   const idle = renderWaiting(state({}, { runs }));
   assert.match(idle, /<button type="button" class="btn" data-w="stop">Stop<\/button>/);
-  assert.match(idle, /Run <span class="mono">315<\/span><\/b><span class="w-kind">Stopped<\/span>/);
-  assert.match(idle, /Run <span class="mono">317<\/span><\/b><span class="w-kind">All answers in<\/span>/);
+  assert.match(idle, /Run <span class="mono">315<\/span><\/b><span class="w-kind"><svg.*?<\/svg>Stopped<\/span>/);
+  assert.match(idle, /Run <span class="mono">317<\/span><\/b><span class="w-kind"><svg.*?<\/svg>All answers in<\/span>/);
   assert.deepEqual(buttons(idle).filter((b) => /data-n="31[57]"/.test(b)).map((b) => /data-w="(\w+)" data-n="(\d+)"/.exec(b).slice(1).join(" ")), ["resume 315", "abandon 315", "resume 317", "abandon 317"]);
   assert.doesNotMatch(idle, /data-w="confirm"/);
 

@@ -48,11 +48,11 @@ test("时间线的段：Line 里的站用 Line 的颜色和名字，杂务用固
   const segs = [...html.matchAll(/<li class="seg ([^"]*)"[^>]*style="([^"]*)"/g)];
   assert.equal(segs.length, 3);
   assert.match(segs[0][1], /st-line/);
-  assert.match(segs[0][2], /background-color:#aa66cc/);
+  assert.match(segs[0][2], /--fill:#aa66cc/);
   assert.match(html, /<span class="seg-text">转写/);
   assert.match(segs[1][1], /st-pick/);
   assert.match(segs[2][1], /st-unknown/);
-  assert.doesNotMatch(segs[2][2], /background-color/);
+  assert.doesNotMatch(segs[2][2], /--fill/);
 });
 
 test("图例：Line 的站在前，Kernel 的杂务单独一组", () => {
@@ -96,7 +96,7 @@ test("blocked 的站即使有 Agent 在上面也是灰的，不算在跑", () =>
 test("Run 详情的各站也用 Line 的颜色", () => {
   const data = base({ line: LINE, runs: [{ id: "a-1", state: "running", started: WIN.start, stations: [{ station: "translate", start: WIN.start, end: WIN.end }] }] });
   const html = renderConsole(buildConsole(data, { runId: "a-1" })).detail;
-  assert.match(html, /st-line" style="background-color:#aa66cc/);
+  assert.match(html, /st-line" style="--fill:#aa66cc/);
   assert.match(html, /转写/);
 });
 

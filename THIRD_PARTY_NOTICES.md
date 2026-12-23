@@ -6,7 +6,7 @@ This repository includes work adapted from the projects below. Each keeps its ow
 
 Source: https://github.com/Tencent/LoopForge (MIT)
 
-What was adapted: the neutral surface colours, violet accent, radii and shadows (`src/styles/tokens.css`, from `chatbot/src/hui-tokens.css`), and the layout ideas of the icon bar, list rows, state badges, step list and flow with lines for work sent back (`src/styles/app.css`, `src/pages.js`). No code was copied as it was.
+What was adapted: the violet accent, radii and shadows (`src/styles/tokens.css`, from `chatbot/src/hui-tokens.css`), and the layout ideas of the icon bar, list rows, filter pills with counts, tinted state badges and cards, step list and flow with lines for work sent back (`src/styles/app.css`, `src/pages.js`). No code was copied as it was.
 
 ```
 Copyright (C) 2026 Tencent. All rights reserved.

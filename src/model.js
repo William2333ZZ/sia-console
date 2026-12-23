@@ -493,7 +493,7 @@ export function buildLine(raw, rawSeats = []) {
     const s = byId.get(id);
     if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: false };
     if (!s.color) return { cls: "st-unknown", style: "", label: s.label, known: true };
-    return { cls: "st-line", style: `background-color:${s.color};--on-station:${s.ink}`, label: s.label, known: true };
+    return { cls: "st-line", style: `--fill:${s.color};--on-station:${s.ink}`, label: s.label, known: true };
   };
   return {
     name: str(raw.name),
