@@ -1,6 +1,7 @@
 // Pure functions for Home: what the factory is doing in a line and in numbers, and the first steps for someone who has no Runs yet.
 // Both say only what the data file, the "Waiting on you" list and the chat tell; anything else is said to be unknown.
 import { harnessLabel, versionText } from "./model.js";
+import { needsFigure } from "./waiting.js";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -21,11 +22,10 @@ export function idleReasons(vm) {
  */
 export function figures(vm, needs) {
   const heard = vm !== null && vm.source.contact === "live" && vm.age?.level !== "stale" && vm.records !== "unreadable";
-  const waits = needs.state === "ok" && (needs.count > 0 || !needs.problem);
   return {
     busy: heard && vm.seatsKnown ? `${vm.seatBusy}/${vm.seatTotal}` : null,
     inFlight: heard ? vm.runs.filter((r) => r.state === "running").length : null,
-    waiting: waits ? `${needs.count}${needs.problem ? "+" : ""}` : null,
+    waiting: needsFigure(needs),
     version: vm?.version === null || vm?.version === undefined ? null : versionText(vm.version),
   };
 }

@@ -80,11 +80,13 @@ function paintRuns() {
   write({ "runs-figures": renderRunsFigures(vm), "runs-count": renderRunsCount(vm, list, runsShown), "runs-picks": renderRunPicks(pickFrom(vm.runs), find), runs: renderRuns(vm, list, runsShown) });
 }
 
-const waitingPage = () => renderWaiting(waiting, vm?.notices);
+/** What the page knows of the data, for everything that says what waits for the person. */
+const pageFacts = () => (vm ? { serverDown: vm.source.serverDown, gap: vm.gap } : { loading: true });
+const waitingPage = () => renderWaiting(waiting, pageFacts());
 
 /** What reads the data, the "Waiting on you" list and the chat together: a change in any of them repaints it. */
 function paintSummaries() {
-  const needs = needsSummary(waiting, vm?.source.serverDown);
+  const needs = needsSummary(waiting, pageFacts());
   const figs = figures(vm, needs);
   const steps = firstSteps({ vm, waiting, chat });
   const home = waiting.data?.home ?? null;

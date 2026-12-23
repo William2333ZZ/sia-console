@@ -221,17 +221,19 @@ export const FROM_KERNEL = "From the Kernel";
 export const fromWhom = (x) => (x.by === "keeper" ? FROM_KEEPER : FROM_KERNEL);
 
 /**
- * What needs the person, in short, for the menu's count and for Home:
+ * What needs the person, in short: the one source for the menu's count, Home, Factory's and Needs you's figures and the heading
+ * "Waiting on you":
  *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (no `sia` command can run yet) | "ok"
  *   items: open inbox items, then what the keeper or the Kernel handed up, then Orders to approve, then open question issues, each { kind, from, text }; count is how many. When lost, these are the last ones known
  *   resumable: how many Runs are stopped, or have all their answers and can go on
- *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
- * `serverDown`: the page already knows that nothing answers, before the list's own next poll finds out.
+ *   problem: every part that could not be read, and why ("" when all was), so that nothing reads as "nothing waits" by mistake
+ * `page` is what the page itself knows of the data: `loading`, it has not been read once; `serverDown`, nothing answers, before the
+ * list's own next poll finds out; `gap`, some of the records are missing, and Orders to approve and stopped Runs come from them.
  */
-export function needsSummary(state, serverDown = false) {
+export function needsSummary(state, { loading = false, serverDown = false, gap = false } = {}) {
   const d = state.data;
   if (state.available === false) return { state: "offline", count: 0, items: [], resumable: 0, problem: "" };
-  if (!d) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
+  if (!d || loading) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
     ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), from: [it.run && `Run ${it.run}`, it.order].filter(Boolean).join(" · "), text: headline(it) })),
     ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: x.text })),
@@ -241,8 +243,29 @@ export function needsSummary(state, serverDown = false) {
   ];
   const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };
   if (state.lost || serverDown) return { state: "lost", ...known, problem: state.lost || "The local server does not answer" };
-  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.old ? OLD_SIA : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : d.runsError ? `Which Runs can go on could not be read: ${d.runsError}` : "";
-  return { state: d.setup ? "setup" : "ok", ...known, problem };
+  if (d.setup) return { state: "setup", ...known, problem: "" };
+  const records = d.home?.local === false ? "Which Runs are stopped or can go on" : "Orders to approve, and Runs that are stopped or can go on,";
+  const problems = [
+    d.inbox?.error && `The inbox could not be read: ${d.inbox.error}`,
+    d.inbox?.old && OLD_SIA,
+    d.questions?.error && `Question issues could not be read: ${d.questions.error}`,
+    d.runsError ? `${records} could not be read: ${d.runsError}` : gap && `${records} are not known in full, because some of SIA's records could not be read.`,
+  ];
+  return { state: "ok", ...known, problem: problems.filter(Boolean).join(" ") };
+}
+
+/** How many things wait, as a figure: "3", "3+" when a part could not be read, null when nobody knows. */
+export function needsFigure({ state, count, problem }) {
+  const whole = state === "ok" && !problem;
+  if (state !== "ok" && state !== "setup") return null;
+  return whole ? String(count) : count ? `${count}+` : null;
+}
+
+/** The same in words, for the menu and the heading "Waiting on you". "" when there is no list to speak of. */
+export function needsCount(needs) {
+  const figure = needsFigure(needs);
+  if (figure === null) return needs.state === "lost" || needs.problem ? "unknown" : "";
+  return figure === "0" ? "clear" : `${figure} open`;
 }
 
 /** What a confirmation says will happen, before the second click. */

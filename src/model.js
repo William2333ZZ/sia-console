@@ -762,6 +762,8 @@ export function buildFeed(raw, limit = FEED_LIMIT, names = new Map()) {
 // ---------- Recent deliverables ----------
 
 export const DELIVERABLE_LIMIT = 30;
+/** tools/export_live.py writes the newest 60 deliveries and no more, so a list that long is not known to be all of them. */
+export const EXPORTED_DELIVERIES = 60;
 export const versionText = (v) => (typeof v === "number" ? `v${v}` : str(v));
 export const agencyLabel = (a) => (str(a).toLowerCase() === "sia" ? "SIA" : str(a));
 
@@ -823,6 +825,7 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
   return {
     count: shown.length,
     total: all.length,
+    whole: Array.isArray(rawList) && raw.length < EXPORTED_DELIVERIES, // whether `count` is how many there were
     all, // whatever the filter
     counted: Array.isArray(rawList), // an older export lists no deliverables, so how many there were today is not known
     items: shown.slice(0, limit),
@@ -902,12 +905,13 @@ function recordsOf(d) {
 }
 
 const SETTINGS_WARNING = /^(Cannot read )?config\.json/;
+const INBOX_WARNING = /^(Cannot read )?inbox\.json/;
 /** What an exporter warning is about: the pages it makes misleading (null = every page), and what is missing there. */
 const EXPORT_AREAS = [
   { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start with the first project you connect." },
   { about: /^(Cannot read )?events\.jsonl/, pages: null, text: "Some of SIA's records could not be read, so Runs, Seats and results may be missing or wrong." },
   { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
-  { about: /^(Cannot read )?inbox\.json/, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
+  { about: INBOX_WARNING, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
   { about: /^(Cannot read )?plan\.json/, pages: ["lines"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
   { about: /^(pipeline |(Cannot read )?Line package )/, pages: ["lines"], text: "A Line's own file has a problem, so its Stations or its name may be missing." },
 ];
@@ -1165,6 +1169,8 @@ export function buildConsole(data, opts = {}) {
   // Top-level runs is the list of Runs seen in the window; totals are in run_stats. Older data has runs as {total, active}, still read.
   const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
   const source = opts.source ?? { kind: "live", contact: "live", reason: "" };
+  const notices = dataNotices(source.warnings, d.warnings);
+  const gap = source.kind !== "live" || records === "unreadable" || notices.some((x) => x.pages === null);
   // The moment of viewing: a plan that was reset after the data was written makes its reading old.
   const viewed = Math.max(now, num(opts.clock) ?? now);
   // The Runs that ended before the window come after the ones in it; a Run in both is taken from the window
@@ -1180,9 +1186,13 @@ export function buildConsole(data, opts = {}) {
     line,
     source,
     records,
+    // Something of SIA's records is not here: no data at all, or records that were not read whole. Only without a gap is an empty
+    // list "none", and a count how many there are; with one, the list is unknown and the count is the least there are.
+    gap,
+    decisionsGap: gap || list(d.warnings).some((w) => INBOX_WARNING.test(str(w))),
     // Without the settings the data has no Seat; that is not a factory without Seats.
     seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
-    notices: dataNotices(source.warnings, d.warnings),
+    notices,
     // clock is the moment of viewing, from main.js.
     age: dataAge(d.generated_at, opts.clock),
     asOf: formatDateTime(d.generated_at),

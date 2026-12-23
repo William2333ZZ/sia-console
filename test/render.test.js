@@ -64,7 +64,7 @@ test("filters: every group with a choice has its name; one option is no choice; 
 
 test("what the data says is only for reading: no button, form or link among decisions, and no button in the other blocks", () => {
   const vm = buildConsole(live);
-  const html = renderDecisions(vm.decisions);
+  const html = renderDecisions(vm);
   assert.doesNotMatch(html, /<(button|a|input|form|select|textarea)\b/i);
   const all = renderConsole(vm);
   assert.doesNotMatch(Object.values(all).join(""), /Waiting on you|waiting for you/i);
@@ -184,7 +184,7 @@ test("the names: Seat, Line, Station, Run; the interface has no Chinese of its o
   assert.match(shell, /aria-label="Timeline"/);
   assert.match(shell, /aria-label="Lines"/);
   assert.doesNotMatch(shell, /Line timeline/);
-  const feed = renderFeed(buildConsole({ window: WIN, seats: [{ id: 3, harness: "codex" }], feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完 <b>" }] }).feed);
+  const feed = renderFeed(buildConsole({ window: WIN, seats: [{ id: 3, harness: "codex" }], feed: [{ at: WIN.start, seat: 3, kind: "end", text: "席位 3 做完 <b>" }] }));
   assert.match(feed, />Seat 3<\/span><span>Done · 席位 3 做完 &lt;b&gt;</);
   assert.match(renderConsole(buildConsole({ window: WIN, seats: [{ id: 1 }], decisions: [{ at: WIN.start, kind: "approved", subject: "席位 1", reason: "席位原因" }] })).decisions, /席位原因/);
 });
@@ -303,13 +303,13 @@ test("the last 30 minutes: the timeline shows that part of the window only, and 
 
 test("decisions: the state as mark and word, the subject, the time and the full reason; how long it waited only when that is known; thinking first", () => {
   const long = "理由很长".repeat(30);
-  const d = buildConsole({ window: WIN, generated_at: WIN.end, decisions: [
+  const vm = buildConsole({ window: WIN, generated_at: WIN.end, decisions: [
     { at: "2026-12-10T10:10:00+08:00", kind: "approved", subject: "甲", reason: long, waited_seconds: 12, by: "decision-maker" },
     { at: "2026-12-10T10:20:00+08:00", kind: "rejected", subject: "乙", reason: "r", by: "owner" },
     { at: "2026-12-10T11:58:00+08:00", kind: "thinking", subject: "丙", waited_seconds: 125 },
     { at: "2026-12-10T10:30:00+08:00", kind: "answered", subject: "丁", waited_seconds: -3 },
-  ] }).decisions;
-  const html = renderDecisions(d);
+  ] });
+  const html = renderDecisions(vm);
   assert.ok(html.indexOf("丙") < html.indexOf("甲"));
   assert.match(html, /class="stamp dash"[\s\S]*Thinking/);
   assert.match(html, /for 2 min/);
@@ -353,7 +353,8 @@ test("the numbers are the same wherever they stand, and what is not known is a d
   assert.match(many(60), / 60\+ delivered today/, "the export keeps the newest 60, so there may be more");
   assert.equal(figures(vm, { ...needs, problem: "x" }).waiting, "2+", "at least that many");
   assert.equal(figures(vm, { ...needs, count: 0, problem: "x" }).waiting, null);
-  for (const state of ["lost", "loading", "offline", "setup"]) assert.equal(figures(vm, { ...needs, state }).waiting, null, state);
+  for (const state of ["lost", "loading", "offline"]) assert.equal(figures(vm, { ...needs, state }).waiting, null, state);
+  assert.deepEqual([2, 0].map((count) => figures(vm, { ...needs, count, state: "setup" }).waiting), ["2+", null], "without SIA's program there is no saying what else waits");
   const source = (contact) => ({ kind: "live", contact, reason: "" });
   for (const [why, unknown] of [["lost", buildConsole(live, { source: source("lost") })], ["old", buildConsole(live, { clock: Date.parse(live.generated_at) + 3600e3 })], ["unreadable", buildConsole({ ...live, records: "unreadable" })], ["none", null]]) {
     assert.deepEqual([figures(unknown, needs).busy, figures(unknown, needs).inFlight], [null, null], why);
@@ -390,7 +391,7 @@ test("the masthead names the SIA home, short for a home folder, as it is otherwi
 });
 
 test("dispatches: the time, the Seat and what happened", () => {
-  assert.match(renderFeed(buildConsole(live).feed), /<li><span class="disp-time">\d\d:\d\d<\/span><span class="disp-seat">Seat \d<\/span>/);
+  assert.match(renderFeed(buildConsole(live)), /<li><span class="disp-time">\d\d:\d\d<\/span><span class="disp-seat">Seat \d<\/span>/);
 });
 
 const DV = [
@@ -420,7 +421,7 @@ test("deliveries follow the Agency filter, which is the same choice on every pag
   const html = renderConsole(dvState({ agency: ["console"] })).deliverables;
   assert.match(html, /#12/);
   assert.doesNotMatch(html, /v20\d/);
-  assert.match(html, /only console/);
+  assert.match(html, /only <span class="is-raw">console<\/span>/, "an Agency's name is never put in capitals");
   const sia = renderConsole(dvState({ agency: ["sia"] })).deliverables;
   assert.match(sia, />v203</);
   assert.doesNotMatch(sia, /Merged PR/);
@@ -430,6 +431,19 @@ test("deliveries follow the Agency filter, which is the same choice on every pag
     assert.match(text(html["results-figures"]), /3 delivered today/);
   }
   assert.match(text(renderConsole(dvState({}, { deliverables: [] }))["results-figures"]), /0 delivered today/);
+});
+
+test("the Delivered heading gives a total only when the data can have all of them: SIA's data stops at 60", () => {
+  const heading = (length, selection, extra) => {
+    const deliverables = Array.from({ length }, (_, i) => ({ at: "2026-12-01T10:00:00+08:00", agency: i % 2 ? "console" : "sia", kind: "pr", number: i + 1, summary: "s" }));
+    return text(/Delivered<\/h2><p class="sub-meta">([\s\S]*?)<\/p>/.exec(renderConsole(dvState(selection, { deliverables, ...extra })).deliverables)[1]).trim();
+  };
+  assert.equal(heading(60), "newest 30");
+  assert.equal(heading(75), "newest 30");
+  assert.equal(heading(59), "newest 30 of 59");
+  assert.equal(heading(12), "12");
+  assert.equal(heading(60, { agency: ["sia"] }), "newest 30 · only SIA", "of one Agency there may be more too");
+  assert.equal(heading(12, {}, { records: "unreadable" }), "newest 12", "nor when records are missing");
 });
 
 test("deliveries: an Agency without any says so", () => {

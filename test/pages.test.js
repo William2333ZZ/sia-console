@@ -57,7 +57,8 @@ test("the menu says how many things wait; what is not known is said to be unknow
   assert.equal(said({ problem: "x" }), "unknown");
   assert.equal(said({ state: "lost", count: 2 }), "unknown");
   for (const state of ["loading", "offline", "setup"]) assert.equal(said({ state }), "", state);
-  for (const over of [{ count: 1 }, { problem: "x" }, { state: "lost" }]) assert.match(needs(over), /class="nav-item is-alert" href="#\/needs"/, "it stands out");
+  assert.match(needs({ count: 1 }), /class="nav-item is-alert" href="#\/needs"/, "it stands out");
+  for (const over of [{ problem: "x" }, { state: "lost" }]) assert.match(needs(over), /class="nav-item is-alert is-unknown" href="#\/needs"/, "so does not knowing, with a mark of its own");
   assert.doesNotMatch(needs({}), /is-alert/);
 });
 

@@ -1,33 +1,30 @@
 // Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia } from "./render.js";
+import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
 import { formatSpan, seatLabel } from "./model.js";
 import { runFlow, isLive } from "./runs.js";
-import { APPROVE_KINDS } from "./waiting.js";
+import { APPROVE_KINDS, needsCount } from "./waiting.js";
 
 const times = (n) => (n === 1 ? "once" : `${n} times`);
 
-/** What the menu says about "Needs you": how many things wait, or that it is not known, so silence is never mistaken for "nothing". */
-function needsCount(needs) {
-  if (needs.state === "lost") return { text: "unknown", alert: true };
-  if (needs.count) return { text: `${needs.count}${needs.problem ? "+" : ""} open`, alert: true };
-  if (needs.problem) return { text: "unknown", alert: true };
-  return { text: needs.state === "ok" ? "clear" : "", alert: false };
-}
-
-/** The menu. A page has a count only when the data knows it; `figs` are the figures that the other pages show too. */
+/**
+ * The menu. A page has a count only when the data knows it, and no filter of a page changes it; `figs` are the figures that the other
+ * pages show too. Something that waits, and not knowing whether something does, both stand out, each with its own mark.
+ */
 export function renderNav(route, { needs, figs, vm }) {
+  const waits = needsCount(needs);
   const open = vm?.pipelines?.open ?? null;
   const counts = {
-    factory: { text: figs.busy === null ? "" : `${figs.busy} busy` },
-    runs: { text: vm?.runsTotal ?? "" },
-    needs: needsCount(needs),
-    results: { text: figs.version ?? "" },
-    lines: { text: open === null ? "" : `${open} open` },
+    factory: figs.busy === null ? "" : `${figs.busy} busy`,
+    runs: vm?.runsTotal ?? "",
+    needs: waits,
+    results: figs.version ?? "",
+    lines: open === null ? "" : `${open} open`,
   };
+  const marks = { needs: waits === "unknown" ? " is-alert is-unknown" : waits === "" || waits === "clear" ? "" : " is-alert" };
   const items = PAGES.map(({ id, label }, i) => {
-    const { text = "", alert = false } = counts[id] ?? {};
-    return `<a class="nav-item${alert ? " is-alert" : ""}" href="${routeHref({ page: id })}"${id === route.page ? ' aria-current="page"' : ""}><span class="nav-n" aria-hidden="true">${pad2(i + 1)}</span><span class="nav-name">${esc(label)}</span>${text === "" ? "" : `<span class="nav-c">${esc(text)}</span>`}</a>`;
+    const text = counts[id] ?? "";
+    return `<a class="nav-item${marks[id] ?? ""}" href="${routeHref({ page: id })}"${id === route.page ? ' aria-current="page"' : ""}><span class="nav-n" aria-hidden="true">${pad2(i + 1)}</span><span class="nav-name">${esc(label)}</span>${text === "" ? "" : `<span class="nav-c">${esc(text)}</span>`}</a>`;
   });
   return `<div class="nav">${items.join("")}</div>`;
 }
@@ -65,14 +62,11 @@ export function renderHomeNeeds(needs) {
     const last = needs.count ? ` When it was last read, ${needs.count === 1 ? "1 thing waited" : `${needs.count} things waited`}.` : "";
     return block(open, `<p class="err">What needs you is unknown: ${esc(needs.problem)}.${last}</p>`);
   }
-  const problem = needs.problem ? `<p class="err">${esc(needs.problem)}</p>` : "";
+  const rest = needs.state === "setup" ? `<p class="hint note">The console cannot read what waits for you yet. ${go("See what it needs")}</p>` : needs.problem ? `<p class="err">${esc(needs.problem)}</p>` : "";
   const resumable = needs.resumable ? `<p class="hint note">${needs.resumable === 1 ? "1 Run is" : `${needs.resumable} Runs are`} stopped or ready to go on. ${go("Resume or abandon")}</p>` : "";
-  if (!needs.count) {
-    const quiet = needs.state === "setup" ? `<p class="hint note">The console cannot read what waits for you yet. ${go("See what it needs")}</p>` : problem || empty("Nothing needs you right now.");
-    return block(open, quiet + resumable);
-  }
+  if (!needs.count) return block(open, (rest || empty("Nothing needs you right now.")) + resumable);
   const rows = needs.items.slice(0, HOME_NEEDS).map((i) => `<li><a class="mini-item" href="#/needs"><span class="mini-top">${kindStamp(i.kind)}<span class="mini-from">${esc(i.from)}</span></span><span class="mini-title"><span>${esc(i.text)}</span><span class="go" aria-hidden="true">→</span></span></a></li>`).join("");
-  return block(needs.count > HOME_NEEDS ? go(`See all ${needs.count} <span aria-hidden="true">→</span>`) : open, `<ul>${rows}</ul>${problem}${resumable}`);
+  return block(needs.count > HOME_NEEDS ? go(`See all ${needs.count} <span aria-hidden="true">→</span>`) : open, `<ul>${rows}</ul>${rest}${resumable}`);
 }
 
 /** The newest thing delivered, whatever the filters say. "" before there is one. */
@@ -122,7 +116,8 @@ function runsCovered(vm) {
   return vm.runs.length < vm.runsTotal ? `The newest ${vm.runs.length} of the ${vm.runsTotal} Runs SIA has started.` : `All ${vm.runsTotal} Runs SIA has started.`;
 }
 
-const runsUnknown = (vm) => vm.records === "unreadable" && !vm.runs.length;
+/** No Run in the data, and the data has a gap: there may be some all the same. */
+const runsUnknown = (vm) => vm.gap && !vm.runs.length;
 
 export const renderRunsFigures = (vm) => figure(runsUnknown(vm) ? null : vm.runs.length, "listed here") + figure(vm.runsTotal, "started in all");
 
@@ -148,7 +143,7 @@ export function renderRunPicks({ seats, agencies }, find) {
 }
 
 export function renderRuns(vm, list, shown = RUNS_FIRST) {
-  if (runsUnknown(vm)) return empty("The Runs are unknown.", "SIA's records could not be read. That does not mean that there are none.");
+  if (runsUnknown(vm)) return unknownList(vm, "Runs");
   const chips = list.tabs.map((t) => `<a class="chip" href="${esc(routeHref({ page: "runs", show: t.key }))}"${t.on ? ' aria-current="page"' : ""}>${esc(t.label)}<span class="n">${t.count}</span></a>`).join("");
   const nav = `<nav class="chips runs-chips" aria-label="Runs by state">${chips}</nav>`;
   const about = `<p class="hint note">${esc(runsCovered(vm))}</p>`;
@@ -228,6 +223,7 @@ export function renderRun(vm, id, panel = null) {
   const title = (text) => `<h1 class="run-title${titleWidth(text) > TITLE_BIG ? " is-long" : ""}" id="run-title" tabindex="-1">${esc(text)}</h1>`;
   const run = vm.runs.find((r) => r.id === id);
   if (!run) {
+    if (runsUnknown(vm)) return `${crumb}<header class="run-head">${title(`Run ${id}`)}</header>${unknownList(vm, "Runs")}`;
     const kept = vm.listsOlderRuns ? `keeps the newest ${vm.runs.length} Runs` : `keeps Runs seen in ${vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window"}`;
     return `${crumb}<header class="run-head">${title(`Run ${id}`)}</header>${empty("This Run is not in the current data.", `The data ${esc(kept)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}`;
   }

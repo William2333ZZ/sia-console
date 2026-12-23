@@ -186,7 +186,7 @@ test("after an action the item leaves the list and the command's result line is 
 
 test("the panel lists each item with its number, kind, Order, Run and full text, and the controls its kind takes", () => {
   const html = renderWaiting(state());
-  assert.match(html, /<h2 class="sub-title">Waiting on you<\/h2>/);
+  assert.match(html, /<h2 class="sub-title" id="waiting-title" tabindex="-1">Waiting on you<\/h2>/);
   assert.ok(html.indexOf('data-item="14"') < html.indexOf('data-item="13"') && html.indexOf('data-item="13"') < html.indexOf('data-item="12"'), "newest first");
   assert.match(html, /<b class="slip-n">#12<\/b><span class="stamp solid"><span>Question<\/span><\/span><span class="slip-meta">Run <a href="#\/runs\/a-0315">a-0315<\/a> · #82<\/span>/);
   assert.match(html, /<b class="slip-n">#14<\/b><span class="stamp accent"><span>Approval<\/span><\/span><span class="slip-meta">Run <a href="#\/runs\/a-0316">a-0316<\/a><\/span><\/p><h3 class="slip-head">spec<\/h3>/);

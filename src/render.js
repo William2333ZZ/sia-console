@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, orderKind, placeKey, placeLabel } from "./waiting.js";
-import { HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
+import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsCount, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
+import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
 
@@ -20,8 +20,14 @@ export const orderRef = (item) => (item === null || item === undefined ? "" : `O
 /** An empty block. With a hint it also says what would be here and what to do; the hint is the page's own markup, never data. */
 export const empty = (text, hint = "") => `<p class="empty">${hint ? `<b>${esc(text)}</b>${hint}` : esc(text)}</p>`;
 
-/** The head of a section: its title, and a few words or a link at the right. Both are the page's own markup. */
-export const subHead = (title, meta = "") => `<div class="sub-head"><h2 class="sub-title">${title}</h2>${meta ? `<p class="sub-meta">${meta}</p>` : ""}</div>`;
+/** A list with nothing in it that is not "none": the data has a gap (vm.gap), so there may be some. */
+export const unknownList = (vm, what) => empty(`The ${what} are unknown.`, `${vm.source.kind === "live" ? "Some of SIA's records could not be read." : "There is no data to show."} That does not mean that there are none.`);
+
+/** A count as far as it is known: with a gap in the data it is the least there are, and nothing at all is not 0. null: not known. */
+export const countOf = (count, gap) => (gap ? (count ? `${count}+` : null) : count);
+
+/** The head of a section: its title, and a few words or a link at the right. Both are the page's own markup. With an id it can take the focus. */
+export const subHead = (title, meta = "", id = "") => `<div class="sub-head"><h2 class="sub-title"${id ? ` id="${id}" tabindex="-1"` : ""}>${title}</h2>${meta ? `<p class="sub-meta">${meta}</p>` : ""}</div>`;
 
 /** A number with its name, in the head of a page. */
 export const figure = (value, name) => `<span><b>${esc(value ?? "—")}</b>${name}</span>`;
@@ -207,6 +213,7 @@ function renderLegend(vm) {
 export function renderTimeline(vm, measure = {}) {
   if (vm.source.kind !== "live") return "";
   if (!vm.view) return empty("The data has no valid window, so there is no timeline.");
+  if (!vm.seatsKnown) return empty("The Seats are unknown.", "SIA's settings, which say how many there are, are missing or could not be read.");
   if (!vm.seatTotal) return empty("No Seats yet.", "Each Seat gets a row here, and each bar on it is a Station at work. SIA's own settings say how many Seats there are.");
   if (!vm.seats.length) return empty("No Seat matches the selected filters.");
   const hasNow = vm.nowPct !== null;
@@ -258,38 +265,39 @@ export const decisionStamp = (d) => stamp(d.kindLabel || "Unknown", ...labelOf(D
 /** What the export calls the decision Agent. */
 const DECIDER = "decision-maker";
 
-export function renderDecisions(d) {
-  const older = d.total - d.items.length;
+/** Whether anything ever ran here: then an empty list is only about the time that the data covers, not "none yet". */
+const hasRun = (vm) => vm.runsTotal > 0 || vm.runs.length > 0;
+
+export function renderDecisions(vm) {
+  const d = vm.decisions;
   const head = subHead("Decided", d.total ? `${d.total} recent` : "");
-  if (!d.items.length) return `${head}${empty("No decisions yet.", "When the decision Agent settles something for you, its choice and its reason are listed here.")}`;
+  if (!d.items.length) return `${head}${vm.decisionsGap ? unknownList(vm, "decisions") : empty(hasRun(vm) ? "No decisions today." : "No decisions yet.", "When the decision Agent settles something for you, its choice and its reason are listed here.")}`;
   const rows = d.items
     .map((i) => {
       const when = i.kind === "thinking" && i.ago ? `for ${i.ago}` : (i.at ?? "time unknown");
       return `<li class="drow"><p class="drow-top"><span class="d-time">${esc(when)}</span>${decisionStamp(i)}${i.waited ? `<span class="d-time">${esc(i.waited)}</span>` : ""}${i.by && i.by !== DECIDER ? `<span class="d-time">${esc(i.by)}</span>` : ""}</p><p class="d-subj">${esc(i.subject)}</p>${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}</li>`;
     })
     .join("");
-  return `${head}<p class="hint note">Made by the decision Agent unless a row says otherwise, newest first.</p><ul>${rows}</ul>${older > 0 ? `<p class="hint note">${older} older not listed.</p>` : ""}`;
+  return `${head}<p class="hint note">Made by the decision Agent unless a row says otherwise, newest first.</p><ul>${rows}</ul>${d.total > d.items.length ? `<p class="hint note">Older ones are not listed.</p>` : ""}`;
 }
 
-export function renderFeed(f) {
+export function renderFeed(vm) {
+  const f = vm.feed;
   const head = subHead("Dispatches", "newest first");
-  if (!f.count) return `${head}${empty("No events yet.", "Each step the factory takes is listed here, newest first.")}`;
+  if (!f.count) return `${head}${vm.gap ? unknownList(vm, "events") : empty(hasRun(vm) && vm.window ? `No events in the last ${formatSpan(vm.window.minutes * 60000)}.` : "No events yet.", "Each step the factory takes is listed here, newest first.")}`;
   const rows = f.items.map((e) => `<li><span class="disp-time">${esc(e.at ?? "--:--")}</span><span class="disp-seat">${esc(e.seat === null ? "" : seatLabel(e.seat))}</span><span>${dots([esc(e.kindLabel), esc(e.text)])}</span></li>`).join("");
   return `${head}<ul class="dispatches">${rows}</ul>`;
 }
 
-/** tools/export_live.py keeps the newest 60 deliveries, so a day that fills them all may have had more. */
-const EXPORTED_DELIVERIES = 60;
-function deliveredToday({ counted, today }) {
-  if (!counted) return null;
+/** null: not known. A day that fills the whole export may have had more. */
+function deliveredToday({ deliverables: { counted, today }, gap }) {
   const count = today.reduce((sum, t) => sum + n(t.count), 0);
-  return `${count}${count >= EXPORTED_DELIVERIES ? "+" : ""}`;
+  return counted ? countOf(count, gap || count >= EXPORTED_DELIVERIES) : null;
 }
 
 export function renderResultsFigures(vm) {
-  const today = deliveredToday(vm.deliverables);
   const { total } = vm.decisions;
-  return (vm.version === null ? "" : figure(versionText(vm.version), "current")) + figure(today, "delivered today") + figure(total, total === 1 ? "recent decision" : "recent decisions");
+  return (vm.version === null ? "" : figure(versionText(vm.version), "current")) + figure(deliveredToday(vm), "delivered today") + figure(countOf(total, vm.decisionsGap), total === 1 ? "recent decision" : "recent decisions");
 }
 
 /** What a deliverable is called in the big type: a version by its number, a pull request too, anything else by its word. */
@@ -302,14 +310,17 @@ export const deliverableName = (d) => bigName(d).text;
 /** The facts under a deliverable: when, what, for whom, from which Order and Seat. */
 export const deliverableFacts = (d, item) => [esc(d.at ?? "time unknown"), d.kind === "pr" ? esc(d.text) : "", esc(d.agencyLabel || "Agency unknown"), orderRef(item), d.seat === null ? "" : esc(seatLabel(d.seat))];
 
-/** Rows link to the Run page of a Run that is in `runs`, the Runs this page has data for. */
-export function renderDeliverables(dv, runs = []) {
-  const only = dv.filter.length ? ` · only ${dv.filter.map(esc).join(", ")}` : "";
-  const head = subHead("Delivered", dv.count ? `${dv.count > dv.items.length ? `newest ${dv.items.length} of ${n(dv.count)}` : n(dv.count)}${only}` : "");
+/** A row links to its Run's page when the data has that Run. */
+export function renderDeliverables(vm) {
+  const { deliverables: dv, gap, runs } = vm;
+  const of = dv.filter.join(", ");
+  const listed = dv.whole && !gap ? (dv.count > dv.items.length ? `newest ${dv.items.length} of ${dv.count}` : dv.count) : `newest ${dv.items.length}`;
+  const head = subHead("Delivered", dv.count ? `${listed}${of ? ` · only ${asIs(of)}` : ""}` : "");
   if (!dv.count) {
-    if (!dv.filter.length) return `${head}${empty("No deliverables yet.", 'Merged changes and installed versions are listed here when a Run delivers one. Ask for something on <a href="#/">Home</a>.')}`;
+    if (gap) return head + unknownList(vm, of ? `deliveries of ${of}` : "deliveries");
+    if (!of) return `${head}${empty("No deliverables yet.", 'Merged changes and installed versions are listed here when a Run delivers one. Ask for something on <a href="#/">Home</a>.')}`;
     const today = dv.today.filter((t) => dv.filter.includes(t.label)).reduce((s, t) => s + n(t.count), 0);
-    return `${head}${empty(`${dv.filter.join(", ")}: no deliverables (${today} today, none recently).`)}`;
+    return `${head}${empty(`${of}: no deliverables (${today} today, none recently).`)}`;
   }
   const byId = new Map(runs.map((r) => [r.id, r]));
   const rows = dv.items
@@ -321,7 +332,7 @@ export function renderDeliverables(dv, runs = []) {
       return `<li class="rel"><h3 class="rel-ver${word ? " is-word" : ""}">${esc(text)}</h3><div><p class="rel-sum">${esc(d.summary || "No summary is recorded.")}</p><p class="rel-meta">${meta}</p></div></li>`;
     })
     .join("");
-  const byAgency = dv.counted && dv.today.length > 1 ? `<p class="hint note">Today: ${dots(dv.today.map((t) => `${esc(t.label)} ${n(t.count)}`))}</p>` : "";
+  const byAgency = dv.counted && dv.today.length > 1 ? `<p class="hint note">Today: ${dots(dv.today.map((t) => `${esc(t.label)} ${countOf(t.count, gap) ?? "—"}`))}</p>` : "";
   return `${head}${byAgency}<ol>${rows}</ol>`;
 }
 
@@ -379,6 +390,7 @@ export function renderLineBoard(line) {
 
 /** The Lines that the data has, or what would be here. */
 export function renderLines(vm) {
+  if (vm.source.kind !== "live") return subHead("Lines") + unknownList(vm, "Lines");
   if (vm.line) return renderLineBoard(vm.line);
   const p = vm.pipelines;
   if (!p) return `${subHead("No Line to show")}${empty("The data has no Line of its own.", "A Line is a set of Stations made for one kind of work. When a project of yours brings its own Line, its Stations and what each waits for show here.")}`;
@@ -434,9 +446,9 @@ export function renderConsole(vm, measure = {}) {
     timeline: renderTimeline(vm, measure),
     seats: renderSeats(vm),
     "results-figures": renderResultsFigures(vm),
-    deliverables: renderDeliverables(vm.deliverables, vm.runs),
-    decisions: renderDecisions(vm.decisions),
-    feed: renderFeed(vm.feed),
+    deliverables: renderDeliverables(vm),
+    decisions: renderDecisions(vm),
+    feed: renderFeed(vm),
     "lines-figures": renderLinesFigures(vm),
     pipelines: renderLines(vm),
     "lines-side": renderLinesSide(vm),
@@ -455,6 +467,7 @@ const wButton = (action, label, { n = "", tone = "", off = "", of = "" } = {}) =
 
 const NOT_KNOWN = `<p class="hint note">Not known until the server answers.</p>`;
 const NOT_READ = `<p class="hint note">Not known: some of SIA's records could not be read.</p>`;
+const MAY_BE_MORE = `<p class="hint note">There may be more: some of SIA's records could not be read.</p>`;
 const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
@@ -497,8 +510,8 @@ function renderSettled({ decided, pastScreen }) {
   );
 }
 
-/** What waits for an answer or a verdict, or to be read. Orders to approve stand beside it. */
-function renderInbox(st, off) {
+/** What waits for an answer or a verdict, or to be read. Orders to approve stand beside it. `needs` is needsSummary's. */
+function renderInbox(st, off, needs) {
   const { inbox, orders, kernel, questions } = st.data;
   const changes = (kernel ?? []).map(renderKernelChange).join("");
   const listed = (rows) => (rows ? `<ul>${rows}</ul>` : "");
@@ -506,16 +519,16 @@ function renderInbox(st, off) {
   if (inbox.error) return `<p class="err"><b>The inbox could not be read:</b> ${esc(inbox.error)}</p>${listed(changes)}`;
   if (inbox.old) return `<p class="err" role="alert"><b>Nothing can be answered from here yet.</b> ${esc(OLD_SIA)}</p><p class="note">Until then, answer in a terminal. This is what <code>sia inbox</code> prints:</p><pre class="printed">${esc(inbox.printed)}</pre>${listed(changes)}`;
   const waits = [...inbox.items.map((it) => renderWaitingItem(it, st, off)), ...inbox.handedUp.map(renderHandedUp)].join("") + changes;
-  const none = st.lost ? "" : questions?.error ? `<p class="hint note">The inbox is empty.</p>` : questions?.list.length ? "" : empty(orders?.length ? "No question and no approval waits for you." : "Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
+  const none = needs.state === "lost" ? "" : needs.problem ? `<p class="hint note">The inbox is empty.</p>` : questions?.list?.length ? "" : empty(orders?.length ? "No question and no approval waits for you." : "Nothing is waiting on you.", "When a Run has a question or needs your verdict, it is listed here with a box for your answer.");
   return (listed(waits) || none) + renderSettled(inbox);
 }
 
-function renderQuestions(st) {
+function renderQuestions(st, lost) {
   const q = st.data.questions;
   if (!q) return "";
   const from = `<p class="side-label">Open questions in <span class="mono">${esc(q.repo)}</span></p>`;
   if (q.error) return `${from}<p class="err">Could not be read: ${esc(q.error)}</p>`;
-  if (!q.list.length) return from + (st.lost ? NOT_KNOWN : `<p class="hint note">No open question issues.</p>`);
+  if (!q.list.length) return from + (lost ? NOT_KNOWN : `<p class="hint note">No open question issues.</p>`);
   return `${from}<ul>${q.list.map((i) => slip({ no: `#${i.number}`, kind: QUESTION_ISSUE, head: i.title, body: `<p class="hint">Answered on GitHub: ${issueLink(i.url, `open #${i.number}`)}.</p>` })).join("")}</ul>`;
 }
 
@@ -526,12 +539,13 @@ function renderOrder(o, sia) {
   return `<li class="order-card"><p class="slip-top">${kindStamp(orderKind(o))}<span class="slip-meta">#${esc(o.n)}</span></p><h3 class="order-title">${esc(o.title)}</h3><p class="hint">${how}</p><div class="cmd">${command}<button type="button" class="btn small" data-copy="${esc(o.n)}">Copy</button></div></li>`;
 }
 
-function renderOrders(st, unread) {
+function renderOrders(st, lost, gap) {
   const { orders, home, setup, runsError } = st.data;
   if (!orders || setup) return "";
+  const more = gap ? MAY_BE_MORE : "";
   // An empty list is "none" only while it is known: the records say it of the home's own Orders, and nobody says it of those on GitHub
-  const none = !home.local ? `<p class="hint note">This home keeps its Orders on GitHub. One that waits for your approval is listed there, not here.</p>` : st.lost ? NOT_KNOWN : runsError ? `<p class="err">The Orders could not be read: ${esc(runsError)}</p>` : unread ? NOT_READ : empty("No Order waits for your approval.");
-  return subHead("Orders to approve", orders.length ? `${orders.length} open` : "") + (orders.length ? `<ul>${orders.map((o) => renderOrder(o, home.sia)).join("")}</ul>` : none);
+  const none = !home.local ? `<p class="hint note">This home keeps its Orders on GitHub. One that waits for your approval is listed there, not here.</p>` : lost ? NOT_KNOWN : runsError ? `<p class="err">The Orders could not be read: ${esc(runsError)}</p>` : gap ? NOT_READ : empty("No Order waits for your approval.");
+  return subHead("Orders to approve", orders.length && !lost ? `${countOf(orders.length, gap)} open` : "") + (orders.length ? `<ul>${orders.map((o) => renderOrder(o, home.sia)).join("")}</ul>${more}` : none);
 }
 
 function renderConfirm(st, off) {
@@ -539,7 +553,7 @@ function renderConfirm(st, off) {
   return `<div class="confirm" role="alert"><p>${esc(confirmText(c))}</p><div class="actions">${wButton("confirm", c.action === "stop" ? "Yes, stop" : `Yes, abandon Run ${c.n}`, { n: c.n ?? "", of: c.action, tone: "danger", off })}${wButton("cancel", "Cancel", { off })}</div></div>`;
 }
 
-function renderControls(st, off, unread) {
+function renderControls(st, off, lost, gap) {
   const d = st.data;
   if (d.setup) return "";
   const stop = st.confirm?.action === "stop" ? renderConfirm(st, off) : `<div class="actions stop-row">${wButton("stop", "Stop SIA", { off })}<p class="hint">Asks once before it runs <code>sia stop</code>.</p></div>`;
@@ -552,9 +566,9 @@ function renderControls(st, off, unread) {
       return `<li class="run-row" data-run="${esc(r.n)}"><p class="slip-top"><b>Run ${esc(r.n)}</b>${kindStamp(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<p class="run-row-title">${esc(what)}</p>` : ""}${act}</li>`;
     })
     .join("");
-  const none = d.runsError ? `<p class="err">The Runs could not be read: ${esc(d.runsError)}</p>` : st.lost ? NOT_KNOWN : unread ? NOT_READ : `<p class="hint note">No Run is stopped or waiting with all its answers.</p>`;
+  const none = d.runsError ? `<p class="err">The Runs could not be read: ${esc(d.runsError)}</p>` : lost ? NOT_KNOWN : gap ? NOT_READ : `<p class="hint note">No Run is stopped or waiting with all its answers.</p>`;
   const again = d.home.serial ? "" : `<p class="hint note">A Run whose answers are all in may already have resumed by itself; Resume then reports that there is nothing to do.</p>`;
-  return `${subHead("Stop and resume")}${stop}${rows ? `<ul>${rows}</ul>${again}` : none}`;
+  return `${subHead("Stop and resume", "", "controls-title")}${stop}${rows ? `<ul>${rows}</ul>${gap ? MAY_BE_MORE : ""}${again}` : none}`;
 }
 
 function renderOrderForm(st, off) {
@@ -579,25 +593,25 @@ function renderOrderForm(st, off) {
 /** What stands for the word `sia` in the commands a page shows. */
 export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, type <code>${esc(sia)}</code>.`;
 
-/** The Needs you page below its head. Every piece of text from an item, a Run or an issue goes through esc(). `notices` are the problems in SIA's data. */
-export function renderWaiting(st, notices = []) {
+/** The Needs you page below its head. Every piece of text from an item, a Run or an issue goes through esc(). `page` is needsSummary's: what the page knows of the data. */
+export function renderWaiting(st, page = {}) {
   const d = st.data;
   if (st.available === false) return empty("This page needs the local server.", "Open the console with <code>npm start</code>.");
   if (!d) return empty("Loading…");
+  const needs = needsSummary(st, page);
+  const lost = needs.state === "lost";
+  const { gap = false } = page;
   const off = st.busy ? " disabled" : "";
-  const open = (d.inbox?.items?.length ?? 0) + (d.inbox?.handedUp?.length ?? 0) + (d.kernel?.length ?? 0) + (d.questions?.list?.length ?? 0);
-  const count = st.lost ? "Not up to date" : d.setup || d.inbox?.error || d.inbox?.old ? "" : open ? `${open} open` : "clear";
   const refresh = `<button type="button" data-w="refresh"${off}>Refresh</button>`;
   const says = [
-    st.lost && `<p class="err" role="alert"><b>What waits for you now is unknown.</b> ${esc(st.lost)}. Anything below is from the last answer.</p>`,
+    lost && `<p class="err" role="alert"><b>What waits for you now is unknown.</b> ${esc(needs.problem)}. Anything below is from the last answer.</p>`,
     st.result && `<p class="note" role="status">${st.result.ok ? stamp("Done", "solid", "✓") : stamp("Failed", "failed", "✕")}${st.result.url ? issueLink(st.result.url, st.result.text) : esc(st.result.text)}</p>`,
     st.notice && `<p class="err" role="alert">${esc(st.notice)}</p>`,
     st.busy && `<p class="note" role="status">Working…</p>`,
     d.setup && `<div class="note" role="status">${stamp("Not set up", "thick", "?")}${esc(d.setup.text)}<code class="command">${esc(d.setup.command)}</code></div>`,
   ].filter(Boolean).join("");
-  const unread = notices.some((x) => x.pages === null);
   const typed = d.home.sia ? `<p class="hint note">${typedSia("this page", d.home.sia)}</p>` : "";
-  return `<div class="needs-grid"><section class="needs-main">${subHead("Waiting on you", `<span>${count}</span>${refresh}`)}${says}${renderInbox(st, off)}${renderQuestions(st)}</section><div class="needs-side">${renderOrders(st, unread)}${renderControls(st, off, unread)}${typed}</div><section class="needs-form">${renderOrderForm(st, off)}</section></div>`;
+  return `<div class="needs-grid"><section class="needs-main">${subHead("Waiting on you", `<span>${needsCount(needs)}</span>${refresh}`, "waiting-title")}${says}${renderInbox(st, off, needs)}${renderQuestions(st, lost)}</section><div class="needs-side">${renderOrders(st, lost, gap)}${renderControls(st, off, lost, gap)}${typed}</div><section class="needs-form">${renderOrderForm(st, off)}</section></div>`;
 }
 
 // ---------- Chat with leader ----------
