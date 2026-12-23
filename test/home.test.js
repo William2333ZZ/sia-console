@@ -34,6 +34,8 @@ test("idle: the reason comes from the records only, and a missing reason is said
   assert.equal(factoryNow(vmOf({ seats: [], run_stats: { total: 4 } })).text, "Idle: SIA has no Seats");
   assert.equal(factoryNow(vmOf({ run_stats: { total: 0 } })).why, "No Run has started yet.");
   assert.equal(factoryNow(vmOf({ seats, orders_open: 0 })).why, "No Order is open, so there is nothing to do. Place one and approve it.");
+  const demo = [{ ...seats[0], harness: "fake-opencode" }];
+  assert.equal(factoryNow(vmOf({ seats: demo, orders_open: 0 })).why, "No Order is open, so there is nothing to do.", "a new Order in the demo would not do what it asks");
   for (const orders_open of [2, null, "x"]) assert.match(factoryNow(vmOf({ seats, orders_open })).why, /The records give no reason/);
 });
 

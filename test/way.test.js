@@ -269,9 +269,10 @@ test("Home after a first Run that failed before its work began says why, and dra
 
 test("the demo's home says that its agents are scripted, and how to go on with a project of one's own", () => {
   const { next } = firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], seats: FAKE }, LIVE), { program: "/u/sia/bin/sia" });
-  assert.match(next.steps[0].text, /scripted and give fixed answers/);
-  assert.deepEqual(next.steps.map((s) => s.command), ["", "/u/sia/bin/sia start <your project's folder>", "npm start -- --home <the home it made>"]);
-  assert.match(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], seats: FAKE }, LIVE)).next.steps[1].text, /in a terminal, in your clone of SIA\./, "the console does not know where SIA's program is");
+  assert.equal(next.steps.length, 1, "one thing to do");
+  assert.match(next.steps[0].text, /Its two agents give fixed answers/);
+  assert.equal(next.steps[0].command, "/u/sia/bin/sia start <your project's folder>");
+  assert.match(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], seats: FAKE }, LIVE)).next.steps[0].text, /in a terminal, in your clone of SIA\./, "the console does not know where SIA's program is");
   const html = renderFirstRun(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE, { title: evil })], seats: FAKE }, LIVE), { program: evil }));
   assert.match(html, /&lt;img/);
   assert.doesNotMatch(html, /<img/);
