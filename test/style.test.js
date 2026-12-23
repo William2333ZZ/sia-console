@@ -88,7 +88,16 @@ test("the menu is one line across the page, three columns on a narrow one, and i
   assert.match(rule(".nav"), /display: flex; justify-content: space-between/);
   assert.match(upTo("68.75"), /\.nav \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.doesNotMatch(app(), /\.nav-(?:name|item)[^{:]*\{[^}]*(display: none|visibility: hidden|opacity|position: absolute)/);
-  assert.match(upTo("40"), /\.is-alert > \.nav-name::after \{[^}]*background: var\(--accent\)/, "without room for the counts, a mark still says that something waits");
+});
+
+test("on a phone the menu's counts are out of sight, not gone: a screen reader says them, and two marks tell that something waits from not knowing", () => {
+  const phone = upTo("40");
+  const css = (selector) => new RegExp(`${selector.replace(/[.>+]/g, "\\$&")} \\{([^}]*)\\}`).exec(phone)?.[1] ?? "";
+  assert.match(css(".nav-c"), /position: absolute;[^}]*overflow: hidden; clip-path: inset\(50%\)/);
+  assert.doesNotMatch(app(), /\.nav-c[^{]*\{[^}]*(?:display: none|visibility: hidden)/, "either would keep the words from a screen reader");
+  assert.match(css(".is-alert > .nav-name::after"), /content: "";[^}]*background: var\(--accent\)/, "a filled square: something waits");
+  assert.match(css(".is-unknown > .nav-name::after"), /content: "\?";[^}]*background: none; color: var\(--accent\)/, "a question mark: nobody knows");
+  assert.ok(phone.indexOf(".is-unknown > .nav-name::after") > phone.indexOf(".is-alert > .nav-name::after"), "the later rule wins");
 });
 
 test("Paper is the default whatever the system prefers; only data-theme=dark brings Ink", () => {
