@@ -7,8 +7,25 @@ It has no dependencies and nothing to install or set up.
 
 ## Open it
 
-You need Node.js 22 or newer, Python 3, an up-to-date clone of SIA, and a SIA home, the folder that `sia start` made.
-Clone the console **beside** your clone of SIA, so that it finds SIA's own program:
+You need [Node.js](https://nodejs.org) 22 or newer and an up-to-date clone of SIA. In that clone, type:
+
+```bash
+bin/sia open
+```
+
+SIA gets the page from GitHub the first time, opens it in your browser and prints its link. The page shows `~/sia-home`,
+the home that `bin/sia start` suggests, or the one you name: `bin/sia open <folder>`. Ctrl+C in the terminal closes the
+page, and SIA goes on without it.
+
+No home yet? `bin/sia demo` makes a sample one and needs no account. At its end it offers to open the page.
+
+The link is the key to the page. Each start makes a new one, on a new address, and the old one opens nothing any more. Do
+not give it to anybody: with it they can do on the page what you can. When a page has ended, close its tab.
+
+### From a clone of your own
+
+To try a change to the page, start it yourself. Clone it **beside** your clone of SIA, so that it finds SIA's own program.
+This needs Python 3 too.
 
 ```bash
 git clone https://github.com/William2333ZZ/sia-console.git
@@ -16,16 +33,13 @@ cd sia-console
 npm start -- --home ~/sia-home
 ```
 
-Then open <http://127.0.0.1:8790/>. Ctrl+C in the terminal stops the console, and SIA goes on without it.
-
-No home yet? `bin/sia demo`, in your clone of SIA, makes a sample one and needs no account. At its end it prints
-where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is that `sia-home` folder.
+Then open the link that it prints.
 
 | Option | When you need it |
 |---|---|
 | `--home <folder>` | Always, unless you exported `SIA_HOME` as SIA's own README does. |
 | `--sia <folder>` | Your clone of SIA is not beside the console. |
-| `--port <number>` | Port 8790 is taken, or you want two homes open at once. |
+| `--port <number>` | You want the same port at each start, for a tunnel perhaps. It costs some safety: see [docs/design.md](docs/design.md#the-key-and-the-address). |
 
 ## What you see
 
@@ -58,7 +72,8 @@ It cannot:
 - approve an Order. You do that in a terminal with `sia approve <number>`, and nothing runs before;
 - change SIA's configuration, limits or logins;
 - file to a project or repository that your home does not name;
-- be opened from another computer. It listens on 127.0.0.1 only, and refuses requests from other web sites.
+- be opened from another computer, or without its link. It listens on 127.0.0.1 only, and refuses requests from other web
+  sites and from programs that do not have the link, SIA's own agents among them.
 
 The leader has three tools, and all of them only read. It cannot change files, run commands or file anything itself.
 
@@ -76,9 +91,10 @@ It works without some programs, and says on the page what is missing:
 | `Not started: name your SIA home` | Add `-- --home <folder>`. The first `--` is needed, or npm keeps the option for itself. |
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
-| `Port 8790 is already in use` | Add `--port 8791`. |
+| `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
+| `This page is locked` | Open the link in the terminal where the page was started, or run the same command again: it shows a link that works. |
 | `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
-| `This SIA is too old` | In your clone of SIA, run `git fetch --tags`, then `sia switch-kernel <tag> --repo .` with the newest release's tag (SIA's README, Upgrade). Then click Refresh. |
+| `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. Then click Refresh. |
 | The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
 | A Run that has all its answers does not go on | If your home does one Run at a time, type the `sia resume` command that the page shows. |
 | The leader did not reply | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then send again. |

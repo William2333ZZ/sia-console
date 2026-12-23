@@ -1,0 +1,186 @@
+// An agent of SIA runs in a sandbox that keeps it from this computer's own addresses, but not from a proxy that forwards to them,
+// and it may listen on a port itself. Neither may be enough to act for the person: the page answers only with the key of its link.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import net from "node:net";
+import { spawn } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { keyIn } from "../src/key.js";
+import { request } from "./request.js";
+import { put, start, tempDir } from "./start.js";
+
+const BIN = tempDir("sia-fakes-");
+for (const name of ["claude", "gh", "sia"]) {
+  copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN, name));
+  chmodSync(join(BIN, name), 0o755);
+}
+process.env.PATH = `${BIN}:${process.env.PATH}`;
+writeFileSync(join(BIN, "sia-script.json"), JSON.stringify({ items: [{ number: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: "Approve it?", triage: "" }] }));
+writeFileSync(join(BIN, "claude-script.json"), JSON.stringify({ sessionId: "11111111-2222-4333-8444-555555555555", reply: "Yes.", delayMs: 0, exitCode: 0 }));
+writeFileSync(join(BIN, "gh-script.json"), JSON.stringify({ goal: "# Goal", issues: [] }));
+
+const closing = [];
+after(() => Promise.all(closing.map((close) => close())));
+async function boot({ root = tempDir(), argv = [] } = {}) {
+  put(join(root, "live.json"), { secret: "the home's data" });
+  const s = await start({ root, argv, settings: { siaBin: join(BIN, "sia"), liveJson: join(root, "live.json"), exportSeconds: 0 } });
+  closing.push(s.close);
+  return s;
+}
+const listening = (server, port, host) =>
+  new Promise((ok, fail) => {
+    closing.push(() => new Promise((done) => server.close(done)));
+    server.on("error", fail).listen(port, host, () => ok(server.address().port));
+  });
+const keyOf = (s) => new URL(s.link).hash.slice("#key=".length);
+const portOf = (s) => Number(new URL(s.link).port);
+
+// Everything but the page itself, as the page asks for it
+const DATA = [
+  ["GET", "/data/live.json"],
+  ["GET", "/api/chat"],
+  ["GET", "/api/export"],
+  ["POST", "/api/chat", { text: "hello" }],
+  ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/file", {}],
+  ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/discard", {}],
+  ["POST", "/api/waiting/list", {}],
+  ["POST", "/api/waiting/accept", { n: 14 }],
+  ["POST", "/api/waiting/answer", { n: 14, text: "yes" }],
+  ["POST", "/api/waiting/reject", { n: 14, reason: "no" }],
+  ["POST", "/api/waiting/stop", { confirm: true }],
+  ["POST", "/api/waiting/resume", { n: 316 }],
+  ["POST", "/api/waiting/abandon", { n: 316, confirm: true }],
+  ["POST", "/api/waiting/order", { repo: "sia", where: null, title: "Planted", body: "x" }],
+];
+
+/** The proxy that many people run: it forwards whatever it is asked to, to this computer too. Returns a way to ask through it. */
+async function proxy() {
+  const server = http.createServer((req, res) => {
+    const to = new URL(req.url);
+    req.pipe(http.request({ host: to.hostname, port: to.port, path: to.pathname, method: req.method, headers: req.headers }, (r) => r.pipe(res.writeHead(r.statusCode, r.headers))));
+  });
+  const port = await listening(server, 0, "127.0.0.1");
+  return (at, { method, path, headers, body }) =>
+    new Promise((ok, fail) => {
+      const req = http.request({ host: "127.0.0.1", port, method, path: `http://127.0.0.1:${at}${path}`, headers: { Host: `127.0.0.1:${at}`, ...headers } }, (res) => {
+        let text = "";
+        res.on("data", (d) => (text += d)).on("end", () => ok({ status: res.statusCode, text }));
+      });
+      req.on("error", fail).end(body && JSON.stringify(body));
+    });
+}
+
+test("through a proxy that forwards to this computer, an agent gets the empty page and nothing else, whatever it sends for a key", async (t) => {
+  const s = await boot();
+  let ask;
+  try {
+    ask = await proxy();
+    await ask(s.port, { method: "GET", path: "/" });
+  } catch (e) {
+    if (e.code === "EPERM") return t.skip("no connection is allowed here");
+    throw e;
+  }
+  const page = await ask(s.port, { method: "GET", path: "/" });
+  assert.equal(page.status, 200);
+  const key = keyOf(s);
+  assert.ok(!page.text.includes(key));
+  const headers = { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" };
+  const wrong = [{}, { "X-SIA-Key": "" }, { "X-SIA-Key": key.slice(1) }, { "X-SIA-Key": `${key}A` }, { "X-SIA-Key": `é${key.slice(1)}` }, { Cookie: `sia-key=${key}; X-SIA-Key=${key}` }];
+  for (const [method, path, body] of DATA)
+    for (const extra of wrong) {
+      const r = await ask(s.port, { method, path, body, headers: { ...headers, ...extra } });
+      assert.equal(r.status, 401, `${method} ${path} ${JSON.stringify(extra)}`);
+      assert.match(JSON.parse(r.text).error, /^This page opens only with its link\. The link is in the terminal where the page was started\. You can also run the same command again/);
+    }
+  assert.equal((await ask(s.port, { method: "GET", path: `/data/live.json?key=${key}`, headers })).status, 401);
+  for (const file of ["sia-calls.jsonl", "claude-calls.jsonl", "gh-calls.jsonl"]) assert.ok(!existsSync(join(BIN, file)), `${file}: something ran`);
+  assert.deepEqual((await request(s.port, { path: "/api/chat" })).json().messages, []);
+});
+
+test("with the key the same requests are answered, so it is the key that was missing", async () => {
+  const s = await boot();
+  const headers = { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" };
+  for (const [method, path, body] of DATA) assert.notEqual((await request(s.port, { method, path, body, headers })).status, 401, path);
+  assert.match((await request(s.port, { path: "/data/live.json" })).text, /the home's data/);
+});
+
+test("the key is in the link and nowhere else: in no answer and in no file", async () => {
+  const s = await boot();
+  const key = keyOf(s);
+  assert.match(key, /^[\w-]{43}$/);
+  for (const [method, path, body] of [["GET", "/"], ["GET", "/src/main.js"], ...DATA]) {
+    const r = await request(s.port, { method, path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
+    assert.ok(!r.text.includes(key) && !JSON.stringify(r.headers).includes(key), path);
+  }
+  for (const name of readdirSync(s.root, { recursive: true })) {
+    const file = join(s.root, name);
+    if (statSync(file).isFile()) assert.ok(!readFileSync(file, "utf8").includes(key), file);
+  }
+});
+
+test("an agent that takes the address of a page that ended holds nothing: the next start has another address and another key", async (t) => {
+  const root = tempDir();
+  const first = await boot({ root });
+  await first.close();
+  await listening(net.createServer(), portOf(first), "0.0.0.0");
+  const next = await boot({ root });
+  assert.notEqual(portOf(next), portOf(first));
+  assert.notEqual(keyOf(next), keyOf(first));
+
+  // What the agent's page can send from there: its own Origin, and the key that a tab left open still knows
+  const Origin = `http://127.0.0.1:${portOf(first)}`;
+  const accept = (headers) => request(next.port, { method: "POST", path: "/api/waiting/accept", body: { n: 14 }, headers: { "Content-Type": "application/json", ...headers } });
+  assert.equal((await accept({ Origin })).status, 403);
+  assert.equal((await accept({ Origin: `http://127.0.0.1:${next.port}`, "X-SIA-Key": keyOf(first) })).status, 401);
+
+  // Somebody who wants the same address each time does not get it while the agent is there
+  await assert.rejects(boot({ root, argv: ["--port", String(portOf(first))] }), /Port \d+ is already in use\. Leave out --port, and the page gets a free one\.|EPERM/);
+});
+
+test("each start has an address nobody could name before, and a named port is kept", async () => {
+  const ports = [];
+  for (let i = 0; i < 4; i++) ports.push(portOf(await boot()));
+  assert.equal(new Set(ports).size, 4);
+  assert.ok(ports.every((p) => p >= 49152), String(ports));
+  const step = (a, b) => Math.abs(a - b) < 20;
+  assert.ok(!(step(ports[0], ports[1]) && step(ports[1], ports[2]) && step(ports[2], ports[3])), `one after the other: ${ports}`);
+
+  const s = await boot();
+  const port = portOf(s);
+  await s.close();
+  assert.equal(portOf(await boot({ argv: ["--port", String(port)] })), port);
+});
+
+test("localhost can be another program's address, so it only leads to the one that cannot", async () => {
+  const s = await boot();
+  const r = await request(s.port, { headers: { Host: `localhost:${s.port}` } });
+  assert.deepEqual([r.status, r.headers.location], [307, `http://127.0.0.1:${s.port}/`]);
+  assert.equal((await request(s.port, { path: "/data/live.json", headers: { Host: `localhost:${s.port}` } })).status, 403);
+});
+
+test("the command prints the link on its first line, and what a fixed port costs", async () => {
+  const root = tempDir();
+  put(join(root, "sia-home/kernel/config.json"), {});
+  const free = await boot({ root: tempDir() });
+  const port = portOf(free);
+  await free.close();
+  for (const more of [[], ["--port", String(port)]]) {
+    const p = spawn(process.execPath, [fileURLToPath(new URL("../server/main.js", import.meta.url)), "--home", join(root, "sia-home"), "--state", join(root, "state"), ...more], { stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    for await (const d of p.stdout) if ((out += d).includes("Ctrl+C") && (!more.length || out.includes("Without --port"))) p.kill("SIGINT");
+    assert.match(out, /^SIA console: http:\/\/127\.0\.0\.1:\d+\/#key=[\w-]{43}\n/);
+    assert.equal(/Port \d+ is the same at every start/.test(out), more.length > 0, out);
+  }
+});
+
+test("the page takes the key out of the link, and one place in it asks the server", () => {
+  assert.equal(keyIn("#key=ab_C-9"), "ab_C-9");
+  for (const other of ["", "#", "#/runs/key=x", "#/", "#key=", "#key=a b", "#key=a&b", undefined]) assert.equal(keyIn(other), null, other);
+  const code = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+  const sends = (file) => code(file).match(/\bfetch\(|XMLHttpRequest|sendBeacon|EventSource|WebSocket/g) ?? [];
+  assert.deepEqual(readdirSync(new URL("../src/", import.meta.url)).filter((f) => f.endsWith(".js")).flatMap((f) => sends(f).map((x) => `${f}: ${x}`)), ["key.js: fetch("], "every request goes through ask(), which sends the key");
+  assert.ok(!/cookie[^\n]*key/i.test(code("main.js")), "the key is never a cookie");
+});

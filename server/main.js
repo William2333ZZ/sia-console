@@ -1,14 +1,16 @@
 // Local server for the console: serves the page and a chat with SIA's leader.
-// Listens on 127.0.0.1 only and answers only this machine's own page (Host and Origin checked).
+// Listens on 127.0.0.1 only and answers only this machine's own page (Host and Origin checked), opened with the link it prints.
 // Start: `npm start -- --home <SIA home>` (server/cli.js has the options).
 import http from "node:http";
+import net from "node:net";
 import { readFileSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, extname } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { cardTarget, parseReply, replaceCard, PROPOSAL_KINDS } from "../src/chat.js";
+import { KEY_HEADER } from "../src/key.js";
 import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
 import { leaderArgs, runLeader } from "./leader.js";
 import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
@@ -37,10 +39,45 @@ function childEnv(env, proxy) {
 
 /** null when the request comes from this machine's own page; otherwise why it is refused. */
 export function allowedRequest({ method, host, origin }, port) {
-  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-  if (!hosts.includes(host)) return "host";
+  if (host !== `127.0.0.1:${port}`) return "host";
   if (origin === undefined) return method === "GET" || method === "HEAD" ? null : "origin";
-  return hosts.some((h) => origin === `http://${h}`) ? null : "origin";
+  return origin === `http://${host}` ? null : "origin";
+}
+
+const NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works.";
+
+function sameKey(given, key) {
+  const [a, b] = [Buffer.from(String(given ?? ""), "latin1"), Buffer.from(key)];
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const PORTS = [49152, 65536]; // nobody registers a service here
+const TRIES = 20;
+
+/** Whether something answers on this port already. A program that listens on every address of this computer does not keep the server from listening beside it. */
+const answers = (port) =>
+  new Promise((ok) => {
+    const s = net.connect(port, "127.0.0.1");
+    for (const [event, answered] of [["connect", true], ["error", false]]) s.once(event, () => ok(answered) ?? s.destroy());
+  });
+
+/**
+ * Listens on `port`, or without one on a random free one, so that each start has an address of its own. A page that an agent put on
+ * an earlier address stays there in the browser, and would get the next link. The system's own choice of a free port can be steered
+ * by taking many; for the same reason this one gives up after a few tries.
+ */
+async function listen(server, port) {
+  for (let left = port ? 1 : TRIES; left > 0; left--) {
+    const at = port || randomInt(...PORTS);
+    if (await answers(at)) continue;
+    const taken = await new Promise((ok, fail) => {
+      server.once("error", (e) => (e.code === "EADDRINUSE" ? ok(true) : fail(e)));
+      server.listen(at, "127.0.0.1", () => ok(false));
+    });
+    server.removeAllListeners("error");
+    if (!taken) return at;
+  }
+  throw new Error(port ? `Port ${port} is already in use. Leave out --port, and the page gets a free one.` : `No free port was found in ${TRIES} tries. See what listens on so many: lsof -iTCP -sTCP:LISTEN`);
 }
 
 const HEADERS = {
@@ -52,11 +89,10 @@ const HEADERS = {
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8" };
 
-function staticFile(path, liveJson) {
+/** The page itself, which knows nothing of the home. Only this is served without the key. */
+function pageFile(path) {
   if (path === "/" || path === "/index.html") return join(ROOT, "index.html");
-  if (/^\/src\/(?:styles\/)?[a-z0-9-]+\.(?:js|css)$/.test(path)) return join(ROOT, path);
-  if (path === "/data/live.json") return liveJson;
-  return null;
+  return /^\/src\/(?:styles\/)?[a-z0-9-]+\.(?:js|css)$/.test(path) ? join(ROOT, path) : null;
 }
 
 function send(res, status, body) {
@@ -103,6 +139,7 @@ export async function startServer({ beside = null, ...config }) {
   let chat = loadChat(chatFile);
   saveChat(chatFile, chat);
   let turn = null;
+  const key = randomBytes(32).toString("base64url"); // the server has it in memory only; AGENTS.md says who else keeps it
   let listenPort = 0;
   let exporter = null;
 
@@ -289,11 +326,14 @@ export async function startServer({ beside = null, ...config }) {
   }
 
   async function handle(req, res) {
-    if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "Only requests from this page on this computer are accepted." });
     const path = req.url.split("?")[0];
+    if (req.headers.host === `localhost:${listenPort}` && path === "/") return res.writeHead(307, { ...HEADERS, Location: `http://127.0.0.1:${listenPort}/` }).end();
+    if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "Only requests from this page on this computer are accepted." });
+    const page = pageFile(path);
+    if (!page && !sameKey(req.headers[KEY_HEADER.toLowerCase()], key)) return send(res, 401, { error: NEEDS_LINK });
     if (path.startsWith("/api/")) return api(req, res, path);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
-    const file = staticFile(path, config.liveJson);
+    const file = page ?? (path === "/data/live.json" ? config.liveJson : null);
     const data = file && (await readFile(file).catch(() => null));
     if (!data) return send(res, 404, { error: "No such file." });
     res.writeHead(200, { ...HEADERS, "Content-Type": TYPES[extname(path === "/" ? "/index.html" : path)] });
@@ -307,15 +347,12 @@ export async function startServer({ beside = null, ...config }) {
       else res.end();
     });
   const server = http.createServer(onRequest);
-  await new Promise((ok, fail) => {
-    server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Error(`Port ${config.port} is already in use. Name another one, such as --port ${config.port + 1}.`) : e));
-    server.listen(config.port, "127.0.0.1", ok);
-  });
-  listenPort = server.address().port;
+  listenPort = await listen(server, config.port);
   if (config.exportSeconds > 0) exporter = startExporter({ home, out: config.liveJson, everyMs: config.exportSeconds * 1000, extraArgs: config.exportArgs, env });
   let closing = null;
   return {
     port: listenPort,
+    link: `http://127.0.0.1:${listenPort}/#key=${key}`,
     // The handler every request goes through (all checks included). Tests use it where connecting is not allowed.
     handle: onRequest,
     close: () =>
@@ -333,8 +370,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const options = startOptions(process.argv.slice(2), { env: process.env, cwd: process.cwd(), userHome: homedir() });
     const s = await startServer({ ...options, beside: join(ROOT, "../sia") });
-    console.log(`SIA console: http://127.0.0.1:${s.port}/\nSIA home: ${options.home}\nIts chat is kept in ${options.stateDir}. Ctrl+C stops the console.`);
+    console.log(`SIA console: ${s.link}\nThe link is the key to the page: whoever has it can do there what you can, until the console stops.\nSIA home: ${options.home}\nIts chat is kept in ${options.stateDir}. Ctrl+C stops the console.`);
     if (options.unused) console.log(options.unused);
+    if (options.port) console.log(`Port ${options.port} is the same at every start. If an agent ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.`);
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
   } catch (e) {
     console.error(`Not started: ${e.message}`);

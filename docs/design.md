@@ -14,6 +14,29 @@ SIA home ──(read only)──> tools/export_live.py ──> live.json ──>
 `server/main.js` serves the page and the API. Every `exportSeconds` it runs the exporter, one round at a time. The page
 polls `live.json` every 5 seconds and redraws only what changed. `GET /api/export` says how the last round went.
 
+## The key and the address
+
+SIA's agents run on this computer, in a sandbox. On macOS two things get out of it: a proxy that forwards to this computer's
+own addresses carries an agent's requests to the page, and an agent may listen on a port itself. So a request that comes from
+this computer is not yet the person's.
+
+- **The key.** Each start makes 32 random bytes, held in memory. The server answers with the empty page to anybody, and with
+  data, the inbox, the chat and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
+  says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
+  address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
+  reload and more tabs work and an old link locks none of them. It is never in a cookie: the browser sends those to every
+  port of this computer. `sia open` keeps the link in a file that SIA's sandbox hides from the agents, to show it a second
+  time. Whoever opens the link for a person must not put it on a command line, which an agent can read.
+- **The address.** A page that an agent once put on an address can stay there in the browser, as a service worker, and would
+  get the next link opened on it. So each start takes a random free port from 49152 to 65535. It is `127.0.0.1` and not
+  `localhost`, because an agent may answer on the other address of that name, `::1`.
+- **What a fixed `--port` costs.** The address is then the same at each start. If you ever opened or reloaded it while the
+  console was off and an agent was listening there, the agent's page can get the next link and act as you. The start says so.
+- **What stays open.** A page of an agent's that is open in the browser could prepare many addresses ahead and hope that the
+  next start takes one of them. A tab whose page has ended shows whatever is on that address now: close it.
+
+`npm start` prints the link on its first line, `SIA console: <link>`, and `sia open` reads it there.
+
 ## What a home says
 
 `server/home.js` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
@@ -38,7 +61,7 @@ key that is unknown or malformed stops the start with the reason. `--state <fold
 
 | Key | Default | Meaning |
 |---|---|---|
-| `port` | `8790` | `--port` overrules it. |
+| `port` | a new one each time | The same port at each start. [It costs some safety](#the-key-and-the-address). `--port` overrules it. |
 | `model` | Claude Code's own | The leader's model. |
 | `proxy` | the environment's | `http://host:port` for the leader and `gh`. |
 | `exportSeconds` | `5` | Seconds between exports. 0 turns them off. |
@@ -188,7 +211,7 @@ is the Line that SIA follows, and it leaves out what they do not say.
 - A password does not belong in the command of a project's check: SIA writes the command into its records, and gives it to its
   agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
   Run that failed at the check, which quotes the command and what it printed. The page says that it failed, the exit code, and
-  that `sia status` shows the rest. Any other reason of a failed Run that quotes a registered command is not exported either.
+  that `sia status` shows the rest, under the Run's name. Any other reason of a failed Run that quotes a registered command is not exported either.
 - In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
   for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
   like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:
@@ -273,3 +296,12 @@ It serves the page behind a passcode, without the chat, the panel or any other w
 at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no HTTPS: with `--bind` to anything
 but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode
 nowhere else.
+
+A login gives the browser a cookie and the page a key, and the data needs both. The cookie alone would not do: the browser
+sends it to every program that listens on that host. The cookie has the port in its name, so that two such pages on one host
+keep a login each. A login lasts twelve hours, or until `serve.py` stops. After that the page is locked, with a link to
+`/login`, which asks for the passcode.
+
+Where SIA's agents run on the same computer, two things stay open. While `serve.py` is off, an agent on macOS can listen on
+its port and show a login form of its own, so type the passcode only when you know that it runs. And an agent that gets
+there through a proxy can keep the login locked with wrong tries.

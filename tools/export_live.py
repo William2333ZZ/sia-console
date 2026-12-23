@@ -272,10 +272,11 @@ def tellers(cfg):
 
     def reason(e):
         text = str(e.get("reason") or "")
+        run = e.get("attempt") or "this Run"
         if m := CHECK_FAILED.match(text):
-            return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. In a terminal, sia status shows what it printed."
+            return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. In a terminal, sia status shows what it printed: look for {run}."
         if e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
-            return "The reason quotes the project's check command. In a terminal, sia status shows it."
+            return f"The reason quotes the project's check command. In a terminal, sia status shows it: look for {run}."
         return hide(text)
     return hide, reason
 

@@ -172,3 +172,11 @@ test("the exporter's own tests pass (Python unittest; -B leaves no __pycache__)"
   });
   assert.equal(out, "");
 });
+
+test("a result that sends the person to sia status comes with the command as it has to be typed", () => {
+  const result = "The project's check failed. In a terminal, sia status shows what it printed: look for a-0315.";
+  const failed = data([run({ state: "failed", result })]);
+  const html = (panel) => renderRun(buildConsole(failed), "a-0315", panel);
+  assert.match(html({ home: { sia: "/x/bin/sia --home /h" } }), /Where the result says <code>sia<\/code>, type <code>\/x\/bin\/sia --home \/h<\/code>/);
+  assert.doesNotMatch(html(null), /Where the result says/, "a page that others see too does not know the home");
+});

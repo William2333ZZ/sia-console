@@ -31,7 +31,8 @@ export function figures(vm, needs) {
   };
 }
 
-const START_AGAIN = "Start it again with npm start; this page then goes on by itself.";
+const START_AGAIN = "Run the command that opened this page again: it gets a new link. Then close this tab.";
+const TRY_AGAIN = "The page tries again every few seconds. If this stays, tell whoever runs it."; // on the read-only page, whose visitors cannot start it
 
 /**
  * The one line on Home: { tone: "on" | "wait" | "idle" | "off", text, why }.
@@ -41,15 +42,16 @@ const START_AGAIN = "Start it again with npm start; this page then goes on by it
 export function factoryNow(vm, panel = null) {
   const { kind, contact, serverDown, reason } = vm.source;
   const off = (text, ...why) => ({ tone: "off", text, why: why.filter(Boolean).join(" ") });
+  const gone = panel ? START_AGAIN : TRY_AGAIN;
   if (contact === "lost") {
     const last = `The pages show what was read last${vm.asOf ? `, from ${vm.asOf}` : ""}.`;
-    return serverDown ? off("The console lost its local server", START_AGAIN, last) : off("The console cannot read the factory's data", `Now: ${reason}.`, last);
+    return serverDown ? off("The console lost its server", gone, last) : off("The console cannot read the factory's data", `Now: ${reason}.`, last);
   }
   if (kind !== "live") {
     const shown = "There is no data to show.";
     if (contact === "absent" && panel) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
     if (contact === "absent") return off("No factory connected yet", shown);
-    return serverDown ? off("The local server does not answer", START_AGAIN, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
+    return serverDown ? off("The server does not answer", gone, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
   }
   if (vm.records === "unreadable") return off("What SIA is doing is unknown", "Its records could not be read, so nothing here says whether it works or how much it has done.");
   if (vm.records === "none") return { tone: "idle", text: "SIA has no records yet", why: "Nothing has happened in this home so far." };
@@ -76,7 +78,7 @@ export function factoryNow(vm, panel = null) {
  * { title, steps: [{ text, command, link }] }. null when there is any other Run, or this one is not over, or the data does not have its
  * Line. A Run that failed before its work began was on no Line, so it has no `cells`.
  */
-export function firstRun(vm, { program = null, leader = true } = {}) {
+export function firstRun(vm, { program = null, sia = null, leader = true } = {}) {
   if (vm?.source.contact !== "live" || vm.runsTotal !== 1) return null;
   const run = vm.runs.find((r) => r.state === "succeeded" || r.state === "failed");
   const line = run && lineOfRun(run, vm.lines);
@@ -103,7 +105,7 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
         }
       : {
           title: failed ? "What to do now" : "Your next Order",
-          steps: [run.noDelivery ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: "" })),
+          steps: [run.noDelivery ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: sia && /\bsia status\b/.test(text) ? `${sia} status` : "" })),
         };
   const says = failed
     ? line ? "SIA took its first Order this far. Then the Run failed." : "SIA's first Run failed before its work began."
@@ -150,7 +152,7 @@ export function firstSteps({ vm, waiting, chat }) {
     ? "Write it on the Needs you page, under Place an Order."
     : `Write it in the box above. The leader makes an Order card, and you click ${inHome ? "File Order" : "File on GitHub"}.`;
   const steps = [
-    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the address it prints.", command: "npm start -- --home ~/sia-home" },
+    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the link it prints.", command: "npm start -- --home ~/sia-home" },
     { id: "connect", title: "Connect your factory", done: Boolean(d) && !d.setup && !inboxError && live && !stale, text: connect, command: d?.setup?.command ?? "" },
     {
       id: "project",

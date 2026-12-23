@@ -238,9 +238,10 @@ export function renderRun(vm, id, panel = null) {
   const fact = (name, value) => (value ? `<div><dt>${name}</dt><dd>${value}</dd></div>` : "");
   const facts = `<dl class="facts">${fact("Order", order)}${fact("Agency", esc(run.agency))}${fact("Seat", esc(run.seat))}${fact("Line", esc(run.line))}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? (isLive(run) ? "still going" : "")))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Delivered", link)}</dl>`;
   const result = run.result ? `<p class="result">${esc(run.result)}</p>` : run.endText ? empty(link ? "No words on the result are recorded." : "No result is recorded.") : empty("No result yet.", "What the Run delivers, or why it stopped, shows here when it ends.");
+  const typed = panel?.home?.sia && /\bsia status\b/.test(run.result) ? `<p class="hint note">${typedSia("the result", panel.home.sia)}</p>` : "";
   const beside = renderRunWaits(run, panel) + renderRecord(vm, run);
   const line = lineOfRun(run, vm.lines);
   const on = line && runOnLine(run, line);
   const way = on ? `<section>${subHead("On its Line", `<a href="#/lines">${esc(run.line)} <span aria-hidden="true">→</span></a>`)}${on.says ? `<p class="note">${esc(on.says)}</p>` : ""}${renderWay(on.cells, "The Stations of this Run's Line, in order")}</section>` : "";
-  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header>${way}<div class="columns"><div><section>${renderStations(run, on?.flow ?? runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
+  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header>${way}<div class="columns"><div><section>${renderStations(run, on?.flow ?? runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}${typed}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
 }

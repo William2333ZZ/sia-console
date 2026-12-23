@@ -1,6 +1,7 @@
 """Tests for tools/serve.py. handle() touches no socket, so the tests call it directly.
 Run from the repo root: python3 -B -m unittest discover -s tools -p "test_*.py"   (`npm test` runs it too)"""
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -45,16 +46,19 @@ class ServeTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def req(self, method, path, cookie=None, body=b"", addr=ADDR):
-        headers = {"Cookie": cookie} if cookie else {}
+    def req(self, method, path, cookie=None, body=b"", addr=ADDR, key=None, host="console:8080"):
+        """As the page asks: with the key of the last login, unless another is given."""
+        headers = {"Cookie": cookie, "X-SIA-Key": self.key if key is None else key} if cookie else {}
+        headers["Host"] = host
         return serve.handle(self.state, method, path, headers, body, addr, self.now)
 
-    def login(self, passcode=PASS, addr=ADDR):
-        return self.req("POST", "/login", body=f"passcode={passcode}".encode(), addr=addr)
+    def login(self, passcode=PASS, addr=ADDR, **more):
+        return self.req("POST", "/login", body=f"passcode={passcode}".encode(), addr=addr, **more)
 
     def authed(self):
         status, headers, _ = self.login()
         self.assertEqual(status, 303)
+        self.key = headers["Location"].removeprefix("/#key=")
         return cookie_of(headers)
 
     def test_lock_survives_full_fail_table(self):
@@ -179,8 +183,9 @@ class ServeTest(unittest.TestCase):
         sc = h["Set-Cookie"]
         self.assertIn("HttpOnly", sc)
         self.assertIn("SameSite=Strict", sc)
-        self.assertEqual(h["Location"], "/")
         tok = sc.split(";", 1)[0].split("=", 1)[1]
+        self.assertRegex(h["Location"], r"^/#key=[0-9a-f]{64}$")
+        self.assertNotIn(tok, h["Location"])
         self.assertGreaterEqual(len(tok), 32)
         self.assertNotEqual(tok, cookie_of(self.login()[1]).split("=", 1)[1])
 
@@ -214,14 +219,61 @@ class ServeTest(unittest.TestCase):
     # --- tokens ---
     def test_forged_tokens_rejected(self):
         c = self.authed()
-        real = c.split("=", 1)[1]
-        forged = [f"{serve.COOKIE}=", f"{serve.COOKIE}=abc", f"{serve.COOKIE}={real}x", f"{serve.COOKIE}={real[:-1]}",
-                  f"{serve.COOKIE}={real[:-1]}{'A' if real[-1] != 'A' else 'B'}", f"other={real}", f"{real}",
-                  f"{serve.COOKIE}={real.upper()}" if real.upper() != real else "x=y", f"{serve.COOKIE}=é"]
+        name, real = c.split("=", 1)
+        forged = [f"{name}=", f"{name}=abc", f"{name}={real}x", f"{name}={real[:-1]}",
+                  f"{name}={real[:-1]}{'A' if real[-1] != 'A' else 'B'}", f"other={real}", f"{real}",
+                  f"{name}={real.upper()}" if real.upper() != real else "x=y", f"{name}=é"]
         for f in forged:
             s, _, body = self.req("GET", "/data/live.json", f)
             self.assertEqual(s, 401, f)
         self.assertEqual(self.req("GET", "/data/live.json", c)[0], 200)
+
+    def test_the_cookie_alone_opens_no_data(self):
+        """The browser sends it to every program that listens on this host, an agent's too. The key it sends to nobody."""
+        other = self.authed(), self.key
+        mine = self.authed(), self.key
+        for cookie, key in ((mine[0], ""), (mine[0], "x"), (mine[0], other[1]), (other[0], mine[1]), (mine[0], mine[0].split("=")[1]),
+                            (None, None)):
+            s, h, body = self.req("GET", "/data/live.json", cookie, key=key)
+            self.assertEqual(s, 401)
+            self.assertNotIn(b"generated_at", body)
+            self.assertNotIn("Set-Cookie", h, "the login of another tab stays")
+            self.assertTrue(json.loads(body)["login"], "the page then leads to the passcode")
+            self.assertEqual(self.req("GET", "/nope", cookie, key=key)[0], 401, "not even whether a file is there")
+        self.assertEqual(self.req("GET", "/data/live.json", mine[0], key=mine[1])[0], 200)
+
+    def test_the_way_back_to_the_passcode_gives_no_key_away(self):
+        """With the cookie alone the page opens, locked, and its link leads to the passcode. Neither answer holds the key."""
+        cookie = self.authed()
+        for path, want in (("/", b"INDEX"), ("/index.html", b"INDEX"), ("/login", b'name="passcode"')):
+            for given in (cookie, None):
+                s, h, body = self.req("GET", path, given, key="")
+                self.assertEqual(s, 200)
+                self.assertIn(want if given else b'name="passcode"', body)
+                self.assertNotIn(self.key, body.decode() + str(h))
+                self.assertNotIn("Set-Cookie", h)
+        self.now += serve.TOKEN_TTL + 1
+        self.assertIn(b'name="passcode"', self.req("GET", "/", cookie)[2])
+
+    def test_two_pages_on_one_host_have_a_cookie_each(self):
+        """A browser sends both cookies to both, whatever the port."""
+        first, second = self.state, serve.State(PASS.encode(), self.state.files, self.live)
+        jar, keys = {}, {}
+        for state, host in ((first, "console:8080"), (second, "console:8081")):
+            self.state = state
+            _, h, _ = self.login(host=host)
+            name, value = cookie_of(h).split("=", 1)
+            jar[name], keys[host] = value, h["Location"].removeprefix("/#key=")
+        both = "; ".join(f"{k}={v}" for k, v in jar.items())
+        for state, host in ((first, "console:8080"), (second, "console:8081")):
+            self.state = state
+            self.assertEqual(self.req("GET", "/data/live.json", both, key=keys[host], host=host)[0], 200, host)
+        self.assertEqual(len(jar), 2)
+
+    def test_the_cookie_is_named_after_the_port_alone(self):
+        for host, name in (("a:80", "sia_console_80"), ("[::1]:8080", "sia_console_8080"), ("console", "sia_console"), ("", "sia_console"),
+                           ("a:1; x=y", "sia_console"), ("a:x1", "sia_console")):
+            self.assertEqual(serve.cookie_name({"host": host}), name)
 
     def test_token_expires_and_restart_invalidates(self):
         c = self.authed()
