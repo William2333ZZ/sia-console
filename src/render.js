@@ -576,7 +576,7 @@ function renderQuestions(st, lost) {
 
 /** The command that approves an Order, as it has to be typed, with a button that copies it. The console never runs it. */
 function renderOrder(o, sia) {
-  const how = o.failed ? "It was not done, and SIA does not try it again by itself. Runs says how it ended. This runs it again, in a terminal:" : "Nothing runs before you approve it. The console cannot; type this in a terminal:";
+  const how = o.failed ? "It was not done, and SIA does not try it again by itself. Runs says how it ended. This runs it again, in a terminal:" : "Nothing runs before it is approved. The console cannot do that; type this in a terminal:";
   const command = `<code>${sia ? `<span class="cmd-path">${esc(sia)}</span>` : "sia"} approve ${esc(o.n)}</code>`;
   return `<li class="order-card"><p class="slip-top">${kindStamp(orderKind(o))}<span class="slip-meta">#${esc(o.n)}</span></p><h3 class="order-title">${esc(o.title)}</h3><p class="hint">${how}</p><div class="cmd">${command}<button type="button" class="btn small" data-copy="${esc(o.n)}">Copy</button></div></li>`;
 }

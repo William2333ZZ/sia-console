@@ -143,7 +143,8 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
                                         // Kernel's own words on it. The inbox has no item for it
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
-    "unchanged": false,                 // true: it succeeded without a change, so nothing was checked or delivered; `result` says why
+    "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
+                                        // it made one, and the same change was in place before it could deliver. `result` says more
     "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. Whether
                                         // they merged it since is not recorded
     "result": "…",

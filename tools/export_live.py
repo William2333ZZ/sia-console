@@ -224,6 +224,8 @@ def number_in(path: Path, name):
     return int(m.group(1)) if m else None
 
 
+# The Kernel's own words, now and in older records, for a Run whose change was in the project, or in SIA's version, before it could deliver
+ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merge|^This Run's changes are all in version \d+ already|改动已经都在第 ?\d+ ?版里|已经是这次的改动，没有要合并")
 # How the Kernel quotes a project's check, now and in older records, also when the text was cut or the command is another one today
 CHECK_QUOTED = re.compile(r"(The project's check|项目的检查) ?[(（]`(?:.*?`[)）](?= failed|没通过)|.*?`[)）]|.*)", re.S)
 NAMES = {"agency", "agencies", "triage_approves", "name", "line", "id", "station", "to", "run", "order", "ref", "link", "url", "harness", "model", "models"}
@@ -484,7 +486,9 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
     def entry(a, r):
         mine, ended = steps.get(a, []), ended_at(r)
         state = r["state"]  # unknown statuses pass through as-is
-        unchanged, left = (r["unchanged"], r["left"]) if state == "succeeded" else (False, None)
+        left, none = r["left"], "already" if ALREADY.search(r["reason"]) else "unchanged" if r["unchanged"] else None
+        if state != "succeeded":
+            left = none = None
         v = rel.get(a)
         if v:
             result = f"Installed v{v['version']}: {v['summary']}"
@@ -493,7 +497,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
             result = ""
         elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
-        elif r["reason"] and (unchanged or state in ("failed", "abandoned")):  # why nothing came of it
+        elif r["reason"] and (none or state in ("failed", "abandoned")):  # why nothing came of it
             result = short(r["reason"], 600)
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
@@ -504,7 +508,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
-                "unchanged": unchanged, "to_merge": left,
+                "no_delivery": none, "to_merge": left,
                 "result": result, "link": r.get("pr_url") or (left and left["url"]) or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
@@ -678,7 +682,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                 versions_today += 1
             feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"Installed v{version}"})
         elif k == "no_candidate":
-            run(a)["unchanged"] = True  # the work ended without a change, so there is nothing to check or to deliver
+            run(a)["unchanged"] = True  # nothing to deliver; also when the same change was there first, which only the reason tells
         elif k == "project_pr_opened":
             begin(a, "land", t)
             open_seg[a]["done"] = True

@@ -1,6 +1,6 @@
 // Pure functions for Home: what the factory is doing in a line and in numbers, and the first steps for someone who has no Runs yet.
 // Both say only what the data file, the "Waiting on you" list and the chat tell; anything else is said to be unknown.
-import { harnessLabel, versionText } from "./model.js";
+import { NO_DELIVERY, harnessLabel, versionText } from "./model.js";
 import { lineOfRun, runOnLine } from "./runs.js";
 import { needsFigure } from "./waiting.js";
 
@@ -84,7 +84,8 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
   const cells = line ? runOnLine(run, line).cells : [];
   const failed = run.state === "failed";
   const took = run.totalText ? ` in ${run.totalText}` : "";
-  const order = `${leader ? "Tell the leader below what you want next." : "Write your next Order on Needs you."} Nothing runs before you approve it.`;
+  const keeper = vm.lines?.some((l) => l.keeper) ? " For SIA's own work, the keeper may do that for you." : "";
+  const order = `${leader ? "Tell the leader below what you want next." : "Write your next Order on Needs you."} Nothing runs before you approve it.${keeper}`;
   const next = vm.scripted
     ? {
         title: "Now a project of your own",
@@ -102,11 +103,11 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
         }
       : {
           title: failed ? "What to do now" : "Your next Order",
-          steps: [run.unchanged ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: "" })),
+          steps: [run.noDelivery ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: "" })),
         };
   const says = failed
     ? line ? "SIA took its first Order this far. Then the Run failed." : "SIA's first Run failed before its work began."
-    : run.unchanged ? ["Nothing was changed.", run.result].filter(Boolean).join(" ")
+    : run.noDelivery ? [NO_DELIVERY[run.noDelivery].home, run.result].filter(Boolean).join(" ")
     : run.toMerge ? `SIA took one Order from request to ${run.toMerge.name}${took}. Merging it is your step.`
     : cells.some((c) => c.id === "land" && c.state === "done") ? `SIA took one Order from request to delivery${took}.`
     : `SIA's first Run succeeded${took}.`;

@@ -185,11 +185,21 @@ test("a Run that has no step yet, no Order or a Station that its Line does not h
 });
 
 test("a Run that found nothing to change says so: the Stations after it were not needed", () => {
-  const o = on(RUN("succeeded", ["implement"], { unchanged: true }));
+  const o = on(RUN("succeeded", ["implement"], { no_delivery: "unchanged" }));
   assert.deepEqual(said(o), ["Order | Approved", "Implement | Done | 2 min", "Review | Not needed", "Check | Not needed", "Deliver | Not needed"]);
   assert.equal(o.says, "This Run ended at Implement. Nothing was changed, so the rest was not needed.");
-  const late = on(RUN("succeeded", ["implement", "check"], { unchanged: true, agency: "shop", line: "page-port", line_copy: 2 }), { lines: [{ ...PORT, stations: [{ id: "implement", by: "agent" }, { id: "look", by: "reviewer" }, ...KERNEL("implement")] }] });
+  const late = on(RUN("succeeded", ["implement", "check"], { no_delivery: "unchanged", agency: "shop", line: "page-port", line_copy: 2 }), { lines: [{ ...PORT, stations: [{ id: "implement", by: "agent" }, { id: "look", by: "reviewer" }, ...KERNEL("implement")] }] });
   assert.deepEqual(said(late).slice(2), ["look | Not recorded", "Check | Passed | 2 min", "Deliver | Not needed", "Merge | Not needed"]);
+});
+
+test("a Run whose change was already in place did its work, and is not told as one without a change", () => {
+  const run = RUN("succeeded", ["implement", "review", "check"], { no_delivery: "already", result: "main already has this Run's changes. There is nothing to merge." });
+  const o = on(run);
+  assert.deepEqual(said(o).map((s) => s.split(" | ").slice(0, 2).join(" | ")), ["Order | Approved", "Implement | Done", "Review | Passed", "Check | Passed", "Deliver | Not needed"]);
+  assert.equal(o.says, "This Run ended at Check. The work never went back. The same change was already in place, so there was nothing to deliver.");
+  const { says } = firstRun(vmOf({ runs: [run] }, LIVE));
+  assert.equal(says, "SIA did the work, but the same change was already in place, so there was nothing to deliver. main already has this Run's changes. There is nothing to merge.");
+  for (const odd of ["constructor", 3, true, null]) assert.match(on({ ...run, no_delivery: odd }).says, /never went back\.$/);
 });
 
 const PULL = { number: 4, url: "https://github.com/o/app/pull/4" };
@@ -259,9 +269,15 @@ test("Home after the first Run: the Order, what became of it Station by Station,
 });
 
 test("Home after a first Run without a change says that nothing was changed, and why", () => {
-  const { says, next } = firstRun(vmOf({ runs: [RUN("succeeded", ["implement"], { unchanged: true, result: "There is no such typo." })] }, LIVE));
+  const { says, next } = firstRun(vmOf({ runs: [RUN("succeeded", ["implement"], { no_delivery: "unchanged", result: "There is no such typo." })] }, LIVE));
   assert.equal(says, "Nothing was changed. There is no such typo.");
   assert.deepEqual(next.steps.map((s) => s.text), ["Tell the leader below what you want next. Nothing runs before you approve it."]);
+});
+
+test("Home says that nothing runs before the person approves it, and what the keeper may do", () => {
+  const step = (lines) => firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], lines }, LIVE)).next.steps.at(-1).text;
+  assert.equal(step([DEFAULT, OWN]), "Tell the leader below what you want next. Nothing runs before you approve it.");
+  assert.equal(step([DEFAULT, { ...OWN, keeper_approves: true }]), "Tell the leader below what you want next. Nothing runs before you approve it. For SIA's own work, the keeper may do that for you.");
 });
 
 test("Home after a first Run whose pull request waits for the person: the first step is to merge it, with its link", () => {

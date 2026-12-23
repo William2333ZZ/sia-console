@@ -510,6 +510,11 @@ const VERSION_DOES = {
   implement: "Makes the change in a sandbox, on a copy of SIA itself.",
   check: "Runs SIA's own tests on the new version, then has it make one small change, to prove that it still can. A version that fails is never put in place.",
 };
+/** Why a Run that succeeded had nothing to deliver, by the data's `no_delivery`: it made no change, or the same change was there first. */
+export const NO_DELIVERY = {
+  unchanged: { run: "Nothing was changed, so the rest was not needed.", home: "Nothing was changed." },
+  already: { run: "The same change was already in place, so there was nothing to deliver.", home: "SIA did the work, but the same change was already in place, so there was nothing to deliver." },
+};
 /** How the work reaches the person, by the data's `delivers`. */
 const DELIVER_DOES = {
   copy: "Merges it into SIA's copy of the project. Your own folder stays as it is until you pull the change in.",
@@ -541,13 +546,13 @@ const atMost = (n, kernel) => (num(n) === null ? "" : kernel ? `, at most ${n ==
  * The Lines of the home, from `lines`. null: the data does not say which there are. Each has a row of cells, from the person who
  * approves an Order to its delivery: { id, n, who, name, does, backs: [{ to, text }] }. `n` numbers the Stations; what a
  * person does has none. `to` is the index of the cell that failed work goes back to. What the home does not say is an empty text.
- * `agencies` is empty for a Line that only an older Run used. `paused` is what buildPaused gives.
+ * `agencies` is empty for a Line that only an older Run used. `keeper`: the keeper may approve its Orders for the person. `paused` is what buildPaused gives.
  */
 export function buildLines(raw, paused = []) {
   if (!Array.isArray(raw)) return null;
   return raw.filter(isObj).map((l) => {
     const own = l.delivers === "version";
-    const base = { name: str(l.name), copy: num(l.copy), own, label: str(l.name) ? lineLabel(str(l.name)) : "Line not known", agencies: list(l.agencies).map((a) => (own ? "SIA itself" : str(a))), purpose: str(l.purpose), error: str(l.error) };
+    const base = { name: str(l.name), copy: num(l.copy), own, label: str(l.name) ? lineLabel(str(l.name)) : "Line not known", agencies: list(l.agencies).map((a) => (own ? "SIA itself" : str(a))), keeper: l.keeper_approves === true, purpose: str(l.purpose), error: str(l.error) };
     const rows = list(l.stations).filter((s) => isObj(s) && str(s.id) !== "");
     if (base.error || !rows.length) return { ...base, error: base.error || "The data has no Stations for it", cells: [] };
     const nameOf = (s) => str(s.label) || stationLabel(s.id);
@@ -1110,7 +1115,7 @@ function describeRun(raw, now, names, paintOf, today) {
     totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
     stations,
     result: str(raw.result),
-    unchanged: raw.unchanged === true, // it succeeded without a change to deliver
+    noDelivery: Object.hasOwn(NO_DELIVERY, str(raw.no_delivery)) ? raw.no_delivery : "", // it succeeded, and there was nothing to deliver
     toMerge: isObj(raw.to_merge) ? { name: `pull request${num(raw.to_merge.number) === null ? "" : ` #${raw.to_merge.number}`}`, url: safeLink(raw.to_merge.url) } : null, // left to the person
     link: linkInfo(raw.link),
   };

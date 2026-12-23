@@ -1031,9 +1031,20 @@ class HomeLines(ExportCase):
         for config in (self.on(), self.on(github={"kind": "gh", "repo": "o/r"})):
             self.lines(config, [*run, {"time": T(12, 20), "event": "no_candidate", "attempt": "a-0001"}, end])
             [r] = self.d["runs"]
-            self.assertEqual((r["unchanged"], r["result"], r["link"]), (True, reason, None))
+            self.assertEqual((r["no_delivery"], r["result"], r["link"]), ("unchanged", reason, None))
         self.lines(self.on(), [*run, end])
-        self.assertFalse(self.d["runs"][0]["unchanged"])
+        self.assertIsNone(self.d["runs"][0]["no_delivery"])
+
+    def test_a_change_that_was_already_in_place_is_not_told_as_no_change(self):
+        start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
+        none = {"time": T(12, 20), "event": "no_candidate", "attempt": "a-0001", "version": 13}
+        for reason, events in (("Done. main already has this Run's changes. There is nothing to merge.", []), ("做完了。main 上已经是这次的改动，没有要合并的。", []),
+                               ("This Run's changes are all in version 13 already. There is nothing to swap in. The current version stays as it is: version 13.", [none]),
+                               ("这次尝试的改动已经都在第 13 版里了，没有要换上的；运行版本不变。", [none])):
+            for github in ({"kind": "local"}, {"kind": "gh", "repo": "o/r"}):
+                for status, told in (("succeeded", "already"), ("failed", None)):
+                    self.lines(self.on(github=github), [start, *events, {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": status, "reason": reason}])
+                    self.assertEqual((self.d["runs"][0]["no_delivery"], self.d["runs"][0]["result"]), (told, reason))
 
     def test_a_pull_request_left_to_a_person_is_told_until_sia_merges_it(self):
         run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 Say hello"},

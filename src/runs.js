@@ -1,6 +1,6 @@
 // Pure functions for the Runs page: the list with its tabs and search, and one Run as a flow of Stations.
 // They work on what model.js says about each Run (describeRun), never on the raw data.
-import { CHORE_STATIONS, RUN_STATE_LABELS, formatSpan, labelOf, stationLabel } from "./model.js";
+import { CHORE_STATIONS, NO_DELIVERY, RUN_STATE_LABELS, formatSpan, labelOf, stationLabel } from "./model.js";
 
 /** The Stations an Order goes through, in order. A Line pack brings its own list. */
 export const FLOW_STATIONS = ["implement", "review", "check", "land"];
@@ -74,7 +74,7 @@ function stationState(run, order, station, visits) {
   const lastHere = visits.findLastIndex((v) => v.station === station);
   if (lastHere >= 0) return visitState(run, order, visits, lastHere);
   const furthest = Math.max(-1, ...visits.map((v) => order.indexOf(v.station)));
-  if (run.unchanged && order.indexOf(station) > furthest) return ["none", "Not needed"];
+  if (run.noDelivery && order.indexOf(station) > furthest) return ["none", "Not needed"];
   if (order.indexOf(station) < furthest || !Object.hasOwn(HERE, run.state) || run.state === "succeeded") return ["none", "Not recorded"];
   return ["none", isLive(run) ? "Not yet" : "Not reached"];
 }
@@ -157,7 +157,7 @@ export function runOnLine(run, line) {
   });
   const last = flow.steps.findLast((s) => at(s.station) >= 0);
   const where = last ? `This Run ${labelOf(ENDED, run.state, "ended at")} ${last.label}.` : "";
-  const round = flow.returnCount ? `The work went back ${times(flow.returnCount)}.` : run.state === "succeeded" && !run.unchanged ? "The work never went back." : "";
-  const rest = run.unchanged ? "Nothing was changed, so the rest was not needed." : run.toMerge ? `Merging ${run.toMerge.name} is your step.` : "";
+  const round = flow.returnCount ? `The work went back ${times(flow.returnCount)}.` : run.state === "succeeded" && run.noDelivery !== "unchanged" ? "The work never went back." : "";
+  const rest = run.noDelivery ? NO_DELIVERY[run.noDelivery].run : run.toMerge ? `Merging ${run.toMerge.name} is your step.` : "";
   return { cells, flow, says: [where, round, rest].filter(Boolean).join(" ") };
 }
