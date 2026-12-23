@@ -945,6 +945,38 @@ class HomeLines(ExportCase):
             self.lines(self.on(), [*run, {"time": T(12, 20), "attempt": "a-0001", **event}, {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"}])
             self.assertEqual([s["station"] for s in self.d["runs"][0]["stations"]], ["check", "land"], event["event"])
 
+    def test_a_run_that_ends_without_a_change_says_so_and_why(self):
+        reason = "The README has no such typo. " + "x" * 300
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app"},
+               {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer"}]
+        end = {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded", "reason": reason}
+        for config in (self.on(), self.on(github={"kind": "gh", "repo": "o/r"})):
+            self.lines(config, [*run, {"time": T(12, 20), "event": "no_candidate", "attempt": "a-0001"}, end])
+            [r] = self.d["runs"]
+            self.assertEqual((r["unchanged"], r["result"], r["link"]), (True, reason, None))
+        self.lines(self.on(), [*run, end])
+        self.assertFalse(self.d["runs"][0]["unchanged"])
+
+    def test_a_pull_request_left_to_a_person_is_told_until_sia_merges_it(self):
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 Say hello"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "repo": "o/app"}]
+        opened, merged = ({"time": T(12, 20), "event": e, "attempt": "a-0001", "project": "my-app", "pr": 4} for e in ("project_pr_opened", "project_pr_merged"))
+        done, failed = ({"time": T(12, 21), "event": "attempt_ended", "attempt": "a-0001", "status": s} for s in ("succeeded", "failed"))
+        gh = self.on(github={"kind": "gh", "repo": "o/r"}, merge_projects=False)
+        url = "https://github.com/o/app/pull/4"
+
+        def told(config, *events):
+            self.lines(config, [*run, *events])
+            return self.d["runs"][0]["to_merge"], self.d["runs"][0]["link"], [(d["number"], d.get("left"), d["link"], d["summary"]) for d in self.d["deliverables"]]
+        self.assertEqual(told(gh, opened, done), ({"number": 4, "url": url}, url, [(4, True, url, "Say hello")]))
+        self.assertEqual(told(gh, opened, merged, done)[0], None)
+        self.assertEqual(told(gh, opened, failed), (None, None, []))
+        self.assertEqual(told(gh, opened), (None, None, []), "the Run goes on")
+        self.assertEqual(told(self.on(), opened, done)[0], None, "a home without GitHub has no pull requests")
+        run[1]["repo"] = "javascript:x"
+        self.assertEqual(told(gh, opened, done)[0], {"number": 4, "url": ""})
+
     def test_a_line_named_on_the_command_line_promises_no_package(self):
         self.assertEqual(self.lines(self.on(), given={"my-app": "android-to-harmony"}), [])
 

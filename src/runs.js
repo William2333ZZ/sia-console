@@ -74,6 +74,7 @@ function stationState(run, order, station, visits) {
   const lastHere = visits.findLastIndex((v) => v.station === station);
   if (lastHere >= 0) return visitState(run, order, visits, lastHere);
   const furthest = Math.max(-1, ...visits.map((v) => order.indexOf(v.station)));
+  if (run.unchanged && order.indexOf(station) > furthest) return ["none", "Not needed"];
   if (order.indexOf(station) < furthest || !Object.hasOwn(HERE, run.state) || run.state === "succeeded") return ["none", "Not recorded"];
   return ["none", isLive(run) ? "Not yet" : "Not reached"];
 }
@@ -119,6 +120,13 @@ export function runFlow(run, line = null, its = false) {
 /** The Line a Run went over: the same copy of it, as that one had these Stations. null when the data does not have it, or does not say whose work the Run is. */
 export const lineOfRun = (run, lines) => (run.picking || run.line === "" ? null : lines?.find((l) => l.cells.length > 0 && l.name === run.lineKey && l.copy === run.lineCopy && l.own === (run.agency === "sia"))) ?? null;
 
+/** What the person's own step at the end came to: merging the pull request, where SIA leaves that to them. Whether they did it is not recorded. */
+function mergeState(run) {
+  if (run.toMerge) return ["wait", "Left to you"];
+  if (run.state === "succeeded") return ["none", "Not needed"];
+  return Object.hasOwn(HERE, run.state) ? ["none", isLive(run) ? "Not yet" : "Not reached"] : ["", ""];
+}
+
 export const times = (n) => (n === 1 ? "once" : `${n} times`);
 const ENDED = { running: "is at", waiting: "waits at", failed: "failed at", stopped: "stopped at", abandoned: "was abandoned at" };
 
@@ -131,7 +139,10 @@ export function runOnLine(run, line) {
   const flow = runFlow(run, { stations: stations.map((c) => ({ id: c.id, label: c.name })) }, true);
   const at = (station) => line.cells.findIndex((c) => c.n !== null && c.id === station);
   const cells = line.cells.map((c, i) => {
-    if (c.n === null) return { ...c, ...(i === 0 && run.order ? { state: "done", stateLabel: "Approved" } : { state: "", stateLabel: "" }), took: "" };
+    if (c.n === null) {
+      const [state, stateLabel] = i > 0 ? mergeState(run) : run.order ? ["done", "Approved"] : ["", ""];
+      return { ...c, state, stateLabel, took: "" };
+    }
     const node = flow.nodes.find((x) => x.station === c.id);
     const visits = run.stations.filter((v) => v.station === c.id);
     const known = visits.every((v) => v.ms !== null);
@@ -146,6 +157,7 @@ export function runOnLine(run, line) {
   });
   const last = flow.steps.findLast((s) => at(s.station) >= 0);
   const where = last ? `This Run ${labelOf(ENDED, run.state, "ended at")} ${last.label}.` : "";
-  const round = flow.returnCount ? `The work went back ${times(flow.returnCount)}.` : run.state === "succeeded" ? "The work never went back." : "";
-  return { cells, flow, says: [where, round].filter(Boolean).join(" ") };
+  const round = flow.returnCount ? `The work went back ${times(flow.returnCount)}.` : run.state === "succeeded" && !run.unchanged ? "The work never went back." : "";
+  const rest = run.unchanged ? "Nothing was changed, so the rest was not needed." : run.toMerge ? `Merging ${run.toMerge.name} is your step.` : "";
+  return { cells, flow, says: [where, round, rest].filter(Boolean).join(" ") };
 }

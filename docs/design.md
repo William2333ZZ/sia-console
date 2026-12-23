@@ -139,13 +139,16 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
                                         // Kernel's own words on it. The inbox has no item for it
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
+    "unchanged": false,                 // true: it succeeded without a change, so nothing was checked or delivered; `result` says why
+    "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. Whether
+                                        // they merged it since is not recorded
     "result": "…",
     "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
-                                        // kind: version | pr | merge (into the local home's copy). The newest 60: that
-                                        // many are not a total
+                                        // kind: version | pr | merge (into the local home's copy). A pull request that SIA
+                                        // left to the person has "left": true. The newest 60: that many are not a total
   "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
   "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
                                         // kind: thinking | approved | rejected | answered

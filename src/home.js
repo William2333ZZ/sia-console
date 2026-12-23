@@ -73,15 +73,18 @@ export function factoryNow(vm, panel = null) {
 
 /**
  * The home's first Run told from its record, for somebody who has just seen it: { run, cells, says, next }. `next` is what to do now:
- * { title, steps: [{ text, command }] }. null when there is any other Run, or this one is not over, or the data does not have its Line.
+ * { title, steps: [{ text, command, link }] }. null when there is any other Run, or this one is not over, or the data does not have its
+ * Line. A Run that failed before its work began was on no Line, so it has no `cells`.
  */
 export function firstRun(vm, { program = null, leader = true } = {}) {
   if (vm?.source.contact !== "live" || vm.runsTotal !== 1) return null;
   const run = vm.runs.find((r) => r.state === "succeeded" || r.state === "failed");
   const line = run && lineOfRun(run, vm.lines);
-  if (!line) return null;
-  const { cells } = runOnLine(run, line);
+  if (!run || !vm.lines || (!line && run.line !== "")) return null;
+  const cells = line ? runOnLine(run, line).cells : [];
   const failed = run.state === "failed";
+  const took = run.totalText ? ` in ${run.totalText}` : "";
+  const order = `${leader ? "Tell the leader below what you want next." : "Write your next Order on Needs you."} Nothing runs before you approve it.`;
   const next = vm.scripted
     ? {
         title: "Now a project of your own",
@@ -91,16 +94,25 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
           { text: "Then open that home here. In the console's folder:", command: "npm start -- --home <the home it made>" },
         ],
       }
-    : {
-        title: failed ? "What to do now" : "Your next Order",
-        steps: [run.result, failed ? "When that is settled, approve the Order again, or file a new one." : `${leader ? "Tell the leader below what you want next." : "Write your next Order on Needs you."} Nothing runs before you approve it.`]
-          .filter(Boolean)
-          .map((text) => ({ text, command: "" })),
-      };
+    : run.toMerge
+      ? {
+          title: `Merge ${run.toMerge.name}`,
+          steps: [{ text: "Read the change on GitHub and merge it. SIA leaves that to you, and its records do not say whether you have.", command: "", link: run.toMerge }, { text: order, command: "" }],
+        }
+      : {
+          title: failed ? "What to do now" : "Your next Order",
+          steps: [run.unchanged ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: "" })),
+        };
+  const says = failed
+    ? line ? "SIA took its first Order this far. Then the Run failed." : "SIA's first Run failed before its work began."
+    : run.unchanged ? ["Nothing was changed.", run.result].filter(Boolean).join(" ")
+    : run.toMerge ? `SIA took one Order from request to ${run.toMerge.name}${took}. Merging it is your step.`
+    : cells.some((c) => c.id === "land" && c.state === "done") ? `SIA took one Order from request to delivery${took}.`
+    : `SIA's first Run succeeded${took}.`;
   return {
     run,
     cells: cells.map((c, i) => (i === 0 && run.title ? { ...c, does: run.title } : c)),
-    says: failed ? "SIA took its first Order this far. Then the Run failed." : `SIA took one Order from request to delivery${run.totalText ? ` in ${run.totalText}` : ""}.`,
+    says,
     next,
   };
 }

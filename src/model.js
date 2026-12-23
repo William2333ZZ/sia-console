@@ -851,7 +851,8 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
     const kind = str(r.kind);
     const number = num(r.number);
     const agency = str(r.agency);
-    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? `Merged PR${number === null ? "" : ` #${number}`}` : kind === "merge" ? "Merged" : kind || "Deliverable";
+    const pull = `PR${number === null ? "" : ` #${number}`}`;
+    const text = kind === "version" ? `Installed v${number ?? "?"}` : kind === "pr" ? (r.left === true ? `${pull}, left to you to merge` : `Merged ${pull}`) : kind === "merge" ? "Merged" : kind || "Deliverable";
     return {
       ms: toMs(r.at),
       at: formatDateTime(r.at),
@@ -1093,6 +1094,8 @@ function describeRun(raw, now, names, paintOf, today) {
     totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
     stations,
     result: str(raw.result),
+    unchanged: raw.unchanged === true, // it succeeded without a change to deliver
+    toMerge: isObj(raw.to_merge) ? { name: `pull request${num(raw.to_merge.number) === null ? "" : ` #${raw.to_merge.number}`}`, url: safeLink(raw.to_merge.url) } : null, // left to the person
     link: linkInfo(raw.link),
   };
 }

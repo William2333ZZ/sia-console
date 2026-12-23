@@ -145,10 +145,32 @@ test("a Run that goes on, waits, or failed: the drawing says where", () => {
 
 test("a Run that has no step yet, no Order or a Station that its Line does not have is still drawn", () => {
   const none = on(RUN("running", [], { item: null, line: "page-port", line_copy: 2, agency: "shop" }), { lines: [PORT] });
-  assert.deepEqual(said(none), ["Order", "Plan it | Not yet", "judge | Not yet", "Check | Not yet", "Deliver | Not yet", "Merge"]);
+  assert.deepEqual(said(none), ["Order", "Plan it | Not yet", "judge | Not yet", "Check | Not yet", "Deliver | Not yet", "Merge | Not yet"]);
   assert.equal(none.says, "");
   const strange = on(RUN("failed", ["implement", "polish"]));
   assert.equal(strange.says, "This Run failed at Implement.");
+});
+
+test("a Run that found nothing to change says so: the Stations after it were not needed", () => {
+  const o = on(RUN("succeeded", ["implement"], { unchanged: true }));
+  assert.deepEqual(said(o), ["Order | Approved", "Implement | Done | 2 min", "Review | Not needed", "Check | Not needed", "Deliver | Not needed"]);
+  assert.equal(o.says, "This Run ended at Implement. Nothing was changed, so the rest was not needed.");
+  const late = on(RUN("succeeded", ["implement", "check"], { unchanged: true, agency: "shop", line: "page-port", line_copy: 2 }), { lines: [{ ...PORT, stations: [{ id: "implement", by: "agent" }, { id: "look", by: "reviewer" }, ...KERNEL("implement")] }] });
+  assert.deepEqual(said(late).slice(2), ["look | Not recorded", "Check | Passed | 2 min", "Deliver | Not needed", "Merge | Not needed"]);
+});
+
+const PULL = { number: 4, url: "https://github.com/o/app/pull/4" };
+const ASKS = { ...DEFAULT, delivers: "pr" };
+
+test("a pull request that SIA left to the person: the Merge cell says so, and it is not told as merged", () => {
+  const o = on(RUN("succeeded", WHOLE, { to_merge: PULL }), { lines: [ASKS] });
+  assert.deepEqual([said(o).at(-1), o.cells.at(-1).state], ["Merge | Left to you", "wait"]);
+  assert.match(o.says, /Merging pull request #4 is your step\.$/);
+  assert.deepEqual(["running", "failed", "succeeded", "odd"].map((state) => said(on(RUN(state, WHOLE), { lines: [ASKS] })).at(-1)), ["Merge | Not yet", "Merge | Not reached", "Merge | Not needed", "Merge"]);
+  const deliverables = [{ at: AT, agency: "my-app", kind: "pr", number: 4, left: true, summary: "Say hello", run: "a-0001", seat: 1, link: PULL.url }];
+  const html = renderConsole(vmOf({ deliverables })).deliverables;
+  assert.match(text(html), /#4 Say hello .*PR #4, left to you to merge/);
+  assert.doesNotMatch(html, /Merged/);
 });
 
 test("a Run whose work is not known yet is on no Line, and its page claims none", () => {
@@ -168,7 +190,7 @@ test("an Order of a project's own queue is approved too, and keeps its name", ()
 test("a package's Station with the name of the Kernel's step is another cell, with its own state", () => {
   const line = { ...PORT, stations: [{ id: "page-port check", station: "look", by: "agent", label: "Check" }, ...KERNEL("page-port check")] };
   const o = on(RUN("failed", ["page-port check", "check"], { line: "page-port", line_copy: 2, agency: "shop" }), { lines: [line] });
-  assert.deepEqual(said(o), ["Order | Approved", "Check | Done | 2 min", "Check | Failed here | 2 min", "Deliver | Not reached", "Merge"]);
+  assert.deepEqual(said(o), ["Order | Approved", "Check | Done | 2 min", "Check | Failed here | 2 min", "Deliver | Not reached", "Merge | Not reached"]);
 });
 
 test("a Run's page has the drawing above the list of visits, and only when the data has the Line it went over", () => {
@@ -200,6 +222,34 @@ test("Home after the first Run: the Order, what became of it Station by Station,
   const failed = firstRun(vmOf({ runs: [RUN("failed", ["implement", "review"], { result: "Failed: no tests" })] }, LIVE));
   assert.match(failed.says, /Then the Run failed/);
   assert.deepEqual([failed.next.title, failed.next.steps[0].text], ["What to do now", "Failed: no tests"]);
+  assert.equal(firstRun(vmOf({ runs: [RUN("succeeded", ["implement", "review"])] }, LIVE)).says, "SIA's first Run succeeded in 4 min.", "no delivery is on record");
+});
+
+test("Home after a first Run without a change says that nothing was changed, and why", () => {
+  const { says, next } = firstRun(vmOf({ runs: [RUN("succeeded", ["implement"], { unchanged: true, result: "There is no such typo." })] }, LIVE));
+  assert.equal(says, "Nothing was changed. There is no such typo.");
+  assert.deepEqual(next.steps.map((s) => s.text), ["Tell the leader below what you want next. Nothing runs before you approve it."]);
+});
+
+test("Home after a first Run whose pull request waits for the person: the first step is to merge it, with its link", () => {
+  const run = RUN("succeeded", WHOLE, { to_merge: PULL });
+  const first = firstRun(vmOf({ runs: [run], lines: [ASKS] }, LIVE));
+  assert.equal(first.says, "SIA took one Order from request to pull request #4 in 8 min. Merging it is your step.");
+  assert.equal(first.next.title, "Merge pull request #4");
+  assert.match(renderFirstRun(first), /<a class="link" href="https:\/\/github\.com\/o\/app\/pull\/4"[^>]*>Open pull request #4<\/a>/);
+  for (const url of ["", "javascript:alert(1)", undefined]) {
+    const html = renderFirstRun(firstRun(vmOf({ runs: [{ ...run, to_merge: { number: null, url } }], lines: [ASKS] }, LIVE)));
+    assert.match(text(html), /Merge pull request Read the change/);
+    assert.doesNotMatch(html, /javascript|Open pull/);
+  }
+});
+
+test("Home after a first Run that failed before its work began says why, and draws no Line for it", () => {
+  const first = firstRun(vmOf({ runs: [RUN("failed", [], { agency: "", result: "no branch main" })], lines: [DEFAULT, OWN] }, LIVE));
+  assert.equal(first.says, "SIA's first Run failed before its work began.");
+  const html = renderFirstRun(first);
+  assert.match(text(html), /What to do now no branch main When that is settled/);
+  assert.doesNotMatch(html, /class="way|SIA itself/);
 });
 
 test("the demo's home says that its agents are scripted, and how to go on with a project of one's own", () => {

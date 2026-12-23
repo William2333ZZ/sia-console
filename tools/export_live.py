@@ -193,6 +193,13 @@ def pr_agency(e, r, projects):
     return projects[0] if len(projects) == 1 else ""
 
 
+def left_pull(e, r):
+    """A pull request as the page shows one that SIA leaves to a person: its number and, when the Run's record names a GitHub repository, its address."""
+    number = e["pr"] if isinstance(e.get("pr"), int) else None
+    known = number is not None and re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"])
+    return {"number": number, "url": f"https://github.com/{r['repo']}/pull/{number}" if known else ""}
+
+
 def version_link(e, r, cfg):
     """Link for an SIA version: event link/url > commit link if projects.sia.repo is set (not the top-level repo,
     which may name another repo) > "". Never the Run's project PR: that is not this version's change."""
@@ -400,6 +407,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
     def entry(a, r):
         mine, ended = steps.get(a, []), ended_at(r)
         state = r["state"]  # unknown statuses pass through as-is
+        unchanged, left = (r["unchanged"], r["left"]) if state == "succeeded" else (False, None)
         v = rel.get(a)
         if v:
             result = f"Installed v{v['version']}: {v['summary']}"
@@ -407,6 +415,8 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
             result = ""
         elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
+        elif r["reason"] and unchanged:
+            result = short(r["reason"], 600)
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = word + (f": {r['last']}" if r["last"] else "")
@@ -416,7 +426,8 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
-                "result": result if result == r["reason"] else short(result, 240), "link": r.get("pr_url") or (v["version"] if v else None)}
+                "unchanged": unchanged, "to_merge": left,
+                "result": result if unchanged or result == r["reason"] else short(result, 240), "link": r.get("pr_url") or (left and left["url"]) or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
     for a, r in runs.items():
@@ -467,6 +478,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         # agency: "" until the records say whose work it is
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
                                    "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
+                                   "repo": "", "left": None, "unchanged": False,
                                    "model": "", "models": {}, "kernel_waiting": None, "review": "review"})
 
     def close(a, t):
@@ -498,7 +510,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r["agency"] = e.get("project") or ("console" if "[console]" in req else r["order"].partition("#")[0])
         elif k == "project_started":
             r = run(a)
-            r["agency"] = e.get("project", "console")
+            r["agency"], r["repo"] = e.get("project", "console"), str(e.get("repo") or "")
             on = e.get("line")  # only when the project was on a Line of its own
             if isinstance(on, dict) and on.get("name"):
                 r["line"], r["line_copy"] = str(on["name"]), on["number"] if isinstance(on.get("number"), int) else None
@@ -587,11 +599,15 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             if ts(t) >= day0:
                 versions_today += 1
             feed.append({"at": t, "seat": r["seat"], "kind": "release", "text": f"Installed v{version}"})
+        elif k == "no_candidate":
+            run(a)["unchanged"] = True  # the work ended without a change, so there is nothing to check or to deliver
         elif k == "project_pr_opened":
             begin(a, "land", t)
             open_seg[a]["done"] = True
+            run(a)["left"] = None if local else left_pull(e, run(a))  # unless SIA merges it next
         elif k == "project_pr_merged":
             r = run(a)
+            r["left"] = None
             r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url")
             link = str(first_of(e, "pr_url", "url", "link") or "")
             number = first_of(e, "pr", "pr_number", "number")
@@ -617,6 +633,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             close(a, t)
             r = run(a)
             r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, str(e.get("reason") or "")
+            if r["left"] and r["state"] == "succeeded":
+                deliverables.append({"at": t, "agency": r["agency"], "kind": "pr", "number": r["left"]["number"], "left": True,
+                                     "summary": short(r["title"], TITLE_MAX), "run": a, "seat": r["seat"], "link": r["left"]["url"]})
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
                              "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
