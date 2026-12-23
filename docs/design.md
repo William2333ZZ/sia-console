@@ -67,10 +67,12 @@ python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--
 ```
 
 It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
-`plan.json`, `local-queue.json` and `items.json`. It reads no credentials. It writes a temporary file and renames it, so
+`plan.json`, `local-queue.json` and `items.json`. For the Lines it also reads the files that "The Lines of a home" names.
+It reads no credentials. It writes a temporary file and renames it, so
 the page never sees half a file. A file it cannot read is a line in `warnings`; the page shows it on the pages it touches.
 
-- `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else `default`.
+- `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else the one
+  that the Run's own record names, else `default`.
 - `--line <console.json>` shows a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
   Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`. The console adds a pattern to each
   station by its place in the list, so that they differ without colour; after ten the patterns begin again.
@@ -90,26 +92,44 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   "records": "read",                    // read | none (a new home) | unreadable; in the last two, counts are unknown
   "window": { "start": "…", "end": "…", "minutes": 60 },
   "agencies": ["sia", "my-app"],
-  "version": { "current": 203, "today": 2 },        // SIA's own versions
+  "version": { "current": 203, "today": 2 },        // SIA's own versions; a home that never installed one has the
+                                        // version it came with
   "run_stats": { "total": 295, "active": 1 },       // total: null = not known
   "orders_opened": 3,                   // Orders filed in a local home
   "unapproved": [{ "number": 4, "title": "…", "failed": false }],
                                         // open Orders without an approval; failed: its last Run did not do it, and
-                                        // approving runs it again. null when Orders are on GitHub
+                                        // approving runs it again. null: not known, as when Orders are on GitHub
+  "orders_open": 1,                     // all open Orders, approved or not. null: not known, for the same reasons
+  "lines": [{                           // the way of an Order, see below. null: the settings cannot be read
+    "name": "default", "copy": null,    // copy: the number of the installed package; null for SIA's own Line
+    "agencies": ["my-app"],             // who is on it now; empty: only an older Run was
+    "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
+                                        // pr (a pull request, left to a person) | version (SIA's own)
+    "keeper_approves": false,           // the keeper may approve its Orders, not only a person
+    "checks": [{ "agency": "my-app", "command": "npm test" }],
+    "purpose": "",                      // as the package says it
+    "stations": [{ "id": "review", "station": "review",
+      "by": "reviewer",                 // agent | reviewer (another agent) | kernel
+      "label": "", "does": "",          // a package's own words, left out where there are none
+      "back": { "to": "implement", "most": 2 } }]   // where work goes that does not pass; most: null = not known.
+                                        // "only": "clash": not for a failed check, only for a clash with newer work
+  }],                                   // a Line that cannot be read has "error", a sentence, and no stations
   "seats": [{
-    "id": 1, "harness": "claude-code", "machine": "local", "agency": "my-app", "state": "busy",   // busy | idle
+    "id": 1, "harness": "claude-code", "machine": "local", "state": "busy",   // busy | idle
+    "agency": "my-app",                 // whom it works for; when idle, whom it worked for last
     "models": { "implementer": "…" },
     "current": { "item": 4, "title": "…", "station": "implement", "model": "…", "last_line": "…" },
     "segments": [{
       "run": "a-0315", "item": 4, "title": "…", "agency": "my-app",
-      "category": "line", "line": "default",        // category "picking" is the Kernel choosing work
+      "category": "line", "line": "default",        // category "picking" is the Kernel choosing work, "kernel" a change
+                                                    // to the Kernel itself
       "station": "implement",                       // implement | review | check | land | pick | wait | triage
       "start": "…", "end": "…", "live": false       // end is after start, or the step is dropped with a warning
     }]
   }],
   "runs": [{                            // not over, or seen in the window
     "id": "a-0315", "item": 4, "ref": null,         // ref: link to the Order's issue
-    "title": "…", "agency": "my-app", "category": "line", "line": "default", "seat": 1,
+    "title": "…", "agency": "my-app", "category": "line", "line": "default", "line_copy": null, "seat": 1,
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
     "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
                                         // Kernel's own words on it. The inbox has no item for it
@@ -135,6 +155,26 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
 
 Nothing stands in for data that is not there: the pages say so, with the reason. Once live data was read, a failure keeps
 the last data and says "Contact lost". The tests' own factory is `test/fixtures/factory.json`.
+
+## The Lines of a home
+
+The Lines page and a Run's page draw a Line from `lines`. The exporter takes it from the home's own files, so the drawing
+is the Line that SIA follows, and it leaves out what they do not say.
+
+| What | Where in `kernel/` |
+|---|---|
+| Which Line a project is on | `config.json`: `projects.<name>.line`, else `line`, else `default` |
+| The Stations of a Line package, who is at each, and the ways back | `lines/<name>/<copy>/line/definition.json`; the copy is in `lines/<name>/current` |
+| Their names and what they do | `console.json` and `stations/*.json` in that folder |
+| The Stations of the default Line and how often a review may send work back | `sia/workflow.py` of the version in `versions/current`. It is read as text and never run |
+| How often the Kernel hands work back | `kernel/landing.py` of the stored Kernel in `kernels/current.json`, if the home has one |
+| How the work is delivered, and who may approve | `config.json`: `github.kind`, `merge_projects`, `keeper` |
+
+- Check and Deliver are the Kernel's. It adds them to every Line, and no Line can leave them out.
+- What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when
+  it has none, the page says so.
+- A Run is drawn on the copy of the Line that it went over. If the home does not have that copy any more, there is no drawing.
+- A change to the Kernel goes another way, with a person or the keeper in the middle of it. It has no drawing yet.
 
 ## The inbox
 
@@ -162,9 +202,11 @@ If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
 
 ## Reading a Run's page
 
-The page lists every visit to a Station in the order it happened, then the Stations that the records show no visit to.
+The drawing at the top is the Run's Line with this Run on it: each Station has the state of its last visit, how many visits
+there were and how long they took together, and only the ways back that this Run took are drawn. Below it the page lists
+every visit to a Station in the order it happened, then the Stations that the records show no visit to.
 
-- **Done**: the work went on from there. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
+- **Done**: the work went on from there. In the drawing, a review or a check says **Passed** instead. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
   records have no such Station although a later one was reached.
 - The records show that work went back, not why.
 - Deliver before Check is the normal order for SIA's own versions. The builder's wrap-up after a passed review counts as

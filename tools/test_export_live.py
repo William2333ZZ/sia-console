@@ -157,7 +157,12 @@ class LocalHome(ExportCase):
         d = export_live.build(home, 60, now=NOW)
         self.assertEqual(d["unapproved"], [{"number": 3, "title": "Waits", "failed": False}, {"number": 10, "title": "Failed", "failed": True}])
         self.assertEqual(self.d["unapproved"], [])
-        self.assertIsNone(self.build()["unapproved"], "Orders on GitHub: the records do not say")
+        self.assertEqual((d["orders_open"], self.d["orders_open"]), (3, 0))
+        on_github = self.build()
+        self.assertEqual((on_github["unapproved"], on_github["orders_open"]), (None, None), "Orders on GitHub: the records do not say")
+        (home / "kernel/state/local-queue.json").write_text("{broken", encoding="utf-8")
+        d = export_live.build(home, 60, now=NOW)
+        self.assertEqual((d["unapproved"], d["orders_open"]), (None, None), "a queue that cannot be read is not an empty one")
 
     def test_orders_filed_in_the_home_are_counted(self):
         opened = [{"time": T(12, 5), "event": "order_opened", "attempt": None, "issue": n} for n in (1, 2)]
@@ -726,6 +731,153 @@ class LineField(ExportCase):
         export_live.main(["x", str(self.home()), str(out), "--pipeline", f"other={pf}"])
         data = json.loads(out.read_text(encoding="utf-8"))
         self.assertTrue(any("other" in w for w in data["warnings"]))
+
+
+DEFAULT_SOURCE = """
+from sia import definition
+MAX_RETURNS = 3      # how often
+DEFAULT_DEFINITION = definition.parse({
+    "name": "default",
+    "nodes": [
+        {"id": "review", "kind": "agent", "station": "review", "needs": ["review-copy"], "criteria": SOME_LIST},
+        {"id": "work", "kind": "agent", "station": "implement", "brief": BRIEF[IMPLEMENTER]},
+        {"id": "review-copy", "kind": "gate", "needs": ["work"], "op": "review_copy"},
+    ],
+    "after": ["check", "install"],
+})
+"""
+PORT = {"name": "page-port", "purpose": "Port one page.", "nodes": [
+    {"id": "review", "kind": "agent", "station": "page-review", "role": "judge", "needs": ["review-copy"], "reject_to": "build", "max_reworks": 1},
+    {"id": "plan", "kind": "agent", "station": "page-plan", "role": "planner", "seat": "implementer"},
+    {"id": "build", "kind": "agent", "station": "implement", "role": "builder", "needs": ["plan"]},
+    {"id": "review-copy", "kind": "gate", "op": "review_copy", "role": "implementer", "needs": ["build"]}]}
+
+
+class HomeLines(ExportCase):
+    """`lines`: the way of an Order through this home, read from the home's own files."""
+
+    def lines(self, config, events=(), files=None, given=None):
+        home = self.home(config=config, events=list(events), inbox=None, plan=None)
+        for rel, content in (files or {}).items():
+            f = home / "kernel" / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+        self.d = export_live.build(home, 60, now=NOW, lines=given)
+        return self.d["lines"]
+
+    def on(self, line=None, **config):
+        return {"github": {"kind": "local"}, "projects": {"my-app": {"repo": "local/my-app", "check": ["npm", "run", "a b"], **({"line": line} if line else {})}}, **config}
+
+    def way(self, line):
+        return [(s["id"], s["by"], s["back"] and (s["back"]["to"], s["back"]["most"])) for s in line["stations"]]
+
+    def port(self, definition=PORT, **files):
+        return {"lines/page-port/current": "2", "lines/page-port/2/line/definition.json": definition,
+                "lines/page-port/2/line/stations/plan.json": {"name": "page-plan", "purpose": "Write the plan."},
+                "lines/page-port/2/line/console.json": {"stations": [{"id": "build", "label": "Port it"}]}, **files}
+
+    def test_a_new_home_has_the_default_line_and_does_not_make_up_its_limits(self):
+        [line] = self.lines(self.on())
+        self.assertEqual((line["name"], line["copy"], line["agencies"], line["delivers"]), ("default", None, ["my-app"], "copy"))
+        self.assertEqual(self.way(line), [("implement", "agent", None), ("review", "reviewer", ("implement", None)), ("check", "kernel", ("implement", None)), ("land", "kernel", None)])
+        self.assertEqual(line["checks"], [{"agency": "my-app", "command": "npm run 'a b'"}])
+
+    def test_the_default_line_is_the_one_of_the_version_and_the_kernel_in_use(self):
+        files = {"versions/current": "12", "versions/v-0012/tree/sia/workflow.py": DEFAULT_SOURCE,
+                 "kernels/current.json": {"current": "seed"}, "kernels/seed/kernel/landing.py": "MAX_HAND_BACKS = 4\n"}
+        [line] = self.lines(self.on(), files=files)
+        self.assertEqual(self.way(line), [("implement", "agent", None), ("review", "reviewer", ("implement", 3)), ("check", "kernel", ("implement", 4)), ("land", "kernel", None)])
+        extra = DEFAULT_SOURCE.replace('"nodes": [', '"nodes": [{"id": "plan", "kind": "agent", "station": "solution-design"},').replace('"brief": BRIEF', '"needs": ["plan"], "brief": BRIEF')
+        [line] = self.lines(self.on(), files={**files, "versions/v-0012/tree/sia/workflow.py": extra})
+        self.assertEqual(self.way(line)[:3], [("solution-design", "agent", None), ("implement", "agent", None), ("review", "reviewer", ("implement", 3))])
+        for broken in ("def (", "DEFAULT_DEFINITION = definition.parse(NODES)"):
+            [line] = self.lines(self.on(), files={**files, "versions/v-0012/tree/sia/workflow.py": broken})
+            self.assertEqual([s["id"] for s in line["stations"]], ["implement", "review", "check", "land"], broken)
+
+    def test_a_home_with_its_own_line_has_that_one_and_the_kernel_after_it(self):
+        [line] = self.lines(self.on("page-port"), files=self.port())
+        self.assertEqual((line["name"], line["copy"], line["purpose"]), ("page-port", 2, "Port one page."))
+        self.assertEqual(self.way(line), [("plan", "agent", None), ("build", "agent", None), ("review", "reviewer", ("build", 1)), ("check", "kernel", ("plan", None)), ("land", "kernel", None)])
+        self.assertEqual([(s.get("station"), s.get("label"), s.get("does")) for s in line["stations"]][:3], [("page-plan", "", "Write the plan."), ("implement", "Port it", ""), ("page-review", "", "")])
+        self.assertEqual(self.lines(self.on(line="page-port"), files=self.port())[0]["name"], "page-port", "a Line for every project")
+
+    def test_the_seat_says_who_does_it_before_the_role_does(self):
+        nodes = [{"id": "a", "kind": "agent", "seat": "implementer", "role": "reviewer"}, {"id": "b", "kind": "agent", "role": "reviewer"}]
+        [line] = self.lines(self.on("page-port"), files=self.port({"nodes": nodes}))
+        self.assertEqual([s["by"] for s in line["stations"]][:2], ["agent", "reviewer"])
+
+    def test_a_line_that_cannot_be_read_says_so_and_is_not_drawn(self):
+        [line] = self.lines(self.on("page-port"))
+        self.assertIn("not installed", line["error"])
+        self.assertNotIn("stations", line)
+        for definition in ("{broken", [], {"nodes": []}, {"nodes": "x"}, {"nodes": [{"id": "a", "kind": "agent", "needs": 3}]}, {"nodes": [{"id": "a", "kind": "agent", "station": ["x"]}]}):
+            [line] = self.lines(self.on("page-port"), files=self.port(definition))
+            self.assertIn("definition.json", line["error"], definition)
+        [line] = self.lines(self.on("page-port"), files=self.port(**{"lines/page-port/2/line/stations/bad.json": "{"}))
+        self.assertIn("stations/bad.json", line["error"])
+
+    def test_what_happens_at_the_end_is_what_the_settings_say(self):
+        gh = {"github": {"kind": "gh", "repo": "o/r"}}
+        self.assertEqual(self.lines(self.on(**gh))[0]["delivers"], "merge")
+        self.assertEqual(self.lines(self.on(merge_projects=False, **gh))[0]["delivers"], "pr")
+        self.assertEqual(self.lines(self.on(merge_projects=False))[0]["delivers"], "copy", "a home without GitHub always merges into its copy")
+
+    def test_sias_own_line_is_there_when_it_works_on_itself(self):
+        own = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}]
+        picking = [*own, {"time": T(12, 10), "event": "picking_started", "attempt": "a-0001"}]
+        self.assertEqual([x["agencies"] for x in self.lines(self.on())], [["my-app"]])
+        self.assertEqual([x["agencies"] for x in self.lines(self.on(), picking)], [["my-app"]], "picking is no Line")
+        for config, events in ((self.on(), own), (self.on(picking={"enabled": True}), ()), ({"github": {"kind": "local"}}, ())):
+            line = self.lines(config, events)[-1]
+            self.assertEqual((line["agencies"], line["delivers"], line["keeper_approves"]), (["sia"], "version", False))
+            self.assertEqual(line["stations"][2]["back"], {"to": "implement", "most": None, "only": "clash"})
+        acts = self.lines(self.on(keeper={"mode": "on", "orders": "act"}), own)
+        self.assertEqual([x["keeper_approves"] for x in acts], [False, True], "a project's Order always waits for a person")
+
+    def test_a_run_names_its_line_and_its_copy_which_stays_in_the_list(self):
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "line": {"name": "page-port", "number": 1}},
+               {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+               {"time": T(12, 11), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "build"},
+               {"time": T(12, 15), "event": "call_started", "attempt": "a-0001", "role": "reviewer", "station": "look"},
+               {"time": T(12, 18), "event": "call_started", "attempt": "a-0001", "role": "implementer", "station": "wrapup-ok"}]
+        old = {"nodes": [{"id": "build", "kind": "agent"}, {"id": "look", "kind": "agent", "seat": "reviewer", "needs": ["build"], "reject_to": "build"}]}
+        now_on, before = self.lines(self.on("page-port"), run, self.port(**{"lines/page-port/1/line/definition.json": old}))
+        self.assertEqual((now_on["copy"], now_on["agencies"], before["copy"], before["agencies"]), (2, ["my-app"], 1, []))
+        self.assertEqual([s["id"] for s in before["stations"]], ["build", "look", "check", "land"])
+        [r] = self.d["runs"]
+        self.assertEqual((r["line"], r["line_copy"]), ("page-port", 1))
+        self.assertEqual([s["station"] for s in r["stations"]], ["build", "look"], "the wrap-up after a passed review belongs to it")
+        gone = self.lines(self.on(), run)
+        self.assertEqual([x["name"] for x in gone], ["default"], "a Line that is gone from the home is not made up for its old Runs")
+
+    def test_a_run_is_at_deliver_from_the_moment_its_work_is_delivered(self):
+        run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+               {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}},
+               {"time": T(12, 18), "event": "candidate_checks_started", "attempt": "a-0001"}]
+        for event in ({"event": "project_pr_opened", "pr": 3}, {"event": "version_installed", "version": 2, "change_note": "x"}):
+            self.lines(self.on(), [*run, {"time": T(12, 20), "attempt": "a-0001", **event}, {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "succeeded"}])
+            self.assertEqual([s["station"] for s in self.d["runs"][0]["stations"]], ["check", "land"], event["event"])
+
+    def test_a_line_named_on_the_command_line_promises_no_package(self):
+        self.assertEqual(self.lines(self.on(), given={"my-app": "android-to-harmony"}), [])
+
+    def test_a_change_to_the_kernel_has_a_way_of_its_own(self):
+        ev = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},
+              {"time": T(12, 10), "event": "kernel_line_started", "attempt": "a-0001", "kernel": "k"}]
+        self.assertEqual([x["agencies"] for x in self.lines(self.on(), ev)], [["my-app"]])
+        self.assertEqual(self.d["runs"][0]["category"], "kernel")
+
+    def test_settings_that_cannot_be_read_leave_the_lines_unknown(self):
+        self.assertIsNone(self.lines(None))
+        self.assertIsNone(self.lines("{broken"))
+
+    def test_the_first_version_is_known_before_sia_installs_one(self):
+        seed = {"time": T(12, 1), "event": "seed_version_stored", "attempt": None, "version": 1}
+        self.lines(self.on(), [seed])
+        self.assertEqual(self.d["version"], {"current": 1, "today": 0})
+        self.lines(self.on(), [seed, {"time": T(12, 2), "event": "version_installed", "attempt": "a-0001", "version": 2, "change_note": "x"}])
+        self.assertEqual(self.d["version"]["current"], 2)
 
 
 class LinePackage(ExportCase):
