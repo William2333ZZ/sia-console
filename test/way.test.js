@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildConsole } from "../src/model.js";
 import { renderConsole, renderWay } from "../src/render.js";
 import { lineOfRun, runOnLine } from "../src/runs.js";
@@ -80,6 +81,14 @@ test("SIA's own Line and the projects' are one Line by name, and the count says 
   const vm = renderConsole(vmOf({ lines: [DEFAULT, OWN, PORT] }));
   assert.equal([...vm.lines.matchAll(/class="line-title"/g)].length, 3);
   assert.match(text(vm["lines-figures"]), /^2 Lines$/);
+});
+
+test("the Lines page and the README do not say that every Order goes over a Line: a change to the Kernel does not", () => {
+  for (const file of ["index.html", "README.md"]) {
+    const says = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.match(says, /The way an Order takes: [^|<]*SIA changes its own Kernel another way/, file);
+    assert.doesNotMatch(says, /every Order takes/i, file);
+  }
 });
 
 test("a Line of the home's own is drawn in its own words, and what it does not say is said to be missing", () => {
@@ -251,7 +260,7 @@ test("Home after a first Run whose pull request waits for the person: the first 
   const first = firstRun(vmOf({ runs: [run], lines: [ASKS] }, LIVE));
   assert.equal(first.says, "SIA took one Order from request to pull request #4 in 8 min. Merging it is your step.");
   assert.equal(first.next.title, "Merge pull request #4");
-  assert.match(renderFirstRun(first), /<a class="link" href="https:\/\/github\.com\/o\/app\/pull\/4"[^>]*>Open pull request #4<\/a>/);
+  assert.match(renderFirstRun(first), /<a class="link" href="https:\/\/github\.com\/o\/app\/pull\/4"[^>]*>Open pull request #4 on GitHub<\/a>/);
   for (const url of ["", "javascript:alert(1)", undefined]) {
     const html = renderFirstRun(firstRun(vmOf({ runs: [{ ...run, to_merge: { number: null, url } }], lines: [ASKS] }, LIVE)));
     assert.match(text(html), /Merge pull request Read the change/);

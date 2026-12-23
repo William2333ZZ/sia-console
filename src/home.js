@@ -90,7 +90,7 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
         title: "Now a project of your own",
         steps: [
           {
-            text: `This home is SIA's demo. Its two agents give fixed answers, so a new Order here would not do what you ask; the rest was the real SIA.\n\nFor real work, run this in a terminal${program ? "" : ", in your clone of SIA"}. SIA asks one question at a time and makes a home for your project. It needs Claude Code.`,
+            text: `This home is SIA's demo. Its two agents give fixed answers, so a new Order here would not do what you ask; the rest was the real SIA.\nFor real work, run this in a terminal${program ? "" : ", in your clone of SIA"}. SIA asks one question at a time and makes a home for your project. It needs Claude Code.`,
             command: `${program ?? "bin/sia"} start <your project's folder>`,
           },
         ],
@@ -98,7 +98,7 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
     : run.toMerge
       ? {
           title: `Merge ${run.toMerge.name}`,
-          steps: [{ text: "Read the change on GitHub and merge it. SIA leaves that to you, and its records do not say whether you have.", command: "", link: run.toMerge }, { text: order, command: "" }],
+          steps: [{ text: "Read the change and merge it. SIA leaves that to you, and its records do not say whether you have.", command: "", link: run.toMerge }, { text: order, command: "" }],
         }
       : {
           title: failed ? "What to do now" : "Your next Order",

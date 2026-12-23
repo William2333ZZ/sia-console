@@ -79,7 +79,7 @@ export function renderLatest(vm) {
 export function renderFirstRun(first) {
   if (!first) return "";
   const { run, cells, says, next } = first;
-  const steps = next.steps.map((s) => `<p class="next-text">${esc(s.text)}${s.link?.url ? ` <a class="link" href="${esc(s.link.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(s.link.name)}</a>` : ""}</p>${s.command ? `<code class="command">${esc(s.command)}</code>` : ""}`).join("");
+  const steps = next.steps.map((s) => `<p class="next-text">${esc(s.text)}</p>${s.link?.url ? `<p class="next-text"><a class="link" href="${esc(s.link.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(s.link.name)} on GitHub</a></p>` : ""}${s.command ? `<code class="command">${esc(s.command)}</code>` : ""}`).join("");
   return `${subHead("What SIA did", `<a href="${esc(runHref(run.id))}">Open the Run <span aria-hidden="true">→</span></a>`)}<p class="note">${esc(says)}</p>${cells.length ? renderWay(cells, "What happened to the Order, step by step", cellSays, false) : ""}<div class="next"><h3 class="next-title">${esc(next.title)}</h3>${steps}</div>`;
 }
 
