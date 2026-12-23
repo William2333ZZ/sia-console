@@ -470,13 +470,14 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .way-on { display: none; }
 .way-who > span:first-child > span { font-size: var(--text-read); line-height: 1; }
 .way-name { margin-top: var(--sp-10); font: 700 var(--text-section)/1.15 var(--display); letter-spacing: var(--track-close); }
-.way-n { margin-right: var(--sp-8); }
+.way-n { margin-right: var(--sp-2); }
 .way-says { font-size: var(--text-body); line-height: 1.6; color: var(--ink-2); }
 .way-says p, .way-state { margin-top: var(--sp-8); }
 .way-state { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-4) var(--sp-10); }
 .way-state .stamp { white-space: normal; }
 .way-back { margin-top: var(--sp-10); font-size: var(--text-note); line-height: 1.5; font-weight: 500; color: var(--ink); }
-.way-back::before { content: "↩ "; }
+/* The mark, and nothing to read out */
+.way-back::before { content: "↩ "; content: "↩ " / ""; }
 .flow li { display: grid; grid-template-columns: var(--col-n) minmax(0, auto) minmax(0, 1fr); gap: var(--sp-4) var(--sp-12); align-items: baseline; padding: var(--sp-10) 0; border-bottom: var(--line) solid var(--rule); }
 .flow-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); font-size: var(--text-body); font-weight: 500; }
 .flow .is-off .flow-name { color: var(--ink-3); }
@@ -523,7 +524,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
   .is-wide .way-name { margin-top: var(--sp-10); }
   .is-wide .way-says p { margin-top: var(--sp-8); }
   .is-wide .way-back { position: absolute; grid-column: auto; text-wrap: balance; top: calc(var(--lane) * var(--way-lane)); height: calc((var(--lanes) - var(--lane)) * var(--way-lane)); margin: 0 0 0 calc(var(--sp-20) + var(--lane) * var(--sp-16)); padding: var(--sp-6) var(--sp-10); border: var(--line) solid var(--ink-3); border-bottom: 0; line-height: 1.4; }
-  .is-wide .way-back::before { content: "▼"; position: absolute; left: 0; bottom: 0; transform: translateX(-50%); font-size: var(--text-label); line-height: 0.6; }
+  .is-wide .way-back::before { content: "▼"; content: "▼" / ""; position: absolute; left: 0; bottom: 0; transform: translateX(-50%); font-size: var(--text-label); line-height: 0.6; }
 }
 
 /* ---------- narrower screens ---------- */

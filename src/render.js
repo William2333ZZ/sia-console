@@ -404,7 +404,7 @@ export function renderWay(cells, label, says = () => "", wide = fitsWide(cells))
     const state = c.stateLabel ? `<p class="way-state">${stamp(c.stateLabel, ...CELL_STAMPS[c.state])}${c.took ? `<span class="st-dur">${esc(c.took)}</span>` : ""}</p>` : "";
     const mine = backs.map((b, lane) => (b.from === i ? `<p class="way-back" style="--lane:${lane};left:${pct(b.to)}%;right:${pct(cells.length - i - 0.6)}%">${esc(b.text)}</p>` : "")).join("");
     const who = `<p class="way-who"><span><span aria-hidden="true">${labelOf(WHO_MARKS, c.who, "?")}</span> ${esc(labelOf(WHO_LABELS, c.who, "Not known who"))}</span>${i < cells.length - 1 ? '<span class="way-on" aria-hidden="true">→</span>' : ""}</p>`;
-    const name = `<h3 class="way-name">${c.n === null ? "" : `<span class="way-n">${pad2(c.n)}</span>`}${esc(c.name)}</h3>`;
+    const name = `<h3 class="way-name">${c.n === null ? "" : `<span class="way-n">${pad2(c.n)}</span> `}${esc(c.name)}</h3>`;
     return `<li class="way-cell${c.who === "kernel" ? " is-kernel" : ""}"${c.state === "now" || c.state === "wait" ? ' aria-current="step"' : ""}>${who}${name}${state}${says(c)}${mine}</li>`;
   });
   return `<ol class="way${wide ? " is-wide" : ""}" style="--n:${cells.length};--lanes:${backs.length}" aria-label="${esc(label)}">${items.join("")}</ol>`;

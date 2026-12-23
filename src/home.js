@@ -87,7 +87,7 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
         title: "Now a project of your own",
         steps: [
           { text: "This is the home of SIA's demo. Its two agents are scripted and give fixed answers, so a new Order here would not do what you ask. The rest was the real SIA.", command: "" },
-          { text: "For real work, run this in a terminal. SIA asks one question at a time and makes a home for your project. It needs Claude Code.", command: `${program ?? "bin/sia"} start <your project's folder>` },
+          { text: `For real work, run this in a terminal${program ? "" : ", in your clone of SIA"}. SIA asks one question at a time and makes a home for your project. It needs Claude Code.`, command: `${program ?? "bin/sia"} start <your project's folder>` },
           { text: "Then open that home here. In the console's folder:", command: "npm start -- --home <the home it made>" },
         ],
       }

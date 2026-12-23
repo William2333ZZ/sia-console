@@ -186,8 +186,10 @@ test("the demo's home says that its agents are scripted, and how to go on with a
   const { next } = firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], seats: FAKE }, LIVE), { program: "/u/sia/bin/sia" });
   assert.match(next.steps[0].text, /scripted and give fixed answers/);
   assert.deepEqual(next.steps.map((s) => s.command), ["", "/u/sia/bin/sia start <your project's folder>", "npm start -- --home <the home it made>"]);
-  assert.match(renderFirstRun(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE, { title: evil })], seats: FAKE }, LIVE), { program: evil })), /&lt;img/);
-  assert.doesNotMatch(renderFirstRun(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE, { title: evil })], seats: FAKE }, LIVE), { program: evil })), /<img/);
+  assert.match(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], seats: FAKE }, LIVE)).next.steps[1].text, /in a terminal, in your clone of SIA\./, "the console does not know where SIA's program is");
+  const html = renderFirstRun(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE, { title: evil })], seats: FAKE }, LIVE), { program: evil }));
+  assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img/);
 });
 
 test("that block is for the first Run only, and only when the data can tell it", () => {
