@@ -56,7 +56,7 @@ h1:focus, h1:focus-visible { outline: none; }
   display: flex; align-items: baseline; gap: var(--sp-20);
 }
 .brand { display: inline-flex; align-items: baseline; gap: var(--sp-14); min-width: 0; }
-.brand-mark { font: 700 var(--text-brand)/1 var(--display); letter-spacing: var(--track-tight); }
+.brand-mark { flex: none; font: 700 var(--text-brand)/1 var(--display); letter-spacing: var(--track-tight); }
 .brand-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .xhead-meta { margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--sp-24); }
 .meta-clock { display: inline-flex; align-items: center; gap: var(--sp-8); white-space: nowrap; color: var(--ink-2); }

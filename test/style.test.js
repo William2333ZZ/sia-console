@@ -84,6 +84,11 @@ test("the Seat under the pointer or with the focus lies over the next ones, or t
   assert.match(app(), /\.frow:hover, \.frow:focus-within \{ z-index: 6; \}/);
 });
 
+test("the name SIA keeps its line, however long the path of the home beside it is", () => {
+  assert.match(rule(".brand-mark"), /flex: none/, "text here may break anywhere, so it would give way first");
+  assert.match(rule(".brand-sub"), /min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap/);
+});
+
 test("the menu is one line across the page, three columns on a narrow one, and its words always show", () => {
   assert.match(rule(".nav"), /display: flex; justify-content: space-between/);
   assert.match(upTo("68.75"), /\.nav \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
