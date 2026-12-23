@@ -371,7 +371,9 @@ test("before the data was read once, nothing is said to be clear", () => {
   const needs = needsSummary(READY({ home: LOCAL }), { loading: true });
   assert.equal(needs.state, "loading");
   assert.equal(menu(needs), "");
-  assert.equal(heading(READY({ home: LOCAL }), { loading: true }), "");
+  const panel = renderWaiting(READY({ home: LOCAL }), { loading: true });
+  assert.match(panel, /Loading…/);
+  assert.doesNotMatch(panel, /Nothing is waiting on you|No Order waits|No Run is stopped|clear/);
 });
 
 test("a home that is not set up counts what it can read, and says that the rest is not known", () => {

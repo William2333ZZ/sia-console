@@ -600,7 +600,7 @@ export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, t
 export function renderWaiting(st, page = {}) {
   const d = st.data;
   if (st.available === false) return empty("This page needs the local server.", "Open the console with <code>npm start</code>.");
-  if (!d) return empty("Loading…");
+  if (!d || page.loading) return empty("Loading…");
   const needs = needsSummary(st, page);
   const lost = needs.state === "lost";
   const { gap = false } = page;
