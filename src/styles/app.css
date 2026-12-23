@@ -295,7 +295,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .ftip {
   display: none; position: absolute; z-index: 5; top: calc(100% + var(--sp-10));
   --tw: min(var(--tip), 100cqw); width: var(--tw);
-  left: max(calc(var(--at) * -1cqw), min(0rem, calc((100 - var(--at)) * 1cqw - var(--tw)))); /* 0rem, not 0: min() of a number and a length is invalid */
+  left: max(calc(var(--at) * -1cqw), min(var(--sp-0), calc((100 - var(--at)) * 1cqw - var(--tw)))); /* --sp-0, not 0: min() of a number and a length is invalid */
   padding: var(--sp-10) var(--sp-12); background: var(--ink); color: var(--paper);
   font-size: var(--text-note); line-height: 1.45; pointer-events: none;
 }
@@ -463,7 +463,6 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .cap-line b { font: 700 var(--text-stat)/0.95 var(--display); letter-spacing: var(--track-tight); color: var(--ink); }
 .meter { height: var(--meter); margin: var(--sp-14) 0 var(--sp-8); background: var(--wash); }
 .meter i { display: block; height: 100%; background: var(--ink); }
-.meter.is-full i { background: var(--danger); }
 
 /* ---------- footer ---------- */
 
@@ -513,15 +512,17 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
   .nav-name { font-size: var(--text-note); }
   .nav-c { display: none; }
   .is-alert > .nav-name::after { content: ""; display: inline-block; width: var(--sp-6); height: var(--sp-6); margin-left: var(--sp-4); vertical-align: 0.1em; background: var(--accent); }
+  .msg { padding-right: 0; }
   .composer { padding-inline: var(--sp-12); }
   .composer-hint { display: none; }
   .composer-bar .btn { margin-left: auto; }
   .prop-foot .btn { flex: 1 1 auto; }
 
-  :root { --row-label: 3.4rem; --row-gap: 0.5rem; }
+  .fmap, .legend { --row-label: var(--row-label-small); --row-gap: var(--sp-8); }
   .fmap { padding-inline: var(--sp-10); }
   .fgrid { inset-inline: var(--sp-10); }
   .frow-label em { display: none; }
+  .frow.is-waiting .frow-label b { color: var(--accent); }
   .legend { margin-left: 0; }
   .legend .is-apart { padding-left: 0; border-left: 0; }
   .seats { grid-template-columns: minmax(0, 1fr); }

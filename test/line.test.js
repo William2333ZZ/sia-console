@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildConsole, buildLine, buildCapacities, harnessLabel, inkFor, tokenText, STATION_LABELS, LINE_LABELS } from "../src/model.js";
-import { renderConsole, renderHeader, renderLineBoard } from "../src/render.js";
+import { buildConsole, buildLine, buildCapacities, harnessLabel, tokenText, STATION_LABELS, LINE_LABELS } from "../src/model.js";
+import { renderConsole, renderLineBoard, renderLinesSide } from "../src/render.js";
+import { renderRun } from "../src/pages.js";
 
 const live = JSON.parse(readFileSync(new URL("../design/live-example.json", import.meta.url), "utf8"));
 const WIN = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00", minutes: 120 };
@@ -20,13 +21,13 @@ const LINE = { line: "android-to-harmony", stations: [
   { id: "pick", label: "不该出现", color: "#ffffff" },
 ] };
 
-test("没给 line：页面和以前一样（没有 line 视图模型，旧图例，旧面板）", () => {
+test("without a Line pack there is no board and the legend has the built-in Stations", () => {
   const vm = buildConsole(live);
   assert.equal(vm.line, null);
   const html = renderConsole(vm);
-  assert.match(html.timeline, /class="swatch st-implement"/);
-  assert.doesNotMatch(html.timeline, /Kernel chores/);
-  assert.doesNotMatch(html.pipelines, /line-row/);
+  assert.match(html.timeline, /class="sw st-implement"/);
+  assert.doesNotMatch(html.timeline, /st-line/);
+  assert.doesNotMatch(html.pipelines, /data-station/);
 });
 
 test("line 不是对象、stations 缺了或没有可用的站：当作没给", () => {
@@ -43,60 +44,50 @@ test("站名和颜色来自 line.stations；没写名字用内置名再用 id；
   assert.deepEqual(l.chores.map((c) => c.id), ["pick", "triage", "wait"]);
 });
 
-test("时间线的段：Line 里的站用 Line 的颜色和名字，杂务用固定类，没见过的站灰色", () => {
+test("on the timeline a Station of the Line has the Line's name and colour, a chore its own drawing, an unknown one the plain outline", () => {
   const html = renderConsole(buildConsole(base({ line: LINE }))).timeline;
-  const segs = [...html.matchAll(/<li class="seg ([^"]*)"[^>]*style="([^"]*)"/g)];
-  assert.equal(segs.length, 3);
-  assert.match(segs[0][1], /st-line/);
-  assert.match(segs[0][2], /--fill:#aa66cc/);
-  assert.match(html, /<span class="seg-text">转写/);
-  assert.match(segs[1][1], /st-pick/);
-  assert.match(segs[2][1], /st-unknown/);
-  assert.doesNotMatch(segs[2][2], /--fill/);
+  const bars = [...html.matchAll(/<a class="fbar ([^"]*)"[^>]*style="([^"]*)"/g)];
+  assert.equal(bars.length, 3);
+  assert.match(bars[0][1], /st-line/);
+  assert.match(bars[0][2], /--fill:#aa66cc/);
+  assert.match(html, /<b>转写 · #1<\/b>/);
+  assert.match(bars[1][1], /st-pick/);
+  assert.match(bars[2][1], /st-unknown/);
+  assert.doesNotMatch(bars[2][2], /--fill/);
 });
 
-test("图例：Line 的站在前，Kernel 的杂务单独一组", () => {
+test("the legend: the Line's Stations first, then the Kernel's chores behind a stroke, and no Station of the default Line", () => {
   const html = renderConsole(buildConsole(base({ line: LINE }))).timeline;
   const legend = html.slice(html.indexOf('<ul class="legend">'));
-  assert.ok(legend.indexOf("转写") < legend.indexOf("Kernel chores"));
-  for (const w of [STATION_LABELS.pick, STATION_LABELS.triage, STATION_LABELS.wait]) assert.ok(legend.indexOf("Kernel chores") < legend.indexOf(w), w);
+  const apart = legend.indexOf('<li class="is-apart">');
+  assert.ok(legend.indexOf("转写") > 0 && legend.indexOf("转写") < apart);
+  for (const w of [STATION_LABELS.pick, STATION_LABELS.triage, STATION_LABELS.wait]) assert.ok(apart < legend.indexOf(w), w);
   assert.ok(!legend.includes(STATION_LABELS.implement) && !legend.includes(STATION_LABELS.review));
 });
 
-test("色块上的字色按底色取黑或白，对比度 >= 4.5", () => {
-  const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
-  for (const c of ["#000000", "#ffffff", "#aa66cc", "#336699", "#f0c36d", "#777777", "#808080"]) {
-    const ink = inkFor(c);
-    const [a, b] = [lum(c), lum(ink)].sort((x, y) => y - x);
-    assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `${c} ${ink}`);
-  }
-});
-
-test("产线面板：一行画各站，在跑的亮着，blocked 的发灰并写 why（已转义），替换原来的面板", () => {
+test("the Line's board takes the place of the pipelines: its Stations in order, running, idle or blocked with its why, escaped", () => {
   const html = renderConsole(buildConsole(base({ line: LINE, pipelines: { harmony: { stages: [] } } })));
-  assert.doesNotMatch(html.pipelines, /Stations of this Line|Setup/);
-  const row = renderLineBoard(buildLine(LINE, base().seats));
-  assert.match(row, /<h2>Line<\/h2>/);
-  assert.ok(row.includes(LINE_LABELS["android-to-harmony"]));
-  const items = [...row.matchAll(/<li class="line-st ([^"]*)" data-station="([^"]*)"/g)].map((m) => [m[2], m[1]]);
-  assert.deepEqual(items, [["translate", "is-running"], ["verify", "is-blocked"], ["pack", "is-idle"]]);
-  assert.match(row, /缺真机 &lt;b&gt;/);
-  assert.doesNotMatch(row, /<b>/);
-  assert.match(row, /<span class="line-state">Blocked<\/span>/);
-  assert.match(row, /<span class="line-state">Running<\/span>/);
-  assert.equal(renderLineBoard(null), "");
+  assert.doesNotMatch(html.pipelines, /data-pipeline|Stages/);
+  const board = renderLineBoard(buildLine(LINE, base().seats));
+  assert.ok(board.includes(LINE_LABELS["android-to-harmony"]));
+  const items = [...board.matchAll(/<li([^>]*) data-station="([^"]*)"([^>]*)>[\s\S]*?<\/li>/g)];
+  assert.deepEqual(items.map((m) => [m[2], /is-off/.test(m[1]), /aria-current/.test(m[3])]), [["translate", false, true], ["verify", true, false], ["pack", false, false]]);
+  assert.match(items[0][0], /class="stamp solid"[\s\S]*Running/);
+  assert.match(items[1][0], /class="stamp thick"[\s\S]*Blocked[\s\S]*缺真机 &lt;b&gt;/);
+  assert.match(items[2][0], /Idle/);
+  assert.doesNotMatch(board, /<b>/);
 });
 
-test("blocked 的站即使有 Agent 在上面也是灰的，不算在跑", () => {
+test("a blocked Station is blocked even with an Agent on it, not running", () => {
   const l = buildLine({ stations: [{ id: "translate", state: "blocked", why: "x" }] }, base().seats);
-  assert.match(renderLineBoard(l), /line-st is-blocked/);
-  assert.doesNotMatch(renderLineBoard(l), /is-running/);
+  assert.match(renderLineBoard(l), /<li class="is-off" data-station="translate">/);
+  assert.doesNotMatch(renderLineBoard(l), /Running|aria-current/);
 });
 
-test("Run 详情的各站也用 Line 的颜色", () => {
+test("the Run page draws the Line's Stations in the Line's colours too", () => {
   const data = base({ line: LINE, runs: [{ id: "a-1", state: "running", started: WIN.start, stations: [{ station: "translate", start: WIN.start, end: WIN.end }] }] });
-  const html = renderConsole(buildConsole(data, { runId: "a-1" })).detail;
-  assert.match(html, /st-line" style="--fill:#aa66cc/);
+  const html = renderRun(buildConsole(data), "a-1");
+  assert.match(html, /class="st-line" style="--fill:#aa66cc/);
   assert.match(html, /转写/);
 });
 
@@ -104,17 +95,17 @@ test("程序名单：opencode 显示 OpenCode", () => {
   assert.equal(harnessLabel("opencode"), "OpenCode");
   const html = renderConsole(buildConsole({ ...base(), seats: [{ id: 1, harness: "opencode", state: "idle" }] }));
   assert.match(html.timeline, /Seat 1 · OpenCode/);
+  assert.match(html.seats, />OpenCode</);
 });
 
 test("套餐用量：词元数 / 上限，不显示百分比；旧的百分比照旧", () => {
   const c = buildCapacities([{ harness: "opencode", tokens_today: 1200000, tokens_limit: 5000000 }, { harness: "claude-code", percent: 55 }], Date.now());
   assert.equal(c[0].percent, null);
   assert.deepEqual([c[0].tokens.usedText, c[0].tokens.limitText], ["1.2M", "5M"]);
-  const html = renderHeader(buildConsole(base({ capacity: [{ harness: "opencode", tokens_today: 1200000, tokens_limit: 5000000 }] })));
-  assert.match(html, /1\.2M \/ 5M/);
-  assert.match(html, /tokens today \/ limit/);
+  const html = renderLinesSide(buildConsole(base({ capacity: [{ harness: "opencode", tokens_today: 1200000, tokens_limit: 5000000 }] })));
+  assert.match(html, /<b>1\.2M<\/b>of 5M tokens today/);
   assert.doesNotMatch(html, /%|progressbar/);
-  assert.match(renderHeader(buildConsole(base({ capacity: [{ harness: "claude-code", percent: 55 }] }))), /55%/);
+  assert.match(renderLinesSide(buildConsole(base({ capacity: [{ harness: "claude-code", percent: 55 }] }))), /55%/);
 });
 
 test("套餐用量：词元数缺了、上限为 0、不是数字时当没有", () => {

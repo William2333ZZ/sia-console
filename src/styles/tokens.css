@@ -86,6 +86,7 @@
   --composer-text: 6rem;
   --draft-text: 5.75rem;
   --row-label: 6rem;
+  --row-label-small: 3.4rem;
   --row-gap: 0.875rem;
   --row-track: 1.875rem;
   --axis: 1.625rem;
@@ -109,7 +110,6 @@
   --col-who: 4rem;
   --bar: 0.625rem;
   --meter: 0.5rem;
-  --stripe: 0.1875rem;
 
   /* Motion */
   --dur-hover: 0.12s;
@@ -180,9 +180,9 @@
   --panel-rule: #c9c6da;
   --panel-accent: #4a36c9;
   --panel-danger: #b42318;
-  --tl-strong: #7f79a8;
+  --tl-strong: #9690c2;
   --tl-mid: #645e8b;
-  --tl-light: #403b69;
+  --tl-light: #3c3763;
   --tl-edge: #6d6798;
   --tl-grid: #211d3f;
   --live-strong: #c4bbff;

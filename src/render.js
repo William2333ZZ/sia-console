@@ -224,7 +224,7 @@ function renderSeat(vm, seat) {
   const c = seat.current;
   const run = vm.runs.find((r) => r.id === seat.currentRun);
   const state = seatWaits(seat) ? stamp(STATION_LABELS.wait, "act", "◐") : stamp(c?.stationLabel || seat.stateLabel, "solid", "●");
-  const title = c?.title || run?.title || (c ? "" : "Busy, with no detail of the current work");
+  const title = c?.title || run?.title || (seat.busy ? (c ? "" : "Busy, with no detail of the current work") : "Waiting for a decision");
   const meta = dots([orderRef(c?.item), run?.totalText && esc(run.totalText), esc(c?.model)]);
   return `<li class="seat ${seatClass(seat)}">${top(state)}<p class="seat-title">${esc(title)}</p>${meta ? `<p class="seat-meta">${meta}</p>` : ""}<p class="seat-meta">${where}</p>${c?.lastLine ? `<p class="seat-last">${esc(c.lastLine)}</p>` : ""}${seat.currentRun ? seatLink(seat.currentRun, "Run") : ""}</li>`;
 }
@@ -246,17 +246,20 @@ export const deliveredLink = (d) => (d.link ? (d.link.url ? `<a href="${esc(d.li
 const DECISION_STAMPS = { thinking: ["dash", "◐"], approved: ["", "✓"], rejected: ["thick", "✕"], answered: ["", "↵"] };
 export const decisionStamp = (d) => stamp(d.kindLabel || "Unknown", ...labelOf(DECISION_STAMPS, d.kind, UNKNOWN));
 
+/** What the export calls the decision Agent. */
+const DECIDER = "decision-maker";
+
 export function renderDecisions(d) {
   const older = d.total - d.items.length;
-  const head = subHead("Decided", d.total ? `${d.total} in all` : "");
+  const head = subHead("Decided", d.total ? `${d.total} recent` : "");
   if (!d.items.length) return `${head}${empty("No decisions yet.", "When the decision Agent settles something for you, its choice and its reason are listed here.")}`;
   const rows = d.items
     .map((i) => {
       const when = i.kind === "thinking" && i.ago ? `for ${i.ago}` : (i.at ?? "time unknown");
-      return `<li class="drow"><p class="drow-top"><span class="d-time">${esc(when)}</span>${decisionStamp(i)}${i.waited ? `<span class="d-time">${esc(i.waited)}</span>` : ""}</p><p class="d-subj">${esc(i.subject)}</p>${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}</li>`;
+      return `<li class="drow"><p class="drow-top"><span class="d-time">${esc(when)}</span>${decisionStamp(i)}${i.waited ? `<span class="d-time">${esc(i.waited)}</span>` : ""}${i.by && i.by !== DECIDER ? `<span class="d-time">${esc(i.by)}</span>` : ""}</p><p class="d-subj">${esc(i.subject)}</p>${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}</li>`;
     })
     .join("");
-  return `${head}<p class="hint note">Made by the decision Agent, newest first.</p><ul>${rows}</ul>${older > 0 ? `<p class="hint note">${older} older not listed.</p>` : ""}`;
+  return `${head}<p class="hint note">Made by the decision Agent unless a row says otherwise, newest first.</p><ul>${rows}</ul>${older > 0 ? `<p class="hint note">${older} older not listed.</p>` : ""}`;
 }
 
 export function renderFeed(f) {
@@ -266,9 +269,18 @@ export function renderFeed(f) {
   return `${head}<ul class="dispatches">${rows}</ul>`;
 }
 
+/** tools/export_live.py keeps the newest 60 deliveries, so a day that fills them all may have had more. */
+const EXPORTED_DELIVERIES = 60;
+function deliveredToday({ counted, today }) {
+  if (!counted) return null;
+  const count = today.reduce((sum, t) => sum + n(t.count), 0);
+  return `${count}${count >= EXPORTED_DELIVERIES ? "+" : ""}`;
+}
+
 export function renderResultsFigures(vm) {
-  const { today } = vm.deliverables;
-  return (vm.version === null ? "" : figure(versionText(vm.version), "current")) + figure(today.reduce((sum, t) => sum + n(t.count), 0), "delivered today") + figure(vm.decisions.total, vm.decisions.total === 1 ? "decision" : "decisions");
+  const today = deliveredToday(vm.deliverables);
+  const { total } = vm.decisions;
+  return (vm.version === null ? "" : figure(versionText(vm.version), "current")) + figure(today, "delivered today") + figure(total, total === 1 ? "recent decision" : "recent decisions");
 }
 
 /** What a deliverable is called in the big type: a version by its number, a pull request too, anything else by its word. */
@@ -300,7 +312,8 @@ export function renderDeliverables(dv, runs = []) {
       return `<li class="rel"><h3 class="rel-ver${word ? " is-word" : ""}">${esc(text)}</h3><div><p class="rel-sum">${esc(d.summary || "No summary is recorded.")}</p><p class="rel-meta">${meta}</p></div></li>`;
     })
     .join("");
-  return `${head}<ol>${rows}</ol>`;
+  const byAgency = dv.counted && dv.today.length > 1 ? `<p class="hint note">Today: ${dots(dv.today.map((t) => `${esc(t.label)} ${n(t.count)}`))}</p>` : "";
+  return `${head}${byAgency}<ol>${rows}</ol>`;
 }
 
 // ---------- Lines ----------
@@ -363,14 +376,18 @@ export function renderLines(vm) {
   return p.items.length ? p.items.map(renderPipeline).join("") : `${subHead("Lines")}${empty(`${p.filter.join(", ")}: no Line data.`)}`;
 }
 
-const allNeeds = (vm) => (vm.pipelines?.items ?? []).flatMap((p) => p.needs ?? []);
 /** How many things the Lines in the data still want from the person; null when the data has no Line that says. */
-export const linesOpen = (vm) => (vm?.pipelines?.items.some((p) => p.needs) ? allNeeds(vm).filter((o) => !o.done).length : null);
+export function linesOpen(vm) {
+  const says = (vm?.pipelines?.items ?? []).filter((p) => p.needs);
+  return says.length ? says.reduce((sum, p) => sum + p.needsOpen, 0) : null;
+}
 
 function renderLineNeeds(vm) {
   const open = linesOpen(vm);
   if (open === null) return "";
-  const rows = allNeeds(vm).map((o) => `<li><p class="need-top"><b>${esc(o.item)}</b>${o.done ? stamp("Given", "", "✓") : stamp("Not given", "accent", "◐")}</p><p class="hint">${dots([esc(o.why), o.stage && `${o.done ? "for" : "blocks"} ${stageNum(o.stage)}`])}</p></li>`).join("");
+  const lines = vm.pipelines.items;
+  const all = lines.flatMap((p) => (p.needs ?? []).map((o) => ({ ...o, agency: lines.length > 1 ? p.agencyLabel : "" })));
+  const rows = all.map((o) => `<li><p class="need-top"><b>${esc(o.item)}</b>${o.done ? stamp("Given", "", "✓") : stamp("Not given", "accent", "◐")}</p><p class="hint">${dots([esc(o.agency), esc(o.why), o.stage && `${o.done ? "for" : "blocks"} ${stageNum(o.stage)}`])}</p></li>`).join("");
   return `${subHead("Only you can give", `${open} open`)}${rows ? `<ul class="needs-list">${rows}</ul>` : empty("Nothing is needed from you.")}`;
 }
 
@@ -453,9 +470,9 @@ function renderWaitingItem(it, st, off) {
   const { head, rest } = splitHead(it);
   const triage = it.triage ? `<div class="triage"><p class="triage-label">Triage suggests</p><p>${esc(it.triage)}</p></div>` : "";
   let controls = `<p class="hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
-  if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div></div>`;
+  if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div></div>`;
   if (takes.includes("accept"))
-    controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div></div>`;
+    controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div></div>`;
   return slip({ attr: ` data-item="${esc(it.n)}"`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, body: `${rest ? `<div class="slip-text">${prose(rest)}</div>` : ""}${triage}${controls}` });
 }
 

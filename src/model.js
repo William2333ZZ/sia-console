@@ -142,7 +142,7 @@ export function clipSegment(seg, win, now = null) {
   const ce = Math.min(e, win.end);
   const left = round2(toPct(cs, win));
   const width = round2(toPct(ce, win) - toPct(cs, win));
-  return { startMs: cs, endMs: ce, left, width, clippedStart: s < win.start, clippedEnd: e > win.end };
+  return { startMs: cs, endMs: ce, left, width, clippedStart: s < win.start };
 }
 
 /** Merges neighbouring segments of one Run and Station that touch (gap <= MERGE_GAP_MS); input sorted by start. */
@@ -253,7 +253,6 @@ function cleanSegments(rawSegs, win, now) {
       startMs: clip.startMs,
       endMs: clip.endMs,
       clippedStart: clip.clippedStart,
-      clippedEnd: clip.clippedEnd,
       realStart: starts.get(raw) ?? toMs(raw.start),
       raw: 1,
     });
@@ -455,20 +454,6 @@ function hexColor(v) {
   return `#${h.toLowerCase()}`;
 }
 
-function luminance(hex) {
-  const c = [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-}
-
-/** Black or white text on a block, whichever contrasts more (>= 4.5:1 on any colour). */
-export function inkFor(hex) {
-  const l = luminance(hex);
-  return (l + 0.05) / (0 + 0.05) >= (1.05) / (l + 0.05) ? "#000000" : "#ffffff";
-}
-
 /**
  * Line pack -> view model. No line, not an object, or no usable Station: null (the page is as without --line).
  * Station fields: id, label (else the built-in name, else the id), color (#rgb / #rrggbb, anything else is grey), state (blocked = greyed), why.
@@ -489,7 +474,6 @@ export function buildLine(raw, rawSeats = []) {
       id,
       label: str(s.label ?? s.name).trim() || stationLabel(id),
       color,
-      ink: color ? inkFor(color) : null,
       state,
       blocked: state === "blocked",
       why: str(s.why),
@@ -504,7 +488,7 @@ export function buildLine(raw, rawSeats = []) {
     const s = byId.get(id);
     if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: false };
     if (!s.color) return { cls: "st-unknown", style: "", label: s.label, known: true };
-    return { cls: "st-line", style: `--fill:${s.color};--on-station:${s.ink}`, label: s.label, known: true };
+    return { cls: "st-line", style: `--fill:${s.color}`, label: s.label, known: true };
   };
   return {
     name: str(raw.name),
@@ -850,6 +834,7 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
     count: shown.length,
     total: all.length,
     all, // whatever the filter
+    counted: Array.isArray(rawList), // an older export lists no deliverables, so how many there were today is not known
     items: shown.slice(0, limit),
     filter: wanted.map((a) => agencyLabel(a)),
     today: order.map((a) => ({ agency: a, label: agencyLabel(a), count: today.get(a) })),
@@ -1042,7 +1027,6 @@ function describeRun(raw, now, names, paintOf, today) {
     picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),
     state,
     stateLabel: labelOf(RUN_STATE_LABELS, state, state || "State unknown"),
-    stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
     startMs: s0,
     startedAt: formatDateTime(raw.started),
     // A Run of another day says which one, also where only its times are shown
@@ -1208,7 +1192,6 @@ export function buildConsole(data, opts = {}) {
     moment: formatMoment(d.generated_at),
     day: formatDay(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
-    versionToday: num(ver.today),
     // null: not known. Never 0 for records that were not read.
     runsTotal: records === "read" ? num(runs.total) : null,
     runsActive: num(runs.active),
