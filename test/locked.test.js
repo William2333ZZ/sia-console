@@ -24,7 +24,12 @@ function tab(storage, fetch, hash = "") {
     it.locked = x;
     it.locks += x ? 1 : 0;
   };
-  const it = { locked: null, locks: 0, ...door({ fetch, storage: typeof storage === "function" ? storage : () => storage, pause: () => new Promise((ok) => setTimeout(ok, 5)), onLock }) };
+  let pauses = 0;
+  const pause = () => {
+    if (++pauses > 2000) throw new Error("The tab asks without end"); // a fault then fails the test and does not hang it
+    return new Promise((ok) => setTimeout(ok, 5));
+  };
+  const it = { locked: null, locks: 0, ...door({ fetch, storage: typeof storage === "function" ? storage : () => storage, pause, onLock }) };
   it.status = async (url = LIVE, options = {}) => (await it.ask(url, { ...options, waits: false })).status;
   it.take(hash);
   return it;
@@ -96,13 +101,22 @@ test("a click in a locked tab ends with the server's answer and is not sent agai
   const sent = [];
   const it = tab(storageOf(new Map()), (url, options) => (sent.push(options.method), s.fetch(url, options)));
   const clicked = it.ask("./api/waiting/stop", { body: { confirm: true } });
-  while (!it.locked) await new Promise(setImmediate);
+  for (let i = 0; !it.locked && i < 1000; i++) await new Promise((ok) => setTimeout(ok, 5));
+  assert.ok(it.locked);
   it.take(s.hash);
   assert.equal(await it.status(), 200);
   const answer = await clicked;
   assert.equal(answer.status, 401);
   assert.match((await answer.json()).error, /opens only with its link/, "it is still there to be read");
   assert.deepEqual(sent, ["POST", undefined]);
+});
+
+test("a key is kept also while there is no data yet, but not when the server refuses every request of that kind", async () => {
+  for (const [status, stays] of [[503, true], [405, false], [404, false]]) {
+    const kept = new Map();
+    assert.equal(await tab(storageOf(kept), async () => new Response("", { status }), "#key=of-a-login").status(), status);
+    assert.equal(kept.has("sia-key"), stays, `after ${status}`);
+  }
 });
 
 test("a browser that keeps nothing has the key in the tab itself", async () => {

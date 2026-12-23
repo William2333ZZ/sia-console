@@ -62,7 +62,8 @@ export function door({ fetch, storage, pause, onLock }) {
       const post = body === undefined ? { headers } : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
       const res = await fetch(url, { cache: "no-store", ...post });
       if (res.status !== 401) {
-        if (res.ok && key && key === tried) keep(key);
+        // 503: the data is not there yet, and the server says so only to a page that it knows
+        if ((res.ok || res.status === 503) && key && key === tried) keep(key);
         if (res.status !== 405) lock(null); // a server that only shows refuses every write, known page or not
         return res;
       }
