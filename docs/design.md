@@ -185,7 +185,10 @@ is the Line that SIA follows, and it leaves out what they do not say.
 - The default Line is drawn only from a workflow that was read. A home that has no version yet gets the two Stations that SIA
   comes with; so does an older version, whose workflow has no definition. Otherwise the Line has an error.
 - The command of a project's check is not exported: a setting may hold a secret, and `live.json` is shown to others too
-  (`tools/serve.py`). A package's own words on itself are exported, cut to a few hundred characters.
+  (`tools/serve.py`). It is also taken out of every text of the records that quotes it, whole or cut: "the project's check"
+  stands there instead, or "…" for a part of it that may be a secret by itself. A command of one plain word stays, and so does
+  what a check printed, unless it is a part of the command. A package's own words on itself are exported, cut to a few hundred
+  characters.
 - What is wrong with one Line or setting is that Line's `error`, and the rest is exported. A Line of more than 100 steps is
   not drawn. A number that JSON does not have is written as null.
 - What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when

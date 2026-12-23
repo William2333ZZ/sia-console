@@ -19,6 +19,7 @@ import json
 import math
 import os
 import re
+import shlex
 import sys
 import time
 from datetime import datetime, timedelta
@@ -221,6 +222,54 @@ def number_in(path: Path, name):
     except (OSError, UnicodeDecodeError):
         return None
     return int(m.group(1)) if m else None
+
+
+# How the Kernel quotes a project's check, now and in older records, also when the text was cut or the command is another one today
+CHECK_QUOTED = re.compile(r"(The project's check|项目的检查) ?[(（]`(?:.*?`[)）](?= failed|没通过)|.*?`[)）]|.*)", re.S)
+NAMES = {"agency", "agencies", "triage_approves", "name", "line", "id", "station", "to", "run", "order", "ref", "link", "url", "harness", "model", "models"}
+
+
+def check_hider(cfg):
+    """A function that takes the projects' check commands out of a text: a command may hold a secret, and live.json is shown to others
+    too. It finds a command however SIA or an agent quotes it, a part of it that sets something (A=b) or looks like a key, and
+    either of them where the text was cut in the middle. A command of one plain word stays: it could be any word."""
+    whole, parts = set(), set()
+    for p in (cfg.get("projects") or {}).values():
+        argv = p.get("check") if isinstance(p, dict) else None
+        argv = [a for a in ([argv] if isinstance(argv, str) else argv if isinstance(argv, list) else []) if isinstance(a, str)]
+        for quoted in (" ".join(argv), shlex.join(argv), str(argv), json.dumps(argv), json.dumps(argv, ensure_ascii=False)):
+            whole |= {q for q in (quoted.strip(), short(quoted, len(quoted))) if " " in q}
+        for word in re.findall(r"[^\s'\"]+", " ".join(argv)):
+            parts |= {word} if "=" in word and len(word) > 7 else set()
+            parts |= {x for x in (word, word.partition("=")[2]) if len(x) > 11 and re.search(r"\d", x) and re.search(r"[A-Za-z]", x)}
+    quotes = sorted(whole | parts, key=len, reverse=True)
+    if not quotes:
+        return lambda text: CHECK_QUOTED.sub(r"\1", text)
+    found = re.compile("|".join(rf"(?<![\w-]){re.escape(q)}(?![\w-])" if q in whole else re.escape(q) for q in quotes))
+
+    def instead(quote):
+        return "the project's check" if quote in whole else "…"
+
+    def uncut(text):
+        for q in quotes:
+            for m in re.finditer(re.escape(q[:8]), text):
+                if q.startswith(text[m.start():]):
+                    return text[:m.start()] + instead(q)
+        return text
+
+    def hide(text):
+        text = found.sub(lambda m: instead(m[0]), CHECK_QUOTED.sub(r"\1", text))
+        return "…".join(map(uncut, text.split("…")))
+    return hide
+
+
+def without_checks(v, hide, key=""):
+    """The data with `hide` done to every text in it. Names and links stay as they are: the page finds things by them."""
+    if isinstance(v, dict):
+        return {k: without_checks(x, hide, k) for k, x in v.items()}
+    if isinstance(v, list):
+        return [without_checks(x, hide, key) for x in v]
+    return hide(v) if isinstance(v, str) and key not in NAMES else v
 
 
 def number_file(path: Path):
@@ -439,15 +488,16 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
         v = rel.get(a)
         if v:
             result = f"Installed v{v['version']}: {v['summary']}"
+            result = short(result, 240)
         elif state in ("running", "waiting"):
             result = ""
         elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
-        elif r["reason"] and unchanged:
+        elif r["reason"] and (unchanged or state in ("failed", "abandoned")):  # why nothing came of it
             result = short(r["reason"], 600)
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
-            result = word + (f": {r['last']}" if r["last"] else "")
+            result = short(word + (f": {r['last']}" if r["last"] else ""), 240)
         order = re.search(r"\d+$", r["order"])
         return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "order": r["order"],
                 "ref": ticket_url(cfg, r["agency"] or "sia", order and order.group()),  # an Order without a project's name is in SIA's queue
@@ -455,7 +505,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
                 "unchanged": unchanged, "to_merge": left,
-                "result": result if unchanged or result == r["reason"] else short(result, 240), "link": r.get("pr_url") or (left and left["url"]) or (v["version"] if v else None)}
+                "result": result, "link": r.get("pr_url") or (left and left["url"]) or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
     for a, r in runs.items():
@@ -779,7 +829,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         pass
     seen, older = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     orders = open_orders(home, cfg, warnings)
-    return {
+    return without_checks({
         "generated_at": nowi,
         "records": records,
         "window": {"start": cut, "end": nowi, "minutes": window_min},
@@ -802,7 +852,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         "decisions": (decisions[-40:] + pend)[::-1],
         "feed": [f for f in feed if f["at"] >= cut][-40:][::-1],
         "warnings": warnings,
-    }
+    }, check_hider(cfg))
 
 
 def finite(v):
