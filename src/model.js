@@ -684,6 +684,8 @@ export function buildSeat(raw, ctx) {
     .filter((r) => r.seat !== null && String(r.seat) === String(id) && r.ms !== null && win && r.ms >= win.start && r.ms <= win.end)
     .map((r) => ({ version: r.version, left: round2(toPct(r.ms, win)), at: r.at }));
   const idle = busy ? null : idleFor(raw.segments, now);
+  // Who works comes from the records. An exporter that could not read them calls every Seat idle; that is not known.
+  const unknown = ctx.records === "unreadable" && !busy;
   return {
     id,
     name: seatLabel(id, raw.harness),
@@ -693,11 +695,12 @@ export function buildSeat(raw, ctx) {
     agency: str(raw.agency),
     models: modelsOf(raw.models).map(([role, model]) => ({ role, model })),
     busy,
-    state: str(raw.state),
-    stateLabel: labelOf(SEAT_STATE_LABELS, raw.state || "idle"),
+    state: unknown ? "" : str(raw.state),
+    stateLabel: unknown ? "Unknown" : labelOf(SEAT_STATE_LABELS, raw.state || "idle"),
+    currentRun: str(raw.current?.run),
     current: busy ? buildCurrent(raw.current, raw, ctx.paintOf ?? null) : null,
     idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
-    idleLine: busy ? "" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),
+    idleLine: busy ? "" : unknown ? "Unknown" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),
     hasSegments: list(raw.segments).length > 0,
     segments: items,
     runSpans,
@@ -1225,7 +1228,8 @@ export function buildConsole(data, opts = {}) {
   const names = new Map(rawSeats.map((s) => [str(s.id), seatLabel(s.id, s.harness)]));
   const line = buildLine(d.line, rawSeats);
   const paintOf = line ? line.paintOf : null;
-  const ctx = { win, now, releases: releases.all, paintOf };
+  const records = recordsOf(d);
+  const ctx = { win, now, releases: releases.all, paintOf, records };
   const seats = rawSeats
     .slice()
     .sort((a, b) => compareId(a.id, b.id))
@@ -1235,7 +1239,6 @@ export function buildConsole(data, opts = {}) {
   // Top-level runs is the list of Runs seen in the window; totals are in run_stats. Older data has runs as {total, active}, still read.
   const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
   const source = opts.source ?? { kind: "live", contact: "live", reason: "" };
-  const records = recordsOf(d);
   // The moment of viewing: a plan that was reset after the data was written makes its reading old.
   const viewed = Math.max(now, num(opts.clock) ?? now);
   // The Runs that ended before the window come after the ones in it; a Run in both is taken from the window

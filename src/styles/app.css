@@ -194,7 +194,8 @@ summary:hover { color: var(--text); }
 .stat b { font-size: var(--text-hero); font-weight: var(--weight-strong); line-height: 1.15; letter-spacing: -0.02em; }
 .stat .of { color: var(--text-muted); font-size: var(--text-lg); font-weight: var(--weight-normal); letter-spacing: 0; }
 .stat .paused b { font-size: inherit; letter-spacing: 0; }
-.stat-paused { align-content: center; }
+.stat-paused { flex-basis: auto; align-content: center; justify-items: start; }
+.paused { border-radius: var(--radius-sm); white-space: normal; }
 .up { color: var(--ok); font-style: normal; font-size: var(--text-xs); font-weight: var(--weight-strong); }
 .level-high { color: var(--warn); }
 .level-critical { color: var(--danger); }
@@ -224,12 +225,12 @@ summary:hover { color: var(--text); }
 .quiet .say { margin: var(--space-0); color: var(--text); font-weight: var(--weight-strong); }
 /* The lines on the tracks stand under the times of the axis: the first one, and the step to the next */
 .board { --tick: 0%; --tick-step: 25%; }
-.axis, .lane { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--space-0) var(--space-4); }
+.axis, .lane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1) var(--space-3); padding: var(--space-0) var(--space-4); }
 .ticks { position: relative; height: var(--space-5); color: var(--text-muted); font-size: var(--text-xs); font-family: var(--font-mono); }
 .ticks span { position: absolute; top: var(--space-0); line-height: var(--space-4); white-space: nowrap; transform: translateX(-50%); }
 .ticks .now-label { color: var(--ok); font-weight: var(--weight-strong); font-family: var(--font-sans); }
 .ticks .now-label-r { transform: translateX(-100%); padding-right: var(--space-1); }
-.lane { --lane-pad: var(--space-3); align-items: center; gap: var(--space-1) var(--space-3); padding-block: var(--lane-pad); border-top: var(--border-width) solid var(--border); }
+.lane { --lane-pad: var(--space-3); align-items: center; padding-block: var(--lane-pad); border-top: var(--border-width) solid var(--border); }
 .lane.is-bare { --lane-pad: var(--space-2); }
 .who { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .who b { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); white-space: nowrap; }
@@ -397,10 +398,12 @@ summary:hover { color: var(--text); }
 .run-took { display: flex; flex-wrap: wrap; justify-content: end; align-items: baseline; gap: var(--space-0) var(--space-2); text-align: right; }
 .run-took .small { font-size: var(--text-xs); }
 .runs-about { padding: var(--space-0) var(--space-1); }
-/* Each Station visit's share of the time, in one rounded bar */
+/* Each Station visit's share of the time, in one rounded bar. There are no words in it, so Waiting is hollow here too: a solid amber looks like Review */
 .stbar { display: flex; gap: var(--border-width); height: var(--share-height); border-radius: var(--radius-pill); overflow: hidden; }
 .stbar i { flex: 0 1 auto; min-width: var(--focus-width); height: 100%; background: var(--fill); }
-.stbar .st-wait { background: var(--warn-fill); }
+.stbar .st-wait { box-shadow: inset 0 0 0 var(--border-width) var(--warn); }
+.stbar i:first-child { border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
+.stbar i:last-child { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
 
 /* One Run: its facts, then the Stations as a flow. A row from 60em, where dashed lines underneath show work sent back; a list below that, with the same in words. */
 .back { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--text-sm); }
@@ -604,7 +607,6 @@ summary:hover { color: var(--text); }
   .axis, .lane { grid-template-columns: var(--lane-label) minmax(0, 1fr); }
   .axis::before { content: ""; }
   .now-top { display: none; }
-  .stat-paused { flex-grow: 0; }
   body { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
   .wrap { width: 100%; padding: var(--space-5) var(--space-6) var(--space-7); }
   .rail { position: sticky; inset: var(--space-0) auto auto; flex-direction: column; align-items: center; height: 100vh; padding: var(--space-4) var(--space-2); border-top: 0; border-right: var(--border-width) solid var(--border); }

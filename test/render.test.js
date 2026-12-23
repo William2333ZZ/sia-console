@@ -192,6 +192,9 @@ test("a finished Run's blocks stand back, except while the same Run is still at 
   ] }));
   const past = [...html.matchAll(/<li class="seg ([^"]*)"[^>]*data-run="([^"]*)"/g)].map((m) => [m[2], / is-past/.test(m[1])]);
   assert.deepEqual(past, [["a-1", true], ["a-2", false], ["a-2", false], ["a-3", true]]);
+  // Just resumed: the Seat's current Run has no open step yet, and is still the one at work
+  const resumed = renderTimeline(buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, state: "busy", current: { run: "a-2", item: 2, title: "T" }, segments: [seg("a-1", "implement", "10:00", "10:30"), seg("a-2", "implement", "10:40", "11:30")] }] }));
+  assert.deepEqual([...resumed.matchAll(/<li class="seg ([^"]*)"[^>]*data-run="([^"]*)"/g)].map((m) => [m[2], / is-past/.test(m[1])]), [["a-1", true], ["a-2", false]]);
 });
 
 test("an idle factory is calm: one line a Seat, and the sentence about it once, above them", () => {
@@ -204,6 +207,7 @@ test("an idle factory is calm: one line a Seat, and the sentence about it once, 
   assert.doesNotMatch(html, /class="legend"/, "nothing on the timeline to explain");
   assert.match(html, /<small>Claude Code · sia<\/small>/, "one machine for all: naming it on every line says nothing");
   assert.match(html, /title="[^"]* · m1 · sia"/, "it is still in the hover");
+  assert.match(html, /The next Run shows up here by itself\./);
   const mixed = at([...seats, { id: 4, state: "busy", machine: "m2", segments: [{ run: "r", station: "check", start: "2026-12-10T11:30:00+08:00", end: WIN.end, live: true }] }]);
   assert.equal(mixed.match(/no work in the last hour/g).length, 3, "next to a busy Seat each idle one says it");
   assert.match(mixed, /<small>Claude Code · m1 · sia<\/small>/);

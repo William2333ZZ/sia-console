@@ -173,8 +173,10 @@ the data do not overlap on the page. Widening moves neighbours, so a block's pla
 its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
 cases.
 
-The blocks of a Run that is over on that Seat stand back. Seats that are idle with nothing in the window take one line, and
-when all of them are, what they would each say is said once. The legend lists the Stations on the timeline. A filter with
+The blocks of a Run that is over on that Seat stand back; the Seat's current Run does not, also between two steps. Seats
+that are idle with nothing in the window take one line, and when all of them are, what they would each say is said once,
+with what is paused. When the records cannot be read, that is what it says instead. Waiting is hollow wherever it is drawn:
+a solid amber looks like Review. The legend lists the Stations on the timeline. A filter with
 one option, and the machine when all Seats share it, are left out: they tell nothing apart.
 
 ## A read-only page for others

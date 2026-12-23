@@ -203,13 +203,14 @@ test("a fill is never a text color, and every text color is one the contrast tab
   assert.match(app(), /\.st-wait \{ --fill: var\(--warn-soft\); --on-station: var\(--warn\); \}/, "Waiting is amber: a person is asked");
 });
 
-test("a line or a mark without words is still seen: 3 to 1 against the card", () => {
+test("a line or a mark without words is still seen: 3 to 1 against the card. Four vivid fills are paler than that on white, and stand with words", () => {
+  // Vivid fills that carry dark words cannot also be dark. A block has its mark and words on it, a Run's bar the time beside it.
+  const pale = { dark: [], light: ["triage", "implement", "review", "check"] };
   both((name, v) => {
-    for (const k of ["live", "warn", "danger", "info", "accent", ...(name === "dark" ? FILLS.map((f) => `st-${f}`) : [])]) {
-      const r = contrast(v(k), v("surface"));
-      assert.ok(r >= 3, `${name} ${k}/surface = ${r.toFixed(2)}`);
-    }
+    for (const k of ["live", "warn", "danger", "info", "accent"]) assert.ok(contrast(v(k), v("surface")) >= 3, `${name} ${k}`);
+    assert.deepEqual(FILLS.filter((f) => contrast(v(`st-${f}`), v("surface")) < 3), pale[name], `${name}: the fills under 3 to 1`);
   });
+  assert.match(app(), /\.stbar \.st-wait \{ box-shadow: inset 0 0 0 var\(--border-width\) var\(--warn\); \}/, "Waiting is hollow, so its edge has to be seen");
 });
 
 // ---- color blindness: Machado, Oliveira and Fernandes 2009, severity 1, on linear RGB; distance in OKLab x 100 ----
@@ -227,11 +228,30 @@ function oklab(hex, eye) {
 }
 const distance = (a, b, eye) => 100 * Math.hypot(...oklab(a, eye).map((x, i) => x - oklab(b, eye)[i]));
 
-test("any two Stations can stand side by side: told apart in full color, and with red or green blindness", () => {
+test("any two Stations can stand side by side, also in a Run's bar without words: told apart in full color, and with red or green blindness", () => {
+  const css = app();
+  const fillOf = (k) => new RegExp(`\\.st-${k} \\{ --fill: var\\(--([\\w-]+)\\)`).exec(css)[1];
+  assert.match(css, /\.stbar i \{[^}]*background: var\(--fill\)/);
+  assert.doesNotMatch(css, /\.stbar \.st-[\w-]+ \{[^}]*background/, "the bar has the same fills as the timeline, so what is measured here is what is drawn");
+  const stations = [...FILLS, "wait"];
   both((name, v) => {
-    for (const [i, a] of FILLS.entries()) for (const b of FILLS.slice(i + 1)) for (const [eye, least] of [["full color", 15], ["protan", 8], ["deutan", 8]]) {
-      const d = distance(v(`st-${a}`), v(`st-${b}`), eye);
+    for (const [i, a] of stations.entries()) for (const b of stations.slice(i + 1)) for (const [eye, least] of [["full color", 15], ["protan", 8], ["deutan", 8]]) {
+      const d = distance(v(fillOf(a)), v(fillOf(b)), eye);
       assert.ok(d >= least, `${name} ${a}/${b} ${eye}: ${d.toFixed(1)}`);
     }
   });
+});
+
+test("the axis and the lanes share their columns and the gap between them, so a time stands over its line", () => {
+  const rules = [...app().matchAll(/^\s*([^{}\n]*\.(?:axis|lane)(?![\w-])[^{}\n]*) \{([^}]*)\}/gm)].filter((m) => /(?:^|[\s;])(?:gap|column-gap|grid-template-columns|padding(?:-inline)?):/.test(m[2]));
+  assert.ok(rules.length >= 2);
+  for (const m of rules) assert.equal(m[1].trim(), ".axis, .lane", m[0]);
+  assert.match(rules[0][2], /gap: var\(--space-1\) var\(--space-3\)/);
+});
+
+test("the Paused cell is as wide as its words and wraps when they need more than the strip has", () => {
+  const css = app();
+  assert.match(css, /\.stat-paused \{ flex-basis: auto;/);
+  assert.match(css, /\.paused \{[^}]*white-space: normal/);
+  assert.doesNotMatch(css, /\.stat-paused \{[^}]*(?:flex-grow: 0|(?<!-)width)/);
 });

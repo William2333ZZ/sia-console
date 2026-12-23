@@ -2,6 +2,7 @@
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { KERNEL_CHANGE, KINDS, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
 import { STATION_LABELS, formatClock, labelOf, seatLabel } from "./model.js";
+import { factoryNow, idleReasons } from "./home.js";
 import { ICONS } from "./icons.js";
 import { runHref } from "./route.js";
 
@@ -161,8 +162,9 @@ const isBare = (seat) => !seat.busy && seat.state !== "waiting" && !seat.segment
 
 /** `quiet`: what this Seat would say is said once for all of them, above the lanes. `machine`: false when all Seats are on one, so naming it tells nothing. */
 export function renderLane(seat, { selectedRun = null, quiet = false, machine = true } = {}) {
-  const liveRuns = new Set(seat.segments.filter((s) => s.live).map((s) => s.run));
-  const segs = seat.segments.map((s, i) => renderSegment(s, { key: `${seat.id}:${s.segId ?? i}`, selectedRun, past: !liveRuns.has(s.run) })).join("");
+  // A Run that just went on has no open step yet, but it is the one at work here
+  const liveRuns = new Set([seat.currentRun, ...seat.segments.filter((s) => s.live).map((s) => s.run)].filter(Boolean));
+  const segs = seat.segments.map((s, i) => renderSegment(s, { key: `${seat.id}:${s.segId ?? i}`, selectedRun, past: !s.live && !liveRuns.has(s.run) })).join("");
   const runs = seat.runSpans.map((r) => `<li class="run-span run-${esc(r.tone)}${selectedRun !== null && r.run === selectedRun ? " is-selected" : ""}" style="left:${n(r.left)}%;width:${n(r.width)}%" aria-hidden="true"></li>`).join("");
   const marks = seat.marks
     .map((m) => `<li class="ship${m.left > 80 ? " ship-r" : ""}" style="left:${n(m.left)}%" data-v="${esc(verText(m.version))}" title="${esc(verText(m.version))} · installed ${esc(m.at ?? "")}" aria-hidden="true"></li>`)
@@ -192,11 +194,17 @@ export function clashRange(nowPct, nowRight, label, measure = {}) {
   return [nowPct - toPct(1.1 * f + half + gap), nowPct + toPct(1.1 * f + half + gap)];
 }
 
-/** What the lanes would each say when all of them are idle with nothing to show: one sentence. null when they differ or something is there. */
-function quietText(seats) {
-  if (!seats.every(isBare)) return null;
-  const said = new Set(seats.map(idleText));
-  return said.size === 1 ? [...said][0] : null;
+/**
+ * When no Seat shown has anything to show: what each lane would say, once, and why nothing goes on. null when the lanes differ or
+ * something is there. That the next Run will show up is only said while nothing is known to hold it back and the page still hears from SIA.
+ */
+function quietNote(vm) {
+  if (!vm.seats.every(isBare)) return null;
+  if (vm.records === "unreadable") return factoryNow(vm);
+  const said = new Set(vm.seats.map(idleText));
+  if (said.size !== 1) return null;
+  const heard = vm.source.contact === "live" && vm.age?.level !== "stale";
+  return { text: [...said][0], why: heard ? idleReasons(vm).join(" ") || "The next Run shows up here by itself." : "" };
 }
 
 /** The Stations on the timeline, each once. With a Line pack: all of the Line's, then the Kernel's chores. */
@@ -227,8 +235,9 @@ export function renderTimeline(vm, measure = {}) {
     return t.pct > lo && t.pct < hi;
   };
   const ticks = vm.ticks.filter((t) => !hasNow || !clashes(t)).map((t) => `<span style="left:${n(t.pct)}%">${esc(t.label)}</span>`).join("") + nowLabel;
-  const quiet = quietText(vm.seats);
-  const calm = quiet === null ? "" : `<div class="quiet"><span class="quiet-icon" aria-hidden="true">${ICONS.moon}</span><div><p class="say muted">${esc(quiet)}</p><p class="muted small">The next Run shows up here by itself.</p></div></div>`;
+  const quiet = quietNote(vm);
+  const why = quiet?.why ? `<p class="muted small">${esc(quiet.why)}</p>` : "";
+  const calm = quiet === null ? "" : `<div class="quiet"><span class="quiet-icon" aria-hidden="true">${vm.records === "unreadable" ? ICONS.unknown : ICONS.moon}</span><div><p class="say muted">${esc(quiet.text)}</p>${why}</div></div>`;
   const machines = vm.filters.find((g) => g.key === "machine")?.options.length ?? 0;
   const lane = { selectedRun: vm.selectedRun ?? null, quiet: quiet !== null, machine: machines > 1 };
   const lanes = `<ul class="lanes">${vm.seats.map((s) => renderLane(s, lane)).join("")}</ul>`;

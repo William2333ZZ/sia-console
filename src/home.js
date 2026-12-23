@@ -5,7 +5,7 @@ import { harnessLabel } from "./model.js";
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What the records give as reasons for no work: pauses, then a plan that is nearly used up. */
-function idleReasons(vm) {
+export function idleReasons(vm) {
   const paused = vm.paused.map((p) => (p.key === "picking" ? "Picking is paused, so SIA does not choose new work by itself." : `${harnessLabel(p.key)} is paused, so it takes no new work.`));
   const plans = vm.capacities
     .filter((c) => c.level === "critical") // never an old reading

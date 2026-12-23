@@ -99,6 +99,25 @@ test("records that cannot be read: what SIA does and how many Runs there were ar
   }
 });
 
+test("an idle Factory says only what is known: no hour without work when the records are unread, no next Run while something holds it back", () => {
+  const panel = (what, clock) => renderConsole(seen(what, clock)).timeline.match(/<div class="quiet">[\s\S]*?<\/p><\/div><\/div>/)[0].replace(/<[^>]*>/g, " ");
+  const promise = /next Run shows up/;
+  assert.match(panel({ live: DATA() }), /no work in the last hour[\s\S]*The next Run shows up here by itself/);
+  const unread = seen({ live: DATA({ records: "unreadable", run_stats: { total: null }, warnings: ["Cannot read events.jsonl"] }) });
+  const { timeline } = renderConsole(unread);
+  assert.match(timeline, /What SIA is doing is unknown[\s\S]*Its records could not be read/);
+  assert.match(timeline, /<span class="state-text">Unknown<\/span>/);
+  assert.doesNotMatch(timeline, /no work in|Idle|next Run shows up/);
+  const picking = panel({ live: DATA({ paused: ["picking"] }) });
+  assert.match(picking, /no work in the last hour[\s\S]*Picking is paused, so SIA does not choose new work by itself\./);
+  assert.doesNotMatch(picking, promise);
+  const harness = panel({ live: DATA({ paused: ["picking", "claude-code"] }) });
+  assert.match(harness, /Picking is paused[\s\S]*Claude Code is paused, so it takes no new work\./);
+  assert.doesNotMatch(harness, promise);
+  assert.doesNotMatch(panel({ liveError: "Failed to fetch", last: DATA() }), promise, "the page hears nothing any more");
+  assert.doesNotMatch(panel({ live: DATA() }, NOW + 3600e3), promise, "the data is an hour old");
+});
+
 test("before the first Run the list says so, and data from an older exporter still says what it covers", () => {
   const none = seen({ live: DATA({ run_stats: { total: 0 }, older_runs: [] }) });
   assert.match(renderRuns(none, listRuns(none.runs)), /No Runs here yet[\s\S]*SIA has started no Run yet\./);
