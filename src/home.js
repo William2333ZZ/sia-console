@@ -1,6 +1,7 @@
 // Pure functions for Home: what the factory is doing in a line and in numbers, and the first steps for someone who has no Runs yet.
 // Both say only what the data file, the "Waiting on you" list and the chat tell; anything else is said to be unknown.
 import { harnessLabel, versionText } from "./model.js";
+import { lineOfRun, runOnLine } from "./runs.js";
 import { needsFigure } from "./waiting.js";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -67,7 +68,41 @@ export function factoryNow(vm, panel = null) {
   if (!total) return { tone: "idle", text: "Idle: SIA has no Seats", why: "A Seat is room for one Run at a time. SIA's own settings say how many there are." };
   if (vm.runsTotal === 0 && !vm.runs.length) return { tone: "idle", text: "Idle", why: "No Run has started yet." };
   const reasons = idleReasons(vm);
-  return { tone: "idle", text: idleText ? `Idle for ${idleText}` : "Idle", why: reasons.length ? reasons.join(" ") : "The records give no reason: there may be no approved Order, or SIA may not be running." };
+  return { tone: "idle", text: idleText ? `Idle for ${idleText}` : "Idle", why: reasons.length ? reasons.join(" ") : vm.ordersOpen === 0 ? "No Order is open, so there is nothing to do. Place one and approve it." : "The records give no reason: there may be no approved Order, or SIA may not be running." };
+}
+
+/**
+ * The home's first Run told from its record, for somebody who has just seen it: { run, cells, says, next }. `next` is what to do now:
+ * { title, steps: [{ text, command }] }. null when there is any other Run, or this one is not over, or the data does not have its Line.
+ */
+export function firstRun(vm, { program = null, leader = true } = {}) {
+  if (vm?.source.contact !== "live" || vm.runsTotal !== 1) return null;
+  const run = vm.runs.find((r) => r.state === "succeeded" || r.state === "failed");
+  const line = run && lineOfRun(run, vm.lines);
+  if (!line) return null;
+  const { cells } = runOnLine(run, line);
+  const failed = run.state === "failed";
+  const next = vm.scripted
+    ? {
+        title: "Now a project of your own",
+        steps: [
+          { text: "This is the home of SIA's demo. Its two agents are scripted and give fixed answers, so a new Order here would not do what you ask. The rest was the real SIA.", command: "" },
+          { text: "For real work, run this in a terminal. SIA asks one question at a time and makes a home for your project. It needs Claude Code.", command: `${program ?? "bin/sia"} start <your project's folder>` },
+          { text: "Then open that home here. In the console's folder:", command: "npm start -- --home <the home it made>" },
+        ],
+      }
+    : {
+        title: failed ? "What to do now" : "Your next Order",
+        steps: [run.result, failed ? "When that is settled, approve the Order again, or file a new one." : `${leader ? "Tell the leader below what you want next." : "Write your next Order on Needs you."} Nothing runs before you approve it.`]
+          .filter(Boolean)
+          .map((text) => ({ text, command: "" })),
+      };
+  return {
+    run,
+    cells: cells.map((c, i) => (i === 0 && run.title ? { ...c, does: run.title } : c)),
+    says: failed ? "SIA took its first Order this far. Then the Run failed." : `SIA took one Order from request to delivery${run.totalText ? ` in ${run.totalText}` : ""}.`,
+    next,
+  };
 }
 
 /**

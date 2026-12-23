@@ -248,6 +248,9 @@ h1:focus, h1:focus-visible { outline: none; }
 .step-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-12); color: var(--ink); font-size: var(--text-read); }
 .step.is-done .step-n, .step.is-todo .step-n, .step.is-done .step-title, .step.is-todo .step-title { color: var(--ink-3); }
 
+.next { margin-top: var(--sp-20); padding: var(--pad-card); background: var(--surface); border-top: var(--line-2) solid var(--ink); border-bottom: var(--line) solid var(--rule); }
+.next-title { font-size: var(--text-card); font-weight: 700; line-height: 1.38; letter-spacing: var(--track-close); }
+.next-text { margin-top: var(--sp-8); font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
 
 /* ---------- 02 Factory ---------- */
 

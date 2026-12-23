@@ -1,6 +1,6 @@
 // Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, renderWay, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
+import { cellSays, decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, renderWay, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
 import { formatSpan, seatLabel } from "./model.js";
 import { runFlow, isLive, lineOfRun, runOnLine, times } from "./runs.js";
 import { APPROVE_KINDS, needsCount } from "./waiting.js";
@@ -73,6 +73,14 @@ export function renderLatest(vm) {
   if (!d) return "";
   const run = vm.runs.find((r) => r.id === d.run);
   return `${subHead("Latest delivery", '<a href="#/results">All results <span aria-hidden="true">→</span></a>')}<a class="latest" href="${esc(run ? runHref(run.id) : routeHref({ page: "results" }))}"><span class="latest-v">${esc(deliverableName(d))}</span><span class="latest-sum">${esc(d.summary || "No summary is recorded.")}</span><span class="latest-meta">${dots([...deliverableFacts(d, run?.item), d.run ? `<span class="run-id">${esc(d.run)}</span>` : ""])}</span></a>`;
+}
+
+/** What SIA did with the first Order of this home, and what comes next. */
+export function renderFirstRun(first) {
+  if (!first) return "";
+  const { run, cells, says, next } = first;
+  const steps = next.steps.map((s) => `<p class="next-text">${esc(s.text)}</p>${s.command ? `<code class="command">${esc(s.command)}</code>` : ""}`).join("");
+  return `${subHead("What SIA did", `<a href="${esc(runHref(run.id))}">Open the Run <span aria-hidden="true">→</span></a>`)}<p class="note">${esc(says)}</p>${renderWay(cells, "What happened to the Order, step by step", (c) => cellSays(c), false)}<div class="next"><h3 class="next-title">${esc(next.title)}</h3>${steps}</div>`;
 }
 
 const STEP_STAMPS = { done: ["Done", "", "✓"], next: ["Do this next", "act", "●"], todo: ["Later", "dash"] };

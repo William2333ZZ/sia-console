@@ -411,7 +411,7 @@ export function renderWay(cells, label, says = () => "", wide = fitsWide(cells))
 }
 
 /** What is done in a cell, and with which command if `checks` gives any. */
-const cellSays = (c, checks = []) => `<div class="way-says"><p>${esc(c.does || "Its Line does not say what it does.")}</p>${checks.map((k) => `<p>${checks.length > 1 ? `${esc(k.agency)}: ` : ""}<code>${esc(k.command)}</code></p>`).join("")}</div>`;
+export const cellSays = (c, checks = []) => `<div class="way-says"><p>${esc(c.does || "Its Line does not say what it does.")}</p>${checks.map((k) => `<p>${checks.length > 1 ? `${esc(k.agency)}: ` : ""}<code>${esc(k.command)}</code></p>`).join("")}</div>`;
 
 const usedLines = (vm) => (vm.source.kind === "live" ? (vm.lines ?? []).filter((l) => l.agencies.length) : []);
 

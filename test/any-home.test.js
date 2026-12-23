@@ -63,7 +63,7 @@ test("a home from sia start needs no settings file: its inbox and its projects a
   assert.deepEqual(v.inbox, { items: [], decided: [], handedUp: [], pastScreen: [] });
   assert.deepEqual(v.places.map((p) => p.id), ["my-app", "sia"]);
   assert.equal(v.questions, null, "no goal repository, so no question issues to look for");
-  assert.deepEqual(v.home, { dir: s.home, local: true, serial: true, sia: `${SIA} --home ${s.home}` });
+  assert.deepEqual(v.home, { dir: s.home, local: true, serial: true, sia: `${SIA} --home ${s.home}`, program: SIA });
   assert.deepEqual(ghCalls(), []);
 });
 

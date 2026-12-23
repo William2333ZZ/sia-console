@@ -31,7 +31,7 @@ where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is tha
 
 | Page | What is on it |
 |---|---|
-| Home | A chat with the leader. Beside it: what SIA is doing now, what needs you, and the latest delivery. Before your first Run, the steps to get there. |
+| Home | A chat with the leader. Beside it: what SIA is doing now, what needs you, and the latest delivery. Before your first Run, the steps to get there; after it, what SIA did and what to do next. |
 | Factory | A timeline with one row for each Seat, which is room for one Run at a time. Select a bar to open its Run. |
 | Runs | Every Run with its state. Open one to see where it is on its Line, each step, how long it took, and the result. |
 | Needs you | SIA's questions and approvals with a box for your answer, Orders to approve, Stop, and a form for a new Order. |

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { buildConsole } from "../src/model.js";
 import { renderConsole, renderWay } from "../src/render.js";
 import { lineOfRun, runOnLine } from "../src/runs.js";
-import { renderRun } from "../src/pages.js";
+import { renderFirstRun, renderRun } from "../src/pages.js";
+import { firstRun } from "../src/home.js";
 
 const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
@@ -25,6 +26,7 @@ const RUN = (state, stations, over = {}) => {
   return { id: "a-0001", item: 7, title: "Say hello", agency: "my-app", line: "default", line_copy: null, seat: 1, state, result: "Done. Merged", started: at(0), ended: live ? null : at(stations.length * 2), stations: stations.map((station, i) => ({ station, start: at(i * 2), end: live && i === stations.length - 1 ? null : at(i * 2 + 2) })), ...over };
 };
 const vmOf = (over = {}, source) => buildConsole({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, run_stats: { total: over.runs?.length ?? 0 }, seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], lines: [DEFAULT], ...over }, { clock: Date.parse(AT), ...(source ? { source } : {}) });
+const LIVE = { kind: "live", contact: "live", reason: "" };
 const text = (html) => html.replace(/<[^>]*>/g, " ").replaceAll("&#39;", "'").replace(/\s+/g, " ").trim();
 /** The cells of a drawing, a string for each. */
 const cellsOf = (html) => [...html.matchAll(/<li class="way-cell[\s\S]*?<\/li>/g)].map((m) => m[0]);
@@ -161,4 +163,42 @@ test("a Run's page has the drawing above the list of visits, and only when the d
     [RUN("succeeded", ["implement"], { agency: "sia", category: "kernel" }), { lines: [OWN] }],
     [RUN("succeeded", ["pick"], { agency: "sia", category: "picking" }), { lines: [OWN] }],
   ]) assert.doesNotMatch(page(run, over), /On its Line|class="way/);
+});
+
+const FAKE = [{ id: 1, harness: "fake-opencode", state: "idle", segments: [] }];
+const WHOLE = ["implement", "review", "check", "land"];
+
+test("Home after the first Run: the Order, what became of it Station by Station, and the next step", () => {
+  const first = firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)] }, LIVE));
+  assert.equal(first.says, "SIA took one Order from request to delivery in 8 min.");
+  assert.equal(first.cells[0].does, "Say hello");
+  assert.deepEqual(first.next.steps.map((s) => s.text), ["Done. Merged", "Tell the leader below what you want next. Nothing runs before you approve it."]);
+  assert.match(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)] }, LIVE), { leader: false }).next.steps[1].text, /Write your next Order on Needs you/);
+  const html = renderFirstRun(first);
+  assert.match(text(html), /^What SIA did Open the Run → SIA took one Order/);
+  assert.match(html, /href="#\/runs\/a-0001"/);
+  const failed = firstRun(vmOf({ runs: [RUN("failed", ["implement", "review"], { result: "Failed: no tests" })] }, LIVE));
+  assert.match(failed.says, /Then the Run failed/);
+  assert.deepEqual([failed.next.title, failed.next.steps[0].text], ["What to do now", "Failed: no tests"]);
+});
+
+test("the demo's home says that its agents are scripted, and how to go on with a project of one's own", () => {
+  const { next } = firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)], seats: FAKE }, LIVE), { program: "/u/sia/bin/sia" });
+  assert.match(next.steps[0].text, /scripted and give fixed answers/);
+  assert.deepEqual(next.steps.map((s) => s.command), ["", "/u/sia/bin/sia start <your project's folder>", "npm start -- --home <the home it made>"]);
+  assert.match(renderFirstRun(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE, { title: evil })], seats: FAKE }, LIVE), { program: evil })), /&lt;img/);
+  assert.doesNotMatch(renderFirstRun(firstRun(vmOf({ runs: [RUN("succeeded", WHOLE, { title: evil })], seats: FAKE }, LIVE), { program: evil })), /<img/);
+});
+
+test("that block is for the first Run only, and only when the data can tell it", () => {
+  const done = RUN("succeeded", WHOLE);
+  for (const [why, vm] of [
+    ["no data", null],
+    ["a second Run", vmOf({ runs: [done, { ...done, id: "a-0002" }] }, LIVE)],
+    ["Runs that are not listed", vmOf({ runs: [done], run_stats: { total: 9 } }, LIVE)],
+    ["still going", vmOf({ runs: [RUN("running", ["implement"])] }, LIVE)],
+    ["older data", vmOf({ runs: [done], lines: undefined }, LIVE)],
+    ["the connection is lost", vmOf({ runs: [done] }, { ...LIVE, contact: "lost" })],
+  ]) assert.equal(firstRun(vm), null, why);
+  assert.equal(renderFirstRun(null), "");
 });
