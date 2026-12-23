@@ -184,11 +184,11 @@ def seat_programs(cfg):
 
 
 def pr_agency(e, r, projects):
-    """A PR's Agency: event project > the Run's known Agency > the only configured project > "" (unknown).
+    """A PR's Agency: event project > the Run's project > the only configured project > "" (unknown).
     Merged PRs belong to projects, so never fall back to sia."""
     if e.get("project"):
         return e["project"]
-    if r.get("agency_known"):
+    if r["agency"] not in ("", "sia"):
         return r["agency"]
     return projects[0] if len(projects) == 1 else ""
 
@@ -336,7 +336,7 @@ def line_list(home: Path, cfg, runs, lines):
         line = line if isinstance(line, str) else ""
         copy = number_file(kernel / f"lines/{line}/current") if line != "default" and LINE_NAME.fullmatch(line) else None
         wanted.setdefault((line, copy, False), []).append(agency)
-    work = [r for r in runs.values() if r["category"] == "line"]
+    work = [r for r in runs.values() if r["category"] == "line" and r["agency"]]  # whose work is not known is on no Line
     if not projects or (cfg.get("picking") or {}).get("enabled") or any(r["agency"] == "sia" for r in work):
         wanted[("default", None, True)] = ["sia"]
     for r in work:
@@ -410,7 +410,9 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = word + (f": {r['last']}" if r["last"] else "")
-        return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
+        order = re.search(r"\d+$", r["order"])
+        return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "order": r["order"],
+                "ref": ticket_url(cfg, r["agency"] or "sia", order and order.group()),  # an Order without a project's name is in SIA's queue
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
@@ -462,7 +464,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     paused = []
 
     def run(a):
-        return runs.setdefault(a, {"id": a, "seat": None, "item": None, "title": "", "agency": "sia", "category": "line",
+        # agency: "" until the records say whose work it is
+        return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
                                    "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
                                    "model": "", "models": {}, "kernel_waiting": None, "review": "review"})
 
@@ -491,21 +494,19 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             req = str(e.get("request", ""))
             m = re.match(r"#(\d+)\s*(.*)", req)
             r["item"], r["title"] = (int(m.group(1)), m.group(2)) if m else (None, req)
-            if "[console]" in req or e.get("project"):
-                r["agency"] = e.get("project") or "console"
-                r["agency_known"] = True
+            r["order"] = str(e.get("ref") or (f"#{m.group(1)}" if m else ""))  # "my-app#3": from the queue in a project's own repository
+            r["agency"] = e.get("project") or ("console" if "[console]" in req else r["order"].partition("#")[0])
         elif k == "project_started":
             r = run(a)
             r["agency"] = e.get("project", "console")
-            r["agency_known"] = True
             on = e.get("line")  # only when the project was on a Line of its own
             if isinstance(on, dict) and on.get("name"):
                 r["line"], r["line_copy"] = str(on["name"]), on["number"] if isinstance(on.get("number"), int) else None
         elif k == "kernel_line_started":
-            run(a)["category"] = "kernel"  # SIA changes its own Kernel: a way of its own, which a person or the keeper approves half-way
+            run(a).update(category="kernel", agency="sia")  # SIA changes its own Kernel: another way, approved half-way
         elif k == "picking_started":
             r = run(a)
-            r["category"], r["title"] = "picking", "Picking"
+            r.update(category="picking", title="Picking", agency="sia")
             begin(a, "pick", t)
         elif k == "programs_assigned":
             r = run(a)
@@ -516,6 +517,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                     s["seat"] = r["seat"]
         elif k == "call_started":
             r = run(a)
+            # A project's work and a change to the Kernel say so before their first call. A Run that is refused earlier stays unknown.
+            r["agency"] = r["agency"] or "sia"
             if r["category"] != "picking":
                 named = e["station"].strip() if isinstance(e.get("station"), str) else ""  # the event's own station, else inferred from the role
                 named = station_id(r["line"], named) if r["line"] != "default" else named
@@ -616,7 +619,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, str(e.get("reason") or "")
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
-                             "text": f"#{r['item']} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
+                             "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
         elif k == "segment_ended":
             r = run(a)
             feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(e.get("reason"), 60)})
@@ -662,7 +665,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         models, agency = {}, sl.get("agency", "sia")  # role -> latest recorded model on this Seat; empty when records name none
         for r in sorted((r for r in runs.values() if r["seat"] == sid), key=lambda r: r["started"] or ""):
             models.update(r["models"])
-            agency = r["agency"]  # whom an idle Seat worked for last
+            agency = r["agency"] or agency  # whom an idle Seat worked for last
         seat = {"id": sid, "name": f"Seat {sid} · {HARNESS_NAMES.get(harness, harness)}", "harness": harness, "machine": MACHINE,
                 "agency": agency,
                 "models": models,

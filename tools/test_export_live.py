@@ -882,8 +882,9 @@ class HomeLines(ExportCase):
         self.assertEqual(self.lines(self.on(merge_projects=False))[0]["delivers"], "copy", "a home without GitHub always merges into its copy")
 
     def test_sias_own_line_is_there_when_it_works_on_itself(self):
-        own = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}]
-        picking = [*own, {"time": T(12, 10), "event": "picking_started", "attempt": "a-0001"}]
+        start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
+        own = [start, {"time": T(12, 10), "event": "call_started", "attempt": "a-0001", "role": "implementer"}]
+        picking = [start, {"time": T(12, 10), "event": "picking_started", "attempt": "a-0001"}, own[1]]
         self.assertEqual([x["agencies"] for x in self.lines(self.on())], [["my-app"]])
         self.assertEqual([x["agencies"] for x in self.lines(self.on(), picking)], [["my-app"]], "picking is no Line")
         for config, events in ((self.on(), own), (self.on(picking={"enabled": True}), ()), ({"github": {"kind": "local"}}, ())):
@@ -892,6 +893,32 @@ class HomeLines(ExportCase):
             self.assertEqual(line["stations"][2]["back"], {"to": "implement", "most": None, "only": "clash"})
         acts = self.lines(self.on(keeper={"mode": "on", "orders": "act"}), own)
         self.assertEqual([x["keeper_approves"] for x in acts], [False, True], "a project's Order always waits for a person")
+
+    def test_a_run_is_nobodys_until_the_records_say_whose_work_it_is(self):
+        start = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 [Kernel] x"},
+                 {"time": T(12, 10), "event": "programs_assigned", "attempt": "a-0001", "slot": 0, "programs": {}}]
+        refused = [*start, {"time": T(12, 11), "event": "attempt_ended", "attempt": "a-0001", "status": "failed", "reason": "Nothing started."}]
+        waits = [*start, {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "Cannot fetch the project"}]
+        for events in (start, waits, refused):  # it may still be a project's, or a change to the Kernel that was refused
+            self.assertEqual([x["agencies"] for x in self.lines(self.on(), events)], [["my-app"]])
+            [r] = self.d["runs"]
+            self.assertEqual((r["agency"], r["category"], self.d["seats"][0]["agency"] if self.d["seats"] else ""), ("", "line", ""))
+        call = {"time": T(12, 12), "event": "call_started", "attempt": "a-0001", "role": "implementer"}
+        for event, agency in ((None, "sia"), ({"event": "project_started", "project": "my-app"}, "my-app"), ({"event": "kernel_line_started"}, "sia"), ({"event": "picking_started"}, "sia")):
+            self.lines(self.on(), [*start, *([{"time": T(12, 11), "attempt": "a-0001", **event}] if event else []), call])
+            self.assertEqual(self.d["runs"][0]["agency"], agency, event)
+
+    def test_an_order_of_a_projects_own_queue_says_so_from_the_start(self):
+        events = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "my-app#3 Fix it", "item": None, "ref": "my-app#3"},
+                  {"time": T(12, 20), "event": "attempt_ended", "attempt": "a-0001", "status": "failed"}]
+        config = {"github": {"kind": "gh", "repo": "o/sia"}, "projects": {"my-app": {"repo": "o/app", "queue": "own"}}}
+        self.lines(config, events)
+        [r] = self.d["runs"]
+        self.assertEqual((r["order"], r["item"], r["agency"], r["ref"]), ("my-app#3", None, "my-app", "https://github.com/o/app/issues/3"), "#3 in SIA's own queue is another Order")
+        self.assertEqual(self.d["feed"][0]["text"], "my-app#3 failed")
+        self.lines(config, [{**events[0], "request": "#3 Fix it", "item": 3, "ref": None}])
+        [r] = self.d["runs"]
+        self.assertEqual((r["order"], r["item"], r["agency"], r["ref"]), ("#3", 3, "", "https://github.com/o/sia/issues/3"))
 
     def test_a_run_names_its_line_and_its_copy_which_stays_in_the_list(self):
         run = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"},

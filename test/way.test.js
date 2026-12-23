@@ -26,6 +26,7 @@ const RUN = (state, stations, over = {}) => {
   return { id: "a-0001", item: 7, title: "Say hello", agency: "my-app", line: "default", line_copy: null, seat: 1, state, result: "Done. Merged", started: at(0), ended: live ? null : at(stations.length * 2), stations: stations.map((station, i) => ({ station, start: at(i * 2), end: live && i === stations.length - 1 ? null : at(i * 2 + 2) })), ...over };
 };
 const vmOf = (over = {}, source) => buildConsole({ generated_at: AT, window: { start: "2026-12-14T09:00:00+08:00", end: AT }, run_stats: { total: over.runs?.length ?? 0 }, seats: [{ id: 1, harness: "claude-code", state: "idle", segments: [] }], lines: [DEFAULT], ...over }, { clock: Date.parse(AT), ...(source ? { source } : {}) });
+const WHOLE = ["implement", "review", "check", "land"];
 const LIVE = { kind: "live", contact: "live", reason: "" };
 const text = (html) => html.replace(/<[^>]*>/g, " ").replaceAll("&#39;", "'").replace(/\s+/g, " ").trim();
 /** The cells of a drawing, a string for each. */
@@ -150,6 +151,20 @@ test("a Run that has no step yet, no Order or a Station that its Line does not h
   assert.equal(strange.says, "This Run failed at Implement.");
 });
 
+test("a Run whose work is not known yet is on no Line, and its page claims none", () => {
+  const vm = vmOf({ runs: [RUN("failed", [], { agency: "" })], lines: [DEFAULT, OWN] });
+  assert.equal(lineOfRun(vm.runs[0], vm.lines), null);
+  const html = renderRun(vm, "a-0001");
+  assert.doesNotMatch(text(html), /On its Line|Default Line|SIA itself|Agency|Implement/);
+});
+
+test("an Order of a project's own queue is approved too, and keeps its name", () => {
+  const run = RUN("succeeded", WHOLE, { item: null, order: "my-app#3", ref: "https://github.com/o/app/issues/3" });
+  assert.equal(said(on(run))[0], "Order | Approved");
+  assert.match(renderRun(vmOf({ runs: [run] }), "a-0001"), /<a href="https:\/\/github\.com\/o\/app\/issues\/3"[^>]*>my-app#3<\/a>/);
+  assert.equal(said(on(RUN("succeeded", WHOLE, { item: null })))[0], "Order", "no Order is recorded");
+});
+
 test("a package's Station with the name of the Kernel's step is another cell, with its own state", () => {
   const line = { ...PORT, stations: [{ id: "page-port check", station: "look", by: "agent", label: "Check" }, ...KERNEL("page-port check")] };
   const o = on(RUN("failed", ["page-port check", "check"], { line: "page-port", line_copy: 2, agency: "shop" }), { lines: [line] });
@@ -172,7 +187,6 @@ test("a Run's page has the drawing above the list of visits, and only when the d
 });
 
 const FAKE = [{ id: 1, harness: "fake-opencode", state: "idle", segments: [] }];
-const WHOLE = ["implement", "review", "check", "land"];
 
 test("Home after the first Run: the Order, what became of it Station by Station, and the next step", () => {
   const first = firstRun(vmOf({ runs: [RUN("succeeded", WHOLE)] }, LIVE));

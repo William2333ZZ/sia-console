@@ -1072,12 +1072,13 @@ function describeRun(raw, now, names, paintOf, today) {
     id,
     ordinal: runOrdinal(id),
     item: num(raw.item),
+    order: str(raw.order) || (num(raw.item) === null ? "" : `#${raw.item}`), // the Order as SIA writes it: "#4", or "my-app#4" from a project's own queue
     title: str(raw.title),
     ref: { text: ref, url: safeUrl(ref) },
     agency: str(raw.agency),
     seat,
     seatId: str(raw.seat),
-    line: lineLabel(lineKey(raw.category, raw.line)),
+    line: raw.agency === "" ? "" : lineLabel(lineKey(raw.category, raw.line)), // whose work it is was not recorded, so neither is its Line
     lineKey: lineKey(raw.category, raw.line),
     lineCopy: num(raw.line_copy),
     picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),

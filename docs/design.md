@@ -129,8 +129,11 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     }]
   }],
   "runs": [{                            // not over, or seen in the window
-    "id": "a-0315", "item": 4, "ref": null,         // ref: link to the Order's issue
-    "title": "…", "agency": "my-app", "category": "line", "line": "default", "line_copy": null, "seat": 1,
+    "id": "a-0315", "item": 4, "order": "#4",       // order: "my-app#4" from the queue in a project's own repository, where
+                                        // item is null; "" when the Run has none
+    "ref": null,                        // link to the Order's issue
+    "title": "…", "agency": "my-app",   // agency: "" until the records say whose work it is; then it is on no Line
+    "category": "line", "line": "default", "line_copy": null, "seat": 1,
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
     "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
                                         // Kernel's own words on it. The inbox has no item for it

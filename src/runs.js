@@ -90,7 +90,7 @@ export function runFlow(run, line = null, its = false) {
   const visits = run.stations.filter((v) => !isAside(v));
   const lineIds = line ? line.stations.map((s) => s.id) : [];
   const nameOf = (station, visit) => line?.stations.find((s) => s.id === station)?.label ?? visit?.label ?? stationLabel(station);
-  const base = run.picking ? ["pick"] : its || visits.some((v) => lineIds.includes(v.station)) ? lineIds : FLOW_STATIONS;
+  const base = run.picking ? ["pick"] : run.line === "" ? [] : its || visits.some((v) => lineIds.includes(v.station)) ? lineIds : FLOW_STATIONS;
   const order = [...new Set([...base, ...visits.map((v) => v.station)])];
 
   const nodes = order.map((station) => {
@@ -116,8 +116,8 @@ export function runFlow(run, line = null, its = false) {
   return { nodes, steps, returns: [...returns.values()], returnCount: [...returns.values()].reduce((n, r) => n + r.count, 0) };
 }
 
-/** The Line a Run went over: the same copy of it, as that one had these Stations. null when the data does not have it. */
-export const lineOfRun = (run, lines) => (run.picking ? null : lines?.find((l) => l.cells.length > 0 && l.name === run.lineKey && l.copy === run.lineCopy && l.own === (run.agency === "sia"))) ?? null;
+/** The Line a Run went over: the same copy of it, as that one had these Stations. null when the data does not have it, or does not say whose work the Run is. */
+export const lineOfRun = (run, lines) => (run.picking || run.line === "" ? null : lines?.find((l) => l.cells.length > 0 && l.name === run.lineKey && l.copy === run.lineCopy && l.own === (run.agency === "sia"))) ?? null;
 
 export const times = (n) => (n === 1 ? "once" : `${n} times`);
 const ENDED = { running: "is at", waiting: "waits at", failed: "failed at", stopped: "stopped at", abandoned: "was abandoned at" };
@@ -131,7 +131,7 @@ export function runOnLine(run, line) {
   const flow = runFlow(run, { stations: stations.map((c) => ({ id: c.id, label: c.name })) }, true);
   const at = (station) => line.cells.findIndex((c) => c.n !== null && c.id === station);
   const cells = line.cells.map((c, i) => {
-    if (c.n === null) return { ...c, ...(i === 0 && run.item !== null ? { state: "done", stateLabel: "Approved" } : { state: "", stateLabel: "" }), took: "" };
+    if (c.n === null) return { ...c, ...(i === 0 && run.order ? { state: "done", stateLabel: "Approved" } : { state: "", stateLabel: "" }), took: "" };
     const node = flow.nodes.find((x) => x.station === c.id);
     const visits = run.stations.filter((v) => v.station === c.id);
     const known = visits.every((v) => v.ms !== null);

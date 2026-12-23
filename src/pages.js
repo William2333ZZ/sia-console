@@ -233,7 +233,7 @@ export function renderRun(vm, id, panel = null) {
     const kept = vm.listsOlderRuns ? `keeps the newest ${vm.runs.length} Runs` : `keeps Runs seen in ${vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window"}`;
     return `${crumb}<header class="run-head">${title(`Run ${id}`)}</header>${empty("This Run is not in the current data.", `The data ${esc(kept)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}`;
   }
-  const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${run.item === null ? "Open" : `#${esc(run.item)}`}</a>` : run.item !== null ? `#${esc(run.item)}` : "";
+  const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${esc(run.order || "Open")}</a>` : esc(run.order);
   const link = deliveredLink(run);
   const fact = (name, value) => (value ? `<div><dt>${name}</dt><dd>${value}</dd></div>` : "");
   const facts = `<dl class="facts">${fact("Order", order)}${fact("Agency", esc(run.agency))}${fact("Seat", esc(run.seat))}${fact("Line", esc(run.line))}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? (isLive(run) ? "still going" : "")))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Delivered", link)}</dl>`;

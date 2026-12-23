@@ -74,7 +74,7 @@ class RunsExport(unittest.TestCase):
 
     def test_finished_run_fields(self):
         r = self.runs["a-0002"]
-        self.assertEqual(set(r), {"id", "category", "line", "line_copy", "item", "ref", "title", "agency", "seat", "state", "kernel_waiting", "started", "ended", "stations", "result", "link"})
+        self.assertEqual(set(r), {"id", "category", "line", "line_copy", "item", "order", "ref", "title", "agency", "seat", "state", "kernel_waiting", "started", "ended", "stations", "result", "link"})
         self.assertEqual((r["item"], r["title"], r["agency"], r["seat"], r["state"]), (26, "点开一次 Run 看详情", "console", 1, "succeeded"))
         self.assertEqual(r["ref"], "https://github.com/owner/console/issues/26")
         self.assertEqual(r["link"], "https://github.com/owner/console/pull/9")
