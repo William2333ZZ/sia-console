@@ -210,7 +210,7 @@ is the Line that SIA follows, and it leaves out what they do not say.
 - A password does not belong in the command of a project's check: SIA writes the command into its records, and gives it to its
   agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
   Run that failed at the check, which quotes the command and what it printed. The page says that it failed, the exit code, and
-  that `sia status` shows the rest. Any other reason of a failed Run that quotes a registered command is not exported either.
+  that `sia status` shows the rest, under the Run's name. Any other reason of a failed Run that quotes a registered command is not exported either.
 - In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
   for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
   like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:

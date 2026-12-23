@@ -76,7 +76,7 @@ export function factoryNow(vm, panel = null) {
  * { title, steps: [{ text, command, link }] }. null when there is any other Run, or this one is not over, or the data does not have its
  * Line. A Run that failed before its work began was on no Line, so it has no `cells`.
  */
-export function firstRun(vm, { program = null, leader = true } = {}) {
+export function firstRun(vm, { program = null, sia = null, leader = true } = {}) {
   if (vm?.source.contact !== "live" || vm.runsTotal !== 1) return null;
   const run = vm.runs.find((r) => r.state === "succeeded" || r.state === "failed");
   const line = run && lineOfRun(run, vm.lines);
@@ -103,7 +103,7 @@ export function firstRun(vm, { program = null, leader = true } = {}) {
         }
       : {
           title: failed ? "What to do now" : "Your next Order",
-          steps: [run.noDelivery ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: "" })),
+          steps: [run.noDelivery ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: sia && /\bsia status\b/.test(text) ? `${sia} status` : "" })),
         };
   const says = failed
     ? line ? "SIA took its first Order this far. Then the Run failed." : "SIA's first Run failed before its work began."

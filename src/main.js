@@ -129,7 +129,7 @@ function paintSummaries() {
   const figs = figures(vm, needs);
   const steps = firstSteps({ vm, waiting, chat });
   const home = waiting.data?.home ?? null;
-  const first = firstRun(vm, { program: home?.program, leader: chat.available !== false && chat.leader });
+  const first = firstRun(vm, { program: home?.program, sia: home?.sia, leader: chat.available !== false && chat.leader });
   write({
     "home-dir": renderHomeDir(home),
     nav: renderNav(route, { needs, figs, vm }),

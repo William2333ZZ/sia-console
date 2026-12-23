@@ -266,6 +266,8 @@ test("Home after the first Run: the Order, what became of it Station by Station,
   assert.match(failed.says, /Then the Run failed/);
   assert.deepEqual([failed.next.title, failed.next.steps[0].text], ["What to do now", "Failed: no tests"]);
   assert.equal(firstRun(vmOf({ runs: [RUN("succeeded", ["implement", "review"])] }, LIVE)).says, "SIA's first Run succeeded in 4 min.", "no delivery is on record");
+  const checked = firstRun(vmOf({ runs: [RUN("failed", ["implement", "review"], { result: "The check failed. In a terminal, sia status shows it." })] }, LIVE), { sia: "/x/bin/sia --home /h" });
+  assert.deepEqual(checked.next.steps.map((s) => s.command), ["/x/bin/sia --home /h status", ""]);
 });
 
 test("Home after a first Run without a change says that nothing was changed, and why", () => {
