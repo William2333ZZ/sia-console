@@ -670,7 +670,7 @@ export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, t
 /** The Needs you page below its head. Every piece of text from an item, a Run or an issue goes through esc(). `page` is needsSummary's: what the page knows of the data. */
 export function renderWaiting(st, page = {}) {
   const d = st.data;
-  if (st.available === false) return empty("This page needs the local server.", "Open the console with <code>npm start</code>.");
+  if (st.available === false) return empty("This page only shows what SIA does.", "What waits for an answer is not listed here. The owner of this SIA answers on their own computer.");
   if (!d || page.loading) return empty("Loading…");
   const needs = needsSummary(st, page);
   const lost = needs.state === "lost";
@@ -720,7 +720,7 @@ function renderMessage(m, busyCards) {
 
 /** The chat log. available false: the page is not served by the local server, so chat cannot work. */
 export function renderChatLog({ available, leader = true, messages, busyCards = new Set() }) {
-  if (available === false) return `<li class="chat-empty">Chat needs the page opened with <code>npm start</code>. This page is not served by the local server.</li>`;
+  if (available === false) return `<li class="chat-empty">This page only shows what SIA does. The owner of this SIA talks to the leader on their own computer.</li>`;
   const without = leader ? "" : `<li class="chat-empty">The leader is Claude Code, and the <code>claude</code> program is not on this computer, so there is no chat. The other pages work without it. To ask for something yourself, use <a href="#/needs">Place an Order</a>.</li>`;
   if (!leader && !messages.length) return without;
   if (!messages.length) return `<li class="chat-empty">No messages yet. The leader first says back what it understood. Anything to record becomes a card, filed only when you click.</li>`;

@@ -329,8 +329,9 @@ test("the panel says so when it is not set up, cannot read something, is empty, 
   assert.match(renderWaiting(state({}, { questions: { repo: "o/goal", error: "HTTP 502" } })), /Open questions in <span class="mono">o\/goal<\/span><\/p><p class="err">Could not be read: HTTP 502/);
   assert.match(renderWaiting(state({}, { runsError: "/x/live.json does not exist" })), /The Runs could not be read: \/x\/live\.json does not exist/);
   assert.match(renderWaiting(state({}, { places: [] })), /settings name no project and no repository for Orders/);
-  assert.match(renderWaiting({ ...initialWaiting(), available: false }), /needs the local server/);
-  assert.doesNotMatch(renderWaiting({ ...initialWaiting(), available: false }), /<button|<textarea/);
+  const readOnly = renderWaiting({ ...initialWaiting(), available: false });
+  assert.match(readOnly, /<b>This page only shows what SIA does\.<\/b>What waits for an answer is not listed here\. The owner of this SIA answers on their own computer\./);
+  assert.doesNotMatch(readOnly, /<button|<textarea|npm start|local server/, "its visitors have nothing to start");
   assert.match(renderWaiting(initialWaiting()), /Loading…/);
   const busy = renderWaiting(state({ busy: true }));
   assert.ok(buttons(busy).length > 0 && buttons(busy).every((b) => b.includes(" disabled")), "nothing can be clicked while a command runs");
