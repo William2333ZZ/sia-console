@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 import { renderWaiting } from "../src/render.js";
-import { initialWaiting } from "../src/waiting.js";
+import { initialWaiting, needsSummary } from "../src/waiting.js";
 
 // Fake `sia`, `gh` and `claude` only. `gh` and `claude` go first on PATH; `sia` is reached through the settings file.
 const BIN = realpathSync(mkdtempSync(join(tmpdir(), "sia-fakes-")));
@@ -91,9 +91,9 @@ test("the listing: open inbox items from `sia inbox --json`, question issues of 
   assert.deepEqual(siaCalls(), [INBOX], "the printed inbox is not even asked for");
   assert.equal(v.setup, null);
   assert.deepEqual(v.inbox.items.map(({ digest, ...i }) => i), [
-    { n: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false },
-    { n: 13, kind: "approval", run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false },
-    { n: 12, kind: "question", run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true },
+    { n: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false, damaged: false },
+    { n: 13, kind: "approval", run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false, damaged: false },
+    { n: 12, kind: "question", run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
   ]);
   assert.deepEqual(v.questions, { repo: "o/goal", list: [{ number: 5, title: "Android first?", url: "https://github.com/o/goal/issues/5" }] });
   assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[317, "answered"], [310, "stopped"]], "a-0315 still has open items");
@@ -112,31 +112,54 @@ test("what an agent wrote in one item cannot end the list, hide an approval or p
 });
 
 const HELD_UP = "An item without a number in /u/sia-home/kernel/channel/inbox.json is damaged: no answer is taken or used until that record is repaired.";
-/** What SIA sends for a record that it could not read: words of its own around the record, and no number. */
+/** What SIA sends for a record that it could not read: words of its own around the record, here one that has no number. */
 const DAMAGED = {
   number: 0, kind: "question", approval: null, run: null, order: null, about: "", triage: "", marked: true,
   text: 'Item without a number could not be read\nWhy you are asked: Its record is damaged, so SIA cannot say what it asks.\n' + HELD_UP + '\n\nThe record. The text with a border is an agent\'s words, not the Kernel\'s.\n│ {\n│  "question": "Why?"\n│ }',
 };
 
-test("a record that SIA could not read is shown first, with all its words and nothing to click, and no answer to it is sent", async () => {
-  fresh({ sia: { items: [ITEMS[0], DAMAGED, { ...DAMAGED, kind: "approval", approval: "other", about: "Item without a number could not be read" }] } });
-  const s = await boot();
-  const v = await list(s.port);
-  assert.deepEqual(v.inbox.items.map((i) => i.n), [0, 0, 12]);
-  const [one, two, rest] = renderWaiting({ ...initialWaiting(), available: true, data: v }).split(/(?=<li class="slip" data-item=)/).slice(1);
-  for (const html of [one, two]) {
-    assert.match(html, /^<li class="slip" data-item="0"[^>]*><p class="slip-top"><span class="stamp failed"><span aria-hidden="true">✕<\/span><span>Damaged<\/span>/);
-    assert.match(html, /<h3 class="slip-head">Item without a number could not be read<\/h3>[\s\S]*Its record is damaged[\s\S]*<blockquote class="by-agent">[\s\S]*&quot;question&quot;: &quot;Why\?&quot;/);
-    assert.doesNotMatch(html, /<button|<textarea|#0|sia (?:answer|accept|reject|inbox)/);
+/** A console on this inbox: { port, v: the listing, slips: each item as it is drawn }. */
+async function inboxOf(items) {
+  fresh({ sia: { items } });
+  const { port } = await boot();
+  const v = await list(port);
+  return { port, v, slips: renderWaiting({ ...initialWaiting(), available: true, data: v }).split(/(?=<li class="slip" data-item=)/).slice(1) };
+}
+/** Drawn as damaged, with nothing to click, and refused by the server whatever is sent for it. */
+async function takesNothing({ port, v, slips }, at) {
+  const { n, digest } = v.inbox.items[at];
+  assert.match(slips[at], new RegExp(`^<li class="slip" data-item="${n}"[^>]*><p class="slip-top">${n ? `<b class="slip-n">#${n}</b>` : ""}<span class="stamp failed"><span aria-hidden="true">✕</span><span>Damaged</span>`));
+  assert.match(slips[at], /<h3 class="slip-head">Item [\w ]+ could not be read<\/h3>[\s\S]*Its record is damaged[\s\S]*<blockquote class="by-agent">[\s\S]*&quot;question&quot;: &quot;Why\?&quot;/);
+  assert.doesNotMatch(slips[at], /<button|<textarea|#0|sia (?:answer|accept|reject|inbox)/);
+  for (const [action, body] of [["answer", { text: "x" }], ["accept", {}], ["reject", { reason: "x" }]]) {
+    const r = await post(port, action, { ...body, n, digest });
+    assert.deepEqual([r.status, r.json().error], [409, "SIA could not read this item, so it takes no answer. Nothing was sent."], `${action} ${n}`);
   }
-  assert.match(rest, /data-item="12"[\s\S]*data-w="answer"/);
+}
+
+test("records that SIA says are damaged come first, with all their words and nothing to click, and no answer to one is sent", async () => {
+  const numbered = { ...DAMAGED, number: 13, kind: "approval", approval: "other", about: "Item 13 could not be read", text: DAMAGED.text.replace("Item without a number", "Item 13"), damaged: true };
+  const page = await inboxOf([{ ...ITEMS[0], damaged: false }, numbered, { ...DAMAGED, damaged: true }, { ...ITEMS[2], damaged: false }]);
+  assert.deepEqual(page.v.inbox.items.map((i) => i.n), [13, 0, 14, 12]);
+  for (const at of [0, 1]) await takesNothing(page, at);
+  assert.match(page.slips[2], /data-item="14"[\s\S]*data-w="accept"/);
+  assert.match(page.slips[3], /data-item="12"[\s\S]*data-w="answer"/);
+  assert.deepEqual(needsSummary({ ...initialWaiting(), available: true, data: page.v }).items.slice(0, 4).map((x) => x.kind), ["Damaged", "Damaged", "Approval", "Question"], "Home says the same");
+  assert.deepEqual(siaWrites(), []);
+
+  fresh({ sia: { items: [{ ...ITEMS[0], damaged: "no" }] } });
+  assert.match((await list(page.port)).inbox.error, /cannot read\. Update the console\./);
+});
+
+test("in the inbox of a SIA that does not say which are damaged, number 0 is one", async () => {
+  const page = await inboxOf([ITEMS[0], DAMAGED, { ...DAMAGED, kind: "approval", approval: "other", about: "Item without a number could not be read" }]);
+  const { v } = page;
+  assert.deepEqual(v.inbox.items.map((i) => i.n), [0, 0, 12]);
+  for (const at of [0, 1]) await takesNothing(page, at);
+  assert.match(page.slips[2], /data-item="12"[\s\S]*data-w="answer"/);
   const matter = renderWaiting({ ...initialWaiting(), available: true, data: { ...v, inbox: { ...v.inbox, items: [], handedUp: [{ number: 0, at: "", by: "kernel", marked: true, text: "Matter without a number could not be read" }] } } });
   assert.match(matter, /Matter without a number could not be read/);
   assert.doesNotMatch(matter, /#0|sia keeper read/, "no command takes it either");
-  for (const [action, body] of [["answer", { text: "x" }], ["accept", {}], ["reject", { reason: "x" }]]) {
-    const r = await post(s.port, action, { ...body, n: 0, digest: v.inbox.items[0].digest });
-    assert.deepEqual([r.status, r.json().error], [400, "SIA could not read this item, so it takes no answer."], action);
-  }
   assert.deepEqual(siaWrites(), []);
 });
 

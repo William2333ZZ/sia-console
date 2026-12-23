@@ -8,10 +8,10 @@ export const ORDER_BODY_MAX = 20000;
 export const KINDS = { question: "Question", approval: "Approval" };
 /** Which commands an item takes: an answer for a question, a verdict for an approval, none for a kind from a newer SIA. */
 export const TAKES = { question: ["answer"], approval: ["accept", "reject"] };
-/** What SIA calls number 0 is a record that it could not read. It is shown, and takes nothing. */
-export const takesOf = (item) => (item.n === 0 ? [] : labelOf(TAKES, item.kind, []));
+/** A record that SIA could not read is shown, and takes nothing. */
+export const takesOf = (item) => (item.damaged ? [] : labelOf(TAKES, item.kind, []));
 const DAMAGED = "Damaged";
-export const kindOf = (item, other) => (item.n === 0 ? DAMAGED : labelOf(KINDS, item.kind, other));
+export const kindOf = (item, other) => (item.damaged ? DAMAGED : labelOf(KINDS, item.kind, other));
 export const OLD_SIA = "This SIA is too old for the console to know what waits for you. To update it, run in the folder you cloned SIA into: git fetch --tags, then sia switch-kernel <tag> --repo . with the newest release's tag. Then click Refresh.";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -33,18 +33,17 @@ function textProblem(text, what) {
 export function siaCommand(action, body) {
   const b = isObj(body) ? body : {};
   const number = () => (isNumber(b.n) ? null : "The number must be a whole number.");
-  const item = () => number() ?? (b.n === 0 ? "SIA could not read this item, so it takes no answer." : null);
   const confirmed = (what) => (b.confirm === true ? null : `${what} needs the confirmation click.`);
   const done = (error, args) => (error ? { error } : { args });
   switch (action) {
     case "answer":
-      return done(item() ?? textProblem(b.text, "The answer"), ["answer", String(b.n), b.text]);
+      return done(number() ?? textProblem(b.text, "The answer"), ["answer", String(b.n), b.text]);
     case "accept": {
       const note = b.note === undefined || b.note === null || (typeof b.note === "string" && !b.note.trim()) ? null : b.note;
-      return done(item() ?? (note === null ? null : textProblem(note, "The note")), note === null ? ["accept", String(b.n)] : ["accept", String(b.n), note]);
+      return done(number() ?? (note === null ? null : textProblem(note, "The note")), note === null ? ["accept", String(b.n)] : ["accept", String(b.n), note]);
     }
     case "reject":
-      return done(item() ?? textProblem(b.reason, "The reason for rejecting"), ["reject", String(b.n), b.reason]);
+      return done(number() ?? textProblem(b.reason, "The reason for rejecting"), ["reject", String(b.n), b.reason]);
     case "stop":
       return done(confirmed("Stop"), ["stop"]);
     case "resume":

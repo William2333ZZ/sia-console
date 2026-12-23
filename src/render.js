@@ -564,7 +564,7 @@ function renderWaitingItem(it, st, off) {
   const takes = takesOf(it);
   const { head, rest } = splitHead(it);
   const triage = it.triage ? `<div class="triage"><p class="triage-label">Triage suggests</p><p>${esc(it.triage)}</p></div>` : "";
-  let controls = it.n === 0 ? "" : `<p class="hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
+  let controls = it.damaged ? "" : `<p class="hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
   if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div>${saidAt(st, placeOf("answer", it.n))}</div>`;
   if (takes.includes("accept"))
     controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div>${saidAt(st, placeOf("accept", it.n))}</div>`;

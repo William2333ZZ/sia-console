@@ -11,11 +11,12 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const text = (v) => typeof v === "string";
 const textOrNull = (v) => v === null || text(v);
 const number = (v) => Number.isSafeInteger(v) && v >= 0;
+const maybe = (is) => (v) => v === undefined || is(v);
 const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shape));
 const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
 
 const INBOX = {
-  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text }),
+  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, damaged: maybe((v) => typeof v === "boolean") }),
   decided: listOf({ number, order: textOrNull, run: textOrNull, decision: text, about: text, rule: text }),
   handed_up: listOf({ number, at: text, by: text, text }),
   approved_past_screen: listOf({ order: text, title: text, hits: listOf({ kind: text, text }) }),
@@ -25,8 +26,9 @@ const INBOX = {
 const digestOf = (item) => createHash("sha256").update(JSON.stringify(item)).digest("hex");
 
 /**
- * What waits, newest first: { items: [{ n, kind, run, order, about, text, triage, marked, digest }], decided, handedUp, pastScreen }.
- * `n` is 0 for a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
+ * What waits, newest first: { items: [{ n, kind, run, order, about, text, triage, marked, damaged, digest }], decided, handedUp, pastScreen }.
+ * `damaged` is a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
+ * A SIA that does not say so of its items gives one of them away by the number 0.
  * From a SIA without `--json`: { old: true, printed }, with nothing in it that can be answered from the page.
  * Throws when SIA fails or answers with something else. `sia` is { bin, home, env }.
  */
@@ -44,7 +46,7 @@ export async function readInbox(sia) {
   } catch {}
   if (!fits(inbox, INBOX)) throw new Error("sia inbox --json answered with something this console cannot read. Update the console.");
   return {
-    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, digest: digestOf(it) })).sort((a, b) => (b.n === 0) - (a.n === 0) || b.n - a.n),
+    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
     decided: inbox.decided,
     handedUp: inbox.handed_up,
     pastScreen: inbox.approved_past_screen,
@@ -56,5 +58,6 @@ export function clickProblem(inbox, { n, digest }) {
   if (inbox.old) return OLD_SIA;
   const item = inbox.items.find((it) => it.n === n);
   if (!item) return `Item ${n} no longer waits for you. Nothing was sent.`;
+  if (item.damaged) return "SIA could not read this item, so it takes no answer. Nothing was sent.";
   return item.digest === digest ? null : `Item ${n} is not what this page showed. Nothing was sent; read it again below.`;
 }
