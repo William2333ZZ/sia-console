@@ -246,7 +246,7 @@ test("a long list starts with the first ones and says how many there are; each c
   const list = listRuns(vm.runs);
   const rows = (shown) => renderRuns(vm, list, shown).match(/class="rrow"/g).length;
   assert.equal(rows(), RUNS_FIRST);
-  assert.match(renderRuns(vm, list), new RegExp(`<button type="button" class="btn" data-more="1">Show ${RUNS_MORE} more of 50</button>`));
+  assert.match(renderRuns(vm, list), new RegExp(`<button type="button" class="btn" data-more="12">Show ${RUNS_MORE} more of 50</button>`));
   assert.equal(renderRunsCount(vm, list, RUNS_FIRST), `50 Runs · showing ${RUNS_FIRST}`);
   assert.match(renderRuns(vm, list, RUNS_FIRST + RUNS_MORE), /Show 8 more of 50/);
   assert.equal(rows(RUNS_FIRST + 2 * RUNS_MORE), 50);

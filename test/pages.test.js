@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { PAGES, parseRoute, routeHref, runHref } from "../src/route.js";
-import { renderHomeNeeds, renderNav, renderNeedsFigures, renderNow, renderRun, renderSteps } from "../src/pages.js";
+import { renderHomeNeeds, renderNav, renderNeedsFigures, renderNow, renderRun, renderRuns, renderSteps } from "../src/pages.js";
 import { buildConsole } from "../src/model.js";
 import { figures } from "../src/home.js";
-import { focusKeyOf } from "../src/focus.js";
+import { focusKeyOf, focusPath } from "../src/focus.js";
 import { needsSummary, initialWaiting } from "../src/waiting.js";
+import { listRuns } from "../src/runs.js";
+import { renderWaiting } from "../src/render.js";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const NONE = { state: "ok", count: 0, items: [], resumable: 0, problem: "" };
@@ -101,6 +103,46 @@ test("a redraw can find what had the keyboard focus again: a heading by its id, 
   assert.equal(key(el("BUTTON", { dataset: { copy: "3" } })), '[data-copy="<3>"]');
   assert.equal(key(el("BUTTON", { dataset: { w: "ask", n: "7" } })), '[data-w="<ask>"][data-n="<7>"]');
   assert.match(renderRun({ runs: [], notices: [] }, "a-1"), /<h1 class="run-title" id="run-title" tabindex="-1">/, "the heading that gets the focus has that id");
+});
+
+/** An element as focusPath sees it: its keys, the thing around it with that thing's neighbours, and its section's title. */
+const inPage = (dataset, { spot = null, before = null, after = null, title = "" } = {}) => {
+  const li = (key) => (key ? { dataset: { spot: key } } : null);
+  const around = spot && { ...li(spot), previousElementSibling: li(before), nextElementSibling: li(after) };
+  const section = { querySelector: () => (title ? { id: title } : null) };
+  return { id: "", tagName: "BUTTON", dataset, getAttribute: () => null, closest: (selector) => (selector === "[data-spot]" ? around : section) };
+};
+
+test("what a click removes hands the keyboard focus on: to what took its place, its item, the next one, the one before, then the section's title", () => {
+  const path = (...args) => focusPath(inPage(...args), (s) => s);
+  assert.deepEqual(path({ w: "stop" }, { title: "controls-title" }), ['[data-w="stop"]', '[data-w="cancel"][data-of="stop"]', "#controls-title"], "Stop asks first; the focus is on Cancel, never on Yes");
+  assert.deepEqual(path({ w: "abandon", n: "3" }, { spot: "run-3" }).slice(0, 2), ['[data-w="abandon"][data-n="3"]', '[data-w="cancel"][data-n="3"][data-of="abandon"]']);
+  for (const w of ["cancel", "confirm"]) assert.equal(path({ w, n: "3", of: "abandon" }, { spot: "run-3" })[1], '[data-w="abandon"][data-n="3"]', w);
+  const spots = ["item-9", "item-8", "item-10"].map((s) => `[data-spot="${s}"]`);
+  assert.deepEqual(path({ w: "accept", n: "9" }, { spot: "item-9", after: "item-8", before: "item-10", title: "waiting-title" }), ['[data-w="accept"][data-n="9"]', ...spots, "#waiting-title"]);
+  assert.deepEqual(path({ spot: "item-9" }, { spot: "item-9", title: "waiting-title" }), [spots[0], spots[0], "#waiting-title"], "the item itself, once it has the focus");
+  assert.deepEqual(path({ clear: "1" }), ["[data-clear]", "[data-group]"]);
+  assert.deepEqual(path({ more: "12" }), ["[data-more]", "li:nth-child(13) > .rrow"], "the first row that was not there before");
+});
+
+test("the pages write every place that the keyboard focus is sent to", () => {
+  const home = { dir: "/h", local: true, sia: "sia" };
+  const item = (n) => ({ n, kind: "question", run: "a-1", order: null, about: "", text: "Which?", triage: "", digest: "d" });
+  const data = { setup: null, home, gh: true, inbox: { items: [item(9)], decided: [], handedUp: [], pastScreen: [] }, questions: null, orders: [], runs: [{ n: 3, id: "a-0003", why: "stopped", item: null, title: "" }], runsError: null, places: [{ id: "p", name: "p", where: "p", labels: [] }] };
+  const html = (over) => renderWaiting({ ...initialWaiting(), available: true, data, ...over });
+  for (const id of ["waiting-title", "controls-title", "order-title"]) assert.match(html(), new RegExp(`<h2 class="sub-title" id="${id}" tabindex="-1">`));
+  for (const spot of ["item-9", "run-3"]) assert.match(html(), new RegExp(`<li [^>]*data-spot="${spot}" tabindex="-1">`));
+  assert.match(html({ confirm: { action: "stop" } }), /data-w="cancel" data-of="stop"/);
+  assert.match(html({ confirm: { action: "abandon", n: 3 } }), /data-w="cancel" data-n="3" data-of="abandon"/);
+  const runs = Array.from({ length: 14 }, (_, i) => ({ id: `a-${i}`, state: "succeeded", started: "2026-12-10T10:00:00+08:00", ended: "2026-12-10T10:10:00+08:00" }));
+  const vm = buildConsole({ runs });
+  const list = renderRuns(vm, listRuns(vm.runs), 12);
+  assert.match(list, /data-more="12"/);
+  assert.equal(list.match(/<li><a class="rrow"/g).length, 12, "a row is an item with one link");
+  const main = read("../src/main.js");
+  const [noted, replaced, given] = ["const path = active ? focusPath(active, CSS.escape) : null;", "el.innerHTML = value;", "if (path) refocus(el, path);"].map((x) => main.indexOf(x));
+  assert.ok(noted > 0 && noted < replaced && replaced < given, "the way out is noted before the block is replaced");
+  assert.match(/function refocus[\s\S]*?\n}/.exec(main)[0], /pageTitle\(\)\?\.focus\(\{ preventScroll: true \}\);\n}$/, "and at the last there is always the page's title");
 });
 
 test("the page has a place for data problems above every page, apart from the banner whose age changes every few seconds", () => {

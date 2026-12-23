@@ -4,7 +4,7 @@ import { RUNS_FIRST, RUNS_MORE, renderFactoryFigures, renderHomeDir, renderHomeN
 import { PAGES, parseRoute } from "./route.js";
 import { factoryNow, figures, firstSteps } from "./home.js";
 import { FIND_ALL, listRuns, pickFrom } from "./runs.js";
-import { focusKeyOf } from "./focus.js";
+import { focusPath } from "./focus.js";
 import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
 import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
@@ -27,21 +27,29 @@ const painted = {}; // the HTML last written per block; an unchanged block is le
 
 const slotOf = (key) => document.querySelector(`[data-slot="${key}"]`);
 
-/** Writes the blocks whose HTML changed. The keyboard focus, and the caret in a draft, stay where they were. */
+/** Gives the keyboard focus to the first of these that is in the block and can take it, else to the page's title. */
+function refocus(el, path) {
+  for (const selector of path) {
+    el.querySelector(selector)?.focus({ preventScroll: true });
+    if (el.contains(document.activeElement)) return;
+  }
+  pageTitle()?.focus({ preventScroll: true });
+}
+
+/** Writes the blocks whose HTML changed. The keyboard focus, and the caret in a draft, stay where they were; what is gone leaves the focus close by. */
 function write(html) {
   for (const [key, value] of Object.entries(html)) {
     if (painted[key] === value) continue;
     const el = slotOf(key);
     if (!el) continue;
     const active = el.contains(document.activeElement) ? document.activeElement : null;
-    const again = active ? focusKeyOf(active, CSS.escape) : null;
+    const path = active ? focusPath(active, CSS.escape) : null;
     const caret = active?.dataset.wDraft && active.tagName !== "SELECT" ? [active.selectionStart, active.selectionEnd] : null;
     el.innerHTML = value;
     painted[key] = value;
     if (HIDE_EMPTY.includes(key)) el.hidden = value === "";
-    const same = again ? el.querySelector(again) : null;
-    same?.focus({ preventScroll: true });
-    if (caret) same?.setSelectionRange(...caret);
+    if (path) refocus(el, path);
+    if (caret && document.activeElement.id === active.id) document.activeElement.setSelectionRange(...caret);
   }
 }
 

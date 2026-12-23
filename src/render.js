@@ -470,6 +470,9 @@ const NOT_READ = `<p class="hint note">Not known: some of SIA's records could no
 const MAY_BE_MORE = `<p class="hint note">There may be more: some of SIA's records could not be read.</p>`;
 const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 
+/** Something that goes away once it is dealt with. The keyboard focus moves from its buttons to it, and from it to its neighbour (src/focus.js). */
+const spot = (key) => ` data-spot="${esc(key)}" tabindex="-1"`;
+
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
 const slip = ({ attr = "", no, kind, meta = "", head = "", body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head">${esc(head)}</h3>` : ""}${body}</li>`;
 
@@ -494,7 +497,7 @@ function renderWaitingItem(it, st, off) {
   if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div></div>`;
   if (takes.includes("accept"))
     controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div></div>`;
-  return slip({ attr: ` data-item="${esc(it.n)}"`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, body: `${rest ? `<div class="slip-text">${prose(rest)}</div>` : ""}${triage}${controls}` });
+  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, body: `${rest ? `<div class="slip-text">${prose(rest)}</div>` : ""}${triage}${controls}` });
 }
 
 const renderHandedUp = (x) => slip({ no: `#${x.number}`, kind: fromWhom(x), body: `<div class="slip-text">${prose(x.text)}</div><p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` });
@@ -550,7 +553,7 @@ function renderOrders(st, lost, gap) {
 
 function renderConfirm(st, off) {
   const c = st.confirm;
-  return `<div class="confirm" role="alert"><p>${esc(confirmText(c))}</p><div class="actions">${wButton("confirm", c.action === "stop" ? "Yes, stop" : `Yes, abandon Run ${c.n}`, { n: c.n ?? "", of: c.action, tone: "danger", off })}${wButton("cancel", "Cancel", { off })}</div></div>`;
+  return `<div class="confirm" role="alert"><p>${esc(confirmText(c))}</p><div class="actions">${wButton("confirm", c.action === "stop" ? "Yes, stop" : `Yes, abandon Run ${c.n}`, { n: c.n ?? "", of: c.action, tone: "danger", off })}${wButton("cancel", "Cancel", { n: c.n ?? "", of: c.action, off })}</div></div>`;
 }
 
 function renderControls(st, off, lost, gap) {
@@ -563,7 +566,7 @@ function renderControls(st, off, lost, gap) {
       // With one Run at a time, sia resume works on the Run until it ends: that belongs in a terminal
       const resume = d.home.serial ? `<p class="hint">To resume it, type <code>sia resume ${esc(r.n)}</code> in a terminal.</p>` : wButton("resume", "Resume", { n: r.n, tone: "primary", off });
       const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="actions">${resume}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
-      return `<li class="run-row" data-run="${esc(r.n)}"><p class="slip-top"><b>Run ${esc(r.n)}</b>${kindStamp(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<p class="run-row-title">${esc(what)}</p>` : ""}${act}</li>`;
+      return `<li class="run-row" data-run="${esc(r.n)}"${spot(`run-${r.n}`)}><p class="slip-top"><b>Run ${esc(r.n)}</b>${kindStamp(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<p class="run-row-title">${esc(what)}</p>` : ""}${act}</li>`;
     })
     .join("");
   const none = d.runsError ? `<p class="err">The Runs could not be read: ${esc(d.runsError)}</p>` : lost ? NOT_KNOWN : gap ? NOT_READ : `<p class="hint note">No Run is stopped or waiting with all its answers.</p>`;
@@ -573,7 +576,7 @@ function renderControls(st, off, lost, gap) {
 
 function renderOrderForm(st, off) {
   const { places, gh, setup } = st.data;
-  const head = subHead("Place an Order");
+  const head = subHead("Place an Order", "", "order-title");
   const cannot = (why) => `${head}<p class="hint note">${why}</p>`;
   if (!places.length) return cannot("This home's settings name no project and no repository for Orders.");
   const inHome = places.every((p) => p.where === null);
@@ -621,7 +624,7 @@ function renderCard(p, busy) {
   const where = cardTarget(p);
   const to = where === null ? `${p.repo === "sia" ? "SIA itself" : p.repo}, in this SIA home` : where;
   const labels = (p.labels ?? []).join(", ");
-  const card = (state, foot) => `<article class="prop${state ? ` ${state}` : ""}"><p class="prop-kicker"><span>Proposal · ${esc(kind ? kind.label : p.kind || "unreadable card")}</span><span class="prop-repo">${dots([to && `to ${esc(to)}`, labels && `labels ${esc(labels)}`])}</span></p>${p.title ? `<h3 class="prop-title">${esc(p.title)}</h3>` : ""}${p.body ? `<div class="prop-body">${prose(p.body)}</div>` : ""}${foot}</article>`;
+  const card = (state, foot) => `<article class="prop${state ? ` ${state}` : ""}"${spot(`card-${p.id}`)}><p class="prop-kicker"><span>Proposal · ${kind ? esc(kind.label) : p.kind ? asIs(p.kind) : "unreadable card"}</span><span class="prop-repo">${dots([to && `to ${esc(to)}`, labels && `labels ${esc(labels)}`])}</span></p>${p.title ? `<h3 class="prop-title">${esc(p.title)}</h3>` : ""}${p.body ? `<div class="prop-body">${prose(p.body)}</div>` : ""}${foot}</article>`;
   if (p.status === "invalid") return card("", `<p class="err">${stamp("Cannot be filed", "failed", "✕")} This card is malformed: ${esc(p.reason)}. Ask the leader to rewrite it.</p>`);
   if (p.status === "discarded") return card("is-dropped", `<p class="prop-foot">${stamp("Discarded", "dash", "⊘")}<span class="hint">Not filed.</span></p>`);
   if (p.status === "filed") {

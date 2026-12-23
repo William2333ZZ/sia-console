@@ -150,7 +150,7 @@ export function renderRuns(vm, list, shown = RUNS_FIRST) {
   if (list.items.length) {
     const head = `<div class="runs-head" aria-hidden="true"><span>Run</span><span>State</span><span>Title</span><span>Order</span><span>Seat</span><span>Time</span></div>`;
     const left = list.items.length - shown;
-    const more = left > 0 ? `<p class="more"><button type="button" class="btn" data-more="1">Show ${Math.min(RUNS_MORE, left)} more of ${list.items.length}</button></p>` : "";
+    const more = left > 0 ? `<p class="more"><button type="button" class="btn" data-more="${shown}">Show ${Math.min(RUNS_MORE, left)} more of ${list.items.length}</button></p>` : "";
     return `${nav}${head}<ul>${list.items.slice(0, shown).map(renderRunRow).join("")}</ul>${more}${about}`;
   }
   const none = list.total
