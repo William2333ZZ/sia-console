@@ -294,6 +294,35 @@ class Lines(ExportCase):
         dv = self.d["deliverables"][0]
         self.assertEqual((dv["agency"], dv["kind"], dv["number"], dv["summary"]), ("sia", "version", 7, "把 A 改成 B。"))
 
+    def test_a_notes_summary_is_its_first_real_sentence_after_any_heading(self):
+        for note, want in {
+            "## What changed\nThe board shows the plan. More follows.": "The board shows the plan.",
+            "# v241\n\n## What changed\n\n- Titles are whole.\n- More.": "Titles are whole.",
+            "## 改了什么\n把 A 改成 B。其余略。": "把 A 改成 B。",
+            "#12 is fixed. More.": "#12 is fixed.",
+            "No heading, no full stop": "No heading, no full stop",
+            "## Only a heading": "Only a heading",
+            "": "",
+            None: "",
+        }.items():
+            self.assertEqual(export_live.first_sentence(note), want, note)
+
+    def test_the_run_result_and_the_deliverable_say_the_same_sentence(self):
+        run = next(r for r in self.d["runs"] if r["id"] == "a-0001")
+        self.assertEqual(run["result"], "Installed v7: 把 A 改成 B。")
+        self.assertEqual(self.d["releases"][0]["summary"], self.d["deliverables"][0]["summary"])
+
+    def test_a_title_is_exported_whole_wherever_it_stands(self):
+        title = "a long title " * 18 + "with an end"
+        self.assertLessEqual(len(title), export_live.TITLE_MAX)
+        events = [dict(e, request=f"#9 {title}") if e.get("attempt") == "a-0002" and e["event"] == "attempt_started" else e for e in EVENTS]
+        d = self.build(events=events, inbox={"items": [{"issue": 9, "status": "pending", "asked_at": T(12, 55)}]})
+        run = next(r for r in d["runs"] if r["id"] == "a-0002")
+        self.assertEqual(run["title"], title)
+        self.assertEqual(d["seats"][1]["current"]["title"], title)
+        self.assertEqual(d["seats"][1]["segments"][0]["title"], title)
+        self.assertEqual(d["decisions"][0]["subject"], f"#9 {title}")
+
     def test_ticket_link_from_config_repo(self):
         run = next(r for r in self.d["runs"] if r["id"] == "a-0002")
         self.assertEqual(run["ref"], "https://github.com/owner/console/issues/9")
