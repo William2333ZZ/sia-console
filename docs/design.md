@@ -160,24 +160,26 @@ If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
 
 ## Reading a Run's page
 
+The page lists every visit to a Station in the order it happened, then the Stations that the records show no visit to.
+
 - **Done**: the work went on from there. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
   records have no such Station although a later one was reached.
 - The records show that work went back, not why.
 - Deliver before Check is the normal order for SIA's own versions. The builder's wrap-up after a passed review counts as
   Review. Neither is work sent back.
 
-## Timeline blocks
+## Timeline bars
 
-A block is at least 0.6% of the axis wide, so short steps stay visible. One rule holds: two steps that do not overlap in
-the data do not overlap on the page. Widening moves neighbours, so a block's place can be off by a little; the times in
+A bar is at least 0.6% of the axis wide, so short steps stay visible. One rule holds: two steps that do not overlap in
+the data do not overlap on the page. Widening moves neighbours, so a bar's place can be off by a little; the times in
 its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
 cases.
 
-The blocks of a Run that is over on that Seat stand back; the Seat's current Run does not, also between two steps. Seats
-that are idle with nothing in the window take one line, and when all of them are, what they would each say is said once,
-with what is paused. When the records cannot be read, that is what it says instead. Waiting is hollow wherever it is drawn:
-a solid amber looks like Review. The legend lists the Stations on the timeline. A filter with
-one option, and the machine when all Seats share it, are left out: they tell nothing apart.
+The bars of a Run that is over on that Seat stand back; the Seat's current Run does not, also between two steps. The bars
+of one Run light up together under the pointer or the focus, so its way over the Seats can be followed. When every Seat is
+idle with nothing in the window, a sentence above the timeline says so once, with what is paused. When the records cannot
+be read, that is what it says instead. The legend lists the Stations on the timeline. A filter with one option is left
+out: it tells nothing apart. "30 min" shows the last part of the window, and changes no number elsewhere.
 
 ## A read-only page for others
 

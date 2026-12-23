@@ -56,19 +56,26 @@ Two ways, both by a real click (`isTrusted`), and no others:
 
 ## Look and words
 
-- Colours, sizes, spacing, radii, shadows and durations are defined in `src/styles/tokens.css`. `app.css` uses `var(--…)`
-  only. Breakpoints are in `em`. Tests check it.
-- Dark by default, whatever the system says; light only by the switch on the page. Text has a contrast of at least 4.5:1
-  in both. A new colour joins the table in `test/style.test.js`.
-- A colour has one meaning. Violet: can be acted on, or is selected. Amber: waits for a person, or wants attention.
-  Green: live or succeeded. Red: failed. Blue: information. A state is a tinted area (`--soft`) with its ink (`--ink`),
-  an icon and the word.
-- A Station's colour is a fill, never a text colour; words on it are `--on-station`. Any two must differ with red or green
-  blindness, which a test measures.
-- Body text is at least 14 px and nothing is under 12 px. Fixed-width type is for ids, code and the times of the axis. A
-  link is underlined at rest only inside a sentence.
-- State is never colour alone: add text, a shape or a pattern. Icons are inline SVG. New motion stops under
+- The look is the owner's design, called Ledger: a ledger on paper. A serif for titles and figures, hairlines, square
+  panels, one family of indigo. A page starts with its number, a large title, and a short text with its figures at the
+  right. New parts are made of what is there: `subHead`, `figure`, `stamp`, `empty`.
+- Colours, sizes, spacing, widths and durations are defined in `src/styles/tokens.css`. `app.css` uses `var(--…)` only.
+  Breakpoints are in `em`. Tests check it, and that no token or class is left over.
+- Paper (light) by default, whatever the system says; Ink (dark) only by the button on the page, which is remembered. Text
+  has a contrast of at least 4.5:1 in both. A new text colour joins the table in `test/style.test.js`.
+- A colour has one meaning. Violet: can be acted on, is selected, waits for a person, or is live. Red: failed, or not
+  true any more. Everything else is ink, stronger or weaker.
+- A state is a stamp: a mark and the word. Filled violet waits for the person, filled ink is under way, red failed, a
+  dashed line is over or not there.
+- A Station is a tone and a pattern, so that any two differ without colour. The Run at work is deeper and outlined; one
+  that is over stands back. No words on a bar: they are in its tooltip and its label.
+- Body text is at least 14 px and nothing is under 12 px. Fixed-width type is for ids, code, times and commands. Spaced
+  capitals are for the page's own words, never for text from the data.
+- State is never colour alone: add text, a shape or a pattern. Marks are characters, not emoji. New motion stops under
   `prefers-reduced-motion`.
+- A title from the data can be long, in any language: large type steps down for it and wraps. What a person decides on is
+  never cut and has no scroll box.
+- The menu counts only what the data knows. Not known is "unknown" or a dash, never 0.
 - No horizontal scroll at 375 and 1440 px.
 - One page for each job, named by the part after `#` (`src/route.js`). The controls live in one place, Needs you; other
   pages link to it. An empty page says what would be there and what to do.
