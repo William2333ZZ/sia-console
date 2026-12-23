@@ -10,13 +10,13 @@ const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
 const at = (min) => new Date(Date.parse("2026-12-14T01:00:00Z") + min * 60000).toISOString();
 const KERNEL = (first) => [{ id: "check", station: "check", by: "kernel", back: { to: first, most: 2 } }, { id: "land", station: "land", by: "kernel", back: null }];
-const DEFAULT = { name: "default", copy: null, agencies: ["my-app"], delivers: "copy", keeper_approves: false, checks: [{ agency: "my-app", command: "npm test" }], purpose: "", stations: [
+const DEFAULT = { name: "default", copy: null, agencies: ["my-app"], delivers: "copy", keeper_approves: false, purpose: "", stations: [
   { id: "implement", station: "implement", by: "agent", back: null },
   { id: "review", station: "review", by: "reviewer", back: { to: "implement", most: 2 } },
   ...KERNEL("implement"),
 ] };
-const OWN = { ...DEFAULT, agencies: ["sia"], delivers: "version", keeper_approves: true, checks: [], stations: DEFAULT.stations.map((s) => (s.id === "check" ? { ...s, back: { ...s.back, only: "clash" } } : s)) };
-const PORT = { name: "page-port", copy: 2, agencies: ["shop", "admin"], delivers: "pr", keeper_approves: false, checks: [{ agency: "shop", command: "make check" }, { agency: "admin", command: "sh all.sh" }], purpose: "Port one page.", stations: [
+const OWN = { ...DEFAULT, agencies: ["sia"], delivers: "version", keeper_approves: true, stations: DEFAULT.stations.map((s) => (s.id === "check" ? { ...s, back: { ...s.back, only: "clash" } } : s)) };
+const PORT = { name: "page-port", copy: 2, agencies: ["shop", "admin"], delivers: "pr", keeper_approves: false, purpose: "Port one page.", stations: [
   { id: "plan", station: "page-plan", by: "agent", label: "Plan it", does: "Write the plan.", back: null },
   { id: "judge", station: "page-judge", by: "reviewer", label: "", does: "", back: { to: "plan", most: null } },
   ...KERNEL("plan"),
@@ -43,7 +43,7 @@ test("the Lines page draws the Line that the projects use: who is at each Statio
     "▣ SIA's Kernel 04 Deliver Merges it into SIA's copy of the project",
   ]);
   assert.match(cells[2], /Does not pass: back to Implement, at most 2 times$/);
-  assert.match(cells[3], /npm test Fails, or clashes with newer work: back to Implement, at most 2 times$/);
+  assert.match(cells[3], /SIA's settings name the command\. Fails, or clashes with newer work: back to Implement, at most 2 times$/);
   assert.match(text(html.lines), /Default Line Used by my-app · comes with SIA/);
   assert.match(text(html.lines), /After that the Run ends as failed, and nothing is delivered/);
   assert.equal(html.pipelines, "", "no word that there is no Line");
@@ -72,7 +72,6 @@ test("a Line of the home's own is drawn in its own words, and what it does not s
   assert.match(text(html), /^page-port Used by shop, admin · installed in this home Port one page\./);
   assert.equal(cells[1], "■ An agent → 01 Plan it Write the plan.");
   assert.equal(cells[2], "□ Another agent → 02 judge Its Line does not say what it does. Does not pass: back to Plan it", "no limit is made up either");
-  assert.match(cells[3], /shop: make check admin: sh all\.sh/);
   assert.match(cells[4], /leaves the merge to you/);
   assert.equal(cells[5], "○ You Merge You read the pull request and merge it.");
 });
@@ -81,6 +80,7 @@ test("a Line that cannot be read says why and is not drawn; one that no project 
   const broken = { ...PORT, stations: undefined, error: "Cannot read definition.json" };
   const html = renderConsole(vmOf({ lines: [broken, { ...DEFAULT, agencies: [] }] })).lines;
   assert.match(html, /<p class="err">Cannot read definition\.json\.<\/p>/);
+  assert.match(renderConsole(vmOf({ lines: [{ ...broken, name: "" }] })).lines, /line-title">Line not known</);
   assert.doesNotMatch(html, /class="way|installed in|Default Line/);
 });
 
@@ -97,13 +97,13 @@ test("data without `lines`, or with something else in it, says that the Line is 
 });
 
 test("every text of a Line is escaped", () => {
-  const html = renderConsole(vmOf({ lines: [{ ...PORT, name: evil, purpose: evil, agencies: [evil, "b"], checks: [{ agency: evil, command: evil }, { agency: "b", command: "c" }], stations: [{ id: "a", by: "agent", label: evil, does: evil }, { id: "b", by: "reviewer", back: { to: "a", most: 1 } }, ...KERNEL("a")] }, { name: "x", agencies: ["a"], error: evil }] })).lines;
+  const html = renderConsole(vmOf({ lines: [{ ...PORT, name: evil, purpose: evil, agencies: [evil, "b"], stations: [{ id: "a", by: "agent", label: evil, does: evil }, { id: "b", by: "reviewer", back: { to: "a", most: 1 } }, ...KERNEL("a")] }, { name: "x", agencies: ["a"], error: evil }] })).lines;
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /at most once/);
 });
 
 test("a drawing goes side by side only where its cells and the words on its ways back have room", () => {
-  const cell = (i, backs = []) => ({ id: `s${i}`, n: i + 1, who: "agent", name: `s${i}`, does: "", checks: [], backs });
+  const cell = (i, backs = []) => ({ id: `s${i}`, n: i + 1, who: "agent", name: `s${i}`, does: "", backs });
   const row = (n) => Array.from({ length: n }, (_, i) => cell(i));
   const back = (to, words) => [{ to, text: words }];
   assert.match(renderWay(row(6), "x"), /class="way is-wide"/);
@@ -148,6 +148,12 @@ test("a Run that has no step yet, no Order or a Station that its Line does not h
   assert.equal(none.says, "");
   const strange = on(RUN("failed", ["implement", "polish"]));
   assert.equal(strange.says, "This Run failed at Implement.");
+});
+
+test("a package's Station with the name of the Kernel's step is another cell, with its own state", () => {
+  const line = { ...PORT, stations: [{ id: "page-port check", station: "look", by: "agent", label: "Check" }, ...KERNEL("page-port check")] };
+  const o = on(RUN("failed", ["page-port check", "check"], { line: "page-port", line_copy: 2, agency: "shop" }), { lines: [line] });
+  assert.deepEqual(said(o), ["Order | Approved", "Check | Done | 2 min", "Check | Failed here | 2 min", "Deliver | Not reached", "Merge"]);
 });
 
 test("a Run's page has the drawing above the list of visits, and only when the data has the Line it went over", () => {

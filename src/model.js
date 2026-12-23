@@ -502,7 +502,7 @@ export const WHO_LABELS = { you: "You", keeper: "You, or the keeper", agent: "An
 const STATION_DOES = {
   implement: "Makes the change in a sandbox, on its own copy of the project.",
   review: "Reads the finished change without the builder's notes. It cannot edit it: it passes it, or sends it back.",
-  check: "Runs the project's own check on exactly what will be merged. No agent runs it, and none can skip it.",
+  check: "Runs the project's own check on exactly what will be merged. No agent runs it, and none can skip it. SIA's settings name the command.",
 };
 /** The same where SIA works on itself. */
 const VERSION_DOES = {
@@ -521,7 +521,7 @@ const atMost = (n) => (num(n) === null ? "" : `, at most ${n === 1 ? "once" : `$
 
 /**
  * The Lines of the home, from `lines`. null: the data does not say which there are. Each has a row of cells, from the person who
- * approves an Order to its delivery: { id, n, who, name, does, checks, backs: [{ to, text }] }. `n` numbers the Stations; what a
+ * approves an Order to its delivery: { id, n, who, name, does, backs: [{ to, text }] }. `n` numbers the Stations; what a
  * person does has none. `to` is the index of the cell that failed work goes back to. What the home does not say is an empty text.
  * `agencies` is empty for a Line that only an older Run used.
  */
@@ -529,12 +529,12 @@ export function buildLines(raw) {
   if (!Array.isArray(raw)) return null;
   return raw.filter(isObj).map((l) => {
     const own = l.delivers === "version";
-    const base = { name: str(l.name), copy: num(l.copy), own, label: lineLabel(str(l.name)), agencies: list(l.agencies).map((a) => (own ? "SIA itself" : str(a))), purpose: str(l.purpose), error: str(l.error) };
+    const base = { name: str(l.name), copy: num(l.copy), own, label: str(l.name) ? lineLabel(str(l.name)) : "Line not known", agencies: list(l.agencies).map((a) => (own ? "SIA itself" : str(a))), purpose: str(l.purpose), error: str(l.error) };
     const rows = list(l.stations).filter((s) => isObj(s) && str(s.id) !== "");
     if (base.error || !rows.length) return { ...base, error: base.error || "The data has no Stations for it", cells: [] };
     const nameOf = (s) => str(s.label) || stationLabel(s.id);
     const keeper = l.keeper_approves === true;
-    const start = { id: "", n: null, who: keeper ? "keeper" : "you", name: "Order", does: `${keeper ? "You say what you want. You approve it, or the keeper does." : "You say what you want, and approve it."} Nothing runs before that.`, checks: [], backs: [] };
+    const start = { id: "", n: null, who: keeper ? "keeper" : "you", name: "Order", does: `${keeper ? "You say what you want. You approve it, or the keeper does." : "You say what you want, and approve it."} Nothing runs before that.`, backs: [] };
     const cells = rows.map((s, i) => {
       const kernel = s.by === "kernel";
       const known = s.id === "land" ? labelOf(DELIVER_DOES, l.delivers, "") : labelOf(own ? VERSION_DOES : STATION_DOES, s.station, "");
@@ -546,11 +546,10 @@ export function buildLines(raw) {
         who: str(s.by),
         name: nameOf(s),
         does: str(s.does) || known,
-        checks: kernel && s.id === "check" ? list(l.checks).filter(isObj).map((c) => ({ agency: str(c.agency), command: str(c.command) })) : [],
         backs: target < 0 ? [] : [{ to: target + 1, text: `${why}: back to ${nameOf(rows[target])}${atMost(s.back.most)}` }],
       };
     });
-    const end = l.delivers === "pr" ? [{ id: "", n: null, who: "you", name: "Merge", does: "You read the pull request and merge it.", checks: [], backs: [] }] : [];
+    const end = l.delivers === "pr" ? [{ id: "", n: null, who: "you", name: "Merge", does: "You read the pull request and merge it.", backs: [] }] : [];
     return { ...base, cells: [start, ...cells, ...end] };
   });
 }

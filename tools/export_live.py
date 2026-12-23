@@ -16,9 +16,9 @@ Usage: export_live.py <sia-home> <out-file> [--window MINUTES] [--watch SECONDS]
 """
 import ast
 import json
+import math
 import os
 import re
-import shlex
 import sys
 import time
 from datetime import datetime, timedelta
@@ -95,7 +95,7 @@ def read_json(path: Path, warnings, what, default, may_be_absent=False):
             return default
         warnings.append(f"Cannot read {what}")
         return default
-    except ValueError:
+    except (ValueError, RecursionError):
         warnings.append(f"{what} is not valid JSON")
         return default
     if not isinstance(data, type(default)):
@@ -224,20 +224,29 @@ def number_file(path: Path):
         return None
 
 
-def default_nodes(workflow: Path):
-    """The Stations SIA's version has in its own DEFAULT_DEFINITION, read from the source and never run; [] when it has none."""
-    try:
-        body = ast.parse(workflow.read_text(encoding="utf-8")).body
-    except (OSError, ValueError, SyntaxError):
-        return []
+class NotDrawn(Exception):
+    """Why a Line cannot be drawn: a sentence for the page."""
 
+
+LINE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # SIA's own rule
+LINE_MAX = 100  # steps of a Line, and Station files of its package: more is no Line that a page can draw
+KERNEL_STEPS = ("check", "land", "wait", "pick", "triage")
+
+
+def station_id(line, name):
+    """A package may name a Station like a step of the Kernel's. It gets its Line's name with it, so that the two stay apart."""
+    return f"{line} {name}" if name in KERNEL_STEPS else name
+
+
+def default_nodes(source):
+    """The nodes of DEFAULT_DEFINITION in SIA's workflow, read from its text and never run; [] when they cannot be made out."""
     def plain(v):
         return v.value if isinstance(v, ast.Constant) else [plain(x) for x in v.elts] if isinstance(v, ast.List) else None
 
     def fields(d):
         return {plain(k): v for k, v in zip(d.keys, d.values)}
 
-    for made in body:
+    for made in ast.parse(source).body:
         if isinstance(made, ast.Assign) and getattr(made.targets[0], "id", "") == "DEFAULT_DEFINITION" and isinstance(made.value, ast.Call):
             nodes = next((fields(a).get("nodes") for a in made.value.args if isinstance(a, ast.Dict)), None)
             return [{k: plain(v) for k, v in fields(n).items()} for n in getattr(nodes, "elts", []) if isinstance(n, ast.Dict)]
@@ -245,61 +254,88 @@ def default_nodes(workflow: Path):
 
 
 def in_order(nodes):
-    """The agents' Stations in the order SIA takes them: the first node whose `needs` are all done. The Kernel's own steps between are no Stations."""
-    left, done, out = [n for n in nodes if isinstance(n, dict) and isinstance(n.get("id"), str)], set(), []
+    """The agents' Stations in the order SIA takes them: always the first in the file whose `needs` are all done. The Kernel's own
+    steps between are no Stations."""
+    if len(nodes) > LINE_MAX:
+        raise NotDrawn(f"The Line has more than {LINE_MAX} steps, too many to draw")
+    left, done, out = {n["id"]: n for n in nodes}, set(), []
+    if len(left) < len(nodes):
+        raise NotDrawn("Two steps of the Line have the same id")
     while left:
-        n = next((n for n in left if set(n.get("needs") or []) <= done), left[0])
-        left.remove(n)
+        n = next((n for n in left.values() if done.issuperset(n.get("needs") or [])), None)
+        if n is None:
+            raise NotDrawn("The Line has a step that can never start: it waits for itself, or for one that is not there")
         done.add(n["id"])
-        if n.get("kind") == "agent":
+        if left.pop(n["id"]).get("kind") == "agent":
             out.append(n)
+    if not out:
+        raise NotDrawn("The Line has no Stations")
     return out
 
 
 def default_line(kernel: Path):
-    """SIA's own Line, as the version in use has it. A home without a version yet still gets this Line; only its limit is not known then."""
-    workflow = kernel / f"versions/v-{number_file(kernel / 'versions/current') or 0:04d}/tree/sia/workflow.py"
-    names = [n.get("station") for n in in_order(default_nodes(workflow)) if isinstance(n.get("station"), str)] or ["implement", "review"]
-    back = {"to": "implement" if "implement" in names else names[0], "most": number_in(workflow, "MAX_RETURNS")}
+    """SIA's own Line, as the version in use has it."""
+    names, most = ["implement", "review"], None  # what SIA comes with, for a home that has no version yet
+    if (kernel / "versions/current").exists():
+        unknown = NotDrawn("SIA's version in use could not be read, so its Stations are not known")
+        try:
+            workflow = kernel / f"versions/v-{number_file(kernel / 'versions/current') or 0:04d}/tree/sia/workflow.py"
+            source, most = workflow.read_text(encoding="utf-8"), number_in(workflow, "MAX_RETURNS")
+            if "DEFAULT_DEFINITION" in source:
+                names = [n["station"] for n in in_order(default_nodes(source))]
+        except (NotDrawn, OSError, ValueError, SyntaxError, KeyError, RecursionError, MemoryError):
+            raise unknown from None
+        # An older version has no definition: its two Stations are fixed, and it has the same limit
+        if most is None or not all(isinstance(n, str) for n in names) or len(set(names)) < len(names):
+            raise unknown
+    back = {"to": "implement" if "implement" in names else names[0], "most": most}
     return {"purpose": "", "stations": [{"id": n, "station": n, "by": "reviewer" if n == "review" else "agent", "back": back if n == "review" else None} for n in names]}
 
 
-def package_line(line_dir: Path):
-    """An installed Line package's Stations; ValueError in plain words when it cannot be read. `does` is a Station's purpose as the package wrote it."""
-    problems, own = [], {}
+def package_line(name, line_dir: Path):
+    """An installed Line package's Stations. `does` is a Station's purpose as the package wrote it."""
+    def said(v, n):
+        return short(v, n) if isinstance(v, str) else ""
+
+    problems, own, files = [], {}, sorted(line_dir.glob("stations/*.json"))
+    if len(files) > LINE_MAX:
+        raise NotDrawn(f"The Line has more than {LINE_MAX} Station files, too many to draw")
     d = read_json(line_dir / "definition.json", problems, "definition.json", {})
-    nodes = d.get("nodes")
-    if problems or not isinstance(nodes, list) or not in_order(nodes):
-        raise ValueError(problems[0] if problems else "definition.json has no Stations")
-    for f in sorted(line_dir.glob("stations/*.json")):
+    for f in files:
         st = read_json(f, problems, f"stations/{f.name}", {})
         own[st.get("name")] = st
     if problems:
-        raise ValueError(problems[0])
+        raise NotDrawn(problems[0])
     shown = read_json(line_dir / "console.json", [], "", {}).get("stations")
     shown = {s.get("id"): s for s in shown if isinstance(s, dict)} if isinstance(shown, list) else {}
+    steps = in_order(d["nodes"])
     stations = []
-    for n in in_order(nodes):
+    for n in steps:
         # SIA's own rule for whose place a node is: its seat, else a role that is a seat, else the reviewer's where the Station reviews
         seat = next((s for s in (n.get("seat"), n.get("role")) if s in ("implementer", "reviewer")), "reviewer" if n.get("reject_to") else "implementer")
-        stations.append({"id": n["id"], "station": n.get("station"), "by": "reviewer" if seat == "reviewer" else "agent",
-                         "label": shown.get(n["id"], {}).get("label") or "", "does": own.get(n.get("station"), {}).get("purpose") or "",
-                         "back": {"to": n["reject_to"], "most": n.get("max_reworks")} if n.get("reject_to") else None})
-    return {"purpose": str(d.get("purpose") or ""), "stations": stations}
+        to, most = n.get("reject_to"), n.get("max_reworks")
+        if to and to not in [s["id"] for s in steps]:
+            raise NotDrawn("A Station of the Line sends work back to one that is not there")
+        stations.append({"id": station_id(name, n["id"]), "station": n.get("station"), "by": "reviewer" if seat == "reviewer" else "agent",
+                         "label": said(shown.get(n["id"], {}).get("label"), 80), "does": said(own.get(n.get("station"), {}).get("purpose"), 400),
+                         "back": {"to": station_id(name, to), "most": most if type(most) is int and 0 < most < 1000 else None} if to else None})
+    return {"purpose": said(d.get("purpose"), 400), "stations": stations}
 
 
 def line_list(home: Path, cfg, runs, lines):
     """The Lines of this home, each once: those its projects are on now, SIA's own where it works on itself, and any other that a
     Run used (`agencies` is empty then). Read from the home's settings, its installed Lines and the version and Kernel in use.
-    docs/design.md has the fields. None: the settings cannot be read, so nobody can say."""
+    docs/design.md has the fields. None: the settings cannot be read, so nobody can say. What is wrong with one Line is that
+    Line's `error`, and never the end of the export."""
     if not cfg:
         return None
-    kernel, projects = home / "kernel", {k: p for k, p in (cfg.get("projects") or {}).items() if k != "sia" and isinstance(p, dict)}
+    kernel, projects = home / "kernel", {k: p for k, p in (cfg.get("projects") or {}).items() if k != "sia"}
     wanted = {}  # (Line, copy, SIA's own work) -> the Agencies on it now
-    for name, p in sorted(projects.items()):
-        line = lines.get(name) or p.get("line") or cfg.get("line") or "default"
-        copy = None if line == "default" else number_file(kernel / f"lines/{line}/current")
-        wanted.setdefault((line, copy, False), []).append(name)
+    for agency, p in sorted(projects.items()):
+        line = lines.get(agency) or (p.get("line") or cfg.get("line") or "default" if isinstance(p, dict) else "")
+        line = line if isinstance(line, str) else ""
+        copy = number_file(kernel / f"lines/{line}/current") if line != "default" and LINE_NAME.fullmatch(line) else None
+        wanted.setdefault((line, copy, False), []).append(agency)
     work = [r for r in runs.values() if r["category"] == "line"]
     if not projects or (cfg.get("picking") or {}).get("enabled") or any(r["agency"] == "sia" for r in work):
         wanted[("default", None, True)] = ["sia"]
@@ -313,27 +349,26 @@ def line_list(home: Path, cfg, runs, lines):
     for (name, copy, own), agencies in wanted.items():
         entry = {"name": name, "copy": copy, "agencies": agencies,
                  "delivers": "version" if own else "copy" if is_local(cfg) else "pr" if cfg.get("merge_projects") is False else "merge",
-                 "keeper_approves": own and keeper.get("mode") == "on" and keeper.get("orders") == "act",
-                 "checks": [{"agency": a, "command": shlex.join(map(str, projects[a]["check"]))} for a in agencies if isinstance(projects.get(a, {}).get("check"), list)]}
+                 "keeper_approves": own and keeper.get("mode") == "on" and keeper.get("orders") == "act"}
         try:
             if name == "default":
-                entry.update(default_line(kernel))
+                line = default_line(kernel)
+            elif not LINE_NAME.fullmatch(name):
+                raise NotDrawn("SIA's settings do not say which Line it is")
             elif copy is None:
-                raise ValueError("The Line is not installed in this home, so SIA does not start its projects' Orders")
+                raise NotDrawn("The Line is not installed in this home, so SIA does not start its projects' Orders")
             else:
-                entry.update(package_line(kernel / f"lines/{name}/{copy}/line"))
-        except (ValueError, TypeError, AttributeError) as e:  # SIA checks a package only when a Run starts, so anything may be in it
-            if not isinstance(e, ValueError):
-                e = "definition.json has something in it that is not a Line"
+                line = package_line(name, kernel / f"lines/{name}/{copy}/line")
+        except Exception as e:  # SIA checks a package only when a Run starts, so anything may be in it
             if agencies and name not in lines.values():  # a name given on the command line promises no package
-                out.append({**entry, "error": str(e)})
+                out.append({**entry, "error": str(e) if isinstance(e, NotDrawn) else "definition.json has something in it that is not a Line"})
             continue
         # The Kernel adds these two to every Line, and no Line can leave them out. A change that fails the project's check, or that
         # clashes with newer work, starts again at the first Station; one of SIA's own goes back only when it clashes.
-        first = entry["stations"][0]["id"]
-        entry["stations"] += [{"id": "check", "station": "check", "by": "kernel", "back": {"to": first, "most": hand_backs, **({"only": "clash"} if own else {})}},
-                              {"id": "land", "station": "land", "by": "kernel", "back": None}]
-        out.append(entry)
+        first = line["stations"][0]["id"]
+        line["stations"] += [{"id": "check", "station": "check", "by": "kernel", "back": {"to": first, "most": hand_backs, **({"only": "clash"} if own else {})}},
+                             {"id": "land", "station": "land", "by": "kernel", "back": None}]
+        out.append({**entry, **line})
     return out
 
 
@@ -405,6 +440,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     records = "none" if NO_RECORDS in warnings else "unreadable" if RECORDS_UNREADABLE in warnings else "read"
     all_lines = not warnings
     cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
+    for key in ("github", "projects", "picking", "keeper"):
+        if not isinstance(cfg.get(key) or {}, dict):
+            warnings.append(f"config.json: {key} has the wrong type")
+            del cfg[key]
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
     slots, local = seat_programs(cfg), is_local(cfg)
@@ -461,7 +500,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r["agency_known"] = True
             on = e.get("line")  # only when the project was on a Line of its own
             if isinstance(on, dict) and on.get("name"):
-                r["line"], r["line_copy"] = str(on["name"]), on.get("number")
+                r["line"], r["line_copy"] = str(on["name"]), on["number"] if isinstance(on.get("number"), int) else None
         elif k == "kernel_line_started":
             run(a)["category"] = "kernel"  # SIA changes its own Kernel: a way of its own, which a person or the keeper approves half-way
         elif k == "picking_started":
@@ -479,6 +518,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r = run(a)
             if r["category"] != "picking":
                 named = e["station"].strip() if isinstance(e.get("station"), str) else ""  # the event's own station, else inferred from the role
+                named = station_id(r["line"], named) if r["line"] != "default" else named
                 station = named or ROLE_STATION.get(e.get("role"), "implement")
                 # the builder may need more than one call for its wrap-up: the open step is then the review with the builder in it
                 at = open_seg.get(a)
@@ -715,11 +755,21 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     }
 
 
+def finite(v):
+    """A copy without NaN and infinity: JSON has no such numbers, and the page would refuse the whole file for one."""
+    if isinstance(v, dict):
+        return {k: finite(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [finite(x) for x in v]
+    return None if isinstance(v, float) and not math.isfinite(v) else v
+
+
 def write_atomic(data, out: Path):
     """Write a temp file then rename, so readers never see half a file; on failure remove the temp, keep the old."""
     tmp = out.with_suffix(out.suffix + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        # half a character, which JSON can hold and a file cannot, becomes "?"
+        tmp.write_text(json.dumps(finite(data), ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8", errors="replace")
         os.replace(tmp, out)
     except BaseException:
         tmp.unlink(missing_ok=True)

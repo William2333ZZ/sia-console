@@ -410,8 +410,8 @@ export function renderWay(cells, label, says = () => "", wide = fitsWide(cells))
   return `<ol class="way${wide ? " is-wide" : ""}" style="--n:${cells.length};--lanes:${backs.length}" aria-label="${esc(label)}">${items.join("")}</ol>`;
 }
 
-/** What is done in a cell, and with which command if `checks` gives any. */
-export const cellSays = (c, checks = []) => `<div class="way-says"><p>${esc(c.does || "Its Line does not say what it does.")}</p>${checks.map((k) => `<p>${checks.length > 1 ? `${esc(k.agency)}: ` : ""}<code>${esc(k.command)}</code></p>`).join("")}</div>`;
+/** What is done in a cell. */
+export const cellSays = (c) => `<p class="way-says">${esc(c.does || "Its Line does not say what it does.")}</p>`;
 
 const usedLines = (vm) => (vm.source.kind === "live" ? (vm.lines ?? []).filter((l) => l.agencies.length) : []);
 
@@ -420,7 +420,7 @@ export function renderHomeLines(vm) {
   const lines = usedLines(vm);
   const drawn = lines.map((l) => {
     const head = `<h2 class="line-title">${esc(l.label)}</h2><p class="line-meta">Used by ${esc(l.agencies.join(", "))}${l.error ? "" : l.name === "default" ? " · comes with SIA" : " · installed in this home"}</p>${l.purpose ? `<p class="note line-purpose">${esc(l.purpose)}</p>` : ""}`;
-    return `<article>${head}${l.error ? `<p class="err">${esc(l.error)}.</p>` : renderWay(l.cells, `The Stations of ${l.label}, in order`, (c) => cellSays(c, c.checks))}</article>`;
+    return `<article>${head}${l.error ? `<p class="err">${esc(l.error)}.</p>` : renderWay(l.cells, `The Stations of ${l.label}, in order`, cellSays)}</article>`;
   });
   const limit = lines.some((l) => l.cells.some((c) => c.backs.length)) ? '<p class="hint note">Work goes back only so often. After that the Run ends as failed, and nothing is delivered.</p>' : "";
   return drawn.join("") + limit;

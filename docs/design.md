@@ -106,13 +106,14 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
                                         // pr (a pull request, left to a person) | version (SIA's own)
     "keeper_approves": false,           // the keeper may approve its Orders, not only a person
-    "checks": [{ "agency": "my-app", "command": "npm test" }],
     "purpose": "",                      // as the package says it
     "stations": [{ "id": "review", "station": "review",
       "by": "reviewer",                 // agent | reviewer (another agent) | kernel
       "label": "", "does": "",          // a package's own words, left out where there are none
       "back": { "to": "implement", "most": 2 } }]   // where work goes that does not pass; most: null = not known.
-                                        // "only": "clash": not for a failed check, only for a clash with newer work
+                                        // "only": "clash": not for a failed check, only for a clash with newer work.
+                                        // Its id is also what a Run's `stations` say. A package's Station that has the
+                                        // name of a step of the Kernel's gets the Line's name before it: "page-port check"
   }],                                   // a Line that cannot be read has "error", a sentence, and no stations
   "seats": [{
     "id": 1, "harness": "claude-code", "machine": "local", "state": "busy",   // busy | idle
@@ -171,6 +172,12 @@ is the Line that SIA follows, and it leaves out what they do not say.
 | How the work is delivered, and who may approve | `config.json`: `github.kind`, `merge_projects`, `keeper` |
 
 - Check and Deliver are the Kernel's. It adds them to every Line, and no Line can leave them out.
+- The default Line is drawn only from a workflow that was read. A home that has no version yet gets the two Stations that SIA
+  comes with; so does an older version, whose workflow has no definition. Otherwise the Line has an error.
+- The command of a project's check is not exported: a setting may hold a secret, and `live.json` is shown to others too
+  (`tools/serve.py`). A package's own words on itself are exported, cut to a few hundred characters.
+- What is wrong with one Line or setting is that Line's `error`, and the rest is exported. A Line of more than 100 steps is
+  not drawn. A number that JSON does not have is written as null.
 - What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when
   it has none, the page says so.
 - A Run is drawn on the copy of the Line that it went over. If the home does not have that copy any more, there is no drawing.

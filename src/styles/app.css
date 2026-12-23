@@ -472,7 +472,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .way-name { margin-top: var(--sp-10); font: 700 var(--text-section)/1.15 var(--display); letter-spacing: var(--track-close); }
 .way-n { margin-right: var(--sp-2); }
 .way-says { font-size: var(--text-body); line-height: 1.6; color: var(--ink-2); }
-.way-says p, .way-state { margin-top: var(--sp-8); }
+.way-says, .way-state { margin-top: var(--sp-8); }
 .way-state { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-4) var(--sp-10); }
 .way-state .stamp { white-space: normal; }
 .way-back { margin-top: var(--sp-10); font-size: var(--text-note); line-height: 1.5; font-weight: 500; color: var(--ink); }
@@ -511,7 +511,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 
 @media (min-width: 40.0625em) {
   .way-cell { display: grid; grid-template-columns: var(--col-state) minmax(0, 1fr) minmax(0, 2fr); gap: 0 var(--sp-20); align-items: baseline; padding-block: var(--sp-12); }
-  .way-name, .way-says p:first-child { margin-top: 0; }
+  .way-name, .way-says { margin-top: 0; }
   .way-state { grid-area: 2 / 2; }
   .way-says { grid-area: 1 / 3 / span 2; }
   .way-back { grid-column: 3; }
@@ -522,7 +522,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
   .is-wide .way-cell + .way-cell { border-left: var(--line) solid var(--rule-strong); }
   .is-wide .way-on { display: inline; }
   .is-wide .way-name { margin-top: var(--sp-10); }
-  .is-wide .way-says p { margin-top: var(--sp-8); }
+  .is-wide .way-says { margin-top: var(--sp-8); }
   .is-wide .way-back { position: absolute; grid-column: auto; text-wrap: balance; top: calc(var(--lane) * var(--way-lane)); height: calc((var(--lanes) - var(--lane)) * var(--way-lane)); margin: 0 0 0 calc(var(--sp-20) + var(--lane) * var(--sp-16)); padding: var(--sp-6) var(--sp-10); border: var(--line) solid var(--ink-3); border-bottom: 0; line-height: 1.4; }
   .is-wide .way-back::before { content: "▼"; content: "▼" / ""; position: absolute; left: 0; bottom: 0; transform: translateX(-50%); font-size: var(--text-label); line-height: 0.6; }
 }
