@@ -8,6 +8,10 @@ export const ORDER_BODY_MAX = 20000;
 export const KINDS = { question: "Question", approval: "Approval" };
 /** Which commands an item takes: an answer for a question, a verdict for an approval, none for a kind from a newer SIA. */
 export const TAKES = { question: ["answer"], approval: ["accept", "reject"] };
+/** A record that SIA could not read is shown, and takes nothing. */
+export const takesOf = (item) => (item.damaged ? [] : labelOf(TAKES, item.kind, []));
+const DAMAGED = "Damaged";
+export const kindOf = (item, other) => (item.damaged ? DAMAGED : labelOf(KINDS, item.kind, other));
 export const OLD_SIA = "This SIA is too old for the console to know what waits for you. To update it, run in the folder you cloned SIA into: git fetch --tags, then sia switch-kernel <tag> --repo . with the newest release's tag. Then click Refresh.";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -139,13 +143,15 @@ export const QUESTION_ISSUE = "Question issue";
 
 // ---------- the page's panel state ----------
 
-export const initialWaiting = () => ({ available: null, data: null, drafts: {}, confirm: null, busy: false, result: null, notice: "", lost: "" });
+export const initialWaiting = () => ({ available: null, data: null, drafts: {}, confirm: null, busy: false, result: null, notice: "", at: "", lost: "" });
 
 const draftKey = (n) => `reply:${n}`;
 const PLACE = "order:place";
 const NEEDS_CONFIRM = ["stop", "abandon"];
 /** The actions on one inbox item. */
 export const ON_ITEM = Object.values(TAKES).flat();
+/** Where on the page an action was clicked, which is where the page says how it went. */
+export const placeOf = (action, n) => (ON_ITEM.includes(action) ? `item-${n}` : ["resume", "abandon"].includes(action) ? `run-${n}` : action);
 const sameConfirm = (a, b) => a !== null && b !== null && a.action === b.action && a.n === b.n;
 
 /**
@@ -156,11 +162,11 @@ const sameConfirm = (a, b) => a !== null && b !== null && a.action === b.action 
 export function clickWaiting(state, click) {
   const action = String(click?.action ?? "");
   const n = click?.n === undefined || click?.n === null || click?.n === "" ? null : Number(click.n);
-  const idle = { ...state, confirm: null, notice: "" };
+  const idle = { ...state, confirm: null, notice: "", result: null, at: placeOf(action, n) };
   if (state.busy) return { state, request: null };
   if (action === "cancel") return { state: idle, request: null };
   if (action === "refresh") return { state: idle, request: { action: "list", body: {} } };
-  if (NEEDS_CONFIRM.includes(action)) return { state: { ...state, notice: "", confirm: { action, n } }, request: null };
+  if (NEEDS_CONFIRM.includes(action)) return { state: { ...idle, confirm: { action, n } }, request: null };
   if (action === "confirm") {
     const c = state.confirm;
     if (!c || !NEEDS_CONFIRM.includes(c.action) || !sameConfirm(c, { action: String(click?.of ?? ""), n })) return { state: idle, request: null };
@@ -177,7 +183,7 @@ export function clickWaiting(state, click) {
   let body = { n };
   if (ON_ITEM.includes(action)) {
     const item = state.data?.inbox?.items?.find((it) => it.n === n);
-    if (!item || !labelOf(TAKES, item.kind, []).includes(action)) return { state: { ...idle, notice: `Item ${n} does not take that action.` }, request: null };
+    if (!item || !takesOf(item).includes(action)) return { state: { ...idle, notice: `Item ${n} does not take that action.` }, request: null };
     // The digest says which text was on the page, so that the server can refuse a click on anything else
     body = { n, digest: item.digest, ...(action === "answer" ? { text } : action === "reject" ? { reason: text } : text ? { note: text } : {}) };
   }
@@ -186,7 +192,7 @@ export function clickWaiting(state, click) {
 }
 
 /**
- * The state after the server answered a request: the handled item leaves the list and the command's result line is kept.
+ * The state after the server answered a request: the handled item leaves the list and what the command said is kept.
  * `lost` is why the last listing failed: the items stay on the page, but nobody knows whether they still wait, or what else does.
  */
 export function applyWaitingResult(state, request, response) {
@@ -197,6 +203,7 @@ export function applyWaitingResult(state, request, response) {
     const { key } = chosenPlace({ ...next, data: response.data });
     return { ...next, available: true, data: response.data, lost: "", drafts: key ? { ...next.drafts, [PLACE]: key } : next.drafts };
   }
+  next.at = placeOf(request.action, request.body?.n);
   if (!response.ok) return { ...next, result: { ok: false, text: response.error ?? "The command failed." } };
   const result = { ok: true, text: response.result ?? "", ...(response.url ? { url: response.url } : {}) };
   const drafts = { ...next.drafts };
@@ -235,8 +242,8 @@ export function needsSummary(state, { loading = false, serverDown = false, gap =
   if (state.available === false) return { state: "offline", count: 0, items: [], resumable: 0, problem: "" };
   if (!d || loading) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
-    ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), from: [it.run && `Run ${it.run}`, it.order].filter(Boolean).join(" · "), text: headline(it) })),
-    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: x.marked === true ? x.text.split("\n")[0] : x.text })),
+    ...(d.inbox?.items ?? []).map((it) => ({ kind: kindOf(it, "Other"), from: [it.run && `Run ${it.run}`, it.order].filter(Boolean).join(" · "), text: headline(it) })),
+    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: x.number ? `#${x.number}` : "", text: x.marked === true ? x.text.split("\n")[0] : x.text })),
     ...(d.kernel ?? []).map((c) => ({ kind: KERNEL_CHANGE, from: `Run ${c.n}`, text: c.text })),
     ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), from: `#${o.n}`, text: o.title })),
     ...(d.questions?.list ?? []).map((q) => ({ kind: QUESTION_ISSUE, from: `#${q.number}`, text: q.title })),

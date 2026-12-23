@@ -1,6 +1,6 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsCount, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
+import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, kindOf, needsCount, needsSummary, orderKind, placeKey, placeLabel, placeOf, takesOf } from "./waiting.js";
 import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, WHO_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
@@ -47,7 +47,7 @@ const named = (label) => (OWN_WORDS.has(label) ? esc(label) : asIs(label));
 const RUN_STAMPS = { running: ["solid", "●"], waiting: ["act", "◐"], succeeded: ["", "✓"], failed: ["failed", "✕"], stopped: ["thick", "❚❚"], abandoned: ["dash", "⊘"], ended: ["", "■"] };
 export const runStamp = (r) => stamp(r.stateLabel, ...labelOf(RUN_STAMPS, r.state, UNKNOWN));
 
-const KIND_STAMPS = { [KINDS.question]: ["solid"], [KINDS.approval]: ["accent"], [QUESTION_ISSUE]: ["solid"], [FROM_KEEPER]: ["solid"], [FROM_KERNEL]: ["solid"], [KERNEL_CHANGE]: ["accent"], "Order to approve": ["accent"], "Failed Order": ["failed", "✕"], Stopped: ["thick", "❚❚"], "All answers in": ["thick", "✓"] };
+const KIND_STAMPS = { [KINDS.question]: ["solid"], [KINDS.approval]: ["accent"], [QUESTION_ISSUE]: ["solid"], [FROM_KEEPER]: ["solid"], [FROM_KERNEL]: ["solid"], [KERNEL_CHANGE]: ["accent"], "Order to approve": ["accent"], "Failed Order": ["failed", "✕"], Damaged: ["failed", "✕"], Stopped: ["thick", "❚❚"], "All answers in": ["thick", "✓"] };
 /** What kind of thing waits for the person. */
 export const kindStamp = (kind) => stamp(kind, ...labelOf(KIND_STAMPS, kind, UNKNOWN));
 
@@ -513,7 +513,7 @@ const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 const spot = (key) => ` data-spot="${esc(key)}" tabindex="-1"`;
 
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
-const slip = ({ attr = "", no, kind, meta = "", head = "", marked = false, body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head${marked && head.length > HEAD_BIG ? " is-long" : ""}">${esc(head)}</h3>` : ""}${body}</li>`;
+const slip = ({ attr = "", no, kind, meta = "", head = "", marked = false, body }) => `<li class="slip"${attr}><p class="slip-top">${no ? `<b class="slip-n">${esc(no)}</b>` : ""}${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head${marked && head.length > HEAD_BIG ? " is-long" : ""}">${esc(head)}</h3>` : ""}${body}</li>`;
 
 /** The longest heading in the larger type. A longer one is set smaller in a marked item; in one of an older SIA, a longer first line is no heading. */
 const HEAD_BIG = 140;
@@ -551,19 +551,27 @@ function itemText(text, marked) {
   }).join("")}</div>`;
 }
 
+/** How the last click went, in full: SIA's own words, or why nothing was sent. */
+function said({ result, notice }) {
+  const how = result && `<p class="note" role="${result.ok ? "status" : "alert"}">${result.ok ? stamp("Done", "solid", "✓") : stamp("Failed", "failed", "✕")}${result.url ? issueLink(result.url, result.text) : esc(result.text)}</p>`;
+  return `${how || ""}${notice ? `<p class="err" role="alert">${esc(notice)}</p>` : ""}`;
+}
+/** The same where it was clicked. What is no longer on the page has it above the list. */
+const saidAt = (st, place) => (st.at === place ? said(st) : "");
+
 function renderWaitingItem(it, st, off) {
   const key = `reply:${it.n}`;
-  const takes = labelOf(TAKES, it.kind, []);
+  const takes = takesOf(it);
   const { head, rest } = splitHead(it);
   const triage = it.triage ? `<div class="triage"><p class="triage-label">Triage suggests</p><p>${esc(it.triage)}</p></div>` : "";
-  let controls = `<p class="hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
-  if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div></div>`;
+  let controls = it.damaged ? "" : `<p class="hint">This console does not know this kind of item. Use a terminal: <code>sia inbox</code> says what it takes.</p>`;
+  if (takes.includes("answer")) controls = `<div class="field">${draftBox(key, st.drafts[key], `Your answer to #${it.n}`, 3, off)}<p class="hint">Recorded as <code>sia answer ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("answer", "Send answer", { n: it.n, tone: "primary", off })}</div>${saidAt(st, placeOf("answer", it.n))}</div>`;
   if (takes.includes("accept"))
-    controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div></div>`;
-  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: `#${it.n}`, kind: labelOf(KINDS, it.kind), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, marked: it.marked, body: `${rest ? itemText(rest, it.marked) : ""}${triage}${controls}` });
+    controls = `<div class="field">${draftBox(key, st.drafts[key], `Note for #${it.n}: optional to accept, required to reject`, 3, off)}<p class="hint">Accept records <code>sia accept ${esc(it.n)}</code>; Reject records <code>sia reject ${esc(it.n)} "…"</code>.</p><div class="actions">${wButton("accept", "Accept", { n: it.n, tone: "primary", off })}${wButton("reject", "Reject", { n: it.n, off })}</div>${saidAt(st, placeOf("accept", it.n))}</div>`;
+  return slip({ attr: ` data-item="${esc(it.n)}"${spot(`item-${it.n}`)}`, no: it.n === 0 ? "" : `#${it.n}`, kind: kindOf(it), meta: dots([it.run ? `Run ${runLink(it.run)}` : "Run not stated", esc(it.order)]), head, marked: it.marked, body: `${rest ? itemText(rest, it.marked) : ""}${triage}${controls}` });
 }
 
-const renderHandedUp = (x) => slip({ no: `#${x.number}`, kind: fromWhom(x), body: `${itemText(x.text, x.marked)}<p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` });
+const renderHandedUp = (x) => slip({ no: x.number ? `#${x.number}` : "", kind: fromWhom(x), body: `${itemText(x.text, x.marked)}${x.number ? `<p class="hint">When you have read it, type <code>sia keeper read ${esc(x.number)}</code> in a terminal.</p>` : ""}` });
 
 const renderKernelChange = (c) => slip({ no: `Run ${c.n}`, kind: KERNEL_CHANGE, body: `<div class="slip-text">${prose(c.text)}</div><p class="hint">In a terminal, <code>sia kernel-pending</code> shows the changes to the Kernel that wait for approval, and how to approve or reject one.</p>` });
 
@@ -622,14 +630,14 @@ function renderConfirm(st, off) {
 function renderControls(st, off, lost, gap) {
   const d = st.data;
   if (d.setup) return "";
-  const stop = st.confirm?.action === "stop" ? renderConfirm(st, off) : `<div class="actions stop-row">${wButton("stop", "Stop SIA", { off })}<p class="hint">Asks once before it runs <code>sia stop</code>.</p></div>`;
+  const stop = st.confirm?.action === "stop" ? renderConfirm(st, off) : `<div class="actions stop-row">${wButton("stop", "Stop SIA", { off })}<p class="hint">Asks once before it runs <code>sia stop</code>.</p></div>${saidAt(st, "stop")}`;
   const rows = d.runs
     .map((r) => {
       const what = [r.item !== null ? `#${r.item}` : "", r.title].filter(Boolean).join(" ");
       // With one Run at a time, sia resume works on the Run until it ends: that belongs in a terminal
       const resume = d.home.serial ? `<p class="hint">To resume it, type <code>sia resume ${esc(r.n)}</code> in a terminal.</p>` : wButton("resume", "Resume", { n: r.n, tone: "primary", off });
       const act = st.confirm?.action === "abandon" && st.confirm.n === r.n ? renderConfirm(st, off) : `<div class="actions">${resume}${wButton("abandon", "Abandon", { n: r.n, off })}</div>`;
-      return `<li class="run-row" data-run="${esc(r.n)}"${spot(`run-${r.n}`)}><p class="slip-top"><b>Run ${esc(r.n)}</b>${kindStamp(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<p class="run-row-title">${esc(what)}</p>` : ""}${act}</li>`;
+      return `<li class="run-row" data-run="${esc(r.n)}"${spot(`run-${r.n}`)}><p class="slip-top"><b>Run ${esc(r.n)}</b>${kindStamp(r.why === "stopped" ? "Stopped" : "All answers in")}</p>${what ? `<p class="run-row-title">${esc(what)}</p>` : ""}${act}${saidAt(st, placeOf("resume", r.n))}</li>`;
     })
     .join("");
   const none = d.runsError ? `<p class="err">The Runs could not be read: ${esc(d.runsError)}</p>` : lost ? NOT_KNOWN : gap ? NOT_READ : `<p class="hint note">No Run is stopped or waiting with all its answers.</p>`;
@@ -653,7 +661,7 @@ function renderOrderForm(st, off) {
     : "Files the issue in the chosen project's repository with <code>gh</code>. It does not approve it: the Order still has to be approved before work starts.";
   const project = `<label class="field-label" for="${idOf("order:place")}">Project</label><select class="draft" id="${idOf("order:place")}" data-w-draft="order:place"${off}>${options}</select>`;
   const title = `<label class="field-label" for="${idOf("order:title")}">Title</label><input class="draft" type="text" id="${idOf("order:title")}" data-w-draft="order:title" maxlength="${TITLE_MAX}" value="${esc(st.drafts["order:title"] ?? "")}"${off}>`;
-  return `${head}<div class="slip"><div>${project}${title}${draftBox("order:body", st.drafts["order:body"], "What you want done, and how to tell that it is done", 5, off, ORDER_BODY_MAX)}</div><p class="hint">${how}</p><div class="field"><div class="actions">${wButton("order", "File Order", { tone: "primary", off })}</div></div></div>`;
+  return `${head}<div class="slip"><div>${project}${title}${draftBox("order:body", st.drafts["order:body"], "What you want done, and how to tell that it is done", 5, off, ORDER_BODY_MAX)}</div><p class="hint">${how}</p><div class="field"><div class="actions">${wButton("order", "File Order", { tone: "primary", off })}</div>${saidAt(st, "order")}</div></div>`;
 }
 
 /** What stands for the word `sia` in the commands a page shows. */
@@ -662,22 +670,24 @@ export const typedSia = (where, sia) => `Where ${where} says <code>sia</code>, t
 /** The Needs you page below its head. Every piece of text from an item, a Run or an issue goes through esc(). `page` is needsSummary's: what the page knows of the data. */
 export function renderWaiting(st, page = {}) {
   const d = st.data;
-  if (st.available === false) return empty("This page needs the local server.", "Open the console with <code>npm start</code>.");
+  if (st.available === false) return empty("This page only shows what SIA does.", "What waits for an answer is not listed here. The owner of this SIA answers on their own computer.");
   if (!d || page.loading) return empty("Loading…");
   const needs = needsSummary(st, page);
   const lost = needs.state === "lost";
   const { gap = false } = page;
   const off = st.busy ? " disabled" : "";
   const refresh = `<button type="button" data-w="refresh"${off}>Refresh</button>`;
+  const parts = [renderInbox(st, off, needs), renderQuestions(st, lost), renderOrders(st, lost, gap), renderControls(st, off, lost, gap), renderOrderForm(st, off)];
+  const [inbox, questions, orders, controls, form] = parts;
+  const how = said(st);
   const says = [
     lost && `<p class="err" role="alert"><b>What waits for you now is unknown.</b> ${esc(needs.problem)}. Anything below is from the last answer.</p>`,
-    st.result && `<p class="note" role="status">${st.result.ok ? stamp("Done", "solid", "✓") : stamp("Failed", "failed", "✕")}${st.result.url ? issueLink(st.result.url, st.result.text) : esc(st.result.text)}</p>`,
-    st.notice && `<p class="err" role="alert">${esc(st.notice)}</p>`,
+    !parts.some((part) => part.includes(how)) && `<div id="waiting-said" tabindex="-1">${how}</div>`,
     st.busy && `<p class="note" role="status">Working…</p>`,
     d.setup && `<div class="note" role="status">${stamp("Not set up", "thick", "?")}${esc(d.setup.text)}<code class="command">${esc(d.setup.command)}</code></div>`,
   ].filter(Boolean).join("");
   const typed = d.home.sia ? `<p class="hint note">${typedSia("this page", d.home.sia)}</p>` : "";
-  return `<div class="needs-grid"><section class="needs-main">${subHead("Waiting on you", `<span>${needsCount(needs)}</span>${refresh}`, "waiting-title")}${says}${renderInbox(st, off, needs)}${renderQuestions(st, lost)}</section><div class="needs-side">${renderOrders(st, lost, gap)}${renderControls(st, off, lost, gap)}${typed}</div><section class="needs-form">${renderOrderForm(st, off)}</section></div>`;
+  return `<div class="needs-grid"><section class="needs-main">${subHead("Waiting on you", `<span>${needsCount(needs)}</span>${refresh}`, "waiting-title")}${says}${inbox}${questions}</section><div class="needs-side">${orders}${controls}${typed}</div><section class="needs-form">${form}</section></div>`;
 }
 
 // ---------- Chat with leader ----------
@@ -710,7 +720,7 @@ function renderMessage(m, busyCards) {
 
 /** The chat log. available false: the page is not served by the local server, so chat cannot work. */
 export function renderChatLog({ available, leader = true, messages, busyCards = new Set() }) {
-  if (available === false) return `<li class="chat-empty">Chat needs the page opened with <code>npm start</code>. This page is not served by the local server.</li>`;
+  if (available === false) return `<li class="chat-empty">This page only shows what SIA does. The owner of this SIA talks to the leader on their own computer.</li>`;
   const without = leader ? "" : `<li class="chat-empty">The leader is Claude Code, and the <code>claude</code> program is not on this computer, so there is no chat. The other pages work without it. To ask for something yourself, use <a href="#/needs">Place an Order</a>.</li>`;
   if (!leader && !messages.length) return without;
   if (!messages.length) return `<li class="chat-empty">No messages yet. The leader first says back what it understood. Anything to record becomes a card, filed only when you click.</li>`;

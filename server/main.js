@@ -15,7 +15,7 @@ import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
 import { leaderArgs, runLeader } from "./leader.js";
 import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
 import { loadChat, saveChat, step, localIso } from "./store.js";
-import { addOrder, runSia, resultLine } from "./sia.js";
+import { addOrder, runSia, saidOf } from "./sia.js";
 import { readHome, setupNeeded, shellWord } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
@@ -238,12 +238,12 @@ export async function startServer({ beside = null, ...config }) {
     send(res, 200, { proposal: setCard(next) });
   }
 
-  /** Files one issue or Order. In a repository: { url, number }. In the home itself: { said }, the line `sia` answered with. */
+  /** Files one issue or Order. In a repository: { url, number }. In the home itself: { said }, what `sia` answered. */
   async function fileAt(place, { title, body }, labels) {
     if (place.where !== null) return createIssue({ repo: place.where, title, body, labels }, env);
     const { sia, setup } = known();
     if (setup) throw new Error(`${setup.text} ${setup.command}`);
-    return { said: resultLine(await addOrder({ bin: sia, home, dir: stateDir, place, title, body, env })) };
+    return { said: saidOf(await addOrder({ bin: sia, home, dir: stateDir, place, title, body, env })) };
   }
 
   // ---- "Waiting on you": the owner's remaining terminal commands. Messages are in English, like the panel. ----
@@ -302,7 +302,7 @@ export async function startServer({ beside = null, ...config }) {
     try {
       const problem = ON_ITEM.includes(action) ? clickProblem(await readInbox(run), body) : null;
       if (problem) return send(res, 409, { error: problem });
-      send(res, 200, { result: resultLine(await runSia({ ...run, args: command.args })) });
+      send(res, 200, { result: saidOf(await runSia({ ...run, args: command.args })) });
     } catch (e) {
       send(res, 502, { error: e.message });
     } finally {

@@ -10,11 +10,11 @@ const leader = (text, proposals = [], extra = {}) => ({ id: "m2", role: "leader"
 const card = (status, extra = {}) => ({ id: "p-1", kind: "order", repo: "William2333ZZ/sia", labels: [], title: "给时间线加图例", body: "做什么：图例\n验收：看得到", status, ...extra });
 const buttons = (html) => [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
 
-test("an empty chat invites the owner to talk; a page opened without the server says how to start it", () => {
+test("an empty chat invites the owner to talk; a page that only shows says where the chat is", () => {
   assert.match(renderChatLog({ available: true, messages: [] }), /No messages yet\./);
   const off = renderChatLog({ available: false, messages: [] });
-  assert.match(off, /npm start/);
-  assert.doesNotMatch(off, /<button/);
+  assert.match(off, /This page only shows what SIA does\. The owner of this SIA talks to the leader on their own computer\./);
+  assert.doesNotMatch(off, /<button|npm start/);
 });
 
 test("messages show who said it, the clock time and the text, escaped", () => {
