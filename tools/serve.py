@@ -67,6 +67,7 @@ class State:
         self.passcode = passcode
         self.files = files            # fixed whitelist: request path -> file path
         self.live_path = live_path    # file behind /data/live.json
+        self.secret = secrets.token_bytes(32)
         self.tokens = {}              # token -> expiry (memory only: a restart voids all)
         self.fails = {}               # address -> [fail count, locked until, last seen]
         self.lock = threading.Lock()
@@ -149,6 +150,17 @@ def token_valid(state, token, now):
     return ok
 
 
+def page_key(state, token):
+    """What a login gives the page besides its cookie, after "#" in the address, as server/main.js does. A browser sends
+    the cookie to every program that listens on this host, whatever the port, so the cookie alone opens no data."""
+    return hmac.new(state.secret, token.encode(), hashlib.sha256).hexdigest()
+
+
+def has_page_key(state, headers):
+    given = next((v for k, v in headers.items() if k.lower() == "x-sia-key"), "")
+    return hmac.compare_digest(given.encode(), page_key(state, cookie_token(headers)).encode())
+
+
 def cookie_token(headers):
     for k, v in headers.items():
         if k.lower() == "cookie":
@@ -181,10 +193,11 @@ def handle(state: State, method: str, path: str, headers: dict, body: bytes, add
         return respond(405, b"Read-only: GET and HEAD only", extra={"Allow": "GET, HEAD"})
     with state.lock:
         authed = token_valid(state, cookie_token(headers), now)
-    if not authed:
+    if not authed or (path == "/data/live.json" and not has_page_key(state, headers)):
         if path in ("/", "/index.html"):
             return login_page()
-        return respond(401, b"Log in first")
+        return respond(401, b'{"error": "Your login is over. Reload this page and log in again."}', CONTENT_TYPES[".json"],
+                       {"Set-Cookie": f"{COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"})
     target = state.files.get(path)
     if target is None:
         return respond(404, b"Not found")
@@ -224,7 +237,7 @@ def _login(state, headers, body, addr, now):
         state.tokens[token] = now + TOKEN_TTL
         _prune(state, now)
     cookie = f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={TOKEN_TTL}"
-    return respond(303, b"", extra={"Location": "/", "Set-Cookie": cookie})
+    return respond(303, b"", extra={"Location": f"/#key={page_key(state, token)}", "Set-Cookie": cookie})
 
 
 def make_handler(state):

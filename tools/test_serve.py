@@ -45,8 +45,9 @@ class ServeTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def req(self, method, path, cookie=None, body=b"", addr=ADDR):
-        headers = {"Cookie": cookie} if cookie else {}
+    def req(self, method, path, cookie=None, body=b"", addr=ADDR, key=None):
+        """As the page asks: with the key of the last login, unless another is given."""
+        headers = {"Cookie": cookie, "X-SIA-Key": self.key if key is None else key} if cookie else {}
         return serve.handle(self.state, method, path, headers, body, addr, self.now)
 
     def login(self, passcode=PASS, addr=ADDR):
@@ -55,6 +56,7 @@ class ServeTest(unittest.TestCase):
     def authed(self):
         status, headers, _ = self.login()
         self.assertEqual(status, 303)
+        self.key = headers["Location"].removeprefix("/#key=")
         return cookie_of(headers)
 
     def test_lock_survives_full_fail_table(self):
@@ -179,8 +181,9 @@ class ServeTest(unittest.TestCase):
         sc = h["Set-Cookie"]
         self.assertIn("HttpOnly", sc)
         self.assertIn("SameSite=Strict", sc)
-        self.assertEqual(h["Location"], "/")
         tok = sc.split(";", 1)[0].split("=", 1)[1]
+        self.assertRegex(h["Location"], r"^/#key=[0-9a-f]{64}$")
+        self.assertNotIn(tok, h["Location"])
         self.assertGreaterEqual(len(tok), 32)
         self.assertNotEqual(tok, cookie_of(self.login()[1]).split("=", 1)[1])
 
@@ -222,6 +225,18 @@ class ServeTest(unittest.TestCase):
             s, _, body = self.req("GET", "/data/live.json", f)
             self.assertEqual(s, 401, f)
         self.assertEqual(self.req("GET", "/data/live.json", c)[0], 200)
+
+    def test_the_cookie_alone_opens_no_data(self):
+        """The browser sends it to every program that listens on this host, an agent's too. The key it sends to nobody."""
+        other = self.authed(), self.key
+        mine = self.authed(), self.key
+        for cookie, key in ((mine[0], ""), (mine[0], "x"), (mine[0], other[1]), (other[0], mine[1]), (mine[0], mine[0].split("=")[1]),
+                            (None, None)):
+            s, h, body = self.req("GET", "/data/live.json", cookie, key=key)
+            self.assertEqual(s, 401)
+            self.assertNotIn(b"generated_at", body)
+            self.assertIn("Max-Age=0", h["Set-Cookie"], "reloading the page then asks for the passcode")
+        self.assertEqual(self.req("GET", "/data/live.json", mine[0], key=mine[1])[0], 200)
 
     def test_token_expires_and_restart_invalidates(self):
         c = self.authed()
