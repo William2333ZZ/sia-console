@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildPipeline, buildPipelines, buildConsole, PIPE_STATUS_LABELS, PIPE_WHO_LABELS, FLOW_STATUS_LABELS, LINE_LABELS } from "../src/model.js";
-import { linesOpen, renderPipeline, renderLinesSide, renderConsole } from "../src/render.js";
+import { renderPipeline, renderLinesSide, renderConsole } from "../src/render.js";
 import { renderNav } from "../src/pages.js";
+import { figures } from "../src/home.js";
 
 const PIPE = {
   agency: "harmony",
@@ -109,8 +110,26 @@ test("the menu counts what the Lines still want, and only when the data says so"
   };
   assert.match(nav({ harmony: PIPE }), /Lines<\/span><span class="nav-c">1 open</);
   assert.match(nav(undefined), /Lines<\/span><\/a>/);
-  assert.equal(linesOpen(buildConsole(data({ a: { error: "x" } }))), null, "a Line that cannot be read is not one that wants nothing");
-  assert.equal(linesOpen(null), null);
+  assert.match(nav({ a: { error: "x" } }), /Lines<\/span><\/a>/, "a Line that cannot be read is not one that wants nothing");
+});
+
+test("no filter of a page changes a count in the menu or in the head of Lines", () => {
+  const raw = {
+    ...data({ harmony: PIPE, other: { ...PIPE, agency: "other" } }), version: { current: 9 }, run_stats: { total: 30 }, agencies: ["harmony", "other"],
+    seats: [
+      { id: 1, harness: "claude-code", machine: "m1", agency: "harmony", state: "busy", current: { item: 1, title: "t", station: "implement" } },
+      { id: 2, harness: "codex", machine: "m2", agency: "other", state: "busy", current: { item: 2, title: "u", station: "review" } },
+    ],
+    runs: [{ id: "a-1", item: 1, agency: "harmony", seat: 1, state: "running", started: "2026-12-10T09:00:00+08:00" }],
+  };
+  const needs = { state: "ok", count: 2, items: [], problem: "" };
+  const seen = (selection) => {
+    const vm = buildConsole(raw, { selection });
+    return [text(renderNav({ page: "home" }, { needs, figs: figures(vm, needs), vm })), text(renderConsole(vm)["lines-figures"])];
+  };
+  const all = seen({});
+  assert.match(all[0], /Factory 2\/2 busy [\s\S]*Runs 30 [\s\S]*Needs you 2 open [\s\S]*Results v9 [\s\S]*Lines 2 open/);
+  for (const selection of [{ agency: ["harmony"] }, { agency: ["nobody"] }, { harness: ["codex"] }, { machine: ["m1"] }]) assert.deepEqual(seen(selection), all, JSON.stringify(selection));
 });
 
 test("missing or broken data breaks nothing: the page says that the Line's data cannot be read", () => {

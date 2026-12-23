@@ -1,6 +1,6 @@
 // Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia, linesOpen } from "./render.js";
+import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia } from "./render.js";
 import { formatSpan, seatLabel } from "./model.js";
 import { runFlow, isLive } from "./runs.js";
 import { APPROVE_KINDS } from "./waiting.js";
@@ -17,7 +17,7 @@ function needsCount(needs) {
 
 /** The menu. A page has a count only when the data knows it; `figs` are the figures that the other pages show too. */
 export function renderNav(route, { needs, figs, vm }) {
-  const open = linesOpen(vm);
+  const open = vm?.pipelines?.open ?? null;
   const counts = {
     factory: { text: figs.busy === null ? "" : `${figs.busy} busy` },
     runs: { text: vm?.runsTotal ?? "" },

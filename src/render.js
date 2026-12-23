@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, orderKind, placeKey, placeLabel } from "./waiting.js";
-import { HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, labelOf, seatLabel, versionText } from "./model.js";
+import { HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
 
@@ -385,16 +385,10 @@ export function renderLines(vm) {
   return p.items.length ? p.items.map(renderPipeline).join("") : `${subHead("Lines")}${empty(`${p.filter.join(", ")}: no Line data.`)}`;
 }
 
-/** How many things the Lines in the data still want from the person; null when the data has no Line that says. */
-export function linesOpen(vm) {
-  const says = (vm?.pipelines?.items ?? []).filter((p) => p.needs);
-  return says.length ? says.reduce((sum, p) => sum + p.needsOpen, 0) : null;
-}
-
 function renderLineNeeds(vm) {
-  const open = linesOpen(vm);
+  const lines = vm.pipelines?.items ?? [];
+  const open = needsOpen(lines);
   if (open === null) return "";
-  const lines = vm.pipelines.items;
   const all = lines.flatMap((p) => (p.needs ?? []).map((o) => ({ ...o, agency: lines.length > 1 ? p.agencyLabel : "" })));
   const rows = all.map((o) => `<li><p class="need-top"><b>${esc(o.item)}</b>${o.done ? stamp("Given", "", "✓") : stamp("Not given", "accent", "◐")}</p><p class="hint">${dots([esc(o.agency), esc(o.why), o.stage && `${o.done ? "for" : "blocks"} ${stageNum(o.stage)}`])}</p></li>`).join("");
   return `${subHead("Only you can give", `${open} open`)}${rows ? `<ul class="needs-list">${rows}</ul>` : empty("Nothing is needed from you.")}`;
@@ -421,9 +415,10 @@ export function renderLinesSide(vm) {
   return renderLineNeeds(vm) + plans + paused;
 }
 
+/** Like the menu's count, whatever the filter. */
 export function renderLinesFigures(vm) {
-  const open = linesOpen(vm);
-  const lines = vm.line ? 1 : (vm.pipelines?.items.length ?? 0);
+  const open = vm.pipelines?.open ?? null;
+  const lines = vm.line ? 1 : (vm.pipelines?.total ?? 0);
   return (open === null ? "" : figure(open, "from you")) + (lines ? figure(lines, lines === 1 ? "Line" : "Lines") : "");
 }
 

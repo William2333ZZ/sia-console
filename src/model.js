@@ -1110,17 +1110,24 @@ export function buildPipeline(name, raw) {
   };
 }
 
+/** How many things these pipelines still want from the person; null when none of them says. */
+export function needsOpen(pipelines) {
+  const says = pipelines.filter((p) => p.needs);
+  return says.length ? says.reduce((sum, p) => sum + p.needsOpen, 0) : null;
+}
+
 /**
  * Every Agency's pipeline. No pipelines (missing, not an object, empty): null, and the page draws no such block.
- * With selection.agency set, only the named ones are kept.
+ * With selection.agency set, `items` keeps only the named ones. `total` and `open` never follow the filter: how many there are, and
+ * how many things they still want from the person, null when no pipeline says.
  */
 export function buildPipelines(raw, selection) {
   if (!isObj(raw)) return null;
   const names = Object.keys(raw);
   if (!names.length) return null;
   const wanted = list(selection?.agency);
-  const shown = wanted.length ? names.filter((n) => wanted.includes(n)) : names;
-  return { total: names.length, filter: wanted.map(agencyLabel), items: shown.map((n) => buildPipeline(n, raw[n])) };
+  const all = names.map((n) => buildPipeline(n, raw[n]));
+  return { total: names.length, open: needsOpen(all), filter: wanted.map(agencyLabel), items: wanted.length ? all.filter((p) => wanted.includes(p.name)) : all };
 }
 
 /** Who is working over every Seat, whatever the filters, and how long ago the last work ended (null: nothing recorded). */
