@@ -904,6 +904,13 @@ class HomeLines(ExportCase):
             self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], reason)
         self.assertEqual(self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": "`make` gave 1"})["result"], said)
 
+    def test_a_secret_is_found_beside_chinese_and_in_a_quoted_script(self):
+        found = export_live.exact(export_live.check_secrets([["x", "--password", "correcthorse"], ["sh", "-c", "export TOKEN='abcdef123'; npm test"]]))
+        for text in ("密码correcthorse被拒绝", "got TOKEN=abcdef123 here", "it printed abcdef123", "_correcthorse_"):
+            self.assertRegex(text, found)
+        for text in ("npm test", "correcthorses", "export"):
+            self.assertNotRegex(text, found)
+
     def test_what_may_be_a_secret_in_the_command_is_taken_out_of_what_agents_say_and_nothing_else(self):
         self.assertEqual(export_live.check_secrets([["env", "API_TOKEN=abcdef1", "CI=1", "sh", "-c", "DB=postgres://me:pw@db/x npm test", "--token", "t0", "--api-key", "k-longer", "-p", "hunter22", "--password", "--fast", "-k", "slow_ones", "http://localhost:80/a"]]) - {"DB=postgres://me:pw@db/x npm test", "postgres://me:pw@db/x npm test"},
                          {"API_TOKEN=abcdef1", "abcdef1", "CI=1", "DB=postgres://me:pw@db/x", "postgres://me:pw@db/x", "--token t0", "--api-key k-longer", "k-longer", "-p hunter22", "hunter22"})

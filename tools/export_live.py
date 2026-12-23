@@ -233,8 +233,8 @@ SHORT_VALUE = 5  # a value up to this long may be any word or number
 
 
 def exact(words):
-    """Finds one of these texts where it stands as it is, never as a part of a longer word."""
-    return re.compile(rf"(?<![\w-])(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True))) or '(?!)'})(?![\w-])")
+    """Finds one of these texts where it stands as it is, never as a part of a longer word. Chinese has no space around it."""
+    return re.compile(rf"(?<![A-Za-z0-9-])(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True))) or '(?!)'})(?![A-Za-z0-9-])")
 
 
 def check_secrets(commands):
@@ -242,7 +242,8 @@ def check_secrets(commands):
     an option like --password, --token or -p. A short value counts only together with its name."""
     found = set()
     for argv in commands:
-        for words in (argv, *(arg.split() for arg in argv)):  # a script that is one argument has words of its own
+        # A script that is one argument has words of its own, and its quotes and semicolons are no part of them
+        for words in (argv, *(arg.split() for arg in argv), *(re.sub("[\"';]", "", arg).split() for arg in argv)):
             for before, word in zip(["", *words], words):
                 name, value = "", word
                 if m := re.fullmatch(r"(-{0,2}\w[\w.-]*)=(.+)", word, re.S):

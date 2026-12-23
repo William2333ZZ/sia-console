@@ -258,7 +258,7 @@ test("375 and 1440 wide: the page's text wraps instead of scrolling sideways, an
   assert.match(css, /\.actions \{[^}]*flex-wrap: wrap/);
   assert.match(css, /\.draft \{[^}]*width: 100%/);
   assert.match(own, /\.by-agent \{[^}]*background: [^;]+; border-left: /, "every row of an agent's words has the ground and the line, also one that wraps");
-  assert.match(own, /\.slip-head, \.by-agent, \.triage, \.order-title \{ overflow: clip; \}/, "accents stacked on a letter do not paint over SIA's words");
+  assert.match(own, /\.slip-head, \.slip-text, \.by-agent, \.triage, \.order-title \{ overflow: clip; \}/, "accents stacked on a letter do not paint over SIA's words");
   for (const cls of ["slip-text", "by-agent", "slip-head", "order-title", "prop-body"]) {
     const rules = [...css.matchAll(new RegExp(`\\.${cls}[^{}]*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(" ");
     assert.ok(rules, cls);
