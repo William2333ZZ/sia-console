@@ -46,11 +46,23 @@ def short(s, n):
 
 
 def first_sentence(s, n=200):
-    """The first sentence of a note, after any headings (to the first sentence end or line break), cut to n. A note of
-    headings only: the words of the first one."""
-    lines = [ln.strip() for ln in str(s or "").splitlines() if ln.strip()]
-    prose = [ln for ln in lines if not re.match(r"#{1,6}\s", ln)] or lines
-    text = re.sub(r"^(#{1,6}|[-*+])\s+", "", prose[0]) if prose else ""
+    """The first real sentence of a note, to the first sentence end or line break, cut to n. Headings, a line that is only
+    bold words, and code are no sentences. A note with nothing else: the words of its first heading, else its first code line."""
+    # older notes of the Kernel start with this heading, also without a space or a line break after it
+    text = re.sub(r"^#+\s*改了什么\s*", "", str(s or "").strip())
+    prose, heads, code, fenced = [], [], [], False
+    for line in map(str.strip, text.splitlines()):
+        if re.match(r"```|~~~", line):
+            fenced = not fenced
+        elif fenced:
+            code.append(line)
+        else:
+            line = re.sub(r"^(?:[-*+]\s+|\d{1,3}(?:[.)]\s+|[.)、](?=[^\x00-\x7f])))", "", line)  # a list mark: "- ", "1. ", "1、"
+            # "#12 is fixed" is a sentence about an Order; "##Heading" is a heading that forgot its space
+            head = re.match(r"(?:#{2,}|#(?!\d))\s*(.*)", line) or re.fullmatch(r"\*\*([^*]*[^*.。!！?？])\*\*:?", line)
+            (heads if head else prose).append(head.group(1) if head else line)
+    text = next((line for line in prose + heads + code if re.search(r"\w", line)), "")
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     # sentence ends in notes: full-width or ASCII
     m = re.search(r"[。！？!?]|\.(?:\s|$)", text)
     if m:
