@@ -517,16 +517,22 @@ const DELIVER_DOES = {
   pr: "Opens a pull request on GitHub and leaves the merge to you.",
   version: "Puts it in place as SIA's next version. The one before is kept, so it can be put back.",
 };
-/** Who may approve an Order besides the person, by the data's `also_approve`. */
-const STAND_INS = { keeper: "the keeper", triage: "the triage agent", kernel: "the Kernel" };
 const either = (names) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" or ");
-/** The Order's cell. SIA may pick its own work, and settings may let others than the person approve; nothing runs without an approval. */
+/**
+ * The Order's cell. SIA may pick its own work, and settings may let others than the person approve; nothing runs without an
+ * approval. The triage agent never decides what the person asks for, only what a Run files, so that is a sentence of its own.
+ */
 function orderCell(l, held) {
-  const others = list(l.also_approve).filter((who) => Object.hasOwn(STAND_INS, who)).map((who) => STAND_INS[who]);
-  const picks = l.picks === true;
-  const says = picks ? `When nothing waits, SIA picks its next work from its goal and writes the Order itself.${held ? " That is paused now." : ""} You can add your own.` : others.length ? "You say what you want." : "You say what you want, and approve it.";
-  const approval = others.length ? `You approve it, or ${either(others)} may do that for you.` : picks ? "You approve it." : "";
-  return { id: "", n: null, who: picks ? "picks" : others.length ? "helped" : "you", name: "Order", does: [says, approval, "Nothing runs before that."].filter(Boolean).join(" "), backs: [] };
+  const [picks, keeper] = [l.picks === true, l.keeper_approves === true];
+  const triaged = list(l.triage_approves).filter((a) => typeof a === "string");
+  const does = [
+    picks ? `When nothing waits, SIA picks its next work from its goal and writes the Order itself.${held ? " That is paused now." : ""} You can add your own.` : keeper ? "You say what you want." : "You say what you want, and approve it.",
+    keeper ? "You approve it, or the keeper may do that for you." : picks ? "You approve it." : "",
+    picks && l.kernel_approves === true ? "The Kernel may approve some of those that SIA picked." : "",
+    "Nothing runs before that.",
+    triaged.length ? `A Run${triaged.length < list(l.agencies).length ? ` of ${either(triaged)}` : ""} may file follow-up Orders, and the triage agent may approve those.` : "",
+  ];
+  return { id: "", n: null, who: picks ? "picks" : keeper ? "helped" : "you", name: "Order", does: does.filter(Boolean).join(" "), backs: [] };
 }
 /** How often work goes back from a Station. A review counts from the start again each time the Kernel has handed the work back. */
 const atMost = (n, kernel) => (num(n) === null ? "" : kernel ? `, at most ${n === 1 ? "once" : `${n} times`}` : n === 1 ? ", but not twice in a row" : `, at most ${n} times in a row`);

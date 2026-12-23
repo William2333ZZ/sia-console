@@ -834,6 +834,19 @@ class HomeLines(ExportCase):
             [line] = self.lines(self.on("page-port"), files=self.port(**{f"lines/page-port/2/line/stations/{f}": c for f, c in files.items()}))
             self.assertIn(why, line["error"])
 
+    def test_a_bad_console_json_costs_only_the_labels(self):
+        at = "lines/page-port/2/line/console.json"
+        for bad in ("{", [], {"stations": 3}, {"stations": [3]}, {"stations": [{"id": ["a"]}]}, {"stations": [{"label": "x"}]}):
+            [line] = self.lines(self.on("page-port"), files=self.port(**{at: bad}))
+            self.assertEqual((line.get("error"), len(line["stations"]), [w for w in self.d["warnings"] if "console.json" in w]),
+                             (None, 5, ["Line page-port: console.json has something wrong in it, so some Stations have no label of their own"]), bad)
+        [line] = self.lines(self.on("page-port"), files=self.port(**{at: {"stations": [{"id": ["a"]}, {"id": "build", "label": "Port it"}, {"id": "review", "label": 3}]}}))
+        self.assertEqual([s.get("label") for s in line["stations"]], ["", "Port it", "", None, None], "the good ones still count")
+        files = self.port()
+        del files[at]
+        self.lines(self.on("page-port"), files=files)
+        self.assertEqual(self.d["warnings"], [], "a package need not have one")
+
     def test_a_setting_of_the_wrong_type_stops_no_export(self):
         for config in (self.on(["x"]), self.on("../../etc"), {**self.on(), "projects": {"my-app": "x"}}):
             [line] = self.lines(config)
@@ -899,17 +912,22 @@ class HomeLines(ExportCase):
 
         def told(project=project, **config):
             lines = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "projects": {"my-app": project}, "picking": {"enabled": True}, **config})
-            return [(x["picks"], x["also_approve"]) for x in lines]
-        self.assertEqual(told(), [(False, []), (True, [])])
-        self.assertEqual(told(picking={"enabled": True, "auto_approve": True}), [(False, []), (True, ["kernel"])])
-        self.assertEqual(told(picking={"auto_approve": True}), [(False, [])])
-        self.assertEqual(told(keeper={"mode": "on", "orders": "act"}), [(False, []), (True, ["keeper"])], "a project's Order is never the keeper's")
+            return [(x["picks"], x["keeper_approves"], x["kernel_approves"], x["triage_approves"]) for x in lines]
+        nobody = (False, False, False, [])
+        self.assertEqual(told(), [nobody, (True, False, False, [])])
+        self.assertEqual(told(picking={"enabled": True, "auto_approve": True}), [nobody, (True, False, True, [])])
+        self.assertEqual(told(picking={"enabled": True, "auto_approve": True, "auto_approve_per_round": 0})[1], (True, False, False, []))
+        self.assertEqual(told(picking={"auto_approve": True}), [nobody])
+        self.assertEqual(told(keeper={"mode": "on", "orders": "act"}), [nobody, (True, True, False, [])], "a project's Order is never the keeper's")
         for keeper in ({"mode": "shadow", "orders": "act"}, {"mode": "on", "orders": "advise"}, {"mode": "on"}):
-            self.assertEqual(told(keeper=keeper)[1], (True, []), keeper)
-        for triage, both in (("on", [[], ["triage"]]), ({"labels": "on", "projects": "on"}, [["triage"], ["triage"]]), ({"labels": "shadow", "projects": "on"}, [[], []]), (["on"], [[], []])):
-            self.assertEqual([x for _, x in told(decision_maker={"triage": triage})], both, triage)
-        for less in ({**project, "queue": "sia"}, {**project, "goal": ""}):
-            self.assertEqual(told(less, decision_maker={"triage": {"labels": "on", "projects": "on"}})[0], (False, []))
+            self.assertEqual(told(keeper=keeper)[1], (True, False, False, []), keeper)
+        both = {"labels": "on", "projects": "on"}
+        for triage, whose in (("on", [[], ["sia"]]), (both, [["my-app"], ["sia"]]), ({"labels": "shadow", "projects": "on"}, [[], []]), (["on"], [[], []])):
+            self.assertEqual([x[3] for x in told(decision_maker={"triage": triage})], whose, triage)
+        self.assertEqual(told({**project, "goal": ""}, decision_maker={"triage": both})[0], nobody)
+        self.assertEqual(told({**project, "queue": "sia"}, decision_maker={"triage": "on"})[0][3], ["my-app"], "in SIA's queue its follow-ups are SIA's items")
+        [line] = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "decision_maker": {"triage": both}, "projects": {"my-app": project, "other": {**project, "goal": ""}}})
+        self.assertEqual((line["agencies"], line["triage_approves"]), (["my-app", "other"], ["my-app"]), "not for each project on the Line because it is so for one")
 
     def test_a_run_is_nobodys_until_the_records_say_whose_work_it_is(self):
         start = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 [Kernel] x"},

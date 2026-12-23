@@ -11,13 +11,13 @@ const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
 const at = (min) => new Date(Date.parse("2026-12-14T01:00:00Z") + min * 60000).toISOString();
 const KERNEL = (first) => [{ id: "check", station: "check", by: "kernel", back: { to: first, most: 2 } }, { id: "land", station: "land", by: "kernel", back: null }];
-const DEFAULT = { name: "default", copy: null, agencies: ["my-app"], delivers: "copy", picks: false, also_approve: [], purpose: "", stations: [
+const DEFAULT = { name: "default", copy: null, agencies: ["my-app"], delivers: "copy", picks: false, keeper_approves: false, kernel_approves: false, triage_approves: [], purpose: "", stations: [
   { id: "implement", station: "implement", by: "agent", back: null },
   { id: "review", station: "review", by: "reviewer", back: { to: "implement", most: 2 } },
   ...KERNEL("implement"),
 ] };
 const OWN = { ...DEFAULT, agencies: ["sia"], delivers: "version", stations: DEFAULT.stations.map((s) => (s.id === "check" ? { ...s, back: { ...s.back, most: null } } : s)) };
-const PORT = { name: "page-port", copy: 2, agencies: ["shop", "admin"], delivers: "pr", picks: false, also_approve: [], purpose: "Port one page.", stations: [
+const PORT = { name: "page-port", copy: 2, agencies: ["shop", "admin"], delivers: "pr", picks: false, keeper_approves: false, kernel_approves: false, triage_approves: [], purpose: "Port one page.", stations: [
   { id: "plan", station: "page-plan", by: "agent", label: "Plan it", does: "Write the plan.", back: null },
   { id: "judge", station: "page-judge", by: "reviewer", label: "", does: "", back: { to: "plan", most: null } },
   ...KERNEL("plan"),
@@ -73,10 +73,17 @@ test("the Order's cell says who picks the work and who may approve it in this ho
   assert.equal(order({ picks: true }), "◆ SIA, or you → Order When nothing waits, SIA picks its next work from its goal and writes the Order itself. You can add your own. You approve it. Nothing runs before that.");
   for (const paused of [["picking"], ["claude", "picking"]]) assert.match(order({ picks: true }, { paused }), /writes the Order itself\. That is paused now\. You can add your own\./);
   for (const [picks, paused] of [[true, ["claude"]], [false, ["picking"]]]) assert.doesNotMatch(order({ picks }, { paused }), /paused/);
-  assert.match(order({ picks: true, also_approve: ["kernel"] }), /You approve it, or the Kernel may do that for you\. Nothing runs before that\.$/);
-  assert.equal(order({ also_approve: ["keeper"] }), "○ You, or SIA for you → Order You say what you want. You approve it, or the keeper may do that for you. Nothing runs before that.");
-  assert.match(order({ also_approve: ["keeper", "triage", "kernel"] }), /or the keeper, the triage agent or the Kernel may do that for you/);
-  for (const odd of [{ picks: "yes", also_approve: "keeper" }, { picks: null, also_approve: [3, "robot", "constructor"] }]) assert.match(order(odd), /^○ You → Order You say what you want, and approve it\./);
+  assert.match(order({ picks: true, kernel_approves: true }), /You approve it\. The Kernel may approve some of those that SIA picked\. Nothing runs before that\.$/);
+  assert.equal(order({ keeper_approves: true }), "○ You, or SIA for you → Order You say what you want. You approve it, or the keeper may do that for you. Nothing runs before that.");
+  for (const odd of [{ picks: "yes", keeper_approves: "on", triage_approves: "sia" }, { picks: null, kernel_approves: true, triage_approves: [3] }]) assert.match(order(odd), /^○ You → Order You say what you want, and approve it\. Nothing runs before that\.$/);
+});
+
+test("the triage agent is never said to approve what the person asks for, only what a Run files, and only for the projects where that is so", () => {
+  const order = (over) => cellsOf(renderConsole(vmOf({ lines: [{ ...PORT, ...over }] })).lines).map(text)[0];
+  const asked = "○ You → Order You say what you want, and approve it. Nothing runs before that.";
+  assert.equal(order({}), asked);
+  assert.equal(order({ triage_approves: ["shop", "admin"] }), `${asked} A Run may file follow-up Orders, and the triage agent may approve those.`);
+  assert.equal(order({ triage_approves: ["shop"] }), `${asked} A Run of shop may file follow-up Orders, and the triage agent may approve those.`);
 });
 
 test("SIA's own Line and the projects' are one Line by name, and the count says so", () => {

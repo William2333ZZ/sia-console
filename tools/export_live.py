@@ -299,7 +299,19 @@ def default_line(kernel: Path):
     return {"purpose": "", "stations": [{"id": n, "station": n, "by": "reviewer" if n == "review" else "agent", "back": back if n == "review" else None} for n in names]}
 
 
-def package_line(name, line_dir: Path):
+def station_labels(name, line_dir: Path, warnings):
+    """What a package's console.json calls its Stations. It holds only labels and colors, so a bad one is a warning, and the Line is
+    still drawn."""
+    problems = []
+    shown = read_json(line_dir / "console.json", problems, "console.json", {}, may_be_absent=True).get("stations", [])
+    good = [s for s in shown if isinstance(s, dict) and isinstance(s.get("id"), str)] if isinstance(shown, list) else []
+    says = f"Line {name}: console.json has something wrong in it, so some Stations have no label of their own"
+    if (problems or good != shown) and says not in warnings:
+        warnings.append(says)
+    return {s["id"]: s.get("label") for s in good}
+
+
+def package_line(name, line_dir: Path, warnings):
     """An installed Line package's Stations. `does` is a Station's purpose as the package wrote it."""
     def said(v, n):
         return short(v, n) if isinstance(v, str) else ""
@@ -313,9 +325,7 @@ def package_line(name, line_dir: Path):
         own[st.get("name")] = st
     if problems:
         raise NotDrawn(problems[0])
-    shown = read_json(line_dir / "console.json", [], "", {}).get("stations")
-    shown = {s.get("id"): s for s in shown if isinstance(s, dict)} if isinstance(shown, list) else {}
-    steps = in_order(d["nodes"])
+    steps, labels = in_order(d["nodes"]), station_labels(name, line_dir, warnings)
     stations = []
     for n in steps:
         # SIA's own rule for whose place a node is: its seat, else a role that is a seat, else the reviewer's where the Station reviews
@@ -324,24 +334,30 @@ def package_line(name, line_dir: Path):
         if to and to not in [s["id"] for s in steps]:
             raise NotDrawn("A Station of the Line sends work back to one that is not there")
         stations.append({"id": station_id(name, n["id"]), "station": n.get("station"), "by": "reviewer" if seat == "reviewer" else "agent",
-                         "label": said(shown.get(n["id"], {}).get("label"), 80), "does": said(own.get(n.get("station"), {}).get("purpose"), 400),
+                         "label": said(labels.get(n["id"]), 80), "does": said(own.get(n.get("station"), {}).get("purpose"), 400),
                          "back": {"to": station_id(name, to), "most": most if type(most) is int and 0 < most < 1000 else None} if to else None})
     return {"purpose": said(d.get("purpose"), 400), "stations": stations}
 
 
-def also_approve(cfg, own, projects):
-    """Who may approve an Order here besides the person, as SIA's settings have it. The keeper and the Kernel's picking do that for
-    SIA's own Orders only; the triage agent for one that a Run filed, a project's only where that has its own queue and a goal."""
+def approvals(cfg, own, agencies, projects):
+    """Who may approve an Order besides the person, as SIA's settings have it. The keeper: any of SIA's own. The Kernel: one that SIA
+    picked. The triage agent: only a follow-up Order that a Run filed, never one that the person asks for. Orders of a project with
+    a queue of its own go to it only where the settings say so for projects and that project has a goal."""
     keeper, picking = cfg.get("keeper") or {}, cfg.get("picking") or {}
     triage = (cfg.get("decision_maker") or {}).get("triage")
     triage = triage if isinstance(triage, dict) else {"labels": triage}
-    its = own or triage.get("projects") == "on" and any(isinstance(p, dict) and p.get("queue") == "own" and p.get("goal") for p in projects)
-    may = {"keeper": own and keeper.get("mode") == "on" and keeper.get("orders") == "act", "triage": triage.get("labels") == "on" and its,
-           "kernel": own and picking.get("enabled") is True and picking.get("auto_approve") is True}
-    return [who for who in may if may[who]]
+
+    def follows_up(agency):
+        p = projects.get(agency)
+        its_own = not own and isinstance(p, dict) and p.get("queue") == "own"
+        return triage.get("labels") == "on" and (not its_own or triage.get("projects") == "on" and bool(p.get("goal")))
+
+    return {"keeper_approves": own and keeper.get("mode") == "on" and keeper.get("orders") == "act",
+            "kernel_approves": own and all(picking.get(k) is True for k in ("enabled", "auto_approve")) and picking.get("auto_approve_per_round") != 0,
+            "triage_approves": [a for a in agencies if follows_up(a)]}
 
 
-def line_list(home: Path, cfg, runs, lines):
+def line_list(home: Path, cfg, runs, lines, warnings):
     """The Lines of this home, each once: those its projects are on now, SIA's own where it works on itself, and any other that a
     Run used (`agencies` is empty then). Read from the home's settings, its installed Lines and the version and Kernel in use.
     docs/design.md has the fields. None: the settings cannot be read, so nobody can say. What is wrong with one Line is that
@@ -368,7 +384,7 @@ def line_list(home: Path, cfg, runs, lines):
     for (name, copy, own), agencies in wanted.items():
         entry = {"name": name, "copy": copy, "agencies": agencies,
                  "delivers": "version" if own else "copy" if is_local(cfg) else "pr" if cfg.get("merge_projects") is False else "merge",
-                 "picks": own and picks, "also_approve": also_approve(cfg, own, [projects.get(a) for a in agencies])}
+                 "picks": own and picks, **approvals(cfg, own, agencies, projects)}
         try:
             if name == "default":
                 line = default_line(kernel)
@@ -377,10 +393,10 @@ def line_list(home: Path, cfg, runs, lines):
             elif copy is None:
                 raise NotDrawn("The Line is not installed in this home, so SIA does not start its projects' Orders")
             else:
-                line = package_line(name, kernel / f"lines/{name}/{copy}/line")
+                line = package_line(name, kernel / f"lines/{name}/{copy}/line", warnings)
         except Exception as e:  # SIA checks a package only when a Run starts, so anything may be in it
             if agencies and name not in lines.values():  # a name given on the command line promises no package
-                out.append({**entry, "error": str(e) if isinstance(e, NotDrawn) else "definition.json has something in it that is not a Line"})
+                out.append({**entry, "error": str(e) if isinstance(e, NotDrawn) else "Its package has something in it that is not a Line"})
             continue
         # The Kernel adds these two to every Line, and no Line can leave them out. What it hands back starts again at the first
         # Station: at most `hand_backs` times in a Run of a project's. SIA's own Runs have several such counts, so no single number.
@@ -772,7 +788,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
         "runs": seen,
         "older_runs": older,
-        "lines": line_list(home, cfg, runs, lines),
+        "lines": line_list(home, cfg, runs, lines, warnings),
         # None: not known. Zero is only said when every line was read
         "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},
         "unapproved": None if orders is None else [{k: v for k, v in o.items() if k != "approved"} for o in orders if not o["approved"]],

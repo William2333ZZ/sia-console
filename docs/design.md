@@ -106,7 +106,10 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
                                         // pr (a pull request, left to a person) | version (SIA's own)
     "picks": false,                     // SIA picks its next work itself and writes the Orders (its own Line only)
-    "also_approve": [],                 // who may approve an Order besides the person: keeper | triage | kernel
+    "keeper_approves": false,           // the keeper may approve its Orders for the person (SIA's own Line only)
+    "kernel_approves": false,           // the Kernel may approve some of the Orders that SIA picked (its own Line only)
+    "triage_approves": [],              // the Agencies whose follow-up Orders, the ones that a Run filed, the triage agent may
+                                        // approve. It never decides an Order that the person asks for
     "purpose": "",                      // as the package says it
     "stations": [{ "id": "review", "station": "review",
       "by": "reviewer",                 // agent | reviewer (another agent) | kernel
