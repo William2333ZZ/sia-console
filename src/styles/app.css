@@ -34,11 +34,11 @@ h1:focus, h1:focus-visible { outline: none; }
 .skip:not(:focus) { transform: translateY(-300%); }
 
 /* Labels: small, spaced capitals. They set the page's own words, or a word the console knows; text from the data keeps its own case */
-.brand-sub, .mode-btn, .eyebrow, .head-figures, .head-date, .sub-meta, .stamp, .msg-who, .prop-kicker, .stat dt, .frow-label em, .seat-link, .search-k, .runs-head, .crumb, .facts dt, .triage-label, .field-label, .side-label, .stage-body dt, .foot-in {
+.brand-sub, .mode-btn, .eyebrow, .head-figures, .head-date, .sub-meta, .stamp, .msg-who, .prop-kicker, .stat dt, .frow-label em, .seat-link, .search-k, .runs-head, .crumb, .facts dt, .way-who, .triage-label, .field-label, .side-label, .stage-body dt, .foot-in {
   font: 600 var(--text-label)/1.4 var(--sans); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--ink-3);
 }
 /* Ids, times and sizes */
-.meta-clock, .nav-n, .nav-c, .chip .n, .msg-time, .prop-repo, .prop-link, .mini-from, .latest-meta, .factory-window, .ftick, .seat-meta, .r-id, .r-order, .r-seat, .r-time, .run-id, .st-n, .st-time, .st-dur, .rel-time, .slip-meta, .rel-meta, .disp-time, .disp-seat, .d-time, .flow-n, .flow-note, .stage-n {
+.meta-clock, .nav-n, .nav-c, .chip .n, .msg-time, .prop-repo, .prop-link, .mini-from, .latest-meta, .factory-window, .ftick, .seat-meta, .r-id, .r-order, .r-seat, .r-time, .run-id, .st-n, .st-time, .st-dur, .rel-time, .slip-meta, .rel-meta, .disp-time, .disp-seat, .d-time, .flow-n, .flow-note, .stage-n, .way-n {
   font: 500 var(--text-label)/1.5 var(--mono); color: var(--ink-3);
 }
 .brand-dir, .crumb-id, .seat-link .mono, .sub-meta .mono, .is-raw, .side-label .mono { letter-spacing: 0; text-transform: none; }
@@ -248,6 +248,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .step-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-12); color: var(--ink); font-size: var(--text-read); }
 .step.is-done .step-n, .step.is-todo .step-n, .step.is-done .step-title, .step.is-todo .step-title { color: var(--ink-3); }
 
+
 /* ---------- 02 Factory ---------- */
 
 .factory-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-4) var(--sp-28); padding: var(--sp-10) 0; }
@@ -455,6 +456,24 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 
 .line-title { margin-top: var(--gap-section); font-size: var(--text-line); font-weight: 700; line-height: 1.18; letter-spacing: var(--track-tight); text-wrap: balance; }
 .line-meta { margin-top: var(--sp-8); font-size: var(--text-note); color: var(--ink-3); }
+.line-purpose { max-width: var(--read-max); }
+/* A Line as a drawing: its cells below each other, as on a phone. Wide screens have their own rules, further down */
+.way { --n: 1; --lanes: 0; margin-top: var(--sp-20); border-block: var(--line-2) solid var(--ink); }
+.way-cell { --lane: 0; padding: var(--sp-14) var(--sp-14) var(--sp-20); }
+.way-cell + .way-cell { border-top: var(--line) solid var(--rule-strong); }
+.way-cell.is-kernel { background: var(--wash); }
+.way-cell[aria-current] { box-shadow: inset var(--line-3) 0 0 var(--accent); }
+.way-who { display: flex; justify-content: space-between; gap: var(--sp-8); color: var(--ink); }
+.way-on { display: none; }
+.way-who > span:first-child > span { font-size: var(--text-read); line-height: 1; }
+.way-name { margin-top: var(--sp-10); font: 700 var(--text-section)/1.15 var(--display); letter-spacing: var(--track-close); }
+.way-n { margin-right: var(--sp-8); }
+.way-says { font-size: var(--text-body); line-height: 1.6; color: var(--ink-2); }
+.way-says p, .way-state { margin-top: var(--sp-8); }
+.way-state { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-4) var(--sp-10); }
+.way-state .stamp { white-space: normal; }
+.way-back { margin-top: var(--sp-10); font-size: var(--text-note); line-height: 1.5; font-weight: 500; color: var(--ink); }
+.way-back::before { content: "↩ "; }
 .flow li { display: grid; grid-template-columns: var(--col-n) minmax(0, auto) minmax(0, 1fr); gap: var(--sp-4) var(--sp-12); align-items: baseline; padding: var(--sp-10) 0; border-bottom: var(--line) solid var(--rule); }
 .flow-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); font-size: var(--text-body); font-weight: 500; }
 .flow .is-off .flow-name { color: var(--ink-3); }
@@ -483,6 +502,26 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .foot-in b { color: var(--ink); }
 
 @keyframes beat { 50% { opacity: 0.25; } }
+
+/* ---------- wider screens: a Line's cells are rows, and side by side where they fit, with the ways back over them ---------- */
+
+@media (min-width: 40.0625em) {
+  .way-cell { display: grid; grid-template-columns: var(--col-state) minmax(0, 1fr) minmax(0, 2fr); gap: 0 var(--sp-20); align-items: baseline; padding-block: var(--sp-12); }
+  .way-name, .way-says p:first-child { margin-top: 0; }
+  .way-state { grid-area: 2 / 2; }
+  .way-says { grid-area: 1 / 3 / span 2; }
+  .way-back { grid-column: 3; }
+}
+@media (min-width: 68em) {
+  .is-wide { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-top: var(--sp-28); padding-top: calc(var(--lanes) * var(--way-lane)); border-top: 0; }
+  .is-wide .way-cell { display: block; padding-block: var(--sp-14) var(--sp-20); border-top: var(--line-2) solid var(--ink); }
+  .is-wide .way-cell + .way-cell { border-left: var(--line) solid var(--rule-strong); }
+  .is-wide .way-on { display: inline; }
+  .is-wide .way-name { margin-top: var(--sp-10); }
+  .is-wide .way-says p { margin-top: var(--sp-8); }
+  .is-wide .way-back { position: absolute; grid-column: auto; text-wrap: balance; top: calc(var(--lane) * var(--way-lane)); height: calc((var(--lanes) - var(--lane)) * var(--way-lane)); margin: 0 0 0 calc(var(--sp-20) + var(--lane) * var(--sp-16)); padding: var(--sp-6) var(--sp-10); border: var(--line) solid var(--ink-3); border-bottom: 0; line-height: 1.4; }
+  .is-wide .way-back::before { content: "▼"; position: absolute; left: 0; bottom: 0; transform: translateX(-50%); font-size: var(--text-label); line-height: 0.6; }
+}
 
 /* ---------- narrower screens ---------- */
 

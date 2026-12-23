@@ -1,11 +1,9 @@
 // Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
+import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, renderWay, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
 import { formatSpan, seatLabel } from "./model.js";
-import { runFlow, isLive } from "./runs.js";
+import { runFlow, isLive, lineOfRun, runOnLine, times } from "./runs.js";
 import { APPROVE_KINDS, needsCount } from "./waiting.js";
-
-const times = (n) => (n === 1 ? "once" : `${n} times`);
 
 /**
  * The menu. A page has a count only when the data knows it, and no filter of a page changes it; `figs` are the figures that the other
@@ -233,5 +231,8 @@ export function renderRun(vm, id, panel = null) {
   const facts = `<dl class="facts">${fact("Order", order)}${fact("Agency", esc(run.agency))}${fact("Seat", esc(run.seat))}${fact("Line", esc(run.line))}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? (isLive(run) ? "still going" : "")))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Delivered", link)}</dl>`;
   const result = run.result ? `<p class="result">${esc(run.result)}</p>` : run.endText ? empty(link ? "No words on the result are recorded." : "No result is recorded.") : empty("No result yet.", "What the Run delivers, or why it stopped, shows here when it ends.");
   const beside = renderRunWaits(run, panel) + renderRecord(vm, run);
-  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header><div class="columns"><div><section>${renderStations(run, runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
+  const line = lineOfRun(run, vm.lines);
+  const on = line && runOnLine(run, line);
+  const way = on ? `<section>${subHead("On its Line", `<a href="#/lines">${esc(run.line)} <span aria-hidden="true">→</span></a>`)}${on.says ? `<p class="note">${esc(on.says)}</p>` : ""}${renderWay(on.cells, "The Stations of this Run's Line, in order")}</section>` : "";
+  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header>${way}<div class="columns"><div><section>${renderStations(run, on?.flow ?? runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
 }

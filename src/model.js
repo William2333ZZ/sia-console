@@ -3,9 +3,9 @@
 
 /** The one table of stage names: the timeline, the legend, the filters and the tests all read it. */
 export const STATION_LABELS = { implement: "Implement", review: "Review", check: "Check", land: "Deliver", pick: "Pick", wait: "Waiting", triage: "Triage" };
-export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code" };
+export const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code", fake: "Scripted agents", "fake-codex": "Scripted agents", "fake-opencode": "Scripted agents" };
 /** Line names. An empty or `default` line is the default Line; picking is a Kernel chore, not a Line. */
-export const LINE_LABELS = { default: "Default Line", "android-to-harmony": "Android to HarmonyOS", picking: STATION_LABELS.pick };
+export const LINE_LABELS = { default: "Default Line", "android-to-harmony": "Android to HarmonyOS", kernel: "Kernel Line", picking: STATION_LABELS.pick };
 /** The Line of a segment or Run: category picking -> picking; another category that is not `line` is kept; otherwise the line field, empty = default. */
 export function lineKey(category, line) {
   const c = str(category);
@@ -495,6 +495,66 @@ export function buildLine(raw, rawSeats = []) {
   };
 }
 
+/** Who does a Station. The page gives each a mark of its own too. */
+export const WHO_LABELS = { you: "You", keeper: "You, or the keeper", agent: "An agent", reviewer: "Another agent", kernel: "SIA's Kernel" };
+
+/** What SIA's own Stations do. Any other Station says it in the words of its Line. */
+const STATION_DOES = {
+  implement: "Makes the change in a sandbox, on its own copy of the project.",
+  review: "Reads the finished change without the builder's notes. It cannot edit it: it passes it, or sends it back.",
+  check: "Runs the project's own check on exactly what will be merged. No agent runs it, and none can skip it.",
+};
+/** The same where SIA works on itself. */
+const VERSION_DOES = {
+  ...STATION_DOES,
+  implement: "Makes the change in a sandbox, on a copy of SIA itself.",
+  check: "Runs SIA's own tests on the new version, then has it make one small change, to prove that it still can. A version that fails is dropped.",
+};
+/** How the work reaches the person, by the data's `delivers`. */
+const DELIVER_DOES = {
+  copy: "Merges it into SIA's copy of the project. Your own folder stays as it is until you pull the change in.",
+  merge: "Opens a pull request on GitHub and merges it.",
+  pr: "Opens a pull request on GitHub and leaves the merge to you.",
+  version: "Puts it in place as SIA's next version. The one before is kept, so it can be put back.",
+};
+const atMost = (n) => (num(n) === null ? "" : `, at most ${n === 1 ? "once" : `${n} times`}`);
+
+/**
+ * The Lines of the home, from `lines`. null: the data does not say which there are. Each has a row of cells, from the person who
+ * approves an Order to its delivery: { id, n, who, name, does, checks, backs: [{ to, text }] }. `n` numbers the Stations; what a
+ * person does has none. `to` is the index of the cell that failed work goes back to. What the home does not say is an empty text.
+ * `agencies` is empty for a Line that only an older Run used.
+ */
+export function buildLines(raw) {
+  if (!Array.isArray(raw)) return null;
+  return raw.filter(isObj).map((l) => {
+    const own = l.delivers === "version";
+    const base = { name: str(l.name), copy: num(l.copy), own, label: lineLabel(str(l.name)), agencies: list(l.agencies).map((a) => (own ? "SIA itself" : str(a))), purpose: str(l.purpose), error: str(l.error) };
+    const rows = list(l.stations).filter((s) => isObj(s) && str(s.id) !== "");
+    if (base.error || !rows.length) return { ...base, error: base.error || "The data has no Stations for it", cells: [] };
+    const nameOf = (s) => str(s.label) || stationLabel(s.id);
+    const keeper = l.keeper_approves === true;
+    const start = { id: "", n: null, who: keeper ? "keeper" : "you", name: "Order", does: `${keeper ? "You say what you want. You approve it, or the keeper does." : "You say what you want, and approve it."} Nothing runs before that.`, checks: [], backs: [] };
+    const cells = rows.map((s, i) => {
+      const kernel = s.by === "kernel";
+      const known = s.id === "land" ? labelOf(DELIVER_DOES, l.delivers, "") : labelOf(own ? VERSION_DOES : STATION_DOES, s.station, "");
+      const target = isObj(s.back) ? rows.findIndex((r) => str(r.id) === str(s.back.to)) : -1;
+      const why = s.back?.only === "clash" ? "Clashes with a newer version" : kernel ? "Fails, or clashes with newer work" : "Does not pass";
+      return {
+        id: str(s.id),
+        n: i + 1,
+        who: str(s.by),
+        name: nameOf(s),
+        does: str(s.does) || known,
+        checks: kernel && s.id === "check" ? list(l.checks).filter(isObj).map((c) => ({ agency: str(c.agency), command: str(c.command) })) : [],
+        backs: target < 0 ? [] : [{ to: target + 1, text: `${why}: back to ${nameOf(rows[target])}${atMost(s.back.most)}` }],
+      };
+    });
+    const end = l.delivers === "pr" ? [{ id: "", n: null, who: "you", name: "Merge", does: "You read the pull request and merge it.", checks: [], backs: [] }] : [];
+    return { ...base, cells: [start, ...cells, ...end] };
+  });
+}
+
 function buildSegments(rawSegs, win, now, paintOf = null) {
   const segs = cleanSegments(rawSegs, win, now);
   const boxes = applyMinWidth(
@@ -956,6 +1016,7 @@ export const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wa
 /** Durations to the second: under a minute "N s", otherwise as formatDuration. */
 export function formatSpan(ms) {
   if (num(ms) === null || ms < 0) return null;
+  if (ms < 1000) return "under 1 s"; // the records have whole seconds, so this is most often a 0
   return ms < 60000 ? `${Math.round(ms / 1000)} s` : formatDuration(ms);
 }
 
@@ -1018,6 +1079,8 @@ function describeRun(raw, now, names, paintOf, today) {
     seat,
     seatId: str(raw.seat),
     line: lineLabel(lineKey(raw.category, raw.line)),
+    lineKey: lineKey(raw.category, raw.line),
+    lineCopy: num(raw.line_copy),
     picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),
     state,
     stateLabel: labelOf(RUN_STATE_LABELS, state, state || "State unknown"),
@@ -1184,6 +1247,9 @@ export function buildConsole(data, opts = {}) {
     work: buildWork(seats.map((x) => x.vm), rawSeats, now),
     projects: list(d.agencies).map(str).filter((a) => a !== "" && a.toLowerCase() !== "sia"),
     line,
+    lines: buildLines(d.lines),
+    // Every Seat has a test program of SIA's: `sia demo` made this home, or a test did
+    scripted: rawSeats.length > 0 && rawSeats.every((s) => /^fake(?:-|$)/.test(str(s.harness))),
     source,
     records,
     // Something of SIA's records is not here: no data at all, or records that were not read whole. Only without a gap is an empty
@@ -1202,6 +1268,8 @@ export function buildConsole(data, opts = {}) {
     // null: not known. Never 0 for records that were not read.
     runsTotal: records === "read" ? num(runs.total) : null,
     ordersOpened: num(d.orders_opened) ?? 0,
+    // null: not known. Only a home that keeps its Orders itself can tell.
+    ordersOpen: num(d.orders_open),
     seatTotal: seats.length,
     seatBusy: seats.filter((x) => x.vm.busy).length,
     capacities: buildCapacities(d.capacity, viewed),

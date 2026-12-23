@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
 import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, needsCount, needsSummary, orderKind, placeKey, placeLabel } from "./waiting.js";
-import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
+import { EXPORTED_DELIVERIES, HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, WHO_LABELS, formatClock, formatSpan, labelOf, needsOpen, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
 
@@ -388,12 +388,50 @@ export function renderLineBoard(line) {
   return `<article><h2 class="line-title">${esc(line.name || line.lineLabel)}</h2>${line.name && line.name !== line.lineLabel ? `<p class="line-meta">${esc(line.lineLabel)}</p>` : ""}${subHead("Flow", "what runs, in order")}<ol class="flow">${rows}</ol></article>`;
 }
 
-/** The Lines that the data has, or what would be here. */
+const CELL_STAMPS = { now: ["solid", "●"], wait: ["act", "◐"], failed: ["failed", "✕"], stopped: ["thick", "❚❚"], done: ["thick", "✓"], back: ["thick", "←"], seen: ["", "■"], none: ["dash", "·"] };
+const WHO_MARKS = { you: "○", keeper: "○", agent: "■", reviewer: "□", kernel: "▣" };
+/** Whether the cells fit side by side with the words on their ways back; else they stand below each other, as on a phone. */
+const fitsWide = (cells) => cells.length <= 6 && cells.every((c, i) => c.backs.every((b) => b.text.length <= 50 * (i - b.to)));
+
+/**
+ * A Line as a drawing: a cell for each Station with who is at it, what a Run's work came to there if the cells are a Run's, and the
+ * ways back, which go over the cells where these stand side by side. `says` gives the words of a cell.
+ */
+export function renderWay(cells, label, says = () => "", wide = fitsWide(cells)) {
+  const backs = cells.flatMap((c, from) => c.backs.map((b) => ({ ...b, from })).filter((b) => b.to < from)).sort((a, b) => b.from - b.to - (a.from - a.to));
+  const pct = (cell) => ((cell / cells.length) * 100).toFixed(2);
+  const items = cells.map((c, i) => {
+    const state = c.stateLabel ? `<p class="way-state">${stamp(c.stateLabel, ...CELL_STAMPS[c.state])}${c.took ? `<span class="st-dur">${esc(c.took)}</span>` : ""}</p>` : "";
+    const mine = backs.map((b, lane) => (b.from === i ? `<p class="way-back" style="--lane:${lane};left:${pct(b.to)}%;right:${pct(cells.length - i - 0.6)}%">${esc(b.text)}</p>` : "")).join("");
+    const who = `<p class="way-who"><span><span aria-hidden="true">${labelOf(WHO_MARKS, c.who, "?")}</span> ${esc(labelOf(WHO_LABELS, c.who, "Not known who"))}</span>${i < cells.length - 1 ? '<span class="way-on" aria-hidden="true">→</span>' : ""}</p>`;
+    const name = `<h3 class="way-name">${c.n === null ? "" : `<span class="way-n">${pad2(c.n)}</span>`}${esc(c.name)}</h3>`;
+    return `<li class="way-cell${c.who === "kernel" ? " is-kernel" : ""}"${c.state === "now" || c.state === "wait" ? ' aria-current="step"' : ""}>${who}${name}${state}${says(c)}${mine}</li>`;
+  });
+  return `<ol class="way${wide ? " is-wide" : ""}" style="--n:${cells.length};--lanes:${backs.length}" aria-label="${esc(label)}">${items.join("")}</ol>`;
+}
+
+/** What is done in a cell, and with which command if `checks` gives any. */
+const cellSays = (c, checks = []) => `<div class="way-says"><p>${esc(c.does || "Its Line does not say what it does.")}</p>${checks.map((k) => `<p>${checks.length > 1 ? `${esc(k.agency)}: ` : ""}<code>${esc(k.command)}</code></p>`).join("")}</div>`;
+
+const usedLines = (vm) => (vm.source.kind === "live" ? (vm.lines ?? []).filter((l) => l.agencies.length) : []);
+
+/** Every Line that the home's projects are on, as a drawing. "" when the data does not say. */
+export function renderHomeLines(vm) {
+  const lines = usedLines(vm);
+  const drawn = lines.map((l) => {
+    const head = `<h2 class="line-title">${esc(l.label)}</h2><p class="line-meta">Used by ${esc(l.agencies.join(", "))}${l.error ? "" : l.name === "default" ? " · comes with SIA" : " · installed in this home"}</p>${l.purpose ? `<p class="note line-purpose">${esc(l.purpose)}</p>` : ""}`;
+    return `<article>${head}${l.error ? `<p class="err">${esc(l.error)}.</p>` : renderWay(l.cells, `The Stations of ${l.label}, in order`, (c) => cellSays(c, c.checks))}</article>`;
+  });
+  const limit = lines.some((l) => l.cells.some((c) => c.backs.length)) ? '<p class="hint note">Work goes back only so often. After that the Run ends as failed, and nothing is delivered.</p>' : "";
+  return drawn.join("") + limit;
+}
+
+/** What the data has on how a Line is being built, or what would be here. */
 export function renderLines(vm) {
   if (vm.source.kind !== "live") return subHead("Lines") + unknownList(vm, "Lines");
   if (vm.line) return renderLineBoard(vm.line);
   const p = vm.pipelines;
-  if (!p) return `${subHead("No Line to show")}${empty("The data has no Line of its own.", "A Line is a set of Stations made for one kind of work. When a project of yours brings its own Line, its Stations and what each waits for show here.")}`;
+  if (!p) return usedLines(vm).length ? "" : `${subHead("No Line to show")}${empty("The data does not say which Line your projects use.", "A Line is a set of Stations that an Order goes through. SIA's settings name the one of each project; once they can be read, its Stations, who is at each and the ways back show here.")}`;
   return p.items.length ? p.items.map(renderPipeline).join("") : `${subHead("Lines")}${empty(`${p.filter.join(", ")}: no Line data.`)}`;
 }
 
@@ -430,7 +468,7 @@ export function renderLinesSide(vm) {
 /** Like the menu's count, whatever the filter. */
 export function renderLinesFigures(vm) {
   const open = vm.pipelines?.open ?? null;
-  const lines = vm.line ? 1 : (vm.pipelines?.total ?? 0);
+  const lines = usedLines(vm).length || (vm.line ? 1 : (vm.pipelines?.total ?? 0));
   return (open === null ? "" : figure(open, "from you")) + (lines ? figure(lines, lines === 1 ? "Line" : "Lines") : "");
 }
 
@@ -450,6 +488,7 @@ export function renderConsole(vm, measure = {}) {
     decisions: renderDecisions(vm),
     feed: renderFeed(vm),
     "lines-figures": renderLinesFigures(vm),
+    lines: renderHomeLines(vm),
     pipelines: renderLines(vm),
     "lines-side": renderLinesSide(vm),
   };

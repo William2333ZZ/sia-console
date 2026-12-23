@@ -11,7 +11,7 @@ import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
 /** Blocks that take no room when they are empty. */
-const HIDE_EMPTY = ["banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "steps", "latest"];
+const HIDE_EMPTY = ["lines", "pipelines", "banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "steps", "latest"];
 
 let selection = {};
 let range = null; // minutes of the window that the timeline shows; null is all of it
@@ -71,7 +71,6 @@ function paint(retry = true) {
     notices: renderNotices(vm.notices, route.page),
     "results-filter": agencies,
     "lines-filter": vm.pipelines ? agencies : "",
-    latest: renderLatest(vm),
     dateline: vm.day ?? "",
   });
   linkRun();
@@ -103,6 +102,7 @@ function paintSummaries() {
     nav: renderNav(route, { needs, figs, vm }),
     now: renderNow(vm, vm && factoryNow(vm, waiting.data), figs),
     "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
+    latest: renderLatest(vm),
     steps: renderSteps(steps, home),
     "factory-figures": renderFactoryFigures(figs),
     "needs-figures": renderNeedsFigures(needs, figs),

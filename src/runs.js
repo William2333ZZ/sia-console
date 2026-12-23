@@ -1,6 +1,6 @@
 // Pure functions for the Runs page: the list with its tabs and search, and one Run as a flow of Stations.
 // They work on what model.js says about each Run (describeRun), never on the raw data.
-import { CHORE_STATIONS, RUN_STATE_LABELS, labelOf, stationLabel } from "./model.js";
+import { CHORE_STATIONS, RUN_STATE_LABELS, formatSpan, labelOf, stationLabel } from "./model.js";
 
 /** The Stations an Order goes through, in order. A Line pack brings its own list. */
 export const FLOW_STATIONS = ["implement", "review", "check", "land"];
@@ -82,24 +82,26 @@ function stationState(run, order, station, visits) {
  * One Run as a flow. `steps` is every visit as it happened, each with what became of the work there; `nodes` are the Stations in
  * order, each with the state of its last visit, or why it has none; `returns` says how often the work went back from one Station to
  * an earlier one. The records show that the work went back, not why, so the words say no more than that.
+ * `its` says that the Line is known to be this Run's. Otherwise a visit to one of its Stations has to show it.
  */
-export function runFlow(run, line = null) {
+export function runFlow(run, line = null, its = false) {
   // Waiting for a decision and triage are no part of the way through the Stations
   const isAside = (v) => !run.picking && CHORE_STATIONS.includes(v.station);
   const visits = run.stations.filter((v) => !isAside(v));
   const lineIds = line ? line.stations.map((s) => s.id) : [];
-  const base = run.picking ? ["pick"] : visits.some((v) => lineIds.includes(v.station)) ? lineIds : FLOW_STATIONS;
+  const nameOf = (station, visit) => line?.stations.find((s) => s.id === station)?.label ?? visit?.label ?? stationLabel(station);
+  const base = run.picking ? ["pick"] : its || visits.some((v) => lineIds.includes(v.station)) ? lineIds : FLOW_STATIONS;
   const order = [...new Set([...base, ...visits.map((v) => v.station)])];
 
   const nodes = order.map((station) => {
     const [state, stateLabel] = stationState(run, order, station, visits);
-    const label = visits.find((v) => v.station === station)?.label ?? line?.stations.find((s) => s.id === station)?.label ?? stationLabel(station);
-    return { station, label, state, stateLabel };
+    return { station, label: nameOf(station, visits.find((v) => v.station === station)), state, stateLabel };
   });
 
   const returns = new Map();
   let at = -1; // the visit in the flow that the work was at before this step
-  const steps = run.stations.map((v) => {
+  const steps = run.stations.map((visit) => {
+    const v = { ...visit, label: nameOf(visit.station, visit) };
     if (isAside(v)) return { ...v, backFrom: "", state: !v.open ? "seen" : v.station === "wait" ? "wait" : "now", stateLabel: "" };
     const from = visits[at] ?? null;
     at += 1;
@@ -107,9 +109,43 @@ export function runFlow(run, line = null) {
     const back = from !== null && isReturn(order, from.station, v.station);
     if (back) {
       const key = `${from.station}>${v.station}`;
-      returns.set(key, { from: from.label, to: v.label, count: (returns.get(key)?.count ?? 0) + 1 });
+      returns.set(key, { from: nameOf(from.station, from), fromStation: from.station, to: v.label, toStation: v.station, count: (returns.get(key)?.count ?? 0) + 1 });
     }
-    return { ...v, backFrom: back ? from.label : "", state, stateLabel };
+    return { ...v, backFrom: back ? nameOf(from.station, from) : "", state, stateLabel };
   });
   return { nodes, steps, returns: [...returns.values()], returnCount: [...returns.values()].reduce((n, r) => n + r.count, 0) };
+}
+
+/** The Line a Run went over: the same copy of it, as that one had these Stations. null when the data does not have it. */
+export const lineOfRun = (run, lines) => (run.picking ? null : lines?.find((l) => l.cells.length > 0 && l.name === run.lineKey && l.copy === run.lineCopy && l.own === (run.agency === "sia"))) ?? null;
+
+export const times = (n) => (n === 1 ? "once" : `${n} times`);
+const ENDED = { running: "is at", waiting: "waits at", failed: "failed at", stopped: "stopped at", abandoned: "was abandoned at" };
+
+/**
+ * A Run on its Line: the Line's cells, each with what became of the work there, and only the ways back that this Run took.
+ * `says` is where it is now or where it ended, and how often it went round. Its steps are runFlow's, for the list of visits.
+ */
+export function runOnLine(run, line) {
+  const stations = line.cells.filter((c) => c.n !== null);
+  const flow = runFlow(run, { stations: stations.map((c) => ({ id: c.id, label: c.name })) }, true);
+  const at = (station) => line.cells.findIndex((c) => c.n !== null && c.id === station);
+  const cells = line.cells.map((c, i) => {
+    if (c.n === null) return { ...c, ...(i === 0 && run.item !== null ? { state: "done", stateLabel: "Approved" } : { state: "", stateLabel: "" }), took: "" };
+    const node = flow.nodes.find((x) => x.station === c.id);
+    const visits = run.stations.filter((v) => v.station === c.id);
+    const known = visits.every((v) => v.ms !== null);
+    const passed = node.state === "done" && (c.who === "reviewer" || c.id === "check");
+    return {
+      ...c,
+      state: node.state,
+      stateLabel: passed ? "Passed" : node.stateLabel,
+      took: [visits.length > 1 ? `${visits.length} visits` : "", visits.length && known ? formatSpan(visits.reduce((sum, v) => sum + v.ms, 0)) : ""].filter(Boolean).join(" · "),
+      backs: flow.returns.filter((r) => r.fromStation === c.id && at(r.toStation) >= 0).map((r) => ({ to: at(r.toStation), text: `Sent back to ${r.to} ${times(r.count)}` })),
+    };
+  });
+  const last = flow.steps.findLast((s) => at(s.station) >= 0);
+  const where = last ? `This Run ${labelOf(ENDED, run.state, "ended at")} ${last.label}.` : "";
+  const round = flow.returnCount ? `The work went back ${times(flow.returnCount)}.` : run.state === "succeeded" ? "The work never went back." : "";
+  return { cells, flow, says: [where, round].filter(Boolean).join(" ") };
 }
