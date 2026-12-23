@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import importlib.util
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -38,7 +39,7 @@ MAX_TOKENS = 64          # oldest dropped first
 MAX_FAIL_ENTRIES = 4096  # hard cap; evict unlocked entries first, refuse new addresses if all are locked
 MAX_BODY = 1024          # login POST body limit
 EXPORT_EVERY = 5         # seconds
-COOKIE = "sia_console"
+COOKIE = "sia_console"   # and the port, see cookie_name
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8"}
 BASE_HEADERS = {
@@ -157,17 +158,25 @@ def page_key(state, token):
 
 
 def has_page_key(state, headers):
-    given = next((v for k, v in headers.items() if k.lower() == "x-sia-key"), "")
+    given = header(headers, "x-sia-key")
     return hmac.compare_digest(given.encode(), page_key(state, cookie_token(headers)).encode())
 
 
+def header(headers, name):
+    return next((v for k, v in headers.items() if k.lower() == name), "")
+
+
+def cookie_name(headers):
+    """Cookies take no notice of the port, so two of these pages on one host need a name each: the port the browser asks for."""
+    port = re.search(r":([0-9]+)$", header(headers, "host"))
+    return f"{COOKIE}_{port[1]}" if port else COOKIE
+
+
 def cookie_token(headers):
-    for k, v in headers.items():
-        if k.lower() == "cookie":
-            for part in v.split(";"):
-                name, _, val = part.strip().partition("=")
-                if name == COOKIE:
-                    return val
+    for part in header(headers, "cookie").split(";"):
+        name, _, val = part.strip().partition("=")
+        if name == cookie_name(headers):
+            return val
     return ""
 
 
@@ -191,14 +200,17 @@ def handle(state: State, method: str, path: str, headers: dict, body: bytes, add
         return _login(state, headers, body, addr, now)
     if method not in ("GET", "HEAD"):
         return respond(405, b"Read-only: GET and HEAD only", extra={"Allow": "GET, HEAD"})
+    if path == "/login":
+        return login_page()
     with state.lock:
         authed = token_valid(state, cookie_token(headers), now)
-    if not authed or (path == "/data/live.json" and not has_page_key(state, headers)):
+    target = state.files.get(path)
+    page = target is not None and path != "/data/live.json"  # the page itself; it knows nothing of the home
+    if not authed or not (page or has_page_key(state, headers)):
         if path in ("/", "/index.html"):
             return login_page()
-        return respond(401, b'{"error": "Your login is over. Reload this page and log in again."}', CONTENT_TYPES[".json"],
-                       {"Set-Cookie": f"{COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"})
-    target = state.files.get(path)
+        # It leaves the cookie alone: another tab may have logged in since, and only this one does not know it yet
+        return respond(401, b'{"error": "This page needs your login again.", "login": true}', CONTENT_TYPES[".json"])
     if target is None:
         return respond(404, b"Not found")
     try:
@@ -236,7 +248,7 @@ def _login(state, headers, body, addr, now):
         token = secrets.token_urlsafe(32)
         state.tokens[token] = now + TOKEN_TTL
         _prune(state, now)
-    cookie = f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={TOKEN_TTL}"
+    cookie = f"{cookie_name(headers)}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={TOKEN_TTL}"
     return respond(303, b"", extra={"Location": f"/#key={page_key(state, token)}", "Set-Cookie": cookie})
 
 
