@@ -105,14 +105,15 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "agencies": ["my-app"],             // who is on it now; empty: only an older Run was
     "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
                                         // pr (a pull request, left to a person) | version (SIA's own)
-    "keeper_approves": false,           // the keeper may approve its Orders, not only a person
+    "picks": false,                     // SIA picks its next work itself and writes the Orders (its own Line only)
+    "also_approve": [],                 // who may approve an Order besides the person: keeper | triage | kernel
     "purpose": "",                      // as the package says it
     "stations": [{ "id": "review", "station": "review",
       "by": "reviewer",                 // agent | reviewer (another agent) | kernel
       "label": "", "does": "",          // a package's own words, left out where there are none
-      "back": { "to": "implement", "most": 2 } }]   // where work goes that does not pass; most: null = not known.
-                                        // "only": "clash": not for a failed check, only for a clash with newer work.
-                                        // Its id is also what a Run's `stations` say. A package's Station that has the
+      "back": { "to": "implement", "most": 2 } }]   // where work goes that does not pass. most: in a row for a review, in
+                                        // a whole Run for the Kernel's check; null: no one number, or not known.
+                                        // A Station's id is also what a Run's `stations` say. A package's Station that has the
                                         // name of a step of the Kernel's gets the Line's name before it: "page-port check"
   }],                                   // a Line that cannot be read has "error", a sentence, and no stations
   "seats": [{
@@ -175,7 +176,7 @@ is the Line that SIA follows, and it leaves out what they do not say.
 | Their names and what they do | `console.json` and `stations/*.json` in that folder |
 | The Stations of the default Line and how often a review may send work back | `sia/workflow.py` of the version in `versions/current`. It is read as text and never run |
 | How often the Kernel hands work back | `kernel/landing.py` of the stored Kernel in `kernels/current.json`, if the home has one |
-| How the work is delivered, and who may approve | `config.json`: `github.kind`, `merge_projects`, `keeper` |
+| How the work is delivered, who picks it, and who may approve | `config.json`: `github.kind`, `merge_projects`, `picking`, `keeper`, `decision_maker.triage` |
 
 - Check and Deliver are the Kernel's. It adds them to every Line, and no Line can leave them out.
 - The default Line is drawn only from a workflow that was read. A home that has no version yet gets the two Stations that SIA
@@ -186,8 +187,14 @@ is the Line that SIA follows, and it leaves out what they do not say.
   not drawn. A number that JSON does not have is written as null.
 - What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when
   it has none, the page says so.
-- A Run is drawn on the copy of the Line that it went over. If the home does not have that copy any more, there is no drawing.
-- A change to the Kernel goes another way, with a person or the keeper in the middle of it. It has no drawing yet.
+- A review's count starts again when the Kernel hands the work back, so a Run may go back from it more often than its number.
+  The Kernel hands back a change of SIA's own when it clashes with a newer version, loses lines of one, or touches a Kernel
+  file. Each has a count of its own, so the drawing gives none.
+- A Run on a package is drawn on the copy that it went over. If the home does not have that copy any more, there is no
+  drawing. A Run on the default Line is drawn with the Stations, and the way to deliver, that this home has today. An old
+  one may have begun with a version of SIA that had others.
+- A change to the Kernel goes another way: a person, or the role that `kernel_line.approver` names, approves it before any of
+  it runs. It has no drawing yet.
 
 ## The inbox
 

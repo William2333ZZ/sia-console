@@ -10,13 +10,13 @@ const evil = `<img src=x onerror="alert(1)">`;
 const AT = "2026-12-14T10:00:00+08:00";
 const at = (min) => new Date(Date.parse("2026-12-14T01:00:00Z") + min * 60000).toISOString();
 const KERNEL = (first) => [{ id: "check", station: "check", by: "kernel", back: { to: first, most: 2 } }, { id: "land", station: "land", by: "kernel", back: null }];
-const DEFAULT = { name: "default", copy: null, agencies: ["my-app"], delivers: "copy", keeper_approves: false, purpose: "", stations: [
+const DEFAULT = { name: "default", copy: null, agencies: ["my-app"], delivers: "copy", picks: false, also_approve: [], purpose: "", stations: [
   { id: "implement", station: "implement", by: "agent", back: null },
   { id: "review", station: "review", by: "reviewer", back: { to: "implement", most: 2 } },
   ...KERNEL("implement"),
 ] };
-const OWN = { ...DEFAULT, agencies: ["sia"], delivers: "version", keeper_approves: true, stations: DEFAULT.stations.map((s) => (s.id === "check" ? { ...s, back: { ...s.back, only: "clash" } } : s)) };
-const PORT = { name: "page-port", copy: 2, agencies: ["shop", "admin"], delivers: "pr", keeper_approves: false, purpose: "Port one page.", stations: [
+const OWN = { ...DEFAULT, agencies: ["sia"], delivers: "version", stations: DEFAULT.stations.map((s) => (s.id === "check" ? { ...s, back: { ...s.back, most: null } } : s)) };
+const PORT = { name: "page-port", copy: 2, agencies: ["shop", "admin"], delivers: "pr", picks: false, also_approve: [], purpose: "Port one page.", stations: [
   { id: "plan", station: "page-plan", by: "agent", label: "Plan it", does: "Write the plan.", back: null },
   { id: "judge", station: "page-judge", by: "reviewer", label: "", does: "", back: { to: "plan", most: null } },
   ...KERNEL("plan"),
@@ -43,7 +43,7 @@ test("the Lines page draws the Line that the projects use: who is at each Statio
     "▣ SIA's Kernel → 03 Check Runs the project's own check on exactly what will be merged",
     "▣ SIA's Kernel 04 Deliver Merges it into SIA's copy of the project",
   ]);
-  assert.match(cells[2], /Does not pass: back to Implement, at most 2 times$/);
+  assert.match(cells[2], /Fails: back to Implement, at most 2 times in a row$/, "the count starts again when the Kernel hands the work back");
   assert.match(cells[3], /SIA's settings name the command\. Fails, or clashes with newer work: back to Implement, at most 2 times$/);
   assert.match(text(html.lines), /Default Line Used by my-app · comes with SIA/);
   assert.match(text(html.lines), /After that the Run ends as failed, and nothing is delivered/);
@@ -58,13 +58,28 @@ test("only the Kernel's cells are marked as the Kernel's, and a screen reader he
   assert.equal([...html.matchAll(/[○■□▣→]/g)].length, [...html.matchAll(/<span[^>]*aria-hidden="true">[○■□▣→]<\/span>/g)].length);
 });
 
-test("SIA's own work: the keeper may approve, a version is put in place, and a failed check sends nothing back", () => {
+test("SIA's own work: a version is put in place, and what sends the work back is a clash or a Kernel file", () => {
   const cells = cellsOf(renderConsole(vmOf({ lines: [OWN] })).lines).map(text);
-  assert.match(cells[0], /^○ You, or the keeper → Order .*or the keeper does/);
-  assert.match(cells[3], /Clashes with a newer version: back to Implement/);
+  assert.match(cells[0], /^○ You → Order You say what you want, and approve it\. Nothing runs before that\.$/);
+  assert.match(cells[3], /Clashes with a newer version, or touches the Kernel: back to Implement$/, "a Run has more than one such count, so no number");
   assert.doesNotMatch(cells[3], /Fails, or clashes/);
   assert.match(cells[4], /SIA's next version/);
   assert.match(text(renderConsole(vmOf({ lines: [OWN] })).lines), /Used by SIA itself/);
+});
+
+test("the Order's cell says who picks the work and who may approve it in this home", () => {
+  const order = (over) => cellsOf(renderConsole(vmOf({ lines: [{ ...OWN, ...over }] })).lines).map(text)[0];
+  assert.equal(order({ picks: true }), "◆ SIA, or you → Order When nothing waits, SIA picks its next work from its goal and writes the Order itself. You can add your own. You approve it. Nothing runs before that.");
+  assert.match(order({ picks: true, also_approve: ["kernel"] }), /You approve it, or the Kernel may do that for you\. Nothing runs before that\.$/);
+  assert.equal(order({ also_approve: ["keeper"] }), "○ You, or SIA for you → Order You say what you want. You approve it, or the keeper may do that for you. Nothing runs before that.");
+  assert.match(order({ also_approve: ["keeper", "triage", "kernel"] }), /or the keeper, the triage agent or the Kernel may do that for you/);
+  for (const odd of [{ picks: "yes", also_approve: "keeper" }, { picks: null, also_approve: [3, "robot", "constructor"] }]) assert.match(order(odd), /^○ You → Order You say what you want, and approve it\./);
+});
+
+test("SIA's own Line and the projects' are one Line by name, and the count says so", () => {
+  const vm = renderConsole(vmOf({ lines: [DEFAULT, OWN, PORT] }));
+  assert.equal([...vm.lines.matchAll(/class="line-title"/g)].length, 3);
+  assert.match(text(vm["lines-figures"]), /^2 Lines$/);
 });
 
 test("a Line of the home's own is drawn in its own words, and what it does not say is said to be missing", () => {
@@ -72,7 +87,7 @@ test("a Line of the home's own is drawn in its own words, and what it does not s
   const cells = cellsOf(html).map(text);
   assert.match(text(html), /^page-port Used by shop, admin · installed in this home Port one page\./);
   assert.equal(cells[1], "■ An agent → 01 Plan it Write the plan.");
-  assert.equal(cells[2], "□ Another agent → 02 judge Its Line does not say what it does. Does not pass: back to Plan it", "no limit is made up either");
+  assert.equal(cells[2], "□ Another agent → 02 judge Its Line does not say what it does. Fails: back to Plan it", "no limit is made up either");
   assert.match(cells[4], /leaves the merge to you/);
   assert.equal(cells[5], "○ You Merge You read the pull request and merge it.");
 });
@@ -100,7 +115,7 @@ test("data without `lines`, or with something else in it, says that the Line is 
 test("every text of a Line is escaped", () => {
   const html = renderConsole(vmOf({ lines: [{ ...PORT, name: evil, purpose: evil, agencies: [evil, "b"], stations: [{ id: "a", by: "agent", label: evil, does: evil }, { id: "b", by: "reviewer", back: { to: "a", most: 1 } }, ...KERNEL("a")] }, { name: "x", agencies: ["a"], error: evil }] })).lines;
   assert.doesNotMatch(html, /<img/);
-  assert.match(html, /at most once/);
+  assert.match(html, /but not twice in a row/);
 });
 
 test("a drawing goes side by side only where its cells and the words on its ways back have room", () => {
@@ -116,7 +131,7 @@ test("a drawing goes side by side only where its cells and the words on its ways
 test("the ways back do not cross: the longest is the outermost, and each starts and ends over its own Stations", () => {
   const html = renderConsole(vmOf()).lines;
   const backs = [...html.matchAll(/class="way-back" style="--lane:(\d);left:([\d.]+)%;right:([\d.]+)%">([^<:]*)/g)].map((m) => m.slice(1));
-  assert.deepEqual(backs, [["1", "20.00", "48.00", "Does not pass"], ["0", "20.00", "28.00", "Fails, or clashes with newer work"]]);
+  assert.deepEqual(backs, [["1", "20.00", "48.00", "Fails"], ["0", "20.00", "28.00", "Fails, or clashes with newer work"]]);
   assert.match(html, /--n:5;--lanes:2/);
 });
 

@@ -389,7 +389,7 @@ export function renderLineBoard(line) {
 }
 
 const CELL_STAMPS = { now: ["solid", "●"], wait: ["act", "◐"], failed: ["failed", "✕"], stopped: ["thick", "❚❚"], done: ["thick", "✓"], back: ["thick", "←"], seen: ["", "■"], none: ["dash", "·"] };
-const WHO_MARKS = { you: "○", keeper: "○", agent: "■", reviewer: "□", kernel: "▣" };
+const WHO_MARKS = { you: "○", helped: "○", picks: "◆", agent: "■", reviewer: "□", kernel: "▣" };
 /** Whether the cells fit side by side with the words on their ways back; else they stand below each other, as on a phone. */
 const fitsWide = (cells) => cells.length <= 6 && cells.every((c, i) => c.backs.every((b) => b.text.length <= 50 * (i - b.to)));
 
@@ -468,7 +468,7 @@ export function renderLinesSide(vm) {
 /** Like the menu's count, whatever the filter. */
 export function renderLinesFigures(vm) {
   const open = vm.pipelines?.open ?? null;
-  const lines = usedLines(vm).length || (vm.line ? 1 : (vm.pipelines?.total ?? 0));
+  const lines = new Set(usedLines(vm).map((l) => l.name)).size || (vm.line ? 1 : (vm.pipelines?.total ?? 0));
   return (open === null ? "" : figure(open, "from you")) + (lines ? figure(lines, lines === 1 ? "Line" : "Lines") : "");
 }
 

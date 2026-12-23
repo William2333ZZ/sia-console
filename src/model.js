@@ -496,7 +496,7 @@ export function buildLine(raw, rawSeats = []) {
 }
 
 /** Who does a Station. The page gives each a mark of its own too. */
-export const WHO_LABELS = { you: "You", keeper: "You, or the keeper", agent: "An agent", reviewer: "Another agent", kernel: "SIA's Kernel" };
+export const WHO_LABELS = { you: "You", helped: "You, or SIA for you", picks: "SIA, or you", agent: "An agent", reviewer: "Another agent", kernel: "SIA's Kernel" };
 
 /** What SIA's own Stations do. Any other Station says it in the words of its Line. */
 const STATION_DOES = {
@@ -508,7 +508,7 @@ const STATION_DOES = {
 const VERSION_DOES = {
   ...STATION_DOES,
   implement: "Makes the change in a sandbox, on a copy of SIA itself.",
-  check: "Runs SIA's own tests on the new version, then has it make one small change, to prove that it still can. A version that fails is dropped.",
+  check: "Runs SIA's own tests on the new version, then has it make one small change, to prove that it still can. A version that fails is never put in place.",
 };
 /** How the work reaches the person, by the data's `delivers`. */
 const DELIVER_DOES = {
@@ -517,7 +517,19 @@ const DELIVER_DOES = {
   pr: "Opens a pull request on GitHub and leaves the merge to you.",
   version: "Puts it in place as SIA's next version. The one before is kept, so it can be put back.",
 };
-const atMost = (n) => (num(n) === null ? "" : `, at most ${n === 1 ? "once" : `${n} times`}`);
+/** Who may approve an Order besides the person, by the data's `also_approve`. */
+const STAND_INS = { keeper: "the keeper", triage: "the triage agent", kernel: "the Kernel" };
+const either = (names) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" or ");
+/** The Order's cell. SIA may pick its own work, and settings may let others than the person approve; nothing runs without an approval. */
+function orderCell(l) {
+  const others = list(l.also_approve).filter((who) => Object.hasOwn(STAND_INS, who)).map((who) => STAND_INS[who]);
+  const picks = l.picks === true;
+  const says = picks ? "When nothing waits, SIA picks its next work from its goal and writes the Order itself. You can add your own." : others.length ? "You say what you want." : "You say what you want, and approve it.";
+  const approval = others.length ? `You approve it, or ${either(others)} may do that for you.` : picks ? "You approve it." : "";
+  return { id: "", n: null, who: picks ? "picks" : others.length ? "helped" : "you", name: "Order", does: [says, approval, "Nothing runs before that."].filter(Boolean).join(" "), backs: [] };
+}
+/** How often work goes back from a Station. A review counts from the start again each time the Kernel has handed the work back. */
+const atMost = (n, kernel) => (num(n) === null ? "" : kernel ? `, at most ${n === 1 ? "once" : `${n} times`}` : n === 1 ? ", but not twice in a row" : `, at most ${n} times in a row`);
 
 /**
  * The Lines of the home, from `lines`. null: the data does not say which there are. Each has a row of cells, from the person who
@@ -533,24 +545,22 @@ export function buildLines(raw) {
     const rows = list(l.stations).filter((s) => isObj(s) && str(s.id) !== "");
     if (base.error || !rows.length) return { ...base, error: base.error || "The data has no Stations for it", cells: [] };
     const nameOf = (s) => str(s.label) || stationLabel(s.id);
-    const keeper = l.keeper_approves === true;
-    const start = { id: "", n: null, who: keeper ? "keeper" : "you", name: "Order", does: `${keeper ? "You say what you want. You approve it, or the keeper does." : "You say what you want, and approve it."} Nothing runs before that.`, backs: [] };
     const cells = rows.map((s, i) => {
       const kernel = s.by === "kernel";
       const known = s.id === "land" ? labelOf(DELIVER_DOES, l.delivers, "") : labelOf(own ? VERSION_DOES : STATION_DOES, s.station, "");
       const target = isObj(s.back) ? rows.findIndex((r) => str(r.id) === str(s.back.to)) : -1;
-      const why = s.back?.only === "clash" ? "Clashes with a newer version" : kernel ? "Fails, or clashes with newer work" : "Does not pass";
+      const why = !kernel ? "Fails" : own ? "Clashes with a newer version, or touches the Kernel" : "Fails, or clashes with newer work";
       return {
         id: str(s.id),
         n: i + 1,
         who: str(s.by),
         name: nameOf(s),
         does: str(s.does) || known,
-        backs: target < 0 ? [] : [{ to: target + 1, text: `${why}: back to ${nameOf(rows[target])}${atMost(s.back.most)}` }],
+        backs: target < 0 ? [] : [{ to: target + 1, text: `${why}: back to ${nameOf(rows[target])}${atMost(s.back.most, kernel)}` }],
       };
     });
     const end = l.delivers === "pr" ? [{ id: "", n: null, who: "you", name: "Merge", does: "You read the pull request and merge it.", backs: [] }] : [];
-    return { ...base, cells: [start, ...cells, ...end] };
+    return { ...base, cells: [orderCell(l), ...cells, ...end] };
   });
 }
 

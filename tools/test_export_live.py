@@ -838,7 +838,7 @@ class HomeLines(ExportCase):
         for config in (self.on(["x"]), self.on("../../etc"), {**self.on(), "projects": {"my-app": "x"}}):
             [line] = self.lines(config)
             self.assertEqual((line["agencies"], "do not say which Line" in line.get("error", "")), (["my-app"], True), config)
-        for key in ("picking", "keeper"):
+        for key in ("picking", "keeper", "decision_maker"):
             [line] = self.lines(self.on(**{key: True}))
             self.assertEqual((line["name"], self.d["warnings"]), ("default", [f"config.json: {key} has the wrong type"]))
         self.assertEqual(self.lines({**self.on(), "projects": ["my-app"]})[0]["agencies"], ["sia"])
@@ -889,10 +889,27 @@ class HomeLines(ExportCase):
         self.assertEqual([x["agencies"] for x in self.lines(self.on(), picking)], [["my-app"]], "picking is no Line")
         for config, events in ((self.on(), own), (self.on(picking={"enabled": True}), ()), ({"github": {"kind": "local"}}, ())):
             line = self.lines(config, events)[-1]
-            self.assertEqual((line["agencies"], line["delivers"], line["keeper_approves"]), (["sia"], "version", False))
-            self.assertEqual(line["stations"][2]["back"], {"to": "implement", "most": None, "only": "clash"})
-        acts = self.lines(self.on(keeper={"mode": "on", "orders": "act"}), own)
-        self.assertEqual([x["keeper_approves"] for x in acts], [False, True], "a project's Order always waits for a person")
+            self.assertEqual((line["agencies"], line["delivers"]), (["sia"], "version"))
+        kernel = {"kernels/current.json": {"current": "seed"}, "kernels/seed/kernel/landing.py": "MAX_HAND_BACKS = 2\n"}
+        self.assertEqual([x["stations"][2]["back"] for x in self.lines(self.on(), own, kernel)], [{"to": "implement", "most": 2}, {"to": "implement", "most": None}],
+                         "SIA's own Runs have more than one such count")
+
+    def test_who_picks_and_who_may_approve_is_what_the_settings_say(self):
+        project = {"repo": "o/app", "queue": "own", "goal": "Be good."}
+
+        def told(project=project, **config):
+            lines = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "projects": {"my-app": project}, "picking": {"enabled": True}, **config})
+            return [(x["picks"], x["also_approve"]) for x in lines]
+        self.assertEqual(told(), [(False, []), (True, [])])
+        self.assertEqual(told(picking={"enabled": True, "auto_approve": True}), [(False, []), (True, ["kernel"])])
+        self.assertEqual(told(picking={"auto_approve": True}), [(False, [])])
+        self.assertEqual(told(keeper={"mode": "on", "orders": "act"}), [(False, []), (True, ["keeper"])], "a project's Order is never the keeper's")
+        for keeper in ({"mode": "shadow", "orders": "act"}, {"mode": "on", "orders": "advise"}, {"mode": "on"}):
+            self.assertEqual(told(keeper=keeper)[1], (True, []), keeper)
+        for triage, both in (("on", [[], ["triage"]]), ({"labels": "on", "projects": "on"}, [["triage"], ["triage"]]), ({"labels": "shadow", "projects": "on"}, [[], []]), (["on"], [[], []])):
+            self.assertEqual([x for _, x in told(decision_maker={"triage": triage})], both, triage)
+        for less in ({**project, "queue": "sia"}, {**project, "goal": ""}):
+            self.assertEqual(told(less, decision_maker={"triage": {"labels": "on", "projects": "on"}})[0], (False, []))
 
     def test_a_run_is_nobodys_until_the_records_say_whose_work_it_is(self):
         start = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 [Kernel] x"},

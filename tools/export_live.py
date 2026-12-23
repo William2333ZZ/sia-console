@@ -329,6 +329,18 @@ def package_line(name, line_dir: Path):
     return {"purpose": said(d.get("purpose"), 400), "stations": stations}
 
 
+def also_approve(cfg, own, projects):
+    """Who may approve an Order here besides the person, as SIA's settings have it. The keeper and the Kernel's picking do that for
+    SIA's own Orders only; the triage agent for one that a Run filed, a project's only where that has its own queue and a goal."""
+    keeper, picking = cfg.get("keeper") or {}, cfg.get("picking") or {}
+    triage = (cfg.get("decision_maker") or {}).get("triage")
+    triage = triage if isinstance(triage, dict) else {"labels": triage}
+    its = own or triage.get("projects") == "on" and any(isinstance(p, dict) and p.get("queue") == "own" and p.get("goal") for p in projects)
+    may = {"keeper": own and keeper.get("mode") == "on" and keeper.get("orders") == "act", "triage": triage.get("labels") == "on" and its,
+           "kernel": own and picking.get("enabled") is True and picking.get("auto_approve") is True}
+    return [who for who in may if may[who]]
+
+
 def line_list(home: Path, cfg, runs, lines):
     """The Lines of this home, each once: those its projects are on now, SIA's own where it works on itself, and any other that a
     Run used (`agencies` is empty then). Read from the home's settings, its installed Lines and the version and Kernel in use.
@@ -344,19 +356,19 @@ def line_list(home: Path, cfg, runs, lines):
         copy = number_file(kernel / f"lines/{line}/current") if line != "default" and LINE_NAME.fullmatch(line) else None
         wanted.setdefault((line, copy, False), []).append(agency)
     work = [r for r in runs.values() if r["category"] == "line" and r["agency"]]  # whose work is not known is on no Line
-    if not projects or (cfg.get("picking") or {}).get("enabled") or any(r["agency"] == "sia" for r in work):
+    picks = (cfg.get("picking") or {}).get("enabled") is True
+    if not projects or picks or any(r["agency"] == "sia" for r in work):
         wanted[("default", None, True)] = ["sia"]
     for r in work:
         wanted.setdefault((lines.get(r["agency"]) or r["line"], r["line_copy"], r["agency"] == "sia"), [])
 
-    keeper = cfg.get("keeper") or {}
     store = read_json(kernel / "kernels/current.json", [], "", {}).get("current")
     hand_backs = number_in(kernel / f"kernels/{store}/kernel/landing.py", "MAX_HAND_BACKS")
     out = []
     for (name, copy, own), agencies in wanted.items():
         entry = {"name": name, "copy": copy, "agencies": agencies,
                  "delivers": "version" if own else "copy" if is_local(cfg) else "pr" if cfg.get("merge_projects") is False else "merge",
-                 "keeper_approves": own and keeper.get("mode") == "on" and keeper.get("orders") == "act"}
+                 "picks": own and picks, "also_approve": also_approve(cfg, own, [projects.get(a) for a in agencies])}
         try:
             if name == "default":
                 line = default_line(kernel)
@@ -370,10 +382,10 @@ def line_list(home: Path, cfg, runs, lines):
             if agencies and name not in lines.values():  # a name given on the command line promises no package
                 out.append({**entry, "error": str(e) if isinstance(e, NotDrawn) else "definition.json has something in it that is not a Line"})
             continue
-        # The Kernel adds these two to every Line, and no Line can leave them out. A change that fails the project's check, or that
-        # clashes with newer work, starts again at the first Station; one of SIA's own goes back only when it clashes.
+        # The Kernel adds these two to every Line, and no Line can leave them out. What it hands back starts again at the first
+        # Station: at most `hand_backs` times in a Run of a project's. SIA's own Runs have several such counts, so no single number.
         first = line["stations"][0]["id"]
-        line["stations"] += [{"id": "check", "station": "check", "by": "kernel", "back": {"to": first, "most": hand_backs, **({"only": "clash"} if own else {})}},
+        line["stations"] += [{"id": "check", "station": "check", "by": "kernel", "back": {"to": first, "most": None if own else hand_backs}},
                              {"id": "land", "station": "land", "by": "kernel", "back": None}]
         out.append({**entry, **line})
     return out
@@ -453,7 +465,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     records = "none" if NO_RECORDS in warnings else "unreadable" if RECORDS_UNREADABLE in warnings else "read"
     all_lines = not warnings
     cfg = read_json(home / "kernel/config.json", warnings, "config.json", {})
-    for key in ("github", "projects", "picking", "keeper"):
+    for key in ("github", "projects", "picking", "keeper", "decision_maker"):
         if not isinstance(cfg.get(key) or {}, dict):
             warnings.append(f"config.json: {key} has the wrong type")
             del cfg[key]

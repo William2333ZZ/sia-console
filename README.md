@@ -36,7 +36,7 @@ where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is tha
 | Runs | Every Run with its state. Open one to see where it is on its Line, each step, how long it took, and the result. |
 | Needs you | SIA's questions and approvals with a box for your answer, Orders to approve, Stop, and a form for a new Order. |
 | Results | What was delivered, what was decided, and the latest events. |
-| Lines | The way every Order takes: who does each step, where work goes back when it does not pass, and how much of your plan is used. |
+| Lines | The way an Order takes: who does each step, where work goes back when it does not pass, and how much of your plan is used. SIA changes its own Kernel another way, which is not drawn. |
 
 The page reads your home again every few seconds. When it cannot, it says so and says how old the data is. It is light;
 the button at the top right turns it dark, and your browser remembers that.
