@@ -1,6 +1,6 @@
 // Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, linesOpen, pad2, runStamp, stamp, stationBar, subHead, typedSia } from "./render.js";
+import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia, linesOpen } from "./render.js";
 import { formatSpan, seatLabel } from "./model.js";
 import { runFlow, isLive } from "./runs.js";
 import { APPROVE_KINDS } from "./waiting.js";
@@ -172,8 +172,8 @@ const STEP_STATES = { failed: ["failed", "✕"], stopped: ["thick", "❚❚"], b
 
 /** One visit to a Station. What became of the work is said when it did not simply go on from there. */
 function renderVisit(s, i) {
-  const live = s.state === "wait" && !s.stateLabel ? ["act", "◐"] : ["solid", "●"];
-  const name = stamp(s.label || "Unknown", ...(s.open ? live : s.known ? [] : ["is-raw"]));
+  const [tone, mark] = !s.open ? ["", ""] : s.state === "wait" && !s.stateLabel ? ["act", "◐"] : ["solid", "●"];
+  const name = stamp(s.label || "Unknown", toneOf(tone, s.known), mark);
   const said = Object.hasOwn(STEP_STATES, s.state) && s.stateLabel ? stamp(s.stateLabel, ...STEP_STATES[s.state]) : "";
   const note = said || s.backFrom ? `<span class="st-note">${said}${s.backFrom ? `<span class="hint">back from ${esc(s.backFrom)}</span>` : ""}</span>` : "";
   return `<li class="station"><span class="st-n">${pad2(i + 1)}</span><span class="st-name">${name}</span><span class="st-time">${span(s.startText, s.open ? "now" : s.endText)}</span>${stationBar(s)}<span class="st-dur">${esc(s.durationText)}</span>${note}</li>`;

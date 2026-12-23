@@ -41,7 +41,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .meta-clock, .nav-n, .nav-c, .chip .n, .msg-time, .prop-repo, .prop-link, .mini-from, .latest-meta, .factory-window, .ftick, .seat-meta, .r-id, .r-order, .r-seat, .r-time, .run-id, .st-n, .st-time, .st-dur, .rel-time, .slip-meta, .rel-meta, .disp-time, .disp-seat, .d-time, .flow-n, .flow-note, .stage-n {
   font: 500 var(--text-label)/1.5 var(--mono); color: var(--ink-3);
 }
-.brand-dir, .crumb-id, .seat-link .mono, .sub-meta .mono, .stamp.is-raw, .side-label .mono { letter-spacing: 0; text-transform: none; }
+.brand-dir, .crumb-id, .seat-link .mono, .sub-meta .mono, .is-raw, .side-label .mono { letter-spacing: 0; text-transform: none; }
 
 /* A link in the text or beside a heading: ink on a line, violet under the pointer */
 .link, .sub-meta a, .sub-meta button, .crumb a, .facts a, .slip-meta a, .rel-meta a, .prop-link, .empty a, .hint a, .note a, .chat-empty a, .banner a, .result a {
@@ -275,8 +275,8 @@ h1:focus, h1:focus-visible { outline: none; }
 .ftick.is-now { color: var(--accent); font-family: var(--sans); font-weight: 700; }
 .ftick.is-late { transform: translateX(-100%); }
 
-.fbar { position: absolute; inset-block: 18%; border-radius: var(--radius-bar); --strong: var(--live-strong); --mid: var(--live-mid); --light: var(--live-light); --edge: var(--live-edge); }
-.fbar.is-past, .sw, .st-bar i { --strong: var(--tl-strong); --mid: var(--tl-mid); --light: var(--tl-light); --edge: var(--tl-edge); }
+.fbar { position: absolute; inset-block: 18%; border-radius: var(--radius-bar); --strong: var(--live-strong); --mid: var(--live-mid); --light: var(--live-light); --edge: var(--live-edge); --veil: transparent; }
+.fbar.is-past, .sw, .st-bar i { --strong: var(--tl-strong); --mid: var(--tl-mid); --light: var(--tl-light); --edge: var(--tl-edge); --veil: var(--tl-veil); }
 .fbar.is-live, .sw.is-live { outline: var(--line-2) solid var(--accent); outline-offset: var(--line-2); z-index: 2; }
 .sw.is-live { --strong: var(--live-strong); }
 .fmap.is-hovering .fbar:not(.is-linked) { opacity: 0.16; }
@@ -290,7 +290,18 @@ h1:focus, h1:focus-visible { outline: none; }
 .st-triage { background: repeating-linear-gradient(to right, var(--edge) 0 var(--line), var(--surface) var(--line) var(--sp-6)); box-shadow: inset 0 0 0 var(--line) var(--edge); }
 .st-wait { background: repeating-linear-gradient(135deg, var(--accent) 0 var(--sp-6), var(--surface) var(--sp-6) var(--sp-8)); box-shadow: inset 0 0 0 var(--line) var(--accent); }
 .st-unknown { background: var(--surface); outline: var(--line) dashed var(--edge); outline-offset: calc(-1 * var(--line)); }
-.st-line { background: var(--fill); box-shadow: inset 0 0 0 var(--line) var(--edge); }
+/* A Line pack brings its own colours. A veil makes any of them stand back when the work is over, and each Station has a pattern: clear parts, each with a dark hairline, so that it shows on every colour */
+.st-line { background: var(--pattern), linear-gradient(var(--veil), var(--veil)), var(--fill, var(--mid)); box-shadow: inset 0 0 0 var(--line) var(--edge); }
+.st-p0 { --pattern: linear-gradient(to bottom, transparent 36%, var(--edge) 0 calc(36% + var(--line)), var(--surface) 0 calc(64% - var(--line)), var(--edge) 0 64%, transparent 0); }
+.st-p1 { --pattern: repeating-linear-gradient(45deg, var(--edge) 0 var(--line), var(--surface) 0 var(--line-2), transparent 0 var(--sp-6)); }
+.st-p2 { --pattern: linear-gradient(to bottom, transparent 60%, var(--edge) 0 calc(60% + var(--line)), var(--surface) 0); }
+.st-p3 { --pattern: radial-gradient(circle, var(--surface) var(--line), var(--edge) 0 var(--line-2), transparent 0) 0 0 / var(--sp-6) var(--sp-6); }
+.st-p4 { --pattern: repeating-linear-gradient(to bottom, transparent 0 var(--line-3), var(--edge) 0 var(--sp-4), var(--surface) 0 var(--sp-6)); }
+.st-p5 { --pattern: linear-gradient(to bottom, var(--surface) calc(40% - var(--line)), var(--edge) 0 40%, transparent 0); }
+.st-p6 { --pattern: repeating-linear-gradient(45deg, var(--edge) 0 var(--line), var(--surface) 0 var(--line-2), transparent 0 var(--sp-8)), repeating-linear-gradient(-45deg, var(--edge) 0 var(--line), var(--surface) 0 var(--line-2), transparent 0 var(--sp-8)); }
+.st-p7 { --pattern: linear-gradient(to bottom, transparent 20%, var(--edge) 0 calc(20% + var(--line)), var(--surface) 0 calc(80% - var(--line)), var(--edge) 0 80%, transparent 0); }
+.st-p8 { --pattern: repeating-linear-gradient(to bottom, var(--edge) 0 var(--line), transparent 0 var(--sp-6)), repeating-linear-gradient(to right, var(--edge) 0 var(--line), var(--surface) 0 var(--line-2), transparent 0 var(--sp-6)); }
+.st-p9 { --pattern: linear-gradient(to bottom, var(--surface) calc(30% - var(--line)), var(--edge) 0 30%, transparent 0 70%, var(--edge) 0 calc(70% + var(--line)), var(--surface) 0); }
 
 .ftip {
   display: none; position: absolute; z-index: 5; top: calc(100% + var(--sp-10));

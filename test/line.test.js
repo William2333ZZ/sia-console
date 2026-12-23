@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildConsole, buildLine, buildCapacities, harnessLabel, tokenText, STATION_LABELS, LINE_LABELS } from "../src/model.js";
+import { buildConsole, buildLine, buildCapacities, harnessLabel, tokenText, STATION_LABELS, LINE_LABELS, LINE_PATTERNS } from "../src/model.js";
 import { renderConsole, renderLineBoard, renderLinesSide } from "../src/render.js";
 import { renderRun } from "../src/pages.js";
 
@@ -40,7 +40,7 @@ test("line 不是对象、stations 缺了或没有可用的站：当作没给", 
 test("站名和颜色来自 line.stations；没写名字用内置名再用 id；坏颜色画灰；杂务不进 Line 的站", () => {
   const l = buildLine(LINE);
   assert.deepEqual(l.stations.map((s) => [s.id, s.label, s.color]), [["translate", "转写", "#aa66cc"], ["verify", "验证", "#336699"], ["pack", "pack", null]]);
-  assert.equal(l.stations[2].paint.cls, "st-unknown");
+  assert.deepEqual([l.stations[2].paint.cls, l.stations[2].paint.style], ["st-line st-p2", ""], "a Station without a usable colour has a plain tone and its own pattern");
   assert.deepEqual(l.chores.map((c) => c.id), ["pick", "triage", "wait"]);
 });
 
@@ -87,8 +87,39 @@ test("a blocked Station is blocked even with an Agent on it, not running", () =>
 test("the Run page draws the Line's Stations in the Line's colours too", () => {
   const data = base({ line: LINE, runs: [{ id: "a-1", state: "running", started: WIN.start, stations: [{ station: "translate", start: WIN.start, end: WIN.end }] }] });
   const html = renderRun(buildConsole(data), "a-1");
-  assert.match(html, /class="st-line" style="--fill:#aa66cc/);
+  assert.match(html, /class="st-line st-p0" style="--fill:#aa66cc/);
   assert.match(html, /转写/);
+});
+
+test("a Line pack's Stations are told apart by a pattern too, the same one on the bars, the legend, the board and the Run's page", () => {
+  const stations = ["one", "two", "three"].map((id) => ({ id, label: id, color: "#808080" }));
+  const vm = buildConsole(base({
+    line: { stations },
+    seats: [{ id: 1, harness: "codex", state: "idle", segments: stations.map(({ id }, i) => ({ ...seg(id), start: `2026-12-10T1${i ? 1 : 0}:${i === 2 ? 40 : 10}:00+08:00`, end: `2026-12-10T1${i ? 1 : 0}:${i === 2 ? 50 : 30}:00+08:00` })) }],
+    runs: [{ id: "a-1", state: "running", started: WIN.start, stations: stations.map(({ id }) => ({ station: id, start: WIN.start, end: WIN.end })) }],
+  }));
+  const html = renderConsole(vm);
+  const patterns = (markup, re) => [...markup.matchAll(re)].map((m) => m[1]);
+  const each = ["st-p0", "st-p1", "st-p2"];
+  assert.deepEqual(patterns(html.timeline, /class="fbar [^"]*st-line (st-p\d+)/g), each);
+  assert.deepEqual(patterns(html.timeline, /class="sw st-line (st-p\d+)"/g), each);
+  assert.deepEqual(patterns(html.pipelines, /class="sw st-line (st-p\d+)"/g), each);
+  assert.deepEqual(patterns(renderRun(vm, "a-1"), /<i class="st-line (st-p\d+)"/g), each);
+});
+
+test("after the last pattern the first one comes again, never one that is not drawn", () => {
+  const l = buildLine({ stations: Array.from({ length: LINE_PATTERNS + 2 }, (_, i) => ({ id: `s${i}` })) });
+  assert.deepEqual(l.stations.slice(-3).map((s) => s.paint.cls), [`st-line st-p${LINE_PATTERNS - 1}`, "st-line st-p0", "st-line st-p1"]);
+});
+
+test("a name that the pack gives is shown as the pack wrote it, on Seat cards and on the Run's page; the console's own names are labels", () => {
+  const seat = { id: 1, harness: "codex", state: "busy", segments: [] };
+  const on = (station, line) => renderConsole(buildConsole(base({ line, seats: [{ ...seat, current: { item: 1, title: "t", station } }] }))).seats;
+  assert.match(on("translate", { stations: [{ id: "translate", label: "iOS transcribe" }] }), /class="stamp solid is-raw"><span aria-hidden="true">●<\/span><span>iOS transcribe</);
+  assert.match(on("implement", undefined), new RegExp(`class="stamp solid"><span aria-hidden="true">●</span><span>${STATION_LABELS.implement}<`));
+  const run = (station, line) => renderRun(buildConsole(base({ line, runs: [{ id: "a-1", state: "running", started: WIN.start, stations: [{ station, start: WIN.start, end: WIN.end }] }] })), "a-1");
+  assert.match(run("translate", { stations: [{ id: "translate", label: "iOS transcribe" }] }), /class="stamp is-raw"><span>iOS transcribe</);
+  assert.doesNotMatch(run("implement", undefined), /is-raw/);
 });
 
 test("程序名单：opencode 显示 OpenCode", () => {

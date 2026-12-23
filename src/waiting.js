@@ -215,8 +215,10 @@ export function applyWaitingResult(state, request, response) {
 }
 
 const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) => l.trim())?.trim() : it.about) || `Item ${it.n}`;
+export const FROM_KEEPER = "From the keeper";
+export const FROM_KERNEL = "From the Kernel";
 /** Who handed a matter up to the person. */
-export const fromWhom = (x) => (x.by === "keeper" ? "From the keeper" : "From the Kernel");
+export const fromWhom = (x) => (x.by === "keeper" ? FROM_KEEPER : FROM_KERNEL);
 
 /**
  * What needs the person, in short, for the menu's count and for Home:

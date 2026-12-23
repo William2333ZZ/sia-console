@@ -144,11 +144,12 @@
   --panel-accent: #a99bff;
   --panel-danger: #ff9d8f;
 
-  /* Stations: a tone and a pattern each. The Run at work now has the deeper set, so finished work stands back */
+  /* Stations: a tone and a pattern each. The Run at work now has the deeper set, so finished work stands back. The veil, the surface let through, does that to the colours of a Line pack */
   --tl-strong: #5f5898;
   --tl-mid: #958fbd;
   --tl-light: #d0cce6;
   --tl-edge: #8a84ae;
+  --tl-veil: #ffffff99;
   --tl-grid: #eeebf9;
   --live-strong: #2a1f8f;
   --live-mid: #6e62d8;
@@ -184,6 +185,7 @@
   --tl-mid: #645e8b;
   --tl-light: #3c3763;
   --tl-edge: #6d6798;
+  --tl-veil: #15122b99;
   --tl-grid: #211d3f;
   --live-strong: #c4bbff;
   --live-mid: #8a7ce6;

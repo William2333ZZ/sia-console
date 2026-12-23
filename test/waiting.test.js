@@ -200,6 +200,7 @@ test("the panel lists each item with its number, kind, Order, Run and full text,
   assert.ok(!buttons(html).some((b) => /approv/i.test(b)), "no control approves an Order");
   // A kind this console does not know, from a newer SIA, is shown and can only be handled in a terminal
   const odd = renderWaiting(state({}, { inbox: INBOX({ items: [item(9, "constructor")] }) }));
+  assert.match(odd, /<span class="stamp is-raw"><span aria-hidden="true">\?<\/span><span>constructor<\/span>/, "the data's own word, never in capitals");
   assert.match(odd, /data-item="9"[\s\S]*Use a terminal: <code>sia inbox<\/code>/);
   assert.doesNotMatch(odd, /data-n="9"|data-w-draft="reply:9"/);
 });

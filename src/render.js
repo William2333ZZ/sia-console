@@ -1,7 +1,7 @@
 // Pure functions: view model -> HTML string. All text is escaped; numbers are coerced before they reach a style.
 import { cardTarget, PROPOSAL_KINDS, TITLE_MAX, streamingText } from "./chat.js";
-import { KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, orderKind, placeKey, placeLabel } from "./waiting.js";
-import { STATION_LABELS, formatClock, labelOf, seatLabel, versionText } from "./model.js";
+import { FROM_KERNEL, FROM_KEEPER, KERNEL_CHANGE, KINDS, QUESTION_ISSUE, TAKES, OLD_SIA, TEXT_MAX, ORDER_BODY_MAX, chosenPlace, confirmText, fromWhom, orderKind, placeKey, placeLabel } from "./waiting.js";
+import { HARNESS_LABELS, PAUSED_LABELS, SEAT_STATE_LABELS, STATION_LABELS, formatClock, labelOf, seatLabel, versionText } from "./model.js";
 import { factoryNow, idleReasons, pausedWhy } from "./home.js";
 import { runHref } from "./route.js";
 
@@ -26,16 +26,24 @@ export const subHead = (title, meta = "") => `<div class="sub-head"><h2 class="s
 /** A number with its name, in the head of a page. */
 export const figure = (value, name) => `<span><b>${esc(value ?? "—")}</b>${name}</span>`;
 
+/** Text from the data inside a label in spaced capitals: it keeps its own case. */
+const asIs = (text) => `<span class="is-raw">${esc(text)}</span>`;
+
 /** A state in a word. `mark` and `tone` say it a second time; "is-raw" is a word from the data, which keeps its own case. */
 export const stamp = (text, tone = "", mark = "") => `<span class="stamp${tone ? ` ${tone}` : ""}">${mark ? `<span aria-hidden="true">${mark}</span>` : ""}<span>${esc(text)}</span></span>`;
 const UNKNOWN = ["is-raw", "?"];
+/** The tone of a word that the console may or may not know itself. */
+export const toneOf = (tone, known) => (known ? tone : `${tone} is-raw`.trim());
+/** Names of states and programs that the console writes itself; any other one is as the data has it. */
+const OWN_WORDS = new Set([SEAT_STATE_LABELS, HARNESS_LABELS, PAUSED_LABELS].flatMap(Object.values).concat("Unknown", "Plan"));
+const named = (label) => (OWN_WORDS.has(label) ? esc(label) : asIs(label));
 
 const RUN_STAMPS = { running: ["solid", "●"], waiting: ["act", "◐"], succeeded: ["", "✓"], failed: ["failed", "✕"], stopped: ["thick", "❚❚"], abandoned: ["dash", "⊘"], ended: ["", "■"] };
 export const runStamp = (r) => stamp(r.stateLabel, ...labelOf(RUN_STAMPS, r.state, UNKNOWN));
 
-const KIND_STAMPS = { [KINDS.question]: ["solid"], [KINDS.approval]: ["accent"], [QUESTION_ISSUE]: ["solid"], [KERNEL_CHANGE]: ["accent"], "Order to approve": ["accent"], "Failed Order": ["failed", "✕"], Stopped: ["thick", "❚❚"], "All answers in": ["thick", "✓"] };
+const KIND_STAMPS = { [KINDS.question]: ["solid"], [KINDS.approval]: ["accent"], [QUESTION_ISSUE]: ["solid"], [FROM_KEEPER]: ["solid"], [FROM_KERNEL]: ["solid"], [KERNEL_CHANGE]: ["accent"], "Order to approve": ["accent"], "Failed Order": ["failed", "✕"], Stopped: ["thick", "❚❚"], "All answers in": ["thick", "✓"] };
 /** What kind of thing waits for the person. */
-export const kindStamp = (kind) => stamp(kind, ...labelOf(KIND_STAMPS, kind, ["solid"]));
+export const kindStamp = (kind) => stamp(kind, ...labelOf(KIND_STAMPS, kind, UNKNOWN));
 
 /**
  * Long text for reading, with every character of it still there: a heading line is set as a heading, a fenced block in the
@@ -135,7 +143,7 @@ export function renderRow(seat) {
   const live = new Set([seat.currentRun, ...seat.segments.filter((s) => s.live).map((s) => s.run)].filter(Boolean));
   const bars = seat.segments.map((s) => renderBar(s, { key: `${seat.id}:${s.segId}`, past: !s.live && !live.has(s.run) })).join("");
   const hover = [dots([seat.name, seat.machine, seat.agency]), ...seat.models.map((m) => `${m.role}: ${m.model}`)].join("\n");
-  return `<li class="frow ${seatClass(seat)}" data-seat="${esc(seat.id)}"><p class="frow-label" title="${esc(hover)}"><b>${esc(seatLabel(seat.id))}</b><em>${esc(seatWaits(seat) ? STATION_LABELS.wait : seat.stateLabel)}</em></p><ul class="ftrack">${bars}</ul></li>`;
+  return `<li class="frow ${seatClass(seat)}" data-seat="${esc(seat.id)}"><p class="frow-label" title="${esc(hover)}"><b>${esc(seatLabel(seat.id))}</b><em>${named(seatWaits(seat) ? STATION_LABELS.wait : seat.stateLabel)}</em></p><ul class="ftrack">${bars}</ul></li>`;
 }
 
 /** Axis width assumed before it is measured (narrow on purpose: better to hide a tick than to overlap text). */
@@ -175,7 +183,7 @@ export function renderStanding(vm) {
     return `<p class="note">${stamp(text, "thick", "?")}${esc(why)}</p>`;
   }
   const still = stillText(vm);
-  const pauses = vm.paused.map((p) => `<p class="note">${stamp(`${p.label} paused`, "thick", "❚❚")}${esc(pausedWhy(p))}</p>`).join("");
+  const pauses = vm.paused.map((p) => `<p class="note">${stamp(`${p.label} paused`, toneOf("thick", OWN_WORDS.has(p.label)), "❚❚")}${esc(pausedWhy(p))}</p>`).join("");
   if (still === null || vm.records === "none") return pauses;
   const heard = vm.source.contact === "live" && vm.age?.level !== "stale";
   const why = idleReasons(vm).slice(vm.paused.length);
@@ -220,11 +228,11 @@ function renderSeat(vm, seat) {
   const where = dots([seat.harnessLabel, seat.agency].map(esc));
   if (!seat.busy && seat.state !== "waiting") {
     const last = vm.runs.filter((r) => r.seatId === String(seat.id)).sort((a, b) => (b.startMs ?? 0) - (a.startMs ?? 0))[0];
-    return `<li class="seat is-idle">${top(stamp(seat.stateLabel, "dash"))}${seat.idleLine === seat.stateLabel ? "" : `<p class="seat-meta">${esc(seat.idleLine)}</p>`}<p class="seat-meta">${where}</p>${last ? seatLink(last.id, "Last Run") : ""}</li>`;
+    return `<li class="seat is-idle">${top(stamp(seat.stateLabel, toneOf("dash", OWN_WORDS.has(seat.stateLabel))))}${seat.idleLine === seat.stateLabel ? "" : `<p class="seat-meta">${esc(seat.idleLine)}</p>`}<p class="seat-meta">${where}</p>${last ? seatLink(last.id, "Last Run") : ""}</li>`;
   }
   const c = seat.current;
   const run = vm.runs.find((r) => r.id === seat.currentRun);
-  const state = seatWaits(seat) ? stamp(STATION_LABELS.wait, "act", "◐") : stamp(c?.stationLabel || seat.stateLabel, "solid", "●");
+  const state = seatWaits(seat) ? stamp(STATION_LABELS.wait, "act", "◐") : c?.stationLabel ? stamp(c.stationLabel, toneOf("solid", c.known), "●") : stamp(seat.stateLabel, "solid", "●");
   const title = c?.title || run?.title || (seat.busy ? (c ? "" : "Busy, with no detail of the current work") : "Waiting for a decision");
   const meta = dots([orderRef(c?.item), run?.totalText && esc(run.totalText), esc(c?.model)]);
   return `<li class="seat ${seatClass(seat)}">${top(state)}<p class="seat-title">${esc(title)}</p>${meta ? `<p class="seat-meta">${meta}</p>` : ""}<p class="seat-meta">${where}</p>${c?.lastLine ? `<p class="seat-last">${esc(c.lastLine)}</p>` : ""}${seat.currentRun ? seatLink(seat.currentRun, "Run") : ""}</li>`;
@@ -394,7 +402,7 @@ function renderLineNeeds(vm) {
 
 /** One plan's usage. A reading from before the last reset says what it was; it is never drawn as the usage now. */
 function renderPlan(c) {
-  const head = subHead("Capacity", esc(c.harnessLabel));
+  const head = subHead("Capacity", named(c.harnessLabel));
   if (c.old) {
     const last = c.tokens ? `${c.tokens.usedText} of ${c.tokens.limitText} tokens` : `${n(c.percent)}%`;
     return `${head}<p class="cap-line"><b>—</b>unknown since the reset on ${esc(c.resetsAt)}</p><p class="hint">Last reading, before it: ${esc(last)}.</p>`;
@@ -409,7 +417,7 @@ function renderPlan(c) {
 export function renderLinesSide(vm) {
   if (vm.source.kind !== "live") return "";
   const plans = vm.capacities.map(renderPlan).join("") || `${subHead("Capacity")}${empty("No plan reading.", "How much of a plan is used shows here once SIA has read it.")}`;
-  const paused = vm.paused.length ? subHead("Paused") + vm.paused.map((p) => `<p class="note">${stamp(p.label, "thick", "❚❚")}${esc(pausedWhy(p))}</p>`).join("") : "";
+  const paused = vm.paused.length ? subHead("Paused") + vm.paused.map((p) => `<p class="note">${stamp(p.label, toneOf("thick", OWN_WORDS.has(p.label)), "❚❚")}${esc(pausedWhy(p))}</p>`).join("") : "";
   return renderLineNeeds(vm) + plans + paused;
 }
 

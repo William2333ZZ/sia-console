@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { STATION_LABELS } from "../src/model.js";
+import { LINE_PATTERNS, STATION_LABELS } from "../src/model.js";
 
 const dir = new URL("../src/styles/", import.meta.url);
 const read = (name) => readFileSync(new URL(name, dir), "utf8");
@@ -14,6 +14,7 @@ const rule = (selector) => {
   assert.ok(at, `there is a rule ${selector}`);
   return at;
 };
+const LINE_PATTERN_CLASSES = Array.from({ length: LINE_PATTERNS }, (_, i) => `st-p${i}`);
 /** The styles inside the media rule for screens up to `em`. */
 const upTo = (em) => new RegExp(`@media \\(max-width: ${em}em\\) \\{([\\s\\S]*?)\\n\\}`).exec(app())[1];
 
@@ -46,7 +47,7 @@ test("app.css uses only variables that exist, and tokens.css defines only variab
 
 test("every class with a style is one that the pages write", () => {
   const html = markup();
-  const composed = [...Object.keys(STATION_LABELS).map((k) => `st-${k}`), "is-done", "is-todo"]; // `st-${station}`, `is-${state}`
+  const composed = [...Object.keys(STATION_LABELS).map((k) => `st-${k}`), ...LINE_PATTERN_CLASSES, "is-done", "is-todo"]; // `st-${station}`, `st-p${n}`, `is-${state}`
   const classes = new Set([...app().replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]));
   for (const c of classes) assert.ok(composed.includes(c) || new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(html), `.${c} is on no element`);
 });
@@ -251,6 +252,38 @@ test("the Run at work now stands out: a deeper set of tones and a violet outline
   assert.match(rule(".fbar"), /--strong: var\(--live-strong\)/);
   assert.match(app(), /\.fbar\.is-past, \.sw, \.st-bar i \{ --strong: var\(--tl-strong\)/);
   assert.match(app(), /\.fbar\.is-live, \.sw\.is-live \{ outline: var\(--line-2\) solid var\(--accent\)/);
+});
+
+/** What is seen of `under` through a colour with an opacity, #rrggbbaa. */
+const through = (veil, under) => {
+  const k = parseInt(veil.slice(7), 16) / 255;
+  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(veil.slice(i, i + 2), 16) * k + parseInt(under.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
+};
+
+test("a finished Run's blocks stand back whatever colour a Line pack brings, and at work they have that colour in full", () => {
+  assert.match(rule(".st-line"), /background: var\(--pattern\), linear-gradient\(var\(--veil\), var\(--veil\)\), var\(--fill, var\(--mid\)\);/, "the veil lies on the pack's colour, under the pattern");
+  assert.match(rule(".fbar"), /--veil: transparent;/);
+  assert.match(app(), /\.fbar\.is-past, \.sw, \.st-bar i \{[^}]*--veil: var\(--tl-veil\);/);
+  const veils = [...read("tokens.css").matchAll(/--tl-veil: (#[0-9a-f]{8});/g)].map((m) => m[1]);
+  assert.equal(veils.length, 2, "one for Paper and one for Ink");
+  for (const [i, [name, v]] of Object.entries(schemes()).entries()) {
+    for (const fill of ["#000000", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#ffff00", "#aa66cc", "#336699", v["live-strong"]]) {
+      const seen = through(veils[i], fill);
+      assert.ok(contrast(seen, v.surface) <= contrast(v["tl-strong"], v.surface), `${name}: a past ${fill} stands out more than the console's own finished work, ${contrast(seen, v.surface).toFixed(2)}`);
+      assert.ok(distance(seen, v.surface, "full colour") <= 0.75 * distance(fill, v.surface, "full colour") || contrast(fill, v.surface) < 1.5, `${name}: a past ${fill} stands back from the same colour at work`);
+    }
+  }
+});
+
+test("a Line pack's Stations differ by pattern, not only by colour: each pattern is drawn once, and shows on any colour", () => {
+  const drawn = LINE_PATTERN_CLASSES.map((c) => /--pattern: (.*); \}/.exec(rule(`.${c}`))[1]);
+  assert.equal(new Set(drawn).size, LINE_PATTERNS);
+  for (const [i, p] of drawn.entries()) {
+    assert.match(p, /var\(--surface\)/, `st-p${i} has clear parts, for a dark colour`);
+    assert.match(p, /var\(--edge\)/, `st-p${i} has dark lines, for a pale colour`);
+    assert.doesNotMatch(p, /--fill|--accent/, `st-p${i} does not lean on a hue`);
+  }
+  assert.doesNotMatch(app(), new RegExp(`\\.st-p${LINE_PATTERNS} `));
 });
 
 test("the times stand over their lines: rows, lines and axis are laid out from the same widths", () => {

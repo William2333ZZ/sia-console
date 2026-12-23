@@ -438,6 +438,8 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
 
 /** Kernel chores: picking, triage, waiting. With a Line pack they are a group of their own with fixed colours. */
 export const CHORE_STATIONS = ["pick", "triage", "wait"];
+/** A pack's Stations each get one of these patterns, in the Line's order, as their colours alone do not tell them apart for everyone. */
+export const LINE_PATTERNS = 10;
 
 function hexColor(v) {
   const s = str(v).trim();
@@ -449,8 +451,8 @@ function hexColor(v) {
 
 /**
  * Line pack -> view model. No line, not an object, or no usable Station: null (the page is as without --line).
- * Station fields: id, label (else the built-in name, else the id), color (#rgb / #rrggbb, anything else is grey), state (blocked = greyed), why.
- * running: an Agent is at this Station (seats[].current.station).
+ * Station fields: id, label (else the built-in name, else the id), color (#rgb / #rrggbb, anything else is a plain tone), state (blocked = greyed), why.
+ * running: an Agent is at this Station (seats[].current.station). paint.known: the console knows the Station by this name itself; any other name is the data's.
  */
 export function buildLine(raw, rawSeats = []) {
   if (!isObj(raw) || !Array.isArray(raw.stations)) return null;
@@ -463,9 +465,11 @@ export function buildLine(raw, rawSeats = []) {
     seen.add(id);
     const color = hexColor(s.color);
     const state = str(s.state);
+    const label = str(s.label ?? s.name).trim();
     stations.push({
       id,
-      label: str(s.label ?? s.name).trim() || stationLabel(id),
+      label: label || stationLabel(id),
+      known: !label && isKnownStation(id),
       color,
       state,
       blocked: state === "blocked",
@@ -474,14 +478,13 @@ export function buildLine(raw, rawSeats = []) {
     });
   }
   if (!stations.length) return null;
-  const byId = new Map(stations.map((s) => [s.id, s]));
+  const byId = new Map(stations.map((s, i) => [s.id, { ...s, pattern: i % LINE_PATTERNS }]));
   const paintOf = (station) => {
     const id = str(station);
     if (CHORE_STATIONS.includes(id)) return { cls: `st-${id}`, style: "", label: STATION_LABELS[id], known: true };
     const s = byId.get(id);
-    if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: false };
-    if (!s.color) return { cls: "st-unknown", style: "", label: s.label, known: true };
-    return { cls: "st-line", style: `--fill:${s.color}`, label: s.label, known: true };
+    if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: isKnownStation(id) };
+    return { cls: `st-line st-p${s.pattern}`, style: s.color ? `--fill:${s.color}` : "", label: s.label, known: s.known };
   };
   return {
     name: str(raw.name),
@@ -535,13 +538,15 @@ function modelsOf(raw) {
 export function buildCurrent(raw, seat, paintOf = null) {
   if (!isObj(raw)) return null;
   const station = str(raw.station);
+  const paint = paintOf ? paintOf(station) : null;
   const role = labelOf(STATION_ROLE, station, "");
   const fallback = role && isObj(seat.models) ? str(labelOf(seat.models, role, "")) : "";
   return {
     item: num(raw.item ?? raw.order ?? raw.id),
     title: str(raw.title),
     station,
-    stationLabel: station ? (paintOf ? paintOf(station).label : stationLabel(station)) : "",
+    stationLabel: station ? (paint ? paint.label : stationLabel(station)) : "",
+    known: paint ? paint.known : isKnownStation(station),
     model: str(raw.model) || fallback,
     lastLine: str(raw.last_line),
   };
