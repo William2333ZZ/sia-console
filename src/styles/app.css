@@ -173,18 +173,17 @@ h1:focus, h1:focus-visible { outline: none; }
 
 .home-grid {
   display: grid; grid-template-columns: minmax(0, 1.58fr) minmax(var(--side-min), 0.82fr); column-gap: var(--gap-columns); align-items: start;
-  grid-template-areas: "chat now" "chat needs" "chat steps" "chat latest" "chat ."; grid-template-rows: auto auto auto auto 1fr;
+  grid-template-areas: "main now" "main needs" "main latest" "main ."; grid-template-rows: auto auto auto 1fr;
 }
 .home-grid > * { min-width: 0; }
-.home-chat { grid-area: chat; }
+.home-main { grid-area: main; }
 .home-needs { grid-area: needs; }
-.home-steps { grid-area: steps; }
 .home-latest { grid-area: latest; }
 .home-now { grid-area: now; margin-top: var(--gap-side); padding: var(--sp-16) var(--pad-card) var(--sp-20); background: var(--panel); color: var(--panel-fg); }
 .home-now .sub-head { margin-top: 0; padding-bottom: var(--sp-8); border-bottom-color: var(--panel-rule); }
 .home-now .sub-meta { color: var(--panel-muted); }
 .home-now :focus-visible, .order-card :focus-visible { outline-color: var(--panel-accent); }
-.home-grid > :not(.home-chat, .home-now) > .sub-head { margin-top: var(--gap-side); }
+.home-grid > :not(.home-main, .home-now) > .sub-head { margin-top: var(--gap-side); }
 
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stat { padding: var(--sp-14) var(--sp-12) var(--sp-14) 0; border-bottom: var(--line) solid var(--panel-rule); }
@@ -245,7 +244,7 @@ h1:focus, h1:focus-visible { outline: none; }
 
 .step { display: grid; grid-template-columns: var(--col-n) minmax(0, 1fr); gap: var(--sp-10); padding: var(--sp-14) 0; border-bottom: var(--line) solid var(--rule); font-size: var(--text-body); line-height: 1.6; color: var(--ink-2); }
 .step-n { font: 700 var(--text-figure)/1 var(--display); color: var(--ink); }
-.step-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2) var(--sp-12); color: var(--ink); font-size: var(--text-read); }
+.step-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-12); color: var(--ink); font-size: var(--text-read); }
 .step.is-done .step-n, .step.is-todo .step-n, .step.is-done .step-title, .step.is-todo .step-title { color: var(--ink-3); }
 
 /* ---------- 02 Factory ---------- */
@@ -310,8 +309,8 @@ h1:focus, h1:focus-visible { outline: none; }
 .legend .is-apart { padding-left: var(--sp-20); border-left: var(--line) solid var(--rule-strong); }
 .sw { flex: none; width: var(--swatch); height: var(--swatch-height); border-radius: var(--line-3); }
 
-.seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--line); margin-top: var(--sp-16); background: var(--rule); border-block: var(--line) solid var(--rule); }
-.seat { display: flex; flex-direction: column; min-width: 0; min-height: var(--seat-card); padding: var(--sp-16); background: var(--paper); }
+.seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--line); margin-top: var(--sp-16); border-block: var(--line) solid var(--rule); overflow: clip; }
+.seat { display: flex; flex-direction: column; min-width: 0; min-height: var(--seat-card); padding: var(--sp-16); box-shadow: 0 0 0 var(--line) var(--rule); }
 .seat-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-4) var(--sp-10); }
 .seat-no { font: 700 var(--text-seat)/1 var(--display); letter-spacing: var(--track-close); }
 .seat.is-idle .seat-no { color: var(--ink-3); }
@@ -487,7 +486,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
   .brand-sub { display: none; }
   .page-head-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
   .page-aside { max-width: 48ch; }
-  .home-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "chat" "needs" "steps" "latest"; grid-template-rows: auto; }
+  .home-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "main" "needs" "latest"; grid-template-rows: auto; }
   .home-now { margin-top: var(--sp-20); }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .needs-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side" "form"; grid-template-rows: auto; }

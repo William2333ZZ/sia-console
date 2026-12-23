@@ -139,3 +139,14 @@ test("the first seconds of a home that is known are not told as having no factor
   assert.equal(now.text, "Reading your factory's records");
   assert.match(now.why, /the terminal npm start runs in says why/);
 });
+
+test("that no Order waits for approval is said only when the records say it", () => {
+  const side = (data, over = {}) => renderWaiting(waiting(data, over)).split("Orders to approve")[1]?.split("Stop and resume")[0] ?? null;
+  assert.match(side({}), /No Order waits for your approval\./);
+  const github = side({ home: { ...HOME, local: false } });
+  assert.match(github, /keeps its Orders on GitHub\. One that waits for your approval is listed there/);
+  assert.doesNotMatch(github, /No Order waits/);
+  assert.match(side({ runsError: "/x/live.json does not exist" }), /The Orders could not be read: \/x\/live\.json does not exist/);
+  assert.match(side({}, { lost: "The local server did not answer" }), /Not known until the server answers\./);
+  assert.equal(side({ setup: { text: "Name the folder.", command: "npm start" } }), null, "not set up: nobody read any Order");
+});

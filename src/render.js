@@ -219,7 +219,7 @@ function renderSeat(vm, seat) {
   const where = dots([seat.harnessLabel, seat.agency].map(esc));
   if (!seat.busy && seat.state !== "waiting") {
     const last = vm.runs.filter((r) => r.seatId === String(seat.id)).sort((a, b) => (b.startMs ?? 0) - (a.startMs ?? 0))[0];
-    return `<li class="seat is-idle">${top(stamp(seat.stateLabel, "dash"))}<p class="seat-meta">${esc(seat.idleLine)}</p><p class="seat-meta">${where}</p>${last ? seatLink(last.id, "Last Run") : ""}</li>`;
+    return `<li class="seat is-idle">${top(stamp(seat.stateLabel, "dash"))}${seat.idleLine === seat.stateLabel ? "" : `<p class="seat-meta">${esc(seat.idleLine)}</p>`}<p class="seat-meta">${where}</p>${last ? seatLink(last.id, "Last Run") : ""}</li>`;
   }
   const c = seat.current;
   const run = vm.runs.find((r) => r.id === seat.currentRun);
@@ -519,10 +519,10 @@ function renderOrder(o, sia) {
 }
 
 function renderOrders(st) {
-  const { orders, home } = st.data;
-  if (!orders) return "";
-  // An empty list is "none" only while it is known; Orders on GitHub are approved there
-  const none = st.lost ? NOT_KNOWN : empty("No Order waits for your approval.", home.local ? "" : "This home keeps its Orders on GitHub, so one that waits is listed there.");
+  const { orders, home, setup, runsError } = st.data;
+  if (!orders || setup) return "";
+  // An empty list is "none" only while it is known: the records say it of the home's own Orders, and nobody says it of those on GitHub
+  const none = !home.local ? `<p class="hint note">This home keeps its Orders on GitHub. One that waits for your approval is listed there, not here.</p>` : st.lost ? NOT_KNOWN : runsError ? `<p class="err">The Orders could not be read: ${esc(runsError)}</p>` : empty("No Order waits for your approval.");
   return subHead("Orders to approve", orders.length ? `${orders.length} open` : "") + (orders.length ? `<ul>${orders.map((o) => renderOrder(o, home.sia)).join("")}</ul>` : none);
 }
 

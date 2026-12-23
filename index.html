@@ -39,21 +39,23 @@
         </div>
       </header>
       <div class="home-grid">
-        <section class="home-chat" aria-labelledby="chat-title">
-          <div class="sub-head"><h2 class="sub-title" id="chat-title">Leader</h2><p class="sub-meta"><span class="mono">Claude Code · on your plan</span></p></div>
-          <div class="chat-scroll" data-slot="chat-scroll">
-            <ol data-slot="chat-log" aria-live="polite"></ol>
-            <div data-slot="chat-pending"></div>
-          </div>
-          <p class="err" data-slot="chat-notice" role="status" hidden></p>
-          <form class="composer" id="chat-form">
-            <textarea id="chat-input" rows="3" maxlength="8000" placeholder="Tell the leader what you want next…" aria-label="Message to the leader"></textarea>
-            <div class="composer-bar"><p class="composer-hint">Enter sends · Shift+Enter breaks the line</p><button type="submit" class="btn primary" id="chat-send" disabled>Send</button></div>
-          </form>
-        </section>
+        <div class="home-main">
+          <section aria-labelledby="chat-title">
+            <div class="sub-head"><h2 class="sub-title" id="chat-title">Leader</h2><p class="sub-meta" data-slot="chat-about"><span class="mono">Claude Code · on your plan</span></p></div>
+            <div class="chat-scroll" data-slot="chat-scroll">
+              <ol data-slot="chat-log" aria-live="polite"></ol>
+              <div data-slot="chat-pending"></div>
+            </div>
+            <p class="err" data-slot="chat-notice" role="status" hidden></p>
+            <form class="composer" id="chat-form">
+              <textarea id="chat-input" rows="3" maxlength="8000" placeholder="Tell the leader what you want next…" aria-label="Message to the leader"></textarea>
+              <div class="composer-bar"><p class="composer-hint">Enter sends · Shift+Enter breaks the line</p><button type="submit" class="btn primary" id="chat-send" disabled>Send</button></div>
+            </form>
+          </section>
+          <section data-slot="steps" aria-label="First steps"></section>
+        </div>
         <aside class="home-now" data-slot="now" aria-label="Now"></aside>
         <section class="home-needs" data-slot="home-needs" aria-label="Needs you"></section>
-        <section class="home-steps" data-slot="steps" aria-label="First steps"></section>
         <section class="home-latest" data-slot="latest" aria-label="Latest delivery"></section>
       </div>
     </section>

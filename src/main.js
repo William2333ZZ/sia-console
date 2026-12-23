@@ -214,7 +214,7 @@ function paintChat() {
   notice.hidden = !chat.notice;
   const silent = chat.available === false || !chat.leader;
   document.getElementById("chat-form").hidden = silent;
-  slotOf("home-about").hidden = silent;
+  for (const key of ["home-about", "chat-about"]) slotOf(key).hidden = silent;
   const send = document.getElementById("chat-send");
   send.disabled = chat.available !== true || chat.pending !== null;
   send.textContent = chat.pending ? "leader is replying…" : "Send";
