@@ -513,12 +513,14 @@ const runLink = (id) => `<a href="${esc(runHref(id))}">${esc(id)}</a>`;
 const spot = (key) => ` data-spot="${esc(key)}" tabindex="-1"`;
 
 /** One thing that waits. `head` is a short line in larger type, `body` the full text of it and what can be done. */
-const slip = ({ attr = "", no, kind, meta = "", head = "", body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head">${esc(head)}</h3>` : ""}${body}</li>`;
+const slip = ({ attr = "", no, kind, meta = "", head = "", body }) => `<li class="slip"${attr}><p class="slip-top"><b class="slip-n">${esc(no)}</b>${kindStamp(kind)}${meta ? `<span class="slip-meta">${meta}</span>` : ""}</p>${head ? `<h3 class="slip-head${head.length > HEAD_BIG ? " is-long" : ""}">${esc(head)}</h3>` : ""}${body}</li>`;
 
-/** The longest line that is set in the larger type; what is longer stays in the reading size. */
-const HEAD_MAX = 140;
+/** The longest heading in the larger type. One that is longer is still a heading, in a smaller size. */
+const HEAD_BIG = 140;
+/** The longest first line that is a heading. SIA's is a short question, which may name an Order by its title, and then up to 300 characters. */
+const HEAD_MAX = 700;
 /**
- * The line above an item's text: what it is about, or the first line of a question when that is short. Then the two, with the line
+ * The line above an item's text: what it is about, or the first line of a question unless that is a page of text. Then the two, with the line
  * break between them, are the whole text: every other break and space is on the page.
  */
 function splitHead(it) {

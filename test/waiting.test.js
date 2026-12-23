@@ -303,10 +303,10 @@ test("the panel says so when it is not set up, cannot read something, is empty, 
   assert.ok(buttons(busy).length > 0 && buttons(busy).every((b) => b.includes(" disabled")), "nothing can be clicked while a command runs");
 });
 
-test("the short first line of a question is set larger; with what follows it is still the whole text", () => {
+test("the first line of a question is its heading; with what follows it is still the whole text", () => {
   const parts = (text, over = {}) => {
     const html = renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { text, ...over })] }) }));
-    return [/<h3 class="slip-head">([\s\S]*?)<\/h3>/.exec(html)?.[1] ?? "", (/<div class="slip-text">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/?(b|code)>/g, "")];
+    return [/<h3 class="slip-head(?: is-long)?">([\s\S]*?)<\/h3>/.exec(html)?.[1] ?? "", (/<div class="slip-text">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/?(b|code)>/g, "")];
   };
   assert.deepEqual(parts("Which one?"), ["Which one?", ""]);
   assert.deepEqual(parts("Which one?\n\n  1. a\n\n  2. b\n"), ["Which one?", "\n  1. a\n\n  2. b\n"]);
@@ -316,8 +316,12 @@ test("the short first line of a question is set larger; with what follows it is 
   }
   const about = "a change to  the tickets\n  1. first\n\n  2. second";
   assert.deepEqual(parts("Take it?", { kind: "approval", about }), [about, "Take it?"], "what it is about is shown whole as well");
-  const long = "字".repeat(141);
-  assert.deepEqual(parts(`${long}\nx`), ["", `${long}\nx`], "a long one stays in the reading size, whole");
+  const title = `Answer this request about the Kernel? ${"字".repeat(300)}`;
+  assert.deepEqual(parts(`${title}\nx`), [title, "x"], "SIA's own title is a heading, whole");
+  const page = "字".repeat(701);
+  assert.deepEqual(parts(`${page}\nx`), ["", `${page}\nx`], "a page of text is none");
+  const size = (text) => /<h3 class="([^"]*)"/.exec(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { text })] }) })))[1];
+  assert.deepEqual([size("x".repeat(140)), size("x".repeat(141))], ["slip-head", "slip-head is-long"]);
   assert.deepEqual(parts("```\ncode\n```"), ["", "```\ncode\n```"]);
   assert.deepEqual(parts("\nLater"), ["", "\nLater"]);
   assert.deepEqual(parts("a\nb", { kind: "approval" }), ["", "a\nb"], "what is approved is never taken apart");

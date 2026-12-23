@@ -404,6 +404,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .slip-meta { margin-left: auto; }
 /* What a person decides on is set as it was written: every line break, space and mark, no height limit */
 .slip-head { margin-top: var(--sp-16); font-size: var(--text-slip); font-weight: 700; line-height: 1.42; letter-spacing: var(--track-close); white-space: pre-wrap; }
+.slip-head.is-long { font-size: var(--text-chat); line-height: 1.5; }
 .slip-text { margin-top: var(--sp-10); font-size: var(--text-read); line-height: 1.75; color: var(--ink-2); white-space: pre-wrap; }
 .slip-text b, .prop-body b { color: var(--ink); }
 .slip > .hint { margin-top: var(--sp-14); }
