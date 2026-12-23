@@ -12,7 +12,7 @@ import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
 /** Blocks that take no room when they are empty. */
-const HIDE_EMPTY = ["banner", "notices", "detail", "pipelines", "results-filter", "lines-filter", "no-lines", "steps", "home-needs"];
+const HIDE_EMPTY = ["banner", "notices", "filters", "detail", "pipelines", "results-filter", "lines-filter", "no-lines", "steps", "home-needs"];
 
 let selection = {};
 let runId = null; // the Run selected on Factory; only the same segment again or Esc clears it, the 5 s refresh does not

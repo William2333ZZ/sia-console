@@ -77,7 +77,7 @@ test("色块是实色：不再有斜条纹、点阵之类的纹理压在字上�
   const css = app();
   assert.doesNotMatch(css, /repeating-linear-gradient\([^)]*135deg/);
   assert.doesNotMatch(css, /radial-gradient\(var\(--stripe/);
-  for (const k of ["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-mark|\\.st-${k} \\{ background-color`), k);
+  for (const k of ["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"]) assert.match(css, new RegExp(`\\.st-${k} > \\.seg-mark|\\.st-${k} \\{ --fill`), k);
   // 同一个 Run 的底带是淡的，不是实心黑线
   assert.match(css, /\.run-span \{[^}]*opacity: var\(--run-opacity\)/);
 });
@@ -89,12 +89,15 @@ test("默认深色且不看系统偏好：没有 prefers-color-scheme，浅色�
   assert.match(read("tokens.css"), /^:root \{\s+color-scheme: dark;/m);
 });
 
-test("布局：宽屏两栏的断点是 em，约 1100px；窄屏一栏", () => {
+test("layout: the numbers stand in a strip above the timeline, which takes the full width until a Run is selected", () => {
   const css = app();
-  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.factory \{ grid-template-columns: minmax\(0, 3fr\)/.exec(css);
-  assert.ok(m, "宽屏应是 3fr + 侧栏两栏");
-  assert.ok(Number(m[1]) * 16 >= 1050 && Number(m[1]) * 16 <= 1150, `断点 ${m[1]}em 应约 1100px`);
   assert.match(css, /\.factory \{\s*display: grid; gap: var\(--space-4\);\s*grid-template-columns: minmax\(0, 1fr\);/);
+  const m = /@media \(min-width: ([\d.]+)em\) \{\s*\.factory:has\(> \.detail:not\(\[hidden\]\)\) \{ grid-template-columns: minmax\(0, 1fr\) var\(--side-width\)/.exec(css);
+  assert.ok(m, "two columns only with a selected Run");
+  assert.ok(Number(m[1]) * 16 >= 1050 && Number(m[1]) * 16 <= 1150, `the breakpoint ${m[1]}em should be about 1100px`);
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const at = (x) => html.indexOf(x);
+  assert.ok(at('data-slot="header"') > 0 && at('data-slot="header"') < at('data-slot="filters"') && at('data-slot="filters"') < at('<div class="factory">'));
 });
 
 test("页面在画出来之前就设好主题：theme-init.js 是外部经典脚本，排在样式之后、模块之前", () => {
@@ -155,36 +158,100 @@ test("对比度函数自检", () => {
   assert.ok(Math.abs(contrast("#777777", "#777777") - 1) < 1e-9);
 });
 
+const FILLS = ["triage", "implement", "review", "check", "land", "pick"];
+const INKS = ["accent", "ok", "warn", "danger", "info"];
+const both = (check) => { for (const [name, v] of Object.entries(schemes())) check(name, (k) => { assert.ok(v[k], `${name} has no --${k}`); return v[k]; }); };
+const number = (name) => Number(new RegExp(`--${name}: ([\\d.]+);`).exec(read("tokens.css"))[1]);
+/** What is seen where `over` lies on `under` at that opacity. */
+const mix = (over, under, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(over.slice(i, i + 2), 16) * k + parseInt(under.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
+
 test("明暗两套：正文/背景及关键组合对比度 >= 4.5", () => {
-  const surfaces = ["bg", "surface", "surface-sunken", "surface-raised"];
+  const surfaces = ["bg", "surface", "surface-sunken", "surface-raised", "hover", "rail-bg"];
   const pairs = [
-    ...surfaces.flatMap((s) => [["text", s], ["text-muted", s]]),
-    ["banner-text", "banner-bg"],
-    ["accent", "surface"], ["accent", "surface-sunken"], ["accent", "bg"],
-    ["live", "bg"], ["live", "surface"],
-    ["ok", "surface"], ["warn", "surface"], ["danger", "surface"], ["warn", "bg"],
-    ["danger", "surface-sunken"],
-    ["on-station", "accent"], ["on-accent", "accent"], ["on-badge", "badge"],
-    ["accent", "surface-raised"], ["accent", "accent-soft"], ["text", "accent-soft"], ["text-muted", "accent-soft"],
-    ...["text", "text-muted", "accent"].flatMap((c) => [[c, "rail-bg"], [c, "selected"]]),
-    ["version", "surface"], ["warn", "surface-raised"], ["danger", "surface-raised"], ["live", "surface-raised"],
+    ...["text", "text-muted", ...INKS].flatMap((ink) => surfaces.map((s) => [ink, s])),
+    // a tinted area carries its own ink, the text, the muted text and, for a link in it, the accent
+    ...INKS.flatMap((k) => [k, "text", "text-muted"].map((ink) => [ink, `${k}-soft`])),
+    ["accent", "ok-soft"], ["accent", "warn-soft"], ["text-muted", "tag-bg"],
+    ["on-accent", "accent-fill"], ["on-accent", "accent-fill-hover"], ["on-warn", "warn-fill"],
     ["run-a", "surface"], ["run-b", "surface"],
-    ...["implement", "review", "check", "land", "pick", "wait", "triage", "unknown"].flatMap((k) => [[`st-${k}`, "surface"], ["on-station", `st-${k}`]]),
+    ...[...FILLS, "unknown"].map((k) => ["on-station", `st-${k}`]),
   ];
-  const s = schemes();
-  for (const name of ["light", "dark"]) {
+  both((name, v) => {
     for (const [fg, bg] of pairs) {
-      assert.ok(s[name][fg] && s[name][bg], `${name} 缺少变量 ${fg} 或 ${bg}`);
-      const r = contrast(s[name][fg], s[name][bg]);
+      const r = contrast(v(fg), v(bg));
       assert.ok(r >= 4.5, `${name} ${fg}/${bg} = ${r.toFixed(2)}`);
     }
-  }
+  });
 });
 
-test("七种 Station 的颜色互不相同（明暗两套）", () => {
-  const s = schemes();
-  for (const name of ["light", "dark"]) {
-    const cols = ["implement", "review", "check", "land", "pick", "wait", "triage"].map((k) => s[name][`st-${k}`]);
-    assert.equal(new Set(cols).size, cols.length, name);
-  }
+test("a finished Run's blocks stand back, and the words on them stay readable, whatever color a Line pack brings", () => {
+  const past = number("past-opacity");
+  assert.ok(past < 0.5, "they stand back");
+  assert.match(app(), /\.seg\.is-past \{ background: var\(--surface\); color: var\(--text\);/);
+  both((name, v) => {
+    for (const fill of [...[...FILLS, "unknown"].map((k) => v(`st-${k}`)), "#ffffff", "#000000"]) {
+      const r = contrast(v("text"), mix(fill, v("surface"), past));
+      assert.ok(r >= 4.5, `${name} text on a past ${fill} = ${r.toFixed(2)}`);
+    }
+  });
+});
+
+test("a fill is never a text color, and every text color is one the contrast tables know", () => {
+  const known = ["text", "text-muted", ...INKS, "ink", "on-accent", "on-warn", "on-station"];
+  for (const m of app().matchAll(/(?<![\w-])color: var\(--([\w-]+)\)/g)) assert.ok(known.includes(m[1]), `color: var(--${m[1]})`);
+  for (const m of app().matchAll(/--ink: var\(--([\w-]+)\); --soft: var\(--([\w-]+)\)/g)) assert.ok(m[2] === `${m[1]}-soft` || (m[1] === "text-muted" && m[2] === "surface-raised"), m[0]);
+  assert.match(app(), /\.st-wait \{ --fill: var\(--warn-soft\); --on-station: var\(--warn\); \}/, "Waiting is amber: a person is asked");
+});
+
+test("a line or a mark without words is still seen: 3 to 1 against the card. Four vivid fills are paler than that on white, and stand with words", () => {
+  // Vivid fills that carry dark words cannot also be dark. A block has its mark and words on it, a Run's bar the time beside it.
+  const pale = { dark: [], light: ["triage", "implement", "review", "check"] };
+  both((name, v) => {
+    for (const k of ["live", "warn", "danger", "info", "accent"]) assert.ok(contrast(v(k), v("surface")) >= 3, `${name} ${k}`);
+    assert.deepEqual(FILLS.filter((f) => contrast(v(`st-${f}`), v("surface")) < 3), pale[name], `${name}: the fills under 3 to 1`);
+  });
+  assert.match(app(), /\.stbar \.st-wait \{ box-shadow: inset 0 0 0 var\(--border-width\) var\(--warn\); \}/, "Waiting is hollow, so its edge has to be seen");
+});
+
+// ---- color blindness: Machado, Oliveira and Fernandes 2009, severity 1, on linear RGB; distance in OKLab x 100 ----
+const SEEN = {
+  "full color": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+};
+const dot = (row, v) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2];
+function oklab(hex, eye) {
+  const v = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16)));
+  const rgb = SEEN[eye].map((row) => Math.min(1, Math.max(0, dot(row, v))));
+  const lms = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]].map((row) => Math.cbrt(dot(row, rgb)));
+  return [[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]].map((row) => dot(row, lms));
+}
+const distance = (a, b, eye) => 100 * Math.hypot(...oklab(a, eye).map((x, i) => x - oklab(b, eye)[i]));
+
+test("any two Stations can stand side by side, also in a Run's bar without words: told apart in full color, and with red or green blindness", () => {
+  const css = app();
+  const fillOf = (k) => new RegExp(`\\.st-${k} \\{ --fill: var\\(--([\\w-]+)\\)`).exec(css)[1];
+  assert.match(css, /\.stbar i \{[^}]*background: var\(--fill\)/);
+  assert.doesNotMatch(css, /\.stbar \.st-[\w-]+ \{[^}]*background/, "the bar has the same fills as the timeline, so what is measured here is what is drawn");
+  const stations = [...FILLS, "wait"];
+  both((name, v) => {
+    for (const [i, a] of stations.entries()) for (const b of stations.slice(i + 1)) for (const [eye, least] of [["full color", 15], ["protan", 8], ["deutan", 8]]) {
+      const d = distance(v(fillOf(a)), v(fillOf(b)), eye);
+      assert.ok(d >= least, `${name} ${a}/${b} ${eye}: ${d.toFixed(1)}`);
+    }
+  });
+});
+
+test("the axis and the lanes share their columns and the gap between them, so a time stands over its line", () => {
+  const rules = [...app().matchAll(/^\s*([^{}\n]*\.(?:axis|lane)(?![\w-])[^{}\n]*) \{([^}]*)\}/gm)].filter((m) => /(?:^|[\s;])(?:gap|column-gap|grid-template-columns|padding(?:-inline)?):/.test(m[2]));
+  assert.ok(rules.length >= 2);
+  for (const m of rules) assert.equal(m[1].trim(), ".axis, .lane", m[0]);
+  assert.match(rules[0][2], /gap: var\(--space-1\) var\(--space-3\)/);
+});
+
+test("the Paused cell is as wide as its words and wraps when they need more than the strip has", () => {
+  const css = app();
+  assert.match(css, /\.stat-paused \{ flex-basis: auto;/);
+  assert.match(css, /\.paused \{[^}]*white-space: normal/);
+  assert.doesNotMatch(css, /\.stat-paused \{[^}]*(?:flex-grow: 0|(?<!-)width)/);
 });

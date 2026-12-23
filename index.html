@@ -47,13 +47,11 @@
         <h1 id="factory-title" tabindex="-1">Factory</h1>
         <p class="page-about">Who is working, live. Select a block to see its Run.</p>
       </header>
-      <section class="filters" data-slot="filters" aria-label="Filters"></section>
+      <section class="card numbers" data-slot="header" aria-label="In numbers"><p class="empty">Loading…</p></section>
+      <section class="filters" data-slot="filters" aria-label="Filters" hidden></section>
       <div class="factory">
         <section class="card timeline" data-slot="timeline" aria-label="Timeline"></section>
-        <aside class="side">
-          <section class="card detail" data-slot="detail" aria-label="Run detail" hidden></section>
-          <section class="card numbers" data-slot="header" aria-label="In numbers"><p class="empty">Loading...</p></section>
-        </aside>
+        <section class="card detail" data-slot="detail" aria-label="Run detail" hidden></section>
       </div>
     </section>
 

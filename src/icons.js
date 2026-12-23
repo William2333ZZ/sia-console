@@ -17,6 +17,7 @@ export const ICONS = {
   arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'), // (H)
   arrowDown: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
   returned: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'), // (H)
+  reply: svg('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.9-5A7.5 7.5 0 1 1 20 11.5z"/>'),
   person: svg('<circle cx="10.2" cy="8" r="3.2"/><path d="M3.8 20a6.4 6.4 0 0 1 12.8 0"/><circle cx="18.6" cy="11.5" r="1.55" fill="currentColor" stroke="none"/>'), // (H)
   pause: svg('<path d="M9 5v14M15 5v14"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),

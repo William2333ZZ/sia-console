@@ -1,7 +1,7 @@
 // Pure functions: the icon bar, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { ICONS } from "./icons.js";
 import { PAGES, routeHref, runHref } from "./route.js";
-import { deliveredLink, empty, esc, runState, stationMark, stationShare, typedSia } from "./render.js";
+import { deliveredLink, empty, esc, kindBadge, runState, stationMark, stationShare, typedSia } from "./render.js";
 import { formatSpan } from "./model.js";
 import { runFlow } from "./runs.js";
 
@@ -27,7 +27,7 @@ export function renderNav(route, { needs, hasLines }) {
 
 export function renderNow(now) {
   if (!now) return `<p class="now-line">Loading…</p>`;
-  return `<p class="now-line now-${now.tone}" role="status"><i class="lamp" aria-hidden="true"></i><b>${esc(now.text)}</b><span class="now-why">${esc(now.why)}</span><a href="#/factory">Open Factory</a></p>`;
+  return `<p class="now-line now-${now.tone}" role="status"><i class="lamp" aria-hidden="true"></i><span class="now-text"><b>${esc(now.text)}</b><span class="now-why">${esc(now.why)}</span></span><a class="now-go" href="#/factory">Open Factory${ICONS.arrow}</a></p>`;
 }
 
 const HOME_NEEDS = 3;
@@ -46,7 +46,7 @@ export function renderHomeNeeds(needs) {
     const quiet = needs.state === "setup" ? `<p class="muted small">The console cannot read what waits for you yet. ${go("See what it needs")}</p>` : problem || `<p class="muted small home-quiet">${ICONS.check}Nothing needs you right now.</p>`;
     return quiet + resumable;
   }
-  const rows = needs.items.slice(0, HOME_NEEDS).map((i) => `<li><a class="need-row" href="#/needs"><span class="w-kind">${esc(i.kind)}</span><span class="need-text">${esc(i.text)}</span>${ICONS.arrow}</a></li>`).join("");
+  const rows = needs.items.slice(0, HOME_NEEDS).map((i) => `<li><a class="need-row" href="#/needs">${kindBadge(i.kind)}<span class="need-text">${esc(i.text)}</span>${ICONS.arrow}</a></li>`).join("");
   const more = needs.count > HOME_NEEDS ? `<p class="small">${go(`See all ${needs.count}`)}</p>` : "";
   return `<section class="card"><div class="card-head"><h2>Needs you</h2><p class="muted small"><span class="num">${needs.count}</span> open</p></div><ul class="need-list">${rows}</ul>${more}${problem}${resumable}</section>`;
 }

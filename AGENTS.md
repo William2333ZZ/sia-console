@@ -60,6 +60,13 @@ Two ways, both by a real click (`isTrusted`), and no others:
   only. Breakpoints are in `em`. Tests check it.
 - Dark by default, whatever the system says; light only by the switch on the page. Text has a contrast of at least 4.5:1
   in both. A new colour joins the table in `test/style.test.js`.
+- A colour has one meaning. Violet: can be acted on, or is selected. Amber: waits for a person, or wants attention.
+  Green: live or succeeded. Red: failed. Blue: information. A state is a tinted area (`--soft`) with its ink (`--ink`),
+  an icon and the word.
+- A Station's colour is a fill, never a text colour; words on it are `--on-station`. Any two must differ with red or green
+  blindness, which a test measures.
+- Body text is at least 14 px and nothing is under 12 px. Fixed-width type is for ids, code and the times of the axis. A
+  link is underlined at rest only inside a sentence.
 - State is never colour alone: add text, a shape or a pattern. Icons are inline SVG. New motion stops under
   `prefers-reduced-motion`.
 - No horizontal scroll at 375 and 1440 px.

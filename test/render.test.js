@@ -41,11 +41,15 @@ test("选 codex 只渲染席位 7、8，标签按下状态可读", () => {
   assert.match(html.filters, /Showing <span class="num">2<\/span> \/ <span class="num">8<\/span> Seats/);
 });
 
-test("标签栏：每组都有分组名；没有选择时“清除”不可用", () => {
-  const html = renderFilters(buildConsole(live));
-  for (const g of ["Harness", "Model", "Machine", "Agency", "Line"]) assert.ok(html.includes(`<span class="fgroup-label">${g}</span>`), g);
+test("filters: every group with a choice has its name; one option is no choice; Clear is off while nothing is selected", () => {
+  const vm = buildConsole(live);
+  const html = renderFilters(vm);
+  for (const g of vm.filters) assert.equal(html.includes(`<span class="fgroup-label">${g.label}</span>`), g.options.length > 1, g.label);
+  assert.ok(vm.filters.some((g) => g.options.length > 1) && vm.filters.some((g) => g.options.length === 1), "the example has both kinds");
   assert.match(html, /data-clear="1" disabled/);
-  assert.equal(renderFilters(buildConsole({})).includes("No filters."), true);
+  assert.equal(renderFilters(buildConsole({})), "");
+  const one = buildConsole({ window: WIN, seats: [{ id: 1, machine: "m1" }] }, { selection: { machine: ["m1"] } });
+  assert.match(renderFilters(one), /aria-pressed="true"[^>]*data-group="machine"/, "a selected option can always be taken back");
 });
 
 test("决策栏只读：没有按钮、链接、表单，也没有“等你处理”", () => {
@@ -53,9 +57,10 @@ test("决策栏只读：没有按钮、链接、表单，也没有“等你处�
   const html = renderDecisions(vm.decisions);
   assert.doesNotMatch(html, /<(button|a|input|form|select|textarea)\b/i);
   assert.doesNotMatch(Object.values(renderConsole(vm)).join(""), /Waiting on you|waiting for you/i);
-  assert.match(html, new RegExp(`<span class="dk">${DECISION_LABELS.thinking}</span>`));
+  const badge = (kind) => html.search(new RegExp(`<span class="dk"><svg[^>]*>.*?</svg>${DECISION_LABELS[kind]}</span>`));
+  assert.ok(badge("thinking") > 0, "a mark and the word");
   assert.match(html, /decision-maker/);
-  assert.ok(html.indexOf(`<span class="dk">${DECISION_LABELS.thinking}</span>`) < html.indexOf(`<span class="dk">${DECISION_LABELS.approved}</span>`));
+  assert.ok(badge("thinking") < badge("approved"));
   // 整页里唯一的按钮是标签栏的
   const all = renderConsole(vm);
   for (const k of ["timeline", "decisions", "feed", "deliverables", "header"]) assert.doesNotMatch(all[k], /<button/);
@@ -88,7 +93,7 @@ test("未知 Station / harness / 决策种类原样显示，不崩", () => {
   const html = renderConsole(vm);
   assert.match(html.timeline, /teleport/);
   assert.match(html.timeline, /st-unknown/);
-  assert.match(html.filters, /opencode/);
+  assert.match(html.timeline, /<small>OpenCode/);
   assert.match(html.decisions, /vetoed/);
 });
 
@@ -163,7 +168,7 @@ test("叫法：时间线的行叫“N 号 Claude Code”，不叫席位也不叫
 
 test("esc 只转义；标签的 data-value 保留原值，含“席位”的值也能点回去", () => {
   assert.equal(esc("席位<&>"), "席位&lt;&amp;&gt;");
-  const vm = buildConsole({ window: WIN, seats: [{ id: 1, machine: "席位机", name: "席位 1" }] });
+  const vm = buildConsole({ window: WIN, seats: [{ id: 1, machine: "席位机", name: "席位 1" }, { id: 2, machine: "m2" }] });
   const html = renderFilters(vm);
   assert.match(html, /data-value="席位机"/);
   assert.doesNotMatch(html, /data-value="产线机"/);
@@ -179,6 +184,35 @@ test("窄屏“现在”线：道名行里有一段 now-top 和下面的 now 接
   assert.doesNotMatch(renderLane(buildConsole({ window: WIN, generated_at: "2026-12-11T11:30:00+08:00", seats: [{ id: 1 }] }).seats[0]), /now-top/);
 });
 
+test("a finished Run's blocks stand back, except while the same Run is still at work on that Seat", () => {
+  const seg = (run, station, from, to, live = false) => ({ run, station, start: `2026-12-10T${from}:00+08:00`, end: `2026-12-10T${to}:00+08:00`, live });
+  const html = renderTimeline(buildConsole({ window: WIN, generated_at: WIN.end, seats: [
+    { id: 1, state: "busy", segments: [seg("a-1", "implement", "10:00", "10:30"), seg("a-2", "implement", "10:40", "11:30"), seg("a-2", "review", "11:30", "12:00", true)] },
+    { id: 2, segments: [seg("a-3", "implement", "10:00", "11:00")] },
+  ] }));
+  const past = [...html.matchAll(/<li class="seg ([^"]*)"[^>]*data-run="([^"]*)"/g)].map((m) => [m[2], / is-past/.test(m[1])]);
+  assert.deepEqual(past, [["a-1", true], ["a-2", false], ["a-2", false], ["a-3", true]]);
+  // Just resumed: the Seat's current Run has no open step yet, and is still the one at work
+  const resumed = renderTimeline(buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, state: "busy", current: { run: "a-2", item: 2, title: "T" }, segments: [seg("a-1", "implement", "10:00", "10:30"), seg("a-2", "implement", "10:40", "11:30")] }] }));
+  assert.deepEqual([...resumed.matchAll(/<li class="seg ([^"]*)"[^>]*data-run="([^"]*)"/g)].map((m) => [m[2], / is-past/.test(m[1])]), [["a-1", true], ["a-2", false]]);
+});
+
+test("an idle factory is calm: one line a Seat, and the sentence about it once, above them", () => {
+  const seats = [1, 2, 3].map((id) => ({ id, harness: "claude-code", machine: "m1", agency: "sia", state: "idle", segments: [] }));
+  const at = (list) => renderTimeline(buildConsole({ window: { start: "2026-12-10T11:00:00+08:00", end: WIN.end }, generated_at: WIN.end, seats: list }));
+  const html = at(seats);
+  assert.equal(html.match(/<p class="say/g).length, 1);
+  assert.ok(html.indexOf("Idle · no work in the last hour") < html.indexOf('<ul class="lanes">'));
+  assert.equal(html.match(/class="lane is-idle is-bare"/g).length, 3);
+  assert.doesNotMatch(html, /class="legend"/, "nothing on the timeline to explain");
+  assert.match(html, /<small>Claude Code · sia<\/small>/, "one machine for all: naming it on every line says nothing");
+  assert.match(html, /title="[^"]* · m1 · sia"/, "it is still in the hover");
+  assert.match(html, /The next Run shows up here by itself\./);
+  const mixed = at([...seats, { id: 4, state: "busy", machine: "m2", segments: [{ run: "r", station: "check", start: "2026-12-10T11:30:00+08:00", end: WIN.end, live: true }] }]);
+  assert.equal(mixed.match(/no work in the last hour/g).length, 3, "next to a busy Seat each idle one says it");
+  assert.match(mixed, /<small>Claude Code · m1 · sia<\/small>/);
+});
+
 test("每条道：左边两行（名字+状态点、程序·机器·Agency 小字），模型只在悬停和当前活动那行", () => {
   const vm = buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, name: "产线 1", state: "busy", harness: "claude-code", machine: "m1", agency: "ag", models: { implementer: "opus-x", reviewer: "sonnet-y" },
     current: { item: 3, title: "T", station: "implement", last_line: "ll" }, segments: [] }] });
@@ -191,7 +225,7 @@ test("每条道：左边两行（名字+状态点、程序·机器·Agency 小�
   assert.match(lane.match(/<p class="say">[\s\S]*?<\/p>/)[0], /opus-x/);
 });
 
-test("色块：左端有状态小图形，不再有纹理；很窄的段不画小图形、改留顶边刻痕，图例里每站都有刻痕样本；进行中的段有扫光层的类", () => {
+test("色块：左端有状态小图形，不再有纹理；很窄的段不画小图形、改留顶边刻痕；进行中的段有扫光层的类；图例里每站只出现一次", () => {
   const vm = buildConsole({ window: WIN, generated_at: WIN.end, seats: [{ id: 1, state: "busy", segments: [
     { run: "r", station: "review", start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T10:00:30+08:00" },
     { run: "r", station: "check", start: "2026-12-10T10:30:00+08:00", end: "2026-12-10T11:30:00+08:00" },
@@ -206,7 +240,8 @@ test("色块：左端有状态小图形，不再有纹理；很窄的段不画�
   assert.match(segs[1], new RegExp(`seg-mark[\\s\\S]*seg-text">${STATION_LABELS.check}`));
   assert.match(segs[2], /is-live/);
   const legend = html.match(/<ul class="legend">[\s\S]*?<\/ul>/)[0];
-  for (const k of ["implement", "review", "check", "land", "pick", "wait"]) assert.match(legend, new RegExp(`swatch-notch st-${k}[^>]*><i class="seg-notch"`), `图例缺 ${k} 的刻痕样本`);
+  assert.deepEqual([...legend.matchAll(/<li><i class="swatch st-(\w+)"><i class="seg-mark"><\/i><\/i>([^<]+)<\/li>/g)].map((m) => [m[1], m[2]]), ["implement", "review", "check"].map((k) => [k, STATION_LABELS[k]]), "the Stations on the timeline, each once with its mark");
+  assert.equal(legend.match(/<li/g).length, 3);
 });
 
 test("“现在”线：每条道一段、接成一条，轴上有“现在”两个字；不在窗口内就都不画", () => {
@@ -304,7 +339,7 @@ test("顶栏：版本、今天、累计 Run、几个在忙、多个套餐、暂�
   assert.match(html, /Claude Code plan usage/);
   assert.match(html, new RegExp(`Paused: <b>${PAUSED_LABELS.picking}</b>`));
   const two = renderHeader(buildConsole({ capacity: [{ harness: "claude-code", percent: 1 }, { harness: "codex", percent: 2 }] }));
-  assert.equal([...two.matchAll(/class="quota"/g)].length, 2);
+  assert.equal([...two.matchAll(/class="stat quota"/g)].length, 2);
   assert.doesNotMatch(renderHeader(buildConsole({})), /Paused/);
 });
 

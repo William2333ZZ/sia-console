@@ -52,7 +52,7 @@ test("stage names come from STATION_LABELS everywhere they are shown", () => {
   const timeline = renderTimeline(vm);
   for (const [station, label] of Object.entries(STATION_LABELS)) {
     assert.ok(timeline.includes(`<span class="seg-text">${label}`), `the ${station} segment reads ${label}`);
-    assert.ok(timeline.includes(`title="Notch on narrow segments: ${label}"`), `the legend lists ${label}`);
+    assert.equal(timeline.split(`<i class="seg-mark"></i></i>${label}</li>`).length, 2, `the legend lists ${label}, once`);
   }
   assert.ok(renderFilters(vm).includes(`data-value="picking">${STATION_LABELS.pick}<`), "the picking filter uses the stage table");
 });

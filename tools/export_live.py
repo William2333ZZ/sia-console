@@ -31,6 +31,7 @@ HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "Op
 DELIVERABLE_LIMIT = 60  # newest first
 OLDER_RUNS = 200  # how many Runs that ended before the window are listed, the last to end first
 MIN_SEG = 15  # seconds: on the timeline, shorter finished steps merge into the previous one, which keeps its station
+TITLE_MAX = 256  # the longest title a GitHub issue can have, so a title is exported whole
 NO_RECORDS = "There is no events.jsonl yet"
 RECORDS_UNREADABLE = "Cannot read events.jsonl"
 
@@ -44,12 +45,25 @@ def short(s, n):
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def first_sentence(s, n=90):
-    """First sentence of a note (to the first sentence end or line break), cut to n."""
-    # change notes from the Kernel start with a Chinese "what changed" heading
+def first_sentence(s, n=200):
+    """The first real sentence of a note, to the first sentence end or line break, cut to n. Headings, a line that is only
+    bold words, and code are no sentences. A note with nothing else: the words of its first heading, else its first code line."""
+    # older notes of the Kernel start with this heading, also without a space or a line break after it
     text = re.sub(r"^#+\s*改了什么\s*", "", str(s or "").strip())
-    text = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-    # sentence ends in Kernel text: full-width or ASCII
+    prose, heads, code, fenced = [], [], [], False
+    for line in map(str.strip, text.splitlines()):
+        if re.match(r"```|~~~", line):
+            fenced = not fenced
+        elif fenced:
+            code.append(line)
+        else:
+            line = re.sub(r"^(?:[-*+]\s+|\d{1,3}(?:[.)]\s+|[.)、](?=[^\x00-\x7f])))", "", line)  # a list mark: "- ", "1. ", "1、"
+            # "#12 is fixed" is a sentence about an Order; "##Heading" is a heading that forgot its space
+            head = re.match(r"(?:#{2,}|#(?!\d))\s*(.*)", line) or re.fullmatch(r"\*\*([^*]*[^*.。!！?？])\*\*:?", line)
+            (heads if head else prose).append(head.group(1) if head else line)
+    text = next((line for line in prose + heads + code if re.search(r"\w", line)), "")
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    # sentence ends in notes: full-width or ASCII
     m = re.search(r"[。！？!?]|\.(?:\s|$)", text)
     if m:
         text = text[: m.end()]
@@ -151,7 +165,7 @@ def unapproved_orders(home: Path, cfg, warnings):
     issues = [i for i in queue.values() if isinstance(i, dict)] if isinstance(queue, dict) else []
     waiting = [i for i in issues if i.get("state") == "open" and isinstance(i.get("number"), int)
                and not (items.get(str(i["number"])) or {}).get("approved")]
-    return [{"number": i["number"], "title": short(i.get("title"), 90), "failed": "sia-failed" in (i.get("labels") or [])}
+    return [{"number": i["number"], "title": short(i.get("title"), TITLE_MAX), "failed": "sia-failed" in (i.get("labels") or [])}
             for i in sorted(waiting, key=lambda i: i["number"])]
 
 
@@ -229,10 +243,10 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of=lambda r: "default"
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = word + (f": {r['last']}" if r["last"] else "")
         return {"id": a, "category": r["category"], "line": line_of(r), "item": r["item"], "ref": ticket_url(cfg, r["agency"], r["item"]),
-                "title": short(r["title"], 60), "agency": r["agency"], "seat": r["seat"], "state": state,
+                "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
-                "result": result if result == r["reason"] else short(result, 140), "link": r.get("pr_url") or (v["version"] if v else None)}
+                "result": result if result == r["reason"] else short(result, 240), "link": r.get("pr_url") or (v["version"] if v else None)}
 
     now_or_seen, older = [], []
     for a, r in runs.items():
@@ -375,13 +389,12 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             run(a)["kernel_waiting"] = None
         elif k == "version_installed":
             version = int(e["version"])
-            # change notes from the Kernel start with a Chinese "what changed" heading
-            note = re.sub(r"^#+\s*改了什么\s*", "", str(e.get("change_note", "")).strip())
+            summary = first_sentence(e.get("change_note"))
             r = run(a)
-            releases.append({"version": version, "at": t, "summary": short(note, 90), "run": a,
+            releases.append({"version": version, "at": t, "summary": summary, "run": a,
                              "item": r["item"], "seat": r["seat"]})
             deliverables.append({"at": t, "agency": "sia", "kind": "version", "number": version,
-                                 "summary": first_sentence(note), "run": a, "seat": r["seat"],
+                                 "summary": summary, "run": a, "seat": r["seat"],
                                  "link": version_link(e, r, cfg)})
             if ts(t) >= day0:
                 versions_today += 1
@@ -405,7 +418,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                 r["pr_url"] = "Merged"
             agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
-                                 "summary": short(first_of(e, "title", "pr_title") or r["title"], 90),
+                                 "summary": short(first_of(e, "title", "pr_title") or r["title"], TITLE_MAX),
                                  "run": a, "seat": r["seat"], "link": link})
             merged = "Merged" if local else f"Merged PR #{number}" if number is not None else "Merged PR"
             feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{agency}: {merged}" if agency else merged})
@@ -447,7 +460,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     for d in decisions:
         m = re.match(r"#(\d+)$", d["subject"])
         if m and titles.get(int(m.group(1))):
-            d["subject"] += " " + short(titles[int(m.group(1))], 40)
+            d["subject"] += " " + short(titles[int(m.group(1))], TITLE_MAX)
 
     nowi = now.isoformat(timespec="seconds")
     seats = []
@@ -468,7 +481,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                 "current": None, "segments": []}
         if cur:
             seat["agency"] = cur["agency"]
-            seat["current"] = {"run": cur["id"], "item": cur["item"], "title": short(cur["title"], 60),
+            seat["current"] = {"run": cur["id"], "item": cur["item"], "title": short(cur["title"], TITLE_MAX),
                                "category": cur["category"], "line": line_of(cur), "station": (open_seg.get(cur["id"]) or {}).get("station"),
                                "model": cur["model"], "since": cur["started"],
                                "last_line": cur["last"]}
@@ -482,7 +495,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             merged.append(dict(s))
         for s in merged:
             r = runs[s["run"]]
-            seat["segments"].append({"run": s["run"], "item": r["item"], "title": short(r["title"], 40),
+            seat["segments"].append({"run": s["run"], "item": r["item"], "title": short(r["title"], TITLE_MAX),
                                      "agency": r["agency"], "category": r["category"], "line": line_of(r), "station": s["station"],
                                      "start": max(s["start"], start.isoformat(timespec="seconds")),
                                      # an open step ends "now" so the page draws it up to the now line
@@ -497,7 +510,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
     for it in inbox:
         try:
             issue = it.get("issue")
-            subject = (f"#{issue} " + short(titles.get(int(issue), ""), 40)).strip() if issue else \
+            subject = (f"#{issue} " + short(titles.get(int(issue), ""), TITLE_MAX)).strip() if issue else \
                 short(it.get("question") or it.get("what") or it.get("content"), 60)
             if it.get("status") == "pending":
                 pend.append({"at": it.get("asked_at"), "kind": "thinking", "subject": subject, "reason": "", "by": "decision-maker"})
