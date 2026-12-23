@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { siaCommand, orderRequest, kernelChanges, resumableRuns, initialWaiting, clickWaiting, applyWaitingResult, confirmText, needsSummary, TEXT_MAX } from "../src/waiting.js";
+import { siaCommand, orderRequest, kernelChanges, resumableRuns, initialWaiting, clickWaiting, applyWaitingResult, confirmText, needsSummary, placeOf, TEXT_MAX } from "../src/waiting.js";
 import { esc, prose, renderWaiting } from "../src/render.js";
 
 const HOME = { dir: "/u/sia-home", local: false, serial: false, sia: "/u/sia/bin/sia --home /u/sia-home" };
@@ -182,6 +182,37 @@ test("after an action the item leaves the list and the command's result line is 
   assert.doesNotMatch(renderWaiting({ ...filed, result: { ok: true, text: "x", url: "javascript:alert(1)" } }), /<a [^>]*href="(?!#\/runs\/)/, "the only links left lead to a Run's page");
   const first = applyWaitingResult(initialWaiting(), { action: "list", body: {} }, { ok: true, data: DATA() });
   assert.deepEqual([first.available, first.data.inbox.items.length], [true, 3]);
+});
+
+test("how a click went is said in full where it was made, and above the list once that is gone", () => {
+  const runs = [{ n: 315, id: "a-0315", why: "stopped", item: null, title: "" }];
+  const st = state({ drafts: { "reply:13": "x", "reply:12": "x" } }, { runs });
+  const REFUSAL = "Not recorded: item 0 could not be read.\nRepair the file <inbox.json> first.";
+  const text = "Not recorded: item 0 could not be read.\nRepair the file &lt;inbox.json&gt; first.";
+  /** The part of the page that starts at `from` and ends with the words, when they are there once. */
+  const before = (html) => (assert.equal(html.split(text).length, 2, "said once"), html.slice(0, html.indexOf(text)));
+  const lastButton = (html) => buttons(before(html)).at(-1);
+
+  for (const [action, n, last] of [["answer", 12, /data-w="answer" data-n="12"/], ["accept", 13, /data-w="reject" data-n="13"/], ["reject", 13, /data-w="reject" data-n="13"/], ["resume", 315, /data-w="abandon" data-n="315"/], ["abandon", 315, /data-w="abandon" data-n="315"/], ["stop", undefined, /data-w="stop"/], ["order", undefined, /data-w="order"/]]) {
+    const failed = applyWaitingResult(st, { action, body: { n } }, { ok: false, error: REFUSAL });
+    const html = renderWaiting(failed);
+    assert.match(lastButton(html), last, action);
+    assert.match(before(html), /<p class="note" role="alert"><span class="stamp failed">(?:(?!<p).)*$/s);
+    // The list that is read next keeps it, also when it brings something new
+    assert.match(lastButton(renderWaiting(applyWaitingResult(failed, { action: "list", body: {} }, { ok: true, data: { ...st.data, inbox: INBOX({ items: [item(99, "approval"), ...INBOX().items] }) } }))), last, action);
+  }
+
+  const failed = applyWaitingResult(st, { action: "answer", body: { n: 12 } }, { ok: false, error: REFUSAL });
+  const gone = renderWaiting({ ...failed, data: { ...failed.data, inbox: INBOX({ items: INBOX().items.slice(0, 2) }) } });
+  assert.match(lastButton(gone), /data-w="refresh"/);
+
+  // Nor does the page's own no wait at the top, and what the click before it brought is over
+  const empty = clickWaiting({ ...failed, drafts: {} }, { action: "reject", n: "13" });
+  assert.equal(empty.request, null);
+  const html = renderWaiting(empty.state);
+  assert.match(buttons(html.slice(0, html.indexOf("The reason for rejecting is empty."))).at(-1), /data-w="reject" data-n="13"/);
+  assert.ok(!html.includes(text));
+  assert.equal(placeOf("accept", 13), placeOf("reject", 13));
 });
 
 test("the panel lists each item with its number, kind, Order, Run and full text, and the controls its kind takes", () => {

@@ -247,6 +247,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
   first line of a marked question is its heading, on Home and on Needs you, however long.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
+- An item with number 0 is a record that SIA could not read. It stands first, with SIA's text and no box or button, and the
+  server sends no answer to it. SIA may refuse the answers to the others until the file is repaired. Such a refusal is shown
+  whole, like any other, below the button that was clicked.
 - What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
 - `test/fakes/sia.cjs` prints the same shape.

@@ -111,6 +111,35 @@ test("what an agent wrote in one item cannot end the list, hide an approval or p
   assert.deepEqual([...html.matchAll(/data-w="(answer|accept|reject)" data-n="(\d+)"/g)].map((m) => `${m[1]} ${m[2]}`), ["accept 2", "reject 2", "answer 1"]);
 });
 
+const HELD_UP = "An item without a number in /u/sia-home/kernel/channel/inbox.json is damaged: no answer is taken or used until that record is repaired.";
+/** What SIA sends for a record that it could not read: words of its own around the record, and no number. */
+const DAMAGED = {
+  number: 0, kind: "question", approval: null, run: null, order: null, about: "", triage: "", marked: true,
+  text: 'Item without a number could not be read\nWhy you are asked: Its record is damaged, so SIA cannot say what it asks.\n' + HELD_UP + '\n\nThe record. The text with a border is an agent\'s words, not the Kernel\'s.\n│ {\n│  "question": "Why?"\n│ }',
+};
+
+test("a record that SIA could not read is shown first, with all its words and nothing to click, and no answer to it is sent", async () => {
+  fresh({ sia: { items: [ITEMS[0], DAMAGED, { ...DAMAGED, kind: "approval", approval: "other", about: "Item without a number could not be read" }] } });
+  const s = await boot();
+  const v = await list(s.port);
+  assert.deepEqual(v.inbox.items.map((i) => i.n), [0, 0, 12]);
+  const [one, two, rest] = renderWaiting({ ...initialWaiting(), available: true, data: v }).split(/(?=<li class="slip" data-item=)/).slice(1);
+  for (const html of [one, two]) {
+    assert.match(html, /^<li class="slip" data-item="0"[^>]*><p class="slip-top"><span class="stamp failed"><span aria-hidden="true">✕<\/span><span>Damaged<\/span>/);
+    assert.match(html, /<h3 class="slip-head">Item without a number could not be read<\/h3>[\s\S]*Its record is damaged[\s\S]*<blockquote class="by-agent">[\s\S]*&quot;question&quot;: &quot;Why\?&quot;/);
+    assert.doesNotMatch(html, /<button|<textarea|#0|sia (?:answer|accept|reject|inbox)/);
+  }
+  assert.match(rest, /data-item="12"[\s\S]*data-w="answer"/);
+  const matter = renderWaiting({ ...initialWaiting(), available: true, data: { ...v, inbox: { ...v.inbox, items: [], handedUp: [{ number: 0, at: "", by: "kernel", marked: true, text: "Matter without a number could not be read" }] } } });
+  assert.match(matter, /Matter without a number could not be read/);
+  assert.doesNotMatch(matter, /#0|sia keeper read/, "no command takes it either");
+  for (const [action, body] of [["answer", { text: "x" }], ["accept", {}], ["reject", { reason: "x" }]]) {
+    const r = await post(s.port, action, { ...body, n: 0, digest: v.inbox.items[0].digest });
+    assert.deepEqual([r.status, r.json().error], [400, "SIA could not read this item, so it takes no answer."], action);
+  }
+  assert.deepEqual(siaWrites(), []);
+});
+
 test("a SIA from before `inbox --json`: the page says to update it and shows the printed text, and no item can be clicked", async () => {
   const printed = '1 items wait for you:\n\n[Item 12] Question (Run a-0315)\nWhich <b>database</b>?\nAnswer: sia answer 12 "your answer"\n';
   fresh({ sia: { old: true, printed } });
@@ -263,6 +292,12 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
   const v = await list(s.port);
   assert.deepEqual(v.inbox, { error: "error: the inbox is locked" });
   assert.deepEqual(v.runs.map((x) => x.n), [310], "without the inbox only stopped Runs are offered");
+
+  const refusal = `${HELD_UP}\n${"One more line, for whoever repairs it. ".repeat(20)}`.trim();
+  fresh({ sia: { refuse: { answer: refusal } } });
+  assert.equal((await click(s.port, "answer", { n: 12, text: "x" })).json().error, refusal, "every line of it");
+  fresh({ sia: { fail: { answer: "Traceback (most recent call last):\n  File x\nOSError: no room" } } });
+  assert.equal((await click(s.port, "answer", { n: 12, text: "x" })).json().error, "OSError: no room", "a trace of the program is no sentence");
 
   const gone = await boot({ siaBin: join(BIN, "no-such-sia") });
   assert.match((await list(gone.port)).inbox.error, /cannot run .*no-such-sia \(no such program\)/);

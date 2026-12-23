@@ -26,6 +26,7 @@ const digestOf = (item) => createHash("sha256").update(JSON.stringify(item)).dig
 
 /**
  * What waits, newest first: { items: [{ n, kind, run, order, about, text, triage, marked, digest }], decided, handedUp, pastScreen }.
+ * `n` is 0 for a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
  * From a SIA without `--json`: { old: true, printed }, with nothing in it that can be answered from the page.
  * Throws when SIA fails or answers with something else. `sia` is { bin, home, env }.
  */
@@ -43,7 +44,7 @@ export async function readInbox(sia) {
   } catch {}
   if (!fits(inbox, INBOX)) throw new Error("sia inbox --json answered with something this console cannot read. Update the console.");
   return {
-    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, digest: digestOf(it) })).sort((a, b) => b.n - a.n),
+    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, digest: digestOf(it) })).sort((a, b) => (b.n === 0) - (a.n === 0) || b.n - a.n),
     decided: inbox.decided,
     handedUp: inbox.handed_up,
     pastScreen: inbox.approved_past_screen,

@@ -156,7 +156,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .empty b { display: block; color: var(--ink); }
 .hint { font-size: var(--text-note); line-height: 1.6; color: var(--ink-3); }
 .hint code { color: var(--ink-2); }
-.note { margin-top: var(--sp-16); font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); }
+.note { margin-top: var(--sp-16); font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); white-space: pre-line; }
 .note .stamp { margin-right: var(--sp-6); }
 .err { margin-top: var(--sp-16); font-size: var(--text-body); line-height: 1.6; color: var(--danger); }
 .more { padding-top: var(--sp-24); }
