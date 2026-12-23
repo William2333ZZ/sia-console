@@ -81,7 +81,7 @@ It works without some programs, and says on the page what is missing:
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
-| `Open this page with its link` | Use the link in the terminal where the console runs, or run `sia open`. |
+| `This page is locked` | Use the link in the terminal where the console runs, or run `sia open`. |
 | `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
 | `This SIA is too old` | In your clone of SIA, run `git fetch --tags`, then `sia switch-kernel <tag> --repo .` with the newest release's tag (SIA's README, Upgrade). Then click Refresh. |
 | The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
