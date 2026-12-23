@@ -615,10 +615,9 @@ summary:hover { color: var(--text); }
   .page-home { padding-top: var(--space-3); }
   .need-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .need-row .w-kind { grid-column: auto; }
-  .run-row { grid-template-columns: var(--state-width) minmax(0, 1fr) var(--share-width) var(--took-width); }
+  .run-row { grid-template-columns: var(--state-width) minmax(0, 1fr) var(--took-width); }
   .run-row .run-state { order: -1; }
   .run-main { grid-column: auto; }
-  .run-share { display: block; }
   .run-took { flex-direction: column; align-items: end; }
   .visits li { grid-template-columns: auto minmax(0, 1fr) auto var(--took-width); }
   .visits li > .muted { grid-column: auto; grid-row: auto; }
@@ -631,8 +630,10 @@ summary:hover { color: var(--text); }
   .flow-arrow .arr-v { display: none; }
   .pipe-stages { grid-template-columns: repeat(auto-fill, minmax(var(--stage-min), 1fr)); }
 }
-/* The Run flow as a row: from here a line back fits its words. The line itself shows where it comes from, so those words are for screen readers only. */
+/* From here a row of Runs has room for the bar of its Stations, and the Run flow for a row: a line back fits its words. The line itself shows where it comes from, so those words are for screen readers only. */
 @media (min-width: 60em) {
+  .run-row { grid-template-columns: var(--state-width) minmax(0, 1fr) var(--share-width) var(--took-width); }
+  .run-share { display: block; }
   .flow.is-row .nodes, .flow.is-row .returns { grid-template-columns: repeat(var(--nodes), minmax(0, 1fr)); gap: var(--space-5); }
   .flow.is-row .node { grid-template-columns: minmax(0, 1fr); }
   .flow.is-row .node-arrow { position: absolute; top: calc(50% - var(--icon-size) / 2); right: calc(100% + (var(--space-5) - var(--icon-size)) / 2); display: flex; color: var(--text-muted); }
