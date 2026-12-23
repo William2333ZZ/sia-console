@@ -7,7 +7,7 @@ import { FIND_ALL, listRuns, pickFrom } from "./runs.js";
 import { focusPath } from "./focus.js";
 import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
-import { keepKey, keptKey, keyHeaders, keyIn } from "./key.js";
+import { door } from "./key.js";
 import { loadTheme, themeCookie, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
@@ -15,35 +15,20 @@ export const POLL_MS = 5000;
 const HIDE_EMPTY = ["lines", "pipelines", "banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "first-run", "steps", "latest"];
 
 // ---- The key: it comes with the link, after "#", and leaves the address bar before anything else happens ----
-let ownKey = null;
+let locked = null; // the server does not know this page: { why, login }
+const { ask, take } = door({
+  fetch: globalThis.fetch.bind(globalThis),
+  storage: () => globalThis.localStorage,
+  pause: () => new Promise((ok) => setTimeout(ok, 1000)),
+  onLock(next) {
+    locked = next;
+    showPage();
+  },
+});
 function takeKey() {
-  const key = keyIn(location.hash);
-  if (!key) return;
-  history.replaceState(null, "", "#/");
-  ownKey = key;
-  keepKey(globalThis.localStorage, key);
+  if (take(location.hash)) history.replaceState(null, "", "#/");
 }
 takeKey();
-let locked = ""; // the server does not know this page: its words, "" while it does
-
-/**
- * Asks the server, with the key. While the server does not know the page, the page says how to get in. What only reads waits
- * until then; a click ends with the server's answer, so that nothing a person asked for happens later by itself.
- */
-async function ask(url, { body, waits = body === undefined } = {}) {
-  for (;;) {
-    const headers = keyHeaders(keptKey(globalThis.localStorage, ownKey));
-    const post = body === undefined ? { headers } : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
-    const res = await fetch(url, { cache: "no-store", ...post });
-    const why = res.status === 401 ? ((await res.clone().json().catch(() => null))?.error ?? "This page has to be opened again.") : "";
-    if (why !== locked) {
-      locked = why;
-      showPage();
-    }
-    if (!why || !waits) return res;
-    await new Promise((ok) => setTimeout(ok, 1000));
-  }
-}
 
 let selection = {};
 let range = null; // minutes of the window that the timeline shows; null is all of it
@@ -172,8 +157,9 @@ const pageTitle = () => document.querySelector("[data-page]:not([hidden]) h1");
 
 function showPage() {
   const page = locked ? "locked" : route.run ? "run" : route.page;
-  slotOf("locked").textContent = locked;
-  document.querySelector(".nav-wrap").hidden = locked !== "";
+  slotOf("locked").textContent = locked?.why ?? "";
+  document.getElementById("log-in").hidden = !locked?.login;
+  for (const el of document.querySelectorAll("[data-unlocked]")) el.hidden = locked !== null; // what would grow old meanwhile
   for (const el of document.querySelectorAll("[data-page]")) el.hidden = el.dataset.page !== page;
   document.title = `${locked ? "Locked" : route.run || PAGES.find((p) => p.id === route.page).label} · SIA console`;
 }

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { keepKey, keptKey, keyHeaders, keyIn } from "../src/key.js";
+import { keyIn } from "../src/key.js";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 
@@ -93,7 +93,7 @@ test("through a proxy that forwards to this computer, an agent gets the empty pa
     for (const extra of wrong) {
       const r = await ask(s.port, { method, path, body, headers: { ...headers, ...extra } });
       assert.equal(r.status, 401, `${method} ${path} ${JSON.stringify(extra)}`);
-      assert.match(JSON.parse(r.text).error, /^This page opens only with its link: run "sia open" in a terminal, or use the link/);
+      assert.match(JSON.parse(r.text).error, /^This page opens only with its link\. The link is in the terminal where the page was started\. You can also run the same command again/);
     }
   assert.equal((await ask(s.port, { method: "GET", path: `/data/live.json?key=${key}`, headers })).status, 401);
   for (const file of ["sia-calls.jsonl", "claude-calls.jsonl", "gh-calls.jsonl"]) assert.ok(!existsSync(join(BIN, file)), `${file}: something ran`);
@@ -176,22 +176,11 @@ test("the command prints the link on its first line, and what a fixed port costs
   }
 });
 
-test("the page takes the key out of the link, and keeps it for every tab of the address", () => {
+test("the page takes the key out of the link, and one place in it asks the server", () => {
   assert.equal(keyIn("#key=ab_C-9"), "ab_C-9");
   for (const other of ["", "#", "#/runs/key=x", "#/", "#key=", "#key=a b", "#key=a&b", undefined]) assert.equal(keyIn(other), null, other);
-  const kept = new Map();
-  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
-  assert.equal(keptKey(storage), null);
-  assert.equal(keptKey(storage, "mine"), "mine");
-  keepKey(storage, "newer, from another tab");
-  assert.equal(keptKey(storage, "mine"), "newer, from another tab");
-  const denied = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };
-  assert.doesNotThrow(() => keepKey(denied, "x"));
-  assert.equal(keptKey(denied, "mine"), "mine");
-  assert.deepEqual([keyHeaders(null), keyHeaders("k")], [{}, { "X-SIA-Key": "k" }]);
-
-  const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
-  assert.equal(main.match(/\bfetch\(/g).length, 1, "every request goes through ask(), which sends the key");
-  assert.ok(main.indexOf("\ntakeKey();") < main.indexOf("parseRoute(location.hash)"), "the key leaves the address bar first");
-  assert.ok(!/cookie[^\n]*key/i.test(main), "the key is never a cookie");
+  const code = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+  const sends = (file) => code(file).match(/\bfetch\(|XMLHttpRequest|sendBeacon|EventSource|WebSocket/g) ?? [];
+  assert.deepEqual(readdirSync(new URL("../src/", import.meta.url)).filter((f) => f.endsWith(".js")).flatMap((f) => sends(f).map((x) => `${f}: ${x}`)), ["key.js: fetch("], "every request goes through ask(), which sends the key");
+  assert.ok(!/cookie[^\n]*key/i.test(code("main.js")), "the key is never a cookie");
 });

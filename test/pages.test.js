@@ -147,7 +147,7 @@ test("the pages write every place that the keyboard focus is sent to", () => {
 
 test("the page has a place for data problems above every page, apart from the banner whose age changes every few seconds", () => {
   const html = read("../index.html");
-  assert.match(html, /<main[^>]*>\s*<div data-slot="banner" hidden><\/div>\s*<div data-slot="notices" hidden><\/div>/);
+  assert.match(html, /<main[^>]*>\s*<div data-unlocked>\s*<div data-slot="banner" hidden><\/div>\s*<div data-slot="notices" hidden><\/div>/);
   assert.match(read("../src/main.js"), /notices: renderNotices\(vm\.notices, route\.page\)/);
 });
 

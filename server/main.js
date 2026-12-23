@@ -44,7 +44,7 @@ export function allowedRequest({ method, host, origin }, port) {
   return origin === `http://${host}` ? null : "origin";
 }
 
-const NEEDS_LINK = "This page opens only with its link: run \"sia open\" in a terminal, or use the link that the console printed when it started.";
+const NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works.";
 
 function sameKey(given, key) {
   const [a, b] = [Buffer.from(String(given ?? ""), "latin1"), Buffer.from(key)];
@@ -139,7 +139,7 @@ export async function startServer({ beside = null, ...config }) {
   let chat = loadChat(chatFile);
   saveChat(chatFile, chat);
   let turn = null;
-  const key = randomBytes(32).toString("base64url"); // in memory and in the link, nowhere else
+  const key = randomBytes(32).toString("base64url"); // the server has it in memory only; AGENTS.md says who else keeps it
   let listenPort = 0;
   let exporter = null;
 

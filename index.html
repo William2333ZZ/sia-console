@@ -17,19 +17,21 @@
     <div class="xhead-top">
       <a class="brand" href="#/" aria-label="SIA, home page"><span class="brand-mark">SIA</span><span class="brand-sub">Super Intelligent Agency<span class="brand-dir" data-slot="home-dir"></span></span></a>
       <div class="xhead-meta">
-        <span class="meta-clock" data-slot="clock"></span>
+        <span class="meta-clock" data-slot="clock" data-unlocked></span>
         <button type="button" class="mode-btn" id="theme-toggle"></button>
       </div>
     </div>
   </header>
-  <div class="nav-wrap"><nav aria-label="Pages" data-slot="nav"></nav></div>
+  <div class="nav-wrap" data-unlocked><nav aria-label="Pages" data-slot="nav"></nav></div>
   <main>
-    <div data-slot="banner" hidden></div>
-    <div data-slot="notices" hidden></div>
+    <div data-unlocked>
+      <div data-slot="banner" hidden></div>
+      <div data-slot="notices" hidden></div>
+    </div>
 
     <section class="page" data-page="locked" aria-labelledby="locked-title" hidden>
       <header class="page-head is-short"><h1 class="page-title" id="locked-title" tabindex="-1">This page is locked</h1></header>
-      <p class="empty" data-slot="locked" role="status"></p>
+      <p class="empty"><span data-slot="locked" role="status"></span> <a href="/login" id="log-in" hidden>Log in</a></p>
     </section>
 
     <section class="page" data-page="home" aria-labelledby="home-title">

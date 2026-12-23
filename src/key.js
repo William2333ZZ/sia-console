@@ -1,7 +1,7 @@
 // The key of the page. The server makes a new one at each start and prints it in the link, after "#", the part of an address
 // that a browser sends to nobody. The page takes it from there, keeps it for this one address, and sends it with every request.
 // It must never be a cookie: the browser sends those to every program on this computer that listens on 127.0.0.1.
-// Pure functions; storage is passed in by the caller for testing.
+// What belongs to the browser is passed in by the caller, for testing.
 
 export const KEY_HEADER = "X-SIA-Key";
 const KEPT = "sia-key";
@@ -9,21 +9,71 @@ const KEPT = "sia-key";
 /** "#key=abc" -> "abc"; null for any other address. */
 export const keyIn = (hash) => /^#key=([\w-]+)$/.exec(String(hash ?? ""))?.[1] ?? null;
 
-export function keepKey(storage, key) {
-  try {
-    storage.setItem(KEPT, key);
-  } catch {
-    // Not kept here: this tab has it until it is reloaded
-  }
-}
+/**
+ * One tab's way to the server: `ask` is its only one. `storage()` is this address's localStorage, which every tab shares and a
+ * browser may refuse; `pause()` ends when it is time to ask again; `onLock` hears { why, login } when the server does not know the
+ * page, and null once it does. `login`: it opens with a login, and not with a link.
+ */
+export function door({ fetch, storage, pause, onLock }) {
+  let tried = null; // the key of a link just opened. An old link must not lock the tabs that work, so it is kept only once it has opened something
+  let own = null; // the last key that opened something in this tab, for a browser that keeps nothing
+  let locked = null;
 
-/** The key that any tab of this address was opened with last, else `own`, the one of this tab; null without one. */
-export function keptKey(storage, own = null) {
-  try {
-    return storage.getItem(KEPT) ?? own;
-  } catch {
-    return own;
+  function current() {
+    if (tried) return tried;
+    try {
+      return storage().getItem(KEPT) ?? own;
+    } catch {
+      return own;
+    }
   }
-}
 
-export const keyHeaders = (key) => (key ? { [KEY_HEADER]: key } : {});
+  function keep(key) {
+    own = key;
+    tried = null;
+    try {
+      storage().setItem(KEPT, key);
+    } catch {
+      // Not kept here: this tab has it until it is reloaded
+    }
+  }
+
+  function lock(next) {
+    if (next?.why === locked?.why) return;
+    locked = next;
+    onLock(locked);
+  }
+
+  /** Whether the address has a key in it, which is then the next to be tried. */
+  function take(hash) {
+    const key = keyIn(hash);
+    tried = key ?? tried;
+    return key !== null;
+  }
+
+  /**
+   * Asks the server, with the key. While the server does not know the page, what only reads waits until it does; a click ends with
+   * the server's answer, so that nothing a person asked for happens later by itself.
+   */
+  async function ask(url, { body, waits = body === undefined } = {}) {
+    for (;;) {
+      const key = current();
+      const headers = key ? { [KEY_HEADER]: key } : {};
+      const post = body === undefined ? { headers } : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
+      const res = await fetch(url, { cache: "no-store", ...post });
+      if (res.status !== 401) {
+        if (res.ok && key && key === tried) keep(key);
+        if (res.status !== 405) lock(null); // a server that only shows refuses every write, known page or not
+        return res;
+      }
+      if (key === tried) tried = null;
+      if (key !== current()) continue; // there is another key by now: the one kept, or a newer link's
+      const said = await res.clone().json().catch(() => null);
+      lock({ why: said?.error ?? "This page has to be opened again.", login: said?.login === true });
+      if (!waits) return res;
+      await pause();
+    }
+  }
+
+  return { ask, take };
+}
