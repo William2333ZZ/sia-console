@@ -77,7 +77,7 @@ const alertBanner = (title, text) => `<div class="banner is-alert" role="alert">
 
 /** On every page: the data is not the factory's own, or not the present. */
 export function renderBanner({ source, age, asOf }) {
-  if (source.contact === "lost") return alertBanner("Contact lost", `${source.serverDown ? "The local server does not answer." : "The factory's data cannot be read now; Home says why."} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
+  if (source.contact === "lost") return alertBanner("Contact lost", `${source.serverDown ? "The server does not answer." : "The factory's data cannot be read now; Home says why."} What is below was read before${asOf ? ` (${esc(asOf)})` : ""} and is not the present.`);
   if (source.kind !== "live") return `<div class="banner" role="status"><p class="banner-in">${stamp("No data to show", "thick", "?")}Reason: ${esc(source.reason || "unknown")}</p></div>`;
   if (age?.level === "stale") return alertBanner("Stale data", `The data is ${esc(age.text)} old${age.asOf ? ` (${esc(age.asOf)})` : ""} and has not updated since. What is below is not the present.`);
   return "";

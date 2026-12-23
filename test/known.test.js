@@ -37,14 +37,21 @@ test("a factory that was read once and then the server stops: the server is lost
   assert.equal(vm.source.kind, "live", "the pages keep the factory's own data");
   assert.equal(vm.source.contact, "lost");
   assert.equal(vm.runsTotal, 4);
-  const now = factoryNow(vm);
+  const now = factoryNow(vm, READY().data);
   assert.equal(now.tone, "off");
-  assert.equal(now.text, "The console lost its local server");
-  assert.match(now.why, /npm start/);
-  assert.match(now.why, /read last, from Dec 14 10:00/);
+  assert.equal(now.text, "The console lost its server");
+  assert.match(now.why, /^Run the command that opened this page again: it gets a new link\. Then close this tab\. .*read last, from Dec 14 10:00/);
   assert.equal(steps(vm), null);
   const { banner } = renderConsole(vm);
-  assert.match(banner, /role="alert"[\s\S]*The local server does not answer[\s\S]*Dec 14 10:00/);
+  assert.match(banner, /role="alert"[\s\S]*The server does not answer[\s\S]*Dec 14 10:00/);
+});
+
+test("on the read-only page, which has no list of what waits, nobody is told to start a server that is not theirs", () => {
+  for (const vm of [seen({ liveError: "Failed to fetch", last: DATA() }), seen({ liveError: "Failed to fetch" })]) {
+    const now = factoryNow(vm, initialWaiting().data);
+    assert.match(now.why, /^The page tries again every few seconds\. If this stays, tell whoever runs it\./);
+    assert.doesNotMatch(now.text + now.why + renderConsole(vm).banner, /npm start|sia open|command|link|local server/);
+  }
 });
 
 test("a factory that was read once and then its file turns malformed: the data is lost, not the server, and there is no guide", () => {
@@ -68,7 +75,7 @@ test("data that is there but was never readable is not a missing factory; only a
     assert.equal(steps(vm), null);
   }
   const down = seen({ liveError: "Failed to fetch" });
-  assert.equal(factoryNow(down).text, "The local server does not answer");
+  assert.equal(factoryNow(down).text, "The server does not answer");
   assert.equal(steps(down), null);
   const absent = seen({ liveError: "HTTP 404" });
   assert.equal(absent.source.contact, "absent");

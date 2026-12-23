@@ -31,7 +31,8 @@ export function figures(vm, needs) {
   };
 }
 
-const START_AGAIN = "Open it again with sia open or npm start: it gets a new link. Then close this tab.";
+const START_AGAIN = "Run the command that opened this page again: it gets a new link. Then close this tab.";
+const TRY_AGAIN = "The page tries again every few seconds. If this stays, tell whoever runs it."; // on the read-only page, whose visitors cannot start it
 
 /**
  * The one line on Home: { tone: "on" | "wait" | "idle" | "off", text, why }.
@@ -41,15 +42,16 @@ const START_AGAIN = "Open it again with sia open or npm start: it gets a new lin
 export function factoryNow(vm, panel = null) {
   const { kind, contact, serverDown, reason } = vm.source;
   const off = (text, ...why) => ({ tone: "off", text, why: why.filter(Boolean).join(" ") });
+  const gone = panel ? START_AGAIN : TRY_AGAIN;
   if (contact === "lost") {
     const last = `The pages show what was read last${vm.asOf ? `, from ${vm.asOf}` : ""}.`;
-    return serverDown ? off("The console lost its local server", START_AGAIN, last) : off("The console cannot read the factory's data", `Now: ${reason}.`, last);
+    return serverDown ? off("The console lost its server", gone, last) : off("The console cannot read the factory's data", `Now: ${reason}.`, last);
   }
   if (kind !== "live") {
     const shown = "There is no data to show.";
     if (contact === "absent" && panel) return off("Reading your factory's records", "This takes a few seconds after the start. If it stays, the terminal npm start runs in says why.");
     if (contact === "absent") return off("No factory connected yet", shown);
-    return serverDown ? off("The local server does not answer", START_AGAIN, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
+    return serverDown ? off("The server does not answer", gone, shown) : off("The factory's data cannot be read", `Now: ${reason}.`, shown);
   }
   if (vm.records === "unreadable") return off("What SIA is doing is unknown", "Its records could not be read, so nothing here says whether it works or how much it has done.");
   if (vm.records === "none") return { tone: "idle", text: "SIA has no records yet", why: "Nothing has happened in this home so far." };
