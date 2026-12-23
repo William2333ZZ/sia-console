@@ -20,7 +20,6 @@ export const seatLabel = (id, harness) => `Seat ${str(id)}${harness ? ` · ${har
 export const SEAT_STATE_LABELS = { idle: "Idle", busy: "Busy", waiting: STATION_LABELS.wait };
 export const PAUSED_LABELS = { picking: STATION_LABELS.pick };
 export const DECISION_LABELS = { thinking: "Thinking", approved: "Approved", rejected: "Rejected", answered: "Answered" };
-export const DECISION_ORDER = ["thinking", "approved", "rejected", "answered"];
 export const FEED_LABELS = { end: "Done", release: "Release", review: STATION_LABELS.review, deliver: STATION_LABELS.land };
 /** Which model role a Station uses when `current` names no model. */
 export const STATION_ROLE = { implement: "implementer", review: "reviewer" };
@@ -31,17 +30,9 @@ export const FILTER_GROUPS = [
   { key: "agency", label: "Agency" },
   { key: "category", label: "Line" },
 ];
-export const RELEASE_LIMIT = 12;
 export const FEED_LIMIT = 30;
 export const DECISION_LIMIT = 30;
 export const THINKING_LIMIT = 6;
-/** A segment narrower than this share of the axis carries no text. */
-export const MIN_LABEL_PCT = 6;
-export const LONG_LABEL_PCT = 16;
-/** A segment narrower than this loses its side padding (about 8px in all, which would widen so narrow a block: 2.7% at 375 wide, 1% at 1440). */
-export const THIN_PCT = 3;
-/** A segment narrower than this has no status mark either (colour and hover only). */
-export const MIN_MARK_PCT = 2;
 /** Neighbouring segments of one Run and Station merge when the gap is at most this many ms. */
 export const MERGE_GAP_MS = 1000;
 /** Smallest drawn width (% of the axis). A shorter segment is widened to it, without covering a neighbour or crossing the "now" line. */
@@ -80,23 +71,29 @@ export function elapsedSince(iso, now) {
   return t === null || n === null ? null : formatDuration(n - t);
 }
 
-export function remainingUntil(iso, now) {
-  const t = toMs(iso);
-  const n = toMs(now);
-  return t === null || n === null ? null : formatDuration(t - n);
-}
-
 /** The local HH:MM written in the ISO string, whatever the runtime's time zone. */
 export function formatClock(iso) {
   const m = /T(\d{2}):(\d{2})/.exec(String(iso ?? ""));
   return m ? `${m[1]}:${m[2]}` : null;
 }
 
+/** The moment written in the ISO string, for the masthead: { time: "16:27:44", zone: "+08:00" }. */
+export function formatMoment(iso) {
+  const m = /T(\d{2}:\d{2}(?::\d{2})?)[\d.]*(Z|[+-]\d{2}:\d{2})?$/.exec(String(iso ?? ""));
+  return m ? { time: m[1], zone: m[2] ?? "" } : null;
+}
+
+/** "23 December 2026" for the day written in the ISO string. */
+export function formatDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
+  return m && MONTHS[Number(m[2]) - 1] ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
+}
+
 export function formatDateTime(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso ?? ""));
-  return m ? `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])} ${m[4]}:${m[5]}` : null;
+  return m ? `${MONTHS[Number(m[2]) - 1]?.slice(0, 3) ?? m[2]} ${Number(m[3])} ${m[4]}:${m[5]}` : null;
 }
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // ---------- Time axis ----------
 
@@ -107,6 +104,13 @@ export function parseWindow(raw) {
   const end = toMs(raw.end);
   if (start === null || end === null || end <= start) return null;
   return { start, end, span: end - start, startIso: str(raw.start), minutes: Math.round((end - start) / 60000) };
+}
+
+/** The last `minutes` of a window, or all of it when it is not longer than that or `minutes` is not given. */
+export function lastPart(win, minutes = null) {
+  if (!win || num(minutes) === null || minutes <= 0 || win.minutes <= minutes) return win;
+  const span = minutes * 60000;
+  return { ...win, start: win.end - span, span, minutes };
 }
 
 /** A moment -> % along the axis (not clipped; may be < 0 or > 100). */
@@ -131,7 +135,7 @@ export function clipSegment(seg, win, now = null) {
   const ce = Math.min(e, win.end);
   const left = round2(toPct(cs, win));
   const width = round2(toPct(ce, win) - toPct(cs, win));
-  return { startMs: cs, endMs: ce, left, width, clippedStart: s < win.start, clippedEnd: e > win.end };
+  return { startMs: cs, endMs: ce, left, width, clippedStart: s < win.start };
 }
 
 /** Merges neighbouring segments of one Run and Station that touch (gap <= MERGE_GAP_MS); input sorted by start. */
@@ -242,7 +246,6 @@ function cleanSegments(rawSegs, win, now) {
       startMs: clip.startMs,
       endMs: clip.endMs,
       clippedStart: clip.clippedStart,
-      clippedEnd: clip.clippedEnd,
       realStart: starts.get(raw) ?? toMs(raw.start),
       raw: 1,
     });
@@ -435,6 +438,8 @@ export function applyMinWidth(boxes, capRight = 100, minPct = MIN_SEG_PCT) {
 
 /** Kernel chores: picking, triage, waiting. With a Line pack they are a group of their own with fixed colours. */
 export const CHORE_STATIONS = ["pick", "triage", "wait"];
+/** A pack's Stations each get one of these patterns, in the Line's order, as their colours alone do not tell them apart for everyone. */
+export const LINE_PATTERNS = 10;
 
 function hexColor(v) {
   const s = str(v).trim();
@@ -444,24 +449,10 @@ function hexColor(v) {
   return `#${h.toLowerCase()}`;
 }
 
-function luminance(hex) {
-  const c = [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-}
-
-/** Black or white text on a block, whichever contrasts more (>= 4.5:1 on any colour). */
-export function inkFor(hex) {
-  const l = luminance(hex);
-  return (l + 0.05) / (0 + 0.05) >= (1.05) / (l + 0.05) ? "#000000" : "#ffffff";
-}
-
 /**
  * Line pack -> view model. No line, not an object, or no usable Station: null (the page is as without --line).
- * Station fields: id, label (else the built-in name, else the id), color (#rgb / #rrggbb, anything else is grey), state (blocked = greyed), why.
- * running: an Agent is at this Station (seats[].current.station).
+ * Station fields: id, label (else the built-in name, else the id), color (#rgb / #rrggbb, anything else is a plain tone), state (blocked = greyed), why.
+ * running: an Agent is at this Station (seats[].current.station). paint.known: the console knows the Station by this name itself; any other name is the data's.
  */
 export function buildLine(raw, rawSeats = []) {
   if (!isObj(raw) || !Array.isArray(raw.stations)) return null;
@@ -474,11 +465,12 @@ export function buildLine(raw, rawSeats = []) {
     seen.add(id);
     const color = hexColor(s.color);
     const state = str(s.state);
+    const label = str(s.label ?? s.name).trim();
     stations.push({
       id,
-      label: str(s.label ?? s.name).trim() || stationLabel(id),
+      label: label || stationLabel(id),
+      known: !label && isKnownStation(id),
       color,
-      ink: color ? inkFor(color) : null,
       state,
       blocked: state === "blocked",
       why: str(s.why),
@@ -486,18 +478,16 @@ export function buildLine(raw, rawSeats = []) {
     });
   }
   if (!stations.length) return null;
-  const byId = new Map(stations.map((s) => [s.id, s]));
+  const byId = new Map(stations.map((s, i) => [s.id, { ...s, pattern: i % LINE_PATTERNS }]));
   const paintOf = (station) => {
     const id = str(station);
     if (CHORE_STATIONS.includes(id)) return { cls: `st-${id}`, style: "", label: STATION_LABELS[id], known: true };
     const s = byId.get(id);
-    if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: false };
-    if (!s.color) return { cls: "st-unknown", style: "", label: s.label, known: true };
-    return { cls: "st-line", style: `--fill:${s.color};--on-station:${s.ink}`, label: s.label, known: true };
+    if (!s) return { cls: "st-unknown", style: "", label: stationLabel(id), known: isKnownStation(id) };
+    return { cls: `st-line st-p${s.pattern}`, style: s.color ? `--fill:${s.color}` : "", label: s.label, known: s.known };
   };
   return {
     name: str(raw.name),
-    lineKey: lineKey("", raw.line),
     lineLabel: lineLabel(lineKey("", raw.line)),
     stations: stations.map((s) => ({ ...s, paint: paintOf(s.id) })),
     chores: CHORE_STATIONS.map((id) => ({ id, label: STATION_LABELS[id], paint: paintOf(id) })),
@@ -507,8 +497,6 @@ export function buildLine(raw, rawSeats = []) {
 
 function buildSegments(rawSegs, win, now, paintOf = null) {
   const segs = cleanSegments(rawSegs, win, now);
-  const runs = [];
-  const runIndex = new Map();
   const boxes = applyMinWidth(
     segs.map((s) => {
       const left = round2(toPct(s.startMs, win));
@@ -516,56 +504,27 @@ function buildSegments(rawSegs, win, now, paintOf = null) {
     }),
     nowPct(now, win) ?? 100,
   );
-  const items = segs.map((s, i) => {
-    const { left, width } = boxes[i];
-    if (!runIndex.has(s.run)) {
-      runIndex.set(s.run, runs.length);
-      runs.push({ run: s.run, item: s.item, title: s.title, startMs: s.startMs, endMs: s.endMs });
-    }
-    const r = runs[runIndex.get(s.run)];
-    r.startMs = Math.min(r.startMs, s.startMs);
-    r.endMs = Math.max(r.endMs, s.endMs);
+  return segs.map((s, i) => {
+    const paint = paintOf ? paintOf(s.station) : null;
     return {
       run: s.run,
-      runTone: runIndex.get(s.run) % 2 ? "b" : "a",
       item: s.item,
       title: s.title,
       station: s.station,
-      paint: paintOf ? paintOf(s.station) : null,
-      stationLabel: paintOf ? paintOf(s.station).label : stationLabel(s.station),
-      known: paintOf ? paintOf(s.station).known : isKnownStation(s.station),
-      category: s.category,
-      lineKey: lineKey(s.category, s.line),
+      paint,
+      stationLabel: paint ? paint.label : stationLabel(s.station),
+      known: paint ? paint.known : isKnownStation(s.station),
       lineLabel: lineLabel(lineKey(s.category, s.line)),
       agency: s.agency,
       live: s.live,
       parts: s.raw,
       // Stable id: Run + Station + the real start in the data (not the clipped one).
       segId: `${s.run}|${s.station}|${s.realStart}`,
-      left,
-      width,
-      showText: width >= MIN_LABEL_PCT,
-      showMark: width >= MIN_MARK_PCT,
-      showLong: width >= LONG_LABEL_PCT,
-      thin: width < THIN_PCT,
+      ...boxes[i],
       timeText: `${formatClockMs(s.startMs, win)}–${formatClockMs(s.endMs, win)} (${formatDuration(s.endMs - s.startMs)})`,
       clippedStart: s.clippedStart,
-      clippedEnd: s.clippedEnd,
     };
   });
-  // The band is the bounding box of the Run's drawn boxes. Those are already laid out disjoint,
-  // so the bands of two Runs disjoint in time do not overlap, and no box leaves its band.
-  const runSpans = runs.map((r) => {
-    let lo = Infinity;
-    let hi = -Infinity;
-    items.forEach((it) => {
-      if (it.run !== r.run) return;
-      lo = Math.min(lo, it.left);
-      hi = Math.max(hi, round2(it.left + it.width));
-    });
-    return { run: r.run, left: lo, width: round2(hi - lo), tone: runIndex.get(r.run) % 2 ? "b" : "a" };
-  });
-  return { items, runSpans };
 }
 
 function formatClockMs(ms, win) {
@@ -579,13 +538,15 @@ function modelsOf(raw) {
 export function buildCurrent(raw, seat, paintOf = null) {
   if (!isObj(raw)) return null;
   const station = str(raw.station);
+  const paint = paintOf ? paintOf(station) : null;
   const role = labelOf(STATION_ROLE, station, "");
   const fallback = role && isObj(seat.models) ? str(labelOf(seat.models, role, "")) : "";
   return {
     item: num(raw.item ?? raw.order ?? raw.id),
     title: str(raw.title),
     station,
-    stationLabel: station ? (paintOf ? paintOf(station).label : stationLabel(station)) : "",
+    stationLabel: station ? (paint ? paint.label : stationLabel(station)) : "",
+    known: paint ? paint.known : isKnownStation(station),
     model: str(raw.model) || fallback,
     lastLine: str(raw.last_line),
   };
@@ -643,10 +604,6 @@ export function matchesSelection(seat, selection) {
   return true;
 }
 
-export function filterSeats(seats, selection) {
-  return list(seats).filter((s) => matchesSelection(s, selection));
-}
-
 export function toggleSelection(selection, group, value) {
   const cur = list(selection?.[group]);
   const next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
@@ -676,13 +633,10 @@ function compareId(a, b) {
 }
 
 export function buildSeat(raw, ctx) {
-  const { win, now, releases } = ctx;
+  const { win, now } = ctx;
   const id = isObj(raw) ? raw.id : null;
   const busy = raw.state === "busy";
-  const { items, runSpans } = win ? buildSegments(raw.segments, win, now, ctx.paintOf ?? null) :{ items: [], runSpans: [] };
-  const marks = releases
-    .filter((r) => r.seat !== null && String(r.seat) === String(id) && r.ms !== null && win && r.ms >= win.start && r.ms <= win.end)
-    .map((r) => ({ version: r.version, left: round2(toPct(r.ms, win)), at: r.at }));
+  const items = win ? buildSegments(raw.segments, win, now, ctx.paintOf ?? null) : [];
   const idle = busy ? null : idleFor(raw.segments, now);
   // Who works comes from the records. An exporter that could not read them calls every Seat idle; that is not known.
   const unknown = ctx.records === "unreadable" && !busy;
@@ -700,16 +654,12 @@ export function buildSeat(raw, ctx) {
     currentRun: str(raw.current?.run),
     current: busy ? buildCurrent(raw.current, raw, ctx.paintOf ?? null) : null,
     idle: idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null,
-    idleLine: busy ? "" : unknown ? "Unknown" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, win?.minutes ?? null),
-    hasSegments: list(raw.segments).length > 0,
+    idleLine: busy ? "" : unknown ? "Unknown" : idleSentence(idle ? { text: idle.text, at: formatClockMs(idle.since, win ?? { startIso: "" }) } : null, ctx.windowMinutes ?? null),
     segments: items,
-    runSpans,
-    marks,
-    now: win ? nowPct(now, win) : null,
   };
 }
 
-// ---------- Top bar ----------
+// ---------- Capacity and pauses ----------
 
 /** Short token counts: 1234 -> "1,234", 1200000 -> "1.2M", 12000 -> "12K". */
 export function tokenText(v) {
@@ -741,7 +691,6 @@ export function buildCapacities(raw, now) {
           level: old ? "old" : used >= cap ? "critical" : "normal",
           windowDays: null,
           resetsAt: formatDateTime(c.resets_at),
-          resetsIn: remainingUntil(c.resets_at, now),
         };
       }
       const p = num(c.percent ?? c.used_percent);
@@ -755,7 +704,6 @@ export function buildCapacities(raw, now) {
         level: old ? "old" : percent >= 90 ? "critical" : percent >= 70 ? "high" : "normal",
         windowDays: num(c.window_days),
         resetsAt: formatDateTime(c.resets_at),
-        resetsIn: remainingUntil(c.resets_at, now),
       };
     })
     .filter(Boolean);
@@ -767,7 +715,7 @@ export function buildPaused(raw) {
     .map((p) => ({ key: p, label: labelOf(PAUSED_LABELS, p, harnessLabel(p)) }));
 }
 
-// ---------- Decisions / feed / versions ----------
+// ---------- Decisions / feed ----------
 
 export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
   const all = list(raw)
@@ -776,7 +724,6 @@ export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
       const kind = str(d.kind);
       return {
         kind,
-        known: Object.hasOwn(DECISION_LABELS, kind),
         kindLabel: labelOf(DECISION_LABELS, kind),
         subject: str(d.subject),
         reason: str(d.reason),
@@ -812,26 +759,12 @@ export function buildFeed(raw, limit = FEED_LIMIT, names = new Map()) {
   return { count: items.length, items: items.slice(0, limit) };
 }
 
-export function buildReleases(raw, limit = RELEASE_LIMIT) {
-  const items = list(raw)
-    .filter(isObj)
-    .map((r) => ({
-      version: num(r.version) ?? str(r.version),
-      summary: str(r.summary),
-      item: num(r.item),
-      run: str(r.run),
-      seat: r.seat === null || r.seat === undefined ? null : r.seat,
-      ms: toMs(r.at),
-      at: formatClock(r.at),
-      date: formatDateTime(r.at),
-    }))
-    .sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity));
-  return { count: items.length, all: items, items: items.slice(0, limit) };
-}
-
 // ---------- Recent deliverables ----------
 
 export const DELIVERABLE_LIMIT = 30;
+/** tools/export_live.py writes the newest 60 deliveries and no more, so a list that long is not known to be all of them. */
+export const EXPORTED_DELIVERIES = 60;
+export const versionText = (v) => (typeof v === "number" ? `v${v}` : str(v));
 export const agencyLabel = (a) => (str(a).toLowerCase() === "sia" ? "SIA" : str(a));
 
 /** Only http(s) is a link; anything else (javascript: and so on) is not. */
@@ -892,6 +825,9 @@ export function buildDeliverables(rawList, { selection = {}, now = null, nowIso 
   return {
     count: shown.length,
     total: all.length,
+    whole: Array.isArray(rawList) && raw.length < EXPORTED_DELIVERIES, // whether `count` is how many there were
+    all, // whatever the filter
+    counted: Array.isArray(rawList), // an older export lists no deliverables, so how many there were today is not known
     items: shown.slice(0, limit),
     filter: wanted.map((a) => agencyLabel(a)),
     today: order.map((a) => ({ agency: a, label: agencyLabel(a), count: today.get(a) })),
@@ -969,13 +905,14 @@ function recordsOf(d) {
 }
 
 const SETTINGS_WARNING = /^(Cannot read )?config\.json/;
+const INBOX_WARNING = /^(Cannot read )?inbox\.json/;
 /** What an exporter warning is about: the pages it makes misleading (null = every page), and what is missing there. */
 const EXPORT_AREAS = [
   { about: /^There is no events\.jsonl/, pages: ["factory", "runs", "results"], text: "SIA has written no records in this home yet, so there is nothing to show here. They start with the first project you connect." },
   { about: /^(Cannot read )?events\.jsonl/, pages: null, text: "Some of SIA's records could not be read, so Runs, Seats and results may be missing or wrong." },
   { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
-  { about: /^(Cannot read )?inbox\.json/, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
-  { about: /^(Cannot read )?plan\.json/, pages: ["factory"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
+  { about: INBOX_WARNING, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
+  { about: /^(Cannot read )?plan\.json/, pages: ["lines"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
   { about: /^(pipeline |(Cannot read )?Line package )/, pages: ["lines"], text: "A Line's own file has a problem, so its Stations or its name may be missing." },
 ];
 const UNKNOWN_AREA = { pages: null, text: "The export of SIA's records reported a problem, and this page cannot tell what it affects." };
@@ -1011,7 +948,7 @@ export function dataAge(generatedAt, clock) {
   return { level: ms > AGE_WARN_MS ? "stale" : "old", text: formatSpan(ms), asOf: formatDateTime(generatedAt) };
 }
 
-// ---------- Run detail ----------
+// ---------- Runs ----------
 
 /** Run states the exporter writes; any other value is shown as it is. */
 export const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", abandoned: "Abandoned", ended: "Ended" };
@@ -1044,23 +981,8 @@ export function runOrdinal(id) {
   return `Run ${m ? m[1] : str(id)}`;
 }
 
-/** A click on a segment: the selected Run closes (null), a segment with no Run id changes nothing, otherwise select it. */
-export function pickRun(current, clicked) {
-  const id = str(clicked);
-  if (id === "") return current ?? null;
-  return current === id ? null : id;
-}
-
-/** The selected Run -> detail view model. None selected: null; not in runs: {missing: true}. */
-export function buildRunDetail(rawRuns, runId, now, win = null, names = new Map(), paintOf = null) {
-  if (runId === null || runId === undefined || runId === "") return null;
-  const id = str(runId);
-  const raw = Array.isArray(rawRuns) ? rawRuns.find((r) => isObj(r) && str(r.id) === id) : null;
-  return raw ? describeRun(raw, now, names, paintOf) : { id, ordinal: runOrdinal(id), missing: true };
-}
-
-/** One entry of `runs` -> what the page says about that Run: the Runs list, the Run page and the side panel all use it. */
-function describeRun(raw, now, names, paintOf) {
+/** One entry of `runs` -> what the page says about that Run: the Runs list, the Run page and the Seats all use it. */
+function describeRun(raw, now, names, paintOf, today) {
   const id = str(raw.id);
   const visits = list(raw.stations).filter(isObj);
   const days = new Set([raw.started, raw.ended, ...visits.map((s) => s.start)].filter(Boolean).map((iso) => str(iso).slice(0, 10)));
@@ -1089,20 +1011,20 @@ function describeRun(raw, now, names, paintOf) {
   return {
     id,
     ordinal: runOrdinal(id),
-    missing: false,
     item: num(raw.item),
     title: str(raw.title),
     ref: { text: ref, url: safeUrl(ref) },
     agency: str(raw.agency),
     seat,
+    seatId: str(raw.seat),
     line: lineLabel(lineKey(raw.category, raw.line)),
     picking: lineKey(raw.category, raw.line) === "picking" || (rows.length > 0 && rows.every((r) => r.station === "pick")),
     state,
     stateLabel: labelOf(RUN_STATE_LABELS, state, state || "State unknown"),
-    stateKnown: Object.hasOwn(RUN_STATE_LABELS, state),
     startMs: s0,
     startedAt: formatDateTime(raw.started),
-    startText: clock(raw.started),
+    // A Run of another day says which one, also where only its times are shown
+    startText: str(raw.started).slice(0, 10) === today ? clock(raw.started) : formatDateTime(raw.started),
     endText: e0 === null ? "" : clock(raw.ended),
     endedAt: formatDateTime(raw.ended),
     totalText: s0 !== null && spanEnd !== null && spanEnd >= s0 ? formatSpan(spanEnd - s0) : null,
@@ -1171,7 +1093,7 @@ export function buildPipeline(name, raw) {
     });
   const needs = list(raw.owner_needs)
     .filter(isObj)
-    .map((o) => ({ item: str(o.item), why: str(o.why), stage: str(o.stage), done: str(o.status) === "done", statusText: str(o.status) }));
+    .map((o) => ({ item: str(o.item), why: str(o.why), stage: str(o.stage), done: str(o.status) === "done" }));
   return {
     ...base,
     error: null,
@@ -1192,17 +1114,24 @@ export function buildPipeline(name, raw) {
   };
 }
 
+/** How many things these pipelines still want from the person; null when none of them says. */
+export function needsOpen(pipelines) {
+  const says = pipelines.filter((p) => p.needs);
+  return says.length ? says.reduce((sum, p) => sum + p.needsOpen, 0) : null;
+}
+
 /**
  * Every Agency's pipeline. No pipelines (missing, not an object, empty): null, and the page draws no such block.
- * With selection.agency set, only the named ones are kept.
+ * With selection.agency set, `items` keeps only the named ones. `total` and `open` never follow the filter: how many there are, and
+ * how many things they still want from the person, null when no pipeline says.
  */
 export function buildPipelines(raw, selection) {
   if (!isObj(raw)) return null;
   const names = Object.keys(raw);
   if (!names.length) return null;
   const wanted = list(selection?.agency);
-  const shown = wanted.length ? names.filter((n) => wanted.includes(n)) : names;
-  return { total: names.length, filter: wanted.map(agencyLabel), items: shown.map((n) => buildPipeline(n, raw[n])) };
+  const all = names.map((n) => buildPipeline(n, raw[n]));
+  return { total: names.length, open: needsOpen(all), filter: wanted.map(agencyLabel), items: wanted.length ? all.filter((p) => wanted.includes(p.name)) : all };
 }
 
 /** Who is working over every Seat, whatever the filters, and how long ago the last work ended (null: nothing recorded). */
@@ -1219,7 +1148,6 @@ export function buildConsole(data, opts = {}) {
   const d = isObj(data) ? data : {};
   const win = parseWindow(d.window);
   const now = toMs(d.generated_at) ?? (win ? win.end : Date.now());
-  const releases = buildReleases(d.releases);
   const rawSeats = list(d.seats).filter(isObj);
   const pipeNames = isObj(d.pipelines) ? Object.keys(d.pipelines) : [];
   const deliverAgencies = [...list(d.agencies), ...pipeNames, ...list(d.deliverables).filter(isObj).map((x) => x.agency)];
@@ -1229,7 +1157,9 @@ export function buildConsole(data, opts = {}) {
   const line = buildLine(d.line, rawSeats);
   const paintOf = line ? line.paintOf : null;
   const records = recordsOf(d);
-  const ctx = { win, now, releases: releases.all, paintOf, records };
+  // The part of the window that is on the timeline
+  const view = lastPart(win, opts.range);
+  const ctx = { win: view, windowMinutes: win?.minutes ?? null, now, paintOf, records };
   const seats = rawSeats
     .slice()
     .sort((a, b) => compareId(a.id, b.id))
@@ -1239,17 +1169,16 @@ export function buildConsole(data, opts = {}) {
   // Top-level runs is the list of Runs seen in the window; totals are in run_stats. Older data has runs as {total, active}, still read.
   const runs = isObj(d.run_stats) ? d.run_stats : isObj(d.runs) ? d.runs : {};
   const source = opts.source ?? { kind: "live", contact: "live", reason: "" };
+  const notices = dataNotices(source.warnings, d.warnings);
+  const gap = source.kind !== "live" || records === "unreadable" || notices.some((x) => x.pages === null);
   // The moment of viewing: a plan that was reset after the data was written makes its reading old.
   const viewed = Math.max(now, num(opts.clock) ?? now);
   // The Runs that ended before the window come after the ones in it; a Run in both is taken from the window
   const inWindow = list(d.runs).filter((r) => isObj(r) && str(r.id) !== "");
   const listed = new Set(inWindow.map((r) => str(r.id)));
   const olderRuns = list(d.older_runs).filter((r) => isObj(r) && str(r.id) !== "" && !listed.has(str(r.id)));
-  const selectedRun = opts.runId === undefined || opts.runId === null || opts.runId === "" ? null : String(opts.runId);
   return {
-    selectedRun,
-    detail: buildRunDetail(d.runs, selectedRun, now, win, names, paintOf),
-    runs: [...inWindow, ...olderRuns].map((r) => describeRun(r, now, names, paintOf)),
+    runs: [...inWindow, ...olderRuns].map((r) => describeRun(r, now, names, paintOf, str(d.generated_at).slice(0, 10))),
     // Older exporters wrote the Runs of the window only
     listsOlderRuns: Array.isArray(d.older_runs),
     work: buildWork(seats.map((x) => x.vm), rawSeats, now),
@@ -1257,34 +1186,37 @@ export function buildConsole(data, opts = {}) {
     line,
     source,
     records,
+    // Something of SIA's records is not here: no data at all, or records that were not read whole. Only without a gap is an empty
+    // list "none", and a count how many there are; with one, the list is unknown and the count is the least there are.
+    gap,
+    decisionsGap: gap || list(d.warnings).some((w) => INBOX_WARNING.test(str(w))),
     // Without the settings the data has no Seat; that is not a factory without Seats.
     seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
-    notices: dataNotices(source.warnings, d.warnings),
+    notices,
     // clock is the moment of viewing, from main.js.
     age: dataAge(d.generated_at, opts.clock),
     asOf: formatDateTime(d.generated_at),
+    moment: formatMoment(d.generated_at),
+    day: formatDay(d.generated_at),
     version: num(ver.current) ?? (typeof d.version === "string" ? d.version : null),
-    versionToday: num(ver.today),
     // null: not known. Never 0 for records that were not read.
     runsTotal: records === "read" ? num(runs.total) : null,
-    runsActive: num(runs.active),
     ordersOpened: num(d.orders_opened) ?? 0,
     seatTotal: seats.length,
     seatBusy: seats.filter((x) => x.vm.busy).length,
     capacities: buildCapacities(d.capacity, viewed),
     paused: buildPaused(d.paused),
     window: win ? { minutes: win.minutes, from: formatClockMs(win.start, win), to: formatClockMs(win.end, win) } : null,
-    ticks: buildTicks(win),
-    nowPct: win ? nowPct(now, win) : null,
+    view: view ? { minutes: view.minutes, from: formatClockMs(view.start, view), to: formatClockMs(view.end, view) } : null,
+    ticks: buildTicks(view),
+    nowPct: nowPct(now, view),
     filters,
     selection,
     selectedCount: Object.values(selection).reduce((n, a) => n + a.length, 0),
     seats: shown,
-    hiddenSeats: seats.length - shown.length,
     pipelines: buildPipelines(d.pipelines, selection),
     decisions: buildDecisions(d.decisions, now),
     feed: buildFeed(d.feed, FEED_LIMIT, names),
-    releases: { count: releases.count, items: releases.items },
     deliverables: buildDeliverables(d.deliverables, { selection, now, nowIso: str(d.generated_at), agencies: list(d.agencies), releases: d.releases, names }),
   };
 }

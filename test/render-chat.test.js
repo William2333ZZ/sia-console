@@ -21,14 +21,13 @@ test("messages show who said it, the clock time and the text, escaped", () => {
   const html = renderChatLog({ available: true, messages: [owner(evil), leader(`回答 ${evil}`)] });
   assert.ok(!html.includes("<img"));
   assert.equal(html.match(/&lt;img/g).length, 2);
-  assert.match(html, /class="msg msg-owner"[\s\S]*?<b>You<\/b>[\s\S]*?16:30/);
-  assert.match(html, /class="msg msg-leader"[\s\S]*?<b>leader<\/b>/);
+  assert.match(html, /<li class="msg is-owner">[\s\S]*?<b class="msg-who">You<\/b>[\s\S]*?16:30/);
+  assert.match(html, /<li class="msg is-leader">[\s\S]*?<b class="msg-who">Leader<\/b>/);
 });
 
 test("a leader message that failed says why", () => {
   const html = renderChatLog({ available: true, messages: [leader("", [], { error: `leader did not reply: ${evil}` })] });
-  assert.match(html, /class="msg msg-leader has-error"/);
-  assert.match(html, /leader did not reply: &lt;img/);
+  assert.match(html, /<li class="msg is-leader">[\s\S]*<p class="err">leader did not reply: &lt;img/);
 });
 
 test("an open card shows exactly what will be filed and where, and the two buttons", () => {
@@ -38,7 +37,7 @@ test("an open card shows exactly what will be filed and where, and the two butto
   assert.equal(html.match(/&lt;img/g).length, 2, "title and body, escaped");
   assert.match(html, /Nothing is filed until you click\./);
   assert.match(html, /An Order still needs approval before work starts\./);
-  assert.deepEqual(buttons(html), ['<button type="button" class="btn btn-primary" data-file="p-1">', '<button type="button" class="btn" data-discard="p-1">']);
+  assert.deepEqual(buttons(html), ['<button type="button" class="btn small primary" data-file="p-1">', '<button type="button" class="btn small" data-discard="p-1">']);
 });
 
 test("a note card names the goal repo label", () => {
@@ -61,16 +60,16 @@ test("a card being filed has its buttons disabled; a failed filing shows the rea
 test("filed, discarded and invalid cards have no buttons and say what happened in words", () => {
   const filed = renderChatLog({ available: true, messages: [leader("", [card("filed", { url: "https://github.com/William2333ZZ/sia/issues/42", number: 42 })])] });
   assert.deepEqual(buttons(filed), []);
-  assert.match(filed, /Filed: /);
-  assert.match(filed, /<a href="https:\/\/github.com\/William2333ZZ\/sia\/issues\/42"[^>]*>#42<\/a>/);
+  assert.match(filed, /<span aria-hidden="true">✓<\/span><span>Filed<\/span>/);
+  assert.match(filed, /<a class="prop-link" href="https:\/\/github.com\/William2333ZZ\/sia\/issues\/42"[^>]*>William2333ZZ\/sia#42<\/a>/);
   const sneaky = renderChatLog({ available: true, messages: [leader("", [card("filed", { url: "javascript:alert(1)", number: 1 })])] });
   assert.doesNotMatch(sneaky, /<a /);
   const gone = renderChatLog({ available: true, messages: [leader("", [card("discarded")])] });
   assert.deepEqual(buttons(gone), []);
-  assert.match(gone, /Discarded, not filed\./);
+  assert.match(gone, /<span>Discarded<\/span><\/span><span class="hint">Not filed\.<\/span>/);
   const bad = renderChatLog({ available: true, messages: [leader("", [{ id: "p-2", status: "invalid", reason: `repo ${evil} is not on the allowed list` }])] });
   assert.deepEqual(buttons(bad), []);
-  assert.match(bad, /cannot be filed: repo &lt;img/);
+  assert.match(bad, /<span>Cannot be filed<\/span>[\s\S]*This card is malformed: repo &lt;img/);
 });
 
 test("while the leader answers, its words appear as they come; a card being written is announced, not shown raw", () => {
@@ -100,4 +99,12 @@ test("a card answer from the server replaces that card only", () => {
   const out = replaceCard(msgs, card("filed", { url: "u" }));
   assert.deepEqual(out[0].proposals.map((p) => [p.id, p.status]), [["p-1", "filed"], ["p-2", "open"]]);
   assert.equal(msgs[0].proposals[0].status, "open", "the input is not changed");
+});
+
+test("a card's body is all there, long or short, set for reading; and a card says what a click does", () => {
+  const body = `## What\n${"很长的一行 ".repeat(200)}\n\n\`\`\`\nnpm test\n\`\`\``;
+  const html = renderChatLog({ available: true, messages: [leader("", [card("open", { body, where: "o/r" })])] });
+  const shown = /<div class="prop-body">([\s\S]*?)<\/div>/.exec(html)[1];
+  assert.equal(shown.replace(/<\/?(b|code)>/g, ""), body);
+  assert.match(html, /"File on GitHub" opens this issue in o\/r\. Nothing is filed until you click\./);
 });

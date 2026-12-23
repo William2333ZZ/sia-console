@@ -31,14 +31,15 @@ where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is tha
 
 | Page | What is on it |
 |---|---|
-| Home | A chat with the leader, what needs you, and what SIA is doing now. Before your first Run, the steps to get there. |
-| Factory | A timeline with one row for each Seat, which is room for one Run at a time. Select a block to see its Run. |
+| Home | A chat with the leader. Beside it: what SIA is doing now, what needs you, and the latest delivery. Before your first Run, the steps to get there. |
+| Factory | A timeline with one row for each Seat, which is room for one Run at a time. Select a bar to open its Run. |
 | Runs | Every Run with its state. Open one to see each step, how long it took, and the result. |
 | Needs you | SIA's questions and approvals with a box for your answer, Orders to approve, Stop, and a form for a new Order. |
 | Results | What was delivered, what was decided, and the latest events. |
-| Lines | How a project's Line is built. It is there only when the data has one. |
+| Lines | How a project's Line is built, what only you can give it, and how much of your plan is used. |
 
-The page reads your home again every few seconds. When it cannot, it says so and says how old the data is.
+The page reads your home again every few seconds. When it cannot, it says so and says how old the data is. It is light;
+the button at the top right turns it dark, and your browser remembers that.
 
 **The leader** is Claude Code on your own login. You say what you want, it writes the Order, and you decide whether to
 file it. Each message you send uses some of your Claude plan. The other pages call no model.
@@ -89,5 +90,4 @@ not affected. Settings such as a proxy or the leader's model go in `~/.sia-conso
 ## Change it
 
 [AGENTS.md](AGENTS.md) has the rules and the tests. [docs/design.md](docs/design.md) has the settings, the data
-format and the read-only web server. Work of others that the look is adapted from is in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+format and the read-only web server.

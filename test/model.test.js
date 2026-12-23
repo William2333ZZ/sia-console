@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  buildConsole, parseWindow, toPct, clipSegment, mergeSegments, buildTicks, nowPct, idleFor, formatDuration,
-  deriveFilters, matchesSelection, filterSeats, toggleSelection, clearSelection, pruneSelection,
-  buildDeliverables, safeLink, buildDecisions, buildFeed, buildReleases, buildCapacities, buildPaused, validateData, resolveSource, stationLabel, MIN_SEG_PCT,
+  buildConsole, parseWindow, toPct, clipSegment, mergeSegments, buildTicks, nowPct, idleFor, formatDuration, formatMoment, formatDay, lastPart, dataNotices,
+  deriveFilters, matchesSelection, toggleSelection, clearSelection, pruneSelection,
+  buildDeliverables, safeLink, buildDecisions, buildFeed, buildCapacities, buildPaused, validateData, resolveSource, stationLabel, MIN_SEG_PCT,
   STATION_LABELS, LINE_LABELS,
 } from "../src/model.js";
 
@@ -14,6 +14,7 @@ const sample = read("./fixtures/factory.json");
 
 const WIN = { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T12:00:00+08:00" };
 const win = parseWindow(WIN);
+const filterSeats = (seats, selection) => seats.filter((s) => matchesSelection(s, selection));
 const seg = (start, end, extra = {}) => ({ run: "a-1", item: 5, title: "t", agency: "sia", category: "line", station: "implement", start, end, live: false, ...extra });
 
 test("package.json：无依赖，写明 Node 版本", () => {
@@ -45,11 +46,11 @@ test("parseWindow：缺失、顺序反了、无效都返回 null", () => {
 
 test("clipSegment：窗口内、跨边界、窗口外、零长度、无效", () => {
   const c = clipSegment(seg("2026-12-10T10:30:00+08:00", "2026-12-10T11:00:00+08:00"), win);
-  assert.deepEqual([c.left, c.width, c.clippedStart, c.clippedEnd], [25, 25, false, false]);
+  assert.deepEqual([c.left, c.width, c.clippedStart], [25, 25, false]);
   const l = clipSegment(seg("2026-12-10T09:00:00+08:00", "2026-12-10T10:30:00+08:00"), win);
   assert.deepEqual([l.left, l.width, l.clippedStart], [0, 25, true]);
   const r = clipSegment(seg("2026-12-10T11:30:00+08:00", "2026-12-10T13:00:00+08:00"), win);
-  assert.deepEqual([r.left, r.width, r.clippedEnd], [75, 25, true]);
+  assert.deepEqual([r.left, r.width, r.clippedStart], [75, 25, false]);
   assert.equal(clipSegment(seg("2026-12-10T08:00:00+08:00", "2026-12-10T09:00:00+08:00"), win), null);
   assert.equal(clipSegment(seg("2026-12-10T12:30:00+08:00", "2026-12-10T13:00:00+08:00"), win), null);
   assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", "2026-12-10T11:00:00+08:00"), win), null);
@@ -62,7 +63,7 @@ test("clipSegment：live 且没有 end 时画到 now；不是 live 又没有 end
   const now = Date.parse("2026-12-10T11:30:00+08:00");
   for (const end of [undefined, null, ""]) {
     const c = clipSegment(seg("2026-12-10T11:00:00+08:00", end, { live: true }), win, now);
-    assert.deepEqual([c.endMs, c.left, c.width, c.clippedEnd], [now, 50, 25, false]);
+    assert.deepEqual([c.endMs, c.left, c.width], [now, 50, 25]);
     assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", end, { live: false }), win, now), null);
   }
   assert.equal(clipSegment(seg("2026-12-10T11:00:00+08:00", null, { live: true }), win), null);
@@ -74,8 +75,8 @@ test("进行中且没有 end 的段：在忙的产线最后一段贴着“现在
   const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:30:00+08:00", seats: [raw] });
   const s = vm.seats[0];
   assert.equal(s.segments.length, 1);
-  assert.equal(s.segments[0].left + s.segments[0].width, s.now);
-  assert.equal(s.now, 75);
+  assert.equal(s.segments[0].left + s.segments[0].width, vm.nowPct);
+  assert.equal(vm.nowPct, 75);
   assert.deepEqual(validateData({ window: WIN, seats: [raw] }).warnings, ["seats[0].segments[1] has no end and is not live, dropped"]);
   assert.equal(validateData({ window: WIN, seats: [raw] }).ok, true);
 });
@@ -90,20 +91,21 @@ test("分诊站：有名字，不是“未知”", () => {
 test("很短的段：有最小宽度，不盖住相邻的段，也不越过“现在”线", () => {
   const w60 = parseWindow({ start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" });
   assert.ok(w60);
-  const mk = (id, segs, generated_at) => buildConsole({ window: { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" }, generated_at, seats: [{ id, segments: segs }] }).seats[0];
+  const mk = (id, segs, generated_at) => buildConsole({ window: { start: "2026-12-10T10:00:00+08:00", end: "2026-12-10T11:00:00+08:00" }, generated_at, seats: [{ id, segments: segs }] });
   // 30 秒 = 0.83%，不短于最小宽度 → 原样；10 秒 = 0.28% → 撑到最小宽度
-  const a = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00")], "2026-12-10T11:00:00+08:00").segments[0];
+  const a = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00")], "2026-12-10T11:00:00+08:00").seats[0].segments[0];
   assert.equal(a.width, MIN_SEG_PCT);
   assert.equal(a.timeText, "10:10–10:10 (under 1 min)");
   // 紧挨着下一段：不能盖住它
-  const b = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00", { station: "implement" }), seg("2026-12-10T10:10:10+08:00", "2026-12-10T10:20:00+08:00", { station: "review" })], "2026-12-10T11:00:00+08:00").segments;
+  const b = mk(1, [seg("2026-12-10T10:10:00+08:00", "2026-12-10T10:10:10+08:00", { station: "implement" }), seg("2026-12-10T10:10:10+08:00", "2026-12-10T10:20:00+08:00", { station: "review" })], "2026-12-10T11:00:00+08:00").seats[0].segments;
   assert.ok(b[0].left + b[0].width <= b[1].left + 1e-9);
   assert.ok(b[0].width >= MIN_SEG_PCT - 1e-9);
   // 贴着“现在”线的短段：右端不超过现在线，也不盖住前一段
   const c = mk(1, [seg("2026-12-10T10:20:00+08:00", "2026-12-10T10:29:50+08:00"), seg("2026-12-10T10:29:50+08:00", "2026-12-10T10:30:00+08:00", { station: "check" })], "2026-12-10T10:30:00+08:00");
-  assert.ok(c.segments[1].left + c.segments[1].width <= c.now + 1e-9);
-  assert.ok(c.segments[0].left + c.segments[0].width <= c.segments[1].left + 1e-9);
-  assert.equal(c.segments[1].width, MIN_SEG_PCT);
+  const [before, short] = c.seats[0].segments;
+  assert.ok(short.left + short.width <= c.nowPct + 1e-9);
+  assert.ok(before.left + before.width <= short.left + 1e-9);
+  assert.equal(short.width, MIN_SEG_PCT);
 });
 
 test("样例数据里有三种情形：进行中没有 end、分诊、30 秒的短段", () => {
@@ -116,7 +118,7 @@ test("样例数据里有三种情形：进行中没有 end、分诊、30 秒的�
   const busy = vm.seats.find((s) => s.busy);
   const last = busy.segments[busy.segments.length - 1];
   assert.equal(last.live, true);
-  assert.equal(last.left + last.width, busy.now);
+  assert.equal(last.left + last.width, vm.nowPct);
   assert.ok(vm.seats.flatMap((s) => s.segments).some((g) => g.station === "triage" && g.known));
 });
 
@@ -136,23 +138,6 @@ test("buildConsole：窗口之外的段被丢掉，窗口里的段与数据对�
   assert.equal(vm.seats[0].segments.length, 1);
   assert.equal(vm.seats[0].segments[0].width, 25);
   assert.equal(vm.seats[0].segments[0].stationLabel, STATION_LABELS.review);
-});
-
-test("很短的段不写字，宽的写字；同一 Run 有连续的 run 线", () => {
-  const vm = buildConsole({
-    window: WIN, generated_at: WIN.end,
-    seats: [{ id: 1, segments: [
-      seg("2026-12-10T10:00:00+08:00", "2026-12-10T10:01:00+08:00"),
-      seg("2026-12-10T10:01:00+08:00", "2026-12-10T10:40:00+08:00", { station: "review" }),
-      seg("2026-12-10T11:00:00+08:00", "2026-12-10T11:30:00+08:00", { run: "a-2" }),
-    ] }],
-  });
-  const s = vm.seats[0];
-  assert.equal(s.segments[0].showText, false);
-  assert.equal(s.segments[1].showText, true);
-  assert.equal(s.runSpans.length, 2);
-  assert.deepEqual([s.runSpans[0].left, s.runSpans[0].width], [0, 33.33]);
-  assert.notEqual(s.runSpans[0].tone, s.runSpans[1].tone);
 });
 
 test("刻度：按窗口长度选步长，落在整点/整刻，用数据里的时区", () => {
@@ -190,7 +175,7 @@ test("空闲席位的“现在在做什么”：空闲多久；没有任何段�
   });
   assert.equal(vm.seats[0].idle.text, "30 min");
   assert.equal(vm.seats[1].idle, null);
-  assert.equal(vm.seats[1].hasSegments, false);
+  assert.deepEqual(vm.seats.map((s) => s.idleLine), ["Idle 30 min (since 11:30)", "Idle · no work in the last 2 h"]);
 });
 
 test("在忙席位：current 的单号、标题、Station、模型、last_line；没写模型时按 Station 取角色模型", () => {
@@ -207,16 +192,6 @@ test("在忙席位：current 的单号、标题、Station、模型、last_line�
   assert.equal(b.current.model, "mm");
   assert.equal(c.current, null);
   assert.equal(vm.seatBusy, 3);
-});
-
-test("发版标记：按 seat 和 at 放在对应席位的道上，窗口外的不画", () => {
-  const vm = buildConsole({
-    window: WIN, generated_at: WIN.end,
-    seats: [{ id: 1, segments: [] }, { id: 2, segments: [] }],
-    releases: [{ version: 9, at: "2026-12-10T11:00:00+08:00", seat: 2 }, { version: 8, at: "2026-12-10T05:00:00+08:00", seat: 2 }, { version: 7, at: "2026-12-10T11:00:00+08:00" }],
-  });
-  assert.equal(vm.seats[0].marks.length, 0);
-  assert.deepEqual(vm.seats[1].marks.map((m) => [m.version, m.left]), [[9, 50]]);
 });
 
 test("席位按 id 从小到大排，空闲的也在，不因忙闲调换", () => {
@@ -275,10 +250,10 @@ test("筛选：选 codex 只剩席位 7、8；同组或、不同组且、空选�
   assert.deepEqual(filterSeats(live.seats, { harness: ["claude-code"], model: ["gpt-6.2-astra"] }), []);
   assert.equal(filterSeats(live.seats, {}).length, 8);
   assert.equal(filterSeats(live.seats, { harness: [] }).length, 8);
-  assert.equal(filterSeats(undefined, {}).length, 0);
+  assert.equal(matchesSelection(undefined, {}), true);
   const vm = buildConsole(live, { selection: { harness: ["codex"] } });
   assert.deepEqual(vm.seats.map((s) => s.id), [7, 8]);
-  assert.equal(vm.hiddenSeats, 6);
+  assert.equal(vm.seatTotal, 8, "how many there are does not change with a filter");
   assert.equal(vm.seatTotal, 8);
 });
 
@@ -304,7 +279,6 @@ test("决策：在想排最前，其余按时间新的在上；未知种类原�
   ], Date.parse("2026-12-10T12:00:00+08:00"));
   assert.deepEqual(d.items.map((i) => i.subject), ["B", "D", "C", "A"]);
   assert.equal(d.items[2].kindLabel, "<怪>");
-  assert.equal(d.items[2].known, false);
   assert.equal(d.thinking, 2);
   assert.equal(buildDecisions(undefined).total, 0);
   assert.equal(buildDecisions([null, 3, "x"]).total, 0);
@@ -322,12 +296,13 @@ test("事件流：新的在上，没有 seat 的也能显示", () => {
   assert.equal(buildFeed(undefined).count, 0);
 });
 
-test("版本条：新的在上，最多 12 条", () => {
-  const r = buildReleases(live.releases);
-  assert.equal(r.items.length, 12);
-  assert.equal(r.items[0].version, 203);
-  assert.equal(buildReleases([]).count, 0);
-  assert.equal(buildReleases("坏").count, 0);
+test("versions known only from releases are deliveries too, newest first, and at most 30 are listed", () => {
+  const dv = buildDeliverables([], { releases: live.releases });
+  assert.equal(dv.items[0].number, 203);
+  assert.equal(dv.count, live.releases.length);
+  const many = Array.from({ length: 40 }, (_, i) => ({ version: i, at: new Date(Date.parse(WIN.start) + i * 60000).toISOString() }));
+  assert.deepEqual([buildDeliverables([], { releases: many }).items.length, buildDeliverables([], { releases: many }).count], [30, 40]);
+  assert.equal(buildDeliverables([], { releases: "bad" }).count, 0);
 });
 
 test("最近交付：倒序、按 Agency 筛、今天计数按 generated_at 所在日", () => {
@@ -382,7 +357,6 @@ test("套餐与暂停：按 harness 可有多个或没有；未知 harness 原�
 test("顶栏数字：版本、今天几版、累计 Run、几个在忙", () => {
   const vm = buildConsole(live);
   assert.equal(vm.version, 203);
-  assert.equal(vm.versionToday, 100);
   assert.equal(vm.runsTotal, 295);
   assert.equal(vm.seatTotal, 8);
   assert.equal(vm.seatBusy, 0);
@@ -501,4 +475,33 @@ test("a plan reading whose reset has passed is old: it has no level and is told 
   assert.equal(undated.old, false);
   const [tokens] = buildCapacities([{ harness: "opencode", tokens_today: 9, tokens_limit: 9, resets_at: "2026-12-19T22:00+08:00" }], now);
   assert.deepEqual([tokens.old, tokens.level], [true, "old"]);
+});
+
+test("the moment the data was written is read off its own text, whatever this computer's time zone is", () => {
+  assert.deepEqual(formatMoment("2026-12-10T16:27:44+08:00"), { time: "16:27:44", zone: "+08:00" });
+  assert.deepEqual(formatMoment("2026-12-10T16:27:44.123Z"), { time: "16:27:44", zone: "Z" });
+  assert.deepEqual(formatMoment("2026-12-10T16:27"), { time: "16:27", zone: "" });
+  for (const bad of [undefined, null, "", "yesterday", 5]) assert.equal(formatMoment(bad), null);
+  assert.equal(formatDay("2026-12-03T23:59:00+08:00"), "3 December 2026");
+  for (const bad of [undefined, "2026-13-01T00:00:00Z", "x"]) assert.equal(formatDay(bad), null);
+});
+
+test("the last part of the window ends where the window ends; a window that is not longer stays whole", () => {
+  const part = lastPart(win, 30);
+  assert.deepEqual([part.end, part.start, part.span, part.minutes], [win.end, win.end - 1800000, 1800000, 30]);
+  for (const minutes of [null, undefined, 0, -5, 120, 600, "30"]) assert.equal(lastPart(win, minutes), win, String(minutes));
+  assert.equal(lastPart(null, 30), null);
+  const vm = buildConsole({ window: WIN, generated_at: "2026-12-10T11:45:00+08:00", seats: [{ id: 1, segments: [seg("2026-12-10T10:00:00+08:00", "2026-12-10T11:00:00+08:00"), seg("2026-12-10T11:15:00+08:00", "2026-12-10T11:45:00+08:00")] }] }, { range: 30 });
+  assert.deepEqual([vm.view.minutes, vm.window.minutes, vm.nowPct], [30, 120, 50]);
+  assert.deepEqual(vm.seats[0].segments.map((x) => [x.left, x.width, x.clippedStart]), [[0, 50, true]]);
+});
+
+test("a Run of another day says which day it started, where only times are shown", () => {
+  const run = (id, started) => ({ id, started, ended: started, stations: [] });
+  const vm = buildConsole({ generated_at: "2026-12-10T12:00:00+08:00", runs: [run("a-2", "2026-12-10T09:00:00+08:00"), run("a-1", "2026-12-09T09:00:00+08:00")] });
+  assert.deepEqual(vm.runs.map((r) => r.startText), ["09:00", "Dec 9 09:00"]);
+});
+
+test("a problem with the plan readings is told where the plan readings are", () => {
+  assert.deepEqual(dataNotices([], ["Cannot read plan.json"]).map((x) => x.pages), [["lines"]]);
 });

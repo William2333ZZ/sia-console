@@ -72,7 +72,8 @@ the page never sees half a file. A file it cannot read is a line in `warnings`; 
 
 - `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else `default`.
 - `--line <console.json>` shows a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
-  Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`.
+  Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`. The console adds a pattern to each
+  station by its place in the list, so that they differ without colour; after ten the patterns begin again.
 - `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
   `design/live-example.json` has the shape. The name must be the Agency's name.
 - A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
@@ -119,7 +120,8 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
-                                        // kind: version | pr | merge (into the local home's copy)
+                                        // kind: version | pr | merge (into the local home's copy). The newest 60: that
+                                        // many are not a total
   "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
   "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
                                         // kind: thinking | approved | rejected | answered
@@ -160,24 +162,27 @@ If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
 
 ## Reading a Run's page
 
+The page lists every visit to a Station in the order it happened, then the Stations that the records show no visit to.
+
 - **Done**: the work went on from there. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
   records have no such Station although a later one was reached.
 - The records show that work went back, not why.
 - Deliver before Check is the normal order for SIA's own versions. The builder's wrap-up after a passed review counts as
   Review. Neither is work sent back.
 
-## Timeline blocks
+## Timeline bars
 
-A block is at least 0.6% of the axis wide, so short steps stay visible. One rule holds: two steps that do not overlap in
-the data do not overlap on the page. Widening moves neighbours, so a block's place can be off by a little; the times in
+A bar is at least 0.6% of the axis wide, so short steps stay visible. One rule holds: two steps that do not overlap in
+the data do not overlap on the page. Widening moves neighbours, so a bar's place can be off by a little; the times in
 its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
 cases.
 
-The blocks of a Run that is over on that Seat stand back; the Seat's current Run does not, also between two steps. Seats
-that are idle with nothing in the window take one line, and when all of them are, what they would each say is said once,
-with what is paused. When the records cannot be read, that is what it says instead. Waiting is hollow wherever it is drawn:
-a solid amber looks like Review. The legend lists the Stations on the timeline. A filter with
-one option, and the machine when all Seats share it, are left out: they tell nothing apart.
+The bars of a Run that is over on that Seat stand back, also in the colours of a Line package; the Seat's current Run
+does not, also between two steps. The bars of one Run light up together under the pointer or the focus, so its way over
+the Seats can be followed. When every Seat is idle with nothing in the window, a sentence above the timeline says so
+once, with what is paused. When the records cannot be read, that is what it says instead. The legend lists the Stations
+on the timeline. A filter with one option is left out: it tells nothing apart. "30 min" shows the last part of the
+window, and changes no number elsewhere.
 
 ## A read-only page for others
 

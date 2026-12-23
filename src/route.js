@@ -1,7 +1,7 @@
 // Pure functions: the pages and their addresses. An address is the part after "#", so it survives a reload and the
 // back button on every server that can serve the page (npm start, a static server, tools/serve.py).
 
-/** The pages in the order of the icon bar. `lines` is in the bar only when there is a Line to show. */
+/** The pages in the order of the menu, which numbers them. */
 export const PAGES = [
   { id: "home", label: "Home" },
   { id: "factory", label: "Factory" },

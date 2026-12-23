@@ -1,33 +1,53 @@
-// Pure functions: the icon bar, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
-import { ICONS } from "./icons.js";
+// Pure functions: the menu, Home, the Runs list and the Run page. View models come from home.js, runs.js and waiting.js.
 import { PAGES, routeHref, runHref } from "./route.js";
-import { deliveredLink, empty, esc, kindBadge, runState, stationMark, stationShare, typedSia } from "./render.js";
-import { formatSpan } from "./model.js";
-import { runFlow } from "./runs.js";
+import { decisionStamp, deliverableFacts, deliverableName, deliveredLink, dots, empty, esc, figure, kindStamp, pad2, runStamp, stamp, stationBar, subHead, toneOf, typedSia, unknownList } from "./render.js";
+import { formatSpan, seatLabel } from "./model.js";
+import { runFlow, isLive } from "./runs.js";
+import { APPROVE_KINDS, needsCount } from "./waiting.js";
 
 const times = (n) => (n === 1 ? "once" : `${n} times`);
-const dots = (parts) => parts.filter(Boolean).join('<span aria-hidden="true"> · </span>');
 
-/** The badge says how many things wait; "!" when that is not known, so silence is never mistaken for "nothing"; "3+" when only part of it is. */
-function needsBadge(needs) {
-  if (needs.state === "lost") return `<span class="badge" aria-hidden="true">!</span><span class="sr">, unknown</span>`;
-  if (needs.count) return `<span class="badge num" aria-hidden="true">${needs.count > 99 ? "99+" : `${needs.count}${needs.problem ? "+" : ""}`}</span><span class="sr">, ${needs.problem ? "at least " : ""}${needs.count} waiting</span>`;
-  return needs.problem ? `<span class="badge" aria-hidden="true">!</span><span class="sr">, could not be read in full</span>` : "";
+/**
+ * The menu. A page has a count only when the data knows it, and no filter of a page changes it; `figs` are the figures that the other
+ * pages show too. Something that waits, and not knowing whether something does, both stand out, each with its own mark.
+ */
+export function renderNav(route, { needs, figs, vm }) {
+  const waits = needsCount(needs);
+  const open = vm?.pipelines?.open ?? null;
+  const counts = {
+    factory: figs.busy === null ? "" : `${figs.busy} busy`,
+    runs: vm?.runsTotal ?? "",
+    needs: waits,
+    results: figs.version ?? "",
+    lines: open === null ? "" : `${open} open`,
+  };
+  const marks = { needs: waits === "unknown" ? " is-alert is-unknown" : waits === "" || waits === "clear" ? "" : " is-alert" };
+  const items = PAGES.map(({ id, label }, i) => {
+    const text = counts[id] ?? "";
+    return `<a class="nav-item${marks[id] ?? ""}" href="${routeHref({ page: id })}"${id === route.page ? ' aria-current="page"' : ""}><span class="nav-n" aria-hidden="true">${pad2(i + 1)}</span><span class="nav-name">${esc(label)}</span>${text === "" ? "" : `<span class="nav-c">${esc(text)}</span>`}</a>`;
+  });
+  return `<div class="nav">${items.join("")}</div>`;
 }
 
-export function renderNav(route, { needs, hasLines }) {
-  const items = PAGES.filter((p) => p.id !== "lines" || hasLines || route.page === "lines").map(
-    (p) =>
-      `<li><a class="rail-item" href="${routeHref({ page: p.id })}"${p.id === route.page ? ' aria-current="page"' : ""}>${ICONS[p.id]}<span class="rail-label">${esc(p.label)}</span>${p.id === "needs" ? needsBadge(needs) : ""}</a></li>`,
-  );
-  return `<ul class="rail-list">${items.join("")}</ul>`;
+/** The SIA home that the server serves, beside the name in the masthead. */
+export const renderHomeDir = (home) => (home?.dir ? ` · ${esc(home.dir.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, "~"))}` : "");
+
+export const renderFactoryFigures = (figs) => figure(figs.busy, "Seats busy") + figure(figs.inFlight, "in flight") + (figs.waiting === null || figs.waiting === "0" ? "" : figure(figs.waiting, "waiting on you"));
+
+export function renderNeedsFigures(needs, figs) {
+  if (needs.state === "offline" || needs.state === "loading") return "";
+  const orders = needs.items.filter((i) => APPROVE_KINDS.includes(i.kind)).length;
+  return figure(figs.waiting, "open") + (figs.waiting !== null && orders ? figure(orders, orders === 1 ? "Order to approve" : "Orders to approve") : "");
 }
 
 // ---------- Home ----------
 
-export function renderNow(now) {
-  if (!now) return `<p class="now-line">Loading…</p>`;
-  return `<p class="now-line now-${now.tone}" role="status"><i class="lamp" aria-hidden="true"></i><span class="now-text"><b>${esc(now.text)}</b><span class="now-why">${esc(now.why)}</span></span><a class="now-go" href="#/factory">Open Factory${ICONS.arrow}</a></p>`;
+/** The dark panel: four figures, and what the factory is doing in a line. `now` is null until the first data. */
+export function renderNow(vm, now, figs) {
+  const stat = (name, value, alert = false) => `<div class="stat${alert ? " is-alert" : ""}"><dt>${name}</dt><dd>${value === null ? '<span aria-hidden="true">—</span><span class="sr">not known</span>' : esc(value)}</dd></div>`;
+  const asOf = vm?.moment ? `<span class="mono">as of ${esc(vm.moment.time.slice(0, 5))}</span>` : "";
+  const says = now ? `<p class="now-say${now.tone === "off" ? " is-off" : ""}" role="status"><b>${esc(now.text)}</b>${esc(now.why)} <a href="#/factory">Open Factory</a></p>` : `<p class="now-say" role="status">Loading…</p>`;
+  return `${subHead("Now", asOf)}<dl class="stats">${stat("Seats busy", figs.busy)}${stat("Runs in flight", figs.inFlight)}${stat("Waiting on you", figs.waiting, figs.waiting !== null && figs.waiting !== "0")}${stat("Version", figs.version)}</dl>${says}`;
 }
 
 const HOME_NEEDS = 3;
@@ -36,128 +56,182 @@ const HOME_NEEDS = 3;
 export function renderHomeNeeds(needs) {
   if (needs.state === "loading" || needs.state === "offline") return "";
   const go = (text) => `<a href="#/needs">${text}</a>`;
+  const block = (meta, body) => subHead("Needs you", meta) + body;
+  const open = go('Open <span aria-hidden="true">→</span>');
   if (needs.state === "lost") {
     const last = needs.count ? ` When it was last read, ${needs.count === 1 ? "1 thing waited" : `${needs.count} things waited`}.` : "";
-    return `<p class="home-problem">What needs you is unknown: ${esc(needs.problem)}.${last} ${go("Open Needs you")}</p>`;
+    return block(open, `<p class="err">What needs you is unknown: ${esc(needs.problem)}.${last}</p>`);
   }
-  const problem = needs.problem ? `<p class="home-problem">${esc(needs.problem)} ${go("Open Needs you")}</p>` : "";
-  const resumable = needs.resumable ? `<p class="muted small">${needs.resumable === 1 ? "1 Run is" : `${needs.resumable} Runs are`} stopped or ready to go on. ${go("Resume or abandon")}</p>` : "";
-  if (!needs.count) {
-    const quiet = needs.state === "setup" ? `<p class="muted small">The console cannot read what waits for you yet. ${go("See what it needs")}</p>` : problem || `<p class="muted small home-quiet">${ICONS.check}Nothing needs you right now.</p>`;
-    return quiet + resumable;
-  }
-  const rows = needs.items.slice(0, HOME_NEEDS).map((i) => `<li><a class="need-row" href="#/needs">${kindBadge(i.kind)}<span class="need-text">${esc(i.text)}</span>${ICONS.arrow}</a></li>`).join("");
-  const more = needs.count > HOME_NEEDS ? `<p class="small">${go(`See all ${needs.count}`)}</p>` : "";
-  return `<section class="card"><div class="card-head"><h2>Needs you</h2><p class="muted small"><span class="num">${needs.count}</span> open</p></div><ul class="need-list">${rows}</ul>${more}${problem}${resumable}</section>`;
+  const rest = needs.state === "setup" ? `<p class="hint note">The console cannot read what waits for you yet. ${go("See what it needs")}</p>` : needs.problem ? `<p class="err">${esc(needs.problem)}</p>` : "";
+  const resumable = needs.resumable ? `<p class="hint note">${needs.resumable === 1 ? "1 Run is" : `${needs.resumable} Runs are`} stopped or ready to go on. ${go("Resume or abandon")}</p>` : "";
+  if (!needs.count) return block(open, (rest || empty("Nothing needs you right now.")) + resumable);
+  const rows = needs.items.slice(0, HOME_NEEDS).map((i) => `<li><a class="mini-item" href="#/needs"><span class="mini-top">${kindStamp(i.kind)}<span class="mini-from">${esc(i.from)}</span></span><span class="mini-title"><span>${esc(i.text)}</span><span class="go" aria-hidden="true">→</span></span></a></li>`).join("");
+  return block(needs.count > HOME_NEEDS ? go(`See all ${needs.count} <span aria-hidden="true">→</span>`) : open, `<ul>${rows}</ul>${rest}${resumable}`);
 }
 
-const STEP_WORDS = { done: "Done", next: "Do this next", todo: "Later" };
+/** The newest thing delivered, whatever the filters say. "" before there is one. */
+export function renderLatest(vm) {
+  const d = vm?.deliverables.all[0];
+  if (!d) return "";
+  const run = vm.runs.find((r) => r.id === d.run);
+  return `${subHead("Latest delivery", '<a href="#/results">All results <span aria-hidden="true">→</span></a>')}<a class="latest" href="${esc(run ? runHref(run.id) : routeHref({ page: "results" }))}"><span class="latest-v">${esc(deliverableName(d))}</span><span class="latest-sum">${esc(d.summary || "No summary is recorded.")}</span><span class="latest-meta">${dots([...deliverableFacts(d, run?.item), d.run ? `<span class="run-id">${esc(d.run)}</span>` : ""])}</span></a>`;
+}
+
+const STEP_STAMPS = { done: ["Done", "", "✓"], next: ["Do this next", "act", "●"], todo: ["Later", "dash"] };
 
 /** `home` is the SIA home as the server knows it; it says what to type where a step says `sia`. */
 export function renderSteps(steps, home = null) {
   if (!steps) return "";
   const rows = steps
     .map((s, i) => {
-      const mark = s.state === "done" ? ICONS.check : `<span class="num">${i + 1}</span>`;
-      const command = s.command ? `<code class="step-command">${esc(s.command)}</code>` : "";
-      return `<li class="step is-${s.state}"${s.state === "next" ? ' aria-current="step"' : ""}><span class="step-mark" aria-hidden="true">${mark}</span><div class="step-body"><p class="step-title"><b>${esc(s.title)}</b><span class="step-state">${STEP_WORDS[s.state]}</span></p><p class="muted small">${esc(s.text)}</p>${command}</div></li>`;
+      const command = s.command ? `<code class="command">${esc(s.command)}</code>` : "";
+      return `<li class="step is-${s.state}"${s.state === "next" ? ' aria-current="step"' : ""}><span class="step-n" aria-hidden="true">${i + 1}</span><div><p class="step-title"><b>${esc(s.title)}</b>${stamp(...STEP_STAMPS[s.state])}</p><p>${esc(s.text)}</p>${command}</div></li>`;
     })
     .join("");
   const done = steps.filter((s) => s.state === "done").length;
-  return `<section class="card guide" aria-labelledby="guide-title"><div class="card-head"><h2 id="guide-title">Get your first Run going</h2><p class="muted small"><span class="num">${done}</span> of <span class="num">${steps.length}</span> done</p></div><ol class="steps">${rows}</ol>${home?.sia ? `<p class="muted small steps-typed">${typedSia("a step", home.sia)}</p>` : ""}</section>`;
+  return `${subHead("Get your first Run going", `${done} of ${steps.length} done`)}<ol>${rows}</ol>${home?.sia ? `<p class="hint note">${typedSia("a step", home.sia)}</p>` : ""}`;
 }
 
 // ---------- Runs ----------
 
 const runName = (r) => r.title || (r.picking ? "Choosing the next Order" : r.ordinal);
-const orderText = (r) => (r.item === null ? "" : `Order <span class="mono">#${esc(r.item)}</span>`);
+
+/** From when to when. A time that names its day takes a line of its own, as the two do not fit in one. */
+function span(from, to) {
+  const dated = `${from}${to}`.includes(" ");
+  return dated ? `<span class="from">${esc(from || "?")} →</span> ${esc(to || "?")}` : `${esc(from || "?")} → ${esc(to || "?")}`;
+}
 
 function renderRunRow(r) {
-  const meta = dots([`<span class="mono">${esc(r.id)}</span>`, orderText(r), esc(r.agency), esc(r.seat)]);
-  return `<li><a class="run-row" href="${esc(runHref(r.id))}"><span class="run-main"><b class="run-title">${esc(runName(r))}</b><span class="run-meta">${meta}</span></span>${runState(r)}<span class="run-share">${r.stations.length ? stationShare(r.stations) : ""}</span><span class="run-took"><b class="num">${esc(r.totalText ?? "—")}</b><span class="muted small">${esc(r.startedAt ?? "")}</span></span></a></li>`;
+  return `<li><a class="rrow" href="${esc(runHref(r.id))}"><span class="r-id">${esc(r.id)}</span><span class="r-state">${runStamp(r)}</span><span class="r-title">${esc(runName(r))}</span><span class="r-order">${r.item === null ? "" : `#${esc(r.item)}`}</span><span class="r-seat">${r.seatId ? esc(seatLabel(r.seatId)) : ""}</span><span class="r-time">${span(r.startText, r.endText || (isLive(r) ? "now" : ""))}</span><span class="go" aria-hidden="true">→</span></a></li>`;
 }
 
 /** Which Runs the list has, and how many there are: a short list must not read as the whole history. */
 function runsCovered(vm) {
-  const span = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "the data's time window";
-  if (!vm.listsOlderRuns) return `Runs seen in ${span}.${vm.runsTotal === null ? "" : ` SIA has started ${vm.runsTotal} in all.`}`;
+  const window = vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "the data's time window";
+  if (!vm.listsOlderRuns) return `Runs seen in ${window}.${vm.runsTotal === null ? "" : ` SIA has started ${vm.runsTotal} in all.`}`;
   if (vm.runsTotal === 0 || vm.records === "none") return "SIA has started no Run yet.";
   if (vm.runsTotal === null) return "The newest Runs on record; how many there were in all is not known.";
   if (vm.runsTotal === 1) return "The only Run SIA has started.";
   return vm.runs.length < vm.runsTotal ? `The newest ${vm.runs.length} of the ${vm.runsTotal} Runs SIA has started.` : `All ${vm.runsTotal} Runs SIA has started.`;
 }
 
-export function renderRuns(vm, list) {
-  const tabs = list.tabs.map((t) => `<li><a class="tab" href="${esc(routeHref({ page: "runs", show: t.key }))}"${t.on ? ' aria-current="page"' : ""}>${esc(t.label)}<span class="num tab-n">${t.count}</span></a></li>`).join("");
-  const about = `<p class="muted small runs-about">${esc(runsCovered(vm))}</p>`;
-  const nav = `<nav aria-label="Runs by state"><ul class="tabs">${tabs}</ul></nav>`;
-  if (list.items.length) return `${nav}<ul class="card run-list">${list.items.map(renderRunRow).join("")}</ul>${about}`;
-  const none = vm.records === "unreadable"
-    ? empty("The Runs are unknown.", "SIA's records could not be read. That does not mean that there are none.")
+/** No Run in the data, and the data has a gap: there may be some all the same. */
+const runsUnknown = (vm) => vm.gap && !vm.runs.length;
+
+export const renderRunsFigures = (vm) => figure(runsUnknown(vm) ? null : vm.runs.length, "listed here") + figure(vm.runsTotal, "started in all");
+
+/** How many Runs the list shows at first, and how many more each click adds. */
+export const RUNS_FIRST = 12;
+export const RUNS_MORE = 30;
+
+export const renderRunsCount = (vm, list, shown) => {
+  if (runsUnknown(vm)) return "";
+  const { length } = list.items;
+  return `${length} ${length === 1 ? "Run" : "Runs"}${length === list.total ? "" : ` of ${list.total}`}${length > shown ? ` · showing ${shown}` : ""}`;
+};
+
+/** The Seat and the Agency to narrow the list to; one that has nothing to choose is left out. */
+export function renderRunPicks({ seats, agencies }, find) {
+  const pick = (key, all, values) => {
+    const chosen = find[key];
+    const options = chosen && !values.includes(chosen) ? [...values, chosen] : values;
+    if (options.length < 2 && !chosen) return "";
+    return `<select id="runs-${key}" data-find="${key}" aria-label="${key === "seat" ? "Seat" : "Agency"}"><option value="">${all}</option>${options.map((v) => `<option value="${esc(v)}"${v === chosen ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+  };
+  return pick("seat", "All Seats", seats) + pick("agency", "All Agencies", agencies);
+}
+
+export function renderRuns(vm, list, shown = RUNS_FIRST) {
+  if (runsUnknown(vm)) return unknownList(vm, "Runs");
+  const chips = list.tabs.map((t) => `<a class="chip" href="${esc(routeHref({ page: "runs", show: t.key }))}"${t.on ? ' aria-current="page"' : ""}>${esc(t.label)}<span class="n">${t.count}</span></a>`).join("");
+  const nav = `<nav class="chips runs-chips" aria-label="Runs by state">${chips}</nav>`;
+  const about = `<p class="hint note">${esc(runsCovered(vm))}</p>`;
+  if (list.items.length) {
+    const head = `<div class="runs-head" aria-hidden="true"><span>Run</span><span>State</span><span>Title</span><span>Order</span><span>Seat</span><span>Time</span></div>`;
+    const left = list.items.length - shown;
+    const more = left > 0 ? `<p class="more"><button type="button" class="btn" data-more="${shown}">Show ${Math.min(RUNS_MORE, left)} more of ${list.items.length}</button></p>` : "";
+    return `${nav}${head}<ul>${list.items.slice(0, shown).map(renderRunRow).join("")}</ul>${more}${about}`;
+  }
+  const none = list.total
+    ? empty("No Run matches.", `None of the ${list.total} under “${esc(list.label)}” matches what you look for.`)
     : list.show === ""
     ? empty("No Runs here yet.", 'A Run is one Order on its way through the factory. Ask for something on <a href="#/">Home</a> and approve the Order; its Run is then listed here.')
     : empty(`No Runs under “${list.label}”.`, 'See <a href="#/runs">all work</a>.');
-  return `${nav}<div class="card">${none}</div>${about}`;
+  return `${nav}${none}${about}`;
 }
 
 // ---------- one Run ----------
 
-const NODE_ICONS = { now: '<i class="beat" aria-hidden="true"></i>', wait: ICONS.person, done: ICONS.check, failed: ICONS.alert, stopped: ICONS.pause, back: ICONS.returned, seen: ICONS.doing, none: ICONS.todo };
-/** More Stations than this do not fit in one row and stay a list. */
-const ROW_MAX = 6;
+const STEP_STATES = { failed: ["failed", "✕"], stopped: ["thick", "❚❚"], back: ["", "←"] };
 
-function renderFlow(flow) {
-  const nodes = flow.nodes
-    .map((s, i) => {
-      const time = s.ms === null ? "" : `<span class="node-time num">${esc(formatSpan(s.ms))}</span>`;
-      const visits = s.visits > 1 ? `<span class="muted small">in ${s.visits} visits</span>` : s.startText ? `<span class="muted small">from <span class="num">${esc(s.startText)}</span></span>` : "";
-      return `<li class="node is-${s.state}">${i ? `<i class="node-arrow" aria-hidden="true">${ICONS.arrow}</i>` : ""}<p class="node-name">${stationMark(s)}<b>${esc(s.label)}</b></p><p class="node-state">${NODE_ICONS[s.state]}<span>${esc(s.stateLabel)}</span></p><p class="node-took">${time}${visits}</p></li>`;
-    })
-    .join("");
-  // Shorter ways back lie closer to the row, so that the lines do not cross
-  const back = flow.returns
-    .slice()
-    .sort((a, b) => a.fromAt - a.toAt - (b.fromAt - b.toAt))
-    .map((r, i) => `<li class="return" style="--first:${r.toAt + 1};--last:${r.fromAt + 2};--span:${r.fromAt - r.toAt + 1};--level:${i + 1}"><span>${ICONS.returned}<span><span class="return-from">${esc(r.from)}: </span>back to ${esc(r.to)}, ${times(r.count)}</span></span></li>`)
-    .join("");
-  const row = flow.nodes.length <= ROW_MAX ? " is-row" : "";
-  return `<div class="flow${row}" style="--nodes:${flow.nodes.length}"><ol class="nodes">${nodes}</ol>${back ? `<ul class="returns" aria-label="Work sent back" style="--levels:${flow.returns.length}">${back}</ul>` : ""}</div>`;
+/** One visit to a Station. What became of the work is said when it did not simply go on from there. */
+function renderVisit(s, i) {
+  const [tone, mark] = !s.open ? ["", ""] : s.state === "wait" && !s.stateLabel ? ["act", "◐"] : ["solid", "●"];
+  const name = stamp(s.label || "Unknown", toneOf(tone, s.known), mark);
+  const said = Object.hasOwn(STEP_STATES, s.state) && s.stateLabel ? stamp(s.stateLabel, ...STEP_STATES[s.state]) : "";
+  const note = said || s.backFrom ? `<span class="st-note">${said}${s.backFrom ? `<span class="hint">back from ${esc(s.backFrom)}</span>` : ""}</span>` : "";
+  return `<li class="station"><span class="st-n">${pad2(i + 1)}</span><span class="st-name">${name}</span><span class="st-time">${span(s.startText, s.open ? "now" : s.endText)}</span>${stationBar(s)}<span class="st-dur">${esc(s.durationText)}</span>${note}</li>`;
 }
 
-function renderSteplist(flow) {
-  const rows = flow.steps
-    .map((s) => `<li>${stationMark(s)}<span class="visit-what"><b>${esc(s.label || "Unknown")}</b>${s.backFrom ? `<span class="visit-back">${ICONS.returned}back from ${esc(s.backFrom)}</span>` : ""}</span><span class="num muted">${esc(s.startText || "?")} – ${s.open ? "now" : esc(s.endText || "?")}</span><b class="num">${esc(s.durationText)}</b></li>`)
-    .join("");
-  return `<ol class="visits">${rows}</ol>`;
-}
-
-/** The page of one Run. `line` is the Line pack when the data has one. */
-export function renderRun(vm, id) {
-  const back = `<p><a class="back" href="#/runs">${ICONS.back}All Runs</a></p>`;
-  const run = vm.runs.find((r) => r.id === id);
-  if (!run) {
-    const kept = vm.listsOlderRuns ? `keeps the newest ${vm.runs.length} Runs` : `keeps Runs seen in ${vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window"}`;
-    return `${back}<h1 id="run-title" tabindex="-1">Run <span class="mono">${esc(id)}</span></h1><div class="card">${empty("This Run is not in the current data.", `The data ${esc(kept)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}</div>`;
-  }
-  const flow = runFlow(run, vm.line);
-  const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${run.item === null ? "Open" : `#${esc(run.item)}`}</a>` : run.item !== null ? `<span class="mono">#${esc(run.item)}</span>` : "";
-  const fact = (name, value) => (value ? `<div class="fact"><dt>${name}</dt><dd>${value}</dd></div>` : "");
-  const facts = `<dl class="facts">${fact("State", runState(run))}${fact("Order", order)}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? ""))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Seat", esc(run.seat))}${fact("Agency", esc(run.agency))}${fact("Line", esc(run.line))}</dl>`;
+/** Every visit in the order it happened, then the Stations that the records show no visit to, and why. */
+function renderStations(run, flow) {
+  const missing = flow.nodes.filter((s) => s.state === "none").map((s) => `<li class="station is-off"><span class="st-n" aria-hidden="true">·</span><span class="st-name">${esc(s.label)}</span>${stamp(s.stateLabel, "dash")}</li>`).join("");
+  const visits = flow.steps.map(renderVisit).join("");
+  const none = visits ? "" : empty("No Station records.", "Each Station the Run enters is listed here with its time.");
+  const back = flow.returns.map((r) => `${r.from} to ${r.to} ${times(r.count)}`).join(", ");
   const about = run.picking
     ? "A picking Run chooses which Order comes next. It delivers nothing itself."
-    : flow.returnCount
-      ? `The work went back ${times(flow.returnCount)}. That is normal: a Station sends work back until it passes.`
-      : "";
-  const aside = flow.aside.map((a) => `<p class="muted small">${esc(a.label)}: <span class="num">${esc(formatSpan(a.ms))}</span>${a.count > 1 ? `, ${times(a.count)}` : ""}</p>`).join("");
-  const stations = run.stations.length || !run.picking ? renderFlow(flow) : "";
-  const link = deliveredLink(run);
-  const result = run.result || link
-    ? `${run.result ? `<p class="run-result">${esc(run.result)}</p>` : ""}${link ? `<p>${link}</p>` : ""}`
-    : run.endText ? empty("No result is recorded.") : empty("No result yet.", "What the Run delivers, or why it stopped, shows here when it ends.");
-  const steps = run.stations.length ? renderSteplist(flow) : empty("No Station records.", "Each Station the Run enters is listed here with its time.");
-  return `${back}<header class="page-head"><h1 id="run-title" tabindex="-1">${esc(runName(run))}</h1><p class="page-about"><span class="mono">${esc(run.id)}</span></p></header>${facts}<section class="card" aria-labelledby="flow-title"><div class="card-head"><h2 id="flow-title">Stations</h2></div>${stations}${about ? `<p class="small">${about}</p>` : ""}${aside}</section><section class="card" aria-labelledby="result-title"><div class="card-head"><h2 id="result-title">Result</h2></div>${result}</section><section class="card" aria-labelledby="steps-title"><div class="card-head"><h2 id="steps-title">Step by step</h2><p class="muted small">Oldest first</p></div>${steps}</section>`;
+    : back && `The work went back: ${back}. That is normal: a Station sends work back until it passes.`;
+  return `${subHead("Stations", visits ? `${flow.steps.length} in order` : "")}${none}${visits || !run.picking ? `<ol>${visits}${missing}</ol>` : ""}${about ? `<p class="hint note">${esc(about)}</p>` : ""}`;
 }
 
-// ---------- Lines ----------
+/** What waits for the person on this Run. The controls are on Needs you; this is the way there. */
+function renderRunWaits(run, panel) {
+  const here = (panel?.inbox?.items ?? []).filter((it) => it.run === run.id).length;
+  const can = (panel?.runs ?? []).find((r) => r.id === run.id);
+  if (!here && !can) return "";
+  const says = here ? `${here === 1 ? "1 item waits" : `${here} items wait`} on this Run.` : can.why === "stopped" ? "This Run is stopped. You can resume it or abandon it." : "All its answers are in, so this Run can go on.";
+  return `<section>${subHead(here ? "Waiting on you" : can.why === "stopped" ? "Stopped" : "All answers in")}<div class="side-panel"><p class="note">${says}</p><a class="btn primary" href="#/needs">Go to Needs you <span aria-hidden="true">→</span></a></div></section>`;
+}
 
-export const renderNoLines = () => `<div class="card">${empty("No Line to show.", "A Line is a set of Stations made for one kind of work. When a project of yours brings its own Line, its Stations and what each waits for show here.")}</div>`;
+const RELATED_MAX = 10;
+
+/** What the records say about this Run besides its Stations: what it delivered, what was decided on its Order, and the Order's other Runs. */
+function renderRecord(vm, run) {
+  // Two projects may both have an Order of this number, and a decision does not say which project it is about
+  const sameNumber = run.item === null ? [] : vm.runs.filter((r) => r.item === run.item);
+  const clear = sameNumber.every((r) => r.agency === run.agency);
+  const about = run.item === null ? null : new RegExp(`^#${run.item}(?!\\d)`);
+  const delivered = vm.deliverables.all.filter((d) => d.run === run.id).map((d) => `<li>${stamp("Delivered", "solid", "✓")} <b class="rel-no">${esc(deliverableName(d))}</b><span class="rel-time">${esc(d.at ?? "time unknown")}</span><p>${esc(d.summary || "No summary is recorded.")}</p></li>`);
+  const decided = about && clear ? vm.decisions.items.filter((d) => about.test(d.subject)).map((d) => `<li>${decisionStamp(d)} <span class="rel-time">${esc(d.at ?? "time unknown")}</span><p>${esc(d.subject)}</p>${d.reason ? `<p class="reason">${esc(d.reason)}</p>` : ""}</li>`) : [];
+  const record = [...delivered, ...decided];
+  const others = sameNumber.filter((r) => r.id !== run.id && r.agency === run.agency);
+  const otherRows = others.slice(0, RELATED_MAX).map((r) => `<li>${runStamp(r)} <a class="link mono" href="${esc(runHref(r.id))}">${esc(r.id)}</a> <span class="rel-time">${esc(r.startText)}</span></li>`);
+  const more = others.length - otherRows.length;
+  return (record.length ? `<section>${subHead("On the record", run.item === null ? "this Run" : `Order #${esc(run.item)}`)}<ul class="related">${record.join("")}</ul></section>` : "") +
+    (others.length ? `<section>${subHead("Other Runs of the Order", `${others.length} listed`)}<ul class="related">${otherRows.join("")}</ul>${more > 0 ? `<p class="hint note">${more} more not listed.</p>` : ""}</section>` : "");
+}
+
+/** Letters a title takes in the big type; a Chinese one is as wide as two others. */
+const titleWidth = (text) => [...text].reduce((n, c) => n + (/[\u2e80-\uffef]/.test(c) ? 2 : 1), 0);
+const TITLE_BIG = 60;
+
+/** The page of one Run. `panel` is the "Waiting on you" list, or null before there is one. */
+export function renderRun(vm, id, panel = null) {
+  const crumb = `<nav class="crumb" aria-label="Breadcrumb"><a href="#/runs"><span aria-hidden="true">←</span> Runs</a><span aria-hidden="true">/</span><span class="crumb-id mono">${esc(id)}</span></nav>`;
+  const title = (text) => `<h1 class="run-title${titleWidth(text) > TITLE_BIG ? " is-long" : ""}" id="run-title" tabindex="-1">${esc(text)}</h1>`;
+  const run = vm.runs.find((r) => r.id === id);
+  if (!run) {
+    if (runsUnknown(vm)) return `${crumb}<header class="run-head">${title(`Run ${id}`)}</header>${unknownList(vm, "Runs")}`;
+    const kept = vm.listsOlderRuns ? `keeps the newest ${vm.runs.length} Runs` : `keeps Runs seen in ${vm.window ? `the last ${formatSpan(vm.window.minutes * 60000)}` : "its time window"}`;
+    return `${crumb}<header class="run-head">${title(`Run ${id}`)}</header>${empty("This Run is not in the current data.", `The data ${esc(kept)}. An older Run's work may still be listed under <a href="#/results">Results</a>.`)}`;
+  }
+  const order = run.ref.url ? `<a href="${esc(run.ref.url)}" target="_blank" rel="noopener noreferrer">${run.item === null ? "Open" : `#${esc(run.item)}`}</a>` : run.item !== null ? `#${esc(run.item)}` : "";
+  const link = deliveredLink(run);
+  const fact = (name, value) => (value ? `<div><dt>${name}</dt><dd>${value}</dd></div>` : "");
+  const facts = `<dl class="facts">${fact("Order", order)}${fact("Agency", esc(run.agency))}${fact("Seat", esc(run.seat))}${fact("Line", esc(run.line))}${fact("Started", esc(run.startedAt ?? ""))}${fact("Ended", esc(run.endedAt ?? (isLive(run) ? "still going" : "")))}${fact(run.endText ? "Took" : "So far", esc(run.totalText ?? ""))}${fact("Delivered", link)}</dl>`;
+  const result = run.result ? `<p class="result">${esc(run.result)}</p>` : run.endText ? empty(link ? "No words on the result are recorded." : "No result is recorded.") : empty("No result yet.", "What the Run delivers, or why it stopped, shows here when it ends.");
+  const beside = renderRunWaits(run, panel) + renderRecord(vm, run);
+  return `${crumb}<header class="run-head"><p class="run-top">${runStamp(run)}<span class="run-id">${esc(run.id)}</span></p>${title(runName(run))}${facts}</header><div class="columns"><div><section>${renderStations(run, runFlow(run, vm.line))}</section><section>${subHead("Result")}${result}</section></div>${beside ? `<aside>${beside}</aside>` : ""}</div>`;
+}

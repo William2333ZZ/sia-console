@@ -51,8 +51,8 @@ test("stage names come from STATION_LABELS everywhere they are shown", () => {
   const vm = buildConsole({ generated_at: at(59), window: { start: at(0), end: "2026-12-14T11:00:00+08:00" }, seats: [{ id: 1, harness: "claude-code", segments }] });
   const timeline = renderTimeline(vm);
   for (const [station, label] of Object.entries(STATION_LABELS)) {
-    assert.ok(timeline.includes(`<span class="seg-text">${label}`), `the ${station} segment reads ${label}`);
-    assert.equal(timeline.split(`<i class="seg-mark"></i></i>${label}</li>`).length, 2, `the legend lists ${label}, once`);
+    assert.ok(timeline.includes(`<b>${label}</b>`), `the ${station} bar reads ${label}`);
+    assert.equal(timeline.split(` aria-hidden="true"></i>${label}</li>`).length, 2, `the legend lists ${label}, once`);
   }
   assert.ok(renderFilters(vm).includes(`data-value="picking">${STATION_LABELS.pick}<`), "the picking filter uses the stage table");
 });

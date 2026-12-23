@@ -1,6 +1,6 @@
-// Classic script, runs before first paint: light only if the user chose it, else dark. Mirrors loadTheme in theme.js.
+// Classic script, runs before first paint: Ink only if the person chose it, else Paper. Mirrors loadTheme in theme.js.
 try {
-  document.documentElement.dataset.theme = localStorage.getItem("sia-theme") === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = localStorage.getItem("sia-theme") === "dark" ? "dark" : "light";
 } catch (e) {
-  document.documentElement.dataset.theme = "dark";
+  document.documentElement.dataset.theme = "light";
 }

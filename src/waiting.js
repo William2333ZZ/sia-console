@@ -132,7 +132,10 @@ export function unapprovedOrders(live) {
   return orders.filter((o) => isObj(o) && isNumber(o.number)).map((o) => ({ n: o.number, title: typeof o.title === "string" ? o.title : "", failed: o.failed === true }));
 }
 export const KERNEL_CHANGE = "Kernel change";
-export const orderKind = (o) => (o.failed ? "Failed Order" : "Order to approve");
+/** An Order that waits for its approval: a new one, and one that failed and is not tried again by itself. */
+export const APPROVE_KINDS = ["Order to approve", "Failed Order"];
+export const orderKind = (o) => APPROVE_KINDS[o.failed ? 1 : 0];
+export const QUESTION_ISSUE = "Question issue";
 
 // ---------- the page's panel state ----------
 
@@ -212,32 +215,57 @@ export function applyWaitingResult(state, request, response) {
 }
 
 const headline = (it) => (it.kind === "question" ? it.text.split("\n").find((l) => l.trim())?.trim() : it.about) || `Item ${it.n}`;
+export const FROM_KEEPER = "From the keeper";
+export const FROM_KERNEL = "From the Kernel";
 /** Who handed a matter up to the person. */
-export const fromWhom = (x) => (x.by === "keeper" ? "From the keeper" : "From the Kernel");
+export const fromWhom = (x) => (x.by === "keeper" ? FROM_KEEPER : FROM_KERNEL);
 
 /**
- * What needs the person, in short, for the icon bar's badge and for Home:
+ * What needs the person, in short: the one source for the menu's count, Home, Factory's and Needs you's figures and the heading
+ * "Waiting on you":
  *   state: "loading" | "offline" (there never was a local server) | "lost" (there was a list, and it cannot be read again) | "setup" (no `sia` command can run yet) | "ok"
- *   items: open inbox items, then what the keeper or the Kernel handed up, then Orders to approve, then open question issues, each { kind, text }; count is how many. When lost, these are the last ones known
+ *   items: open inbox items, then what the keeper or the Kernel handed up, then Orders to approve, then open question issues, each { kind, from, text }; count is how many. When lost, these are the last ones known
  *   resumable: how many Runs are stopped, or have all their answers and can go on
- *   problem: why part of it could not be read ("" when all was), so that nothing reads as "nothing waits" by mistake
- * `serverDown`: the page already knows that nothing answers, before the list's own next poll finds out.
+ *   problem: every part that could not be read, and why ("" when all was), so that nothing reads as "nothing waits" by mistake
+ * `page` is what the page itself knows of the data: `loading`, it has not been read once; `serverDown`, nothing answers, before the
+ * list's own next poll finds out; `gap`, some of the records are missing, and Orders to approve and stopped Runs come from them.
  */
-export function needsSummary(state, serverDown = false) {
+export function needsSummary(state, { loading = false, serverDown = false, gap = false } = {}) {
   const d = state.data;
   if (state.available === false) return { state: "offline", count: 0, items: [], resumable: 0, problem: "" };
-  if (!d) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
+  if (!d || loading) return { state: "loading", count: 0, items: [], resumable: 0, problem: "" };
   const items = [
-    ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), text: headline(it) })),
-    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), text: x.text })),
-    ...(d.kernel ?? []).map((c) => ({ kind: KERNEL_CHANGE, text: c.text })),
-    ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), text: o.title })),
-    ...(d.questions?.list ?? []).map((q) => ({ kind: "Question issue", text: q.title })),
+    ...(d.inbox?.items ?? []).map((it) => ({ kind: labelOf(KINDS, it.kind, "Other"), from: [it.run && `Run ${it.run}`, it.order].filter(Boolean).join(" · "), text: headline(it) })),
+    ...(d.inbox?.handedUp ?? []).map((x) => ({ kind: fromWhom(x), from: `#${x.number}`, text: x.text })),
+    ...(d.kernel ?? []).map((c) => ({ kind: KERNEL_CHANGE, from: `Run ${c.n}`, text: c.text })),
+    ...(d.orders ?? []).map((o) => ({ kind: orderKind(o), from: `#${o.n}`, text: o.title })),
+    ...(d.questions?.list ?? []).map((q) => ({ kind: QUESTION_ISSUE, from: `#${q.number}`, text: q.title })),
   ];
   const known = { count: items.length, items, resumable: d.runs?.length ?? 0 };
   if (state.lost || serverDown) return { state: "lost", ...known, problem: state.lost || "The local server does not answer" };
-  const problem = d.inbox?.error ? `The inbox could not be read: ${d.inbox.error}` : d.inbox?.old ? OLD_SIA : d.questions?.error ? `Question issues could not be read: ${d.questions.error}` : d.runsError ? `Which Runs can go on could not be read: ${d.runsError}` : "";
-  return { state: d.setup ? "setup" : "ok", ...known, problem };
+  if (d.setup) return { state: "setup", ...known, problem: "" };
+  const records = d.home?.local === false ? "Which Runs are stopped or can go on" : "Orders to approve, and Runs that are stopped or can go on,";
+  const problems = [
+    d.inbox?.error && `The inbox could not be read: ${d.inbox.error}`,
+    d.inbox?.old && OLD_SIA,
+    d.questions?.error && `Question issues could not be read: ${d.questions.error}`,
+    d.runsError ? `${records} could not be read: ${d.runsError}` : gap && `${records} are not known in full, because some of SIA's records could not be read.`,
+  ];
+  return { state: "ok", ...known, problem: problems.filter(Boolean).join(" ") };
+}
+
+/** How many things wait, as a figure: "3", "3+" when a part could not be read, null when nobody knows. */
+export function needsFigure({ state, count, problem }) {
+  const whole = state === "ok" && !problem;
+  if (state !== "ok" && state !== "setup") return null;
+  return whole ? String(count) : count ? `${count}+` : null;
+}
+
+/** The same in words, for the menu and the heading "Waiting on you". "" when there is no list to speak of. */
+export function needsCount(needs) {
+  const figure = needsFigure(needs);
+  if (figure === null) return needs.state === "lost" || needs.problem ? "unknown" : "";
+  return figure === "0" ? "clear" : `${figure} open`;
 }
 
 /** What a confirmation says will happen, before the second click. */
