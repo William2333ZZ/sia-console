@@ -408,6 +408,9 @@ h1:focus, h1:focus-visible { outline: none; }
 .slip-text { margin-top: var(--sp-10); font-size: var(--text-read); line-height: 1.75; color: var(--ink-2); white-space: pre-wrap; }
 .slip-text b, .prop-body b { color: var(--ink); }
 .by-agent { margin: var(--sp-8) var(--sp-0); padding: var(--sp-10) var(--sp-14); background: var(--wash); border-left: var(--line-3) solid var(--ink-3); }
+/* Accents stacked on a letter paint far outside their line. They stay with what the agent wrote; tall scripts have the room they need */
+.slip-head, .by-agent, .triage, .order-title { overflow: clip; }
+.slip-head, .triage, .order-title { overflow-clip-margin: var(--sp-6); }
 .slip > .hint { margin-top: var(--sp-14); }
 .triage { margin-top: var(--sp-16); padding-left: var(--sp-16); border-left: var(--line-2) solid var(--ink); }
 .triage-label + p { font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
