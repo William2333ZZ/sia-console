@@ -23,9 +23,10 @@ this computer is not yet the person's.
 - **The key.** Each start makes 32 random bytes, held in memory. The server answers with the empty page to anybody, and with
   data, the inbox, the chat and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
   says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
-  address bar first of all and keeps it in this address's `localStorage`, so that a reload and more tabs work. It is never in
-  a cookie: the browser sends those to every port of this computer. Whoever opens the link for a person must not put it on a
-  command line, which an agent can read.
+  address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
+  reload and more tabs work and an old link locks none of them. It is never in a cookie: the browser sends those to every
+  port of this computer. `sia open` keeps the link in a file that SIA's sandbox hides from the agents, to show it a second
+  time. Whoever opens the link for a person must not put it on a command line, which an agent can read.
 - **The address.** A page that an agent once put on an address can stay there in the browser, as a service worker, and would
   get the next link opened on it. So each start takes a random free port from 49152 to 65535. It is `127.0.0.1` and not
   `localhost`, because an agent may answer on the other address of that name, `::1`.
@@ -297,6 +298,10 @@ but 127.0.0.1 the passcode can be read on the way, so put it behind something th
 nowhere else.
 
 A login gives the browser a cookie and the page a key, and the data needs both. The cookie alone would not do: the browser
-sends it to every program that listens on that host. Where SIA's agents run on the same computer, two things stay open. While
-`serve.py` is off, an agent on macOS can listen on its port and show a login form of its own, so type the passcode only when
-you know that it runs. And an agent that gets there through a proxy can keep the login locked with wrong tries.
+sends it to every program that listens on that host. The cookie has the port in its name, so that two such pages on one host
+keep a login each. A login lasts twelve hours, or until `serve.py` stops. After that the page is locked, with a link to
+`/login`, which asks for the passcode.
+
+Where SIA's agents run on the same computer, two things stay open. While `serve.py` is off, an agent on macOS can listen on
+its port and show a login form of its own, so type the passcode only when you know that it runs. And an agent that gets
+there through a proxy can keep the login locked with wrong tries.

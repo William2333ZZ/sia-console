@@ -51,9 +51,11 @@ Two ways, both by a real click (`isTrusted`), and no others:
 ## The server
 
 - Node's own modules only. It listens on 127.0.0.1 only, on a new random port at each start unless a port is named.
-- **Only the empty page is served without the key** ([why](docs/design.md#the-key-and-the-address)). The key is in the link after
-  `#` and in memory. It never goes into an answer, a cookie, a file, a log, a command line or a program's environment.
-  In the page every request goes through `ask()`. A new endpoint joins the list in `test/key.test.js`.
+- **Only the empty page is served without the key** ([why](docs/design.md#the-key-and-the-address)). The server has the key
+  in memory and prints it in the link, after `#`. Two others keep it: the page, in this address's `localStorage`, and
+  `sia open`, in a file that SIA's sandbox hides from the agents. It never goes into an answer, a cookie, a log, a command
+  line or a program's environment, and the console writes it to no file. In the page every request goes through `ask()`. A
+  new endpoint joins the list in `test/key.test.js`.
 - Every request also passes `allowedRequest`: the Host is this port on this computer, and a POST has this page's Origin and a
   JSON body. Every endpoint of the panel is a POST, reading included. A new one needs its own test without an Origin
   (`test/waiting-server.test.js`).
