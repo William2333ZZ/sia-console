@@ -719,7 +719,6 @@ export function buildDecisions(raw, now, limit = DECISION_LIMIT) {
       const kind = str(d.kind);
       return {
         kind,
-        known: Object.hasOwn(DECISION_LABELS, kind),
         kindLabel: labelOf(DECISION_LABELS, kind),
         subject: str(d.subject),
         reason: str(d.reason),
@@ -1186,7 +1185,7 @@ export function buildConsole(data, opts = {}) {
     capacities: buildCapacities(d.capacity, viewed),
     paused: buildPaused(d.paused),
     window: win ? { minutes: win.minutes, from: formatClockMs(win.start, win), to: formatClockMs(win.end, win) } : null,
-    view: view ? { minutes: view.minutes, from: formatClockMs(view.start, view) } : null,
+    view: view ? { minutes: view.minutes, from: formatClockMs(view.start, view), to: formatClockMs(view.end, view) } : null,
     ticks: buildTicks(view),
     nowPct: nowPct(now, view),
     filters,

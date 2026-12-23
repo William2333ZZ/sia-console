@@ -115,7 +115,8 @@ export function renderRange({ window: win, view }) {
   return button(RANGE_MINUTES, `${RANGE_MINUTES} min`) + button(win.minutes, "Whole window");
 }
 
-export const renderWindow = ({ window: w }) => (w ? `${esc(w.from)} → ${esc(w.to)} · ${n(w.minutes)} min` : "Window unknown");
+/** The time that the timeline shows. */
+export const renderWindow = ({ view: w }) => (w ? `${esc(w.from)} → ${esc(w.to)} · ${n(w.minutes)} min` : "Window unknown");
 
 /** One Station of one Run, as a link to that Run. `past`: the Run is over on this Seat, so it stands back behind the one at work. */
 function renderBar(s, { key, past }) {

@@ -279,7 +279,6 @@ test("决策：在想排最前，其余按时间新的在上；未知种类原�
   ], Date.parse("2026-12-10T12:00:00+08:00"));
   assert.deepEqual(d.items.map((i) => i.subject), ["B", "D", "C", "A"]);
   assert.equal(d.items[2].kindLabel, "<怪>");
-  assert.equal(d.items[2].known, false);
   assert.equal(d.thinking, 2);
   assert.equal(buildDecisions(undefined).total, 0);
   assert.equal(buildDecisions([null, 3, "x"]).total, 0);

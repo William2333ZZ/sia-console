@@ -295,7 +295,7 @@ test("the last 30 minutes: the timeline shows that part of the window only, and 
   assert.equal(bars(part.timeline).length, 1);
   assert.match(bars(part.timeline)[0], /left:0%;width:50%[\s\S]*starts before the window/);
   assert.match(part.range, /data-range="30" aria-pressed="true"/);
-  assert.equal(part["factory-window"], whole["factory-window"], "the data's window stays what it is");
+  assert.deepEqual([whole, part].map((x) => x["factory-window"]), ["10:00 → 12:00 · 120 min", "11:30 → 12:00 · 30 min"], "the time named is the time shown");
   const short = { ...data, window: { start: "2026-12-10T11:30:00+08:00", end: WIN.end } };
   assert.equal(renderConsole(buildConsole(short)).range, "");
   assert.equal(renderConsole(buildConsole({})).range, "");
