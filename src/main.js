@@ -337,6 +337,19 @@ async function actOnCard(action, id) {
 export const WAITING_POLL_MS = 30000;
 let waiting = initialWaiting();
 
+/**
+ * Brings the person to how their click went when that stands above the list, because the place they clicked is gone. Whoever
+ * types an answer by then is left alone. False when it does not stand there.
+ */
+function showSaid() {
+  const el = document.getElementById("waiting-said");
+  if (el && !document.activeElement?.dataset.wDraft) {
+    el.scrollIntoView({ block: "nearest" });
+    el.focus({ preventScroll: true });
+  }
+  return el !== null;
+}
+
 async function requestWaiting(request) {
   waiting = { ...waiting, busy: request.action !== "list" };
   paintSummaries();
@@ -359,7 +372,10 @@ async function requestWaiting(request) {
   }
   waiting = applyWaitingResult(waiting, request, response);
   paintSummaries();
-  if (request.action !== "list") requestWaiting({ action: "list", body: {} });
+  if (request.action === "list") return;
+  const shown = showSaid();
+  await requestWaiting({ action: "list", body: {} });
+  if (!shown) showSaid();
 }
 
 async function pollWaiting() {

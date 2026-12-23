@@ -27,6 +27,7 @@ const ITEMS = [
   ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause." }),
   ask(14, "approval", { run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?' }),
 ];
+const NEXT = "Everything Run 316 waited for is answered."; // what the fake says after the word on the item
 const LIVE = { runs: [{ id: "a-0315", state: "waiting", item: 82, title: "Panel" }, { id: "a-0310", state: "stopped", item: 7, title: "Old" }, { id: "a-0317", state: "waiting" }, { id: "a-0318", state: "running" }] };
 const ISSUE = (number, label, title) => ({ number, title, body: "", labels: [{ name: label }], author: { login: "sia-leader" }, updatedAt: "2026-12-11T08:00:00Z", comments: [] });
 
@@ -214,7 +215,7 @@ test("a click counts only for the item the page showed: gone, or with another te
   assert.deepEqual(siaWrites(), []);
 });
 
-test("each action runs sia with exactly the expected argument list, and returns the line it printed", async () => {
+test("each action runs sia with exactly the expected argument list, and returns all that it said", async () => {
   fresh();
   const s = await boot();
   const run = async (action, body) => {
@@ -222,9 +223,9 @@ test("each action runs sia with exactly the expected argument list, and returns 
     assert.equal(r.status, 200, `${action}: ${r.text}`);
     return r.json().result;
   };
-  assert.equal(await run("answer", { n: 12, text: "Use SQLite." }), "Item 12 answered.");
-  assert.equal(await run("accept", { n: 14 }), "Item 14 approved.");
-  assert.equal(await run("reject", { n: 13, reason: "keep the clause" }), "Item 13 not approved.");
+  assert.equal(await run("answer", { n: 12, text: "Use SQLite." }), `Item 12 answered.\n${NEXT}`);
+  assert.equal(await run("accept", { n: 14 }), `Item 14 approved.\n${NEXT}`);
+  assert.equal(await run("reject", { n: 13, reason: "keep the clause" }), `Item 13 not approved.\n${NEXT}`);
   assert.equal(await run("stop", { confirm: true }), "Stopped.");
   assert.equal(await run("resume", { n: 310 }), "Run 310 goes on.");
   assert.equal(await run("abandon", { n: 310, confirm: true }), "Run 310 is abandoned.");
@@ -239,7 +240,7 @@ test("each action runs sia with exactly the expected argument list, and returns 
   assert.deepEqual((await list(s.port)).inbox.items, [], "handled items have left the list");
 
   fresh();
-  assert.equal(await run("accept", { n: 14, note: "go ahead" }), "Item 14 approved.");
+  assert.equal(await run("accept", { n: 14, note: "go ahead" }), `Item 14 approved.\n${NEXT}`);
   assert.deepEqual(siaWrites(), [["--home", HOME, "accept", "14", "go ahead"]]);
   assert.deepEqual((await list(s.port)).inbox.items.map((i) => i.n), [13, 12]);
 });

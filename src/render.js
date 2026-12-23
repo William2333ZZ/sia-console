@@ -682,7 +682,7 @@ export function renderWaiting(st, page = {}) {
   const how = said(st);
   const says = [
     lost && `<p class="err" role="alert"><b>What waits for you now is unknown.</b> ${esc(needs.problem)}. Anything below is from the last answer.</p>`,
-    !parts.some((part) => part.includes(how)) && how,
+    !parts.some((part) => part.includes(how)) && `<div id="waiting-said" tabindex="-1">${how}</div>`,
     st.busy && `<p class="note" role="status">Working…</p>`,
     d.setup && `<div class="note" role="status">${stamp("Not set up", "thick", "?")}${esc(d.setup.text)}<code class="command">${esc(d.setup.command)}</code></div>`,
   ].filter(Boolean).join("");

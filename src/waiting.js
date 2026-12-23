@@ -192,7 +192,7 @@ export function clickWaiting(state, click) {
 }
 
 /**
- * The state after the server answered a request: the handled item leaves the list and the command's result line is kept.
+ * The state after the server answered a request: the handled item leaves the list and what the command said is kept.
  * `lost` is why the last listing failed: the items stay on the page, but nobody knows whether they still wait, or what else does.
  */
 export function applyWaitingResult(state, request, response) {

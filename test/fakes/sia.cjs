@@ -28,7 +28,7 @@ if (s.refuse && s.refuse[cmd]) {
 const done = fs.existsSync(here("sia-done.json")) ? JSON.parse(fs.readFileSync(here("sia-done.json"), "utf8")) : [];
 const handle = (said) => {
   fs.writeFileSync(here("sia-done.json"), JSON.stringify([...done, Number(rest[0])]));
-  process.stdout.write(`Written down.\nItem ${rest[0]} ${said}.\n`);
+  process.stdout.write(`Item ${rest[0]} ${said}.\nEverything Run 316 waited for is answered.\n`);
 };
 
 if (cmd === "inbox" && s.old && rest.length) fail(`usage: sia [-h] --home HOME ...\nsia: error: unrecognized arguments: ${rest.join(" ")}`, 2);

@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 const TIMEOUT_MS = 60000;
 const SAID_MAX = 4000;
+const cut = (text) => (text.length > SAID_MAX ? `${text.slice(0, SAID_MAX)}…` : text);
 const lastLine = (text) => String(text ?? "").trim().split("\n").filter((l) => l.trim()).at(-1)?.trim() ?? "";
 
 /**
@@ -18,7 +19,7 @@ export function runSia({ bin, home, args, env }) {
     execFile(bin, ["--home", home, ...args], { env, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       const why = err.code === "ENOENT" ? `cannot run ${bin} (no such program)` : err.killed ? `sia ${args[0]} did not finish in ${TIMEOUT_MS / 1000} seconds` : [stdout.trim(), lastLine(stderr)].filter(Boolean).join("\n") || err.message;
-      reject(new Error(why.length > SAID_MAX ? `${why.slice(0, SAID_MAX)}…` : why));
+      reject(new Error(cut(why)));
     });
   });
 }
@@ -35,5 +36,5 @@ export async function addOrder({ bin, home, dir, place, title, body, env }) {
   }
 }
 
-/** The line a command printed last: what the owner is shown as its result. */
-export const resultLine = (stdout) => lastLine(stdout).slice(0, 500) || "(the command printed nothing)";
+/** What the owner is shown of a command that succeeded: all it said. What an answer led to comes after the word on the answer. */
+export const saidOf = (stdout) => cut(stdout.trim()) || "(the command printed nothing)";
