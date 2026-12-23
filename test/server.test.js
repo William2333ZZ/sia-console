@@ -61,15 +61,16 @@ test("only this machine's own page may call the server", () => {
   const P = 8790;
   for (const ok of [
     { method: "GET", host: "127.0.0.1:8790" },
-    { method: "GET", host: "localhost:8790" },
     { method: "POST", host: "127.0.0.1:8790", origin: "http://127.0.0.1:8790" },
-    { method: "POST", host: "localhost:8790", origin: "http://localhost:8790" },
   ])
     assert.equal(allowedRequest(ok, P), null, JSON.stringify(ok));
   for (const bad of [
     { method: "GET" },
     { method: "GET", host: "evil.com" },
     { method: "GET", host: "127.0.0.1" },
+    { method: "GET", host: "localhost:8790" }, // an agent may answer on the IPv6 address of that name
+    { method: "POST", host: "localhost:8790", origin: "http://localhost:8790" },
+    { method: "POST", host: "127.0.0.1:8790", origin: "http://localhost:8790" },
     { method: "GET", host: "127.0.0.1:9999" },
     { method: "GET", host: "127.0.0.1:8790", origin: "http://evil.com" },
     { method: "POST", host: "127.0.0.1:8790" },

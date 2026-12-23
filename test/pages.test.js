@@ -85,9 +85,9 @@ test("what needs you: open inbox items and question issues; not loaded, no serve
 test("the page has one section per address, only Home open before the script runs, each with one h1", () => {
   const html = read("../index.html");
   const sections = [...html.matchAll(/<section class="page[^>]*data-page="(\w+)"([^>]*)>/g)];
-  assert.deepEqual(sections.map((m) => m[1]).sort(), [...PAGES.map((p) => p.id), "run"].sort());
+  assert.deepEqual(sections.map((m) => m[1]).sort(), [...PAGES.map((p) => p.id), "run", "locked"].sort());
   assert.deepEqual(sections.filter((m) => !/\bhidden\b/.test(m[2])).map((m) => m[1]), ["home"]);
-  assert.equal((html.match(/<h1 /g) ?? []).length, PAGES.length, "the Run page writes its own");
+  assert.equal((html.match(/<h1 /g) ?? []).length, PAGES.length + 1, "the Run page writes its own");
 });
 
 test("a redraw can find what had the keyboard focus again: a heading by its id, a link by its address, a block by its key", () => {

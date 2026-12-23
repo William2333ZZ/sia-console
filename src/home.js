@@ -30,7 +30,7 @@ export function figures(vm, needs) {
   };
 }
 
-const START_AGAIN = "Start it again with npm start; this page then goes on by itself.";
+const START_AGAIN = "Open it again with sia open or npm start: it gets a new link. Then close this tab.";
 
 /**
  * The one line on Home: { tone: "on" | "wait" | "idle" | "off", text, why }.
@@ -101,7 +101,7 @@ export function firstSteps({ vm, waiting, chat }) {
     ? "Write it on the Needs you page, under Place an Order."
     : `Write it in the box above. The leader makes an Order card, and you click ${inHome ? "File Order" : "File on GitHub"}.`;
   const steps = [
-    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the address it prints.", command: "npm start -- --home ~/sia-home" },
+    { id: "open", title: "Open the console", done: waiting.available === true && !waiting.lost, text: waiting.available && !waiting.lost ? "The local server is running." : "In the console's folder, run this and open the link it prints.", command: "npm start -- --home ~/sia-home" },
     { id: "connect", title: "Connect your factory", done: Boolean(d) && !d.setup && !inboxError && live && !stale, text: connect, command: d?.setup?.command ?? "" },
     {
       id: "project",

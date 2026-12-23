@@ -11,7 +11,7 @@ const DEFAULTS = {
   liveJson: null,
   readDirs: [],
   exportArgs: [],
-  port: 8790,
+  port: null,
   model: null,
   proxy: null,
   exportSeconds: 5,
@@ -37,7 +37,7 @@ export function readSettings(dir) {
   const unknown = Object.keys(said).filter((k) => !Object.hasOwn(DEFAULTS, k));
   const problems = [
     unknown.length > 0 && `unknown settings: ${unknown.join(", ")}`,
-    !isPort(c.port) && "port must be an integer from 0 to 65535",
+    c.port !== null && !isPort(c.port) && "port must be an integer from 0 to 65535",
     c.goalRepo !== null && !(typeof c.goalRepo === "string" && REPO.test(c.goalRepo)) && "goalRepo must be owner/name",
     c.orderRepos !== null && !(Array.isArray(c.orderRepos) && c.orderRepos.every((r) => typeof r === "string" && REPO.test(r))) && "orderRepos must be a list of owner/name",
     c.liveJson !== null && !(typeof c.liveJson === "string" && isAbsolute(c.liveJson)) && "liveJson must be an absolute path",

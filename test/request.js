@@ -5,11 +5,13 @@ import http from "node:http";
 import { Readable } from "node:stream";
 
 const handlers = new Map();
+const keys = new Map();
 let connectRefused = false;
 
 /** Call once per started server, so a request to its port can be handed over when connecting is not allowed. */
 export function register(server) {
   handlers.set(server.port, server.handle);
+  keys.set(server.port, server.link.split("#key=")[1]);
   return server;
 }
 
@@ -66,8 +68,10 @@ function handedOver(port, { method, path, headers, body }) {
   });
 }
 
+/** One request, as the page sends it: with the key that came with the link. A header that is null is left out. */
 export async function request(port, { method = "GET", path = "/", headers = {}, body } = {}) {
-  const r = { method, path, headers: { Host: `127.0.0.1:${port}`, ...headers }, body };
+  const all = { Host: `127.0.0.1:${port}`, "X-SIA-Key": keys.get(port), ...headers };
+  const r = { method, path, headers: Object.fromEntries(Object.entries(all).filter(([, v]) => v != null)), body };
   if (!connectRefused) {
     try {
       return await overSocket(port, r);

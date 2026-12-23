@@ -7,11 +7,43 @@ import { FIND_ALL, listRuns, pickFrom } from "./runs.js";
 import { focusPath } from "./focus.js";
 import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
-import { loadTheme, saveTheme, toggleTheme, themeButton } from "./theme.js";
+import { keepKey, keptKey, keyHeaders, keyIn } from "./key.js";
+import { loadTheme, themeCookie, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
 /** Blocks that take no room when they are empty. */
 const HIDE_EMPTY = ["banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "steps", "latest"];
+
+// ---- The key: it comes with the link, after "#", and leaves the address bar before anything else happens ----
+let ownKey = null;
+function takeKey() {
+  const key = keyIn(location.hash);
+  if (!key) return;
+  history.replaceState(null, "", "#/");
+  ownKey = key;
+  keepKey(globalThis.localStorage, key);
+}
+takeKey();
+let locked = ""; // the server does not know this page: its words, "" while it does
+
+/**
+ * Asks the server, with the key. While the server does not know the page, the page says how to get in. What only reads waits
+ * until then; a click ends with the server's answer, so that nothing a person asked for happens later by itself.
+ */
+async function ask(url, { body, waits = body === undefined } = {}) {
+  for (;;) {
+    const headers = keyHeaders(keptKey(globalThis.localStorage, ownKey));
+    const post = body === undefined ? { headers } : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    const res = await fetch(url, { cache: "no-store", ...post });
+    const why = res.status === 401 ? ((await res.clone().json().catch(() => null))?.error ?? "This page has to be opened again.") : "";
+    if (why !== locked) {
+      locked = why;
+      showPage();
+    }
+    if (!why || !waits) return res;
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+}
 
 let selection = {};
 let range = null; // minutes of the window that the timeline shows; null is all of it
@@ -137,12 +169,15 @@ let freshVisit = false; // a followed link starts at the top; the back button re
 const pageTitle = () => document.querySelector("[data-page]:not([hidden]) h1");
 
 function showPage() {
-  const page = route.run ? "run" : route.page;
+  const page = locked ? "locked" : route.run ? "run" : route.page;
+  slotOf("locked").textContent = locked;
+  document.querySelector(".nav-wrap").hidden = locked !== "";
   for (const el of document.querySelectorAll("[data-page]")) el.hidden = el.dataset.page !== page;
-  document.title = `${route.run || PAGES.find((p) => p.id === route.page).label} · SIA console`;
+  document.title = `${locked ? "Locked" : route.run || PAGES.find((p) => p.id === route.page).label} · SIA console`;
 }
 
 globalThis.addEventListener("hashchange", () => {
+  takeKey(); // the link put into a tab that has this address already
   const before = route;
   scrolls.set(shownHash, scrollY);
   shownHash = location.hash;
@@ -166,7 +201,7 @@ globalThis.addEventListener("resize", () => {
 });
 
 async function fetchJson(url) {
-  const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+  const res = await ask(`${url}?t=${Date.now()}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const text = await res.text();
   try {
@@ -204,7 +239,7 @@ async function tick() {
   if (serverBack && waiting.available && !waiting.busy) requestWaiting({ action: "list", body: {} });
 }
 
-let theme = loadTheme(globalThis.localStorage);
+let theme = loadTheme(document.cookie);
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
   const button = document.getElementById("theme-toggle");
@@ -249,12 +284,10 @@ const paintChatSoon = () => {
   chatFrame ||= requestAnimationFrame(paintChat);
 };
 
-const postJson = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
 /** Reads the chat log; while leader is replying (after a page reload, say) reads again every 1.5 s. Local server only, no model call. */
 async function loadChat() {
   try {
-    const res = await fetch("./api/chat", { cache: "no-store" });
+    const res = await ask("./api/chat");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const v = await res.json();
     chat = { ...chat, available: true, leader: v.leader, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
@@ -271,7 +304,7 @@ async function sendChat(text, input) {
   paintChatSoon();
   let accepted = false;
   try {
-    const res = await postJson("./api/chat", { text });
+    const res = await ask("./api/chat", { body: { text } });
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -301,7 +334,7 @@ async function actOnCard(action, id) {
   chat = { ...chat, busyCards: new Set([...chat.busyCards, id]), notice: "" };
   paintChatSoon();
   try {
-    const res = await postJson(`./api/proposals/${encodeURIComponent(id)}/${action}`, {});
+    const res = await ask(`./api/proposals/${encodeURIComponent(id)}/${action}`, { body: {} });
     const out = await res.json().catch(() => ({}));
     if (out.proposal) chat = { ...chat, messages: replaceCard(chat.messages, res.ok ? out.proposal : { ...out.proposal, error: out.proposal.error ?? out.error }) };
     else if (!res.ok) chat = { ...chat, notice: out.error ?? `HTTP ${res.status}` };
@@ -321,7 +354,7 @@ async function requestWaiting(request) {
   paintSummaries();
   let response;
   try {
-    const res = await postJson(`./api/waiting/${request.action}`, request.body);
+    const res = await ask(`./api/waiting/${request.action}`, { body: request.body, waits: request.action === "list" });
     const out = await res.json().catch(() => null);
     if (request.action === "list" && !res.ok && waiting.available !== true) {
       // The page is not served by the local server (a static server has no such endpoint)
@@ -408,7 +441,7 @@ document.addEventListener("click", (e) => {
   }
   if (e.target.closest?.("#theme-toggle")) {
     theme = toggleTheme(theme);
-    saveTheme(globalThis.localStorage, theme);
+    document.cookie = themeCookie(theme);
     applyTheme();
     return;
   }

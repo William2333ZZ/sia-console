@@ -23,7 +23,7 @@ function real(path) {
 }
 
 /**
- * What startServer needs: { home, sia, stateDir, port, liveJson, … }, the settings with the command line over them, and `unused`,
+ * What startServer needs: { home, sia, stateDir, port (null: a new one each time), liveJson, … }, the settings with the command line over them, and `unused`,
  * a line on what in the settings file's folder does not count for this home, or null.
  * The home is --home, else the settings file's, else SIA_HOME as for `sia` itself. The home the settings file names has its chat
  * and data beside that file; any other gets a folder of its own under homes/.

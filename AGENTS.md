@@ -6,7 +6,7 @@ what it does and `docs/design.md` for settings, data and formats.
 ## Run and test
 
 - `npm test` is the gate. It needs Node 22+ and python3, and installs nothing.
-- `npm start -- --home <SIA home>` opens it. For a home to try things on, run `bin/sia demo` in a clone of SIA.
+- `npm start -- --home <SIA home>` starts it and prints the link that opens it. For a home to try things on, run `bin/sia demo` in a clone of SIA.
 - Never try things out with the real `claude` or `gh`: a message uses the owner's plan, and a filed card is a real issue.
   Copy `test/fakes/claude.cjs` and `gh.cjs` to a folder as `claude` and `gh`, with the `claude-script.json` and
   `gh-script.json` they answer from, and put it first on `PATH`.
@@ -50,8 +50,11 @@ Two ways, both by a real click (`isTrusted`), and no others:
 
 ## The server
 
-- Node's own modules only. It listens on 127.0.0.1 only.
-- Every request passes `allowedRequest`: the Host is this port on this computer, and a POST has this page's Origin and a
+- Node's own modules only. It listens on 127.0.0.1 only, on a new random port at each start unless a port is named.
+- **Only the empty page is served without the key** ([why](docs/design.md#the-key-and-the-address)). The key is in the link after
+  `#` and in memory. It never goes into an answer, a cookie, a file, a log, a command line or a program's environment.
+  In the page every request goes through `ask()`. A new endpoint joins the list in `test/key.test.js`.
+- Every request also passes `allowedRequest`: the Host is this port on this computer, and a POST has this page's Origin and a
   JSON body. Every endpoint of the panel is a POST, reading included. A new one needs its own test without an Origin
   (`test/waiting-server.test.js`).
 - Programs are started with an argument list, never through a shell. Text is one argument, unchanged; empty, over 8000

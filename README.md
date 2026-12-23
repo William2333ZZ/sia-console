@@ -16,7 +16,10 @@ cd sia-console
 npm start -- --home ~/sia-home
 ```
 
-Then open <http://127.0.0.1:8790/>. Ctrl+C in the terminal stops the console, and SIA goes on without it.
+Then open the link that it prints. Ctrl+C in the terminal stops the console, and SIA goes on without it.
+
+The link is the key to the page. Each start makes a new one, on a new address, and the old one opens nothing any more. Do
+not give it to anybody: with it they can do on the page what you can. When a page has ended, close its tab.
 
 No home yet? `bin/sia demo`, in your clone of SIA, makes a sample one and needs no account. At its end it prints
 where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is that `sia-home` folder.
@@ -25,7 +28,7 @@ where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is tha
 |---|---|
 | `--home <folder>` | Always, unless you exported `SIA_HOME` as SIA's own README does. |
 | `--sia <folder>` | Your clone of SIA is not beside the console. |
-| `--port <number>` | Port 8790 is taken, or you want two homes open at once. |
+| `--port <number>` | You want the same port at each start, for a tunnel perhaps. It costs some safety: see [docs/design.md](docs/design.md#the-key-and-the-address). |
 
 ## What you see
 
@@ -58,7 +61,8 @@ It cannot:
 - approve an Order. You do that in a terminal with `sia approve <number>`, and nothing runs before;
 - change SIA's configuration, limits or logins;
 - file to a project or repository that your home does not name;
-- be opened from another computer. It listens on 127.0.0.1 only, and refuses requests from other web sites.
+- be opened from another computer, or without its link. It listens on 127.0.0.1 only, and refuses requests from other web
+  sites and from programs that do not have the link, SIA's own agents among them.
 
 The leader has three tools, and all of them only read. It cannot change files, run commands or file anything itself.
 
@@ -76,7 +80,8 @@ It works without some programs, and says on the page what is missing:
 | `Not started: name your SIA home` | Add `-- --home <folder>`. The first `--` is needed, or npm keeps the option for itself. |
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
-| `Port 8790 is already in use` | Add `--port 8791`. |
+| `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
+| `Open this page with its link` | Use the link in the terminal where the console runs, or run `sia open`. |
 | `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
 | `This SIA is too old` | In your clone of SIA, run `git fetch --tags`, then `sia switch-kernel <tag> --repo .` with the newest release's tag (SIA's README, Upgrade). Then click Refresh. |
 | The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
