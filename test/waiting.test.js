@@ -191,7 +191,7 @@ test("the panel lists each item with its number, kind, Order, Run and full text,
   assert.match(html, /<b class="slip-n">#12<\/b><span class="stamp solid"><span>Question<\/span><\/span><span class="slip-meta">Run <a href="#\/runs\/a-0315">a-0315<\/a> · #82<\/span>/);
   assert.match(html, /<b class="slip-n">#14<\/b><span class="stamp accent"><span>Approval<\/span><\/span><span class="slip-meta">Run <a href="#\/runs\/a-0316">a-0316<\/a><\/span><\/p><h3 class="slip-head">spec<\/h3>/);
   assert.match(html, /<h3 class="slip-head">a change to the locked tickets<\/h3><div class="slip-text">Change ticket 2: drop the dark-mode clause\.<\/div>/);
-  assert.match(html, /<h3 class="slip-head">Which database should I use\?<\/h3><div class="slip-text"><b>## Options<\/b>\n {2}1\. Postgres\n {2}2\. SQLite<\/div><div class="triage"><p class="triage-label">Triage suggests<\/p><p>Triage agent&#39;s suggestion: SQLite<\/p><\/div>/, "the suggestion stands apart from what was asked");
+  assert.match(html, /<h3 class="slip-head">Which database should I use\?<\/h3><div class="slip-text">\n<b>## Options<\/b>\n {2}1\. Postgres\n {2}2\. SQLite<\/div><div class="triage"><p class="triage-label">Triage suggests<\/p><p>Triage agent&#39;s suggestion: SQLite<\/p><\/div>/, "the suggestion stands apart from what was asked");
   assert.doesNotMatch(html, /<h3 class="slip-head">Order #82/, "an Order's number is said once");
   assert.match(renderWaiting(state({}, { inbox: INBOX({ items: [item(1, "question", { order: null, about: "Order #4", run: null })] }) })), /<span class="slip-meta">Run not stated<\/span><\/p><h3 class="slip-head">Order #4<\/h3>/);
   const of = (n) => buttons(html).filter((b) => b.includes(`data-n="${n}"`)).map((b) => /data-w="(\w+)"/.exec(b)[1]);
@@ -309,7 +309,13 @@ test("the short first line of a question is set larger; with what follows it is 
     return [/<h3 class="slip-head">([\s\S]*?)<\/h3>/.exec(html)?.[1] ?? "", (/<div class="slip-text">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<\/?(b|code)>/g, "")];
   };
   assert.deepEqual(parts("Which one?"), ["Which one?", ""]);
-  assert.deepEqual(parts("Which one?\n\n  1. a\n\n  2. b\n"), ["Which one?", "  1. a\n\n  2. b\n"]);
+  assert.deepEqual(parts("Which one?\n\n  1. a\n\n  2. b\n"), ["Which one?", "\n  1. a\n\n  2. b\n"]);
+  for (const text of ["Which  one?\n\n\n\n  1. a", "One?\n \n\tb", "Only one line?  "]) {
+    const [head, rest] = parts(text);
+    assert.equal(rest ? `${head}\n${rest}` : head, text, "every line break and space is on the page");
+  }
+  const about = "a change to  the tickets\n  1. first\n\n  2. second";
+  assert.deepEqual(parts("Take it?", { kind: "approval", about }), [about, "Take it?"], "what it is about is shown whole as well");
   const long = "字".repeat(141);
   assert.deepEqual(parts(`${long}\nx`), ["", `${long}\nx`], "a long one stays in the reading size, whole");
   assert.deepEqual(parts("```\ncode\n```"), ["", "```\ncode\n```"]);

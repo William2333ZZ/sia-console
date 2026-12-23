@@ -216,7 +216,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .prop.is-dropped .prop-title { text-decoration: line-through; }
 .prop-kicker { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-10); }
 .prop-repo { letter-spacing: 0; text-transform: none; }
-.prop-title { margin-top: var(--sp-10); font-size: var(--text-card); font-weight: 700; line-height: 1.38; letter-spacing: var(--track-close); }
+.prop-title { margin-top: var(--sp-10); font-size: var(--text-card); font-weight: 700; line-height: 1.38; letter-spacing: var(--track-close); white-space: pre-wrap; }
 .prop-body { margin-top: var(--sp-8); font-size: var(--text-body); line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
 .prop-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); margin-top: var(--sp-16); }
 .prop > .hint, .prop > .err { margin-top: var(--sp-12); }
@@ -378,7 +378,7 @@ h1:focus, h1:focus-visible { outline: none; }
 .st-bar i { display: block; height: 100%; min-width: var(--line-2); }
 .st-dur { text-align: right; color: var(--ink-2); }
 .st-note { grid-column: 3 / -1; display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); }
-.result { max-width: var(--read-max); padding: var(--sp-16) 0 var(--sp-8); font-size: var(--text-card); font-weight: 500; line-height: 1.75; }
+.result { max-width: var(--read-max); padding: var(--sp-16) 0 var(--sp-8); font-size: var(--text-card); font-weight: 500; line-height: 1.75; white-space: pre-wrap; }
 
 .side-panel { margin-top: var(--sp-16); }
 .side-panel .note { margin: 0 0 var(--sp-14); }
@@ -398,8 +398,8 @@ h1:focus, h1:focus-visible { outline: none; }
 .slip-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-10); }
 .slip-n { font: 700 var(--text-seat)/0.9 var(--display); letter-spacing: var(--track-close); }
 .slip-meta { margin-left: auto; }
-.slip-head { margin-top: var(--sp-16); font-size: var(--text-slip); font-weight: 700; line-height: 1.42; letter-spacing: var(--track-close); }
-/* What a person decides on is set in full: every line break and mark, no height limit */
+/* What a person decides on is set as it was written: every line break, space and mark, no height limit */
+.slip-head { margin-top: var(--sp-16); font-size: var(--text-slip); font-weight: 700; line-height: 1.42; letter-spacing: var(--track-close); white-space: pre-wrap; }
 .slip-text { margin-top: var(--sp-10); font-size: var(--text-read); line-height: 1.75; color: var(--ink-2); white-space: pre-wrap; }
 .slip-text b, .prop-body b { color: var(--ink); }
 .slip > .hint { margin-top: var(--sp-14); }
@@ -417,7 +417,7 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .order-card .slip-meta, .order-card .hint, .order-card .hint code { color: var(--panel-muted); }
 .order-card .stamp { color: var(--panel-accent); }
 .order-card .stamp.failed { color: var(--panel-danger); }
-.order-title { margin-top: var(--sp-14); font-size: var(--text-card); font-weight: 700; line-height: 1.5; }
+.order-title { margin-top: var(--sp-14); font-size: var(--text-card); font-weight: 700; line-height: 1.5; white-space: pre-wrap; }
 .order-card .hint { margin-top: var(--sp-10); }
 .cmd { display: flex; align-items: stretch; margin-top: var(--sp-16); border: var(--line) solid var(--panel-rule); }
 .cmd code { flex: 1; min-width: 0; padding: var(--sp-12) var(--sp-14); font: 600 var(--text-note)/1.5 var(--mono); }
@@ -431,11 +431,11 @@ textarea.draft { min-height: var(--draft-text); resize: vertical; }
 .side-label { margin-top: var(--sp-20); }
 .run-row { margin-top: var(--sp-14); padding: var(--sp-14) 0; border-block: var(--line) solid var(--rule); }
 .run-row + .run-row { margin-top: 0; border-top: 0; }
-.run-row-title { margin-top: var(--sp-8); font-size: var(--text-body); font-weight: 500; line-height: 1.6; color: var(--ink-2); }
+.run-row-title { margin-top: var(--sp-8); font-size: var(--text-body); font-weight: 500; line-height: 1.6; color: var(--ink-2); white-space: pre-wrap; }
 .run-row ~ .hint, .settled { margin-top: var(--sp-12); }
 .settled { font-size: var(--text-note); line-height: 1.6; color: var(--ink-2); }
 .settled summary { cursor: pointer; font-weight: 600; }
-.settled li { padding: var(--sp-6) 0; }
+.settled li { padding: var(--sp-6) 0; white-space: pre-wrap; }
 .printed { margin-top: var(--sp-12); padding: var(--sp-14); background: var(--surface); font: 400 var(--text-label)/1.6 var(--mono); white-space: pre-wrap; }
 
 /* ---------- 05 Results ---------- */

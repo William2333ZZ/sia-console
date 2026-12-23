@@ -296,6 +296,12 @@ test("the times stand over their lines: rows, lines and axis are laid out from t
 
 test("what a person decides on is never cut: no height limit and no line limit on it", () => {
   for (const m of app().matchAll(/^\s*([^{}\n]*\.(?:slip|order|prop|confirm|triage|run-row)[^{}\n]*) \{([^}]*)\}/gm)) assert.doesNotMatch(m[2], /max-height|line-clamp|text-overflow/, m[1]);
-  assert.match(rule(".slip-text"), /white-space: pre-wrap/);
-  assert.match(rule(".prop-body"), /white-space: pre-wrap/);
+});
+
+test("text from the data that a person reads or decides on keeps its line breaks and spaces, headings too", () => {
+  for (const selector of [".slip-head", ".slip-text", ".order-title", ".run-row-title", ".prop-title", ".prop-body", ".settled li", ".result"]) assert.match(rule(selector), /white-space: pre-wrap/, selector);
+});
+
+test("the console's own labels may be in capitals; a word of the data inside one is as the data wrote it", () => {
+  assert.match(app(), /\.is-raw[^{]*\{ letter-spacing: 0; text-transform: none; \}/, "wherever it stands");
 });

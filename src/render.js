@@ -467,11 +467,14 @@ const slip = ({ attr = "", no, kind, meta = "", head = "", body }) => `<li class
 
 /** The longest line that is set in the larger type; what is longer stays in the reading size. */
 const HEAD_MAX = 140;
-/** The line above an item's text: what it is about, or the first line of a question when that is short. The two together are the whole text. */
+/**
+ * The line above an item's text: what it is about, or the first line of a question when that is short. Then the two, with the line
+ * break between them, are the whole text: every other break and space is on the page.
+ */
 function splitHead(it) {
   if (it.about && it.about !== `Order ${it.order}`) return { head: it.about, rest: it.text };
   const [first, ...rest] = it.text.split("\n");
-  return it.kind === "question" && first.trim() && first.length <= HEAD_MAX && !/^\s*```/.test(first) ? { head: first, rest: rest.join("\n").replace(/^(?:[ \t]*\n)+/, "") } : { head: "", rest: it.text };
+  return it.kind === "question" && first.trim() && first.length <= HEAD_MAX && !/^\s*```/.test(first) ? { head: first, rest: rest.join("\n") } : { head: "", rest: it.text };
 }
 
 function renderWaitingItem(it, st, off) {
