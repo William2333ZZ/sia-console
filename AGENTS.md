@@ -21,10 +21,12 @@ what it does and `docs/design.md` for settings, data and formats.
   console does not start without a home, and never shows data that is not that home's.
 - **Every page works on every home, or says what it lacks**: no Run yet, Orders without GitHub, no `gh`, no `claude`.
   Not known, none yet and could not be read are three facts. Read them from `vm.records`, `vm.runsTotal` (null is unknown)
-  and `vm.source.contact`, never from an empty list. When no reason is known, say so; do not infer one.
+  and `vm.source.contact`, never from an empty list. With `vm.gap` some of the data is missing: an empty list is then
+  unknown and a count is "3+", the least there are. When no reason is known, say so; do not infer one.
 - Logic is pure functions in `src/`. Only `src/main.js` touches the DOM, apart from `src/theme-init.js`, which sets the
   theme before the first paint. New logic has tests for the normal, empty, missing and unknown case.
-- All text goes through `esc()`. Data is shown as it is, in whatever language, and is never rewritten.
+- All text goes through `esc()`. Data is shown as it is, in whatever language, and is never rewritten. Text that a person
+  decides on keeps every line break and space, in a heading too.
 - The export logic is in `tools/export_live.py` only. A failed round never stops the server or touches the last file.
 - Do not weaken a test or a check to make it pass. Do not add `.github/`.
 
@@ -36,7 +38,8 @@ Two ways, both by a real click (`isTrusted`), and no others:
    only while the home still names that place. The Order form follows the same rule.
 2. **The "Waiting on you" panel** (`src/waiting.js`, `renderWaiting`, `POST /api/waiting/<action>`). It runs a fixed set of
    `sia` commands, built in `siaCommand()` alone. Stop and Abandon take a second click. An answer or a verdict counts only
-   for the text the page showed (`server/inbox.js`). Items come from `sia inbox --json`; never parse printed text.
+   for the text the page showed (`server/inbox.js`). Items come from `sia inbox --json`; never parse printed text. How much
+   waits is said by `needsSummary` alone: the menu, Home, the page's head and its heading all show that one answer.
 
 - **The console never approves an Order**, and never changes the Kernel's config, limits, credentials or a repository's
   visibility.
@@ -68,14 +71,16 @@ Two ways, both by a real click (`isTrusted`), and no others:
 - A state is a stamp: a mark and the word. Filled violet waits for the person, filled ink is under way, red failed, a
   dashed line is over or not there.
 - A Station is a tone and a pattern, so that any two differ without colour. The Run at work is deeper and outlined; one
-  that is over stands back. No words on a bar: they are in its tooltip and its label.
+  that is over stands back. A Line package brings its own colours: the console gives each of its Stations a pattern, and
+  lays a veil on the ones that are over. No words on a bar: they are in its tooltip and its label.
 - Body text is at least 14 px and nothing is under 12 px. Fixed-width type is for ids, code, times and commands. Spaced
-  capitals are for the page's own words, never for text from the data.
+  capitals are for the page's own words, never for text from the data (`is-raw`).
 - State is never colour alone: add text, a shape or a pattern. Marks are characters, not emoji. New motion stops under
   `prefers-reduced-motion`.
 - A title from the data can be long, in any language: large type steps down for it and wraps. What a person decides on is
   never cut and has no scroll box.
-- The menu counts only what the data knows. Not known is "unknown" or a dash, never 0.
+- The menu counts only what the data knows, and no page's filter changes it. Not known is "unknown" or a dash, never 0.
+- A control that its own click removes hands the keyboard focus on, to a place close by (`src/focus.js`).
 - No horizontal scroll at 375 and 1440 px.
 - One page for each job, named by the part after `#` (`src/route.js`). The controls live in one place, Needs you; other
   pages link to it. An empty page says what would be there and what to do.

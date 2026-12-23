@@ -72,7 +72,8 @@ the page never sees half a file. A file it cannot read is a line in `warnings`; 
 
 - `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else `default`.
 - `--line <console.json>` shows a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
-  Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`.
+  Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`. The console adds a pattern to each
+  station by its place in the list, so that they differ without colour; after ten the patterns begin again.
 - `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
   `design/live-example.json` has the shape. The name must be the Agency's name.
 - A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
@@ -119,7 +120,8 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
-                                        // kind: version | pr | merge (into the local home's copy)
+                                        // kind: version | pr | merge (into the local home's copy). The newest 60: that
+                                        // many are not a total
   "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
   "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
                                         // kind: thinking | approved | rejected | answered
@@ -175,11 +177,12 @@ the data do not overlap on the page. Widening moves neighbours, so a bar's place
 its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
 cases.
 
-The bars of a Run that is over on that Seat stand back; the Seat's current Run does not, also between two steps. The bars
-of one Run light up together under the pointer or the focus, so its way over the Seats can be followed. When every Seat is
-idle with nothing in the window, a sentence above the timeline says so once, with what is paused. When the records cannot
-be read, that is what it says instead. The legend lists the Stations on the timeline. A filter with one option is left
-out: it tells nothing apart. "30 min" shows the last part of the window, and changes no number elsewhere.
+The bars of a Run that is over on that Seat stand back, also in the colours of a Line package; the Seat's current Run
+does not, also between two steps. The bars of one Run light up together under the pointer or the focus, so its way over
+the Seats can be followed. When every Seat is idle with nothing in the window, a sentence above the timeline says so
+once, with what is paused. When the records cannot be read, that is what it says instead. The legend lists the Stations
+on the timeline. A filter with one option is left out: it tells nothing apart. "30 min" shows the last part of the
+window, and changes no number elsewhere.
 
 ## A read-only page for others
 
