@@ -214,6 +214,11 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - A SIA without `--json` is told by its refusal of that option. The page then gives the commands of SIA's README that
   update it, and shows the printed text without buttons; the server refuses a click. They are not `git pull`: a home with
   a stored Kernel does not run the clone's code.
+- SIA starts every line that an agent wrote with "│ ", and none of its own. The page draws such lines as a block with a ground
+  and a line of its own instead of the marks: a long line, or one padded with spaces, wraps into rows that would have no mark
+  and would read as SIA's own words. A screen reader hears a quote, and whose words it holds. A bare "│" at the start counts too.
+- The first line of a question is its heading, on Home and on Needs you, however long. `about` never takes its place; a
+  question of an older SIA, whose first line does not hold it, says it below the text.
 - What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
 - `test/fakes/sia.cjs` prints the same shape.
