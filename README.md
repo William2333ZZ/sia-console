@@ -7,8 +7,25 @@ It has no dependencies and nothing to install or set up.
 
 ## Open it
 
-You need Node.js 22 or newer, Python 3, an up-to-date clone of SIA, and a SIA home, the folder that `sia start` made.
-Clone the console **beside** your clone of SIA, so that it finds SIA's own program:
+You need [Node.js](https://nodejs.org) 22 or newer and an up-to-date clone of SIA. In that clone, type:
+
+```bash
+bin/sia open
+```
+
+SIA gets the page from GitHub the first time, opens it in your browser and prints its link. The page shows `~/sia-home`,
+the home that `bin/sia start` suggests, or the one you name: `bin/sia open <folder>`. Ctrl+C in the terminal closes the
+page, and SIA goes on without it.
+
+No home yet? `bin/sia demo` makes a sample one and needs no account. At its end it offers to open the page.
+
+The link is the key to the page. Each start makes a new one, on a new address, and the old one opens nothing any more. Do
+not give it to anybody: with it they can do on the page what you can. When a page has ended, close its tab.
+
+### From a clone of your own
+
+To try a change to the page, start it yourself. Clone it **beside** your clone of SIA, so that it finds SIA's own program.
+This needs Python 3 too.
 
 ```bash
 git clone https://github.com/William2333ZZ/sia-console.git
@@ -16,13 +33,7 @@ cd sia-console
 npm start -- --home ~/sia-home
 ```
 
-Then open the link that it prints. Ctrl+C in the terminal stops the console, and SIA goes on without it.
-
-The link is the key to the page. Each start makes a new one, on a new address, and the old one opens nothing any more. Do
-not give it to anybody: with it they can do on the page what you can. When a page has ended, close its tab.
-
-No home yet? `bin/sia demo`, in your clone of SIA, makes a sample one and needs no account. At its end it prints
-where SIA's record is, `…/sia-home/kernel/records/summary.md`. The home is that `sia-home` folder.
+Then open the link that it prints.
 
 | Option | When you need it |
 |---|---|
@@ -81,9 +92,9 @@ It works without some programs, and says on the page what is missing:
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
-| `This page is locked` | Use the link in the terminal where the console runs, or run `sia open`. |
+| `This page is locked` | Open the link in the terminal where the page was started, or run the same command again: it shows a link that works. |
 | `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
-| `This SIA is too old` | In your clone of SIA, run `git fetch --tags`, then `sia switch-kernel <tag> --repo .` with the newest release's tag (SIA's README, Upgrade). Then click Refresh. |
+| `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. Then click Refresh. |
 | The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
 | A Run that has all its answers does not go on | If your home does one Run at a time, type the `sia resume` command that the page shows. |
 | The leader did not reply | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then send again. |
