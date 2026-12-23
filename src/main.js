@@ -1,8 +1,8 @@
 import { buildConsole, resolveSource, toggleSelection, clearSelection } from "./model.js";
 import { RANGE_MINUTES, renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
-import { RUNS_FIRST, RUNS_MORE, renderFactoryFigures, renderHomeDir, renderHomeNeeds, renderLatest, renderNav, renderNeedsFigures, renderNow, renderRun, renderRunPicks, renderRuns, renderRunsCount, renderRunsFigures, renderSteps } from "./pages.js";
+import { RUNS_FIRST, RUNS_MORE, renderFactoryFigures, renderFirstRun, renderHomeDir, renderHomeNeeds, renderLatest, renderNav, renderNeedsFigures, renderNow, renderRun, renderRunPicks, renderRuns, renderRunsCount, renderRunsFigures, renderSteps } from "./pages.js";
 import { PAGES, parseRoute } from "./route.js";
-import { factoryNow, figures, firstSteps } from "./home.js";
+import { factoryNow, figures, firstRun, firstSteps } from "./home.js";
 import { FIND_ALL, listRuns, pickFrom } from "./runs.js";
 import { focusPath } from "./focus.js";
 import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
@@ -12,7 +12,7 @@ import { loadTheme, themeCookie, toggleTheme, themeButton } from "./theme.js";
 
 export const POLL_MS = 5000;
 /** Blocks that take no room when they are empty. */
-const HIDE_EMPTY = ["banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "steps", "latest"];
+const HIDE_EMPTY = ["lines", "pipelines", "banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "first-run", "steps", "latest"];
 
 // ---- The key: it comes with the link, after "#", and leaves the address bar before anything else happens ----
 let ownKey = null;
@@ -103,7 +103,6 @@ function paint(retry = true) {
     notices: renderNotices(vm.notices, route.page),
     "results-filter": agencies,
     "lines-filter": vm.pipelines ? agencies : "",
-    latest: renderLatest(vm),
     dateline: vm.day ?? "",
   });
   linkRun();
@@ -130,11 +129,14 @@ function paintSummaries() {
   const figs = figures(vm, needs);
   const steps = firstSteps({ vm, waiting, chat });
   const home = waiting.data?.home ?? null;
+  const first = firstRun(vm, { program: home?.program, leader: chat.available !== false && chat.leader });
   write({
     "home-dir": renderHomeDir(home),
     nav: renderNav(route, { needs, figs, vm }),
     now: renderNow(vm, vm && factoryNow(vm, waiting.data), figs),
     "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
+    "first-run": renderFirstRun(first),
+    latest: first ? "" : renderLatest(vm), // the first Run tells it whole
     steps: renderSteps(steps, home),
     "factory-figures": renderFactoryFigures(figs),
     "needs-figures": renderNeedsFigures(needs, figs),

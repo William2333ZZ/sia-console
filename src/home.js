@@ -1,6 +1,7 @@
 // Pure functions for Home: what the factory is doing in a line and in numbers, and the first steps for someone who has no Runs yet.
 // Both say only what the data file, the "Waiting on you" list and the chat tell; anything else is said to be unknown.
-import { harnessLabel, versionText } from "./model.js";
+import { NO_DELIVERY, harnessLabel, versionText } from "./model.js";
+import { lineOfRun, runOnLine } from "./runs.js";
 import { needsFigure } from "./waiting.js";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -67,7 +68,55 @@ export function factoryNow(vm, panel = null) {
   if (!total) return { tone: "idle", text: "Idle: SIA has no Seats", why: "A Seat is room for one Run at a time. SIA's own settings say how many there are." };
   if (vm.runsTotal === 0 && !vm.runs.length) return { tone: "idle", text: "Idle", why: "No Run has started yet." };
   const reasons = idleReasons(vm);
-  return { tone: "idle", text: idleText ? `Idle for ${idleText}` : "Idle", why: reasons.length ? reasons.join(" ") : "The records give no reason: there may be no approved Order, or SIA may not be running." };
+  return { tone: "idle", text: idleText ? `Idle for ${idleText}` : "Idle", why: reasons.length ? reasons.join(" ") : vm.ordersOpen === 0 ? `No Order is open, so there is nothing to do.${vm.scripted ? "" : " Place one and approve it."}` : "The records give no reason: there may be no approved Order, or SIA may not be running." };
+}
+
+/**
+ * The home's first Run told from its record, for somebody who has just seen it: { run, cells, says, next }. `next` is what to do now:
+ * { title, steps: [{ text, command, link }] }. null when there is any other Run, or this one is not over, or the data does not have its
+ * Line. A Run that failed before its work began was on no Line, so it has no `cells`.
+ */
+export function firstRun(vm, { program = null, leader = true } = {}) {
+  if (vm?.source.contact !== "live" || vm.runsTotal !== 1) return null;
+  const run = vm.runs.find((r) => r.state === "succeeded" || r.state === "failed");
+  const line = run && lineOfRun(run, vm.lines);
+  if (!run || !vm.lines || (!line && run.line !== "")) return null;
+  const cells = line ? runOnLine(run, line).cells : [];
+  const failed = run.state === "failed";
+  const took = run.totalText ? ` in ${run.totalText}` : "";
+  const keeper = vm.lines?.some((l) => l.keeper) ? " For SIA's own work, the keeper may do that for you." : "";
+  const order = `${leader ? "Tell the leader below what you want next." : "Write your next Order on Needs you."} Nothing runs before you approve it.${keeper}`;
+  const next = vm.scripted
+    ? {
+        title: "Now a project of your own",
+        steps: [
+          {
+            text: `This home is SIA's demo. Its two agents give fixed answers, so a new Order here would not do what you ask; the rest was the real SIA.\nFor real work, run this in a terminal${program ? "" : ", in your clone of SIA"}. SIA asks one question at a time and makes a home for your project. It needs Claude Code.`,
+            command: `${program ?? "bin/sia"} start <your project's folder>`,
+          },
+        ],
+      }
+    : run.toMerge
+      ? {
+          title: `Merge ${run.toMerge.name}`,
+          steps: [{ text: "Read the change and merge it. SIA leaves that to you, and its records do not say whether you have.", command: "", link: run.toMerge }, { text: order, command: "" }],
+        }
+      : {
+          title: failed ? "What to do now" : "Your next Order",
+          steps: [run.noDelivery ? "" : run.result, failed ? "When that is settled, approve the Order again, or file a new one." : order].filter(Boolean).map((text) => ({ text, command: "" })),
+        };
+  const says = failed
+    ? line ? "SIA took its first Order this far. Then the Run failed." : "SIA's first Run failed before its work began."
+    : run.noDelivery ? [NO_DELIVERY[run.noDelivery].home, run.result].filter(Boolean).join(" ")
+    : run.toMerge ? `SIA took one Order from request to ${run.toMerge.name}${took}. Merging it is your step.`
+    : cells.some((c) => c.id === "land" && c.state === "done") ? `SIA took one Order from request to delivery${took}.`
+    : `SIA's first Run succeeded${took}.`;
+  return {
+    run,
+    cells: cells.map((c, i) => (i === 0 && run.title ? { ...c, does: run.title } : c)),
+    says,
+    next,
+  };
 }
 
 /**

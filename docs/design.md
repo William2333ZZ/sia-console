@@ -89,10 +89,12 @@ python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--
 ```
 
 It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
-`plan.json`, `local-queue.json` and `items.json`. It reads no credentials. It writes a temporary file and renames it, so
+`plan.json`, `local-queue.json` and `items.json`. For the Lines it also reads the files that "The Lines of a home" names.
+It reads no credentials. It writes a temporary file and renames it, so
 the page never sees half a file. A file it cannot read is a line in `warnings`; the page shows it on the pages it touches.
 
-- `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else `default`.
+- `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else the one
+  that the Run's own record names, else `default`.
 - `--line <console.json>` shows a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
   Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`. The console adds a pattern to each
   station by its place in the list, so that they differ without colour; after ten the patterns begin again.
@@ -112,38 +114,68 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   "records": "read",                    // read | none (a new home) | unreadable; in the last two, counts are unknown
   "window": { "start": "…", "end": "…", "minutes": 60 },
   "agencies": ["sia", "my-app"],
-  "version": { "current": 203, "today": 2 },        // SIA's own versions
+  "version": { "current": 203, "today": 2 },        // SIA's own versions; a home that never installed one has the
+                                        // version it came with
   "run_stats": { "total": 295, "active": 1 },       // total: null = not known
   "orders_opened": 3,                   // Orders filed in a local home
   "unapproved": [{ "number": 4, "title": "…", "failed": false }],
                                         // open Orders without an approval; failed: its last Run did not do it, and
-                                        // approving runs it again. null when Orders are on GitHub
+                                        // approving runs it again. null: not known, as when Orders are on GitHub
+  "orders_open": 1,                     // all open Orders, approved or not. null: not known, for the same reasons
+  "lines": [{                           // the way of an Order, see below. null: the settings cannot be read
+    "name": "default", "copy": null,    // copy: the number of the installed package; null for SIA's own Line
+    "agencies": ["my-app"],             // who is on it now; empty: only an older Run was
+    "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
+                                        // pr (a pull request, left to a person) | version (SIA's own)
+    "picks": false,                     // SIA picks its next work itself and writes the Orders (its own Line only)
+    "keeper_approves": false,           // the keeper may approve its Orders for the person (SIA's own Line only)
+    "kernel_approves": false,           // the Kernel may approve some of the Orders that SIA picked (its own Line only)
+    "triage_approves": [],              // the Agencies whose follow-up Orders, the ones that a Run filed, the triage agent may
+                                        // approve. It never decides an Order that the person asks for
+    "purpose": "",                      // as the package says it
+    "stations": [{ "id": "review", "station": "review",
+      "by": "reviewer",                 // agent | reviewer (another agent) | kernel
+      "label": "", "does": "",          // a package's own words, left out where there are none
+      "back": { "to": "implement", "most": 2 } }]   // where work goes that does not pass. most: in a row for a review, in
+                                        // a whole Run for the Kernel's check; null: no one number, or not known.
+                                        // A Station's id is also what a Run's `stations` say. A package's Station that has the
+                                        // name of a step of the Kernel's gets the Line's name before it: "page-port check"
+  }],                                   // a Line that cannot be read has "error", a sentence, and no stations
   "seats": [{
-    "id": 1, "harness": "claude-code", "machine": "local", "agency": "my-app", "state": "busy",   // busy | idle
+    "id": 1, "harness": "claude-code", "machine": "local", "state": "busy",   // busy | idle
+    "agency": "my-app",                 // whom it works for; when idle, whom it worked for last
     "models": { "implementer": "…" },
     "current": { "item": 4, "title": "…", "station": "implement", "model": "…", "last_line": "…" },
     "segments": [{
       "run": "a-0315", "item": 4, "title": "…", "agency": "my-app",
-      "category": "line", "line": "default",        // category "picking" is the Kernel choosing work
+      "category": "line", "line": "default",        // category "picking" is the Kernel choosing work, "kernel" a change
+                                                    // to the Kernel itself
       "station": "implement",                       // implement | review | check | land | pick | wait | triage
       "start": "…", "end": "…", "live": false       // end is after start, or the step is dropped with a warning
     }]
   }],
   "runs": [{                            // not over, or seen in the window
-    "id": "a-0315", "item": 4, "ref": null,         // ref: link to the Order's issue
-    "title": "…", "agency": "my-app", "category": "line", "line": "default", "seat": 1,
+    "id": "a-0315", "item": 4, "order": "#4",       // order: "my-app#4" from the queue in a project's own repository, where
+                                        // item is null; "" when the Run has none
+    "ref": null,                        // link to the Order's issue
+    "title": "…", "agency": "my-app",   // agency: "" until the records say whose work it is; then it is on no Line
+    "category": "line", "line": "default", "line_copy": null, "seat": 1,
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
     "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
                                         // Kernel's own words on it. The inbox has no item for it
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
+    "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
+                                        // it made one, and the same change was in place before it could deliver. `result` says more
+    "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. Whether
+                                        // they merged it since is not recorded
     "result": "…",
     "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
-                                        // kind: version | pr | merge (into the local home's copy). The newest 60: that
-                                        // many are not a total
+                                        // kind: version | pr | merge (into the local home's copy). A pull request that SIA
+                                        // left to the person has "left": true. The newest 60: that many are not a total
   "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
   "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
                                         // kind: thinking | approved | rejected | answered
@@ -158,6 +190,45 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
 Nothing stands in for data that is not there: the pages say so, with the reason. Once live data was read, a failure keeps
 the last data and says "Contact lost". The tests' own factory is `test/fixtures/factory.json`.
 
+## The Lines of a home
+
+The Lines page and a Run's page draw a Line from `lines`. The exporter takes it from the home's own files, so the drawing
+is the Line that SIA follows, and it leaves out what they do not say.
+
+| What | Where in `kernel/` |
+|---|---|
+| Which Line a project is on | `config.json`: `projects.<name>.line`, else `line`, else `default` |
+| The Stations of a Line package, who is at each, and the ways back | `lines/<name>/<copy>/line/definition.json`; the copy is in `lines/<name>/current` |
+| Their names and what they do | `console.json` and `stations/*.json` in that folder |
+| The Stations of the default Line and how often a review may send work back | `sia/workflow.py` of the version in `versions/current`. It is read as text and never run |
+| How often the Kernel hands work back | `kernel/landing.py` of the stored Kernel in `kernels/current.json`, if the home has one |
+| How the work is delivered, who picks it, and who may approve | `config.json`: `github.kind`, `merge_projects`, `picking`, `keeper`, `decision_maker.triage` |
+
+- Check and Deliver are the Kernel's. It adds them to every Line, and no Line can leave them out.
+- The default Line is drawn only from a workflow that was read. A home that has no version yet gets the two Stations that SIA
+  comes with; so does an older version, whose workflow has no definition. Otherwise the Line has an error.
+- A password does not belong in the command of a project's check: SIA writes the command into its records, and gives it to its
+  agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
+  Run that failed at the check, which quotes the command and what it printed. The page says that it failed, the exit code, and
+  that `sia status` shows the rest. Any other reason of a failed Run that quotes a registered command is not exported either.
+- In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
+  for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
+  like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:
+  not a part of it, not a command that is no longer registered. The title of an Order is never changed.
+- A package's own words on itself are exported, cut to a few hundred characters.
+- What is wrong with one Line or setting is that Line's `error`, and the rest is exported. A Line of more than 100 steps is
+  not drawn. A number that JSON does not have is written as null.
+- What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when
+  it has none, the page says so.
+- A review's count starts again when the Kernel hands the work back, so a Run may go back from it more often than its number.
+  The Kernel hands back a change of SIA's own when it clashes with a newer version, loses lines of one, or touches a Kernel
+  file. Each has a count of its own, so the drawing gives none.
+- A Run on a package is drawn on the copy that it went over. If the home does not have that copy any more, there is no
+  drawing. A Run on the default Line is drawn with the Stations, and the way to deliver, that this home has today. An old
+  one may have begun with a version of SIA that had others.
+- A change to the Kernel goes another way: a person, or the role that `kernel_line.approver` names, approves it before any of
+  it runs. It has no drawing yet.
+
 ## The inbox
 
 `server/inbox.js` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide
@@ -169,6 +240,12 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - A SIA without `--json` is told by its refusal of that option. The page then gives the commands of SIA's README that
   update it, and shows the printed text without buttons; the server refuses a click. They are not `git pull`: a home with
   a stored Kernel does not run the clone's code.
+- In an item with `"marked": true`, SIA starts every line that an agent wrote with "│ ", and none of its own. The page draws such
+  lines as a block with a ground and a line of its own instead of the marks: a long line, or one padded with spaces, wraps into
+  rows that would have no mark and would read as SIA's own words. A screen reader hears a quote, and whose words it holds. The
+  first line of a marked question is its heading, on Home and on Needs you, however long.
+- An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
+  shown as it is.
 - What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
 - `test/fakes/sia.cjs` prints the same shape.
@@ -184,9 +261,11 @@ If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
 
 ## Reading a Run's page
 
-The page lists every visit to a Station in the order it happened, then the Stations that the records show no visit to.
+The drawing at the top is the Run's Line with this Run on it: each Station has the state of its last visit, how many visits
+there were and how long they took together, and only the ways back that this Run took are drawn. Below it the page lists
+every visit to a Station in the order it happened, then the Stations that the records show no visit to.
 
-- **Done**: the work went on from there. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
+- **Done**: the work went on from there. In the drawing, a review or a check says **Passed** instead. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
   records have no such Station although a later one was reached.
 - The records show that work went back, not why.
 - Deliver before Check is the normal order for SIA's own versions. The builder's wrap-up after a passed review counts as

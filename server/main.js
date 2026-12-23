@@ -151,6 +151,7 @@ export async function startServer({ beside = null, ...config }) {
       home: at,
       sia,
       typed: sia ? `${shellWord(sia)} --home ${shellWord(at.dir)}` : null, // what a person types where a text says `sia`
+      program: sia ? shellWord(sia) : null, // the same for a command about no home, or about another one
       goalRepo: config.goalRepo ?? at.goalRepo,
       places: config.orderRepos?.map((repo) => ({ id: repo, name: repo, where: repo, labels: [] })) ?? at.places,
       setup: setupNeeded(at, sia),
@@ -249,7 +250,7 @@ export async function startServer({ beside = null, ...config }) {
   let siaBusy = false;
 
   async function listWaiting(res) {
-    const { home: at, sia, typed, goalRepo, places, setup } = known();
+    const { home: at, sia, typed, program, goalRepo, places, setup } = known();
     const [inbox, issues] = await Promise.all([
       setup ? null : readInbox({ bin: sia, home, env }).catch((e) => ({ error: e.message })),
       goalRepo ? fetchOpenIssues(goalRepo, env) : null,
@@ -273,7 +274,7 @@ export async function startServer({ beside = null, ...config }) {
         runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
       }
     }
-    send(res, 200, { setup, home: { dir: at.dir, local: at.local, serial: at.serial, sia: typed }, gh: hasProgram("gh", env), inbox, orders, kernel, questions, runs, runsError, places });
+    send(res, 200, { setup, home: { dir: at.dir, local: at.local, serial: at.serial, sia: typed, program }, gh: hasProgram("gh", env), inbox, orders, kernel, questions, runs, runsError, places });
   }
 
   async function waitingApi(res, action, body) {
