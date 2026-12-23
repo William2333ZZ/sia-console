@@ -521,10 +521,10 @@ const DELIVER_DOES = {
 const STAND_INS = { keeper: "the keeper", triage: "the triage agent", kernel: "the Kernel" };
 const either = (names) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" or ");
 /** The Order's cell. SIA may pick its own work, and settings may let others than the person approve; nothing runs without an approval. */
-function orderCell(l) {
+function orderCell(l, held) {
   const others = list(l.also_approve).filter((who) => Object.hasOwn(STAND_INS, who)).map((who) => STAND_INS[who]);
   const picks = l.picks === true;
-  const says = picks ? "When nothing waits, SIA picks its next work from its goal and writes the Order itself. You can add your own." : others.length ? "You say what you want." : "You say what you want, and approve it.";
+  const says = picks ? `When nothing waits, SIA picks its next work from its goal and writes the Order itself.${held ? " That is paused now." : ""} You can add your own.` : others.length ? "You say what you want." : "You say what you want, and approve it.";
   const approval = others.length ? `You approve it, or ${either(others)} may do that for you.` : picks ? "You approve it." : "";
   return { id: "", n: null, who: picks ? "picks" : others.length ? "helped" : "you", name: "Order", does: [says, approval, "Nothing runs before that."].filter(Boolean).join(" "), backs: [] };
 }
@@ -535,9 +535,9 @@ const atMost = (n, kernel) => (num(n) === null ? "" : kernel ? `, at most ${n ==
  * The Lines of the home, from `lines`. null: the data does not say which there are. Each has a row of cells, from the person who
  * approves an Order to its delivery: { id, n, who, name, does, backs: [{ to, text }] }. `n` numbers the Stations; what a
  * person does has none. `to` is the index of the cell that failed work goes back to. What the home does not say is an empty text.
- * `agencies` is empty for a Line that only an older Run used.
+ * `agencies` is empty for a Line that only an older Run used. `paused` is what buildPaused gives.
  */
-export function buildLines(raw) {
+export function buildLines(raw, paused = []) {
   if (!Array.isArray(raw)) return null;
   return raw.filter(isObj).map((l) => {
     const own = l.delivers === "version";
@@ -560,7 +560,7 @@ export function buildLines(raw) {
       };
     });
     const end = l.delivers === "pr" ? [{ id: "", n: null, who: "you", name: "Merge", does: "You read the pull request and merge it.", backs: [] }] : [];
-    return { ...base, cells: [orderCell(l), ...cells, ...end] };
+    return { ...base, cells: [orderCell(l, paused.some((p) => p.key === "picking")), ...cells, ...end] };
   });
 }
 
@@ -1260,7 +1260,7 @@ export function buildConsole(data, opts = {}) {
     work: buildWork(seats.map((x) => x.vm), rawSeats, now),
     projects: list(d.agencies).map(str).filter((a) => a !== "" && a.toLowerCase() !== "sia"),
     line,
-    lines: buildLines(d.lines),
+    lines: buildLines(d.lines, buildPaused(d.paused)),
     // Every Seat has a test program of SIA's: `sia demo` made this home, or a test did
     scripted: rawSeats.length > 0 && rawSeats.every((s) => /^fake(?:-|$)/.test(str(s.harness))),
     source,

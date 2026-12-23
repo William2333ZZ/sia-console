@@ -69,8 +69,10 @@ test("SIA's own work: a version is put in place, and what sends the work back is
 });
 
 test("the Order's cell says who picks the work and who may approve it in this home", () => {
-  const order = (over) => cellsOf(renderConsole(vmOf({ lines: [{ ...OWN, ...over }] })).lines).map(text)[0];
+  const order = (over, home) => cellsOf(renderConsole(vmOf({ lines: [{ ...OWN, ...over }], ...home })).lines).map(text)[0];
   assert.equal(order({ picks: true }), "◆ SIA, or you → Order When nothing waits, SIA picks its next work from its goal and writes the Order itself. You can add your own. You approve it. Nothing runs before that.");
+  for (const paused of [["picking"], ["claude", "picking"]]) assert.match(order({ picks: true }, { paused }), /writes the Order itself\. That is paused now\. You can add your own\./);
+  for (const [picks, paused] of [[true, ["claude"]], [false, ["picking"]]]) assert.doesNotMatch(order({ picks }, { paused }), /paused/);
   assert.match(order({ picks: true, also_approve: ["kernel"] }), /You approve it, or the Kernel may do that for you\. Nothing runs before that\.$/);
   assert.equal(order({ also_approve: ["keeper"] }), "○ You, or SIA for you → Order You say what you want. You approve it, or the keeper may do that for you. Nothing runs before that.");
   assert.match(order({ also_approve: ["keeper", "triage", "kernel"] }), /or the keeper, the triage agent or the Kernel may do that for you/);
