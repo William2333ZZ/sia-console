@@ -229,10 +229,11 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .group .rows > li + li::before { content: none; }
 .group .row { padding-inline: 0; min-height: 1.75rem; padding-block: var(--s-xs); }
 .group .none { padding-bottom: 0; }
-.row.work { display: grid; grid-template-columns: minmax(0, 1.2fr) 8.25rem minmax(0, 1fr) 7rem; }
+.row.work { --passed: minmax(8.25rem, .8fr) minmax(0, .8fr) 7rem; display: grid; grid-template-columns: minmax(0, 1.2fr) var(--passed); } /* the station, what it does, and the time */
 .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) minmax(0, 1fr) 7rem; }
 .row.work:not(.nosym) .way { display: none; }
-.way { display: flex; align-items: center; gap: var(--s-sm); }
+.way { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xxs) var(--s-sm); } /* a name that has no room beside the track stands under it */
+.way small { min-width: 0; overflow-wrap: anywhere; }
 .says { min-width: 0; }
 .work .time { text-align: right; }
 [data-room=phone] .group { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-md) var(--s-lg); margin-bottom: var(--s-md); }
@@ -285,7 +286,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .invite { max-width: 38rem; margin-top: var(--s-xs); color: var(--ink-2); }
 .invite > * + * { margin-top: var(--s-md); }
 @container (min-width: 60rem) {
-  .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) 8.25rem minmax(0, 1fr) 7rem; }
+  .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) var(--passed); }
   .row.work:not(.nosym) .way { display: flex; }
 }
 .under b { font-weight: 500; }
@@ -544,6 +545,7 @@ a.count:hover { background: var(--violet-soft); }
 .tried li[value]::before { content: attr(value) "."; } /* the number that the text says */
 .steps li { display: flex; gap: var(--s-md); padding-bottom: var(--s-md); position: relative; }
 .steps li:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--z-icon) / 2 - .5px); top: calc(var(--z-icon) + var(--s-xs)); bottom: var(--s-xxs); width: 1px; background: var(--edge); }
+.steps li > div { min-width: 0; overflow-wrap: anywhere; }
 .steps :is(h2, h3) { font: var(--t-strong); }
 .steps small { margin-left: var(--s-xs); }
 .steps small b { font-weight: 500; color: var(--ink); }
