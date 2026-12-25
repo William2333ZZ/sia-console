@@ -506,6 +506,8 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 - **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
   when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
+- **The findings of a review**, which SIA files as one issue: `1. `, the finding, its text, an empty line, `2. ` and so on. `title` is the
+  first finding and how many more there are. What the reviewer called them together is on GitHub.
 
 ## Moves
 

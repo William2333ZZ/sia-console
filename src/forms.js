@@ -1,5 +1,6 @@
-// Two texts of SIA's agents that have a form, so that a page can use their parts: a question, and the change note of a review. SIA's
-// sia/kickoff.py asks for both forms. What a text does not say in its form is not known, and is never read out of its other words.
+// Three texts of SIA's agents that have a form, so that a page can use their parts: a question and the change note of a review, whose forms
+// SIA's sia/kickoff.py asks for, and the findings of a review, which SIA puts together itself. What a text does not say in its form is not
+// known, and is never read out of its other words.
 
 const BORDER = /^│ ?/; // SIA starts each line of an agent's with it, in the inbox
 const HEADING = /^#{1,6}\s+(.*)$/;
@@ -83,4 +84,18 @@ export function noteOf(note) {
   const ran = firstLine(section(note, "What ran"));
   const left = [under("What did not run"), under("What was not done")].filter(Boolean);
   return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !NOTHING.test(text)).join("\n\n") : null, note };
+}
+
+/**
+ * What a reviewer found beside its Order. SIA files all of it as one issue: "1. ", the finding in one line, its text, an empty line, "2. "
+ * and so on. Returns the findings without their texts; [] for a text of another form.
+ */
+export function findingsOf(text) {
+  const lines = text.split("\n");
+  const found = [];
+  lines.forEach((line, i) => {
+    const [, n, finding] = /^(\d+)\. +(\S.*)$/.exec(line) ?? [];
+    if (Number(n) === found.length + 1 && !lines[i - 1]?.trim()) found.push(finding.trim()); // a list inside a text has no empty lines
+  });
+  return lines[0].startsWith("1. ") ? found : [];
 }
