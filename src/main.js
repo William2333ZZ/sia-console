@@ -111,26 +111,32 @@ const READ_AFTER = 500;
 let decidedAt = -Infinity;
 /** Whether they can have read it. A key that comes sooner was meant for what stood there before. */
 const isRead = (i) => performance.now() - Math.max(decidedAt, onScreen.get(sawOf(i)) ?? Infinity) >= READ_AFTER;
+/** When something else came, by itself, to where the focus is. Return on it was meant for what stood there before, too. */
+let changedAt = -Infinity;
 
 const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.getClientRects().length > 0;
 /** The issue that an element is a part of, or leads to. */
 const issueAt = (e) => { const row = e.closest("[data-issue]"), a = e.closest("a[href^='#/i/']"); return row ? row.dataset.issue : a && route(a.getAttribute("href")).a; };
 /**
  * What has the focus can move: an issue goes to another station, a question gets another number, a list ends. The focus goes with the words that
- * somebody writes, or the next letters would be keys; else with the issue; and from what is gone to what stood beside it, never to the start of the page.
+ * somebody writes, or the next letters would be keys; else with the issue; and from what is gone to what stood beside it, never to the start of the
+ * page. Beside it can be another issue. Then the focus goes to its title, and not to a button that decides.
  */
 function holdFocus() {
   const a = document.activeElement, inPage = $("app").contains(a);
   const { true: after = [], false: before = [] } = Object.groupBy(all(`#app :is(${STOPS})`), (e) => (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
-  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), saw = a.dataset.draft, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
+  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), { draft: saw, saw: about } = a.dataset, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
   return () => {
-    if (a === document.activeElement && issueAt(a) === issue) return;
+    const stays = a === document.activeElement && issueAt(a) === issue;
+    if (stays && a.dataset.saw === about) return;
+    changedAt = performance.now();
+    if (stays) return;
     if (saw !== undefined) {
       const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
       if (field) { field.focus({ preventScroll: true }); return field.setSelectionRange(from, to); }
     }
     if (!inPage) return; // a sheet or a menu lies over the page and has its own way back
-    const same = issue ? all(`main :is(${STOPS})`).filter((e) => seen(e) && issueAt(e) === issue) : [], beside = [...after, ...before.reverse()].filter(seen);
+    const same = issue ? all(`main :is(${STOPS})`).filter((e) => seen(e) && issueAt(e) === issue) : [], beside = [...after, ...before.reverse()].filter(seen).map((e) => e.closest("[data-row]")?.querySelector(".main") ?? e);
     const next = same.find((e) => e.dataset.do === a.dataset.do) ?? same[0] ?? (seen(a) ? a : null) ?? beside.find((e) => list?.contains(e)) ?? beside[0] ?? document.querySelector("h1");
     next?.focus({ preventScroll: true, focusVisible });
   };
@@ -506,6 +512,7 @@ addEventListener("click", (e) => {
   tipHide();
   if (el && !el.disabled) {
     if (e.detail > 1 && el.closest(".tools, .actions, .acts, .choices")) return; // the second click of a double click must not settle the next issue
+    if (e.detail === 0 && el.dataset.saw && performance.now() - changedAt < READ_AFTER) return;
     if (el.tagName === "A") e.preventDefault();
     byMouse = e.detail > 0 && el.dataset.keyhint?.length === 1 ? el.dataset.keyhint : "";
     if (el.matches("[role^=menuitem]")) popShut(true); // a chosen menu item always closes its menu

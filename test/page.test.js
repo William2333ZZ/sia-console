@@ -229,6 +229,32 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("Return decides only on what the person had the time to read: not on a question that just came, nor on a neighbour", async () => {
+    const other = { ...QUESTION, number: 15, text: QUESTION.text.replaceAll("Which day starts a week?", "Which month starts a year?").replace("Monday", "January").replace("Sunday", "April") };
+    const p = await open(), clock = (ms) => p.evaluate(`performance.now = () => ${ms}`), focused = () => p.evaluate(`document.activeElement.innerText`);
+    await p.sees("Which day starts a week?");
+    await p.evaluate(`document.querySelector("[data-do=answer]").focus()`);
+    await clock(1e7);
+    p.script({ items: [other] });
+    await p.sees("Which month starts a year?");
+    assert.match(await focused(), /January/, "the focus is where it was, on the first choice, and that is another one now");
+    await p.key("Enter");
+    assert.match(await p.says(), /Which month starts a year\?/);
+    await clock(1e7 + 500);
+    await p.key("Enter");
+    assert.equal(await p.ran("answer"), "answer 15 January");
+    assert.deepEqual([p.calls(), p.faults], [["answer 15 January"], []]);
+  });
+
+  it("where an issue goes from under the focus, its neighbour's title has it, and no button of the neighbour", async () => {
+    const p = await open({ sia: {}, runs: [], issues: [4, 7, 8], hash: "#/next" }), rows = `[...document.querySelectorAll("main [data-row]:has([data-do=dismiss])")]`;
+    const [, near, last] = await p.until(`${rows}.length === 3 && ${rows}.map((e) => e.dataset.issue)`);
+    await p.evaluate(`${rows}[2].querySelector("[data-do=dismiss]").focus()`);
+    p.tell.issues([4, 7, 8].map((n) => (`#${n}` === last ? issue(n, { state: "closed", state_reason: "not_planned", closed_at: new Date().toISOString() }) : issue(n))));
+    await p.until(`${rows}.length === 2`);
+    assert.deepEqual([await p.evaluate(`[document.activeElement.className, document.activeElement.closest("[data-row]")?.dataset.issue]`), p.calls(), p.faults], [["main", near], [], []]);
+  });
+
   it("the keyboard after a list unfolds: it stands on the first one that came", async () => {
     const lost = (n) => run(n, n, "failed", visits(["implement", 100 + n, 90 + n], ["review", 90 + n, 40 + n])), p = await open({ lines: LINES, config: TWO, issues: [4, 5, 7, 8, 9, 10], runs: [4, 5, 6, 7, 8, 9, 10].map(lost), hash: "#/lines" }); // Order 6 is in no list any more, so its title is no link
     const unfold = async (css) => {
