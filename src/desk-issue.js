@@ -79,7 +79,7 @@ function askedByRun({ state, why }, run, tried) {
 const MOVES = {
   unsorted: ["accept", "dismiss"], "not-approved": ["accept", "dismiss"], "on-hold": ["accept", "dismiss"],
   "up-next": ["drop", "hold", "first"], held: ["drop", "hold"], spec: ["drop"],
-  "in-progress": ["drop", "hold"], answered: ["drop"], paused: ["drop"],
+  "in-progress": ["drop", "hold"],
   "needs-you": ["drop"], stopped: ["retry", "drop"], failed: ["retry", "drop"],
   not_planned: ["restore"],
 };

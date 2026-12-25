@@ -821,6 +821,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             runs[a]["kernel_waiting"] = None
         elif k == "self_resume_gave_up":
             run(a)["carries_on"] = False
+        elif k == "resume_requested":  # `sia resume`: it goes on as soon as a Seat is free
+            run(a)["carries_on"] = True
         elif k == "kernel_verdict_given":
             run(a)["kernel_waiting"] = None
         elif k == "seed_version_stored":

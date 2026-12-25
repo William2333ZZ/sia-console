@@ -246,6 +246,13 @@ class OrderRecords(ExportCase):
         self.assertEqual(result(stop_kind="person"), "You stopped it. What was changed so far is kept.")
         self.assertEqual(result(stop_kind="crash"), "Stopped: x")
 
+    def test_a_stopped_run_that_was_told_to_go_on_waits_for_no_person(self):
+        told = {"time": T(12, 12), "event": "resume_requested", "attempt": "a-0001", "by": "decision_maker"}
+        self.assertIs(self.carried_on({"parallel_attempts": 2}, told, stop_kind="person"), True)
+        again = [{"time": T(12, 13), "event": "attempt_resumed", "attempt": "a-0001"},
+                 {"time": T(12, 14), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x", "stop_kind": "person"}]
+        self.assertIs(self.carried_on({"parallel_attempts": 2}, told, *again, stop_kind="person"), False, "it was stopped once more")
+
     def test_only_a_stopped_run_says_it(self):
         self.assertIsNone(self.carried_on({"parallel_attempts": 2}, {"time": T(12, 12), "event": "attempt_resumed", "attempt": "a-0001"}, stop_kind="crash"))
         self.assertIsNone(self.carried_on({"parallel_attempts": 2}, status="waiting"))

@@ -115,6 +115,8 @@ const to = (state, more = {}) => (i, m) => ({ ...i, ...NOTHING_NOW, state, since
 const inLine = to("queued");
 const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] } })(i, m);
 const goesOn = (i, m) => (m.was.partWay === null ? inLine : atWork)(i, m);
+/** SIA took the yes, and the records of the Run come a few seconds later: until then it reads as one that waits for the person. */
+const standsStill = (i, m) => i.partWay !== null && i.partWay === m.was.partWay;
 const drop = to("dropped");
 
 /**
@@ -123,7 +125,7 @@ const drop = to("dropped");
  */
 const EFFECTS = {
   answer: [(i, m) => i.need?.item?.digest === m.body.digest, (i, m) => (i.key.startsWith("item:") ? null : !m.was.need.item.starts ? atWork(i, m) : m.url.endsWith("/accept") ? inLine(i, m) : drop(i, m))],
-  accept: [(i) => i.state === "suggested", goesOn],
+  accept: [(i, m) => i.state === "suggested" || standsStill(i, m), goesOn],
   retry: [(i) => i.state === "needs", goesOn],
   dismiss: [(i) => !["done", "dropped"].includes(i.state), drop],
   drop: [(i) => !["done", "dropped"].includes(i.state), drop],
