@@ -120,7 +120,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
   "records": "read",                    // read | none (a new home) | unreadable; in the last one, no list is whole
   "window": { "start": "…", "end": "…", "minutes": 60 },
   "agencies": ["sia", "my-app"],
-  "running": true,                      // whether `sia serve` runs. null: not known, as of a SIA that does one Run at a time
+  "running": true,                      // whether `sia serve` runs, by the lock that it holds. null: the lock cannot be read
   "version": { "current": 203, "today": 2 },        // SIA's own versions; a home that never installed one has the
                                         // version it came with
   "run_stats": { "total": 295, "active": 1 },       // total: null = not known

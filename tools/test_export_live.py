@@ -1,6 +1,7 @@
 """Tests for tools/export_live.py: hand-written events.jsonl / config.json / inbox.json in, exported JSON checked.
 Run from the repo root: python3 -B -m unittest discover -s tools -p "test_*.py"   (-B leaves no __pycache__; `npm test` runs it too)
 Standard library only."""
+import fcntl
 import importlib.util
 import json
 import sys
@@ -223,21 +224,25 @@ class OrderRecords(ExportCase):
         gave_up = {"time": T(12, 12), "event": "self_resume_gave_up", "attempt": "a-0001", "cause": "model"}
         self.assertIs(self.carried_on(several, gave_up, stop_kind="model"), False)
 
-    def test_sia_runs_while_it_touches_its_file(self):
-        def says(beat=None, events=[e for e in EVENTS if e.get("attempt") == "a-0001"], parallel=2):
-            home = self.home(events=events, config={"parallel_attempts": parallel})
-            file = home / "kernel/state/dispatcher-heartbeat"
-            if beat is not None:
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.touch()
-                export_live.os.utime(file, (beat, beat))
-            return export_live.build(home, 60, now=NOW)["running"]
-        self.assertIs(says(), False, "the file goes when SIA ends")
-        self.assertIsNone(says(events=EVENTS), "a Run is open, so something may be at work")
-        now = export_live.time.time()
-        self.assertIs(says(now), True)
-        self.assertIsNone(says(now, parallel=1), "one Run at a time: nothing tells it")
-        self.assertIs(says(now - export_live.QUIET_SECONDS - 1), False, "it ended without removing it")
+    def test_sia_runs_while_it_holds_its_lock(self):
+        for parallel in (1, 2):
+            with self.subTest(parallel=parallel):
+                home = self.home(config={"parallel_attempts": parallel})
+                lock = home / "kernel/supervisor.lock"
+
+                def says():
+                    return export_live.build(home, 60, now=NOW)["running"]
+                self.assertIs(says(), False, "it never ran")
+                with open(lock, "w") as held:
+                    self.assertIs(says(), False, "nobody holds it")
+                    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.assertEqual([says(), says()], [True, True])
+                self.assertIs(says(), False, "it ended, or crashed: a Run that is still open in the records says nothing of it")
+                with open(lock, "w") as again:
+                    fcntl.flock(again, fcntl.LOCK_EX | fcntl.LOCK_NB)  # raises if looking had kept it
+        lock.unlink()
+        lock.mkdir()
+        self.assertIsNone(says(), "the lock cannot be read")
 
     def test_a_stop_by_the_person_is_said_in_words_of_the_console(self):
         def result(**pause):

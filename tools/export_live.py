@@ -17,6 +17,7 @@ Usage: export_live.py <sia-home> <out-file> [--window MINUTES] [--watch SECONDS]
   --sia-repo: repo for links to SIA's own Orders (or "sia_repo" at the top of config.json); without it, the repo SIA's Orders share (github.repo), else null.
 """
 import ast
+import fcntl
 import json
 import math
 import os
@@ -183,9 +184,6 @@ WAITED_OUT = ("plan", "seat", "login")
 TRIED_AGAIN = ("crash", "service", "github", "model")
 
 
-QUIET_SECONDS = 600  # a round of SIA's can wait for GitHub that long
-
-
 def carries_on(cfg, e):
     """Whether SIA carries on the Run that this attempt_paused stopped, without a person. Only a SIA that has several Runs at a time does."""
     parallel, by_itself = cfg.get("parallel_attempts"), cfg.get("self_resume")
@@ -195,20 +193,19 @@ def carries_on(cfg, e):
     return e.get("stop_kind") in WAITED_OUT or (tries and e.get("stop_kind") in TRIED_AGAIN)
 
 
-def is_running(home, cfg, runs):
-    """Whether SIA itself runs, which `sia serve` does until it is stopped. With several Runs at a time it touches this file in every
-    round, and removes it when it ends. None: not known, as nothing tells it of a SIA that does one Run at a time."""
-    parallel = cfg.get("parallel_attempts")
-    if not isinstance(parallel, int) or parallel < 2:
-        return None
+def is_running(home):
+    """Whether SIA runs: `sia serve` holds this lock until its process ends, however it ends. `sia status` looks at it in the same way.
+    None: the lock cannot be read."""
     try:
-        if time.time() - (home / "kernel/state/dispatcher-heartbeat").stat().st_mtime < QUIET_SECONDS:
-            return True
+        with open(home / "kernel/supervisor.lock") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)  # closing the file lets go of it
+    except BlockingIOError:
+        return True
     except FileNotFoundError:
-        pass
+        pass  # it never ran
     except OSError:
         return None
-    return None if any(r["state"] == "running" for r in runs.values()) else False
+    return False
 
 
 def order_named(e):
@@ -1001,7 +998,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         "records": records,
         "window": {"start": cut, "end": nowi, "minutes": window_min},
         "agencies": ["sia"] + projects,
-        "running": is_running(home, cfg, runs) if records == "read" else None,
+        "running": is_running(home),
         "version": {"current": version, "today": versions_today if records == "read" else None},
         # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
         "runs": seen,

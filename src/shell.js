@@ -51,8 +51,10 @@ function strays(s, ui) {
 const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" tabindex="-1" ${key ? `data-key="${esc(key)}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
-  const { stopped, paused, running } = s.settings, off = running === false && s.projects.length > 0, setup = s.projects.length ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
-  const trouble = s.trouble.filter((t) => s.projects.length || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
+  const { stopped, paused, running, atOnce } = s.settings, has = s.projects.length > 0;
+  const off = running === false && has && (atOnce !== 1 || queued(s).length > 0); // with one Run at a time SIA ends when nothing is left to do
+  const setup = has ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
+  const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),
