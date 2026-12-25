@@ -423,24 +423,39 @@ class ThePersonsFolder(Case):
 
     def test_git_does_not_go_by_a_repository_that_agents_write(self):
         """A person gets there by a slip: the page has a button that copies the folder of a Run."""
-        for home in (self.home, self.tmp / "other home"):
+        for home, folder in ((self.home, "work/a-0001/impl"), (self.home, "run/a-0001/001/tmp/x"), (self.home, "commands/7/x"), (self.tmp / "other home", "work/a-0001/impl")):
             put(home, {"kernel/config.json": "{}"})
-            shutil.copytree(self.mine, home / "work/a-0001/impl")
+            shutil.copytree(self.mine, home / folder)
         impl, link, away = self.home / "work/a-0001/impl", self.tmp / "link", self.tmp / "away"
         (impl / "src").mkdir()
         link.symlink_to(impl)
         self.git(impl, "worktree", "add", "-q", str(away))
+        theirs = [impl, impl / "src", link, self.home / "run/a-0001/001/tmp/x", self.home / "commands/7/x", self.tmp / "other home/work/a-0001/impl"]
+        if (self.home / "WORK").exists():
+            theirs.append(self.home / "WORK/a-0001/IMPL")
+        said = {folder: ("It is where SIA's agents work, not a folder of your own.", []) for folder in theirs}
+        said[away] = ("Its repository is where SIA's agents work, not one of your own.", [["-C", str(away), "rev-parse", "--git-common-dir"]])  # git starts nothing for this answer
         run_git = worktrees.run_git
-        for folder, whose, only in (
-                (impl, "It", []), (impl / "src", "It", []), (link, "It", []), (self.tmp / "other home/work/a-0001/impl", "It", []),
-                (away, "Its repository", [["-C", str(away), "rev-parse", "--git-common-dir"]])):  # git starts nothing for this answer
+        for folder, (problem, only) in said.items():
             asked = []
             with self.subTest(folder=folder), mock.patch.object(worktrees, "run_git", lambda args, *rest: asked.append(args) or run_git(args, *rest)):
                 self.project_from(folder)
-                self.assertEqual(self.look()["own"], {"folder": str(folder), "problem": f"{whose} is in a SIA home, where agents write.", "trees": [], "more": 0})
+                self.assertEqual(self.look()["own"], {"folder": str(folder), "problem": problem, "trees": [], "more": 0})
                 self.assertEqual(asked, only)
 
-    def test_a_worktree_of_theirs_in_a_home_is_listed_and_not_looked_at(self):
+    def test_a_folder_that_only_looks_like_the_agents_is_the_persons(self):
+        """One that they keep in the home beside SIA's own folders, and a worktree inside a project with a file of the same name."""
+        kept = self.home / "my app"
+        shutil.copytree(self.mine, kept)
+        put(self.mine, {"kernel/config.json": "{}"})
+        self.commit(self.mine, "Settings", "2026-12-21T10:00:00+08:00")
+        self.tree("my app/.worktrees/idea", "-b", "idea")
+        put(self.mine, {".gitignore": "*.log\n.worktrees\n"})
+        for folder, trees in ((kept, [("main", 0)]), (self.mine, [("main", 1), ("idea", 0)])):
+            self.project_from(folder)
+            self.assertEqual([(t["branch"], t["unsaved"]) for t in self.look()["own"]["trees"]], trees)
+
+    def test_a_worktree_of_theirs_where_agents_write_is_listed_and_not_looked_at(self):
         self.project_from(self.mine)
         put(self.tree("sia home/work/a-0002/impl", "-b", "inside"), {"new": "n"})
         self.assertEqual([(t["branch"], t["unsaved"], t["gone"]) for t in self.look()["own"]["trees"]], [("main", 0, False), ("inside", None, False)])

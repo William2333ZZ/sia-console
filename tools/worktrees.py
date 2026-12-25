@@ -380,10 +380,12 @@ def own_env():
     return {**env, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
 
 
-def in_a_home(path):
-    """Whether it is in a SIA home, this one or another. Agents write there, and git starts programs that a repository names. An
-    agent can neither make this file nor hide it."""
-    return any(os.path.isfile(folder / "kernel" / "config.json") for folder in Path(os.path.realpath(path)).parents)
+def is_agents(path):
+    """Whether it is where agents write: in one of these three folders of a SIA home, this one or another. git starts programs that a
+    repository names, so it is not for them to say. What has kernel/config.json is a home, and no agent can make or hide that file."""
+    real = Path(os.path.realpath(path))
+    # A disk of a Mac takes WORK for work, and realpath keeps the word as it was written
+    return any(p.name.casefold() in ("work", "run", "commands") and os.path.isfile(p.parent / "kernel" / "config.json") for p in (real, *real.parents))
 
 
 def recorded_folder(home, project):
@@ -462,13 +464,13 @@ NOT_IN_TIME = "It did not answer in time."
 
 def own_trees(folder, env, end):
     here = os.path.realpath(folder)
-    if in_a_home(here):
-        raise Problem("It is in a SIA home, where agents write.")
+    if is_agents(here):
+        raise Problem("It is where SIA's agents work, not a folder of your own.")
     asked = lambda *args: os.fsdecode(run_git(["-C", here, *args], env, end))
     path = lambda *args: asked("rev-parse", *args).removesuffix("\n")
     common = os.path.realpath(os.path.join(here, path("--git-common-dir")))
-    if in_a_home(common):
-        raise Problem("Its repository is in a SIA home, where agents write.")
+    if is_agents(common):
+        raise Problem("Its repository is where SIA's agents work, not one of your own.")
     facts = [dict(line.partition(" ")[::2] for line in block.split("\n")) for block in asked("worktree", "list", "--porcelain").strip("\n").split("\n\n")]
     heads = "".join(f"{f['HEAD']}\n" for f in facts if f.get("HEAD", "").strip("0"))
     logged = run_git(["-C", here, "log", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%ct%x00%cI%x00%s", "--ignore-missing", "--stdin"], env, end, heads.encode()) if heads else b""
@@ -496,7 +498,7 @@ def own_trees(folder, env, end):
     trees.sort(key=lambda t: t[:2], reverse=True)
     more, trees = max(0, len(trees) - OWN_TREES) + unplaced, [t[2:] for t in trees[:OWN_TREES]]
     with ThreadPoolExecutor(4) as pool:
-        counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] or in_a_home(t[0]["folder"]) else count_unsaved(t[1], t[0]["folder"], env, end), trees)
+        counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] or is_agents(t[0]["folder"]) else count_unsaved(t[1], t[0]["folder"], env, end), trees)
         for (tree, _), count in zip(trees, counts):
             tree["unsaved"] = count
     return {"trees": [t for t, _ in trees], "more": more}
