@@ -421,6 +421,30 @@ class ThePersonsFolder(Case):
         self.assertEqual([(t["branch"], t["unsaved"]) for t in self.look()["own"]["trees"]], [("main", 0), ("side", 1)])
         self.assertFalse(self.ran.exists())
 
+    def test_git_does_not_go_by_a_repository_that_agents_write(self):
+        """A person gets there by a slip: the page has a button that copies the folder of a Run."""
+        for home in (self.home, self.tmp / "other home"):
+            put(home, {"kernel/config.json": "{}"})
+            shutil.copytree(self.mine, home / "work/a-0001/impl")
+        impl, link, away = self.home / "work/a-0001/impl", self.tmp / "link", self.tmp / "away"
+        (impl / "src").mkdir()
+        link.symlink_to(impl)
+        self.git(impl, "worktree", "add", "-q", str(away))
+        run_git = worktrees.run_git
+        for folder, whose, only in (
+                (impl, "It", []), (impl / "src", "It", []), (link, "It", []), (self.tmp / "other home/work/a-0001/impl", "It", []),
+                (away, "Its repository", [["-C", str(away), "rev-parse", "--git-common-dir"]])):  # git starts nothing for this answer
+            asked = []
+            with self.subTest(folder=folder), mock.patch.object(worktrees, "run_git", lambda args, *rest: asked.append(args) or run_git(args, *rest)):
+                self.project_from(folder)
+                self.assertEqual(self.look()["own"], {"folder": str(folder), "problem": f"{whose} is in a SIA home, where agents write.", "trees": [], "more": 0})
+                self.assertEqual(asked, only)
+
+    def test_a_worktree_of_theirs_in_a_home_is_listed_and_not_looked_at(self):
+        self.project_from(self.mine)
+        put(self.tree("sia home/work/a-0002/impl", "-b", "inside"), {"new": "n"})
+        self.assertEqual([(t["branch"], t["unsaved"], t["gone"]) for t in self.look()["own"]["trees"]], [("main", 0, False), ("inside", None, False)])
+
     def test_a_home_that_does_not_record_the_folder_says_nothing_about_it(self):
         self.assertIsNone(self.look()["own"], "no such project")
         self.project_from(None)

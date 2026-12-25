@@ -32,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as NotInTime
 from contextlib import contextmanager
 from fnmatch import fnmatch
+from pathlib import Path
 
 LOOK_SECONDS = 8  # for all of SIA's copies together
 COPY_SECONDS = 3  # for one of them
@@ -379,6 +380,12 @@ def own_env():
     return {**env, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
 
 
+def in_a_home(path):
+    """Whether it is in a SIA home, this one or another. Agents write there, and git starts programs that a repository names. An
+    agent can neither make this file nor hide it."""
+    return any(os.path.isfile(folder / "kernel" / "config.json") for folder in Path(os.path.realpath(path)).parents)
+
+
 def recorded_folder(home, project):
     """The person's folder of this project, or None when the home records none. It is in the project's registration, where
     `sia project folder` or connecting the folder puts it; for SIA itself it is the clone that the home's Kernel came from."""
@@ -454,14 +461,18 @@ NOT_IN_TIME = "It did not answer in time."
 
 
 def own_trees(folder, env, end):
-    asked = lambda *args: os.fsdecode(run_git(["-C", folder, *args], env, end))
+    here = os.path.realpath(folder)
+    if in_a_home(here):
+        raise Problem("It is in a SIA home, where agents write.")
+    asked = lambda *args: os.fsdecode(run_git(["-C", here, *args], env, end))
     path = lambda *args: asked("rev-parse", *args).removesuffix("\n")
+    common = os.path.realpath(os.path.join(here, path("--git-common-dir")))
+    if in_a_home(common):
+        raise Problem("Its repository is in a SIA home, where agents write.")
     facts = [dict(line.partition(" ")[::2] for line in block.split("\n")) for block in asked("worktree", "list", "--porcelain").strip("\n").split("\n\n")]
     heads = "".join(f"{f['HEAD']}\n" for f in facts if f.get("HEAD", "").strip("0"))
-    logged = run_git(["-C", folder, "log", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%ct%x00%cI%x00%s", "--ignore-missing", "--stdin"], env, end, heads.encode()) if heads else b""
+    logged = run_git(["-C", here, "log", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%ct%x00%cI%x00%s", "--ignore-missing", "--stdin"], env, end, heads.encode()) if heads else b""
     commits = {sha: (int(when), at, subject) for sha, when, at, subject in (line.split("\0", 3) for line in logged.decode("utf-8", "replace").split("\n") if line)}
-    common = os.path.realpath(os.path.join(folder, path("--git-common-dir")))
-    here = os.path.realpath(folder)
     main = facts[0].get("worktree")
     if "bare" not in facts[0]:
         # git names the first one after its repository, so it is wrong when that is not the .git in the folder: a submodule, or --separate-git-dir
@@ -485,7 +496,7 @@ def own_trees(folder, env, end):
     trees.sort(key=lambda t: t[:2], reverse=True)
     more, trees = max(0, len(trees) - OWN_TREES) + unplaced, [t[2:] for t in trees[:OWN_TREES]]
     with ThreadPoolExecutor(4) as pool:
-        counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] else count_unsaved(t[1], t[0]["folder"], env, end), trees)
+        counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] or in_a_home(t[0]["folder"]) else count_unsaved(t[1], t[0]["folder"], env, end), trees)
         for (tree, _), count in zip(trees, counts):
             tree["unsaved"] = count
     return {"trees": [t for t, _ in trees], "more": more}
