@@ -190,7 +190,7 @@ const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.
 /** Where the change itself is: a pull request, or the version of SIA that it became. */
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
 /** What was asked. Of one that has no number, SIA has only the text that waits, and that stands on the page already. */
-const asked = (ui, i) => sec(!i.ask || (i.need?.whole && sameText(i.ask.slice(0, 200), i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed", `${fold(ui, `ask${i.key}`, i.ask ?? "")}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}`);
+const asked = (ui, i) => sec(!i.ask || (i.need?.whole && sameText(i.ask, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed", `${fold(ui, `ask${i.key}`, i.ask ?? "")}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}`);
 const noteOf = (ui, i) => (i.result?.note ? sec("The Reviewer’s Note", fold(ui, `note${i.key}`, i.result.note, "", 360), { note: "Written for programmers" }) : "");
 /** What a finished change does, in a sentence. Where SIA could not read one in the reviewer's note, the note itself stands in its place, open. */
 const summary = (i) => { const r = i.result; return r?.says || !r?.note ? lead(r?.says) : `<div class="raw"><div class="text ${r.note.length > 420 ? "" : "lead"}" data-key="raw${esc(i.key)}">${md(r.note)}</div><p class="note">This is the reviewer’s note as it was written. SIA found no summary in it.</p></div>`; };
@@ -215,23 +215,26 @@ function review(s, ui, i) {
     tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${r.says ? noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** The choices stand with what they answer, on every width, and the person's own words under them. */
-function choices(s, ui, i, why, says, send, act) {
+function choices(s, ui, i, lean, says, send, act) {
   const all = movesOf(s, i).answers, xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length;
-  return `${xs.length ? `<div class="choices">${xs.map((a) => `<button type="button" class="choice" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this. ${why ? inline(plain(why)) : ""}</small>` : ""}</button>`).join("")}</div>` : ""}
+  return `${xs.length ? `<div class="choices">${xs.map((a) => `<button type="button" class="choice" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this. ${inline(lean)}</small>` : ""}</button>`).join("")}</div>` : ""}
     ${i.move?.phase === "unsure" && ui.drafts[i.key] ? `<div class="write"><label for="own">What you wrote</label>${field(ui, i.key, act)}</div><p class="note">${esc(i.move.why)}</p>` : !own ? (xs.length ? "" : `<p class="note">${i.move && i.move.phase !== "failed" ? "Your answer is on its way." : `SIA takes no answer to this here. ${canNow(s, ui, i)}`}</p>`) : `<div class="write"><label for="own">${xs.length ? "Or in your own words" : says}</label>${field(ui, i.key, act)}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
 }
 /** What a person can do now with something that waits and cannot be decided here. */
 const canNow = (s, ui, i) => { const { main } = movesOf(s, i), next = onward(s, ui, i); return `${main?.act === "type" ? "A command in your terminal does it" : main ? `You can open ${main.label.endsWith("GitHub") ? "it on GitHub" : "its page"}` : "You can only read it"}${next ? `${main ? ", or" : " and"} go on to the next one` : ""}.`; };
-/** A long question folds, so that its choices are never pushed out of sight. */
+/** How much of a text stands open above the choices, about twelve lines. A longer one folds, so that they are never pushed out of sight. */
+const OPEN = 1000;
+/** All that an answer depends on stands above the choices. SIA's whole text does where it says more than the question, the reason and the choices, and with it what of the advice it does not have. */
 function question(s, ui, i, p, said) {
-  const q = i.need, id = i.key, whole = q.whole && saysMore(q);
-  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", 280)}${q.why && !q.lean ? fold(ui, `y${id}`, q.why, "", 300, q.marked) : ""}
-      ${choices(s, ui, i, q.lean && q.why, "Your answer", "Answer", "answerText")}`,
-    side: outNote(i), tail: `${whole ? sec("All That SIA Says About It", fold(ui, `w${id}`, q.whole, "", 420, q.marked)) : ""}${asked(ui, i)}${files(i)}${past(s, i)}` };
+  const q = i.need, id = i.key, why = q.why ?? "", starts = q.item?.starts, beside = q.lean && !saysMore(q) && why.length <= 280 && sameText(why, plain(why)); // a short reason stands with the choice that it is for
+  const whole = saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
+  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${whole ? sec("All That SIA Says About It", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : why && !beside ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : ""}${starts ? asked(ui, i) : ""}
+      ${choices(s, ui, i, beside ? plain(why) : "", "Your answer", "Answer", "answerText")}`,
+    side: outNote(i), tail: `${starts ? "" : asked(ui, i)}${files(i)}${past(s, i)}` };
 }
 function failed(s, ui, i) {
   const q = i.need;
-  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", 280)}${choices(s, ui, i, null, "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
+  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${choices(s, ui, i, "", "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
     side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${noteOf(ui, i)}${files(i)}${past(s, i, !q.tried?.length)}` };
 }
 function inWork(s, ui, i, p) {

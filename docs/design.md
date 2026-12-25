@@ -401,7 +401,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue everything that SIA says about
-  the item can be read before the click.
+  the item, with the advice of triage, stands above the choices. A text of more than about twelve lines is folded there, with Read All.
 - An item with `"damaged": true` is a record that SIA could not read. It is shown with SIA's text and nothing to answer it with, and
   the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.

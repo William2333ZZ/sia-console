@@ -165,7 +165,7 @@ export function md(text, marked = false) {
 const lasts = (text) => { const signs = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0, min = Math.round((text.match(/[\p{Script=Latin}\p{Script=Cyrillic}\d'’-]+/gu)?.length ?? 0) / 200 + signs / 400); return min < 2 ? "" : `, about ${min} minutes`; };
 /** A long text shows its first lines, and the rest when it is asked for. Nothing below it is pushed out of the window. */
 export function fold(ui, key, text, kind = "", most = 420, marked = false) {
-  const long = text.length > most || text.split("\n").length > 7, open = !long || ui.open.has(key);
+  const long = text.length > most || text.split("\n").length > Math.max(7, Math.round(most / 84)), open = !long || ui.open.has(key);
   return `<div class="text ${kind} ${open ? "" : "folded"}" data-key="t${esc(key)}">${md(text, marked)}</div>${long ? `<button type="button" class="btn plain small unfold" data-key="u${esc(key)}" data-do="${open ? "shut" : "open"}" data-open="${esc(key)}" aria-expanded="${open}">${open ? "Show Less" : `Read All${lasts(text)}`}</button>` : ""}`;
 }
 /** What a row says of a long text: its first sentence. The rest is on the page of the issue. */

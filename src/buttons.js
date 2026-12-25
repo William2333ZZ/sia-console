@@ -66,8 +66,8 @@ export const allMoves = (s, i) => { const m = movesOf(s, i); return [m.main, ...
 const bare = (x) => String(x ?? "").replace(/[\s│>]+/g, "");
 /** Whether one text says no more than another. */
 export const sameText = (a, b) => bare(b).includes(bare(a));
-/** Whether the whole text of a question says more than its parts, which a page shows by themselves. A line that ends with ":" only announces the next one. */
-export const saysMore = ({ whole, text, why, options }) => { const shown = [text, why, ...options].join(""); return (whole ?? "").split("\n").some((l) => !/:\s*$/.test(l) && !sameText(l.replace(/^[│\s]*-\s+/, ""), shown)); };
+/** Whether the whole text of a question says more than its parts, which a page shows by themselves. */
+export const saysMore = ({ whole, text, why, options }) => { const shown = ["Choices:", text, why, ...options].join(""); return (whole ?? "").split("\n").some((l) => !sameText(l.replace(/^[│\s]*-\s+/, ""), shown)); };
 
 /** An answer can stand in a row only when the row shows all that it depends on: the question and its reason, each in about two lines, and what a yes would start. */
 export const brief = (i) => !saysMore(i.need) && !(i.need.item?.starts && i.ask && !sameText(i.ask, i.need.why)) && [i.need.text, i.need.why].every((t) => !t || (t.length <= 160 && !/\n\s*\n/.test(t)));

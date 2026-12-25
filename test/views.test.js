@@ -285,6 +285,29 @@ test("stars in a path are no bold type, and nothing of it gets lost", () => {
   assert.deepEqual([inline("一**重点**二"), plain("## **Bold** first\nand more"), plain("- > one")], ["一<b>重点</b>二", "Bold first and more", "one"]);
 });
 
+test("everything that a question says stands above its choices", () => {
+  const advice = "What SIA's triage agent, which gives a first opinion, says:\nI would take Text.\n\nJSON cannot be undone.";
+  const whole = "Why you are asked: Run 712 found two ways.\nUntil you answer: Run 712 waits.\n\n│ Which format?\n│ \n│ Both are easy.\n│ \n│ The old files are deleted.\n│ \n│ Choices:\n│ - Text\n│ - JSON";
+  const above = (more, i = {}) => { const { html } = at(stateOf({ issues: [question(1, more, i)] }), "#/i/#1"), [head, rest] = html.split('<div class="choices"'); return { head: words(head), folds: /data-do="open" data-open="[wy]#1"/.test(head), rest: words(rest), html: head }; };
+  const marked = above({ why: `Both are easy.\n\nThe old files are deleted.\n\n${advice}`, whole, marked: true });
+  for (const x of ["Run 712 found two ways", "Until you answer: Run 712 waits", "Both are easy", "The old files are deleted", "I would take Text", "JSON cannot be undone"]) assert.ok(marked.head.includes(x), x);
+  assert.match(marked.html, /<blockquote aria-label="Words of an agent">/);
+  const plainer = above({ why: "Both are easy.\n\nThe old files are deleted.", whole: "Which format?\n\nBoth are easy.\n\nThe old files are deleted.\n\nChoices:\n- Text\n- JSON" });
+  assert.match(plainer.head, /Both are easy\. The old files are deleted\./);
+  assert.doesNotMatch(plainer.rest, /Both are easy/, "it is not there twice");
+  assert.match(plainer.rest, /Text SIA would take this\. JSON/);
+  assert.match(above({ whole: "Which format?\n\nBoth are easy.\n\nThis deletes the old files:\n\nChoices:\n- Text\n- JSON" }).head, /This deletes the old files:/, "a line that ends like a heading says something too");
+  assert.match(above({}, { ask: "The text of the Order." }).rest, /The text of the Order\./);
+  const start = at(stateOf({ issues: [mayStart(2, { ask: `Why you are asked: SIA proposed it.${" Because it is slow.".repeat(12)} It deletes the old list.` })] }), "#/i/#2").html;
+  assert.match(words(start.split('<div class="choices"')[0]), /What SIA Proposed .* It deletes the old list\./, "a yes starts all of it");
+});
+
+test("a text of about twelve lines stands whole above the choices, a longer one is folded with Read All above them", () => {
+  const head = (lines) => { const why = Array.from({ length: lines }, (_, k) => `${k + 1}. A reason with a few words.`).join("\n"); return at(stateOf({ issues: [question(1, { why, whole: `Which format?\n\n${why}\n\nChoices:\n- Text\n- JSON` })] }), "#/i/#1").html.split('<div class="choices"')[0]; };
+  assert.doesNotMatch(head(12), /Read All/);
+  assert.match(head(30), /class="text +folded"[\s\S]*30[\s\S]*Read All/);
+});
+
 // ---------- what the person did ----------
 
 const move = (more) => ({ id: 1, name: "answer", key: "#1", project: "my-app", title: "Title 1", text: "Text", at: NOW, due: NOW, phase: "failed", why: "SIA says no.", said: "Answered", result: null, made: null, url: "/api/waiting/answer", body: { n: 1, digest: "i1", text: "Text" }, was: question(1), ...more });
