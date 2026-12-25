@@ -7,7 +7,8 @@ reads, and the formats it depends on. The rules are in `AGENTS.md`.
 
 ```text
 SIA home ──(read only)──> tools/export_live.py ──> live.json ──> page (src/)
-   ^                                                                │
+   ^  └──(read only)──> tools/worktrees.py ──> server/ ──> a project's page, while it is open
+   │                                                                │
    └── bin/sia, gh <── server/ <── a click, checked twice ──────────┘
 ```
 
@@ -229,6 +230,64 @@ is the Line that SIA follows, and it leaves out what they do not say.
   one may have begun with a version of SIA that had others.
 - A change to the Kernel goes another way: a person, or the role that `kernel_line.approver` names, approves it before any of
   it runs. It has no drawing yet.
+
+## Worktrees
+
+A worktree is a folder of its own with a copy of the project. A project's page (`#/projects/<name>`) lists two kinds: the one
+that each unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/projects/sia` is
+SIA itself.
+
+Which Runs there are, and what happens in each, comes from `live.json`, like everything on the other pages. What is in the folders
+comes from `POST /api/worktrees` with `{"project": "my-app"}`, which runs `tools/worktrees.py`. It is not in `live.json`: comparing
+folders every five seconds for nobody would be a waste, and `live.json` is shown to others too. So the page asks only while a
+project is open and on the screen. Pages that ask at the same time share one look, and the next look waits five times as long as the
+last one took. The server names the Runs, 20 at most, so the records of the ones that are over are not read.
+
+```bash
+python3 tools/worktrees.py <SIA home> <project> [RUN ...]
+```
+
+```jsonc
+{
+  "runs": [{
+    "run": "a-0315",
+    "folder": "…/work/a-0315/impl",     // null when the Run's record names no folder of this project
+    "from": { "branch": "main", "commit": "…" },    // commit: null for a project that had none. SIA itself: { "version": 203 }
+    "files": { "count": 6, "whole": true,           // whole: false when a limit was reached; count is then the least there are
+      "list": [["M", "app.py"]] },      // M changed, A new, D deleted; the first 200. null when they could not be compared
+    "problem": null                     // why, as a sentence for the page
+  }],
+  "own": {                              // null when the home does not record the person's folder
+    "folder": "…", "problem": null, "more": 0,      // more: how many are left out; 30 are listed
+    "trees": [{ "folder": "…", "branch": "main",    // branch: null on no branch
+      "commit": "…", "subject": "…", "at": "…",     // the last commit; null when there is none
+      "unsaved": 0,                     // files with changes in no commit; null: not known
+      "gone": false }]
+  }
+}
+```
+
+**SIA's own worktrees.** Agents write there, so a file, a name, a link or a git setting in one may be a trap for whoever looks.
+
+- No program runs there, and git least of all: `.git/config` and `.gitattributes` can name programs that git starts. The Kernel keeps
+  a copy of each folder as it was before any agent began, `kernel/state/baselines/<folder>`. The script compares the two itself.
+- It opens each folder and file below the one before and follows no link. Pipes and devices are passed over.
+- A file counts as in the change that SIA would deliver: one of the project's own always, a new one only when the project's
+  `.gitignore` does not leave it out. git answers that, in a temporary folder that has only copies of the `.gitignore` files.
+- A copy has 3 seconds, 200,000 entries, 64 levels and 256 MB to read. Past one of these the count is "at least".
+- Characters in a name that do not print are written as escapes.
+- The page tells the person not to start anything in these folders, nor to use git there, as an agent's program could then run as them.
+
+**The person's own.** The home knows the folder of a project that was connected from one: the Kernel notes it as `sia.source` in the
+config of its own repository, `kernel/state/projects/<name>/local.git`. For SIA itself it is the clone in
+`kernel/kernels/current.json`. A project whose Orders are on GitHub, and one connected before the Kernel noted it, has none, and
+the page then leaves this part out.
+
+- git runs there, as the person has set it up, with `GIT_OPTIONAL_LOCKS=0`, so that it does not write the index. Hooks, `core.fsmonitor`
+  and every filter are switched off, and nothing is fetched. A file that a filter such as Git LFS changes on its way in counts as unsaved once it
+  was touched.
+- A linked worktree is read through the repository's own note of it, never through the `.git` file in it, which an agent that was let
+  into that folder can change.
 
 ## The inbox
 

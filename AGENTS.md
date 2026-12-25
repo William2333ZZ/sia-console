@@ -28,6 +28,8 @@ what it does and `docs/design.md` for settings, data and formats.
 - All text goes through `esc()`. Data is shown as it is, in whatever language, and is never rewritten. Text that a person
   decides on keeps every line break and space, in a heading too.
 - The export logic is in `tools/export_live.py` only. A failed round never stops the server or touches the last file.
+- What is in the folder of a Run is read by `tools/worktrees.py` only. An agent can have put anything there: run no program
+  in it, git included, follow no link out of it, and trust no name ([how](docs/design.md#worktrees)).
 - Do not weaken a test or a check to make it pass. Do not add `.github/`.
 
 ## What it may write

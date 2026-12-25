@@ -51,6 +51,7 @@ Then open the link that it prints.
 | Needs you | SIA's questions and approvals with a box for your answer, Orders to approve, Stop, and a form for a new Order. |
 | Results | What was delivered, what was decided, and the latest events. |
 | Lines | The way an Order takes: who does each step, where work goes back when it does not pass, and how much of your plan is used. SIA changes its own Kernel another way, which is not drawn. |
+| Projects | What SIA works on. A project's page lists its worktrees, the separate copies of it that exist now: what each is for, how far it is, which files changed, and its folder to copy. It also lists the git worktrees of your own folder, when your home knows that folder. |
 
 The page reads your home again every few seconds. When it cannot, it says so and says how old the data is. It is light;
 the button at the top right turns it dark, and your browser remembers that.
