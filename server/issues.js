@@ -53,13 +53,14 @@ const NOTHING = { issues: null, at: null, error: null, whole: true, closedSince:
 const NO_REPO = { ...NOTHING, error: "The home's settings do not say where these issues are." };
 
 /**
- * Returns { list, sooner }. `liveJson` is the console's data file. list({ home, sia }) is the answer for the page, from what readHome
- * says and SIA's program; docs/design.md has its shape. sooner(repo), or sooner() for all: something was just done there, so the next
- * list asks again without the rest.
+ * Returns { list, read, sooner }. `liveJson` is the console's data file. list({ home, sia }) is the answer for the page, from what readHome
+ * says and SIA's program; docs/design.md has its shape. read() is that answer with what it was made from: { issues, live, inbox }, `inbox`
+ * being { items, handedUp, error, at } with `at` when it was last read. sooner(repo), or sooner() for all: something was just done there,
+ * so the next list asks again without the rest.
  */
 export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox = readInbox, now = Date.now }) {
   const repos = new Map(); // repo -> { list, next: when it may be asked again, asking }
-  let inbox = { next: NEVER, answer: null };
+  let inbox = { next: NEVER, answer: null, at: null };
 
   function gitHubList(repo) {
     const r = repos.get(repo) ?? { list: NOTHING, next: NEVER, asking: false };
@@ -76,10 +77,14 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox
   }
 
   function openItems(bin, home) {
-    if (!bin) return { items: null, error: "The console does not know where SIA's own program is, so it cannot read the inbox." };
+    const unread = (error) => ({ items: null, handedUp: null, error, at: inbox.at });
+    if (!bin) return unread("The console does not know where SIA's own program is, so it cannot read the inbox.");
     if (now() >= inbox.next) {
-      const answer = askInbox({ bin, home, env }).then(({ items, old }) => (old ? { items: null, error: OLD_SIA } : { items, error: null }));
-      inbox = { next: now() + INBOX_REST_MS, answer: answer.catch((e) => ({ items: null, error: e.message })) };
+      const at = now();
+      inbox.next = at + INBOX_REST_MS;
+      inbox.answer = askInbox({ bin, home, env })
+        .then(({ items, handedUp = [], old }) => (old ? unread(OLD_SIA) : { items, handedUp, error: null, at: (inbox.at = at) }))
+        .catch((e) => unread(e.message));
     }
     return inbox.answer;
   }
@@ -94,9 +99,9 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox
     }
   }
 
-  async function list({ home, sia }) {
+  async function read({ home, sia }) {
     const at = new Date(now()).toISOString();
-    if (home.error) return { at, home: home.error, runs: null, inbox: null, projects: [] };
+    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null } };
     const asked = await openItems(sia, home.dir);
     const { live, runs, error } = records();
     const projects = home.queues.flatMap((queue) =>
@@ -111,13 +116,15 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox
       }),
     );
     const last = (p) => p.id === SIA_ITSELF;
-    return { at, home: null, runs: error, inbox: asked.error, projects: projects.sort((a, b) => last(a) - last(b) || (a.id < b.id ? -1 : 1)) };
+    const issues = { at, home: null, runs: error, inbox: asked.error, projects: projects.sort((a, b) => last(a) - last(b) || (a.id < b.id ? -1 : 1)) };
+    return { issues, live, inbox: asked };
   }
+  const list = async (known) => (await read(known)).issues;
 
   function sooner(repo) {
     inbox.next = NEVER;
     for (const [name, r] of repos) if (repo === undefined || name === repo) r.next = NEVER;
   }
 
-  return { list, sooner };
+  return { list, read, sooner };
 }

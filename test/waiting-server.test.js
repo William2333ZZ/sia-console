@@ -25,7 +25,7 @@ const ask = (number, kind, over = {}) => ({ number, kind, run: "a-0315", order: 
 const ITEMS = [
   ask(12, "question", { text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite", triage: "Triage agent's suggestion: SQLite", marked: true }),
   ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause." }),
-  ask(14, "approval", { run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?' }),
+  ask(14, "approval", { approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?' }),
 ];
 const NEXT = "Everything Run 316 waited for is answered."; // what the fake says after the word on the item
 const LIVE = { runs: [{ id: "a-0315", state: "waiting", item: 82, title: "Panel" }, { id: "a-0310", state: "stopped", item: 7, title: "Old" }, { id: "a-0317", state: "waiting" }, { id: "a-0318", state: "running" }] };
@@ -92,9 +92,9 @@ test("the listing: open inbox items from `sia inbox --json`, question issues of 
   assert.deepEqual(siaCalls(), [INBOX], "the printed inbox is not even asked for");
   assert.equal(v.setup, null);
   assert.deepEqual(v.inbox.items.map(({ digest, ...i }) => i), [
-    { n: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false, damaged: false },
-    { n: 13, kind: "approval", run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false, damaged: false },
-    { n: 12, kind: "question", run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
+    { n: 14, kind: "approval", approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false, damaged: false },
+    { n: 13, kind: "approval", approval: null, run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false, damaged: false },
+    { n: 12, kind: "question", approval: null, run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
   ]);
   assert.deepEqual(v.questions, { repo: "o/goal", list: [{ number: 5, title: "Android first?", url: "https://github.com/o/goal/issues/5" }] });
   assert.deepEqual(v.runs.map((r) => [r.n, r.why]), [[317, "answered"], [310, "stopped"]], "a-0315 still has open items");

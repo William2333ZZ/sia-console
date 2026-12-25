@@ -176,6 +176,7 @@ export function projectIssues({ queue, list, approvals, runs, inbox, live, seria
         changed: later(issue.changed ?? issue.closed, record?.changed) ?? null,
         url: queue.repo && `https://github.com/${queue.repo}/issues/${issue.number}`,
         from: text(approval?.source) || null,
+        approved: approved ? timeOrNull(approval.lock.locked_at) : null,
         run: run && { id: run.id, state: run.state },
         stands,
       },

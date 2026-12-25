@@ -49,6 +49,7 @@ console never writes in a home; `sia` does.
 | Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
 | Which goal repository? | `picking.goal_repo`. Without one, the pages and the leader's prompt have no goal parts. |
+| What is a project's goal, and its branch? | `goal` and `branch` in `projects.<name>`. SIA itself has neither there. |
 | One Run at a time? | `parallel_attempts` is not over 1. `sia resume` then lasts as long as the Run, so the page shows the command and does not run it. |
 
 The home itself is the one of `--home`, else `siaHome` in the settings file, else `SIA_HOME`. Without one, or with a folder
@@ -343,6 +344,7 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
       "opened": "…", "changed": "…", "closed": null,           // null: not recorded, or not closed
       "url": "…",                       // null when it has none
       "from": null,                     // the Run that filed it as a follow-up
+      "approved": "…",                  // since when it is approved. null: it is not, or the home does not say when
       "run": { "id": "a-0315", "state": "running" },           // its newest; null when it had none, or that is not known (`runs`)
       "stands": { "state": "held", "why": "blocked", "on": ["#3"] }
     }],

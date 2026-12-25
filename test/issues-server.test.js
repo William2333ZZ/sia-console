@@ -76,7 +76,7 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
     sia: { items: [{ number: 14, kind: "question", run: "a-0002", order: "#2", about: "", text: "Which?", triage: "" }] },
     files: {
       "local-queue.json": { next: 6, prs: {}, issues: { 1: issue(1, { state: "closed", closed_at: "2026-12-24T10:00:01+08:00", state_reason: "completed" }), 2: issue(2), 3: issue(3, { labels: [] }), 4: issue(4), 5: issue(5, { labels: ["needs-triage", "project:my-app"] }) } },
-      "items.json": { 2: { approved: true, lock: { title: "T2", body: "B2", project: "my-app" } }, 4: { approved: true, lock: { title: "T4", body: "B4", project: "my-app" } }, 5: { approved: false, lock: null, source: "a-0001" } },
+      "items.json": { 2: { approved: true, lock: { title: "T2", body: "B2", project: "my-app", locked_at: "2026-12-25T08:59:00+08:00" } }, 4: { approved: true, lock: { title: "T4", body: "B4", project: "my-app" } }, 5: { approved: false, lock: null, source: "a-0001" } },
     },
   });
   const answer = (await s.ask()).json();
@@ -84,10 +84,11 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
   const app = of(answer, "my-app");
   assert.deepEqual(app.issues[0], {
     order: "#2", number: 2, title: "T2", body: "B2", whole: true, labels: ["project:my-app"], author: null, opened: "2026-12-25T09:00:00+08:00", changed: "2026-12-25T10:00:00+08:00", closed: null,
-    url: null, from: null, run: { id: "a-0002", state: "waiting" }, stands: { state: "needs-you", why: "question", on: [14] },
+    url: null, from: null, approved: "2026-12-25T08:59:00+08:00", run: { id: "a-0002", state: "waiting" }, stands: { state: "needs-you", why: "question", on: [14] },
   });
   assert.deepEqual(stands(app), { "#2": "needs-you", "#4": "up-next", "#5": "unsorted", "#1": "done" });
   assert.deepEqual([app.repo, app.error, app.at === answer.at, app.issues.find((i) => i.number === 5).from], [null, null, true, "a-0001"]);
+  assert.deepEqual(app.issues.map((i) => i.approved !== null), [true, false, false, false], "when it was approved: only where the home says so");
   assert.deepEqual(stands(of(answer, "sia")), { "#3": "not-approved" });
 });
 

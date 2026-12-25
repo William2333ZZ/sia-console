@@ -9,6 +9,7 @@ const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const obj = (v) => (isObj(v) ? v : {});
 const repoOf = (v) => (typeof v === "string" && REPO.test(v) && !v.startsWith("-") ? v : null);
+const textOr = (v, other) => (typeof v === "string" && v.trim() ? v.trim() : other);
 export const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
 /** A word as a person has to type it in a shell. For the commands the console shows; it runs none through a shell. */
@@ -106,6 +107,7 @@ export function readHome(dir, { beside = null } = {}) {
     sia: findSia(dir, beside),
     local: obj(c.github).kind === "local",
     projects: projectsOf(c).map(([id]) => id),
+    about: Object.fromEntries(projectsOf(c).map(([id, p]) => [id, { goal: textOr(p.goal, null), branch: textOr(p.branch, "main") }])), // SIA's own default
     places: orderPlaces(c),
     queues: issueQueues(dir, c),
     goalRepo: repoOf(obj(c.picking).goal_repo),
