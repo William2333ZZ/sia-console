@@ -674,7 +674,8 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
   of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
 
-**How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions.
+**How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions. Under the
+number stands first what waits for the person, because work stops there. Then come the conditions, and then the work.
 
 - `conditions: []` is a goal without a list, and the page says nothing of it. `null` is a list that could not be read, and the page says that.
 - `met: false` comes first, then `met: null`, which is what SIA cannot tell. What is met is in a fold, by `groups`.

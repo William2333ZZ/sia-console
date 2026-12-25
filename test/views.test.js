@@ -358,6 +358,10 @@ test("how far a goal is: the number before all else, then what is not so, what S
   assert.doesNotMatch(page.html, /<details open/);
 });
 
+test("what waits for the person stands above what the goal still needs, and that above the work", () => {
+  assert.match(goalAt(MIXED, [review(3, {}, forIt(null)), working(5, forIt(null))]).says, /2 of 6 Met .* 1 issue waits for you\. .* Waiting for You Title 3 .* Not Met Yet 2 .* SIA Cannot Tell Yet 2 .* Met 2 .* In Work Title 5/);
+});
+
 test("how far a goal is says only what there is, also when it is one, none or all", () => {
   const says = (...is) => /It builds itself\. (.*?) (?:Not Met Yet|SIA Cannot Tell Yet|Nothing starts)/.exec(goalAt(is.map((met, k) => [`B1.${k}`, "B1", met])).says)[1];
   const reached = "The goal is reached when every condition is met.";

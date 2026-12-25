@@ -441,6 +441,22 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual([p.calls(), p.faults], [[], []]);
   });
 
+  it("what a person opened stays open when the window gets another width, and when a banner comes above it", async () => {
+    const p = await open({ goal: GOAL, issues: [2], runs: [], sia: { items: [] }, hash: "#/p/sia" }), isOpen = () => p.evaluate(`document.querySelector(".condition details").open`);
+    await p.sees("7 of 21 Met");
+    await p.evaluate(`document.querySelector(".condition summary").focus()`);
+    await p.key("Enter");
+    for (const [w, h, room] of [[768, 1024, "pad"], [375, 812, "phone"], [1440, 900, "mac"], [375, 812, "phone"], [768, 1024, "pad"]]) {
+      await p.size(w, h);
+      await p.until(`document.documentElement.dataset.room === "${room}"`);
+      assert.ok(await isOpen(), `open at ${w}`);
+    }
+    await p.key("p");
+    await p.sees("You paused SIA");
+    assert.ok(await isOpen(), "open below the banner");
+    assert.deepEqual(p.faults, []);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open({ ...LONG_NAMES, goal: GOAL, issues: [...LONG_NAMES.issues, OWN(12, "B1.0", `See to ${PATH}`), OWN(13, "B1.1", WORD), OWN(14, "B1.3", WORD)] });
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
