@@ -51,7 +51,7 @@ test("every view draws in every state, on every width", () => {
 test("text of others is text: nothing in it becomes a part of the page", () => {
   const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, i = { title: bad, ask: bad, unsure: bad, from: { who: "other", why: bad, run: null, issue: null, name: bad }, log: [{ at: NOW, who: null, text: bad, kind: "step" }], files: [{ path: bad, kind: "new" }], touches: bad, waitsFor: bad };
   const s = stateOf({
-    projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, conditions: [], repo: null }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
+    projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
@@ -97,7 +97,7 @@ test("a home that is not set up says what is missing, and the command that helps
 });
 
 test("a home where SIA works only on itself offers to connect a project beside the work", () => {
-  const { says } = at(stateOf({ projects: [project(SIA_ITSELF, { name: "SIA itself", goal: { text: null, conditions: [], repo: null } })], issues: [question(1, {}, { project: SIA_ITSELF })] }), "#/");
+  const { says } = at(stateOf({ projects: [project(SIA_ITSELF, { name: "SIA itself", goal: { text: null, repo: null, groups: [], conditions: [] } })], issues: [question(1, {}, { project: SIA_ITSELF })] }), "#/");
   assert.match(says, /Connect a Project/);
   assert.match(says, /Which format\?/);
 });
@@ -321,7 +321,7 @@ test("a project's worktrees: whose each is, for which issue, and what not to do 
 test("a project: its goal, or the command that gives it one", () => {
   assert.match(at(stateOf(), "#/p/my-app").says, /Lists that everybody can use\./);
   assert.match(at(stateOf(), "#/p/other").html, /sia --home ~\/sia-home project goal other &#34;/);
-  const itself = at(stateOf({ projects: [project(SIA_ITSELF, { goal: { text: null, conditions: [], repo: null } })] }), `#/p/${SIA_ITSELF}`);
+  const itself = at(stateOf({ projects: [project(SIA_ITSELF, { goal: { text: null, repo: null, groups: [], conditions: [] } })] }), `#/p/${SIA_ITSELF}`);
   assert.doesNotMatch(itself.html, /project goal/);
 });
 
@@ -614,7 +614,7 @@ test("very long texts fold or step down, and are never cut where somebody decide
   assert.match(html, /<h1 tabindex="-1" class="long">/);
   assert.equal(says.match(/The end\./g).length >= 4, true, "all of each text is on the page, folded or not");
   assert.match(html, /Read All, about \d+ minutes/);
-  for (const hash of VIEWS) at(stateOf({ issues: [i, review(3, {}, { title: long, result: { ...review(3).result, says: long, care: long } }), failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), suggested(8, { title: long }), done(10, { title: long })], projects: [project("my-app", { goal: { text: long, conditions: [], repo: null } })] }), hash);
+  for (const hash of VIEWS) at(stateOf({ issues: [i, review(3, {}, { title: long, result: { ...review(3).result, says: long, care: long } }), failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), suggested(8, { title: long }), done(10, { title: long })], projects: [project("my-app", { goal: { text: long, repo: null, groups: [], conditions: [] } })] }), hash);
   const name = "paper-forms-to-web-pages-for-every-office-in-the-whole-country", steps = Array.from({ length: 9 }, (_, k) => ({ ...STEPS[k % 3], id: `s${k}`, name: `${name} ${k}`, does: long }));
   const s = stateOf({ projects: [project("my-app"), project("other", { lines: ["texts"] })], lines: [line("default", { name, what: long, steps }), line("texts", { what: "Short." })], issues: [failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), done(10, { title: long })], work: works(wayOf(5, ["0 90 60 on", "1 60 50 back", "0 50 now"], { title: long, why: long }), wayOf(4, ["7 80 4 failed"], { title: long, why: long }), wayOf(10, ["0 40 30 on", "8 30 10 on"], { title: long })) });
   for (const hash of [...VIEWS, "#/line/texts"]) at(s, hash);

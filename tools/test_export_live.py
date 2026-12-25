@@ -650,7 +650,7 @@ class Desk(ExportCase):
         self.assertNotIn("desk", self.build())
 
     def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
-        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
         new = self.home(events=None)
         self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
         (new / "kernel/records").mkdir()
@@ -719,6 +719,74 @@ class Desk(ExportCase):
         keeper = {"time": T(12, 7), "event": "keeper_action", "action": "resume", "outcome": "executed", "target": "a-0003", "reason": "It can go on."}
         self.assertEqual(len(self.desk(keeper, triage="{oops", warnings=["triage.json is not valid JSON"])["alone"]), 1)
         self.assertEqual(self.desk(triage='{"items": 3}')["alone"], [])
+
+
+LIST = """# Acceptance list
+
+## \u53ea\u80fd\u9760\u771f\u5b9e\u8fd0\u884c\u6ee1\u8db3\u7684\u6761\u4ef6
+
+Only a real run can meet B1.3 and C1.
+
+## \u4ed3\u5e93\u5185\u53ef\u6ee1\u8db3
+
+A change to a file can meet B2.1.
+
+## B1 It runs with nobody there
+This is about the first priority.
+- **B1.1 A Run that does nothing is ended.** How to check: `MAX_IDLE` in
+  `sia/workflow.py`. Now: met. The tests
+  pass.
+- **B1.2 Void: replaced by B1.3.** It asked for less.
+- **B1.3 It went on by itself.** How to check: the records of a real run. Now: not met: it has not
+  happened yet.
+
+## B2 It picks its work
+
+Something about this group. Now: met.
+
+- **B2.1 The rules are written down.** The file is there. Now: cannot check: TOKEN=abc123def is in it.
+- **B2.2 Nobody filled in how it stands.** How to check: ask.
+- not a condition
+"""
+GOAL = "# The factory goal\n\nThis file is the goal.\n\n## Goal\n\nSIA is a factory.\nIt builds.\n\nMore.\n\n## Not now\n\nNothing."
+
+
+class Goal(ExportCase):
+    """`desk.goal`: SIA's own goal, and what is to be so once it is reached."""
+    def goal(self, text, version="295", read=None, **kw):
+        home = self.home(**kw)
+        for name, said in {"versions/current": version, "versions/v-0295/tree/docs/bootstrap-acceptance.md": text, "state/goal-last-read.json": None if read is None else json.dumps(read)}.items():
+            if said is not None:
+                (home / "kernel" / name).parent.mkdir(parents=True, exist_ok=True)
+                (home / "kernel" / name).write_text(said, encoding="utf-8")
+        d = export_live.build(home, 60, now=NOW, desk=True)
+        self.assertEqual([w for w in d["warnings"] if "goal" in w], [])
+        return d["desk"]["goal"]
+
+    def test_each_condition_says_what_is_to_be_so_how_it_stands_and_why(self):
+        config = {**CONFIG, "projects": {"console": {"check": ["env", "TOKEN=abc123def", "make"]}}}
+        goal = self.goal(LIST, read={"repo": "o/goal", "files": {"goal.md": {"at": "x", "text": GOAL}}}, config=config)
+        self.assertEqual(goal["text"], "SIA is a factory. It builds.")
+        self.assertEqual(goal["groups"], [{"id": "B1", "text": "It runs with nobody there"}, {"id": "B2", "text": "It picks its work"}])
+        self.assertEqual(goal["conditions"], [
+            {"id": "B1.1", "group": "B1", "text": "A Run that does nothing is ended.", "met": True, "how": "`MAX_IDLE` in `sia/workflow.py`.", "now": "The tests pass.", "by_a_run": False},
+            {"id": "B1.3", "group": "B1", "text": "It went on by itself.", "met": False, "how": "the records of a real run.", "now": "it has not happened yet.", "by_a_run": True},
+            {"id": "B2.1", "group": "B2", "text": "The rules are written down.", "met": None, "how": "The file is there.", "now": "\u2026 is in it.", "by_a_run": False},
+            {"id": "B2.2", "group": "B2", "text": "Nobody filled in how it stands.", "met": None, "how": "ask.", "now": "", "by_a_run": False}])
+
+    def test_a_list_with_the_older_marks_reads_the_same(self):
+        for word, met in (("\u6ee1\u8db3", True), ("\u4e0d\u6ee1\u8db3", False), ("\u67e5\u4e0d\u4e86", None)):
+            goal = self.goal(f"- **B1.1 One.** \u600e\u4e48\u67e5\uff1aask. \u73b0\u5728\uff1a{word}\uff1aso.\n- **B1.2 \u4f5c\u5e9f\uff1aTwo.** x\n")
+            self.assertEqual([(c["id"], c["met"], c["how"], c["now"]) for c in goal["conditions"]], [("B1.1", met, "ask.", "so.")])
+            self.assertEqual((goal["text"], goal["groups"]), ("", [{"id": "B1", "text": ""}]))
+
+    def test_no_list_is_not_known_and_a_goal_that_cannot_be_read_is_left_out(self):
+        self.assertIsNone(self.goal(None))
+        self.assertIsNone(self.goal(LIST, version=None))
+        self.assertIsNone(self.goal(LIST, version="x"))
+        self.assertEqual(self.goal("# Nothing here")["conditions"], [])
+        for read in ({}, {"files": 3}, {"files": {"goal.md": "x"}}, {"files": {"goal.md": {"text": 3}}}, {"files": {"goal.md": {"text": "## Goals\n\nx"}}}):
+            self.assertEqual(self.goal(LIST, read=read)["text"], "")
 
 
 class Writing(ExportCase):

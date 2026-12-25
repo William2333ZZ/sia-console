@@ -128,6 +128,9 @@ export function proposalOf(text) {
   return joined(why) && !joined(before) ? { why: joined(why), rest: joined(after) } : { why: null, rest: text };
 }
 
+/** Which condition of SIA's own goal it says that it serves, such as "B1.6": in the Kernel's words of now, and of before. null: none. */
+export const servesOf = (text) => /^(?:The draft says that it serves condition (B\d+\.\d+) of SIA's goal\.|Serves: (B\d+\.\d+))$/m.exec(text ?? "")?.slice(1).find(Boolean) ?? null;
+
 const COPY = /^## Order (?:\u8349\u7a3f\u539f\u6587|draft \(original\))\s*$/; // SIA wrote it in Chinese first, and those issues are still there
 /**
  * SIA ends the text of an issue that it proposed with its own draft, as data for its programs: { text, copy }, the text without it, and the

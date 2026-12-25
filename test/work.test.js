@@ -57,7 +57,9 @@ test("words find projects and issues, and what somebody typed becomes an issue t
   assert.deepEqual([goalOf(s, "app").met, goalOf(s, "app").total, goalOf(s, "app").conditions.map((c) => keys(c.issues))], [1, 2, [[], ["#1"]]]);
   const typed = draft(s, "app", "make lists that can be printed. On paper, please.");
   assert.deepEqual([typed.title, typed.ask, typed.serves], ["Make lists that can be printed", "make lists that can be printed. On paper, please.", "c2"]);
-  assert.equal(draft(stateOf(), "app", "x").serves, null, "SIA's records name no conditions");
+  assert.equal(draft(stateOf(), "app", "x").serves, null, "a goal without conditions");
+  const unknown = stateOf([], { projects: [{ ...s.projects[0], goal: { text: "Lists.", conditions: null } }] });
+  assert.deepEqual([goalOf(unknown, "app"), draft(unknown, "app", "x").serves], [{ text: "Lists.", met: null, total: null, conditions: null }, null], "not known is not none");
 });
 
 // ---------- after() ----------
