@@ -241,7 +241,12 @@ Which Runs there are, and what happens in each, comes from `live.json`, like eve
 comes from `POST /api/worktrees` with `{"project": "my-app"}`, which runs `tools/worktrees.py`. It is not in `live.json`: comparing
 folders every five seconds for nobody would be a waste, and `live.json` is shown to others too. So the page asks only while a
 project is open and on the screen. Pages that ask at the same time share one look, and the next look waits five times as long as the
-last one took. The server names the Runs, 20 at most, so the records of the ones that are over are not read.
+last one took. The server names the Runs, 20 at most, so the records of the ones that are over are not read. A look that takes more
+than 20 seconds is told to end, with whatever it started, and is stopped for good 2 seconds later. The pages get an error at once, and
+there is no other look at this project before the first one is gone.
+
+What is not there and what could not be read are different facts. The page says when a look failed and that what it still shows is from
+the last time. As long as no look came back, it does not know whether there are worktrees of the person's own, and says so.
 
 ```bash
 python3 tools/worktrees.py <SIA home> <project> [RUN ...]
@@ -252,16 +257,19 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
   "runs": [{
     "run": "a-0315",
     "folder": "…/work/a-0315/impl",     // null when the Run's record names no folder of this project
-    "from": { "branch": "main", "commit": "…" },    // commit: null for a project that had none. SIA itself: { "version": 203 }
+    "from": { "branch": "main", "commit": "…" },    // null until SIA has put the project in the folder. commit: null when the branch
+                                        // had none. SIA itself: { "version": 203 }
     "files": { "count": 6, "whole": true,           // whole: false when a limit was reached; count is then the least there are
       "list": [["M", "app.py"]] },      // M changed, A new, D deleted; the first 200. null when they could not be compared
     "problem": null                     // why, as a sentence for the page
   }],
   "own": {                              // null when the home does not record the person's folder
-    "folder": "…", "problem": null, "more": 0,      // more: how many are left out; 30 are listed
+    "folder": "…",                      // null when the record of it could not be read
+    "problem": null,
+    "more": 0,                          // how many are left out: 30 are listed, and none whose place is not known
     "trees": [{ "folder": "…", "branch": "main",    // branch: null on no branch
       "commit": "…", "subject": "…", "at": "…",     // the last commit; null when there is none
-      "unsaved": 0,                     // files with changes in no commit; null: not known
+      "unsaved": 0,                     // files with changes in no commit. null: not known
       "gone": false }]
   }
 }
@@ -274,7 +282,8 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
 - It opens each folder and file below the one before and follows no link. Pipes and devices are passed over.
 - A file counts as in the change that SIA would deliver: one of the project's own always, a new one only when the project's
   `.gitignore` does not leave it out. git answers that, in a temporary folder that has only copies of the `.gitignore` files.
-- A copy has 3 seconds, 200,000 entries, 64 levels and 256 MB to read. Past one of these the count is "at least".
+- A copy has 3 seconds, 200,000 entries, 64 levels and 256 MB to read. All its `.gitignore` files together have 1 MB of text and
+  4,000 places in the temporary folder. Past one of these the count is "at least".
 - Characters in a name that do not print are written as escapes.
 - The page tells the person not to start anything in these folders, nor to use git there, as an agent's program could then run as them.
 
@@ -283,11 +292,16 @@ config of its own repository, `kernel/state/projects/<name>/local.git`. For SIA 
 `kernel/kernels/current.json`. A project whose Orders are on GitHub, and one connected before the Kernel noted it, has none, and
 the page then leaves this part out.
 
-- git runs there, as the person has set it up, with `GIT_OPTIONAL_LOCKS=0`, so that it does not write the index. Hooks, `core.fsmonitor`
-  and every filter are switched off, and nothing is fetched. A file that a filter such as Git LFS changes on its way in counts as unsaved once it
-  was touched.
+- git runs there, as the person has set it up, with `GIT_OPTIONAL_LOCKS=0`, so that it does not write the index. Hooks and
+  `core.fsmonitor` are switched off, and nothing is fetched.
+- A filter, such as Git LFS, is a program too. The script first asks for the filters that the settings name, and then switches these off
+  for `git status`. One that is added to the settings between the two would run, as it does when the person types `git status`.
+- Without its filter, a file that has one can look changed when it is not. So when git has to go by the content of such a file, the
+  number of unsaved changes is not known. After the person's own next `git status` it mostly is, as git then knows the file by its time.
 - A linked worktree is read through the repository's own note of it, never through the `.git` file in it, which an agent that was let
-  into that folder can change.
+  into that folder can change. The connected folder itself is where git starts, so its `.git` is believed.
+- git names the main worktree after the repository. That is wrong when `.git` is a file, as in a submodule, so the script asks the
+  connected folder for its own top level.
 
 ## The inbox
 
