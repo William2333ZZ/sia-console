@@ -25,17 +25,29 @@ export const suggested = (n, i = {}) => issue(n, "suggested", { can: ["dismiss"]
 export const done = (n, i = {}) => issue(n, "done", { step: 3, doneAt: min(n), begun: min(n + 20), result: review(n).result, review: { says: null, rounds: 1 }, ...i });
 export const dropped = (n, i = {}) => issue(n, "dropped", { can: ["restore"], ...i });
 
-const STEPS = [["implement", "Implement", false], ["review", "Review", false], ["land", "Deliver", true]].map(([id, name, own]) => ({ id, name, does: `Is at ${name}`, usual: null, own }));
+export const STEPS = [["implement", "Implement", false], ["review", "Review", false], ["land", "Deliver", true]].map(([id, name, own]) => ({ id, name, does: `Is at ${name}`, usual: null, own, judges: id === "review" }));
+export const line = (id, more = {}) => ({ id, name: `${id} Line`, what: null, usual: null, unsure: null, steps: STEPS, ...more });
+/**
+ * The way of an issue as `work` has it: "0 60 50 on" stood at the first station from 60 to 50 minutes ago and went on, "1w 50 now" waits at
+ * the second one, and "? 9 now" is at one that the data does not describe.
+ */
+export const wayOf = (n, visits, more = {}) => visits.map((v) => {
+  const [step, from, to, out = null] = v.split(" ");
+  return { line: "default", way: `#${n}`, key: `#${n}`, project: "my-app", n, title: `Title ${n}`, step: step[0] === "?" ? null : Number(step[0]), from: min(Number(from)), to: to === "now" ? null : min(Number(to)), wait: step.endsWith("w"), out, why: null, ...more };
+});
+/** The ways of several issues in one list, the oldest visit first. */
+export const works = (...ways) => ways.flat().sort((a, b) => a.from - b.from);
 export const EMPTY = {
-  now: NOW, projects: [], issues: [], lines: [], work: [], decided: [], found: [], trouble: [],
+  now: NOW, projects: [], issues: [], lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
   settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
 };
 const FULL = {
   ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", conditions: [], repo: null }, worktrees: null })],
   issues: [question(1), mayStart(2), review(3), failed(4), working(5), queued(6), queued(7), suggested(8), suggested(9, { held: min(9), from: YOU }), done(10), dropped(11)],
   lines: [{ id: "default", name: "Default Line", what: "Any change.", usual: 12, unsure: null, steps: STEPS }],
-  work: [{ line: "default", key: "#10", project: "my-app", n: 10, title: "Title 10", step: 1, from: min(40), to: min(30), wait: false, out: "on", why: null }, { line: "default", key: "#5", project: "my-app", n: 5, title: "Title 5", step: 0, from: min(8), to: null, wait: false, out: null, why: null }],
-  decided: [{ at: min(20), project: "my-app", n: 6, key: "#6", by: "The keeper", text: "Approved #6, Title 6", why: "It is small.", back: null, taken: false }],
+  work: works(wayOf(10, ["0 32 21 on", "1 21 12 back", "0 12 11 on", "1 11 10.2 on", "2 10.2 10 on"]), wayOf(4, ["0 80 20 on", "1 20 4 failed"]), wayOf(3, ["0 50 10 on", "1 10 4 asked", "1w 4 now"]), wayOf(1, ["0 30 1 asked", "0w 1 now"]), wayOf(5, ["0 8 now"])),
+  workWhole: true,
+  decided: [{ at: min(20), project: "my-app", n: 6, key: "#6", text: "Approved #6, Title 6", why: "It is small.", back: null, taken: false }],
   settings: { ...EMPTY.settings, programs: ["Cursor", "Claude Code"], plan: { used: 40, resets: "18:00", program: "Cursor" } },
 };
 /** As the store gives it: with the person's moves on top, and when it was read. */
