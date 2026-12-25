@@ -38,9 +38,10 @@ export function doing(run, panel = null) {
 
 /**
  * What is known of a project's folders: `state` is "loading"; "read"; "lost", when the last look failed and `runs` and `own` are from
- * the one before, if there was one; or "none", on a server that only shows and has no such answer.
+ * the one before, if there was one; or "none", on a server that only shows and has no such answer. `own` is undefined as long as no
+ * look has said anything of the person's folder, and null when the home does not record it.
  */
-export const newLook = (project = "") => ({ project, state: "loading", runs: [], own: null, problem: "" });
+export const newLook = (project = "") => ({ project, state: "loading", runs: [], own: undefined, problem: "" });
 
 /** The next look after an answer: { status, body }, or { status: 0, body: { error } } when no answer came. */
 export function applyLook(look, { status, body }) {

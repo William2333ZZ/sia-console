@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildConsole } from "../src/model.js";
 import { WORKTREES_MAX, applyLook, doing, filesText, newLook, openRuns, projectList, splitPath, unsavedText } from "../src/projects.js";
+import { focusKeyOf } from "../src/focus.js";
 import { renderNav, renderProject, renderProjects, renderProjectsFigures, renderRun } from "../src/pages.js";
 
 const evil = `<img src=x onerror="alert(1)">`;
@@ -24,8 +25,8 @@ test("a project's page tells each worktree in use: its Order, its Run, where it 
   assert.match(html, /<h1 class="run-title" id="project-title" tabindex="-1">my-app<\/h1>/);
   assert.match(html, /<h2 class="sub-title">Worktrees<\/h2><p class="sub-meta">1 in use<\/p>/);
   assert.match(row, /<span class="stamp solid"><span aria-hidden="true">●<\/span><span>Being written<\/span><\/span><span class="tree-since">for 12 min<\/span>/);
-  assert.match(row, /<h3 class="tree-title"><a href="#\/runs\/a-0001">Order 1<\/a><\/h3>/);
-  assert.match(row, /<a class="link" href="#\/runs\/a-0001">a-0001<\/a> · #1/);
+  assert.match(row, /<h3 class="tree-title"><a href="#\/runs\/a-0001"[^>]*>Order 1<\/a><\/h3>/);
+  assert.match(row, /<a class="link" href="#\/runs\/a-0001"[^>]*>a-0001<\/a> · #1/);
   assert.match(text(row), /From main at 3fa9c2e 6 files changed Changed app\.py Deleted old\.py New src\/deep\/ new\.py New t1 2 more New t2 New t3/);
   assert.match(row, /<p class="path"><code>\/h\/work\/a-0001\/impl<\/code><button type="button" class="btn small" data-copy="\/h\/work\/a-0001\/impl">Copy folder/);
   assert.doesNotMatch(html, /data-w=|<form|<input/, "the page only shows");
@@ -39,7 +40,7 @@ test("what happens in a worktree is said in words, and what waits for the person
   assert.equal(says(run(1, { state: "stopped" })), "Stopped");
   assert.equal(says(run(1, { state: "waiting" })), "Waiting for you");
   assert.equal(says(run(1, { state: "waiting" }), { runs: [{ id: "a-0001", why: "answered" }] }), "All answers in");
-  for (const state of ["waiting", "stopped"]) assert.match(page(vmOf([run(1, { state })])), /<a class="link" href="#\/needs">Go to Needs you<\/a>/, state);
+  for (const state of ["waiting", "stopped"]) assert.match(page(vmOf([run(1, { state })])), /<a class="link" href="#\/needs"[^>]*>Go to Needs you<\/a>/, state);
   assert.match(page(vmOf([run(1, { state: "waiting" })])), /<span class="stamp act"><span aria-hidden="true">◐<\/span><span>Waiting for you<\/span>/);
   assert.doesNotMatch(page(vmOf([run(1)])), /Go to Needs you/);
 });
@@ -49,13 +50,13 @@ test("the ones at work come first, then the newest; a Run that is over, one that
   assert.deepEqual(openRuns(vm.runs, "my-app").map((r) => r.id), ["a-0004", "a-0002", "a-0003", "a-0001"]);
   const html = page(vm);
   assert.equal(rows(html).length, 4);
-  assert.match(html, /When a Run is over, its worktree leaves this list, and <a href="#\/runs">Runs<\/a> has what came of it/);
+  assert.match(html, /When a Run is over, its worktree leaves this list, and <a href="#\/runs"[^>]*>Runs<\/a> has what came of it/);
 });
 
 test("the list stays short, and says how many it leaves out", () => {
   const html = page(vmOf(Array.from({ length: WORKTREES_MAX + 3 }, (_, i) => run(1, { id: `a-1${String(i).padStart(3, "0")}` }))));
   assert.equal(rows(html).length, WORKTREES_MAX);
-  assert.match(html, /3 more are in use\. <a href="#\/runs">All Runs<\/a>/);
+  assert.match(html, /3 more are in use\. <a href="#\/runs"[^>]*>All Runs<\/a>/);
 });
 
 test("with no worktree the page says what one is, for somebody who does not know the word, and how to get one", () => {
@@ -85,7 +86,7 @@ test("a look that fails keeps the last files and says so; a server that only sho
   const vm = vmOf([run(1)]);
   const before = read([seen("a-0001", { files: { count: 1, whole: true, list: [["M", "app.py"]] } })]);
   const lost = applyLook(before, { status: 502, body: { error: "the look at its folders took too long" } });
-  assert.match(page(vm, lost), /The folders could not be read just now: the look at its folders took too long\. Their files below are from the last time\.[\s\S]*app\.py/);
+  assert.match(page(vm, lost), /The folders could not be read just now: the look at its folders took too long\. What is shown of them is from the last time\.[\s\S]*app\.py/);
   assert.equal(applyLook(lost, { status: 200, body: { runs: [], own: null } }).problem, "");
   const first = page(vm, applyLook(newLook("my-app"), { status: 0, body: { error: "the local server did not answer" } }));
   assert.match(first, /could not be read just now: the local server did not answer\.<\/p>[\s\S]*Its files are not known\./);
@@ -96,6 +97,30 @@ test("a look that fails keeps the last files and says so; a server that only sho
     assert.match(page(vm, none), /Order 1[\s\S]*Their folders and files are shown only on the computer that SIA runs on\./);
     assert.doesNotMatch(page(vm, none), /class="err"|being read|class="path"/);
   }
+});
+
+test("a look that fails is told also when nothing is in work, and the person's own worktrees do not vanish without a reason", () => {
+  const failed = { status: 502, body: { error: "the look at its folders took too long" } };
+  const own = { folder: "/u/my-app", problem: null, more: 0, trees: [tree()] };
+  const stale = page(vmOf(), applyLook(read([], own), failed));
+  assert.match(stale, /could not be read just now: the look at its folders took too long\. What is shown of them is from the last time\.[\s\S]*Nothing is being worked on[\s\S]*Your folder/);
+  const reloaded = page(vmOf(), applyLook(newLook("my-app"), failed));
+  assert.match(reloaded, /could not be read just now: the look at its folders took too long\.<\/p>[\s\S]*Your own worktrees are not known\./);
+  const none = page(vmOf(), applyLook(read([], null), failed));
+  assert.match(none, /could not be read just now/);
+  assert.doesNotMatch(none, /Your own worktrees/, "this home records no folder, and that is known");
+  assert.doesNotMatch(page(vmOf(), newLook("my-app")), /not known|Your own worktrees/, "the first look is not back yet");
+});
+
+test("every link of a project's page can be found again after a redraw, also where two lead to the same place", () => {
+  const own = { folder: "/u/my-app", problem: null, more: 0, trees: [tree()] };
+  const runs = [run(1, { state: "waiting" }), run(2, { state: "stopped" }), ...Array.from({ length: WORKTREES_MAX }, (_, i) => run(1, { id: `a-1${String(i).padStart(3, "0")}` }))];
+  const html = page(vmOf(runs), read([seen("a-0001"), seen("a-0002")], own));
+  const links = [...html.matchAll(/<a [^>]*>/g)].map(([a]) => a);
+  const keys = links.map((a) => focusKeyOf({ id: "", tagName: "A", dataset: { spot: /data-spot="([^"]*)"/.exec(a)?.[1] }, getAttribute: () => /href="([^"]*)"/.exec(a)[1] }, String));
+  const first = (key) => links.findIndex((a) => a.includes(` ${/\[(.*)\]/.exec(key)[1]}`));
+  assert.ok(links.length > 40);
+  assert.deepEqual(keys.map(first), links.map((_, i) => i));
 });
 
 test("the count of changed files is the least there are when a limit was reached, and what is not listed is counted", () => {
@@ -113,6 +138,7 @@ test("the count of changed files is the least there are when a limit was reached
 test("where the work started: a commit, a project without one, a version of SIA", () => {
   const from = (f) => text(page(vmOf([run(1)]), read([seen("a-0001", { from: f })])));
   assert.match(from({ branch: "main", commit: null }), /From main , which had no commit yet/);
+  assert.doesNotMatch(from({ branch: "main" }), /no commit yet/, "not known is not none");
   assert.match(from({ version: 12 }), /From SIA's version 12/);
   assert.match(from({ branch: null, commit: COMMIT }), /From a branch that is not recorded at 3fa9c2e/);
   assert.doesNotMatch(from(null), /From /);
@@ -131,6 +157,8 @@ test("the person's own worktrees stand apart, with their branch, last commit and
   assert.match(says[3], /⊘ Its folder is gone/);
   assert.match(html, /SIA does not work in them\./);
   assert.match(page(vmOf(), read([], { ...own, trees: [tree()] })), /There is only one here, your folder itself\./);
+  assert.doesNotMatch(page(vmOf(), read([], { ...own, trees: [tree()], more: 1 })), /only one here/);
+  assert.match(text(page(vmOf(), read([], { folder: null, problem: "SIA's record of it could not be read.", trees: [], more: 0 }))), /Your own folder could not be read\. SIA&#39;s record of it could not be read\. $/);
   assert.match(page(vmOf(), read([], { ...own, more: 3 })), /7 on this computer[\s\S]*3 more are not listed\./);
   assert.match(text(page(vmOf(), read([], { folder: "/u/my-app", problem: "This folder is no longer there.", trees: [], more: 0 }))), /Your own folder could not be read\. This folder is no longer there\. SIA recorded it as \/u\/my-app/);
   assert.equal(unsavedText({ unsaved: 1 }), "1 unsaved change");

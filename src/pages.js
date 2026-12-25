@@ -301,7 +301,7 @@ function renderFiles(run, files, open) {
 function startText(from) {
   if (!from) return "";
   if (from.version !== undefined) return `From SIA's version <b class="mono">${esc(from.version)}</b>`;
-  return `From ${from.branch ? `<b class="mono">${esc(from.branch)}</b>` : "a branch that is not recorded"}${from.commit ? ` at <span class="mono">${esc(from.commit.slice(0, 7))}</span>` : ", which had no commit yet"}`;
+  return `From ${from.branch ? `<b class="mono">${esc(from.branch)}</b>` : "a branch that is not recorded"}${from.commit ? ` at <span class="mono">${esc(from.commit.slice(0, 7))}</span>` : from.commit === null ? ", which had no commit yet" : ""}`;
 }
 
 /** One of SIA's worktrees. The Run comes from the data; its folder and files from the last look, which may not have it yet. */
@@ -309,11 +309,11 @@ function renderTree(run, look, panel, open) {
   const seen = look.runs.find((x) => x.run === run.id);
   const { text, since } = doing(run, panel);
   const state = text === "All answers in" ? kindStamp(text) : runStamp({ state: run.state, stateLabel: text });
-  const go = run.state === "waiting" || run.state === "stopped" ? `<a class="link" href="#/needs">Go to Needs you</a>` : "";
-  const top = `<p class="tree-top">${state}${since ? `<span class="tree-since">for ${esc(since)}</span>` : ""}${go}<span class="tree-id">${dots([`<a class="link" href="${esc(runHref(run.id))}">${esc(run.id)}</a>`, esc(run.order)])}</span></p>`;
+  const go = run.state === "waiting" || run.state === "stopped" ? `<a class="link" href="#/needs" data-spot="needs-${esc(run.id)}">Go to Needs you</a>` : "";
+  const top = `<p class="tree-top">${state}${since ? `<span class="tree-since">for ${esc(since)}</span>` : ""}${go}<span class="tree-id">${dots([`<a class="link" href="${esc(runHref(run.id))}" data-spot="run-${esc(run.id)}">${esc(run.id)}</a>`, esc(run.order)])}</span></p>`;
   const start = startText(seen?.from);
   const files = seen?.files ? renderFiles(run, seen.files, open) : look.state === "none" ? "" : `<p class="hint">${esc(seen?.problem ?? (look.state === "lost" ? "Its files are not known." : "Its files are being read."))}</p>`;
-  return `<li class="tree">${top}<div><h3 class="tree-title"><a href="${esc(runHref(run.id))}">${esc(runName(run))}</a></h3>${start ? `<p class="tree-from">${start}</p>` : ""}</div><div>${files}${seen?.folder ? folderPath(seen.folder, run.id) : ""}</div></li>`;
+  return `<li class="tree">${top}<div><h3 class="tree-title"><a href="${esc(runHref(run.id))}" data-spot="title-${esc(run.id)}">${esc(runName(run))}</a></h3>${start ? `<p class="tree-from">${start}</p>` : ""}</div><div>${files}${seen?.folder ? folderPath(seen.folder, run.id) : ""}</div></li>`;
 }
 
 const ABOUT_TREES = "A worktree is a separate copy of the project. SIA makes one for each Order it works on, so your own folder stays as it is.";
@@ -322,14 +322,14 @@ function renderTrees(vm, name, look, panel, open) {
   const runs = openRuns(vm.runs, name);
   const shown = runs.slice(0, WORKTREES_MAX);
   const head = subHead("Worktrees", runs.length ? `${countOf(runs.length, vm.gap)} in use` : "");
-  const lost = look.state === "lost" ? `<p class="err">The folders could not be read just now: ${esc(look.problem)}.${look.runs.length ? " Their files below are from the last time." : ""}</p>` : "";
+  const lost = look.state === "lost" ? `<p class="err">The folders could not be read just now: ${esc(look.problem)}.${look.runs.length || look.own ? " What is shown of them is from the last time." : ""}</p>` : "";
   if (!runs.length) {
-    return head + (vm.gap ? unknownList(vm, "worktrees") : empty("Nothing is being worked on right now.", `${ABOUT_TREES} Each is listed here while SIA works in it: what it is for, how far it is and which files it changed. To see one, ask for something on <a href="#/">Home</a> and approve the Order.`));
+    return head + lost + (vm.gap ? unknownList(vm, "worktrees") : empty("Nothing is being worked on right now.", `${ABOUT_TREES} Each is listed here while SIA works in it: what it is for, how far it is and which files it changed. To see one, ask for something on <a href="#/">Home</a> and approve the Order.`));
   }
-  const more = runs.length > shown.length ? `<p class="hint note">${runs.length - shown.length} more ${runs.length - shown.length === 1 ? "is" : "are"} in use. <a href="#/runs">All Runs</a></p>` : "";
+  const more = runs.length > shown.length ? `<p class="hint note">${runs.length - shown.length} more ${runs.length - shown.length === 1 ? "is" : "are"} in use. <a href="#/runs" data-spot="all-runs">All Runs</a></p>` : "";
   const care = shown.some((r) => look.runs.some((x) => x.run === r.id && x.folder)) ? `<p class="hint note">Agents write in these folders. Read what is there, but start nothing in them, and no git either: that could run an agent's program as you.</p>` : "";
   const none = look.state === "none" ? " Their folders and files are shown only on the computer that SIA runs on." : "";
-  return `${head}${lost}<ul>${shown.map((r) => renderTree(r, look, panel, open)).join("")}</ul>${more}<p class="hint note">${ABOUT_TREES} When a Run is over, its worktree leaves this list, and <a href="#/runs">Runs</a> has what came of it.${none}</p>${care}`;
+  return `${head}${lost}<ul>${shown.map((r) => renderTree(r, look, panel, open)).join("")}</ul>${more}<p class="hint note">${ABOUT_TREES} When a Run is over, its worktree leaves this list, and <a href="#/runs" data-spot="runs">Runs</a> has what came of it.${none}</p>${care}`;
 }
 
 function renderOwnTree(tree, folder) {
@@ -341,13 +341,14 @@ function renderOwnTree(tree, folder) {
   return `<li class="tree"><p class="tree-top">${state}<span class="tree-id">${branch}</span></p><div><h3 class="tree-title">${esc(name)}</h3><p class="tree-from">${commit}</p></div><div>${folderPath(tree.folder, name)}</div></li>`;
 }
 
-/** The git worktrees of the person's own folder. "" when this home does not record that folder, or nobody could look yet. */
-function renderOwn(own) {
+/** The git worktrees of the person's own folder. "" when this home does not record that folder, or nobody has looked yet. */
+function renderOwn({ own, state }) {
+  if (own === undefined && state === "lost") return `<section>${subHead("Your own worktrees")}${empty("Your own worktrees are not known.", "They are listed here, if this home knows your folder, once the folders can be read.")}</section>`;
   if (!own) return "";
   const { folder, trees, problem, more } = own;
   const head = subHead("Your own worktrees", trees.length ? `${trees.length + more} on this computer` : "");
-  if (problem) return `<section>${head}${empty("Your own folder could not be read.", `${esc(problem)} SIA recorded it as <code>${esc(folder)}</code>.`)}</section>`;
-  const alone = trees.length === 1 ? " There is only one here, your folder itself." : "";
+  if (problem) return `<section>${head}${empty("Your own folder could not be read.", `${esc(problem)}${folder ? ` SIA recorded it as <code>${esc(folder)}</code>.` : ""}`)}</section>`;
+  const alone = trees.length === 1 && !more ? " There is only one here, your folder itself." : "";
   return `<section>${head}<ul>${trees.map((t) => renderOwnTree(t, folder)).join("")}</ul><p class="hint note">These are the git worktrees of the folder you connected.${alone}${more > 0 ? ` ${more} more ${more === 1 ? "is" : "are"} not listed.` : ""} SIA does not work in them.</p></section>`;
 }
 
@@ -361,5 +362,5 @@ export function renderProject(vm, name, look, panel = null, open = new Set()) {
   const line = vm.lines?.find((l) => l.agencies.includes(label));
   const newest = runs.reduce((a, b) => ((b.startMs ?? -Infinity) > (a?.startMs ?? -Infinity) ? b : a), runs[0]);
   const facts = `<dl class="facts">${fact("Newest Run", newest && `<a href="${esc(runHref(newest.id))}">${esc(newest.id)}</a> ${runStamp(newest)}`)}${fact("Line", line && `<a href="#/lines">${esc(line.label)}</a>`)}</dl>`;
-  return `${crumb}${head(newest || line ? facts : "")}<section>${renderTrees(vm, name, look, panel, open)}</section>${renderOwn(look.own)}`;
+  return `${crumb}${head(newest || line ? facts : "")}<section>${renderTrees(vm, name, look, panel, open)}</section>${renderOwn(look)}`;
 }
