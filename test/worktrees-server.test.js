@@ -22,7 +22,7 @@ async function boot({ live = liveOf(run("a-0001"), run("a-0002", { state: "succe
   cpSync(copy, join(home, "kernel/state/baselines/a-0001"), { recursive: true, preserveTimestamps: true });
   put(join(copy, "app.py"), "a = 22\n");
   put(join(copy, ".git/HEAD"), "ref: refs/heads/main\n");
-  put(join(home, "kernel/state/attempts/a-0001.json"), { id: "a-0001", workspace: join(home, "work/a-0001"), project: { name: "my-app", branch: "main", base_commit: null } });
+  put(join(home, "kernel/state/attempts/a-0001.json"), { id: "a-0001", workspace: join(home, "work/a-0001"), project: { name: "my-app", branch: "main", base_commit: null, checked_out: true } });
   put(join(root, "live.json"), live);
   const s = await start({ root, config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app" }, "--odd": {} } }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0 } });
   closing.push(s.close);
@@ -67,7 +67,7 @@ function fake(says, code = 0) {
 test("pages that ask at the same time share one look, and the next one waits in proportion to what the last one took", async () => {
   const python = fake('{"runs":[],"own":null}');
   let clock = 0;
-  const look = worktreeLooks({ home: "/h", env: process.env, python: python.bin, now: () => clock });
+  const { look } = worktreeLooks({ home: "/h", env: process.env, python: python.bin, now: () => clock });
   const over = Array.from({ length: 700 }, (_, i) => run(`b-${i}`, { state: "succeeded" }));
   const live = { ...liveOf(run("a-0001"), ...over.slice(0, 500)), older_runs: over.slice(500) };
   const both = [look("my-app", live), look("my-app", live)];
@@ -89,11 +89,49 @@ test("pages that ask at the same time share one look, and the next one waits in 
 test("a look that fails says why, and is tried again", async () => {
   const python = fake("PermissionError: no", 1);
   let clock = 0;
-  const look = worktreeLooks({ home: "/h", env: process.env, python: python.bin, now: () => clock });
+  const { look } = worktreeLooks({ home: "/h", env: process.env, python: python.bin, now: () => clock });
   await assert.rejects(look("my-app", null), /^Error: PermissionError: no$/);
   await new Promise((ok) => setImmediate(ok));
   clock = 1000;
   await assert.rejects(look("my-app", null));
   assert.equal(python.calls().length, 2);
-  await assert.rejects(worktreeLooks({ home: "/h", env: {}, python: "/nowhere/python3" })("my-app", null), /the \/nowhere\/python3 program is not on this computer/);
+  await assert.rejects(worktreeLooks({ home: "/h", env: {}, python: "/nowhere/python3" }).look("my-app", null), /the \/nowhere\/python3 program is not on this computer/);
+});
+
+test("a look that never ends is answered in time, does not start again while it is there, and leaves the project free once it is gone", async () => {
+  const dir = tempDir();
+  const bin = join(dir, "python");
+  put(bin, `#!/bin/sh\necho $$ >> "${dir}/pids"\n[ -e "${dir}/well" ] && echo '{"runs":[],"own":null}' && exit\ntrap '' TERM\nsleep 60 & echo $! >> "${dir}/pids"\nwhile :; do wait; done\n`);
+  chmodSync(bin, 0o755);
+  const pids = () => readFileSync(join(dir, "pids"), "utf8").trim().split("\n").map(Number);
+  const lives = (pid) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  let clock = 0;
+  const { look } = worktreeLooks({ home: "/h", env: process.env, python: bin, now: () => clock, timeoutMs: 700, graceMs: 700 });
+  await assert.rejects(look("my-app", null), /took too long/);
+  clock = 1_000_000;
+  await assert.rejects(look("my-app", null), /took too long/, "the first one does not end at the first word, and there is no second beside it");
+  assert.equal(pids().length, 2, "one look, and the program that it started");
+  while (pids().some(lives)) await new Promise((ok) => setTimeout(ok, 20));
+  put(join(dir, "well"), "");
+  clock = 100_000_000;
+  let said = null;
+  for (let i = 0; i < 50 && !said; i++) said = await look("my-app", null).catch(() => new Promise((ok) => setTimeout(ok, 20, null)));
+  assert.deepEqual(said, { runs: [], own: null });
+});
+
+test("a look ends with the server", async () => {
+  const dir = tempDir();
+  const bin = join(dir, "python");
+  put(bin, `#!/bin/sh\nexec sleep 60\n`);
+  chmodSync(bin, 0o755);
+  const looks = worktreeLooks({ home: "/h", env: process.env, python: bin });
+  const answer = looks.look("my-app", null);
+  looks.stop();
+  await assert.rejects(answer, /ended with SIGTERM/);
 });

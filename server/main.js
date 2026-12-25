@@ -312,7 +312,7 @@ export async function startServer({ beside = null, ...config }) {
     }
   }
 
-  const lookAt = worktreeLooks({ home, env });
+  const looks = worktreeLooks({ home, env });
 
   async function listWorktrees(res, { project }) {
     if (project !== SIA_ITSELF && !known().home.projects.includes(project)) return send(res, 404, { error: "This SIA home has no such project." });
@@ -321,7 +321,7 @@ export async function startServer({ beside = null, ...config }) {
       live = JSON.parse(readFileSync(config.liveJson, "utf8"));
     } catch {} // the page says itself that the data cannot be read; the person's own folder is still there
     try {
-      send(res, 200, await lookAt(project, live));
+      send(res, 200, await looks.look(project, live));
     } catch (e) {
       send(res, 502, { error: e.message });
     }
@@ -377,6 +377,7 @@ export async function startServer({ beside = null, ...config }) {
     close: () =>
       (closing ??= Promise.all([
         exporter?.stop(),
+        looks.stop(),
         new Promise((ok) => {
           server.close(() => ok());
           server.closeAllConnections();
