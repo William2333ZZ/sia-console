@@ -481,6 +481,7 @@ test("what could not be read is said, with since when, and nothing is made up fo
 
   const old = stateOf({ issues, live: liveOf({ generated_at: at("11:40") }), list: { at: at("11:30"), error: "gh does not answer." }, trees: { "my-app": { answer: null, error: "it took too long", at: null } } });
   assert.deepEqual(old.trouble.map((t) => [t.what, t.project, t.since]), [["runs", null, ms("11:40")], ["issues", null, ms("11:30")], ["folders", "my-app", null]]);
+  assert.equal(old.trouble[0].text, "No news of SIA's work has come for a while.", "the page adds since when");
   assert.equal(old.trouble[1].text, "The issues of my-app and SIA itself could not be read: gh does not answer.");
   assert.equal(old.issues.length, 2, "what was read before stays");
   const own = { folder: "/me/my-app", problem: "The folder is not there any more.", more: 0, trees: [] };

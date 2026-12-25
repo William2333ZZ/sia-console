@@ -203,11 +203,8 @@ export function dataNotices(warnings) {
 }
 
 const OLD_MS = 30 * 1000;
-/** When the data is from, once that is over 30 s before the moment of viewing. null: it is not old, or that is not known. */
-export function dataAge(generatedAt, clock) {
-  const at = toMs(generatedAt);
-  return at === null || num(clock) === null || clock - at <= OLD_MS ? null : formatDateTime(generatedAt);
-}
+/** Whether the data is over 30 s older than the moment of viewing. */
+export const isOld = (generatedAt, clock) => toMs(generatedAt) !== null && num(clock) !== null && clock - toMs(generatedAt) > OLD_MS;
 
 /** The data as a whole; `clock` is the moment of viewing. */
 export function buildConsole(data, { clock = null } = {}) {
@@ -227,7 +224,7 @@ export function buildConsole(data, { clock = null } = {}) {
     // Without the settings the data has no Seat; that is not a home without Seats.
     seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
     notices,
-    oldSince: dataAge(d.generated_at, clock),
+    old: isOld(d.generated_at, clock),
     capacities: buildCapacities(d.capacity, Math.max(now, clock ?? now)),
     paused: list(d.paused).filter((p) => typeof p === "string" && p),
   };

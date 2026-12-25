@@ -192,7 +192,7 @@ function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   const out = [];
   const add = (what, text, since = null, project = null) => text && !out.some((t) => t.text === text) && out.push({ what, project, text, since });
   add("settings", issues.home);
-  if (vm?.oldSince) add("runs", `What SIA does is known as of ${vm.oldSince}. It should be a few seconds old.`, toMs(live.generated_at));
+  if (vm?.old) add("runs", "No news of SIA's work has come for a while.", toMs(live.generated_at));
   for (const { text, raw } of vm?.notices ?? []) if (!raw.some((r) => NOTHING_YET.test(r))) add("runs", text);
   if (!vm?.gap) add("runs", issues.runs);
   if (vm && !vm.gap && !facts) add("decided", "What SIA decided alone, and its notes on finished changes, are not in the data.");

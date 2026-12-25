@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildConsole, buildLines, dataAge, formatClock, formatDateTime, formatDuration, formatSpan, harnessLabel, labelOf, lineOfRun, linkInfo, seatLabel, stationLabel, toMs } from "../src/model.js";
+import { buildConsole, buildLines, formatClock, formatDateTime, formatDuration, formatSpan, harnessLabel, isOld, labelOf, lineOfRun, linkInfo, seatLabel, stationLabel, toMs } from "../src/model.js";
 
 const at = (m) => `2026-12-14T10:${String(m).padStart(2, "0")}:00+08:00`;
 const live = (over = {}) => ({ generated_at: at(59), records: "read", seats: [{ id: 1, harness: "claude-code", segments: [] }], runs: [], older_runs: [], ...over });
@@ -70,9 +70,9 @@ test("only a problem that can hide work makes a gap; each is told once, in plain
   assert.equal(buildConsole({ warnings: ["Cannot read events.jsonl: denied"] }).records, "unreadable", "an older exporter says it only so");
 });
 
-test("data is old after 30 seconds; an age that cannot be told is not told", () => {
+test("data is old after 30 seconds, and only where its age can be told", () => {
   const ms = Date.parse(at(59));
-  assert.deepEqual([dataAge(at(59), ms + 30_000), dataAge(at(59), ms + 31_000), dataAge(at(59), ms - 5000), dataAge(null, ms), dataAge(at(59), null)], [null, "Dec 14 10:59", null, null, null]);
+  assert.deepEqual([isOld(at(59), ms + 30_000), isOld(at(59), ms + 31_000), isOld(at(59), ms - 5000), isOld(null, ms), isOld(at(59), null)], [false, true, false, false, false]);
 });
 
 test("a reading of a plan whose reset has passed is old, and one without a percentage is none", () => {
