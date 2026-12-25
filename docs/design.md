@@ -612,8 +612,8 @@ python3 tools/serve.py <SIA home> --port 8080 --passcode-file <file> [--bind <ad
 ```
 
 It serves the same page behind a passcode, and takes no write. `POST /api/desk` is refused there with 405, so the page makes its state
-itself, of `live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are the ones that
-had a Run, without their text, and what waits is known only as far as the Runs tell. The passcode file has mode 600 and
+itself, of `live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are what a Run is
+at or has finished, without the text that a person wrote, and what waits is not known. The passcode file has mode 600 and
 at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no HTTPS: with `--bind` to anything
 but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode
 nowhere else.

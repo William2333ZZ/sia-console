@@ -125,8 +125,8 @@ const disclose = (key, title, count, inside, open = false) => `<details class="f
 /** SIA's records name the issue that a worktree is for. The branch is not known before SIA looked at the folder. */
 function worktrees(s, ui, p) {
   const changed = (n) => (n === null ? "" : n ? `, ${many(n, "file")} changed` : ", no changes");
-  const rows = (p.worktrees ?? []).map((w) => { const i = w.issue && find(s, w.issue), name = `<code>${esc(w.branch ?? w.folder.split("/").pop())}</code>`;
-    return `<li data-key="${esc(w.folder)}">${i ? `<a href="${link(i)}">${name}</a>` : name}<small>${w.yours ? "Yours" : i ? `For “${inline(i.title)}”` : "SIA’s"}${changed(w.changed)}. ${esc(w.folder)}</small></li>`; });
+  const rows = (p.worktrees ?? []).map((w) => { const i = w.issue && find(s, w.issue);
+    return `<li data-key="${esc(w.folder)}">${i ? `<a href="${link(i)}">${inline(i.title)}</a>` : `<code>${esc(w.branch ?? w.folder.split("/").pop())}</code>`}<small>${w.yours ? "Yours" : "SIA’s"}${changed(w.changed)}. ${esc(w.folder)}</small></li>`; });
   return sec("Worktrees", rows.length ? `<ul class="trees">${cut(ui, `trees${p.id}`, rows, 6)}</ul><p class="note">SIA works on each issue in a copy of the project of its own, so your folder stays as it is.${(p.worktrees ?? []).some((w) => !w.yours) ? " Read what is in SIA’s folders, but start nothing there, and no git either: that could run an agent’s program as you." : ""}</p>` : "");
 }
 

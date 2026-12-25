@@ -55,6 +55,7 @@ test("the note of a project's change: how to try it, and what was not done", () 
   const parts = (text) => [noteOf(text).try, noteOf(text).care];
   assert.deepEqual(parts("## How to try it\n\n## What was not done\nNothing: all of it was done."), [null, ""], "a heading alone tells nothing");
   assert.deepEqual(parts("## What did not run\nNo phone.\n\n## What was not done\nNo colours."), [null, "No phone.\n\nNo colours."]);
+  assert.deepEqual(parts("## What did not run\nNothing else."), [null, ""]);
   assert.deepEqual(parts("## What did not run\nNothing.\n\n## What was not done\nNo colours."), [null, "No colours."]);
   assert.deepEqual(parts("Try it: open list.html. What was not done: colours."), [null, null], "never out of other words");
 });

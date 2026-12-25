@@ -180,8 +180,8 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - **State.** A symbol and a word, never a colour alone.
 - **Lane.** The last hour of an agent, as wide as the hour. A piece is as long as the work took, carries the symbol of its step and opens its issue. The right edge is now, and only what goes on now is filled with `accent` and touches it. A piece never gets shorter than its symbol. Pointing at one shows the same issue in the hours of the other agents.
 - **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. The button that opens it ends with "…".
-- **Banner.** A word about the whole window, above the view: what could not be read and since when, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. When more than three things could not be read, two are shown and the rest is asked for.
-- **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button.
+- **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. When more than three things could not be read, two are shown and the rest is asked for.
+- **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button. Where nobody asks for the words any more, the banner still has them.
 - **Quote.** What an agent wrote stands on a ground of its own with a line around it, so that it cannot pass for the words of SIA.
 
 ## Do's and Don'ts

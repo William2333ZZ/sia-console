@@ -145,6 +145,15 @@ test("nothing waits, and not known what waits, are two things", () => {
 
 // ---------- a project, the line, the Lines ----------
 
+test("a project's worktrees: whose each is, for which issue, and what not to do in SIA's", () => {
+  const tree = (more) => ({ branch: "main", folder: "/me/my-app", changed: 0, yours: true, issue: null, ...more });
+  const page = (worktrees) => at(stateOf({ projects: [project("my-app", { worktrees })] }), "#/p/my-app").says;
+  assert.match(page([tree(), tree({ branch: null, folder: "/h/work/a-0005/impl", changed: 2, yours: false, issue: "#5" }), tree({ branch: null, folder: "/h/work/a-0009/impl", changed: null, yours: false })]),
+    /Worktrees main Yours, no changes\. \/me\/my-app Title 5 SIA’s, 2 files changed\. \/h\/work\/a-0005\/impl impl SIA’s\. \/h\/work\/a-0009\/impl .*start nothing there, and no git either/);
+  assert.doesNotMatch(page([tree()]), /start nothing there/);
+  for (const none of [[], null]) assert.doesNotMatch(page(none), /Worktrees/);
+});
+
 test("a project: its goal, or the command that gives it one", () => {
   assert.match(at(stateOf(), "#/p/my-app").says, /Lists that everybody can use\./);
   assert.match(at(stateOf(), "#/p/other").html, /sia --home ~\/sia-home project goal other &#34;/);

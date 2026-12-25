@@ -72,7 +72,7 @@ function testsIn(line) {
   return { passed: one(passed), added: one(added), failed: one(failed), names: null };
 }
 
-const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: was (?:left out|left undone|skipped))?(?:[.,:;] (?:all|everything)(?: of it)? (?:was|is) done)?\.?$/i;
+const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: else)?(?: was (?:left out|left undone|skipped))?(?:[.,:;] (?:all|everything)(?: of it)? (?:was|is) done)?\.?$/i;
 
 /**
  * What a change note says: { says, tests, try, care, note }. `try` is how a person can see it for themselves. `care` is what did not run
