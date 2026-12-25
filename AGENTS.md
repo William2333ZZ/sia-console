@@ -30,6 +30,8 @@ what it does and `docs/design.md` for settings, data and formats.
 - The export logic is in `tools/export_live.py` only. A failed round never stops the server or touches the last file.
 - What is in the folder of a Run is read by `tools/worktrees.py` only. An agent can have put anything there: run no program
   in it, git included, follow no link out of it, and trust no name ([how](docs/design.md#worktrees)).
+- Where an issue stands is said by `standing` in `src/issues.js` alone, from SIA's approvals and Runs. A label is no approval
+  ([why](docs/design.md#issues)).
 - Do not weaken a test or a check to make it pass. Do not add `.github/`.
 
 ## What it may write

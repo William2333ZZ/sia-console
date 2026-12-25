@@ -1,0 +1,267 @@
+// POST /api/issues: the issues of every project of a home, on homes with and without GitHub. Fake `gh` and `sia` only.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { issueLists } from "../server/issues.js";
+import { readHome } from "../server/home.js";
+import { request } from "./request.js";
+import { put, start, tempDir } from "./start.js";
+
+const LOCAL = { github: { kind: "local" }, parallel_attempts: 2, projects: { "my-app": { repo: "local/my-app" } } };
+const GITHUB = { github: { kind: "gh", repo: "me/orders" }, parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app" }, own: { repo: "Me/Own", queue: "own" } } };
+const NO_RUNS = { records: "none", runs: [], older_runs: [], orders: [] };
+
+const closing = [];
+after(async () => {
+  await Promise.all(closing.map((close) => close()));
+  for (const dir of Object.values(BIN)) rmSync(dir, { recursive: true, force: true }); // the answers of the fake `gh` are big
+});
+
+// The programs a server may find, each in a folder of its own. macOS looks at a new program for a second or two before it runs, so all
+// tests here share them.
+const BIN = { node: tempDir("sia-node-"), gh: tempDir("sia-gh-"), sia: tempDir("sia-sia-") };
+put(join(BIN.node, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
+for (const name of ["gh", "sia"]) copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN[name], name));
+for (const name of Object.keys(BIN)) chmodSync(join(BIN[name], name), 0o755);
+
+/** The server on a home of its own. `gh` is the script of the fake one; null leaves the program out. `files` are in the home. */
+async function boot({ config = LOCAL, live = NO_RUNS, gh = null, sia = {}, files = {} } = {}) {
+  const root = tempDir();
+  const script = (next) => put(join(BIN.gh, "gh-script.json"), next);
+  script(gh ?? {});
+  rmSync(join(BIN.gh, "gh-calls.jsonl"), { force: true });
+  put(join(BIN.sia, "sia-script.json"), sia);
+  for (const [file, content] of Object.entries(files)) put(join(root, "sia-home/kernel/state", file), content);
+  if (live) put(join(root, "live.json"), live);
+  const before = process.env.PATH;
+  process.env.PATH = [...(gh ? [BIN.gh] : []), BIN.node, "/usr/bin", "/bin"].join(":");
+  try {
+    const s = await start({ root, config, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN.sia, "sia") } });
+    closing.push(s.close);
+    const ask = (path = "/api/issues", body = {}, headers = {}) => request(s.port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json", ...headers } });
+    const calls = () => (existsSync(join(BIN.gh, "gh-calls.jsonl")) ? readFileSync(join(BIN.gh, "gh-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv) : []);
+    return { ...s, ask, calls, script };
+  } finally {
+    process.env.PATH = before;
+  }
+}
+/** Asks until the answer is as wanted, as a page does that asks again and again. */
+async function until(s, wanted) {
+  for (let i = 0; i < 200; i++) {
+    const answer = (await s.ask()).json();
+    if (wanted(answer)) return answer;
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  assert.fail("the answer never came");
+}
+const of = (answer, id) => answer.projects.find((p) => p.id === id);
+const allRead = (answer) => answer.projects.every((p) => p.issues || p.error);
+const stands = (project) => Object.fromEntries(project.issues.map((i) => [i.order, i.stands.state]));
+
+test("only the page itself may ask", async () => {
+  const s = await boot();
+  assert.equal((await s.ask()).status, 200);
+  assert.equal((await s.ask("/api/issues", {}, { Origin: null })).status, 403, "a program without an Origin");
+  assert.equal((await s.ask("/api/issues", {}, { Origin: "http://example.com" })).status, 403);
+  assert.equal((await s.ask("/api/issues", {}, { "X-SIA-Key": null })).status, 401);
+  assert.equal((await s.ask("/api/issues", {}, { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await request(s.port, { path: "/api/issues" })).status, 405);
+});
+
+test("a home that keeps its Orders itself: all is there at once, and GitHub is not needed", async () => {
+  const issue = (number, more = {}) => ({ number, title: `T${number}`, body: `B${number}`, labels: ["project:my-app"], state: "open", blocked_by: [], comments: [], closed_at: null, state_reason: null, author: null, ...more });
+  const s = await boot({
+    live: { records: "read", runs: [{ id: "a-0002", state: "waiting", ended: null }], older_runs: [], orders: [{ order: "#1", run: "a-0001", state: "succeeded", opened: "2026-12-24T09:00:00+08:00", changed: "2026-12-24T10:00:00+08:00" }, { order: "#2", run: "a-0002", state: "waiting", opened: "2026-12-25T09:00:00+08:00", changed: "2026-12-25T10:00:00+08:00" }] },
+    sia: { items: [{ number: 14, kind: "question", run: "a-0002", order: "#2", about: "", text: "Which?", triage: "" }] },
+    files: {
+      "local-queue.json": { next: 6, prs: {}, issues: { 1: issue(1, { state: "closed", closed_at: "2026-12-24T10:00:01+08:00", state_reason: "completed" }), 2: issue(2), 3: issue(3, { labels: [] }), 4: issue(4), 5: issue(5, { labels: ["needs-triage", "project:my-app"] }) } },
+      "items.json": { 2: { approved: true, lock: { title: "T2", body: "B2", project: "my-app" } }, 4: { approved: true, lock: { title: "T4", body: "B4", project: "my-app" } }, 5: { approved: false, lock: null, source: "a-0001" } },
+    },
+  });
+  const answer = (await s.ask()).json();
+  assert.deepEqual([answer.home, answer.runs, answer.inbox, answer.projects.map((p) => p.id)], [null, null, null, ["my-app", "sia"]]);
+  const app = of(answer, "my-app");
+  assert.deepEqual(app.issues[0], {
+    order: "#2", number: 2, title: "T2", body: "B2", whole: true, labels: ["project:my-app"], author: null, opened: "2026-12-25T09:00:00+08:00", changed: "2026-12-25T10:00:00+08:00", closed: null,
+    url: null, from: null, run: { id: "a-0002", state: "waiting" }, stands: { state: "needs-you", why: "question", on: [14] },
+  });
+  assert.deepEqual(stands(app), { "#2": "needs-you", "#4": "up-next", "#5": "unsorted", "#1": "done" });
+  assert.deepEqual([app.repo, app.error, app.at === answer.at, app.issues.find((i) => i.number === 5).from], [null, null, true, "a-0001"]);
+  assert.deepEqual(stands(of(answer, "sia")), { "#3": "not-approved" });
+});
+
+test("a new home, and a home without a project: no issue yet, which is known", async () => {
+  const none = { issues: [], error: null, whole: true, closedSince: null, approvals: null };
+  for (const [config, ids] of [[LOCAL, ["my-app", "sia"]], [{ github: { kind: "local" } }, ["sia"]]]) {
+    const answer = (await (await boot({ config })).ask()).json();
+    assert.deepEqual(answer.projects.map(({ id, repo, at, ...said }) => [id, repo, typeof at, said]), ids.map((id) => [id, null, "string", none]));
+  }
+  const early = (await (await boot({ live: null })).ask()).json();
+  assert.deepEqual([early.runs, of(early, "sia").issues], ["The data about SIA's Runs is not there yet.", []]);
+});
+
+test("what the home holds and cannot be read is said, and is no empty list and no state", async () => {
+  const queue = { next: 2, prs: {}, issues: { 1: { number: 1, title: "A", body: "", labels: [], state: "open", blocked_by: [] } } };
+  const noList = of((await (await boot({ files: { "local-queue.json": "{oops" } })).ask()).json(), "my-app");
+  assert.deepEqual([noList.issues, noList.at], [null, null]);
+  assert.match(noList.error, /^The home's own list of issues could not be read: /);
+
+  for (const broken of ["{oops", "[]"]) {
+    const sia = of((await (await boot({ files: { "local-queue.json": queue, "items.json": broken } })).ask()).json(), "sia");
+    assert.match(sia.approvals, /^SIA's approvals could not be read: /);
+    assert.deepEqual(sia.issues[0].stands, { state: "not-known", why: "approvals", on: [] });
+  }
+
+  const live = { records: "read", runs: [{ id: "a-0001", state: "waiting" }], older_runs: [], orders: [{ order: "#1", run: "a-0001", state: "waiting" }] };
+  for (const [sia, said] of [[{ fail: { inbox: "disk full" } }, /disk full/], [{ old: true, printed: "" }, /./]]) {
+    const answer = (await (await boot({ live, sia, files: { "local-queue.json": queue } })).ask()).json();
+    assert.match(answer.inbox, said);
+    assert.deepEqual(of(answer, "sia").issues[0].stands, { state: "not-known", why: "inbox", on: [] });
+  }
+  const noRuns = (await (await boot({ live: { ...live, records: "unreadable" }, files: { "local-queue.json": queue } })).ask()).json();
+  assert.deepEqual([noRuns.runs, of(noRuns, "sia").issues[0].stands.state], ["SIA's records could not be read.", "not-known"]);
+});
+
+test("a home on GitHub: the first answer does not wait for it, and then every project has its own issues", async () => {
+  const s = await boot({
+    config: GITHUB,
+    gh: {
+      repos: {
+        "me/orders": { delayMs: 300, open: [{ number: 3, labels: ["project:my-app"], title: "In mine", body: "text" }, { number: 4 }, { number: 5, author: { login: "stranger" } }], closed: [{ number: 1, labels: ["project:my-app"] }] },
+        "Me/Own": { open: [{ number: 3, blockedBy: { nodes: [{ number: 2, state: "OPEN", repository: { nameWithOwner: "me/own" } }] } }, { number: 2 }] },
+      },
+    },
+    files: { "items.json": { 4: { approved: true, lock: { title: "t", body: "b" } } }, "projects/own/queue/me/own/items.json": { 3: { approved: true, lock: { title: "t", body: "b", project: "own" } } } },
+  });
+  const first = (await s.ask()).json();
+  assert.deepEqual(first.projects.map((p) => [p.id, p.repo, p.issues, p.at, p.error]), [["my-app", "me/orders", null, null, null], ["own", "Me/Own", null, null, null], ["sia", "me/orders", null, null, null]]);
+
+  const answer = await until(s, allRead);
+  assert.deepEqual(answer.projects.map(stands), [{ "#3": "not-approved", "#1": "closed" }, { "own#3": "held", "own#2": "not-approved" }, { "#5": "outside", "#4": "up-next" }]);
+  assert.deepEqual(of(answer, "own").issues[0].stands.on, ["own#2"]);
+  const mine = of(answer, "my-app").issues[0];
+  assert.deepEqual([mine.title, mine.body, mine.url, mine.author, mine.opened, mine.changed], ["In mine", "text", "https://github.com/me/orders/issues/3", "me", "2026-12-01T08:00:00Z", "2026-12-02T08:00:00Z"]);
+  for (let i = 0; i < 5; i++) await s.ask();
+  assert.deepEqual(s.calls().map((a) => a.slice(0, 2).join(" ")), ["api graphql", "api graphql"], "one request for each repository, however often a page asks");
+});
+
+test("one repository that does not answer does not hide the others", async () => {
+  const s = await boot({ config: GITHUB, gh: { repos: { "me/orders": { hangs: true }, "Me/Own": { open: [{ number: 1 }] } } } });
+  const answer = await until(s, allRead);
+  assert.deepEqual(answer.projects.map((p) => [p.id, p.issues?.length ?? null, p.at !== null]), [["my-app", null, false], ["own", 1, true], ["sia", null, false]]);
+  assert.equal(of(answer, "sia").error, "GitHub did not answer in time");
+  const gone = await until(await boot({ config: GITHUB, gh: { repos: {} } }), allRead);
+  assert.match(of(gone, "own").error, /Could not resolve to a Repository with the name 'Me\/Own'/);
+});
+
+test("without `gh`, or without a repository in the settings, that is what the answer says", async () => {
+  const noGh = await until(await boot({ config: GITHUB }), allRead);
+  for (const p of noGh.projects) assert.deepEqual([p.issues, p.error], [null, "the gh program is not on this computer"]);
+  const s = await boot({ config: { projects: { "my-app": { repo: "me/my-app" } } }, gh: {} });
+  for (const p of (await s.ask()).json().projects) assert.deepEqual([p.issues, p.error], [null, "The home's settings do not say where these issues are."]);
+  assert.deepEqual(s.calls(), []);
+});
+
+test("in a home that does one Run at a time, one with all its answers needs the person", async () => {
+  const live = { records: "read", runs: [{ id: "a-0001", state: "waiting" }], older_runs: [], orders: [{ order: "#1", run: "a-0001", state: "waiting" }] };
+  const files = { "local-queue.json": { issues: { 1: { number: 1, title: "A", state: "open" } } } };
+  for (const [config, state] of [[LOCAL, "in-progress"], [{ ...LOCAL, parallel_attempts: 1 }, "needs-you"]]) assert.deepEqual(stands(of((await (await boot({ config, live, files })).ask()).json(), "sia")), { "#1": state });
+});
+
+test("a home whose settings cannot be read has no projects to tell of", async () => {
+  const s = await boot();
+  put(join(s.home, "kernel/config.json"), "{oops");
+  const answer = (await s.ask()).json();
+  assert.match(answer.home, /is not valid JSON/);
+  assert.deepEqual(answer.projects, []);
+});
+
+test("60 open and 500 closed issues on GitHub are one request, and the answer says how far back the closed ones go", async () => {
+  const closed = Array.from({ length: 500 }, (_, n) => ({ number: 600 - n, updatedAt: new Date(Date.UTC(2026, 11, 20) - n * 3600e3).toISOString() }));
+  const open = (length) => Array.from({ length }, (_, n) => ({ number: n + 1, body: "x".repeat(60000) }));
+  const s = await boot({ config: { ...GITHUB, projects: { own: GITHUB.projects.own } }, gh: { repos: { "me/orders": { open: open(60), closed }, "Me/Own": { open: open(101) } } } });
+  const [own, sia] = (await until(s, allRead)).projects;
+  assert.deepEqual([sia.issues.filter((i) => !i.closed).length, sia.issues.filter((i) => i.closed).length, sia.whole, sia.closedSince], [60, 30, true, closed[29].updatedAt]);
+  assert.deepEqual([own.issues.length, own.whole, own.closedSince], [100, false, null], "with more open ones than that, the answer says that some are missing");
+  assert.equal(s.calls().length, 2);
+});
+
+test("after the person filed an Order from the page, or answered SIA there, the next list asks GitHub again at once", async () => {
+  const s = await boot({ config: GITHUB, gh: { repos: { "me/orders": {}, "Me/Own": {} } }, sia: { items: [] } });
+  const asked = (name) => s.calls().filter((a) => a[1] === "graphql" && a.includes(`name=${name}`)).length;
+  await until(s, allRead);
+  s.script({ repos: { "me/orders": { open: [{ number: 42, labels: ["project:my-app"] }] }, "Me/Own": {} } });
+  assert.equal((await s.ask("/api/waiting/order", { repo: "my-app", where: "me/orders", title: "New", body: "b" })).status, 200);
+  await until(s, (a) => of(a, "my-app").issues.length === 1);
+  assert.deepEqual([asked("orders"), asked("Own")], [2, 1], "only where something was done");
+  assert.equal((await s.ask("/api/waiting/resume", { n: 3 })).status, 200);
+  await until(s, () => asked("Own") === 2);
+});
+
+// ---------- how often, by the clock ----------
+
+/** The lists of a home with two repositories, on a clock and a GitHub of the test's own. */
+function onClock() {
+  const home = readHome(join(put(join(tempDir(), "h/kernel/config.json"), GITHUB), "../.."));
+  const liveJson = put(join(tempDir(), "live.json"), NO_RUNS);
+  const t = { ms: Date.parse("2026-12-25T10:00:00Z"), asked: [], inboxes: 0 };
+  const lists = issueLists({
+    liveJson,
+    env: {},
+    now: () => t.ms,
+    inbox: async () => ({ items: (t.inboxes++, []) }),
+    fetch: (repo) => new Promise((ok, fail) => t.asked.push({ repo, answer: (problem) => (problem ? fail(new Error(problem)) : ok({ issues: [], whole: true, closedSince: null })) })),
+  });
+  const list = async () => {
+    await new Promise((ok) => setImmediate(ok));
+    return (await lists.list({ home, sia: "/bin/sia" })).projects;
+  };
+  return { ...lists, t, list };
+}
+
+test("a repository is asked at most once a minute, only when a page asks, and never twice at the same time", async () => {
+  const { t, list } = onClock();
+  await Promise.all([list(), list(), list()]);
+  assert.deepEqual(t.asked.map((a) => a.repo).sort(), ["Me/Own", "me/orders"]);
+  t.ms += 90_000;
+  await list();
+  assert.equal(t.asked.length, 2, "the first questions are not answered yet");
+  t.asked.forEach((a) => a.answer());
+  await list();
+  assert.equal(t.asked.length, 4);
+  t.asked.forEach((a) => a.answer());
+  t.ms += 59_999;
+  await list();
+  assert.equal(t.asked.length, 4);
+  t.ms += 1;
+  await list();
+  assert.equal(t.asked.length, 6);
+  assert.equal(t.inboxes, 3, "and `sia inbox` at most every ten seconds");
+});
+
+test("when GitHub fails later, the earlier list stays, with the time it is from and the reason", async () => {
+  const { t, list } = onClock();
+  await list();
+  t.asked.forEach((a) => a.answer());
+  await list();
+  t.ms += 60_000;
+  await list();
+  t.asked.slice(2).forEach((a) => a.answer(a.repo === "Me/Own" ? "no route" : null));
+  assert.deepEqual((await list()).map((p) => [p.id, p.issues, p.at, p.error]), [
+    ["my-app", [], "2026-12-25T10:01:00.000Z", null],
+    ["own", [], "2026-12-25T10:00:00.000Z", "no route"],
+    ["sia", [], "2026-12-25T10:01:00.000Z", null],
+  ]);
+});
+
+test("something done while a question is under way is asked for again when the answer is in", async () => {
+  const { t, list, sooner } = onClock();
+  await list();
+  sooner("me/orders");
+  await list();
+  assert.equal(t.asked.length, 2);
+  t.asked.forEach((a) => a.answer());
+  await list();
+  assert.deepEqual(t.asked.slice(2).map((a) => a.repo), ["me/orders"]);
+});

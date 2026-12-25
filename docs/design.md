@@ -309,6 +309,62 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
 - git names the main worktree after the repository. That is wrong when `.git` is a file, as in a submodule, so the script asks the
   connected folder for its own top level.
 
+## Issues
+
+`POST /api/issues` with `{}` tells which issues each project has, SIA itself last, and where each one stands. No page uses it yet.
+
+```jsonc
+{
+  "at": "…", "home": null,              // home: why the settings cannot be read; there are no projects then
+  "runs": null, "inbox": null,          // why SIA's Runs, or what waits for the person, are not known
+  "projects": [{
+    "id": "my-app",
+    "repo": "owner/name",               // null: the home keeps them itself, or its settings name no place
+    "issues": [{                        // null: never read. The last change first, the open ones before the closed ones
+      "order": "#4",                    // the name of an issue. In a project's own queue it is "my-app#4": there the number alone names nothing
+      "number": 4, "title": "…", "body": "…", "whole": true,   // whole: false when the body was cut, at 10,000 characters
+      "labels": [], "author": "…",      // author: null in a home that keeps its Orders itself
+      "opened": "…", "changed": "…", "closed": null,           // null: not recorded, or not closed
+      "url": "…",                       // null when it has none
+      "from": null,                     // the Run that filed it as a follow-up
+      "run": { "id": "a-0315", "state": "running" },           // its newest; null when it had none, or that is not known (`runs`)
+      "stands": { "state": "held", "why": "blocked", "on": ["#3"] }
+    }],
+    "at": "…", "error": null,           // when `issues` were read, and why the last try failed. Both null: not known yet
+    "whole": true,                      // false: only the 100 open ones that changed last are here
+    "closedSince": "…",                 // of the closed ones the last 30 are here, for all projects of a repository together: every one
+                                        // closed after this. null: all there are
+    "approvals": null                   // why SIA's approvals could not be read
+  }]
+}
+```
+
+`standing()` in `src/issues.js` decides where an issue stands. The first row that fits counts.
+
+| `state` | `why`, with what `on` names | From |
+|---|---|---|
+| `needs-you` | `question`, `approval`: the numbers of the inbox items. `kernel-change`, `stopped`, `resume` | An open inbox item names the Order or its Run; `kernel_waiting`; a stopped Run that SIA does not carry on; one with all its answers, in a home that does one Run at a time |
+| `in-progress` | none, `answered`, `paused` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told |
+| `done` | | Closed, and its last Run succeeded |
+| `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA also closes as completed what the person refused |
+| `outside` | | Its author is neither the owner of the repository nor in `github.trusted_authors`. SIA acts as if it were not there |
+| `not-known` | `runs`, `inbox`, `approvals`: which of them would tell | One of them could not be read, and the state depends on it |
+| `held` | `blocked`: Orders. `source`: a Run. `project`: a name. `spec` | Approved, but an Order before it is open, the Run that filed it is not over, or its project is not registered. A spec is never taken itself, only the Orders split from it |
+| `up-next` | | Approved. SIA takes the lowest number first |
+| `failed` | | Not approved, and its last Run failed or it has `sia-failed` |
+| `unsorted` | | Not approved, with `needs-triage` and no other label of triage |
+| `not-approved` | | Not approved |
+
+- An approval is in `items.json` of the queue, not in a label: `ready-for-agent` stays when the approval is gone, and `needs-triage`
+  stays when the issue is sorted. An abandoned Run leaves the approval, so its Order is up next again.
+- For a minute after a Run ended the Run counts and not the list, as SIA closes and labels the issue a moment later. An Order that SIA
+  could not close on GitHub yet (`github-todo.json`) is done too.
+- What the home holds is read again on every ask, and `sia inbox` runs at most every ten seconds. GitHub gets one request for each
+  repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
+  something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
+  needs no request, as it is in the home.
+- The text of an issue is anybody's. It is passed on as it is, cut to its limits, and never put in `live.json`, which others see too.
+
 ## The inbox
 
 `server/inbox.js` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide

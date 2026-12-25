@@ -1,13 +1,16 @@
 // The only place the server talks to GitHub, always through the `gh` program with an argument list (no shell).
 import { execFile } from "node:child_process";
+import { CLOSED_MAX, OPEN_MAX, newIssue } from "../src/issues.js";
 
 const TIMEOUT_MS = 30000;
+const ISSUES_BUFFER = 64 * 1024 * 1024; // the longest texts GitHub takes, in every issue asked for
 
-function gh(args, env) {
+function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    execFile("gh", args, { env, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile("gh", args, { env, timeout: TIMEOUT_MS, maxBuffer }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       if (err.code === "ENOENT") return reject(new Error("the gh program is not on this computer"));
+      if (err.signal && !stderr) return reject(new Error("GitHub did not answer in time"));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
       reject(new Error(why.slice(0, 300)));
     });
@@ -40,6 +43,48 @@ export async function fetchOpenIssues(repo, env) {
   } catch (e) {
     return { error: e.message };
   }
+}
+
+// One request for both lists: the open issues and the ones closed lately
+const ISSUES = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    open: issues(states: OPEN, first: ${OPEN_MAX}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...issue } }
+    closed: issues(states: CLOSED, first: ${CLOSED_MAX}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...issue } }
+  }
+}
+fragment issue on Issue {
+  number title body state stateReason createdAt updatedAt closedAt
+  author { login }
+  labels(first: 100) { nodes { name } }
+  blockedBy(first: 50) { nodes { number state repository { nameWithOwner } } }
+}`;
+
+/**
+ * The issues of a repository: { issues, whole, closedSince }. whole: every open one is there. closedSince: of the closed ones only those
+ * closed after this are sure to be there; null when all are. Throws with the reason.
+ */
+export async function fetchIssues(repo, env) {
+  const [owner, name] = repo.split("/");
+  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${ISSUES}`, "-f", `owner=${owner}`, "-f", `name=${name}`], env, ISSUES_BUFFER));
+  const { open, closed } = answer.data.repository;
+  const all = ({ totalCount, nodes }) => totalCount <= nodes.length;
+  return {
+    issues: [...open.nodes, ...closed.nodes].map((n) =>
+      newIssue({
+        ...n,
+        labels: (n.labels?.nodes ?? []).map((l) => l.name),
+        author: n.author?.login,
+        open: n.state === "OPEN",
+        closedAs: n.stateReason,
+        opened: n.createdAt,
+        changed: n.updatedAt,
+        closed: n.closedAt,
+        blockedBy: n.blockedBy.nodes.map((b) => ({ number: b.number, repo: b.repository.nameWithOwner.toLowerCase() === repo.toLowerCase() ? null : b.repository.nameWithOwner, closed: b.state === "CLOSED" })),
+      }),
+    ),
+    whole: all(open),
+    closedSince: all(closed) ? null : closed.nodes.at(-1).updatedAt,
+  };
 }
 
 /** Files one issue. Called only when the owner clicks the button on a card. */
