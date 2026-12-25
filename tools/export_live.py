@@ -569,6 +569,8 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
             result = short(result, 240)
         elif state in ("running", "waiting"):
             result = ""
+        elif state == "stopped" and r["by_person"]:  # SIA writes its reason in Chinese, so that an older Kernel can read it
+            result = "You stopped it. What was changed so far is kept."
         elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
         elif r["reason"] and (none or state in ("failed", "abandoned")):  # why nothing came of it
@@ -713,7 +715,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
                                    "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
                                    "repo": "", "left": None, "unchanged": False,
-                                   "model": "", "models": {}, "kernel_waiting": None, "carries_on": None, "review": "review"})
+                                   "model": "", "models": {}, "kernel_waiting": None, "carries_on": None, "by_person": False, "review": "review"})
 
     def close(a, t):
         s = open_seg.pop(a, None)
@@ -808,6 +810,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
             r["kernel_waiting"] = reason(e) if e.get("phase") == "kernel_waiting" else None
             r["carries_on"] = carries_on(cfg, e)
+            r["by_person"] = e.get("stop_kind") == "person"
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":

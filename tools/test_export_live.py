@@ -239,6 +239,13 @@ class OrderRecords(ExportCase):
         self.assertIsNone(says(now, parallel=1), "one Run at a time: nothing tells it")
         self.assertIs(says(now - export_live.QUIET_SECONDS - 1), False, "it ended without removing it")
 
+    def test_a_stop_by_the_person_is_said_in_words_of_the_console(self):
+        def result(**pause):
+            return self.build(events=[{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 One"},
+                                      {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x", **pause}])["runs"][0]["result"]
+        self.assertEqual(result(stop_kind="person"), "You stopped it. What was changed so far is kept.")
+        self.assertEqual(result(stop_kind="crash"), "Stopped: x")
+
     def test_only_a_stopped_run_says_it(self):
         self.assertIsNone(self.carried_on({"parallel_attempts": 2}, {"time": T(12, 12), "event": "attempt_resumed", "attempt": "a-0001"}, stop_kind="crash"))
         self.assertIsNone(self.carried_on({"parallel_attempts": 2}, status="waiting"))
