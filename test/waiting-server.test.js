@@ -24,7 +24,7 @@ const ROOT = tempDir("sia-srv-");
 const HOME = join(ROOT, "sia-home");
 const NASTY = `<img src=x onerror=alert(1)> $(touch ${BIN}/pwned) ; \`touch ${BIN}/pwned\` && echo "hi" | cat > ${BIN}/pwned 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
 const ask = (number, kind, over = {}) => ({ number, kind, run: "a-0315", order: "#82", about: "Order #82", text: "Which?", triage: "", ...over });
-const CHANGE = { says: [], whole: true, swaps: [{ under: ["Clauses"], out: "Dark mode.", put: "", before: "" }] };
+const EXAMPLES = JSON.parse(readFileSync(new URL("./change-examples.json", import.meta.url), "utf8")), CHANGE = EXAMPLES.usual;
 const ITEMS = [
   ask(12, "question", { text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite", triage: "Triage agent's suggestion: SQLite", marked: true }),
   ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", change: CHANGE }),
@@ -189,11 +189,18 @@ test("a SIA from before `inbox --json`: the page says to update it, and no item 
 });
 
 test("an answer from `sia inbox --json` that is not what it should be is an error, never an empty inbox", async () => {
-  for (const json of ["", "Nothing is waiting", "[]", "{}", '{"items":[{"number":"1"}],"handed_up":[]}', ...[{ text: null }, { change: { ...CHANGE, whole: null } }, { change: { ...CHANGE, swaps: [{ under: "x" }] } }].map((x) => JSON.stringify({ items: [{ ...ITEMS[0], ...x }], handed_up: [] }))]) {
+  for (const json of ["", "Nothing is waiting", "[]", "{}", '{"items":[{"number":"1"}],"handed_up":[]}', JSON.stringify({ items: [{ ...ITEMS[0], text: null }], handed_up: [] })]) {
     fresh({ sia: { json } });
     const s = await boot();
     assert.match((await desk(s.port)).trouble.find((t) => t.what === "inbox").text, /this console cannot read/, json);
   }
+});
+
+test("what a request changes goes through as SIA says it, and a change of another shape is an error", async () => {
+  const says = (change) => { fresh({ sia: { items: [{ ...ITEMS[1], change }] } }); return inbox().then((x) => x.items[0].change); };
+  for (const [name, change] of Object.entries(EXAMPLES)) assert.deepEqual(await says(change), change, name);
+  const part = (more) => [{ ...CHANGE[0], parts: [{ ...CHANGE[0].parts[0], ...more }] }];
+  for (const change of [[], CHANGE[0], [{ ...CHANGE[0], of: "before" }], [{ ...CHANGE[0], whole: null }], part({ how: "gone" }), part({ was: "x" }), part({ under: null }), part({ pieces: [{ how: "new", text: "x" }] })]) await assert.rejects(says(change), /this console cannot read/, JSON.stringify(change));
 });
 
 test("a click counts only for the item the page showed: gone, or with another text by now, it is refused and nothing runs", async () => {

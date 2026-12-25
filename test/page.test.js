@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { CHROME } from "./chrome.js";
 import { QUESTION, at, browser, issue, line, open, run } from "./window.js";
 
+/** What stands over the edge or is cut, by the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page. */
+const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
+  return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
+
 test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
@@ -373,11 +377,32 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.ok(filled > .8, `only ${Math.round(filled * 100)} % of the line`);
   });
 
+  it("a request to change an Order: all that changes is in sight at every width, and the button in a long part opens the rest and keeps the focus", async () => {
+    const far = "word".repeat(120), entries = (from, to) => Array.from({ length: to - from + 1 }, (_, k) => `- Entry ${from + k}.`).join("\n"), piece = (how, text) => ({ how, text });
+    const change = [{ of: "approved", says: [], whole: true, parts: [
+      { under: ["Done when"], how: "stays", was: null, pieces: [piece("stays", `${entries(1, 30)}\n${far} `), piece("out", `${far}out`), piece("in", ` ${far}in\n\t\t\t\t- ${far}`), piece("stays", `\n${entries(31, 60)}`)] },
+      { under: [far, `<b>${far}</b>`], how: "stays", was: [far], pieces: [piece("stays", "It stays.")] }, { under: ["Notes"], how: "out", was: null, pieces: [piece("out", far)] }] }];
+    const p = await open({ hash: "#/i/%235", sia: { items: [{ number: 14, kind: "approval", approval: "change", run: "a-0005", order: "#5", about: "Change this approved Order?", text: "Why.", triage: "", change }] } });
+    await p.sees("What Would Change");
+    for (const [w, h, room] of [[1440, 900, "mac"], [1024, 768, "mac"], [768, 1024, "pad"], [375, 812, "phone"]]) for (const look of ["light", "dark"]) {
+      await p.size(w, h);
+      await p.look(look);
+      await p.until(`document.documentElement.dataset.room === "${room}"`);
+      assert.deepEqual(await p.evaluate(tooWide(w)), [], `${w} ${look}`);
+      assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".how")].map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.width > 20 && r.height > 8 && e.innerText.trim(); })`), ["Taken out", "Put in", "Put in", "Moved", "Taken out"], `${w} ${look}`);
+    }
+    await p.size(1440, 900);
+    await p.click("text=Show 25 Lines That Stay");
+    await p.sees("Entry 17.");
+    assert.equal(await p.evaluate("document.activeElement.innerText"), "Show Less");
+    await p.key("Enter");
+    await p.gone("Entry 17.");
+    assert.equal(await p.evaluate("document.activeElement.innerText"), "Show 25 Lines That Stay");
+    assert.deepEqual([p.calls(), p.faults], [[], []]);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open(LONG_NAMES);
-    // Against the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page.
-    const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
-      return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);

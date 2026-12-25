@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const [app, tokens, page, design] = [bare(read("src/styles/app.css")), bare(read("src/styles/tokens.css")), read("index.html"), read("DESIGN.md")];
-const MARKUP = ["views", "lines", "parts", "over", "shell", "main", "buttons"].map((f) => read(`src/${f}.js`)).join("\n") + page;
+const MARKUP = ["views", "change", "lines", "parts", "over", "shell", "main", "buttons"].map((f) => read(`src/${f}.js`)).join("\n") + page;
 
 /** The names in one block of tokens.css */
 const block = (selector) => Object.fromEntries([...tokens.split(`${selector} {`)[1].split("\n}")[0].matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -76,6 +76,7 @@ test("text has a contrast of 4.5 or more on every ground it stands on, in both l
     const c = (name) => SPEC.colors[name + look];
     for (const g of grounds) for (const ink of ["ink", "ink-2", "violet", "wait", "bad", "ok"]) assert.ok(contrast(over(c(ink), over(c(g))), over(c(g))) >= 4.5, `${ink} on ${g}${look}`);
     for (const ink of ["ink", "ink-2", "wait", "bad"]) assert.ok(contrast(over(c(ink)), over(c("wait-soft"))) >= 4.5, `${ink} on wait-soft${look}`);
+    for (const g of ["canvas", "ground"]) for (const ink of ["ink", "ink-2"]) assert.ok(contrast(over(c(ink), over(c("fill-2"), over(c(g)))), over(c("fill-2"), over(c(g)))) >= 4.5, `${ink} on what comes into an Order on ${g}${look}`);
     for (const f of on) for (const g of ["canvas", "group", "raised"]) assert.ok(contrast(over(c("ink")), over(c(f), over(c(g)))) >= 4.5, `ink on ${f} on ${g}${look}`);
     assert.ok(contrast(over(c("on-accent")), over(c("accent"))) >= 4.5, `on-accent on accent${look}`);
     assert.ok(contrast(over(c("ring")), over(c("canvas"))) >= 3, `ring on canvas${look}`);

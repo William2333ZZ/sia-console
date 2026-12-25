@@ -407,9 +407,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - A marked request begins with SIA's own lines, up to the first empty one. They stand beside it too. Then SIA announces each text of
   an agent's in the line before it. The page shows each as a part under a heading, without a block, and the reason before all: the part
   that SIA announces with "Why", or the `## Why` that the first one begins with. Without a reason, the page says how SIA came to it.
-- What a request takes out of an approved Order and puts in stands in the item's `change`, as SIA compared the two texts itself. The page
-  draws it above the choices, and never finds a change by itself or in a text. While `whole` is false, the list does not have every
-  difference, and the whole new text stands open below it. A text whose look would hide what changes stands there as it was written.
+- What a request changes in an approved Order stands in the item's `change`, as SIA compared the texts itself. The page finds no change
+  by itself. It draws each part above the choices as it was written, with what goes out and comes in in its place. That never folds. A
+  long stretch that stays does. While `whole` is false, all of the new text stands open below.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
@@ -464,9 +464,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
-      "change": null,                   // of a request to change an Order, as SIA compares the two texts: { says, whole, swaps }. swaps:
-                                        // { under: ["…"], out, put, before }, what goes out and comes in under these headings, and the
-                                        // words after it. whole: they are all that differs. says: what SIA has to say of the comparison
+      "change": null,                   // of a request to change an Order: [{ of, says, whole, parts }], with the text "approved" and the
+                                        // one "now". parts: { under, how, was, pieces: [{ how, text }] }, its headings, whether it
+                                        // "stays", or goes "out" or "in", the headings before. whole: false if it is not enough
       "parts": [],                      // of a request: { title, text }, what a yes is for, without the reason, which is in `why`
       "own": ["…"],                     // SIA's own lines around it: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
@@ -625,6 +625,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
 | `src/over.js` | What lies over a view: sheets, menus, cards |
 | `src/buttons.js` | Every move and command: its words, its key, where it is offered |
+| `src/change.js` | What changes in an Order |
 | `src/parts.js` | Rows, buttons, times, texts that SIA wrote |
 | `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
 | `src/kept.js`, `src/leader.js`, `src/read-only.js` | What the browser keeps, the talk with the leader, a server that only shows |
