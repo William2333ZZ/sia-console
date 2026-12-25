@@ -57,6 +57,12 @@ const DATA = [
   ["POST", "/api/waiting/resume", { n: 316 }],
   ["POST", "/api/waiting/abandon", { n: 316, confirm: true }],
   ["POST", "/api/waiting/order", { repo: "sia", where: null, title: "Planted", body: "x" }],
+  ["POST", "/api/order/approve", { order: "#4", digest: "x" }],
+  ["POST", "/api/order/drop", { order: "#4", digest: "x" }],
+  ["POST", "/api/order/hold", { order: "#4", digest: "x" }],
+  ["POST", "/api/order/back", { order: "#4", digest: "x" }],
+  ["POST", "/api/order/first", { order: "#4", digest: "x" }],
+  ["POST", "/api/pause", { paused: true }],
 ];
 
 /** The proxy that many people run: it forwards whatever it is asked to, to this computer too. Returns a way to ask through it. */
