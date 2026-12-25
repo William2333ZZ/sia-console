@@ -5,6 +5,8 @@ import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:
 import { join } from "node:path";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
+import { createStore } from "../src/store.js";
+import { find } from "../src/work.js";
 
 const BIN = tempDir("sia-fakes-");
 put(join(BIN, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
@@ -183,4 +185,55 @@ test("a page that has the newest state hears only that, and the whole of it agai
   await s.click("hold", 2);
   const next = await s.post("desk", { visit: 5, have: tag });
   assert.deepEqual([next.issues.find((i) => i.n === 2).state, next.tag === tag], ["suggested", false]);
+});
+
+/** The store of a page on this server. Its time goes fifty times as fast, so that an Undo lasts 180 ms. */
+async function page(s) {
+  const t0 = Date.now();
+  const ask = async (path, { body }) => {
+    const { status, ...said } = await s.post(path.slice("/api/".length), body);
+    return { ok: status === 200, status, json: async () => said };
+  };
+  const later = (f, ms) => {
+    const timer = setTimeout(f, ms / 50);
+    return () => clearTimeout(timer);
+  };
+  const store = createStore({ ask, later, now: () => t0 + (Date.now() - t0) * 50 });
+  closing.unshift(() => store.seen(false));
+  await store.seen(true);
+  const until = async (wanted) => {
+    for (let i = 0; i < 400 && !wanted(store.state); i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.ok(wanted(store.state), JSON.stringify(store.state.moves));
+  };
+  return { store, state: store.state, until, one: (n) => find(store.state, { project: "my-app", n }) };
+}
+
+test("the page and the server together: click, undo, click, sent, refused, asked for, paused", async () => {
+  const s = await boot();
+  const p = await page(s);
+  p.store.act("drop", { project: "my-app", n: 2 }).undo();
+  p.store.act("hold", { project: "my-app", n: 2 });
+  p.store.act("first", { project: "my-app", n: 3 });
+  assert.deepEqual([p.one(2).state, p.one(3).rank], ["suggested", 1]);
+  await p.until((state) => !state.moves.length);
+  assert.deepEqual([s.ran(), p.one(2).state, p.one(2).held !== null, p.one(2).can, p.one(3).rank], [[["order", "hold", "2"], ["order", "first", "3"]], "suggested", true, ["dismiss"], 1]);
+
+  p.store.act("dismiss", { project: "my-app", n: 4, text: "Not this year" });
+  put(join(s.home, "kernel/state/local-queue.json"), { ...FILES["local-queue.json"], issues: { ...FILES["local-queue.json"].issues, 4: issue(4, { body: "Another text" }) } });
+  await p.until((state) => state.moves[0]?.phase === "failed");
+  assert.deepEqual([p.one(4).state, p.one(4).ask, p.one(4).move.text, p.one(4).move.why], ["suggested", "Another text", "Not this year", "#4 is not what this page showed. Nothing was sent; read it again."]);
+  p.store.act("dismiss", { project: "my-app", n: 4, text: p.one(4).move.text });
+  await p.until((state) => !state.moves.length);
+  assert.deepEqual([p.one(4).state, s.ran().at(-1)], ["dropped", ["order", "drop", "4", "Not this year"]]);
+
+  p.store.act("ask", { project: "my-app", title: "Print a list", ask: "On paper." });
+  await p.until((state) => !state.moves.length);
+  assert.deepEqual([p.one(7).title, p.one(7).state], ["Print a list", "suggested"]);
+
+  const { undo } = p.store.act("pause", { text: "Holidays" });
+  await p.until((state) => !state.moves.length);
+  assert.deepEqual([p.state.settings.paused.by, p.state.settings.paused.why], ["you", "Holidays"]);
+  undo();
+  await p.until((state) => !state.moves.length);
+  assert.deepEqual([p.state.settings.paused, s.ran().slice(-2)], [false, [["pause", "Holidays"], ["unpause"]]]);
 });

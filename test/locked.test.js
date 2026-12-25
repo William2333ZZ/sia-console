@@ -36,6 +36,14 @@ function tab(storage, fetch, hash = "") {
   return it;
 }
 
+test("a request outlives its page only when it is asked to", async () => {
+  const kept = [];
+  const it = tab(storageOf(new Map()), async (url, { keepalive }) => (kept.push(keepalive), new Response("{}")));
+  await it.ask(LIVE);
+  await it.ask("/api/pause", { body: {}, keepalive: true });
+  assert.deepEqual(kept, [false, true]);
+});
+
 // ---------- the console's own server: the key comes with the link ----------
 
 async function boot(options = {}) {
