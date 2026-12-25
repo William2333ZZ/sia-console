@@ -577,6 +577,105 @@ class Warnings(ExportCase):
         json.dumps(d)
 
 
+NOTE = "## What changed\nThe list opens on the day somebody opens it.\n\n## What ran\n12 tests passed, 2 of them new."
+
+
+def done(n, order, project=None, day="2026-12-09", **more):
+    """The events of a Run that is over, long before the window."""
+    a, t = f"a-{n:04d}", f"{day}T{n // 60:02d}:{n % 60:02d}:00+08:00"
+    start = {"time": t, "event": "attempt_started", "attempt": a, "request": f"#{order} T{order}", "item": order}
+    return [{**start, **({"project": project} if project else {})}, {"time": t, "event": "attempt_ended", "attempt": a, "status": "succeeded", "reason": "Done.", **more}]
+
+
+class Desk(ExportCase):
+    """`desk`: what only the page for the person gets, with --desk."""
+    def desk(self, *events, attempts=None, triage=None, warnings=(), **kw):
+        home = self.home(events=[*EVENTS, *events], **kw)
+        for a, record in (attempts or {}).items():
+            path = home / f"kernel/state/attempts/{a}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(record if isinstance(record, str) else json.dumps(record), encoding="utf-8")
+        if triage is not None:
+            (home / "kernel/channel/triage.json").write_text(triage if isinstance(triage, str) else json.dumps({"items": triage}), encoding="utf-8")
+        d = export_live.build(home, 60, now=NOW, desk=True)
+        self.assertEqual([w for w in d["warnings"] if "triage" in w], list(warnings))
+        return d["desk"]
+
+    def test_only_who_asks_gets_it(self):
+        self.assertNotIn("desk", self.build())
+
+    def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        new = self.home(events=None)
+        self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
+        (new / "kernel/records").mkdir()
+        self.assertIsNone(export_live.build(new, 60, now=NOW, desk=True)["desk"], "its records are gone")
+
+    def test_since_when_an_open_item_waits(self):
+        inbox = {"items": [{"number": 14, "status": "open", "asked_at": T(12, 55)}, {"number": 13, "status": "answered", "asked_at": T(12, 50)}, {"number": 12, "status": "open"}]}
+        self.assertEqual(self.desk(inbox=inbox)["asked"], {"14": T(12, 55)})
+
+    def test_every_run_says_what_it_was_for_and_the_picking_ones_say_that(self):
+        pick = [{"time": T(9, m), "event": event, "attempt": "a-0009"} for m, event in enumerate(("attempt_started", "picking_started", "attempt_ended"))]
+        whose = self.desk(*pick, *done(5, 7))["whose"]
+        self.assertEqual((whose["a-0009"], whose["a-0005"], whose["a-0004"]), ("picking", "#7", ""))
+
+    def test_the_note_is_the_record_s_own_or_what_the_reviewer_said_since_the_last_pass(self):
+        said = lambda **words: {"role": "reviewer", "ok": True, "result": words}
+        waits = {"time": T(12, 46), "event": "attempt_paused", "attempt": "a-0003", "status": "waiting", "phase": "kernel_waiting", "reason": "Read the summary."}
+        notes = self.desk(waits, *done(5, 7), *done(6, 8), *done(7, 10), *done(8, 11), attempts={
+            "a-0001": {"change_note": f"{NOTE}\n", "history": [said(verdict="pass", change_note="an older one")]},
+            "a-0003": {"history": [said(verdict="pass"), said(change_note="Before."), said(verdict="fail"), said(verdict="pass"), said(change_note=NOTE), {"role": "implementer", "ok": True, "result": {"change_note": "mine"}}]},
+            "a-0005": {"history": [said(verdict="pass", change_note="Old."), said(verdict="fail", change_note="No.")]},
+            "a-0006": "{oops",
+            "a-0007": {"change_note": "x" * 20000},
+        })["notes"]
+        self.assertEqual(notes, {"a-0001": NOTE, "a-0003": NOTE, "a-0007": "x" * 20000}, "whole, and a Run without one is left out")
+
+    def test_a_note_and_a_reason_go_through_the_filter_for_secrets(self):
+        config = {**CONFIG, "projects": {"console": {"check": ["env", "TOKEN=abc123def", "make"]}}}
+        desk = self.desk({"time": T(12, 7), "event": "keeper_action", "action": "resume", "outcome": "executed", "target": "a-0003", "reason": "I saw abc123def."},
+                         config=config, attempts={"a-0001": {"change_note": "It ran with TOKEN=abc123def set."}})
+        self.assertEqual((desk["notes"]["a-0001"], desk["alone"][0]["why"]), ("It ran with … set.", "I saw …."))
+
+    def test_the_runs_of_the_issues_that_the_console_lists_are_there_however_many_came_after(self):
+        """The newest one of each Order, the last few of each Agency, and none that the data has already."""
+        console = [e for n in range(1, 7) for e in done(100 + n, 100 + n, "console")]
+        with mock.patch.multiple(export_live, OLDER_RUNS=2, CLOSED_SHOWN=4):
+            desk = self.desk(*done(50, 60), *done(51, 60), *console, *done(110, 101, "console"), *done(111, 70), attempts={"a-0110": {"change_note": NOTE}, "a-0106": {"change_note": NOTE}, "a-0102": {"change_note": NOTE}})
+        self.assertEqual([(r["id"], r["order"]) for r in desk["runs"]], [("a-0051", "#60"), ("a-0106", "#106"), ("a-0105", "#105"), ("a-0104", "#104")])
+        self.assertEqual(sorted(desk["notes"]), ["a-0106", "a-0110"], "a note is there for the same Runs only")
+
+    def test_what_was_decided_without_the_person_newest_first_with_the_reason(self):
+        verdict = lambda **more: {"time": T(12, 1), "event": "order_verdict", "by": "keeper", "tier": "act", "outcome": "done", "target": 20, "title": "Add a flag", "reason": "It is small.", **more}
+        desk = self.desk(
+            verdict(verdict="approve"),
+            verdict(verdict="duplicate", of=9, time=T(12, 2)),
+            verdict(verdict="approve", tier="propose", time=T(12, 3)),
+            verdict(verdict="approve", outcome="refused", time=T(12, 4)),
+            verdict(verdict="approve", by="person", time=T(12, 5)),
+            {"time": T(12, 6), "event": "keeper_action", "action": "unpause", "outcome": "executed", "target": "claude-code", "reason": "The plan is new."},
+            {"time": T(12, 7), "event": "keeper_action", "action": "resume", "outcome": "executed", "target": "a-0003", "reason": "It can go on."},
+            {"time": T(12, 8), "event": "keeper_action", "action": "resume", "outcome": "failed", "target": "a-0003"},
+            {"time": T(12, 9), "event": "order_auto_approved", "issue": 21, "attempt": "a-0002"},
+            triage=[
+                {"issue": 22, "proposal": {"reason": "Nobody can reach it."}, "final": {"by": "triage", "decision": "reject", "at": T(12, 11)}, "overruled": True},
+                {"attempt": "a-0003", "proposal": {"reason": "The Order says so."}, "final": {"by": "triage", "decision": "answer", "note": "Use A.", "at": T(12, 12)}},
+                {"issue": 23, "proposal": {"reason": "x"}, "final": {"by": "person", "decision": "approve", "at": T(12, 13)}},
+                {"issue": 24, "proposal": {"reason": "x"}}, "odd", None,
+            ])
+        self.assertEqual([(d["by"], d["did"], d["order"] or d["run"] or d["title"], d["why"], d["overruled"]) for d in desk["alone"]], [
+            ("triage", "answered", "a-0003", "The Order says so.", False), ("triage", "declined", "#22", "Nobody can reach it.", True),
+            ("picking", "approved", "#21", "", False), ("keeper", "resumed", "a-0003", "It can go on.", False), ("keeper", "unpaused", "Claude Code", "The plan is new.", False),
+            ("keeper", "duplicate", "#20", "It is small.", False), ("keeper", "approved", "#20", "It is small.", False)])
+        self.assertEqual((desk["alone"][0]["said"], desk["alone"][5]["of"]), ("Use A.", "#9"))
+
+    def test_triage_records_that_cannot_be_read_are_said_and_the_rest_is_there(self):
+        keeper = {"time": T(12, 7), "event": "keeper_action", "action": "resume", "outcome": "executed", "target": "a-0003", "reason": "It can go on."}
+        self.assertEqual(len(self.desk(keeper, triage="{oops", warnings=["triage.json is not valid JSON"])["alone"]), 1)
+        self.assertEqual(self.desk(triage='{"items": 3}')["alone"], [])
+
+
 class Writing(ExportCase):
     def test_main_writes_file_with_warnings_and_no_tmp(self):
         home = self.home(inbox="[[[")
@@ -586,6 +685,9 @@ class Writing(ExportCase):
         data = json.loads(out.read_text(encoding="utf-8"))
         self.assertTrue(data["warnings"])
         self.assertEqual(sorted(p.name for p in out.parent.iterdir()), ["live.json"])
+        self.assertNotIn("desk", data)
+        self.assertEqual(export_live.main(["x", str(home), str(out), "--desk"]), 0)
+        self.assertIn("desk", json.loads(out.read_text(encoding="utf-8")))
 
     def test_failed_write_keeps_old_file_and_leaves_no_tmp(self):
         out = self.home() / "live.json"

@@ -87,7 +87,7 @@ beside it, the start says where that chat is and which key brings it back.
 ## Exporter
 
 ```bash
-python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--sia-repo owner/name] [--line …] [--pipeline …]
+python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--sia-repo owner/name] [--line …] [--pipeline …] [--desk]
 ```
 
 It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
@@ -102,6 +102,9 @@ the page never sees half a file. A file it cannot read is a line in `warnings`; 
   station by its place in the list, so that they differ without colour; after ten the patterns begin again.
 - `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
   `design/live-example.json` has the shape. The name must be the Agency's name.
+- `--desk` adds `desk`, what only the person's own page needs: agents' whole words, and what SIA decided alone. For it the script
+  also reads `kernel/channel/triage.json` and, for each change that a person can judge, its Run's record in `kernel/state/attempts/`.
+  The console's server asks for it. `tools/serve.py`, whose page is for others, never does.
 - A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
 - Titles come out whole. The summary of a version is the first sentence of its change note after any heading.
 
@@ -189,7 +192,20 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   "capacity": [{ "harness": "claude-code", "percent": 55, "window_days": 7, "resets_at": "…" }],
                                         // or { "harness", "tokens_today", "tokens_limit" }
   "paused": ["picking"],
-  "warnings": []
+  "warnings": [],
+  "desk": {                             // only with --desk. null: SIA's records cannot be read
+    "asked": { "14": "…" },             // since when each open inbox item waits, by its number
+    "alone": [{ "at": "…",              // what SIA decided without the person, newest first, 60 at most
+      "by": "keeper",                   // keeper | picking | triage
+      "did": "approved",                // approved | declined | duplicate | closed | answered | resumed | unpaused
+      "order": "#4", "of": "", "run": "",           // of: the Order that it is a duplicate of
+      "title": "…", "why": "…", "said": "",         // why: the reason that it wrote down; "" when it wrote none. said: its answer
+      "overruled": false }],            // true: the person decided otherwise later
+    "runs": [],                         // same shape as `runs`: the ones that are in neither list, for the closed issues that the
+                                        // console lists: the newest Run of an Order, the last 30 of each Agency
+    "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
+    "whose": { "a-0315": "#4" }         // the Order of every Run there ever was; "picking", or "" for one without
+  }
 }
 ```
 

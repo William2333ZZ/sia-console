@@ -41,7 +41,7 @@ export function startExporter({ home, out, everyMs, extraArgs = [], env, python 
         settle(error);
         done();
       };
-      child = spawn(python, ["-B", SCRIPT, home, out, ...extraArgs], { env, stdio: ["ignore", "ignore", "pipe"], timeout: ROUND_TIMEOUT_MS });
+      child = spawn(python, ["-B", SCRIPT, home, out, "--desk", ...extraArgs], { env, stdio: ["ignore", "ignore", "pipe"], timeout: ROUND_TIMEOUT_MS });
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (d) => {
         if (stderr.length < STDERR_MAX) stderr += d;

@@ -12,6 +12,8 @@ Usage: export_live.py <sia-home> <out-file> [--window MINUTES] [--watch SECONDS]
       Each Run step uses the station from call_started, else one inferred from the role.
   --line AGENCY=LINE (repeatable): line field for that Agency's Runs and steps (e.g. harmony=android-to-harmony);
       otherwise the line in its pipeline.json, else the one that the Run's own record names, else "default".
+  --desk: add `desk`, what only the person's own page needs: agents' whole words, and what SIA decided alone. tools/serve.py, whose
+      page is for others, never asks for it.
   --sia-repo: repo for links to SIA's own Orders (or "sia_repo" at the top of config.json); without it, the repo SIA's Orders share (github.repo), else null.
 """
 import ast
@@ -32,6 +34,8 @@ PASSED = ("The reviewer passed the change.", "把关方审查通过")
 MACHINE = "local"
 HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code"}
 DELIVERABLE_LIMIT = 60  # newest first
+ALONE_LIMIT = 60  # newest first
+CLOSED_SHOWN = 30  # so many closed issues of a project the console lists (src/issues.js)
 OLDER_RUNS = 200  # how many Runs that ended before the window are listed, the last to end first
 MIN_SEG = 15  # seconds: on the timeline, shorter finished steps merge into the previous one, which keeps its station
 TITLE_MAX = 256  # the longest title a GitHub issue can have, so a title is exported whole
@@ -522,8 +526,9 @@ def run_stations(run_segs):
 
 
 def run_list(runs, segs, releases, cfg, start, nowi, line_of):
-    """(runs, older): one entry per Run that is not over (running, waiting, or stopped and able to go on) or was seen in the
-    window (a step overlaps it, or it ended in it), by start; and of all the others the last OLDER_RUNS to end, newest first."""
+    """(runs, older, more): one entry per Run that is not over (running, waiting, or stopped and able to go on) or was seen in the
+    window (a step overlaps it, or it ended in it), by start; of all the others the last OLDER_RUNS to end, newest first; and those
+    of last_of_orders() that are in neither."""
     rel = {r["run"]: r for r in releases}
     steps = {}
     for s in segs:
@@ -570,11 +575,87 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
         (now_or_seen if seen else older).append((a, r))
     now_or_seen.sort(key=lambda x: x[1]["started"] or "")
     older.sort(key=lambda x: ended_at(x[1]) or x[1]["started"] or "", reverse=True)
-    return [entry(a, r) for a, r in now_or_seen], [entry(a, r) for a, r in older[:OLDER_RUNS]]
+    seen, listed = [entry(a, r) for a, r in now_or_seen], [entry(a, r) for a, r in older[:OLDER_RUNS]]
+    have = {r["id"] for r in seen + listed}
+    return seen, listed, [entry(a, runs[a]) for a in last_of_orders(runs) if a not in have]
 
 
-def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
-    """now is for tests: an aware datetime; defaults to the current time.
+def last_of_orders(runs):
+    """The Runs that tell what came of the issues that the console lists: the newest one of an Order, where it is over, and of these the
+    last CLOSED_SHOWN of each Agency."""
+    newest, mine = {r["order"]: a for a, r in runs.items() if r["order"]}, {}
+    for a in sorted((a for a in newest.values() if runs[a]["ended"]), key=lambda a: runs[a]["ended"], reverse=True):
+        mine.setdefault(runs[a]["agency"], []).append(a)
+    return [a for ids in mine.values() for a in ids[:CLOSED_SHOWN]]
+
+
+def note_of(home: Path, attempt):
+    """The reviewer's change note, whole, as the Run's record has it. SIA puts it at the top once the finished change went through its
+    last checks. Before that, as of a change to the Kernel that waits, it is in what the reviewer said since the last pass. "": none."""
+    if not re.fullmatch(r"a-\d+", attempt):
+        return ""
+    a = read_json(home / f"kernel/state/attempts/{attempt}.json", [], "", {})
+    if isinstance(a.get("change_note"), str) and a["change_note"].strip():
+        return a["change_note"].strip()
+    passed, text = False, None
+    for h in a["history"] if isinstance(a.get("history"), list) else []:
+        said = h.get("result") if isinstance(h, dict) and h.get("role") == "reviewer" and h.get("ok") else None
+        if not isinstance(said, dict):
+            continue
+        if "verdict" in said:
+            passed, text = said["verdict"] == "pass", None
+        if passed and "change_note" in said:
+            text = said["change_note"]
+    return text.strip() if isinstance(text, str) else ""
+
+
+KEEPER_DID = {"approve": "approved", "decline": "declined", "duplicate": "duplicate", "unpause": "unpaused", "resume": "resumed", "close_issue": "closed"}
+TRIAGE_DID = {"approve": "approved", "reject": "declined", "answer": "answered"}
+
+
+def decided_alone(home: Path, ev, hide, warnings):
+    """What SIA decided without the person, newest first: the keeper, SIA's picking and the triage agent, each with the reason that it
+    wrote down. What one of them only proposed, or handed to the person, is none."""
+    out = []
+
+    def add(at, by, did, order="", of="", run="", title="", why="", said="", overruled=False):
+        out.append({"at": at, "by": by, "did": did, "order": order, "of": of, "run": run or "", "title": short(title, TITLE_MAX),
+                    "why": hide(why).strip(), "said": hide(said).strip(), "overruled": overruled})
+
+    for e in ev:
+        k, t = e["event"], e["time"]
+        did, target = KEEPER_DID.get(str(e.get("verdict") or e.get("action"))), str(e.get("target") or "")
+        if k == "order_verdict" and did and (e.get("by"), e.get("tier"), e.get("outcome")) == ("keeper", "act", "done"):
+            add(t, "keeper", did, f"#{target}", f"#{e['of']}" if e.get("of") else "", title=e.get("title"), why=e.get("reason"))
+        elif k == "keeper_action" and did and e.get("outcome") == "executed":
+            add(t, "keeper", did, f"#{target}" if did == "closed" else "", run=target if did == "resumed" else "",
+                title=HARNESS_NAMES.get(target, target) if did == "unpaused" else "", why=e.get("reason"))
+        elif k == "order_auto_approved":
+            add(t, "picking", "approved", f"#{e.get('issue')}", run=e.get("attempt"))
+    looked = read_json(home / "kernel/channel/triage.json", warnings, "triage.json", {}, may_be_absent=True).get("items")
+    for r in looked if isinstance(looked, list) else []:
+        final, said = ((r.get(part) if isinstance(r.get(part), dict) else {}) for part in ("final", "proposal")) if isinstance(r, dict) else ({}, {})
+        did = TRIAGE_DID.get(str(final.get("decision")))
+        if did and final.get("by") == "triage" and final.get("at"):
+            add(str(final["at"]), "triage", did, f"#{r['issue']}" if r.get("issue") else str(r.get("ref") or ""), run=r.get("attempt"),
+                why=said.get("reason"), said=final.get("note") if did == "answered" else "", overruled=bool(r.get("overruled")))
+    return sorted(out, key=lambda d: d["at"], reverse=True)[:ALONE_LIMIT]
+
+
+def desk_facts(home: Path, ev, runs, more, inbox, hide, warnings):
+    """`desk`: see docs/design.md. The notes are of the Runs that a person can judge: the newest one of an Order that the console lists,
+    where it delivered or waits for a yes. A person decides on them, so none is cut."""
+    judged = [a for a in last_of_orders(runs) if runs[a]["state"] == "succeeded"] + [a for a, r in runs.items() if r["kernel_waiting"]]
+    notes = {a: note_of(home, a) for a in judged}
+    return {"asked": {str(i["number"]): i["asked_at"] for i in inbox if isinstance(i, dict) and i.get("status") == "open" and i.get("number") and i.get("asked_at")},
+            "alone": decided_alone(home, ev, hide, warnings),
+            "runs": more,
+            "notes": {a: hide(n) for a, n in notes.items() if n},
+            "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
+
+
+def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk=False):
+    """now is for tests: an aware datetime; defaults to the current time. desk: with what only the person's own page may show.
     lines: {Agency: Line}; Runs and steps take their Agency's Line, else the one their record names, else "default"."""
     lines = lines or {}
 
@@ -886,8 +967,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
                               "resets_at": datetime.fromtimestamp(w["resets_at"]).astimezone().isoformat(timespec="minutes")})
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    seen, older = run_list(runs, segs, releases, cfg, start, nowi, line_of)
+    seen, older, more = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     orders = open_orders(home, cfg, warnings)
+    # None: without the records nobody can say what SIA did alone
+    own = {"desk": desk_facts(home, ev, runs, more, inbox, hide, warnings) if records != "unreadable" else None} if desk else {}
     return {
         "generated_at": nowi,
         "records": records,
@@ -912,6 +995,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         "decisions": (decisions[-40:] + pend)[::-1],
         "feed": [f for f in feed if f["at"] >= cut][-40:][::-1],
         "warnings": warnings,
+        **own,
     }
 
 
@@ -1037,13 +1121,13 @@ def main(argv):
     every = float(argv[argv.index("--watch") + 1]) if "--watch" in argv else 0
     sia_repo = argv[argv.index("--sia-repo") + 1] if "--sia-repo" in argv else None
     while True:
-        export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_file)
+        export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_file, desk="--desk" in argv)
         if not every:
             return 0
         time.sleep(every)
 
 
-def export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_file):
+def export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_file, desk=False):
     """One export: read inputs, build, write out atomically. Used by main --watch and tools/serve.py."""
     loaded = {name: load_pipeline(Path(p)) for name, p in pipelines}  # reread each round: pipeline files change
     # Line: --line wins; else the line in the Agency's pipeline.json (even one that failed checks)
@@ -1061,7 +1145,7 @@ def export_round(home, out, window, sia_repo, pipelines, explicit_lines, line_fi
         if shown and not (isinstance(p.get("line"), str) and p["line"].strip()):
             loaded[n] = {**p, "line": shown}
     lines.update(explicit_lines)
-    data = build(home, window, sia_repo, lines=lines)
+    data = build(home, window, sia_repo, lines=lines, desk=desk)
     data["warnings"].extend(notes)
     if line_file:  # reread each round; if unreadable, no line key, as without --line
         pkg = load_line_package(line_file, data["warnings"])

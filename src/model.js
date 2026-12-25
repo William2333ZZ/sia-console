@@ -994,6 +994,7 @@ const EXPORT_AREAS = [
   { about: SETTINGS_WARNING, pages: ["home", "factory"], text: "SIA's settings are missing or cannot be read, so its Seats and projects are unknown." },
   { about: INBOX_WARNING, pages: ["results"], text: "SIA's inbox is missing or cannot be read in full, so Decisions may leave some out." },
   { about: /^(Cannot read )?plan\.json/, pages: ["lines"], text: "SIA's plan readings are missing or cannot be read, so the plan usage is unknown." },
+  { about: /^(Cannot read )?triage\.json/, pages: [], text: "What SIA's triage agent decided could not be read, so some of what SIA decided alone is missing." },
   { about: /^(pipeline |(Cannot read )?Line package )/, pages: ["lines"], text: "A Line's own file has a problem, so its Stations or its name may be missing." },
 ];
 const UNKNOWN_AREA = { pages: null, text: "The export of SIA's records reported a problem, and this page cannot tell what it affects." };
