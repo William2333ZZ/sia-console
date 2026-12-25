@@ -435,7 +435,7 @@ test("an Order in the queue of its own project is typed with quotes, as the shel
 });
 
 test("why SIA proposes something stands under its title, and is not said again below", () => {
-  const ask = "## Why\nTwo people asked for it.\n\n## Deliverable\nA list by date.", from = { ...suggested(8).from, who: "sia", why: "Two people asked for it." };
+  const ask = "## Why\nTwo people asked for it.\n\n## Deliverable\nA list by date.", from = { ...suggested(8).from, who: "sia", why: "SIA chose it as its next work.", says: "Two people asked for it." };
   const says = (i) => at(stateOf({ issues: [i] }), "#/i/#8").says.split("Two people asked for it.");
   const [, after, ...more] = says(suggested(8, { ask, from }));
   assert.deepEqual([more, /What SIA Proposed Deliverable A list by date\./.test(after)], [[], true]);

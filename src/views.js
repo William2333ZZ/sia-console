@@ -263,10 +263,10 @@ function finished(s, ui, i, p) {
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i, p) {
-  const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), own = proposalOf(i.ask);
-  const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : i.from.why ? fold(ui, `why${i.key}`, i.from.why, "lead", 280) : lead(NO_REASON);
+  const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), reason = i.from.says ?? i.from.why;
+  const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : s.settings.stopped ? `Work goes on at ${esc(s.settings.stopped.until)}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);
-  return { head: `${why}${asked(ui, i, i.state === "suggested" && own.why === i.from.why ? own.rest : i.ask)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
+  return { head: `${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
 }
 
 /** Why the last click there did nothing. It stands where the click was, and the words stay in the field. */

@@ -464,7 +464,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // answer. starts: a yes starts the work, and a no ends it
       "pull": null },                   // { name, url } of a pull request left to the person
     "waitsFor": null,                   // why an approved one is not taken yet
-    "from": { "who": "sia", "why": "…", "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with their name
+    "from": { "who": "sia", "why": "…", "says": null, "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with
+                                      // their name. why: how SIA came to it. says: the reason that SIA wrote into what it chose itself
     "line": "default", "step": 1, "stepSince": 0,                   // step: the place in the Line's `steps` of the station that it is at.
                                         // null: the data does not describe the station
     "doing": null,                      // { step: ["…"] } while it stands still without needing anybody

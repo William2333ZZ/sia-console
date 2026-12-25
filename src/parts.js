@@ -141,7 +141,7 @@ export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
 export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
   <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name || (stepsOf(s, i).length ? "Not known" : ""))}</small></span><span class="says"><small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
-const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.why) || NO_REASON);
+const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.says ?? i.from.why) || NO_REASON);
 /** `under` is the state that the heading above the row already says. Then the row says its own only when it is another one. */
 export function issueRow(s, i, { under: said = null, name = false } = {}) {
   const k = kindOf(i), m = movesOf(s, i);

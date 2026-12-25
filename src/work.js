@@ -158,7 +158,7 @@ export function shows(s, m) {
 /** What the person asked for, before SIA's records have an issue for it. */
 const asked = (s, m) => ({
   ...BLANK, key: m.key, label: m.made ?? "", n: orderOf(m.made)?.n ?? null, project: m.project, title: m.title, ask: m.body.body, state: m.body.approve ? "queued" : "suggested", since: m.at, tries: 0,
-  from: { who: "you", why: null, run: null, issue: null, name: null }, line: s.projects.find((p) => p.id === m.project)?.lines[0] ?? null,
+  from: { who: "you", why: null, says: null, run: null, issue: null, name: null }, line: s.projects.find((p) => p.id === m.project)?.lines[0] ?? null,
 });
 
 function put(s, m) {
