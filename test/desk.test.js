@@ -106,7 +106,7 @@ test("up next in SIA's own order, with what one waits for in words", () => {
 });
 
 test("a question about an issue: the question, why, the choices and what a click answers", () => {
-  const text = "The agent asks:\n│ Which day starts a week?\n│ \n│ Saved lists keep theirs.\n│ \n│ Choices:\n│ - Monday\n│ - Sunday";
+  const text = "Answer this question?\nUntil you answer: Run 5 waits.\n\nThe whole question.\n│ Which day starts a week?\n│ \n│ Saved lists keep theirs.\n│ \n│ Choices:\n│ - Monday\n│ - Sunday";
   const s = stateOf({
     issues: [issue(5)], approvals: approve(5),
     live: liveOf({ runs: [run(5, "#5", "waiting", ["implement 11:00 11:20", "wait 11:20"])], desk: { asked: { 14: at("11:21") } } }),
@@ -116,7 +116,8 @@ test("a question about an issue: the question, why, the choices and what a click
   const one = by(s, "#5");
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
-    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, whole: text, marked: true, pull: null,
+    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
+    whole: "Which day starts a week?\n\nSaved lists keep theirs.\n\nChoices:\n- Monday\n- Sunday",
     why: "Saved lists keep theirs.\n\nSIA's first opinion:\nI would take Monday.",
     item: { n: 14, digest: "d14", takes: ["answer"], starts: false },
   });

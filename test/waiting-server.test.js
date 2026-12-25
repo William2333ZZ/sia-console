@@ -136,7 +136,7 @@ const DAMAGED = {
 /** Shown with all its words and nothing to answer it with, and refused by the server whatever is sent for it. */
 async function takesNothing(port, state, issue) {
   const { n, digest, takes } = issue.need.item;
-  assert.deepEqual([takes, issue.can], [[], []]);
+  assert.deepEqual([takes, issue.can, /^Item (?:13|without a number) could not be read$/.test(issue.title)], [[], [], true]);
   const html = pageOf(state, issue);
   assert.match(html, /Its record is damaged/);
   assert.match(html, /<blockquote[^>]*>[\s\S]*&#34;question&#34;: &#34;Why\?&#34;/);

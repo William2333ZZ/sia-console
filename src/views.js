@@ -42,7 +42,7 @@ function waitRow(s, ui, i) {
   const small = ui.room === "phone", about = isAsked(i), says = about ? i.title : headline(asks(i), here || k === "question" ? 160 : { mac: 150, pad: 110, phone: 70 }[ui.room]);
   const acts = choices.map((a) => moveButton(i, a, { row: true })).join("") || (small ? "" : `<a class="btn" href="${link(i)}" aria-label="${open}: ${esc(i.title)}">${open}</a>`); // on a phone the row itself opens it, so it needs no button for that
   const reason = headline(plain(q.why), here ? 160 : 0), leans = here && q.lean ? `SIA would take ${choices.length > 2 ? `the ${NTH[choices.findIndex((a) => a.lean)] ?? "one it marks"}` : `“${q.lean}”`}.` : "";
-  const under = moveSays(i) || (k === "question" ? [about && asks(i), leans, reason, i.unsure].filter(Boolean).join(" ") : i.unsure || (k === "review" ? evidence(s, i) : ""));
+  const under = moveSays(i) || (k === "question" ? [about && asks(i), reason, leans, i.unsure].filter(Boolean).join(" ") : i.unsure || (k === "review" ? evidence(s, i) : ""));
   const since = small ? age(s, i.since) : ago(s, i.since);
   return `<li class="row wait ${k} ${long ? "long" : ""} ${here ? "whole" : ""}" ${attrs(i)}>${icon(k, `k-${k}`)}
     <a class="main" href="${link(i)}"><small class="meta"><b class="k-${k}">${wordOf(i)}</b> ${says === i.title || small ? "" : `<em>${inline(i.title)}</em> `}<span>${[esc(project(s, i.project).name), since].filter(Boolean).join(", ")}</span></small><span class="q">${inline(says)}</span>
@@ -224,28 +224,30 @@ function review(s, ui, i, p) {
     tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** The choices stand with what they answer, on every width, and the person's own words under them. Those of another question are other buttons and another field, so that no click and no word that was meant for one lands in the next. */
-function choices(s, ui, i, lean, says, send, act) {
+function choices(s, ui, i, says, send, act) {
   const all = movesOf(s, i).answers, xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length, saw = esc(sawOf(i));
-  return `${xs.length ? `<div class="choices" data-key="c${saw}">${xs.map((a) => `<button type="button" class="choice" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this. ${inline(lean)}</small>` : ""}</button>`).join("")}</div>` : ""}
+  return `${xs.length ? `<div class="choices" data-key="c${saw}">${xs.map((a) => `<button type="button" class="choice" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? "<small>SIA would take this.</small>" : ""}</button>`).join("")}</div>` : ""}
     ${!own ? (xs.length ? "" : `<p class="note">SIA takes no answer to this here. ${canNow(s, ui, i)}</p>`) : `<div class="write" data-key="w${saw}"><label for="own">${xs.length ? "Or in your own words" : says}</label>${ownField("own", sawOf(i), wroteTo(ui, i), { more: `data-id="${esc(i.key)}" data-send="${act}"` })}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
 }
 /** What a person can do now with something that waits and cannot be decided here. */
 const canNow = (s, ui, i) => { const { main } = movesOf(s, i), next = onward(s, ui, i); return `${main?.act === "type" ? "A command in your terminal does it" : main ? `You can open ${main.label.endsWith("GitHub") ? "it on GitHub" : "its page"}` : "You can only read it"}${next ? `${main ? ", or" : " and"} go on to the next one` : ""}.`; };
 /** How much of a text stands open above the choices, about twenty lines. A longer one folds, so that they are never pushed out of sight. */
 const OPEN = 1700;
-/** All that an answer depends on stands above the choices. SIA's whole text does where it says more than the question, the reason and the choices, and with it what of the advice it does not have. */
+/** All that an answer depends on stands above the choices. The whole question does where it says more than its first words, the reason and the choices, and with it what of the advice it does not have. */
 function question(s, ui, i, p, said) {
-  const q = i.need, id = i.key, why = q.why ?? "", starts = q.item?.starts, beside = q.lean && !saysMore(q) && why.length <= 280 && sameText(why, plain(why)); // a short reason stands with the choice that it is for
+  const q = i.need, id = i.key, why = q.why ?? "", starts = q.item?.starts;
   const whole = saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
-  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${whole ? sec("All That SIA Says About It", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : why && !beside ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : ""}${starts ? asked(ui, i) : ""}
-      ${choices(s, ui, i, beside ? plain(why) : "", "Your answer", "Answer", "answerText")}`,
-    side: `${stoodStill(s, i)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
+  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : why ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : ""}${starts ? asked(ui, i) : ""}
+      ${choices(s, ui, i, "Your answer", "Answer", "answerText")}`,
+    side: `${stoodStill(s, i)}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
 }
+/** What SIA itself says around a question. */
+const aroundIt = ({ own }) => (own.length ? verdict("write", "", "About Your Answer", own.map((l) => `<p>${inline(l)}</p>`).join("")) : "");
 /** Which station a question holds up. */
 const stoodStill = (s, i) => { const { name } = stepNow(s, i); return i.begun === null || !name ? "" : verdict("working", "", `${esc(name)} stands still`, `<p>On ${onLine(lineOf(s, i), esc(lineName(lineOf(s, i))))}${i.since === null ? "" : `, for ${age(s, i.since)}`}.</p>`); };
 function failed(s, ui, i, p) {
   const q = i.need, way = itsWay(s, i, p);
-  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${choices(s, ui, i, "", "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
+  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${choices(s, ui, i, "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
     side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${files(i)}${past(s, i, !q.tried?.length && !way)}` };
 }
 function inWork(s, ui, i, p) {

@@ -398,10 +398,14 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - In an item with `"marked": true`, SIA starts every line that an agent wrote with "│ ", and none of its own. The page draws such
   lines as a block with a ground and a line of its own instead of the marks: a long line, or one padded with spaces, wraps into
   rows that would have no mark and would read as SIA's own words. A screen reader hears a quote.
+- In a marked question the agent's lines are the question, so they stand without a block, and once. SIA's own lines around them (why
+  it asks, what an answer does, until when it waits) stand beside it under "About Your Answer". SIA's title and the line that
+  announces the question are left out, as the page has both.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
-- An answer stands in a list only when the row shows all that it depends on. On the page of the issue everything that SIA says about
-  the item, with the advice of triage, stands above the choices. A text of more than about twenty lines is folded there, with Read All.
+- An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
+  the request, with the advice of triage, stand above the choices. A text of more than about twenty lines is folded there, with Read
+  All.
 - An item with `"damaged": true` is a record that SIA could not read. It is shown with SIA's text and nothing to answer it with, and
   the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
@@ -450,7 +454,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "text": "…", "why": "…",
       "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
-      "whole": "…", "marked": true,     // all of the inbox item, to show before a click counts; marked: as in "The inbox"
+      "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
+      "own": ["…"],                     // SIA's own lines around a question: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
                                         // first and the second of the options, and SIA asks for a reason to reject. []: it takes no
                                         // answer. starts: a yes starts the work, and a no ends it
@@ -521,7 +526,7 @@ could not be read, a list without any work is not known and not `[]`.
 An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
 
 - **A question** in the inbox: the first paragraph, or its first question, is `text`, the rest is `why`. The `- ` lines after a line
-  `Choices:` are the `options`, and the first is `lean`.
+  `Choices:` are the `options`, and the first is `lean`. `why` is what decides it. It stands under the question, not with SIA's pick.
 - **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
   when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.

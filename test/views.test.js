@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
 import { COMMANDS } from "../src/buttons.js";
+import { askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { NOW, min, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -314,7 +315,7 @@ test("no agent, no reviewer and no program stands in a text, but the programs on
 
 test("a question: its choices in full, the one SIA would take, and own words only where SIA takes them", () => {
   const page = at(stateOf(), "#/i/#1");
-  assert.match(page.says, /Which format\?.*Text SIA would take this\. Both are easy\. JSON Or in your own words Answer/);
+  assert.match(page.says, /Which format\? Both are easy\. Text SIA would take this\. JSON Or in your own words Answer/);
   const yesNo = at(stateOf(), "#/i/#2");
   assert.match(yesNo.html, /data-do="refuse"[^>]*><b>Do not start it…/);
   assert.doesNotMatch(yesNo.html, /id="own"/);
@@ -409,12 +410,16 @@ test("stars in a path are no bold type, and nothing of it gets lost", () => {
 });
 
 test("everything that a question says stands above its choices", () => {
-  const advice = "SIA's first opinion:\nI would take Text.\n\nJSON cannot be undone.";
-  const whole = "Why you are asked: Run 712 found two ways.\nUntil you answer: Run 712 waits.\n\n│ Which format?\n│ \n│ Both are easy.\n│ \n│ The old files are deleted.\n│ \n│ Choices:\n│ - Text\n│ - JSON";
+  const text = asSiaAsks("Which format?\n\nBoth are easy.\n\nThe old files are deleted.\n\nChoices:\n- Text\n- JSON", "Run 712");
+  const fromSia = (more) => askedBy({ n: 1, kind: "question", approval: null, marked: true, damaged: false, digest: "i1", triage: "", text, ...more });
   const above = (more, i = {}) => { const { html } = at(stateOf({ issues: [question(1, more, i)] }), "#/i/#1"), [head, rest] = html.split('<div class="choices"'); return { head: words(head), folds: /data-do="open" data-open="[wy]#1"/.test(head), rest: words(rest), html: head }; };
-  const marked = above({ why: `Both are easy.\n\nThe old files are deleted.\n\n${advice}`, whole, marked: true });
-  for (const x of ["Run 712 found two ways", "Until you answer: Run 712 waits", "Both are easy", "The old files are deleted", "I would take Text", "JSON cannot be undone"]) assert.ok(marked.head.includes(x), x);
-  assert.match(marked.html, /<blockquote aria-label="Quoted">/);
+  const marked = above(fromSia({ triage: "I would take Text.\n\nJSON cannot be undone." }));
+  for (const x of ["Which format?", "Both are easy", "The old files are deleted", "I would take Text", "JSON cannot be undone"]) assert.equal(marked.head.split(x).length, 2, `${x}: once`);
+  assert.match(marked.rest, /About Your Answer Why you are asked: Run 712 cannot go on without your answer\. If you answer: .* Until you answer: Run 712 waits\. Waiting uses no time and no plan usage\./);
+  assert.doesNotMatch(marked.head + marked.rest, /written by AI|Answer this question/, "the page has the title and the question already");
+  const row = (triage) => words(at(stateOf({ issues: [question(1, fromSia({ triage, text: text.replace(/│ The old files are deleted\.\n│ \n/, "") }))] }), "#/").html.split('class="row wait')[1].split("</li>")[0]);
+  assert.match(row(""), /Which format\? Both are easy\. SIA would take “Text”\. Text JSON$/, "a short one is answered in its row");
+  assert.match(row("I would take Text.\n\nJSON cannot be undone."), /Look at It$/);
   const plainer = above({ why: "Both are easy.\n\nThe old files are deleted.", whole: "Which format?\n\nBoth are easy.\n\nThe old files are deleted.\n\nChoices:\n- Text\n- JSON" });
   assert.match(plainer.head, /Both are easy\. The old files are deleted\./);
   assert.doesNotMatch(plainer.rest, /Both are easy/, "it is not there twice");

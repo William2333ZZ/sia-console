@@ -4,6 +4,7 @@ import { chmodSync, copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME, chrome } from "./chrome.js";
 import { put, start, tempDir } from "./start.js";
+import { asSiaAsks } from "./page-state.js";
 
 /** The programs of one test, in a folder of its own. */
 function fakes({ sia = {}, claude = null }) {
@@ -17,7 +18,7 @@ function fakes({ sia = {}, claude = null }) {
 }
 export const issue = (number, more = {}) => ({ number, title: `Order ${number}`, body: `Text ${number}`, labels: ["project:my-app"], state: "open", blocked_by: [], opened: new Date(Date.now() - number * 36e5).toISOString(), ...more });
 const lock = { project: "my-app", locked_at: "2026-12-14T08:00:00+08:00" };
-export const QUESTION = { number: 14, kind: "question", run: "a-0005", order: "#5", about: "", text: "Which day starts a week?\n\nMost calendars let one choose.\n\nChoices:\n- Monday\n- Sunday", triage: "" };
+export const QUESTION = { number: 14, kind: "question", run: "a-0005", order: "#5", about: "", text: asSiaAsks("Which day starts a week?\n\nMost calendars let one choose.\n\nChoices:\n- Monday\n- Sunday"), triage: "", marked: true };
 export const run = (n, order, state, more = {}) => ({ id: `a-${String(n).padStart(4, "0")}`, order: `#${order}`, title: `Order ${order}`, agency: "my-app", category: "line", line: "default", seat: 1, state, started: new Date(Date.now() - 6e5).toISOString(), ended: state === "waiting" ? null : new Date(Date.now() - 3e5).toISOString(), stations: [], ...more });
 
 export let browser;

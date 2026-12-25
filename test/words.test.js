@@ -1,12 +1,13 @@
 // What a person wrote and what SIA wrote stays on the page, and an answer reaches the question that it was given to, in a real browser.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { QUESTION, at, issue, open } from "./window.js";
+import { asSiaAsks } from "./page-state.js";
 
-const OLD = { ...QUESTION, number: 15, text: "Which day may the old calendars be deleted?\n\nThey cannot be brought back.\n\nChoices:\n- Never\n- Monday" };
+const OLD = { ...QUESTION, number: 15, text: asSiaAsks("Which day may the old calendars be deleted?\n\nThey cannot be brought back.\n\nChoices:\n- Never\n- Monday") };
 const START = { number: 14, kind: "approval", approval: "follow_up", run: null, order: "#4", about: "Order 4", text: "SIA wants to start Order 4: add a week view.", triage: "" };
 const card = (o) => `Here it is.\n\n\`\`\`sia-proposal\n${JSON.stringify(o)}\n\`\`\``;
 const WEEKS = { kind: "order", repo: "my-app", title: "Week numbers", body: "Beside each week." };
@@ -18,7 +19,12 @@ const banner = (p) => p.evaluate(`[...document.querySelectorAll(".banner")].map(
 const sheet = async (p) => { await p.key("n"); await p.until(`document.activeElement?.id === "asktext"`); };
 const choose = async (p) => { await p.evaluate(`document.querySelector("[data-in=askProject]").focus()`); await p.key("m"); await p.until(`document.querySelector("[data-in=askProject]").value === "my-app"`); };
 const shut = async (p) => { await p.key("Escape"); await p.until(`!document.querySelector("dialog")`); };
-const orders = (p) => readFileSync(join(p.bin, "sia-orders.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+/** What the fake SIA recorded, as soon as it has so many. It names a call before it carries it out, so a call alone does not say that the Order is there. */
+async function orders(p, many = 1) {
+  const file = join(p.bin, "sia-orders.jsonl"), read = () => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : []);
+  for (const end = Date.now() + 25_000; read().length < many && Date.now() < end;) await wait(50);
+  return read().map((l) => JSON.parse(l));
+}
 
 test("words and answers in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 5, timeout: 110_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
@@ -266,8 +272,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.sees("You did not send what SIA wrote for you earlier, “Week numbers”.");
     assert.equal(await p.evaluate(`document.querySelector("[data-in=cardTitle]")`), null);
     await p.key("Meta+Enter");
-    for (const end = Date.now() + 25000; p.calls().filter((c) => c.startsWith("order add")).length < 2 && Date.now() < end;) await wait(100);
-    assert.deepEqual(orders(p).map((o) => o.title), ["Week numbers", "A red button that prints the month"]);
+    assert.deepEqual((await orders(p, 2)).map((o) => o.title), ["Week numbers", "A red button that prints the month"]);
   });
 
   it("words added after SIA wrote its draft go along with it, and its draft and the person's own words can both be sent", async () => {
@@ -284,9 +289,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.sees("You changed your own words after SIA wrote this. They go along, below the issue.");
     const words = await valueOf(p, "#asktext");
     await p.key("Meta+Enter");
-    await p.ran("order add");
-    await wait(200);
-    const [{ title, body }] = orders(p);
+    const [{ title, body }] = await orders(p);
     assert.deepEqual([title, body.trim()], ["Week numbers", `Beside each week.\n\n## In my own words\n\n${words}`]);
   });
 
@@ -300,8 +303,6 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.click("text=Use My Own Words Instead");
     await p.sees("SIA wrote “Which calendar?” for this. Use What SIA Wrote");
     await p.click("[data-do=askSend]");
-    await p.ran("order add");
-    await wait(200);
-    assert.equal(orders(p)[0].title, "My own words");
+    assert.equal((await orders(p))[0].title, "My own words");
   });
 });

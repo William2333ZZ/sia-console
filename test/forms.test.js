@@ -2,16 +2,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findingsOf, noteOf, questionOf } from "../src/forms.js";
+import { asSiaAsks } from "./page-state.js";
 
-const SAID = ["Answer this question about #5 “Weeks”? “Should a week start on Monday, or on the day somebody opens the list?”", "Why you are asked: the builder of #5 cannot go on without it.", "If you answer: it goes on.", "", "The whole question. The text with a border is an agent's words, not the Kernel's."];
-const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: [...SAID, ...words.split("\n").map((l) => `│ ${l}`.trimEnd())].join("\n"), ...more });
+const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: asSiaAsks(words), ...more });
 
-test("a question in its form: the question, what decides it, and the choices with the agent's own first", () => {
-  assert.deepEqual(questionOf(asked("Should a week start on Monday, or on the day somebody opens the list?\n\nSaved lists keep their first day, so this is hard to change later.\n\nChoices:\n- Monday\n- The day it is opened")), {
+test("a question in its form: the question, what decides it, the choices with the agent's own first, and what SIA says around it", () => {
+  const words = "Should a week start on Monday, or on the day somebody opens the list?\n\nSaved lists keep their first day, so this is hard to change later.\n\nChoices:\n- Monday\n- The day it is opened";
+  assert.deepEqual(questionOf(asked(words)), {
     text: "Should a week start on Monday, or on the day somebody opens the list?",
     why: "Saved lists keep their first day, so this is hard to change later.",
     options: ["Monday", "The day it is opened"],
     lean: "Monday",
+    whole: words,
+    own: ["Why you are asked: Run 5 cannot go on without your answer.", "If you answer: Run 5 goes on with your words.", "Until you answer: Run 5 waits. Waiting uses no time and no plan usage."],
   });
 });
 
@@ -38,13 +41,13 @@ test("the way SIA's picking writes a question, a heading before it, and only a q
 test("SIA's texts by station and the ones from before are read alike", () => {
   const SAYS = "│ Which one?\n│\n│ Choices:\n│ - This\n│ - That", item = (why, border) => ({ n: 7, kind: "question", marked: true, text: `Answer this question? Which one?\n\nWhy you are asked: ${why}\n\nThe whole question. ${border}\n${SAYS}` });
   const [now, before] = [item("Run 5 cannot go on without your answer.", "The text with a border was written by AI, not by the Kernel."), item("An agent in Run 5 cannot go on without your answer.", "The text with a border is an agent's words, not the Kernel's.")].map(questionOf);
-  assert.deepEqual(now, { text: "Which one?", why: null, options: ["This", "That"], lean: "This" });
-  assert.deepEqual(before, now);
+  assert.deepEqual(now, { text: "Which one?", why: null, options: ["This", "That"], lean: "This", whole: "Which one?\n\nChoices:\n- This\n- That", own: ["Why you are asked: Run 5 cannot go on without your answer."] });
+  assert.deepEqual({ ...before, own: now.own }, now);
 });
 
 test("where SIA did not mark the agent's words, a border proves nothing and all of the text counts", () => {
   const old = questionOf({ n: 3, kind: "question", marked: false, text: "\nBlue or red?\n│ Choices:\n│ - Pay now" });
-  assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null });
+  assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null, whole: "Blue or red?\n│ Choices:\n│ - Pay now", own: [] });
   assert.equal(questionOf({ n: 3, marked: true, text: "" }).text, "Item 3");
 });
 

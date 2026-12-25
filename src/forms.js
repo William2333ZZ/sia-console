@@ -7,8 +7,16 @@ const HEADING = /^#{1,6}\s+(.*)$/;
 const joined = (lines) => lines.join("\n").trim();
 const orNull = (text) => text || null;
 
-/** The lines of an agent's in an item of the inbox. Only where SIA says that it marked them: an agent can write the border too. */
-const theirWords = (item) => (item.marked ? item.text.split("\n").filter((l) => BORDER.test(l)).map((l) => l.replace(BORDER, "")) : []);
+/**
+ * The lines of a question, and SIA's own around them: why it asks, and what an answer does. SIA's title is not among them, nor the line
+ * right before the question, which only announces it. They are told apart only where SIA says that it marked an agent's: an agent can
+ * write the border too.
+ */
+function voicesIn({ text, marked }) {
+  const lines = text.split("\n"), theirs = (l) => marked && BORDER.test(l), from = lines.findIndex(theirs);
+  const said = lines.filter(theirs).map((l) => l.replace(BORDER, ""));
+  return said.some((l) => l.trim()) ? { said, own: lines.filter((l, i) => i > 0 && i !== from - 1 && l.trim() && !theirs(l)) } : { said: lines, own: [] };
+}
 
 /** The choices: the "- " lines right after `Choices:`, each with the lines set in below it. null without that form. */
 function choicesIn(lines) {
@@ -37,15 +45,15 @@ function split(lines) {
 }
 
 /**
- * A question of the inbox: { text, why, options, lean }. `lean` is what the agent would take, the first of its choices. Without the
- * agent's own words in it, the text is SIA's first line. A question that gives no choices has none: options is [].
+ * A question of the inbox: { text, why, options, lean, whole, own }. `lean` is what the agent would take, the first of its choices, and
+ * `whole` is all of its words. Without an agent's words in it, the text is SIA's first line. A question that gives no choices has none:
+ * options is []. `own` is what SIA itself says around it, line by line.
  */
 export function questionOf(item) {
-  const said = theirWords(item);
-  const lines = said.some((l) => l.trim()) ? said : item.text.split("\n");
-  const choices = choicesIn(lines);
-  const [text, why] = split(choices?.before ?? lines);
-  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null };
+  const { said, own } = voicesIn(item);
+  const choices = choicesIn(said);
+  const [text, why] = split(choices?.before ?? said);
+  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null, whole: joined(said), own };
 }
 
 /** The lines under a heading of the note, or null without it. */

@@ -13,7 +13,10 @@ export const project = (id, more = {}) => ({
 });
 export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
-const need = { text: null, options: [], lean: null, why: null, tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
+/** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
+export const asSiaAsks = (words, run = "Run 5", about = "#5") => [`Answer this question about ${about}? “${words.split("\n")[0]}”`, `Why you are asked: ${run} cannot go on without your answer.`, `If you answer: ${run} goes on with your words.`,
+  `Until you answer: ${run} waits. Waiting uses no time and no plan usage.`, "", "The whole question. The text with a border was written by AI, not by the Kernel.", ...words.split("\n").map((l) => `│ ${l}`)].join("\n");
+const need = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
 /** What waits, one of each kind. */
 export const question = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(30), can: ["answer", "drop"], ...i, need: { ...need, kind: "question", text: "Which format?", options: ["Text", "JSON"], lean: "Text", why: "Both are easy.", whole: "Which format?\n\nBoth are easy.\n\nChoices:\n- Text\n- JSON", item: { n, digest: `i${n}`, takes: ["answer"], starts: false }, ...more } });
 export const mayStart = (n, i = {}) => question(n, { text: "May SIA start this?", options: ["Start it", "Do not start it"], lean: null, why: "Why you are asked: SIA proposed it.", whole: "Why you are asked: SIA proposed it.", item: { n, digest: `i${n}`, takes: ["accept", "reject"], starts: true } }, { begun: null, ...i });

@@ -41,23 +41,24 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
+const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
-/** An open item of the inbox. `whole` is all of its text and `why` keeps every line break: a click answers all of it. */
+/** An open item of the inbox. `whole` is all of its text and `why` keeps every line break: a click answers all of it. What SIA itself says around a question is in `own`. */
 export function askedBy(item) {
   const takes = takesOf(item);
   const starts = STARTS_WORK.includes(item.approval);
   const need = { ...NO_NEED, kind: "question", whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes, starts } };
+  if (!takes.length) return { ...handedUpAs(item), item: need.item };
   const advice = item.triage && `SIA's first opinion:\n${item.triage}`;
   if (item.kind === "question") {
-    const { text, why, options, lean } = questionOf(item);
-    return { ...need, text, options, lean, why: paragraphs([why, advice]) };
+    const asks = questionOf(item);
+    return { ...need, ...asks, marked: false, why: paragraphs([asks.why, advice]) };
   }
-  return { ...need, text: starts ? "May SIA start this?" : item.about || `Item ${item.n}`, options: !takes.length ? [] : starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([item.text, advice]) };
+  return { ...need, text: starts ? "May SIA start this?" : item.about || `Item ${item.n}`, options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([item.text, advice]) };
 }
 
-/** A matter that SIA handed up to the person. There is nothing to answer it with. */
+/** A matter that SIA handed up to the person, or an item that it could not read. There is nothing to answer it with. */
 export function handedUpAs({ text, marked }) {
   const [first, ...rest] = text.split("\n");
   return { ...NO_NEED, kind: "question", text: first, why: orNull(rest.join("\n").trim()), whole: text, marked: marked === true };
