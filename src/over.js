@@ -37,7 +37,7 @@ function leader(ui) {
   if (busy) return `<div class="writes" role="status" data-key="writes"><p class="note">${icon("working")} SIA is writing…</p>${raw ? `<div class="text">${md(streamingText(raw).text)}</div>` : ""}</div>`;
   const offer = `<div class="send">${button(said ? "Let SIA Write It Again" : "Let SIA Write It", "write", { data: words ? "" : "disabled" })}<small>It makes a full issue of your words. This uses some of your Claude plan.</small></div>`;
   if (!said) return offer;
-  const again = `<div class="write"><label for="answer">${ui.ask.card ? "What should be different?" : "Your answer to SIA"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="writeReply" data-value="${esc(ui.ask.reply ?? "")}">${esc(ui.ask.reply ?? "")}</textarea>${button("Send", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
+  const again = `<div class="write"><label for="answer">${ui.ask.card ? "What should be different?" : "Your answer to SIA"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="writeReply" data-value="${esc(ui.ask.reply ?? "")}">${esc(ui.ask.reply ?? "")}</textarea>${button("Tell SIA", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
   return `<div class="writes" data-key="writes">${said.error ? `<p class="wrong" role="alert">${icon("failed")}<span>${esc(said.error)}</span></p>` : ""}${said.text ? `<blockquote aria-label="SIA says">${md(said.text)}</blockquote>` : ""}</div>${said.text && !said.error ? again : offer}`;
 }
 /** What the draft of the leader is, where it is no issue for a project but a note for the home's own planning. */

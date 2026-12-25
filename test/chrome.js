@@ -1,0 +1,101 @@
+// A Chrome of the test's own, without a window and without dependencies: it speaks Chrome's own protocol over a WebSocket. What it clicks and
+// types counts as a person's. Each one has a profile of its own and is stopped by its own process.
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tempDir } from "./start.js";
+
+const PLACES = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+/** The program, or null: then a test that needs it is skipped. */
+export const CHROME = PLACES.find((p) => p && existsSync(p)) ?? null;
+
+const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, F10: 121, " ": 32 };
+const HELD = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+
+async function connect(url, onEvent = () => {}) {
+  const socket = new WebSocket(url), waiting = new Map();
+  let id = 0;
+  await new Promise((ok, no) => Object.assign(socket, { onopen: ok, onerror: () => no(new Error("No connection to Chrome.")) }));
+  socket.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (!m.id) return onEvent(m);
+    const [ok, no] = waiting.get(m.id);
+    waiting.delete(m.id);
+    m.error ? no(new Error(m.error.message)) : ok(m.result);
+  };
+  return (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, [ok, no]); socket.send(JSON.stringify({ id, method, params })); });
+}
+
+/**
+ * Starts Chrome and returns { page, close }. `page()` opens a page: { goto, size, look, click, hover, type, key, evaluate, until, shot, faults }.
+ * `faults` are the errors that the page wrote to the console, and the files that were not there.
+ */
+export async function chrome() {
+  const profile = tempDir("sia-chrome-");
+  const run = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const over = new Promise((ok) => run.once("exit", ok));
+  const close = async () => { run.kill(); run.stderr.destroy(); await over; await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+  const at = await new Promise((ok, no) => {
+    let said = "";
+    run.stderr.on("data", (d) => { const m = /ws:\/\/\S+/.exec((said += d)); if (m) ok(m[0]); });
+    over.then(() => no(new Error(`Chrome did not start: ${said}`)));
+  });
+  const browser = await connect(at);
+
+  /** `person`: the `person` of another page, to have its cookies too. Without it the page is somebody's who was never here. */
+  async function page(person) {
+    person ??= (await browser("Target.createBrowserContext")).browserContextId;
+    const { targetId } = await browser("Target.createTarget", { url: "about:blank", newWindow: true, browserContextId: person }); // a tab behind another one would count as not looked at
+    const faults = [];
+    const send = await connect(at.replace(/browser\/.*/, `page/${targetId}`), ({ method, params: p }) => {
+      if (method === "Runtime.exceptionThrown") faults.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text);
+      if (method === "Runtime.consoleAPICalled" && p.type === "error") faults.push(p.args.map((a) => a.value ?? a.description).join(" "));
+      if (method === "Log.entryAdded" && p.entry.level === "error") faults.push(`${p.entry.text} ${p.entry.url ?? ""}`);
+    });
+    for (const d of ["Page", "Runtime", "Log"]) await send(`${d}.enable`);
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    const evaluate = async (expression) => {
+      const { result, exceptionDetails: e } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (e) throw new Error(e.exception?.description ?? e.text);
+      return result.value;
+    };
+    /** Waits until this is true on the page, and gives its value. */
+    async function until(expression, ms = 20_000) {
+      for (const end = Date.now() + ms; ; await new Promise((ok) => setTimeout(ok, 40))) {
+        const value = await evaluate(expression).catch(() => null); // while a page loads there may be nothing to ask yet
+        if (value) return value;
+        if (Date.now() > end) throw new Error(`Not so after ${ms} ms: ${expression}\n${await evaluate("document.body.innerText.slice(0, 800)")}`);
+      }
+    }
+    /** The middle of the first thing in sight that `what` names: a selector, or "text=" with how its words begin. */
+    const middle = (what) => until(`(() => { const want = ${JSON.stringify(what)}, seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+      const all = want.startsWith("text=") ? [...document.querySelectorAll("button, a, summary, [role=option]")].filter((e) => e.innerText.trim().replace(/\\s+/g, " ").startsWith(want.slice(5))) : [...document.querySelectorAll(want)];
+      const e = all.find(seen); if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const mouse = (type, p, more) => send("Input.dispatchMouseEvent", { type, ...p, ...more });
+    const it = {
+      person, faults, evaluate, until, send,
+      goto: (url) => send("Page.navigate", { url }),
+      size: (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }),
+      look: (scheme) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }),
+      hover: async (what) => mouse("mouseMoved", await middle(what)),
+      async click(what, { button = "left" } = {}) {
+        const p = await middle(what);
+        await mouse("mouseMoved", p);
+        for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, p, { button, clickCount: 1 });
+      },
+      type: (text) => send("Input.insertText", { text }),
+      /** "j", "Enter", "Meta+k" */
+      async key(combo) {
+        const parts = combo.split("+"), key = parts.pop(), modifiers = parts.reduce((m, p) => m | HELD[p], 0), windowsVirtualKeyCode = KEYS[key] ?? key.toUpperCase().charCodeAt(0);
+        const text = key === "Enter" ? "\r" : key.length === 1 && !(modifiers & 6) ? key : undefined;
+        await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, text, modifiers, windowsVirtualKeyCode });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key, modifiers, windowsVirtualKeyCode });
+      },
+      shot: async (file) => writeFile(file, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")),
+      close: () => browser("Target.closeTarget", { targetId }),
+    };
+    return it;
+  }
+  return { page, close };
+}
