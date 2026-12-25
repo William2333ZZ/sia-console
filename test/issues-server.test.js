@@ -46,9 +46,9 @@ async function boot({ config = LOCAL, live = NO_RUNS, gh = null, sia = {}, files
     process.env.PATH = before;
   }
 }
-/** Asks until the answer is as wanted, as a page does that asks again and again. */
+/** Asks until the answer is as wanted, as a page does that asks again and again. macOS checks a new program at its first start, which can take seconds. */
 async function until(s, wanted) {
-  for (let i = 0; i < 200; i++) {
+  for (const end = Date.now() + 20_000; Date.now() < end; ) {
     const answer = (await s.ask()).json();
     if (wanted(answer)) return answer;
     await new Promise((ok) => setTimeout(ok, 25));
