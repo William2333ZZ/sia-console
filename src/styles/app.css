@@ -210,7 +210,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .wait .meta b::after { margin-right: 0; }
 .wait .acts { align-self: center; justify-content: flex-end; max-width: 100%; }
 .wait.long .acts { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(var(--z-icon) + var(--s-md)); }
-.wait .one { -webkit-line-clamp: 1; }
+.wait .one { -webkit-line-clamp: 1; word-break: break-all; }
 .box .btn:not(.plain, .solid) { background: var(--knob); box-shadow: inset 0 0 0 1px var(--hairline); }
 .box .btn:not(.plain, .solid):hover { background: var(--violet-soft); }
 [data-room=phone] .wait .acts { flex: 1 0 100%; padding-left: calc(var(--z-icon) + var(--s-md)); justify-content: flex-start; }
