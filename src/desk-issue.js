@@ -1,7 +1,7 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { findingsOf, noteOf, questionOf } from "./forms.js";
+import { findingsOf, noteOf, proposalOf, questionOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS } from "./work.js";
 
@@ -106,13 +106,14 @@ export const FROM_SIA = { who: "sia", why: null, run: null, issue: null, name: n
 
 /** Whose idea it was. On GitHub SIA files under the name of the owner, so only its records and its labels tell the two apart. */
 function originOf(issue, whose, nameOf) {
+  const { why } = proposalOf(issue.body);
   if (issue.from) {
     const order = whose?.[issue.from];
-    if (!order || order === "picking") return { ...FROM_SIA, why: order ? PICKED : null, run: issue.from };
+    if (!order || order === "picking") return { ...FROM_SIA, why: why ?? (order ? PICKED : null), run: issue.from };
     return { ...FROM_SIA, why: `SIA saw it while it worked on ${nameOf(order)}.`, run: issue.from, issue: order };
   }
   const label = Object.keys(FILED_BY_SIA).find((l) => issue.labels.includes(l));
-  if (label) return { ...FROM_SIA, why: FILED_BY_SIA[label] };
+  if (label) return { ...FROM_SIA, why: (label === "sia-picked" && why) || FILED_BY_SIA[label] };
   const owner = /^https:\/\/github\.com\/([^/]+)\//.exec(issue.url ?? "")?.[1];
   if (!issue.author || issue.author.toLowerCase() === owner?.toLowerCase()) return { ...FROM_SIA, who: "you" };
   return { ...FROM_SIA, who: "other", why: `${issue.author} filed it on GitHub.`, name: issue.author };

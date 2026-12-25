@@ -1,6 +1,6 @@
-// Three texts of SIA's agents that have a form, so that a page can use their parts: a question and the change note of a review, whose forms
-// SIA's sia/kickoff.py asks for, and the findings of a review, which SIA puts together itself. What a text does not say in its form is not
-// known, and is never read out of its other words.
+// Four texts of SIA's agents that have a form, so that a page can use their parts: a question and the change note of a review, whose forms
+// SIA's sia/kickoff.py asks for, and the findings of a review and an issue that SIA proposes, which SIA puts together itself. What a text
+// does not say in its form is not known, and is never read out of its other words.
 
 const BORDER = /^│ ?/; // SIA starts each line of an agent's with it, in the inbox
 const HEADING = /^#{1,6}\s+(.*)$/;
@@ -56,15 +56,17 @@ export function questionOf(item) {
   return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null, whole: joined(said), own };
 }
 
-/** The lines under a heading of the note, or null without it. */
-function section(note, name) {
-  const lines = note.split("\n");
+/** A text around one of its headings: [the lines before it, the lines under it, the lines after those], or null without it. */
+function around(text, name) {
+  const lines = text.split("\n");
   const at = lines.findIndex((l) => HEADING.exec(l)?.[1].trim().toLowerCase() === name.toLowerCase());
   if (at < 0) return null;
   const level = /^#+/.exec(lines[at])[0].length;
   const end = lines.findIndex((l, i) => i > at && HEADING.test(l) && /^#+/.exec(l)[0].length <= level);
-  return lines.slice(at + 1, end < 0 ? undefined : end);
+  return [lines.slice(0, at), lines.slice(at + 1, end < 0 ? undefined : end), end < 0 ? [] : lines.slice(end)];
 }
+/** The lines under a heading of the note, or null without it. */
+const section = (note, name) => around(note, name)?.[1] ?? null;
 const firstLine = (lines) => lines?.map((l) => l.trim()).find((l) => l && !HEADING.test(l))?.replace(/^[-*+] +/, "") ?? null;
 
 const COUNT = "(\\d{1,3}(?:,\\d{3})+|\\d+)";
@@ -92,6 +94,12 @@ export function noteOf(note) {
   const ran = firstLine(section(note, "What ran"));
   const left = [under("What did not run"), under("What was not done")].filter(Boolean);
   return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !NOTHING.test(text)).join("\n\n") : null, note };
+}
+
+/** An issue that SIA proposed: { why, rest }, the reason that it gives and the text without it. `why` is null when it gives none. */
+export function proposalOf(text) {
+  const [before, why, after] = around(text ?? "", "Why") ?? [[], [], []];
+  return joined(why) ? { why: joined(why), rest: joined([...before, ...after]) } : { why: null, rest: text };
 }
 
 /**

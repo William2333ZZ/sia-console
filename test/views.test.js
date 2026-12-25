@@ -434,6 +434,15 @@ test("an Order in the queue of its own project is typed with quotes, as the shel
   assert.match(over.POPS.type(stateOf({ issues: [i] }), uiOf(), { id: "my-app#4" }), /approve &#39;my-app#4&#39;<\/code>/);
 });
 
+test("why SIA proposes something stands under its title, and is not said again below", () => {
+  const ask = "## Why\nTwo people asked for it.\n\n## Deliverable\nA list by date.", from = { ...suggested(8).from, who: "sia", why: "Two people asked for it." };
+  const says = (i) => at(stateOf({ issues: [i] }), "#/i/#8").says.split("Two people asked for it.");
+  const [, after, ...more] = says(suggested(8, { ask, from }));
+  assert.deepEqual([more, /What SIA Proposed Deliverable A list by date\./.test(after)], [[], true]);
+  assert.match(at(stateOf({ issues: [suggested(8, { ask, from })] }), "#/next").says, /Title 8 Two people asked for it/);
+  assert.equal(says(queued(8, { ask, from })).length, 2, "it is there also once it is approved");
+});
+
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
   assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\..*For 8 min Started 8 min ago\. On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));

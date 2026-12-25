@@ -1,7 +1,7 @@
 // The two texts of SIA's agents that have a form (src/forms.js): a question with its choices, and a change note.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findingsOf, noteOf, questionOf } from "../src/forms.js";
+import { findingsOf, noteOf, proposalOf, questionOf } from "../src/forms.js";
 import { asSiaAsks } from "./page-state.js";
 
 const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: asSiaAsks(words), ...more });
@@ -49,6 +49,11 @@ test("where SIA did not mark the agent's words, a border proves nothing and all 
   const old = questionOf({ n: 3, kind: "question", marked: false, text: "\nBlue or red?\n│ Choices:\n│ - Pay now" });
   assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null, whole: "Blue or red?\n│ Choices:\n│ - Pay now", own: [] });
   assert.equal(questionOf({ n: 3, marked: true, text: "" }).text, "Item 3");
+});
+
+test("an issue that SIA proposes: its reason, and the text without it", () => {
+  assert.deepEqual(proposalOf("Serves: 3\n\n## Why\nTwo people\nasked for it.\n\n## Deliverable\nA list.\n\n## Not included\n- sums"), { why: "Two people\nasked for it.", rest: "Serves: 3\n\n## Deliverable\nA list.\n\n## Not included\n- sums" });
+  for (const text of ["## Deliverable\nA list.", "## Why\n\n## Deliverable\nA list.", "", null]) assert.deepEqual(proposalOf(text), { why: null, rest: text });
 });
 
 const NOTE = "## What changed\n\nStaff can now refund an order on its page.\n\n- `orders/refund.js` takes a lock\n\n## What ran\n- 616 tests passed, 4 of them are new\n- `node tools/open.mjs`\n\n## What did not run\n\n- The real payment service\n- Old orders\n\n## Returns\n\n1";
