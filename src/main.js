@@ -40,11 +40,25 @@ ui.leader = leader.state;
 const remember = () => keepUnsent(() => sessionStorage, { drafts: ui.drafts, asks: forms(), moves: s.moves });
 /** SIA has a move. Words that went with it are no draft any more. What was written since stays. */
 function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.wrote) delete ui.drafts[sawOf(m.was)]; }
+const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
+/** SIA adds its own advice to a question later. That makes another digest and not another question, so the person's words stay in its field. */
+function follow() {
+  for (const { need } of s.issues) {
+    if (!need?.item) continue;
+    const question = `${need.item.n} ${need.whole}`, now = need.item.digest, before = asked.get(question);
+    asked.set(question, now);
+    if (!before || before === now) continue;
+    followed.set(before, now);
+    if (ui.drafts[before]) { ui.drafts[now] = ui.drafts[before]; delete ui.drafts[before]; }
+    if (ui.pop?.saw === before) ui.pop.saw = now;
+  }
+}
 const made = new Map(); // the Order that SIA made of something the person asked for, by the name that it had here until then
 store.on(() => {
   for (const u of ui.undos) u.phase = s.moves.find((m) => m.id === u.id)?.phase ?? u.phase;
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
+  follow();
   if (document.visibilityState === "visible") keep("sia-visit", `${before}.${Date.now()}`);
   draw();
 });
@@ -102,7 +116,7 @@ function holdPen() {
   const a = document.activeElement, saw = a?.dataset?.draft, [from, to] = [a?.selectionStart, a?.selectionEnd];
   return () => {
     if (saw === undefined || a === document.activeElement) return;
-    const field = all("[data-draft]").find((e) => e.dataset.draft === saw);
+    const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
     field?.focus({ preventScroll: true });
     field?.setSelectionRange(from, to);
   };

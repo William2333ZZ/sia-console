@@ -29,7 +29,8 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.sees("did not reach SIA. Not now. Try Again");
     p.script({ items: [OLD] });
     await p.sees("old calendars be deleted?");
-    assert.match(await banner(p), /Your answer on #5 did not reach SIA\. Not now\. It said: “Monday” Put Away$/);
+    assert.match(await banner(p), /Your answer on #5 did not reach SIA\. Not now\. It said: “Monday” Put Away/);
+    assert.doesNotMatch(await p.says(), /Try Again\n/);
     assert.deepEqual(p.calls(), ["answer 14 Monday"]);
   });
 
@@ -68,6 +69,26 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.click("text=Put Away");
     await p.until(`!document.querySelector(".banner textarea")`);
     assert.deepEqual([p.calls(), p.faults], [[], []]);
+  });
+
+  it("a question stays the same one when only the advice beside it changes: the field, the words and the pen stay", async () => {
+    const start = { ...START, number: 16 }, p = await open({ hash: "#/i/%235", sia: { items: [QUESTION, start] } });
+    await p.click("#own");
+    await p.type("Monday");
+    p.script({ items: [{ ...QUESTION, triage: "I would take Sunday." }, start] });
+    await p.sees("I would take Sunday.");
+    await p.type(", please");
+    assert.equal(await valueOf(p, "#own"), "Monday, please");
+    await p.evaluate(`location.hash = "#/i/%234"`);
+    await p.click("text=Do not start it");
+    await p.until(`document.activeElement?.id === "reply"`);
+    await p.type("Not");
+    p.script({ items: [QUESTION, { ...start, triage: "It is small." }] });
+    await p.sees("It is small.");
+    await p.type(" now");
+    await p.key("Meta+Enter");
+    assert.equal(await p.ran("reject"), "reject 16 Not now");
+    assert.doesNotMatch(await banner(p), /What you wrote|did not reach/);
   });
 
   it("Try Again opens the field where the person wrote something else since, and sends nothing by itself", async () => {
@@ -191,7 +212,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
   });
 
   it("Try Again… in the menu of a failed row shows its command", async () => {
-    const p = await open();
+    const p = await open({ mayApprove: false }); // where the page may approve, the row has no such entry
     await p.click(".row.failed .main", { button: "right" });
     await p.until(`document.querySelector("#pop [role=menu]")`);
     await p.click("#pop [data-do=type]");
@@ -230,7 +251,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
   });
 
   it("a draft of SIA's comes to the wish that it was written for, and each of two wishes is sent once", async () => {
-    const p = await open({ claude: { reply: card(WEEKS), delayMs: 700 } });
+    const p = await open({ mayApprove: false, claude: { reply: card(WEEKS), delayMs: 700 } });
     await sheet(p);
     await p.type("week numbers");
     await choose(p);
