@@ -1,5 +1,5 @@
 // Pure functions: everything that SIA records, as one state for a page: the projects, their issues and where each one stands, the
-// Lines, the agents, and what SIA decided alone. docs/design.md has its shape. The facts come from the server's own answers, which
+// Lines, the work on them, and what SIA decided alone. docs/design.md has its shape. The facts come from the server's own answers, which
 // server/desk.js gathers. null is "not known"; [] and "" are "none". What cannot be read is told in `trouble`.
 import { formatClock, formatDateTime, harnessLabel, stationLabel, toMs } from "./model.js";
 import { SIA_ITSELF, projectLabel } from "./projects.js";
@@ -89,7 +89,6 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
     now,
     projects: projectsOf({ issues, trees, home, out, lines, issueOf, able }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || out.some((i) => i.line === l.id)),
-    agents: list(live?.seats).map((s) => ({ id: `a${s.id}`, name: `Agent ${s.id}`, role: null, program: harnessLabel(s.harness) })),
     work: workOf({ live, vm, runs, lines, issueOf }),
     issues: out,
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
@@ -101,17 +100,15 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
 }
 
 /**
- * Who was at what in the last hour, the oldest first. A step of SIA's own is with the agent that has the Run. While a Run waits nobody is
- * at it, so that is left out. null: not known.
+ * What was at which station in the last hour, the oldest first. While a Run waits it is at none, so that is left out. null: not known.
  */
 function workOf({ live, vm, runs, lines, issueOf }) {
   if (!vm?.seatsKnown || !Array.isArray(live.seats)) return null;
-  const entry = (seat, g) => {
+  const entry = (g) => {
     const [run, issue] = [runs.get(g.run), issueOf(g.run)];
     const steps = run ? lines.all.find((l) => l.id === lines.forRun(run)).steps : [];
     const step = steps.findIndex((s) => s.id === g.station);
     return {
-      by: `a${seat.id}`,
       key: issue?.key ?? null,
       project: issue?.project ?? orNull(g.agency),
       n: issue?.n ?? orderOf(run?.order)?.n ?? null,
@@ -123,7 +120,7 @@ function workOf({ live, vm, runs, lines, issueOf }) {
     };
   };
   const real = (g) => toMs(g?.start) !== null && (g.live || toMs(g.end) > toMs(g.start)); // the exporter's own rule
-  const out = live.seats.flatMap((seat) => list(seat?.segments).filter((g) => real(g) && g.station !== "wait").map((g) => entry(seat, g)));
+  const out = live.seats.flatMap((seat) => list(seat?.segments).filter((g) => real(g) && g.station !== "wait").map(entry));
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
 
@@ -179,7 +176,7 @@ function decisionOf({ at, by, did, order, of, run, title, why, said, overruled }
   return { at: toMs(at), project: projectOf(order, run), n: orderOf(order)?.n ?? null, key: issue?.key ?? null, by: WHO[by] ?? by, text, why: orNull(why), back: null, taken: overruled };
 }
 
-/** What the page says of all of SIA. A plan's use counts only while it is known now, for a program that an agent works with. */
+/** What the page says of all of SIA. A plan's use counts only while it is known now, for a program that does work here. */
 function settingsOf(vm, live, pause, visit) {
   const programs = [...new Set(list(live?.seats).map((s) => s.harness))];
   const resets = ({ harness }) => list(live.capacity).find((c) => c?.harness === harness)?.resets_at ?? "";
@@ -191,6 +188,7 @@ function settingsOf(vm, live, pause, visit) {
   return {
     running: typeof live?.running === "boolean" ? live.running : null,
     atOnce: known ? list(live.seats).length : null,
+    programs: known ? [...new Set(programs.map(harnessLabel))].filter(Boolean) : null,
     paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },
     stopped: usedUp.length && usedUp.length === programs.length ? { why: `The plan of ${and(usedUp.map((c) => c.harnessLabel))} is used up.`, until: when(usedUp[0]) } : null,
     lastVisit: visit,

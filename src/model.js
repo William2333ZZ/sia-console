@@ -188,11 +188,11 @@ const SETTINGS_WARNING = /^(Cannot read )?config\.json/;
 const EXPORT_AREAS = [
   { about: /^There is no events\.jsonl/, text: "SIA has written no records in this home yet. They start with the first project you connect." },
   { about: /^(Cannot read )?events\.jsonl/, gap: true, text: "Some of SIA's records could not be read, so work may be missing here, or wrong." },
-  { about: SETTINGS_WARNING, text: "SIA's settings are missing or cannot be read, so its agents and projects are not known." },
+  { about: SETTINGS_WARNING, text: "SIA's settings are missing or cannot be read, so its projects and Lines are not known." },
   { about: /^(Cannot read )?inbox\.json/, text: "SIA's inbox is missing or cannot be read in full, so some of what was decided may be missing." },
   { about: /^(Cannot read )?plan\.json/, text: "How much of its plan SIA has used could not be read." },
   { about: /^(Cannot read )?triage\.json/, text: "What SIA's triage agent decided could not be read, so some of what SIA decided alone is missing." },
-  { about: /^(pipeline |(Cannot read )?Line package )/, text: "A Line's own file has a problem, so its steps or its name may be missing." },
+  { about: /^(pipeline |(Cannot read )?Line package )/, text: "A Line's own file has a problem, so its stations or its name may be missing." },
 ];
 const UNKNOWN_AREA = { gap: true, text: "The export of SIA's records reported a problem, and this page cannot tell what it affects." };
 
@@ -224,7 +224,7 @@ export function buildConsole(data, { clock = null } = {}) {
     records,
     // Something of SIA's records is not here. Only without a gap is an empty list "none"; with one, the list is not known.
     gap: records === "unreadable" || notices.some((x) => x.gap),
-    // Without the settings the data has no agent; that is not a home without agents.
+    // Without the settings the data has no Seat; that is not a home without Seats.
     seatsKnown: !list(d.warnings).some((w) => SETTINGS_WARNING.test(str(w))),
     notices,
     oldSince: dataAge(d.generated_at, clock),

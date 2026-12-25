@@ -38,7 +38,7 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), empty: empty(), unread: unread(), bare: stateOf({ lines: [], agents: [], work: null, decided: [], settings: { atOnce: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) at(s, hash);
 });
 
@@ -47,7 +47,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const s = stateOf({
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, conditions: [], repo: null }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
-    decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", by: bad, text: bad, why: bad, back: null, taken: false }], agents: [{ id: "a1", name: bad, role: null, program: bad }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
+    decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", by: bad, text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
   const ui = { drafts: { "#1": bad }, wrong: { at: "#1", text: bad }, find: { text: bad, at: 0 }, ask: { text: bad, project: "my-app" }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };

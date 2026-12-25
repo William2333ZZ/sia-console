@@ -22,7 +22,7 @@ async function open({ issues = ISSUES, projects = [APP], seen = true } = {}) {
   let clock = 1_000_000;
   let timers = [];
   let version = 1;
-  const page = { got: [], reads: 0, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, lines: [], agents: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
+  const page = { got: [], reads: 0, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
   const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
   async function ask(url, { body, ...how } = {}) {
     if (page.down) throw new TypeError("fetch failed");

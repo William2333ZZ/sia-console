@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { after, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, progress, queued, search, since, suggested, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
-const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change.", role: "writer" }, { id: "review", does: "Reads it.", role: "reviewer" }, { id: "land", does: null, role: "sia" }] };
+const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change." }, { id: "review", does: "Reads it." }, { id: "land", does: null }] };
 const issue = (n, state, over = {}) => ({ key: `#${n}`, label: `#${n}`, n, project: "app", title: `T${n}`, ask: "", state, since: n, doneAt: null, step: 0, stepSince: null, line: "default", need: null, waitsFor: null, held: null, first: null, partWay: null, digest: `d${n}`, serves: null, touches: null, doing: null, from: { who: "you" }, can: ["x"], ...over });
-const stateOf = (issues = [], over = {}) => ({ now: NOW, projects: [{ id: "app", name: "app", what: null, lines: ["default"], goal: { text: null, conditions: [] } }], lines: [LINE], agents: [{ id: "a1", name: "Agent 1" }], work: null, decided: [], trouble: [], issues, settings: { paused: false, lastVisit: null }, ...over });
+const stateOf = (issues = [], over = {}) => ({ now: NOW, projects: [{ id: "app", name: "app", what: null, lines: ["default"], goal: { text: null, conditions: [] } }], lines: [LINE], work: null, decided: [], trouble: [], issues, settings: { paused: false, lastVisit: null }, ...over });
 const keys = (issues) => issues.map((i) => i.key);
 
 test("the lists of a page: each in its own order, for one project or for all", () => {
@@ -88,8 +88,8 @@ test("what each move makes of an issue, until SIA's records show it", () => {
 });
 
 test("the records that show a move win over it", () => {
-  const taken = after(stateOf([issue(1, "working", { by: "a1", since: 50 })]), [move("accept", "#1", { phase: "sent", was: issue(1, "suggested") })]);
-  assert.deepEqual(pick(one(taken, "#1"), "state", "by", "since", "can", "move"), { state: "working", by: "a1", since: 50, can: ["x"], move: null });
+  const taken = after(stateOf([issue(1, "working", { since: 50 })]), [move("accept", "#1", { phase: "sent", was: issue(1, "suggested") })]);
+  assert.deepEqual(pick(one(taken, "#1"), "state", "since", "can", "move"), { state: "working", since: 50, can: ["x"], move: null });
   assert.equal(one(after(stateOf([issue(1, "done")]), [move("drop", "#1")]), "#1").state, "done");
 });
 

@@ -5,9 +5,8 @@ import { isKernelChange } from "./waiting.js";
 export const KERNEL_LINE = "kernel";
 export const NO_LINE = "unknown";
 export const OVER = ["succeeded", "failed", "abandoned"];
-/** The steps of any work, for a Line that the data does not describe. */
-const USUAL_STEPS = ["implement", "review", "check", "land"];
-const ROLES = { agent: "writer", reviewer: "reviewer", kernel: "sia" };
+/** The stations of any work with who is at each, for a Line that the data does not describe. */
+const USUAL_STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "kernel"], ["land", "kernel"]].map(([id, who]) => ({ id, who, name: stationLabel(id), does: "" }));
 const NOT_A_STEP = ["wait", "triage", "pick"];
 const USUAL_FROM = 5; // with fewer Runs, how long it usually takes is not known
 
@@ -18,11 +17,10 @@ export const isStep = (visit) => !NOT_A_STEP.includes(visit.station);
 /** model.js's view of the data, with the Runs that the exporter lists for the issues only. null without data. */
 export const viewOf = (live, clock) => live && buildConsole({ ...live, older_runs: [...list(live.older_runs), ...list(live.desk?.runs)] }, { clock });
 
-/** The Runs by id: what model.js says of each, with the facts that it leaves out. `by` is the agent that has its seat. */
+/** The Runs by id: what model.js says of each, with the facts that it leaves out. */
 export function runsIn(live, vm) {
   const raw = new Map([...list(live?.desk?.runs), ...list(live?.older_runs), ...list(live?.runs)].map((r) => [r?.id, r]));
-  const agents = new Set(list(live?.seats).map((s) => String(s?.id)));
-  const more = (r) => ({ visits: list(r.stations), by: agents.has(String(r.seat)) ? `a${r.seat}` : null, startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, kernelChange: isKernelChange(r) });
+  const more = (r) => ({ visits: list(r.stations), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, kernelChange: isKernelChange(r) });
   return new Map((vm?.runs ?? []).map((r) => [r.id, { ...r, ...more(raw.get(r.id) ?? {}) }]));
 }
 
@@ -34,15 +32,17 @@ function usualOf(runs) {
 }
 
 /**
- * { all, forProject, forRun, settings }. `all` are the Lines of the home, and two for what the data does not describe: SIA's changes to
- * its own Kernel, and work whose Line is not known. forProject(id) and forRun(run) give the id of one, settings(id) what the data says of it.
+ * { all, forProject, forRun, settings, reviewsOn }. `all` are the Lines of the home, and two for what the data does not describe: SIA's
+ * changes to its own Kernel, and work whose Line is not known. forProject(id) and forRun(run) give the id of one, settings(id) what the data
+ * says of it, reviewsOn(id) the ids of its stations that judge the change.
  */
 export function linesOf(live, vm) {
   const known = (vm?.lines ?? []).map((l, k) => ({ l, id: [l.name || "no-name", l.copy, l.own ? "own" : null].filter((x) => x !== null).join("-"), raw: live.lines.filter((x) => x && typeof x === "object")[k] }));
   const idOf = (line) => known.find((k) => k.l === line)?.id ?? NO_LINE;
   const forRun = (run) => (run.lineKey === KERNEL_LINE ? KERNEL_LINE : vm.lines ? idOf(lineOfRun(run, vm.lines)) : NO_LINE);
   const runs = Map.groupBy((vm?.runs ?? []).filter((r) => !r.picking), forRun);
-  const step = (id, name, role, does) => ({ id, name, role, does: orNull(does) });
+  const stationsOf = (id) => (id === KERNEL_LINE ? USUAL_STATIONS : known.find((k) => k.id === id)?.l.stations ?? []);
+  const stepsOf = (stations) => stations.map(({ id, name, does, who }) => ({ id, name, does: orNull(does), own: who === "kernel" }));
   return {
     all: [
       ...known.map(({ l, id }) => ({
@@ -50,7 +50,7 @@ export function linesOf(live, vm) {
         name: l.own ? `${l.label}, SIA itself` : l.label,
         what: orNull(l.purpose),
         usual: usualOf(runs.get(id) ?? []),
-        steps: l.stations.map((c) => step(c.id, c.name, ROLES[c.who] ?? null, c.does)),
+        steps: stepsOf(l.stations),
         unsure: orNull(l.error),
       })),
       {
@@ -58,14 +58,15 @@ export function linesOf(live, vm) {
         name: "Kernel Line",
         what: "For changes to SIA's own Kernel.",
         usual: usualOf(runs.get(KERNEL_LINE) ?? []),
-        steps: USUAL_STEPS.map((id) => step(id, stationLabel(id), { implement: "writer", review: "reviewer" }[id] ?? "sia", "")),
-        unsure: "SIA's data does not describe this Line. These are the steps of any work.",
+        steps: stepsOf(USUAL_STATIONS),
+        unsure: "SIA's data does not describe this Line. These are the stations of any work.",
       },
       { id: NO_LINE, name: "Line not known", what: null, usual: null, steps: [], unsure: "SIA's data does not say which Line this work is on." },
     ],
     forProject: (project) => known.find(({ raw }) => list(raw.agencies).includes(project))?.id ?? NO_LINE,
     forRun,
     settings: (id) => known.find((k) => k.id === id)?.raw ?? null,
+    reviewsOn: (id) => stationsOf(id).filter((s) => s.who === "reviewer").map((s) => s.id),
   };
 }
 

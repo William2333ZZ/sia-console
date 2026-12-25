@@ -456,30 +456,30 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "pull": null },                   // { name, url } of a pull request left to the person
     "waitsFor": null,                   // why an approved one is not taken yet
     "from": { "who": "sia", "why": "…", "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with their name
-    "line": "default", "step": 1, "stepSince": 0, "by": "a1",       // by: an agent, or sia. step: the place in the Line's steps
+    "line": "default", "step": 1, "stepSince": 0,                   // step: the place in the Line's `steps` of the station that it is at
     "doing": null,                      // { step: ["…"] } while it stands still without needing anybody
     "rank": null, "tries": 1,           // rank: the place in the order in which SIA takes them
     "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
     "filesWhole": true,                 // files: of one at work, from the last look. null: not known
-    "review": { "by": "a1", "says": null, "rounds": 1 },            // a reviewer passed it. null: no
+    "review": { "says": null, "rounds": 1 },                        // it passed a review. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
     "held": null, "first": null,        // since when the person holds it, or had it put at the front of the line
     "doneWhen": null, "serves": null, "meets": null,                // SIA does not record these
-    "log": [{ "at": 0, "who": "a1", "text": "…", "kind": "step" }]  // kind: state | step | review | question
+    "log": [{ "at": 0, "who": "sia", "text": "…", "kind": "state" }]          // kind: state | step | review | question. who: you | sia |
+                                        // other. null: what happened at a station, and where nobody wrote down who it was
   }],
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
-    "steps": [{ "id": "review", "name": "Review", "role": "reviewer", "does": "…" }] }], // role: writer | reviewer | sia
-  "agents": [{ "id": "a1", "name": "Agent 1", "role": null, "program": "Cursor" }],      // the Seats. None has a fixed role
-  "work": [{                            // who was at what in the last hour, the oldest first. null: not known
-    "by": "a1", "key": "#4",            // key: of the issue in `issues`. null for a chore, such as picking the next work, and for
+    "steps": [{ "id": "check", "name": "Check", "does": "…", "own": true }] }],          // its stations. own: SIA runs it itself
+  "work": [{                            // what was at which station in the last hour, the oldest first. null: not known
+    "key": "#4",                        // key: of the issue in `issues`. null for a chore, such as picking the next work, and for
                                         // an issue that is not among them; the title is then the Run's
     "project": "my-app", "n": 4, "title": "…",      // null: not recorded, or it has no number
     "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
     "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
-    "atOnce": 2,
+    "atOnce": 2, "programs": ["Cursor"],                            // programs: that do the work, by the names people know, each once
     "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
     "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
@@ -496,8 +496,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
 
-`work` is the `segments` of the Seats, so a step under 15 seconds is part of the one before it. The Kernel's own steps, such as the
-check, are with the agent that has the Run. While a Run waits nobody is at it, and it is left out. When some of SIA's records could not
+`work` is the `segments` of the Seats, so a step under 15 seconds is part of the one before it. While a Run waits it is at no station,
+and it is left out. When some of SIA's records could not
 be read, an hour without any work is not known and not `[]`.
 
 An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.

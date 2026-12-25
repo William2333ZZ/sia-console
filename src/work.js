@@ -8,7 +8,7 @@ export const NEED_WORDS = { question: "Question", review: "Ready to judge", fail
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
   label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
-  step: 0, stepSince: null, by: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, review: null, result: null, log: [],
+  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, review: null, result: null, log: [],
 };
 
 const MIN = 60_000;
@@ -17,7 +17,7 @@ const MIN = 60_000;
 
 const inProject = (project) => (i) => !project || i.project === project;
 const of = (state, order) => (s, project) => s.issues.filter((i) => i.state === state && inProject(project)(i)).sort(order);
-const KINDS = ["question", "review", "failed"]; // an agent stands still for an answer; a finished change waits; a failed one holds up nothing
+const KINDS = ["question", "review", "failed"]; // work stands still for an answer; a finished change waits; a failed one holds up nothing
 export const needsYou = of("needs", (a, b) => KINDS.indexOf(a.need.kind) - KINDS.indexOf(b.need.kind) || a.since - b.since);
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
@@ -38,7 +38,7 @@ function stepState(i, k) {
   if (i.state === "working") return "now";
   return { failed: "failed", review: "done" }[i.need.kind] ?? "wait";
 }
-/** The steps of an issue on its Line: [{ id, name, does, role, state: "done" | "now" | "wait" | "failed" | "todo" }]. */
+/** The stations of an issue on its Line: [{ id, name, does, usual, own, state: "done" | "now" | "wait" | "failed" | "todo" }]. */
 export const progress = (s, i) => stepsOf(s, i).map((step, k) => ({ ...step, state: stepState(i, k) }));
 
 /** How far a project is on its goal: { text, met, total, conditions: [{ id, text, met, issues }] }. */
@@ -48,7 +48,7 @@ export function goalOf(s, project) {
   return { text: goal.text, met: conditions.filter((c) => c.met).length, total: conditions.length, conditions };
 }
 
-/** What the agent of an issue in work does right now, in a few words. It changes every ten seconds at most. null: not known. */
+/** What happens right now to an issue in work, in a few words. It changes every ten seconds at most. null: not known. */
 export function doingNow(s, i) {
   const says = i.doing?.[i.step] ?? [stepsOf(s, i)[i.step]?.does ?? null];
   return says[Math.min(says.length - 1, Math.floor((s.now - (i.stepSince ?? i.since)) / 10_000))];
@@ -104,9 +104,9 @@ export function ranked(issues) {
 
 // ---------- what a move makes of it ----------
 
-export const HAS_ANSWERS = "It has all its answers, and goes on when an agent is free.";
+export const HAS_ANSWERS = "It has all its answers, and goes on when a place is free.";
 
-const NOTHING_NOW = { need: null, by: null, doing: null, waitsFor: null, held: null, first: null, partWay: null };
+const NOTHING_NOW = { need: null, doing: null, waitsFor: null, held: null, first: null, partWay: null };
 const to = (state, more = {}) => (i, m) => ({ ...i, ...NOTHING_NOW, state, since: m.at, ...more });
 const inLine = to("queued");
 const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] } })(i, m);

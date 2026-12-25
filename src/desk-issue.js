@@ -132,10 +132,10 @@ function filesOf(issue, run, look) {
   return { files: files.list.map(([kind, path]) => ({ path, kind: KINDS[kind] ?? "changed", plus: null, minus: null, what: null, diff: null })), filesWhole: files.whole && files.list.length === files.count };
 }
 
-/** That a reviewer passed the change: SIA finishes none without it, on a Line that has one. What they said is in the note. */
-function reviewOf(run, line) {
-  const reviews = run.visits.filter((v) => line.steps.some((s) => s.id === v.station && s.role === "reviewer")).length;
-  return reviews && !run.noDelivery ? { by: run.by, says: null, rounds: reviews } : null;
+/** That the change passed a review: SIA finishes none without it, on a Line that has one. What it said is in the note. */
+function reviewOf(run, reviews) {
+  const rounds = run.visits.filter((v) => reviews.includes(v.station)).length;
+  return rounds && !run.noDelivery ? { says: null, rounds } : null;
 }
 
 /** What the change is, from the reviewer's note where the data has it. */
@@ -146,21 +146,20 @@ function resultOf(run, notes) {
 
 const lastWords = (run) => (run.state !== "succeeded" ? run.result || run.stateLabel : run.noDelivery ? NO_DELIVERY[run.noDelivery].run : run.toMerge ? `Left ${run.toMerge.name} to you to merge.` : "Delivered.");
 
-/** What is recorded of it, in the order it happened. `who` is null where nobody wrote down who it was. */
-function logOf({ issue, state, from, runs, need, by, line }) {
+/** What is recorded of it, in the order it happened. `who` is null for what happened at a station, and where nobody wrote down who it was. */
+function logOf({ issue, state, from, runs, need, line, reviews }) {
   const out = [];
   const add = (at, who, text, kind) => at !== null && out.push({ at, who, text, kind });
   add(toMs(issue.opened), from.who, from.who === "you" ? "Asked for this." : from.why ?? "Suggested this.", "state");
   for (const r of runs) {
     add(r.startMs, "sia", "Started.", "state");
     for (const { station, start, end } of r.visits.filter((v) => v.end && isStep(v))) {
-      const step = line.steps.find((s) => s.id === station);
-      const role = step?.role ?? "sia";
-      add(toMs(end), role === "sia" ? "sia" : r.by, `${step?.name ?? stationLabel(station)}: ${formatSpan(toMs(end) - toMs(start))}.`, role === "reviewer" ? "review" : "step");
+      const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
+      add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r), "state");
   }
-  if (need?.item) add(need.asked, by ?? "sia", need.text, "question");
+  if (need?.item) add(need.asked, "sia", need.text, "question");
   add(toMs(issue.closed), state === "done" ? "sia" : null, "Closed.", "state");
   return out.sort((a, b) => a.at - b.at);
 }
@@ -191,7 +190,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
   const doneAt = state === "done" ? run?.endMs ?? toMs(issue.closed) : null;
   const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: toMs(issue.closed) }[state];
 
-  const at = stepOf(run, line);
+  const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
   return {
@@ -220,16 +219,15 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     touches: line.id === KERNEL_LINE ? "SIA's own Kernel" : null,
     line: line.id,
     ...at,
-    by: state !== "working" ? null : line.steps[at.step]?.role === "sia" ? "sia" : run?.by ?? null,
     doing: state === "working" && STANDS_STILL[stands.why] ? { [at.step]: [STANDS_STILL[stands.why]] } : null,
     rank: null,
     held: toMs(issue.held),
     first: toMs(issue.first),
     tries,
     ...filesOf(issue, run, look),
-    review: run && (state === "done" || judged) ? reviewOf(run, line) : null,
+    review: run && (state === "done" || judged) ? reviewOf(run, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
-    log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, by: run?.by, line }),
+    log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews }),
   };
 }
 
