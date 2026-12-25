@@ -3,6 +3,7 @@ import { needsYou, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
 import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, button, tool, typed, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, sia, COMMANDS } from "./buttons.js";
+import { linesOf } from "./floor.js";
 import { connectSays, wrong } from "./views.js";
 
 const fits = (name, value, k, says, rows = 1) => `<textarea class="fit" rows="${rows}" data-in="${name}" ${k === undefined ? "" : `data-k="${k}"`} data-value="${esc(value)}" aria-label="${says}">${esc(value)}</textarea>`;
@@ -80,14 +81,15 @@ export function found(s, ui) {
   const text = ui.find.text.trim(), low = text.toLowerCase(), r = search(s, text), here = ui.here && find(s, ui.here);
   const verbs = (here ? allMoves(s, here) : []).map((m) => ({ id: `${m.act} ${m.text ?? ""} ${sawOf(here)}`, label: inline(m.label), small: "This issue", key: m.key, move: m })), cmds = COMMANDS(s, ui).filter((c) => !c.off && c.act !== "find").map((c) => ({ id: `${c.act ?? c.go} ${c.label}`, label: esc(c.label), key: c.key, go: c.go, act: c.act, about: c.about }));
   const told = (x) => low.split(/\s+/).every((w) => x.label.toLowerCase().includes(w));
-  const fits = (p) => low.split(/\s+/).every((w) => p.name.toLowerCase().includes(w)), named = r.projects.some(fits); // who types the name of a project wants the project
+  const fits = (p) => low.split(/\s+/).every((w) => p.name.toLowerCase().includes(w)), named = r.projects.some(fits); // who types the name of a project or a Line wants that
+  const L = linesOf(s).filter((l) => text && fits(l)).map((l) => ({ id: `line ${l.id}`, label: esc(l.name), small: "Line", go: `#/line/${esc(l.id)}`, sym: icon("lines") }));
   const P = r.projects.sort((a, b) => fits(b) - fits(a)).map((p) => ({ id: p.id, label: esc(p.name), small: "Project", go: `#/p/${p.id}`, sym: icon("projects") }));
   const I = (text ? r.issues : needsYou(s)).slice(0, 7).map((i) => ({ id: i.key, label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), sym: icon(kindOf(i), `k-${kindOf(i)}`) }));
-  return (text ? [...(named ? [["Projects", P], ["Issues", I]] : [["Issues", I], ["Projects", P]]), ["Do", [...verbs, ...cmds].filter(told)], ["New", takers(s).length ? [{ id: "askThis", label: `Ask for “${esc(text)}”`, act: "askThis", sym: icon("plus") }] : []]] : [["This Issue", verbs], ["Waiting for You", I], ["Projects", P], ["Do", cmds]]).filter(([, xs]) => xs.length);
+  return (text ? [...(named ? [["Projects", P], ["Lines", L], ["Issues", I]] : L.length ? [["Lines", L], ["Issues", I], ["Projects", P]] : [["Issues", I], ["Projects", P]]), ["Do", [...verbs, ...cmds].filter(told)], ["New", takers(s).length ? [{ id: "askThis", label: `Ask for “${esc(text)}”`, act: "askThis", sym: icon("plus") }] : []]] : [["This Issue", verbs], ["Waiting for You", I], ["Projects", P], ["Do", cmds]]).filter(([, xs]) => xs.length);
 }
 export function finder(s, ui) {
   const groups = found(s, ui), at = groups.flatMap(([, xs]) => xs).findIndex((h) => h.id === ui.find.pick); let k = -1; // -1: what was chosen is gone, and nothing takes its place by itself
-  return `<dialog class="sheet finder" data-key="finder" aria-label="Find"><div class="findline">${icon("find")}<input id="findtext" type="text" autocomplete="off" data-in="find" data-value="${esc(ui.find.text)}" role="combobox" aria-expanded="true" aria-controls="hits" ${at < 0 ? "" : `aria-activedescendant="hit${at}"`} aria-label="Find an issue, a project or something to do" placeholder="Issues, projects, things to do">${ui.room === "phone" ? button("Cancel", "shut", { kind: "plain" }) : ""}</div>
+  return `<dialog class="sheet finder" data-key="finder" aria-label="Find"><div class="findline">${icon("find")}<input id="findtext" type="text" autocomplete="off" data-in="find" data-value="${esc(ui.find.text)}" role="combobox" aria-expanded="true" aria-controls="hits" ${at < 0 ? "" : `aria-activedescendant="hit${at}"`} aria-label="Find an issue, a project, a Line or something to do" placeholder="Issues, projects, Lines, things to do">${ui.room === "phone" ? button("Cancel", "shut", { kind: "plain" }) : ""}</div>
     <div id="hits" role="listbox" aria-label="Found" data-scroll>${groups.map(([name, xs]) => `<div role="group" aria-label="${name}" data-key="g${name}"><h3 aria-hidden="true">${name}</h3>${xs.map((h) => { k++; return `<div id="hit${k}" data-key="h${esc(h.id)}" role="option" aria-selected="${k === at}" data-do="hit" data-pick="${esc(h.id)}">${h.sym ?? ""}<span>${h.label}</span><small>${h.small ?? ""}</small>${h.key ? `<kbd>${esc(keyText(h.key))}</kbd>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="none">Nothing found.</p>`}</div></dialog>`;
 }
 

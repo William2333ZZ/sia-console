@@ -1,0 +1,159 @@
+// The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
+import { needsYou } from "./work.js";
+import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, stands } from "./parts.js";
+import { kindOf } from "./buttons.js";
+import { sec, missing, unread } from "./views.js";
+
+const MIN = 60_000;
+const waitWords = (n) => `${n} ${n === 1 ? "waits" : "wait"} for you`;
+const sentence = (xs) => [...xs.slice(0, -1), `${xs.length > 1 ? "and " : ""}${xs.at(-1)}`].join(", ");
+const first = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const small = (text, kind = "") => (text ? `<small ${kind ? `class="${kind}"` : ""}>${text}</small>` : "");
+/** Where the stations of a Line are not known, its issues are on the Line, and that is all one can say. */
+const ON_LINE = { name: "On the Line", usual: null };
+
+const about = (s, ui, l) => { const ways = waysOf(s, l); return { s, ui, l, ways, floor: floorOf(s, l, ways), shared: isShared(s, l) }; };
+/** Whose an issue is, where issues of several projects go over the Line. */
+const whose = ({ s, shared }, id) => (shared ? esc(project(s, id)?.name ?? "") : "");
+const nameAt = (l, k) => l.steps[k]?.name ?? "a station that is not known";
+/** Why an issue is at this station another time. */
+const cameBack = (l, v) => (v.out === "failed" ? `Did not work at ${nameAt(l, v.step)} before` : v.wait ? "Went back after your answer" : `Sent back by ${nameAt(l, v.step)}`);
+/** The way that came off the Line last, or null. */
+const lastOut = ({ ways }) => ways.filter((w) => w.end === "out").reduce((a, b) => (a && a.at >= b.at ? a : b), null);
+
+/** What happens to an issue where it stands. `says` fills a card, `short` one line. Only what stands still for the person has a sign. */
+function standing(c, { i, at, k, after }) {
+  const { s, l } = c, who = whose(c, i.project), last = (time) => small([who, time].filter(Boolean).join(", "));
+  if (i.state === "needs") {
+    const time = age(s, i.since), word = (t) => small(`${icon(kindOf(i))}<span><b>${wordOf(i)}</b>${t ? `, ${t}` : ""}</span>`, `lamp-word k-${kindOf(i)}`);
+    return { says: who ? word("") + last(time) : word(time), short: word(time) };
+  }
+  const { took, usual, slow } = stands(s, at?.from, l.steps[k]?.usual), by = after ? esc(cameBack(l, after)) : "", doing = inline(reports(s, i));
+  const time = !at || at.idle ? "" : took < 1 ? "just arrived" : slow ? `<b>${span(took)}, usually ${span(usual)}</b>` : span(took);
+  const sent = by && small(`${icon("sent")}<span><b>${by}</b>${after.why ? `: ${inline(after.why)}` : ""}</span>`, "sent");
+  return {
+    says: sent + (who ? small(doing) + last(time) : small([doing, time].filter(Boolean).join(", "))),
+    short: by ? small([`<b>${by}</b>`, time].filter(Boolean).join(", ")) : slow || !doing ? small(time) : small(`<span>${doing}</span>${time ? `,&nbsp;${time}` : ""}`, "doing"),
+  };
+}
+
+// ---- All Lines.
+export function linesPage(s, ui) {
+  if (!s.asOf) return unread(s, "Lines");
+  const lines = linesOf(s), { stopped } = s.settings;
+  if (lines.length === 1) return linePage(s, ui, lines[0].id);
+  const all = lines.map((l) => about(s, ui, l)), here = all.flatMap((c) => c.floor.here), waits = here.filter(({ i }) => i.state === "needs").length, going = here.length - waits;
+  const facts = [going && `${going} in work`, waits && `${waits} ${waits === 1 ? "stands" : "stand"} still for you`].filter(Boolean).join(", ");
+  return { title: "Lines", sub: stopped ? `Everything stands still until ${esc(stopped.until)}.` : facts ? `${facts}.` : !lines.length ? "" : knowsWork(s) ? "Nothing is on the Lines." : "Not known what is on the Lines.",
+    body: lines.length ? `<div class="floor">${all.map(track).join("")}</div>` : `<p class="none">SIA’s data does not describe its Lines.</p>` };
+}
+/** What of a Line one should know when nothing is on it. */
+function quietSays({ s, l, floor: { next, asked, out }, ...c }) {
+  const before = lastOut(c), came = out.length ? `${out.length} finished since yesterday` : before ? `the last one finished ${ago(s, before.at)}` : !knowsWork(s) ? "" : s.workWhole ? "nothing came off it yet" : "nothing came off it lately";
+  const facts = [next.length && `${next.length} up next`, asked.length && waitWords(asked.length), came].filter(Boolean).join(", ");
+  return [knowsWork(s) ? "Nothing on it." : "Not known what is on it.", facts && `${first(facts)}.`, !l.steps.length && esc(l.unsure)].filter(Boolean).join(" ");
+}
+function track(c) {
+  const { s, l, floor: f } = c, name = `<h2><a href="#/line/${esc(l.id)}">${esc(l.name)}${icon("go", "goto")}</a></h2>`;
+  if (!f.here.length) return `<section class="line quiet" data-key="${esc(l.id)}"><header>${name}</header><ol class="rail" aria-label="Its stations">${l.steps.map((x, k) => `<li class="stop" data-key="s${k}"><h3>${esc(x.name)}</h3></li>`).join("")}</ol><small>${quietSays(c)}</small></section>`;
+  const r = recordOf(l, c.ways), steps = l.steps.length ? l.steps : [ON_LINE], lost = f.here.filter((y) => y.k === null), next = f.next[0], last = f.out[0];
+  const end = (i, says) => (i ? `<a class="end" href="${link(i)}" data-glide="${esc(i.key)}"><span>${inline(i.title)}</span>${small(says)}</a>` : "");
+  const count = (n, known) => (known ? n : `<span aria-hidden="true">?</span>`), said = (n, known) => (known ? `${n} up next` : "Not known how many are up next"), known = knowsNext(s, l) || f.next.length > 0;
+  return `<section class="line" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight} of the last ${r.ended.length} went straight through`) : ""}</header>
+    ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lost.length ? `<div class="lost"><p class="note">At which station ${lost.length === 1 ? "this one stands" : "these stand"} is not known.</p><ul class="pieces">${lost.map((y) => piece(c, y)).join("")}</ul></div>` : ""}
+    <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
+      <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${said(f.next.length, known)} on ${esc(l.name)}">${count(f.next.length, known)}</a>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</li>
+      ${steps.map((x, k) => station(c, x, k)).join("")}
+      <li class="stop out"><h3>Finished <small>since yesterday</small></h3><b class="count">${f.out.length}</b>${end(last, last && [whose(c, last.project), ago(s, last.doneAt)].filter(Boolean).join(", "))}</li>
+    </ol></section>`;
+}
+const piece = (c, y) => `<li class="piece ${y.i.state === "needs" ? "lit" : ""}" ${attrs(y.i)}><a class="main" href="${link(y.i)}"><span class="t">${inline(y.i.title)}</span>${standing(c, y).says}</a></li>`;
+const pieces = (c, ys, rest = "") => `<ul class="pieces">${ys.map((y) => piece(c, y)).join("")}${rest}</ul>`;
+function station(c, x, k) {
+  const here = c.floor.here.filter((y) => y.k === k), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, waits = forYou(here);
+  const key = `at${c.l.id}/${k}`, most = x === ON_LINE ? 12 : 4, all = c.ui.open.has(key) || here.length <= most, rest = all ? [] : here.slice(most - 1), more = forYou(rest);
+  const show = rest.length ? `<li class="rest" data-key="rest"><button type="button" class="btn plain small" data-do="open" data-open="${esc(key)}">${rest.length} more${more === rest.length ? " for you" : more ? `, ${more} for you` : ""}</button></li>` : "";
+  return `<li class="stop ${here.length ? "busy" : ""} ${waits ? "lit" : ""}" data-key="s${k}"><h3>${esc(x.name)}${waits ? ` <b>${waitWords(waits)}</b>` : ""}</h3><i class="lamp"></i>${here.length ? pieces(c, here.slice(0, here.length - rest.length), show) : `<span class="sr">Nothing here</span>`}</li>`;
+}
+
+// ---- One Line: whether to trust it, where the time goes, and what it should do better.
+export function linePage(s, ui, id) {
+  const l = s.lines.find((x) => x.id === id);
+  if (!l) return s.asOf ? missing() : unread(s, "Lines");
+  const c = about(s, ui, l), r = recordOf(l, c.ways), lines = linesOf(s), what = esc(l.what ?? ""), isLong = what.length > 80; // the bar has one row
+  return { title: l.name, sub: isLong ? "" : what, back: lines.length === 1 && lines[0] === l ? null : ["Lines", "#/lines"], body: `${isLong ? `<p class="intro">${what}</p>` : ""}<p class="record">${recordSays(c, r)}</p>${lately(c)}${stations(c, r)}` };
+}
+/** The title of an issue on its way. One that is in no list stands without a link. */
+const named = (s, way) => { const i = find(s, way.id), title = inline(way.title ?? "Without a title"); return i ? `<a href="${link(i)}">${title}</a>` : title; };
+function recordSays({ s, l }, { ended, straight, back, failed, yes }) {
+  const n = ended.length, b = back.length, time = l.usual ? `<span>Usually ${span(l.usual)}${yes >= 1 ? `, and then ${span(yes)} until your yes` : ""}.</span>` : "";
+  if (!n) return !knowsWork(s) ? "What came off this Line is not known." : s.workWhole ? "Nothing came off this Line yet." : "Nothing came off this Line lately.";
+  if (n === 1) return `The last issue ${straight ? "went straight through" : b ? "went back and came through" : "did not work"}. ${time}`;
+  if (straight === n) return `All of the last ${n} went straight through. ${time}`;
+  const lost = failed.length && find(s, failed[0].id), bad = `${failed.length} did not work`;
+  return `Of the last ${n}, ${sentence([straight && `<b>${straight} went straight through</b>`, b && `${b} went back and came through`, failed.length && (failed.length === 1 && lost ? `<a href="${link(lost)}">${bad}</a>` : bad)].filter(Boolean))}. ${time}`;
+}
+/** What is on the Line and what was there lately. Its stations make the rows, so without them there is only what is on it now. */
+function lately(c) {
+  const { s, l, floor: f, ways } = c, h = l.steps.length ? hoursOf(s, l, ways) : null, last = lastOut(c);
+  const note = [f.next.length && `${f.next.length} up next`, f.here.length && `${f.here.length} on it now`].filter(Boolean).join(", ");
+  if (h) return hours(c, h, last, note);
+  if (f.here.length) return sec("On It Now", `${l.steps.length && knowsWork(s) ? `<p class="none">Nothing moved in the last 24 hours.</p>` : ""}${pieces(c, f.here)}`, { note: f.next.length ? `${f.next.length} up next` : "" });
+  const says = !knowsWork(s) ? "What was on this Line is not known." : last ? `Nothing was on this Line. The last one out was ${named(s, last)}, ${ago(s, last.at)}.` : ways.length ? "Nothing was on this Line." : s.workWhole ? "Nothing was on this Line yet." : "Nothing was on this Line lately.";
+  return sec("The Last 24 Hours", `<p class="none">${says}</p>`, { note });
+}
+/** The last hours, a row for each station. The way of an issue is a stair from the first one to the last, and a step back up where it went back. */
+function hours(c, h, last, note) {
+  const { s, ui, l, floor: f } = c, at = (lane, k) => `--l:${lane};--k:${k}`, mine = (way) => `data-of="${esc(way.id)}"`, same = (way) => (ui.trace === way.id ? "same" : ""), firsts = new Set();
+  const of = (id) => small(whose(c, id), "whose"), without = (text) => text.replace(/[.]$/, "");
+  /** One piece in words, for who points at it or hears the page. */
+  const tells = ({ way, v, j }) => {
+    const i = find(s, way.id), took = span(((v.to ?? s.now) - v.from) / MIN), before = way.visits[j - 1], back = before && ["back", "failed"].includes(before.out) ? ` ${cameBack(l, before)}${before.why ? `: ${without(before.why)}` : ""}.` : "";
+    const does = v.idle ? `Stands still for ${took}. ${without(i?.doing?.[i.step]?.[0] ?? "It goes on by itself")}` : v.wait ? (v.to === null ? `Waits for you, for ${took}` : `Stood still for ${took}, until ${clock(v.to)}`)
+      : v.to === null ? `For ${took}, and it goes on` : `${took}, until ${clock(v.to)}${{ back: ". Sent back", failed: ". It did not work", stopped: ". It was stopped there" }[v.out] ?? ""}${v.why ? `: ${without(v.why)}` : ""}`;
+    return `${l.steps[v.step].name}: ${way.title ?? "Without a title"}${c.shared && project(s, way.project) ? `, ${project(s, way.project).name}` : ""}. ${does}.${back}`;
+  };
+  const bar = (p) => {
+    const { way, v, j } = p, i = find(s, way.id), back = ["back", "failed"].includes(way.visits[j - 1]?.out), says = esc(tells(p)), isFirst = !firsts.has(way.id) && firsts.add(way.id);
+    const inside = `${back && !v.wait ? icon("sent") : ""}<span aria-hidden="true">${v.wait ? "" : back ? "Again" : inline(way.title ?? "")}</span>`;
+    return `<li class="${v.wait ? "stood" : ""} ${v.idle ? "idle" : ""} ${v.to === null ? "on" : ""} ${p.x ? "" : "before"} ${same(way)}" ${mine(way)} data-key="${esc(`${way.id} ${j}`)}" style="--l:${p.lane};left:${p.x.toFixed(2)}%;width:${Math.max(0, p.y - p.x).toFixed(2)}%">${i && ui.room !== "phone" ? `<a href="${link(i)}" ${isFirst ? "" : `tabindex="-1"`} aria-label="${says}" data-tip="${says}">${inside}</a>` : `<span class="bar" role="img" aria-label="${says}">${inside}</span>`}</li>`;
+  };
+  const many2 = ({ ways }) => `${ways.length} more ${ways.length === 1 ? "waits" : "wait"} for you`;
+  const now = h.bands.flatMap((b, k) => [...b.pieces.filter((p) => p.v.to === null).map((p) => { const y = f.here.find((x) => x.i.key === p.way.id); return !y ? "" : `<li class="${same(p.way)}" ${mine(p.way)} style="${at(b.top + p.lane, k)}" data-key="${esc(p.way.id)}">${small(esc(b.step.name), "at")}<a href="${link(y.i)}">${inline(y.i.title)}</a> <span class="state-line">${standing(c, y).short}${of(y.i.project)}</span></li>`; }),
+    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<a href="#/">${many2(b.more)}</a></li>` : ""]).join("");
+  const lost = f.here.filter((y) => y.k === null), left = h.out[0]?.way ?? last;
+  const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</li>`;
+  return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${ui.trace ? "tracing" : ""} ${s.settings.stopped ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1}">
+    <div class="plot"><div class="axis" aria-hidden="true">${ticks(h, s.now).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>
+      <div class="joins" aria-hidden="true">${h.joins.map((j) => { const up = j.a > j.b, [a, ka, b, kb] = up ? [j.b, j.kb, j.a, j.ka] : [j.a, j.ka, j.b, j.kb]; return `<i class="${j.back ? "back" : ""} ${same(j.way)}" ${mine(j.way)} data-key="${esc(`${j.way.id} ${j.j}`)}" style="left:${j.x.toFixed(2)}%;--a:${a};--ka:${ka};--b:${b};--kb:${kb}"></i>`; }).join("")}</div>
+      <ol class="bands">${h.bands.map((b, k) => `<li data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${many2(b.more)} here"></span></li>` : ""}</ol></li>`).join("")}
+        <li data-key="out" style="${at(h.lanes - 1, l.steps.length)};--n:1"><h3>Finished</h3><ol>${h.out.map(({ way, x }) => `<li class="came ${same(way)}" ${mine(way)} data-key="${esc(way.id)}" style="--l:0;left:${x.toFixed(2)}%"><span class="bar" role="img" aria-label="${esc(`Finished at ${clock(way.at)}: ${way.title ?? "Without a title"}`)}">${icon("check")}</span></li>`).join("")}</ol></li></ol></div>
+    <ul class="nows" aria-label="On it now">${now}${end}</ul></div>${lost.length ? `<p class="note">At which station ${lost.length === 1 ? "one of them stands" : `${lost.length} of them stand`} is not known: ${lost.map((y) => `<a href="${link(y.i)}">${inline(y.i.title)}</a>`).join(", ")}</p>` : ""}`, { note, kind: "past" });
+}
+/** Round times of the clock. They move with the hours. */
+function ticks({ hours, from }, now) {
+  const by = { 1: 15, 3: 30, 8: 120, 24: 360 }[hours] * MIN, out = [];
+  for (let t = new Date(from).setHours(0, 0, 0, 0); t < now; t += by) { const x = ((t - from) / (now - from)) * 100; if (x >= 0 && x < 93) out.push([x, clock(t)]); }
+  return out;
+}
+
+const TIMES = ["", "", "twice, ", "three times, "];
+const left = { back: "sent back", failed: "did not work" };
+function stations(c, r) {
+  const { s, ui, l, ways } = c, seen = l.steps.map((x, k) => stationOf(ways, r.ended, k)), most = Math.max(...l.steps.map((x) => x.usual ?? 0)), known = l.steps.some((x) => x.usual), caught = seen.some((f) => f.caught.length);
+  // The first station has nothing to look at yet and SIA's own ones judge nothing by themselves, so of these only what did not pass is worth its place.
+  const passed = l.steps.map((x, k) => { const { saw, first } = seen[k]; return !saw || (first === saw && (x.own || !k)) ? "" : first < saw || saw < 3 ? `${first} of ${saw} passed` : `All ${saw} passed`; }), tries = passed.some(Boolean);
+  const rows = l.steps.map((x, k) => {
+    const f = seen[k], key = `caught${l.id}/${k}`, shown = ui.open.has(key) ? f.caught : f.caught.slice(0, 2);
+    const more = f.again ? `then once more for ${f.again} of ${f.saw}` : k === l.steps.length - 1 && r.yes >= 1 ? `then ${span(r.yes)} until your yes` : "";
+    return `<tr data-key="s${k}"><th scope="row"><b>${esc(x.name)}</b>${small([esc(x.does ?? ""), x.own && "Nothing can skip it."].filter(Boolean).join(" "))}</th>
+      ${known ? `<td data-label="Usually">${x.usual === null ? small("Not known") : `<span class="took"><i style="width:${Math.max(1.5, (x.usual / most) * 100).toFixed(1)}%"></i></span>${span(x.usual)}${small(more)}`}</td>` : ""}
+      ${tries ? `<td data-label="At the first try">${passed[k]}</td>` : ""}
+      ${caught ? `<td data-label="Did not pass lately">${shown.length ? `<ul>${shown.map(({ way, last, times }) => `<li data-key="${esc(way.id)}">${last.why ? `<span>${inline(last.why)}</span>` : ""}<span>${named(s, way)}</span>${small(`${last.asked ? "went back after your answer" : left[last.out]}, ${TIMES[times] ?? `${times} times, `}${ago(s, last.to)}`)}</li>`).join("")}</ul>${f.caught.length > shown.length ? button(`Show ${f.caught.length - shown.length} More`, "open", { kind: "plain small", data: `data-open="${esc(key)}"` }) : ""}` : ""}</td>` : ""}</tr>`;
+  }).join("");
+  const says = l.unsure ? `<p class="note">${esc(l.unsure)}</p>` : "";
+  if (!rows) return sec("Stations", says || `<p class="none">The stations of this Line are not known.</p>`);
+  const heads = ["Station", known && "Usually", tries && "At the first try", caught && "Did not pass lately"].filter(Boolean);
+  return sec("Stations", `<table class="stations"><thead><tr>${heads.map((x) => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>${says}`);
+}

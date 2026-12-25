@@ -45,12 +45,13 @@ function fill(n) { if (n.nodeType === 1) { set(n); n.querySelectorAll("[data-val
 // ---- Lists change calmly: what moves glides to its new place, what is new fades in.
 // An issue can stand in two lists of a view. Only the first one that is seen glides.
 const firsts = (root) => { const seen = new Map(); for (const e of root.querySelectorAll("[data-glide]")) if (!seen.has(e.dataset.glide) && e.getClientRects().length) seen.set(e.dataset.glide, e); return seen; };
-const places = (root) => new Map([...firsts(root)].map(([key, e]) => [key, e.getBoundingClientRect().top]));
+const places = (root) => new Map([...firsts(root)].map(([key, e]) => [key, e.getBoundingClientRect()]));
 function glide(root, before) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const [key, e] of firsts(root)) {
-    const was = before.get(key), now = e.getBoundingClientRect().top;
-    if (was === undefined) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
-    else if (Math.abs(was - now) > 1) e.animate([{ transform: `translateY(${was - now}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
+    const was = before.get(key), now = e.getBoundingClientRect(), x = was && was.left - now.left, y = was && was.top - now.top;
+    if (!was) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+    else if (Math.abs(x) > 1) e.animate([{ transform: `translate(${x}px, ${y}px)`, zIndex: 2 }, { transform: "none", zIndex: 2 }], { duration: 560, easing: "cubic-bezier(.32,.72,0,1)" }); // an issue goes on to the next station, and one should see where to
+    else if (Math.abs(y) > 1) e.animate([{ transform: `translateY(${y}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
   }
 }

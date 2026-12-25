@@ -35,6 +35,7 @@ const PATHS = {
   projects: `<path d="M3.8 14.2V2.4M3.8 3.2h8.6l-2 2.9 2 2.9H3.8"/>`, next: `<path d="M6.4 4h7.2M6.4 8h7.2M6.4 12h7.2M2.6 2.8v2.6M2.2 8h1M2.2 12h1"/>`,
   lines: `<circle cx="3.2" cy="8" r="1.8"/><circle cx="12.8" cy="8" r="1.8"/><circle class="solid" cx="8" cy="8" r="1.8"/><path d="M5 8h1.2M9.8 8H11"/>`,
   find: `<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.3 3.3"/>`, plus: `<path d="M8 2.8v10.4M2.8 8h10.4"/>`, more: `<path class="dots" d="M3.4 8h.01M8 8h.01M12.6 8h.01"/>`,
+  sent: `<path d="M5.8 3 2.6 6.2l3.2 3.2M3 6.2h6.6a3.6 3.6 0 0 1 0 7.2H6.4"/>`,
   back: `<path d="M10 2.8 4.8 8l5.2 5.2"/>`, go: `<path d="m6 3.2 4.8 4.8L6 12.8"/>`, up: `<path d="m3 10 5-5 5 5"/>`, down: `<path d="m3 6 5 5 5-5"/>`, pick: `<path d="m5 6.2 3-3 3 3M5 9.8l3 3 3-3"/>`,
   sidebar: `<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2.4"/><path d="M6.2 2.8v10.4"/>`, check: `<path d="m3.2 8.4 3 3L12.8 5"/>`, close: `<path d="m4 4 8 8M12 4l-8 8"/>`,
   question: `<circle cx="8" cy="8" r="6.2"/><path d="M6.2 6.4a1.85 1.85 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3M8 11.4h.01"/>`, review: `<path d="M1.6 8S3.9 3.9 8 3.9 14.4 8 14.4 8 12.1 12.1 8 12.1 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>`,
@@ -64,14 +65,23 @@ export const NO_REASON = "SIA gave no reason.";
 export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? `Its goal is kept in <code>${esc(p.goal.repo)}</code>` : p.id === SIA_ITSELF ? "SIA’s work on itself" : p.goal.text === "" ? "No goal yet" : "Its goal is not known here");
 
 // ---- Work on its way.
-export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { name: "", usual: null, steps: [] };
+const MIN = 60_000;
+/** Minutes in words: "10 s", "13 min", "1 h 40 min", "3 d". They never break over two lines. */
+export const span = (min) => (min * 60 < 1 ? "under 1 s" : min * 60 < 59.5 ? `${Math.round(min * 60)} s` : min < 59.5 ? `${Math.round(min)} min` : min < 2880 ? `${Math.floor(Math.round(min) / 60)} h${Math.round(min) % 60 ? ` ${Math.round(min) % 60} min` : ""}` : `${Math.floor(min / 1440)} d`).replaceAll(" ", "\u00a0");
+/** How many minutes something stands at a station, against what is `usual` there. `slow`: much longer. */
+export const stands = (s, from, usual) => { const took = (s.now - from) / MIN; return { took, usual, slow: Boolean(usual) && took > 2 * usual && took > usual + 2 }; };
+/** What a Line is called inside a sentence. Some have the word in their name already. */
+export const lineName = (l) => (/\bline\b/i.test(l.name) ? l.name : `the Line ${l.name}`);
+/** The station that reads the change, by its name when it is the only one of that kind. */
+export const reviewOf = (s, i) => { const xs = stepsOf(s, i).filter((x) => x.judges); return xs.length === 1 ? xs[0].name : "the review"; };
+export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { id: null, name: "", usual: null, steps: [] };
 /** The station that it is at. SIA's data does not name the stations of every Line. */
-export const stepNow = (s, i) => stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)] ?? { name: "", does: null };
-export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${s.settings.stopped ? "still" : ""}" role="img" aria-label="Station ${Math.min(i.step + 1, steps.length)} of ${steps.length}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
+export const stepNow = (s, i) => (i.step === null ? null : stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)]) ?? { name: "", does: null };
+export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${s.settings.stopped ? "still" : ""}" role="img" aria-label="${i.step === null ? "Station not known" : `Station ${Math.min(i.step + 1, steps.length)} of ${steps.length}`}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
 export const nowDoing = (s, i) => (s.settings.stopped ? "Stands still" : doingNow(s, i));
-/** In a row the station is named already. So only what is said of this very issue is worth its place. */
-const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
-/** How long it still takes, where the usual time of the Line is known. */
+/** Where the station is named already, only what is said of this very issue is worth its place. */
+export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
+/** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. */
 export function timing(s, i) {
   const { usual, steps } = lineOf(s, i), took = Math.floor((s.now - i.since) / 60_000);
   if (s.settings.stopped) return `Goes on at ${esc(s.settings.stopped.until)}`;

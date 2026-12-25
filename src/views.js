@@ -5,7 +5,8 @@ import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, 
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
-const sec = (title, inside, { act = "", kind = "", note = "" } = {}) => (title && inside ? `<section class="sec ${kind}" data-key="s${title.replace(/\W/g, "")}"><header><h2 tabindex="-1">${title}</h2>${note ? `<small>${note}</small>` : ""}${act}</header>${inside}</section>` : "");
+/** A part of a view under a heading of its own. */
+export const sec = (title, inside, { act = "", kind = "", note = "" } = {}) => (title && inside ? `<section class="sec ${kind}" data-key="s${title.replace(/\W/g, "")}"><header><h2 tabindex="-1">${title}</h2>${note ? `<small>${note}</small>` : ""}${act}</header>${inside}</section>` : "");
 const list = (rows, kind = "") => (rows.length ? `<ul class="rows ${kind}">${rows.join("")}</ul>` : "");
 const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -139,27 +140,6 @@ export function nextPage(s, ui) {
   return { title: "Up Next", sub: stopped ? `Goes on at ${esc(stopped.until)}. You can sort and ask meanwhile.` : paused ? "Paused. Nothing new starts." : atOnce === null ? "" : free && q.length ? "A place is free. The first one that waits for nothing starts in a moment." : `${atOnce} at once. The first one starts when a place is free.`,
     body: `<ol class="rows box queue">${q.map(row).join("") || `<li class="none">Nothing waits in line.</li>`}</ol>
     ${group("You Kept These for Later", kept, "kept", "", true)}${s.projects.map((p) => [p, fresh(p)]).sort((x, y) => x[1].length - y[1].length).map(([p, xs]) => group(`Suggested for ${esc(p.name)}`, xs, `of${p.id}`, xs.length > 7 ? `${xs.length}, the newest first` : "")).join("")}` };
-}
-
-// ---- The Lines: a row for each Line, a column for each station, and every issue where it stands.
-export function linesPage(s, ui) {
-  if (!isRead(s)) return unread(s, "Lines");
-  const onLine = (i) => !i.key.startsWith("matter:"); // something that SIA only wants seen is on no Line
-  const lines = s.lines.filter((l) => s.projects.some((p) => p.lines.includes(l.id)) || s.issues.some((i) => i.line === l.id && onLine(i) && ["working", "needs", "queued"].includes(i.state))), steps = [];
-  for (const l of lines) { let at = -1; for (const x of l.steps) { const k = steps.findIndex((y) => y.id === x.id); if (k < 0) steps.splice(++at, 0, x); else at = k; } }
-  const at = (l) => s.issues.filter((i) => i.line === l.id && (i.state === "working" || (i.state === "needs" && i.begun))), here = (l, x) => at(l).filter((i) => l.steps[Math.min(i.step, l.steps.length - 1)].id === x.id);
-  const chip = (i) => `<li data-key="${esc(i.key)}" data-glide="${esc(i.key)}"><a href="${link(i)}"><span class="t">${inline(i.title)}</span></a>${i.state === "needs" ? state(i, i.need.kind === "failed" ? "Did not work" : "Waits for you") : ""}</li>`;
-  const chips = (xs) => `<ul>${xs.map(chip).join("")}</ul>`;
-  const facts = (l) => { const q = queued(s).filter((i) => i.line === l.id).length, d = done(s).filter((i) => i.line === l.id && s.now - i.doneAt < 864e5).length;
-    const asked = needsYou(s).filter((i) => i.line === l.id && onLine(i) && !i.begun); // what has not begun is at no station yet
-    return [q && `${q} up next`, asked.length && `<a href="${link(asked[0])}">${asked.length} ${asked.length === 1 ? "waits" : "wait"} for ${asked.every(isAsked) ? "your yes" : "you"}</a>`, d && `${d} done since yesterday`].filter(Boolean).join(", "); };
-  const cell = (l, x) => { const has = l.steps.some((y) => y.id === x.id), inside = has ? here(l, x) : []; return ui.room === "mac" ? `<td class="${has ? "" : "no"}">${has ? (inside.length ? chips(inside) : `<span class="sr">Nothing</span>`) : `<span aria-hidden="true">—</span><span class="sr">${esc(l.name)} has no such station</span>`}</td>` : has ? `<li data-key="${esc(x.id)}"><h3>${esc(x.name)}</h3>${inside.length ? chips(inside) : `<small>Free</small>`}</li>` : ""; };
-  // Where the stations of a Line are not known, its work stands beside its name.
-  const cells = (l) => (l.steps.length ? steps.map((x) => cell(l, x)).join("") : ui.room === "mac" ? `<td class="no" colspan="${steps.length || 1}">${chips(at(l))}</td>` : `<li>${chips(at(l))}</li>`);
-  const about = (l) => [esc([l.what, l.usual && `Usually ${l.usual} min.`].filter(Boolean).join(" ")), facts(l), esc(l.unsure ?? "")].filter(Boolean).map((x) => `<small>${x}</small>`).join("");
-  return { title: "Lines", sub: s.settings.stopped ? `Work stands still until ${esc(s.settings.stopped.until)}.` : "", body: `<p class="intro">An issue goes through the stations of its Line.</p>
-    ${!lines.length ? `<p class="none">SIA’s data does not describe its Lines.</p>` : ui.room === "mac" ? `<table class="lines"><thead><tr><th scope="col">Line</th>${steps.map((x) => `<th scope="col">${esc(x.name)}</th>`).join("")}</tr></thead><tbody>${lines.map((l) => `<tr data-key="${esc(l.id)}"><th scope="row"><b>${esc(l.name)}</b>${about(l)}</th>${cells(l)}</tr>`).join("")}</tbody></table>`
-      : lines.map((l) => `<section class="oneline" data-key="${esc(l.id)}"><h2>${esc(l.name)}</h2>${about(l)}<ol>${cells(l)}</ol></section>`).join("")}` };
 }
 
 // ---- One issue. First comes what the person needs in its state, then what proves it, then the rest.

@@ -17,7 +17,7 @@ const need = { text: null, options: [], lean: null, why: null, tried: null, sugg
 /** What waits, one of each kind. */
 export const question = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(30), can: ["answer", "drop"], ...i, need: { ...need, kind: "question", text: "Which format?", options: ["Text", "JSON"], lean: "Text", why: "Both are easy.", whole: "Which format?\n\nBoth are easy.\n\nChoices:\n- Text\n- JSON", item: { n, digest: `i${n}`, takes: ["answer"], starts: false }, ...more } });
 export const mayStart = (n, i = {}) => question(n, { text: "May SIA start this?", options: ["Start it", "Do not start it"], lean: null, why: "Why you are asked: SIA proposed it.", whole: "Why you are asked: SIA proposed it.", item: { n, digest: `i${n}`, takes: ["accept", "reject"], starts: true } }, { begun: null, ...i });
-export const review = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(50), step: 1, can: ["drop"], review: { says: null, rounds: 1 }, result: { says: "The list is sorted by date.", tests: { passed: 12, failed: 0, added: 1 }, try: "Open the list.", care: "", note: "## What changed\nThe list is sorted by date.", notice: null, look: null, link: null }, need: { ...need, kind: "review", text: "SIA left the pull request to you.", pull: { name: "Pull request 7", url: "https://github.com/me/my-app/pull/7" }, ...more }, ...i });
+export const review = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(50), step: 2, can: ["drop"], review: { says: null, rounds: 1 }, result: { says: "The list is sorted by date.", tests: { passed: 12, failed: 0, added: 1 }, try: "Open the list.", care: "", note: "## What changed\nThe list is sorted by date.", notice: null, look: null, link: null }, need: { ...need, kind: "review", text: "SIA left the pull request to you.", pull: { name: "Pull request 7", url: "https://github.com/me/my-app/pull/7" }, ...more }, ...i });
 export const failed = (n, i = {}) => issue(n, "needs", { begun: min(80), step: 1, can: ["drop"], tries: 2, need: { ...need, kind: "failed", text: "The check failed: 3 tests.", tried: ["The first try ran out of time."] }, ...i });
 export const working = (n, i = {}) => issue(n, "working", { begun: min(8), since: min(8), can: ["drop", "hold"], files: [{ path: "src/list.js", kind: "changed", plus: null, minus: null, what: null, diff: null }], log: [{ at: min(8), who: null, text: "Began", kind: "step" }], ...i });
 export const queued = (n, i = {}) => issue(n, "queued", { can: ["drop", "hold", "first"], ...i });
@@ -54,7 +54,7 @@ const FULL = {
 export const stateOf = (more = {}, { moves = [], asOf = NOW } = {}) => ({ ...after({ ...FULL, ...more }, moves), asOf });
 export const empty = (more = {}) => stateOf({ ...EMPTY, ...more });
 /** Before anything was read: what is empty in it is not known. */
-export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
+export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
 
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({

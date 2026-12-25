@@ -8,7 +8,7 @@ import { COMMANDS } from "../src/buttons.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { NOW, min, stateOf, empty, unread, uiOf, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -40,7 +40,7 @@ function at(s, hash, more = {}) {
 }
 const inMain = (html) => words(html.split("<main")[1].replace(/^[^>]*>/, "").split("</main>")[0]);
 const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?:button|a)>/gs)].find(([, inside]) => words(inside) === label)?.[0] ?? null;
-const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
+const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
   const all = { full: stateOf(), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
@@ -196,15 +196,83 @@ test("up next: the line in its order, what each one waits for, and what the pers
   assert.match(at(stateOf({ issues: [] }), "#/next").says, /Nothing waits in line\./);
 });
 
-test("the Lines: every issue at its station, and a Line whose stations are not known still has its work", () => {
-  assert.match(at(stateOf(), "#/lines").says, /Line Implement Review Deliver Default Line .*Title 5 Title 3 Waits for you Title 4 Did not work/);
-  const line = { id: "x", name: "A Line that its data does not have", what: null, usual: null, unsure: "What it does is not known.", steps: [] };
-  const { says, phone } = at(stateOf({ lines: [line], issues: [working(5, { line: "x" })] }), "#/lines");
-  for (const x of [says, phone]) assert.match(x, /What it does is not known\. Title 5/);
+// ---------- the Lines ----------
+
+const PAGES = { "my-app": project("my-app", { lines: ["website", "texts"] }), other: project("other", { lines: ["website"] }), itself: project(SIA_ITSELF, { name: "SIA itself", lines: ["own"], can: ["ask"] }) };
+const floor = (issues, work, more = {}) => stateOf({ projects: Object.values(PAGES), lines: [line("own", { name: "Website, SIA itself" }), line("website", { name: "Website" }), line("texts", { name: "Texts" })], issues, work, decided: [], ...more });
+const on = (id, more = {}) => ({ line: id, ...more });
+const LINE = (id) => new RegExp(`<section class="line[^"]*" data-key="${id}">.*?</section>`, "s");
+
+test("the floor: each issue at its station, what comes in, what came off, and a Line with nothing on it is one row", () => {
+  const s = floor(
+    [failed(1, on("website", { step: 1, since: min(4) })), working(2, on("website", { project: "other", since: min(30), begun: min(30), title: "Second" })), queued(3, on("website")), mayStart(4, on("website")), done(5, on("website"))],
+    works(wayOf(1, ["0 90 60 on", "1 60 4 failed"], on("website")), wayOf(2, ["0 30 25 on", "1 25 20 back", "0 20 now"], on("website", { project: "other" })), wayOf(5, ["0 40 30 on", "1 30 10 on", "2 10 5 on"], on("website")), wayOf(6, ["0 400 390 on", "1 390 380 on", "2 380 379 on"], on("texts", { key: null }))),
+  );
+  const { html, says } = at(s, "#/lines"), one = (id) => words(LINE(id).exec(html)[0]);
+  assert.match(says, /Lines 1 in work, 1 stands still for you\./);
+  assert.match(one("website"), /^Website Up next 1 Title 3 my-app 1 waits for your yes Implement Second Sent back by Review other, 20 min Review 1 waits for you Title 1 Did not work my-app, 4 min Deliver Nothing here Finished since yesterday 1 Title 5 my-app, 5 min ago$/);
+  assert.match(one("texts"), /^Texts Implement Review Deliver Nothing on it\. The last one finished 6 h ago\.$/);
+  assert.match(one("own"), /^Website, SIA itself .*Nothing on it\. Nothing came off it yet\.$/);
+  assert.ok(html.indexOf('data-key="texts"') < html.indexOf('data-key="own"'), "SIA's own Line comes last");
+  assert.match(one("website"), /\bSent back by Review\b/);
+  for (const [, tag] of html.matchAll(/<li class="piece[^"]*" ([^>]*)>/g)) assert.match(tag, /data-saw="[^"]+"/, "a piece carries what the person saw");
 });
 
-test("what stands at a station is said, and never who is at it", () => {
-  for (const hash of VIEWS) assert.doesNotMatch(at(stateOf(), hash).says, /\bagent \d|\bAgents\b/i, hash);
+test("the floor: more than four at one station are folded, and how many of them wait is said", () => {
+  const many = [...Array.from({ length: 5 }, (_, k) => failed(k + 1, on("website", { step: 0 }))), working(7, on("website")), working(8, on("website"))], s = floor(many, []);
+  assert.match(at(s, "#/lines").says, /Implement 5 wait for you .*Title 3 Did not work my-app, \d+ min 4 more, 2 for you/);
+  assert.match(at(s, "#/lines", { open: new Set(["atwebsite/0"]) }).says, /Title 8/);
+});
+
+test("not known, none yet and none lately are three things on the floor and on the page of a Line", () => {
+  const GAP = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], older = { workWhole: false };
+  const both = (more) => { const s = floor([], [], more); return [words(LINE("texts").exec(at(s, "#/lines").html)[0]), at(s, "#/line/texts").says]; };
+  for (const [more, row, record, hours] of [
+    [{}, /Nothing on it\. Nothing came off it yet\./, /Nothing came off this Line yet\./, /Nothing was on this Line yet\./],
+    [older, /Nothing on it\. Nothing came off it lately\./, /Nothing came off this Line lately\./, /Nothing was on this Line lately\./],
+    [{ work: null, workWhole: null }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
+    [{ trouble: GAP }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
+  ]) { const [onFloor, page] = both(more); assert.match(onFloor, row); assert.match(page, record); assert.match(page, hours); }
+  const unread = floor([working(2, on("website"))], [], { projects: [{ ...PAGES["my-app"], whole: null }, PAGES.other] });
+  assert.match(at(unread, "#/lines").html, /aria-label="Not known how many are up next on Website"/);
+});
+
+test("a Line whose stations are not known still has its work, and one whose station is not known is on the Line", () => {
+  const bare = line("website", { name: "Website", steps: [], unsure: "This Line's own file cannot be read." });
+  const s = floor([working(2, on("website"))], wayOf(2, ["? 8 now"], on("website")), { lines: [bare, line("texts")] });
+  for (const x of [at(s, "#/lines").says, at(s, "#/lines").phone]) assert.match(x, /This Line's own file cannot be read\. .*On the Line Title 2 my-app, 8 min/);
+  assert.match(at(s, "#/line/website").says, /On It Now Title 2 my-app, 8 min Stations|On It Now Title 2 my-app, 8 min Stations This Line's own file cannot be read\./);
+  const lost = floor([working(2, on("website", { step: null }))], wayOf(2, ["0 9 8 on", "? 8 now"], on("website")));
+  for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station (this one|one of them) stands is not known[.:] Title 2/, hash);
+});
+
+test("with one Line in the home, Lines is the page of that Line", () => {
+  const { says, html } = at(stateOf(), "#/lines");
+  assert.match(says, /Default Line Any change\. .*Of the last 2, 1 went back and came through, and 1 did not work\. Usually 12 min\. The Last Hour 2 up next, 4 on it now/);
+  assert.match(html, /<a href="#\/lines" aria-current="page">/);
+  assert.doesNotMatch(html, /data-do="back0"/);
+  assert.match(at(floor([], []), "#/line/texts").html, /<a href="#\/lines" aria-current="page">[\s\S]*data-do="back0" data-go="#\/lines"/, "one of several leads back to all");
+  assert.match(at(stateOf(), "#/line/none").says, /Not Here Any More/);
+  assert.match(at(stateOf({ lines: [], projects: [project("my-app", { lines: [] })], issues: [] }), "#/lines").says, /SIA’s data does not describe its Lines\./);
+});
+
+test("the page of a Line: how it did, its last hours in words, what each station let pass and what it did not", () => {
+  const { says, html } = at(stateOf(), "#/line/default"), bars = [...html.matchAll(/<li class="([^"]*)" data-of="([^"]*)" data-key="[^"]*" style="--l:[^"]*"><a [^>]*aria-label="([^"]*)"/g)].map(([, kind, id, label]) => [id, kind.trim().split(" ")[0], label]);
+  assert.deepEqual(bars.filter(([id]) => id === "#10").map(([, , label]) => label.replaceAll("\u00a0", " ")), ["Implement: Title 10, my-app. 11 min, until 11:39.", "Implement: Title 10, my-app. 1 min, until 11:49. Sent back by Review.", "Review: Title 10, my-app. 9 min, until 11:48. Sent back.", "Review: Title 10, my-app. 48 s, until 11:49.", "Deliver: Title 10, my-app. 12 s, until 11:50."]);
+  assert.deepEqual(bars.filter(([, kind]) => kind === "stood").map(([id, , label]) => [id, label.replaceAll("\u00a0", " ").split(/[.] ?/)[1]]), [["#1", "Waits for you, for 1 min"], ["#4", "Waits for you, for 4 min"], ["#3", "Waits for you, for 4 min"]]);
+  assert.match(says, /Stations Station At the first try Did not pass lately Implement Is at Implement Review Is at Review 0 of 2 passed Title 4 did not work, 4 min ago Title 10 sent back, 12 min ago Deliver Is at Deliver Nothing can skip it\./);
+  assert.doesNotMatch(says, /Usually Not known|null/);
+  const long = Array.from({ length: 8 }, (_, k) => k), asked = works(...long.map((k) => wayOf(k + 20, [`0 ${k + 100} ${k + 90} on`, `1 ${k + 90} ${k + 80} back`, `0 ${k + 80} ${k + 70} on`, `1 ${k + 70} ${k + 60} asked`, `1w ${k + 60} ${k + 20} on`, `2 ${k + 20} ${k + 19} on`], { key: null })));
+  const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
+  assert.match(busy, /Of the last 8, 8 went back and came through\. Usually 31 min, and then 40 min until your yes\./);
+  assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("the finder has Lines too, and who types the name of one gets it first", () => {
+  const groups = (text) => over.found(floor([working(2, on("website", { title: "Website is slow" }))], []), uiOf("#/", { find: { text, pick: null } })).map(([name, xs]) => [name, xs.map((h) => h.go ?? h.act)]);
+  assert.deepEqual(groups("texts")[0], ["Lines", ["#/line/texts"]]);
+  assert.deepEqual(groups("website").slice(0, 2), [["Lines", ["#/line/website", "#/line/own"]], ["Issues", ["#/i/%232"]]]);
+  assert.ok(!groups("").some(([name]) => name === "Lines"));
 });
 
 // ---------- an issue ----------

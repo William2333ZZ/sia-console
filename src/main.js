@@ -27,7 +27,7 @@ const kept = unsentIn(() => sessionStorage);
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, stopping: false, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, undos: [], redos: [],
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
@@ -232,12 +232,16 @@ function tipShow(e) {
 function tipHide() { clearTimeout(tipTimer); const t = $("tip"); if (!t.hidden) { if (t.matches?.(":popover-open")) t.hidePopover(); t.hidden = true; } }
 const TIPS = "[data-tip]:not([data-tip='']), [data-keyhint]";
 let pointer = "";
+/** Pointing at one piece of an issue's way over a Line shows all of it. */
+function trace(e) { const id = e.target.closest?.("[data-of]")?.dataset.of ?? null; if (id !== ui.trace) { ui.trace = id; draw(); } }
 addEventListener("pointermove", (e) => (pointer = `${e.clientX} ${e.clientY}`), { passive: true });
 addEventListener("pointerover", (e) => {
-  if (e.pointerType === "touch" || pointer === `${e.clientX} ${e.clientY}`) return; // a button that came under a resting pointer says nothing
+  if (e.pointerType === "touch") return;
+  trace(e);
+  if (pointer === `${e.clientX} ${e.clientY}`) return; // a button that came under a resting pointer says nothing
   const t = e.target.closest?.(TIPS); tipHide(); if (t) tipTimer = setTimeout(() => t.isConnected && tipShow(t), 550);
 });
-addEventListener("focusin", (e) => { tipHide(); const t = e.target.closest?.(TIPS); if (t?.matches(":focus-visible") && !/TEXTAREA|INPUT/.test(t.tagName)) tipTimer = setTimeout(() => t.isConnected && document.activeElement === t && tipShow(t), 700); });
+addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.closest?.(TIPS); if (t?.matches(":focus-visible") && !/TEXTAREA|INPUT/.test(t.tagName)) tipTimer = setTimeout(() => t.isConnected && document.activeElement === t && tipShow(t), 700); });
 
 // ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
 let byMouse = "", noticeTimer = 0;

@@ -2,6 +2,7 @@
 // functions of the state that src/desk.js makes. An entry of `s.work` is one visit of an issue to a station, and docs/design.md has what it
 // says. A station is known by its place on the Line, and is null where the data does not describe it.
 import { needsYou, working, queued, progress } from "./work.js";
+import { SIA_ITSELF } from "./projects.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const middle = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? null;
@@ -10,8 +11,11 @@ const onLine = (l) => (i) => i.line === l.id && !i.key.startsWith("matter:"); //
 /** An issue that stands on its Line now: it is in work, or it began and needs the person. */
 const stands = (i) => i.state === "working" || (i.state === "needs" && i.begun !== null);
 
-/** The Lines that a project uses, and those with an issue on them or before them. */
-export const linesOf = (s) => s.lines.filter((l) => s.projects.some((p) => p.lines.includes(l.id)) || s.issues.some((i) => onLine(l)(i) && ["working", "needs", "queued"].includes(i.state)));
+/** The Lines that a project uses, and those with an issue on them or before them. Those that only SIA itself uses come after the others. */
+export function linesOf(s) {
+  const uses = (l, p) => p.lines.includes(l.id) || s.issues.some((i) => i.project === p.id && onLine(l)(i) && ["working", "needs", "queued"].includes(i.state)), own = (l) => !s.projects.some((p) => p.id !== SIA_ITSELF && uses(l, p));
+  return s.lines.filter((l) => s.projects.some((p) => uses(l, p))).sort((a, b) => own(a) - own(b));
+}
 /** Whether issues of more than one project go over a Line. Then each one says whose it is. */
 export const isShared = (s, l) => new Set([...s.projects.filter((p) => p.lines.includes(l.id)).map((p) => p.id), ...s.issues.filter(onLine(l)).map((i) => i.project)]).size > 1;
 /** Whether all work of now is in the state. Where some of the records could not be read, nothing seen is not nothing there. */
@@ -73,7 +77,7 @@ export function roundsAt(visits, k, now) {
 export function floorOf(s, l, ways = waysOf(s, l)) {
   const mine = onLine(l), byId = new Map(ways.map((w) => [w.id, w.visits]));
   const here = [...needsYou(s), ...working(s)].filter((i) => mine(i) && stands(i)).map((i) => {
-    const visits = byId.get(i.key) ?? [], at = visits.at(-1)?.to === null ? visits.at(-1) : null, k = !l.steps.length ? 0 : at ? at.step : Math.min(i.step, l.steps.length - 1);
+    const visits = byId.get(i.key) ?? [], at = visits.at(-1)?.to === null ? visits.at(-1) : null, k = !l.steps.length ? 0 : at ? at.step : i.step === null ? null : Math.min(i.step, l.steps.length - 1);
     return { i, at, k, after: (at && roundsAt(visits, at.step, s.now).at(-1).after) ?? null };
   });
   return { here, next: queued(s).filter(mine), asked: needsYou(s).filter((i) => mine(i) && !stands(i)), out: s.issues.filter((i) => mine(i) && i.state === "done" && s.now - i.doneAt < DAY).sort((a, b) => b.doneAt - a.doneAt) };
@@ -82,7 +86,7 @@ export function floorOf(s, l, ways = waysOf(s, l)) {
 /** The way of one issue through its Line: the stations as `progress` gives them, each with its `rounds`. [] where nothing of it is on record. */
 export function wayOf(s, i) {
   const all = (s.work ?? []).filter((w) => w.way === i.key && w.line === i.line), visits = all.length ? upToNow(all, i) : [];
-  return visits.length ? progress(s, i).map((x, k) => ({ ...x, rounds: roundsAt(visits, k, s.now) })) : [];
+  return !visits.length ? [] : progress(s, i).map((x, k) => { const rounds = roundsAt(visits, k, s.now); return { ...x, state: i.step === null && rounds.at(-1)?.out === "on" ? "done" : x.state, rounds }; });
 }
 
 const ENOUGH = 5; // fewer do not tell what is usual
@@ -96,10 +100,10 @@ export function recordOf(l, ways, most = 20) {
 }
 
 /** What the station `k` did with the issues of a record: how many it `saw`, how many passed at the `first` try, and how many it saw `again` after they
- *  went back. `caught`: the ways that did not pass it lately, the newest first, with the last time and how often. */
+ *  went back. `caught`: of these and of those on the Line now the ones that did not pass it, the newest first, with the last time and how often. */
 export function stationOf(ways, ended, k) {
   const at = (w) => roundsAt(w.visits, k, w.at), saw = ended.map(at).filter((r) => r.length);
-  const caught = ways.map((way) => { const xs = roundsAt(way.visits, k, 0).filter(returned); return { way, last: xs.at(-1), times: xs.length }; }).filter((x) => x.times);
+  const caught = ways.filter((w) => w.end === null || ended.includes(w)).map((way) => { const xs = roundsAt(way.visits, k, 0).filter(returned); return { way, last: xs.at(-1), times: xs.length }; }).filter((x) => x.times);
   return { saw: saw.length, first: saw.filter(([r]) => !returned(r)).length, again: saw.filter((rs) => rs.some((r) => r.after)).length, caught: caught.sort((a, b) => b.last.to - a.last.to) };
 }
 
@@ -115,8 +119,8 @@ function movesOf({ visits, end, at }, now) {
 /**
  * The last hours of a Line, as lanes for each station. They reach back to when the oldest issue in work began, or went on after it stood
  * still. With nothing in work they reach back to the start of the one that moved last. What is older comes in from the edge. null: nothing moved for a day.
- * { hours, from, lanes, bands: [{ step, top, lanes, pieces: [{ way, v, lane, x, y }], more }], joins: [{ way, x, a, b, ka, kb, back }], out: [{ way, x }] }
- * `x` and `y` are percent of the hours, `a` and `b` lanes, `ka` and `kb` stations. `more`: { x, ways }, those that wait there beside the first one, or null.
+ * { hours, from, lanes, bands: [{ step, top, lanes, pieces: [{ way, v, j, lane, x, y }], more }], joins: [{ way, j, x, a, b, ka, kb, back }], out: [{ way, x }] }
+ * `j` is the place of the visit in its way, `x` and `y` are percent of the hours, `a` and `b` lanes, `ka` and `kb` stations. `more`: { x, ways }, those that wait there beside the first one, or null.
  */
 export function hoursOf(s, l, ways) {
   const moved = ways.map((way) => ({ way, ...movesOf(way, s.now) })).filter((m) => m.to > s.now - DAY), going = moved.filter(({ way }) => way.visits.at(-1).to === null && !way.visits.at(-1).wait);
@@ -126,7 +130,7 @@ export function hoursOf(s, l, ways) {
   const seen = ways.filter((way) => way.visits.some((v) => end(v) > from)), places = new Map(), least = (LEAST / 100) * hours * HOUR;
   let top = 0;
   const bands = l.steps.map((step, k) => {
-    const rows = [], all = seen.flatMap((way) => way.visits.filter((v) => v.step === k && end(v) > from).map((v) => ({ way, v }))).sort((a, b) => a.v.from - b.v.from);
+    const rows = [], all = seen.flatMap((way) => way.visits.map((v, j) => ({ way, v, j })).filter(({ v }) => v.step === k && end(v) > from)).sort((a, b) => a.v.from - b.v.from);
     const waits = all.filter(({ v }) => v.wait && v.to === null && !v.idle), more = waits.length > 2 ? waits.slice(1) : []; // many that wait take one lane together, the second one
     const pieces = all.filter((p) => !more.includes(p)).map((p) => {
       if (more.length && rows.length === 1) rows.push(more);
@@ -142,7 +146,7 @@ export function hoursOf(s, l, ways) {
   });
   const joins = seen.flatMap((way) => way.visits.map((v, j) => {
     const next = way.visits[j + 1], a = places.get(v), b = next ? places.get(next) : way.end === "out" ? top : undefined;
-    return a === undefined || b === undefined || a === b || v.to < from || (next && next.from - v.to > MIN) ? null : { way, x: x(v.to), a, b, ka: v.step, kb: next ? next.step : l.steps.length, back: returned(v) };
+    return a === undefined || b === undefined || a === b || v.to < from || (next && next.from - v.to > MIN) ? null : { way, j, x: x(v.to), a, b, ka: v.step, kb: next ? next.step : l.steps.length, back: returned(v) };
   })).filter(Boolean);
   return { hours, from, lanes: top + 1, bands, joins, out: seen.filter((way) => way.end === "out" && way.at > from).sort((a, b) => b.at - a.at).map((way) => ({ way, x: x(way.at) })) };
 }

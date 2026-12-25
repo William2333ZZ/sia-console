@@ -24,7 +24,7 @@ const LATE = "SIA has not answered yet. This page shows what became of it.";
 const notShown = (why) => `${{ [LATE]: "SIA did not answer in time", [LEFT]: "The page was opened again while this was sent" }[why] ?? "The page's server went away while this was sent"}, and SIA's records do not show it. Look whether it is there before you do it again.`;
 
 const EMPTY = {
-  now: 0, projects: [], issues: [], lines: [], work: null, decided: [], found: [], trouble: [],
+  now: 0, projects: [], issues: [], lines: [], work: null, workWhole: null, decided: [], found: [], trouble: [],
   settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null,
 };
 

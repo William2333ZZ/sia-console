@@ -1,6 +1,6 @@
 ---
 name: SIA
-description: "A work app for one person who follows several projects. A quiet window in one hue: ink with violet in it, hairlines and fills made of that same ink, one violet for what can be done, and a serif name that SIA puts under what it decided alone."
+description: "A work app for one person who follows several projects. A quiet window in one hue: ink with violet in it, hairlines and fills made of that same ink, one violet for what can be done, one lamp for what waits, and a serif name that SIA puts under what it decided alone."
 
 colors:
   canvas: "#ffffff"
@@ -37,6 +37,8 @@ colors:
   violet-soft-dark: "#2e2850"
   wait: "#9a4a00"
   wait-dark: "#ffa757"
+  wait-soft: "#fdf0df"
+  wait-soft-dark: "#3a2a17"
   bad: "#b8233a"
   bad-dark: "#ff8f96"
   ok: "#17724a"
@@ -96,7 +98,7 @@ spacing:
 size:
   control: 28px
   control-phone: 44px
-  small-control: 22px
+  small-control: 24px
   small-control-phone: 34px
   toolbar: 52px
   sidebar: 224px
@@ -124,6 +126,16 @@ components:
   signature-in-row: { textColor: "{colors.violet}" }
   focus: { borderColor: "{colors.ring}" }
   tick: { textColor: "{colors.ok}" }
+  track: { backgroundColor: "{colors.fill-2}", height: "{spacing.xs}" }
+  lamp: { backgroundColor: "{colors.canvas}", borderColor: "{colors.edge}", rounded: "{rounded.full}", size: "{size.icon}" }
+  lamp-busy: { backgroundColor: "{colors.ink-2}" }
+  lamp-lit: { backgroundColor: "{colors.wait}", borderColor: "{colors.wait-soft}" }
+  piece: { backgroundColor: "{colors.fill}", textColor: "{colors.ink}", typography: "{typography.strong}", rounded: "{rounded.sm}" }
+  piece-lit: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.edge}" }
+  hours-row: { height: "{size.control}" }
+  hours-piece: { backgroundColor: "{colors.fill-2}", textColor: "{colors.ink}", typography: "{typography.small}", rounded: "{rounded.xs}" }
+  hours-piece-now: { backgroundColor: "{colors.violet-soft}", textColor: "{colors.violet}", borderColor: "{colors.violet}" }
+  hours-piece-waits: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.edge}" }
   quote: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
   command: { backgroundColor: "{colors.fill}", textColor: "{colors.ink}", typography: "{typography.code}", rounded: "{rounded.sm}" }
   banner: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
@@ -133,13 +145,15 @@ components:
 
 SIA is opened for three minutes, many times a day. The person decides what waits, sees what happened, and leaves. So the window is quiet and dense, and nothing in it advertises. A ground of its own lies only under what the person can act on as a group: what waits, the line of what comes next, the choices of a question, and a word from SIA about the whole window. Everything else is text on the canvas, parted by hairlines.
 
-Agents decide some things without the person. Under each of those stands the name SIA, in its serif, as under a letter. That is what this window is known by.
+SIA is a factory. An issue passes the stations of a Line, one after the other, and comes out as a finished change. A station says what it does and what is on it. It has no face and no temper. SIA itself does the rest: it proposes, starts, puts changes in and asks.
+
+Two things make this window known. A station that stands still for the person has a lit lamp. And under what SIA decided alone stands its name, in its serif, as under a letter.
 
 ## Colors
 
 There is one hue. The ink has violet in it, and hairlines, fills and secondary text are the same ink, thinner. `accent` fills the one likely action of a view. `violet` is the same colour for text and symbols. A word in it can always be clicked. A symbol may carry it to say that work goes on, and then the word beside it stays in `ink`. `ring` goes around what has the focus, at full strength and 2 px wide.
 
-Three colours carry a state, always beside a symbol and a word: `wait` for what needs the person, `bad` for what did not work, `ok` for what passed.
+Three colours carry a state, always beside a symbol and a word: `wait` for what needs the person, `bad` for what did not work, `ok` for what passed. `wait-soft` lies under an issue that stands still for the person, on the floor and in the hours of a Line, and nowhere else.
 
 The page is light or dark as the system is, until the person chooses one of the two in the SIA menu.
 
@@ -156,6 +170,8 @@ Between 600 and 1000 px every desk size grows by 15 percent. Below 600 px the na
 ## Layout
 
 A wide window has a sidebar, a toolbar with the title and the actions, and one column of work. From 960 px of content a second column holds what is good to know. With room for one column only, what is good to know on Today follows right after what waits, and what is in work comes last.
+
+A Line runs from left to right where 960 px of content are there, and from top to bottom where they are not. The order of the stations and what stands at each stays the same.
 
 Rows line up: the state in words, the title, what matters now, the action. Actions stand at the end. Long choices stand under the text.
 
@@ -178,7 +194,14 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. The button that opens it ends with "…".
 - **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. Words to a question that is gone stand there in a field, with Copy. When more than three things could not be read, two are shown and the rest is asked for.
 - **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button. Where nobody asks for the words any more, the banner still has them.
-- **Quote.** What an agent wrote stands on a ground of its own with a line around it, so that it cannot pass for the words of SIA.
+- **Line on the floor.** One track with a lamp for each station. What is up next stands at its start, and what came off it since yesterday at its end, each with a number and one title. The name of the Line opens its page. A Line with nothing on it is one row, which says when the last issue came off it.
+- **Lamp.** Hollow where nothing is, filled with `ink-2` where something is, `wait` with a glow of `wait-soft` where something stands still for the person. The words beside it say the same.
+- **Piece.** An issue at its station: its title, what happens to it there, its project, and for how long. The project is named only where more than one uses the Line, before the time. When the issue came back, the station that sent it back stands first. A time is strong only when it is much longer than usual. More than four at one station are folded.
+- **Hours.** The last hour of a Line, or as many as its oldest work needs. A row for each station, a piece as long as the issue was there, and a thin line down to where it went next. The right edge is now, and beside it stands what is on the Line, in the same rows. What went back carries an arrow. Pointing at one shows its whole way. On a phone the pieces carry no words, and what is on the Line follows below as a list.
+- **Way.** The stations of an issue from top to bottom, with the time at each visit, whether it went back and when it passed: "Passed at the second try."
+- **Stations.** A row for each: what it does, its usual time with a bar, how many passed at the first try, and what did not pass lately. A column that has nothing to say is not there.
+- **Ask for a Change to This Line….** A quiet button above the stations, below them on a phone. Its sheet says that the wish is for SIA itself and which Line makes the change. It becomes an issue like any other, and its title names the Line.
+- **Quote.** What SIA only quotes stands on a ground of its own with a line around it, so that it cannot pass for the words of SIA.
 
 ## Do's and Don'ts
 
@@ -186,6 +209,9 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - Do keep the answers in sight without scrolling.
 - Do let every act be undone, and then do not ask before it. Where SIA cannot undo it, offer no Undo and promise none. To stop SIA is the one thing that asks first.
 - Do offer only what SIA can carry out for this issue now, in every button, menu and key. Where the person has to go elsewhere, one button takes them there or shows the command.
+- Do say Line, station, issue and project, and no second word for any of them.
+- Do leave out a usual time where fewer than five came off a Line, and the usual wait for a yes where most of them had none.
+- Do say which it is: not known, none yet, or none lately.
 - Do keep the line breaks of a text that somebody decides on, and never cut it on the page of its issue.
 - Don't let a held key do a move twice, or a key answer what nobody can have read yet.
 - Don't let a word go that somebody wrote, unless exactly that text was sent.
@@ -193,6 +219,7 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - Don't put a colour on a surface to decorate it.
 - Don't use the serif for anything but the name.
 - Don't add a sign that needs a legend.
+- Don't give work a face. No name, no picture and no role stands for who did it. The station says where it happened.
 
 ## Responsive Behavior
 
@@ -205,5 +232,8 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 ## Known Gaps
 
 - No pictures: SIA does not record any of a change, and there are none of people or logos of projects.
+- Why something was sent back is not shown, because SIA does not record it for the page.
+- A Line with more than six stations runs from top to bottom everywhere.
+- On a phone a piece of the past in the hours does not say which issue it was. The issue's own page has its way.
 - How far a project is on its goal is not shown, because SIA does not record what the goal asks for one by one.
 - The serif is Bodoni 72, which every Mac has. Elsewhere the next serif of the system stands in for it.

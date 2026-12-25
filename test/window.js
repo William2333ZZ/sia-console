@@ -25,12 +25,16 @@ const closing = [];
 before(async () => { if (CHROME) browser = await chrome(); });
 after(async () => { await browser?.close(); await Promise.all(closing.map((close) => close())); });
 
+const STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "kernel"], ["land", "kernel"]].map(([id, by]) => ({ id, station: id, by, back: null }));
+/** A Line as the data has it: line("default", ["my-app"]). */
+export const line = (name, agencies, more = {}) => ({ name, copy: null, agencies, delivers: "merge", picks: false, keeper_approves: false, kernel_approves: false, triage_approves: [], purpose: "", stations: STATIONS, ...more });
+
 /** A home with Orders 2 and 3 up next, 4 not approved, a question about 5, and 6 that failed; its server; and the page of its link. */
-export async function open({ sia = { items: [QUESTION] }, claude = null, mayApprove, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, issues = [2, 3, 4, 5, 6] } = {}) {
+export async function open({ sia = { items: [QUESTION] }, claude = null, mayApprove, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, issues = [2, 3, 4, 5, 6] } = {}) {
   const root = tempDir(), bin = fakes({ sia, claude }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
   put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(issues.map((n) => [n, issue(n)])) });
   put(join(records, "items.json"), Object.fromEntries([2, 3, 5].map((n) => [n, { approved: true, lock }])));
-  put(join(root, "live.json"), { generated_at: now, records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], runs, older_runs: [], orders: runs.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, whose: Object.fromEntries(runs.map((r) => [r.id, r.order])) } });
+  put(join(root, "live.json"), { generated_at: now, records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], lines, runs, older_runs: [], orders: runs.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, whose: Object.fromEntries(runs.map((r) => [r.id, r.order])) } });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/usr/bin:/bin`; // the server takes it at its start
   const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: mayApprove === undefined ? {} : { mayApprove } }).finally(() => (process.env.PATH = path));

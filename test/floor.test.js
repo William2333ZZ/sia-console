@@ -108,6 +108,7 @@ test("what a station let pass at the first try, what came back to it, and what i
   const s = state([], works(straight(1, 100), straight(2, 200), wayOf(5, ["0 60 50 on", "1 50 45 asked", "1w 45 42 on", "1 42 40 back", "0 40 30 on", "1 30 25 back", "0 25 22 on", "1 22 20 on", "2 20 19 on"]), wayOf(7, ["0 9 8 on", "1 8 7 failed"])));
   const all = ways(s), { ended } = recordOf(LINE, all), at = (k) => { const x = stationOf(all, ended, k); return [x.saw, x.first, x.again, x.caught.map((c) => [c.way.id, c.times, c.last.out, (NOW - c.last.to) / MIN])]; };
   assert.deepEqual([at(0), at(1), at(2)], [[4, 4, 1, []], [4, 2, 0, [["#7", 1, "failed", 7], ["#5", 2, "back", 25]]], [3, 3, 0, []]]);
+  assert.deepEqual(stationOf(all, recordOf(LINE, all, 1).ended, 1).caught.map((c) => c.way.id), ["#7"], "what is older than the record is not lately");
   assert.deepEqual(stationOf([], [], 0), { saw: 0, first: 0, again: 0, caught: [] });
 });
 

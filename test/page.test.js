@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHROME } from "./chrome.js";
-import { QUESTION, at, browser, open } from "./window.js";
+import { QUESTION, at, browser, line, open, run } from "./window.js";
 
 test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
@@ -104,7 +104,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.key("Meta+k");
     await p.type("lines");
     await p.key("Enter");
-    await p.until(`document.querySelector(".lines")`);
+    await p.until(`document.querySelector("main[data-view=lines]")`);
     await p.key("?");
     await p.sees("Keyboard Shortcuts");
     await p.key("Escape");
@@ -133,6 +133,30 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.click("text=Do It…");
     await p.sees(`approve 7`);
     assert.ok(!p.calls().some((c) => c.startsWith("approve")), "the page says no yes of its own");
+    assert.deepEqual(p.faults, []);
+  });
+
+  const ago = (min) => new Date(Date.now() - min * 6e4).toISOString(), visits = (...all) => ({ started: ago(all[0][1]), stations: all.map(([station, from, to]) => ({ station, start: ago(from), end: to === undefined ? null : ago(to) })) });
+  const LONG = "paper-forms-to-web-pages-for-all-offices-in-the-whole-country";
+  const LINES = [line("default", ["my-app"]), line(LONG, ["forms"], { copy: 2, purpose: "It reads each form, plans the pages, draws them and builds them. ".repeat(4) }), line("default", ["sia"], { delivers: "version" })];
+  const TWO = { projects: { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." }, forms: { repo: "me/forms" } } };
+  const WORK = [run(5, 5, "waiting", visits(["implement", 50, 21], ["wait", 21])), run(6, 6, "failed", visits(["implement", 90, 80], ["review", 80, 70])), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4]), ended: null })];
+
+  it("the Lines: an issue stands at its station; a click or Enter opens a Line and the issue, Escape goes back; the finder leads to a Line", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" });
+    assert.match(await p.until(`document.querySelector(".stop.busy.lit")?.innerText`), /Implement\s+1 waits for you\s+Order 5\s+Question/);
+    await p.click("text=Default Line");
+    await at(p, "#/line/default");
+    await p.hover(".nows a");
+    assert.ok(await p.until(`document.querySelectorAll(".bands .same").length`), "pointing at an issue shows its way");
+    await p.click(".nows a");
+    await p.until(`document.querySelector(".issue")`);
+    await p.key("Escape");
+    await at(p, "#/line/default");
+    await p.key("Meta+k");
+    await p.type("all-offices");
+    await p.key("Enter");
+    await at(p, `#/line/${LONG}-2`);
     assert.deepEqual(p.faults, []);
   });
 
@@ -211,13 +235,13 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
   });
 
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
-    const p = await open();
+    const p = await open({ lines: LINES, config: TWO, runs: WORK });
     const tooWide = `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
       return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > innerWidth + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);
-      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/i/%234", "#/i/%235", "#/i/%236"]) {
+      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
         await p.evaluate(`location.hash = "${hash}"`);
         await p.until(`document.querySelector("main h1, .toolbar h1")`);
         assert.deepEqual(await p.evaluate(tooWide), [], `${hash} at ${w} ${look}`);

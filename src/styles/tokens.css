@@ -18,6 +18,7 @@
   --violet: light-dark(#4f3bdc, #a99dff);
   --violet-soft: light-dark(#efecfe, #2e2850);
   --wait: light-dark(#9a4a00, #ffa757);
+  --wait-soft: light-dark(#fdf0df, #3a2a17);
   --bad: light-dark(#b8233a, #ff8f96);
   --ok: light-dark(#17724a, #64cf9a);
   --veil: light-dark(#1b18384d, #00000080);
@@ -42,7 +43,7 @@
 
   --r-xs: .25rem; --r-sm: .4375rem; --r-md: .625rem; --r-lg: .875rem; --r-xl: 1.625rem; --r-full: 62.4375rem;
   --s-xxs: .125rem; --s-xs: .25rem; --s-snug: .375rem; --s-sm: .5rem; --s-md: .75rem; --s-lg: 1rem; --s-xl: 1.5rem; --s-xxl: 2rem; --s-end: 4rem;
-  --z-control: 1.75rem; --z-small-control: 1.375rem; --z-toolbar: 3.25rem; --z-sidebar: 14rem; --z-aside: 17.5rem; --z-state: 7.25rem; --z-icon: 1rem;
+  --z-control: 1.75rem; --z-small-control: 1.5rem; --z-toolbar: 3.25rem; --z-sidebar: 14rem; --z-aside: 17.5rem; --z-state: 7.25rem; --z-icon: 1rem;
   --float: 0 .375rem 1.5rem color-mix(in srgb, var(--veil) 60%, transparent);
   --calm: .32s cubic-bezier(.32, .72, 0, 1);
 }
