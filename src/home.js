@@ -121,6 +121,12 @@ export function firstRun(vm, { program = null, sia = null, leader = true } = {})
   };
 }
 
+/** How a project is connected: { text, command }. `inHome`: the home keeps its Orders itself. */
+export const connectProject = (inHome) =>
+  inHome
+    ? { text: "In a terminal, name the folder of your project. SIA asks for the command that tests it.", command: "sia start <your project's folder>" }
+    : { text: "In a terminal, name the repository of your project and the command that tests it.", command: 'sia project onboard <owner>/<repo> --check "<test command>"' };
+
 /**
  * The first steps, or null when there is nothing to guide. They are for a factory that never ran: there is no data file yet, or the
  * records say that no Run has started. A factory that was seen before, or whose data or Run count cannot be read, is not a first use.
@@ -158,8 +164,8 @@ export function firstSteps({ vm, waiting, chat }) {
       id: "project",
       title: "Add a project",
       done: live && vm.projects.length > 0,
-      text: live && vm.projects.length ? `Registered: ${vm.projects.join(", ")}.` : inHome ? "In a terminal, name the folder of your project. SIA asks for the command that tests it." : "In a terminal, name the repository of your project and the command that tests it.",
-      command: inHome ? "sia start <your project's folder>" : 'sia project onboard <owner>/<repo> --check "<test command>"',
+      ...connectProject(inHome),
+      ...(live && vm.projects.length ? { text: `Registered: ${vm.projects.join(", ")}.` } : {}),
     },
     { id: "order", title: "Say what you want done", done: filed, text: filed ? "An Order is filed." : write, command: "" },
     { id: "approve", title: "Approve it and watch the first Run", done: false, text: "The console never approves an Order; you do, in a terminal. Nothing runs before that. While sia serve works on it, the Run shows up in Factory.", command: "sia approve <number> && sia serve" },

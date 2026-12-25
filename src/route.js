@@ -9,6 +9,7 @@ export const PAGES = [
   { id: "needs", label: "Needs you" },
   { id: "results", label: "Results" },
   { id: "lines", label: "Lines" },
+  { id: "projects", label: "Projects" },
 ];
 
 function decode(part) {
@@ -19,18 +20,22 @@ function decode(part) {
   }
 }
 
-/** "#/runs/a-0315" -> { page: "runs", run: "a-0315", show: "" }; "#/runs?show=failed" names a tab of the list. Any other address is Home. */
+/** "#/runs/a-0315" names a Run, "#/projects/my-app" a project, and "#/runs?show=failed" a tab of the list. Any other address is Home. */
 export function parseRoute(hash) {
   const [path, query = ""] = String(hash ?? "").replace(/^#\/?/, "").split("?");
-  const [page, run = ""] = path.split("/");
-  if (!PAGES.some((p) => p.id === page)) return { page: "home", run: "", show: "" };
-  if (page !== "runs") return { page, run: "", show: "" };
-  return { page, run: decode(run), show: new URLSearchParams(query).get("show") ?? "" };
+  const [page, name = ""] = path.split("/");
+  const route = { page, run: "", project: "", show: "" };
+  if (!PAGES.some((p) => p.id === page)) return { ...route, page: "home" };
+  if (page === "projects") return { ...route, project: decode(name) };
+  if (page !== "runs") return route;
+  return { ...route, run: decode(name), show: new URLSearchParams(query).get("show") ?? "" };
 }
 
-export function routeHref({ page, run = "", show = "" }) {
+export function routeHref({ page, run = "", project = "", show = "" }) {
   if (page === "home") return "#/";
-  return `#/${page}${run ? `/${encodeURIComponent(run)}` : ""}${show ? `?show=${encodeURIComponent(show)}` : ""}`;
+  const name = run || project;
+  return `#/${page}${name ? `/${encodeURIComponent(name)}` : ""}${show ? `?show=${encodeURIComponent(show)}` : ""}`;
 }
 
 export const runHref = (id) => routeHref({ page: "runs", run: id });
+export const projectHref = (name) => routeHref({ page: "projects", project: name });
