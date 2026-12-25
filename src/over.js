@@ -1,0 +1,117 @@
+// What opens above the window: sheets, menus and popovers.
+import { needsYou, draft, search } from "./work.js";
+import { streamingText } from "./chat.js";
+import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, button, tool, typed, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
+import { kindOf, allMoves, movesOf, may, inRow, sia, COMMANDS } from "./buttons.js";
+import { connectSays, wrong } from "./views.js";
+
+const fits = (name, value, k, says, rows = 1) => `<textarea class="fit" rows="${rows}" data-in="${name}" ${k === undefined ? "" : `data-k="${k}"`} data-value="${esc(value)}" aria-label="${says}">${esc(value)}</textarea>`;
+const linesIn = (name, items, says, remove, add, label) => `<div class="lines-in">${items.map(([key, text], k) => `<div data-key="k${key}">${fits(name, text, k, `${says} ${k + 1}`)}${tool("close", remove, `Remove ${says.toLowerCase()} ${k + 1}`, { kind: "plain", data: `data-k="${k}"` })}</div>`).join("")}${button(label, add, { kind: "plain" })}</div>`;
+
+// ---- Sheets.
+const sheet = (key, title, inside, foot = "", kind = "") => `<dialog class="sheet ${kind}" data-key="${key}" aria-labelledby="${key}h"><header><h2 id="${key}h" tabindex="-1">${title}</h2>${tool("close", "shut", "Close", { kind: "plain", key: "Esc" })}</header><div class="inside">${inside}</div>${foot ? `<footer>${foot}</footer>` : ""}</dialog>`;
+const pickOne = (name, value, options) => `<span class="select"><select data-in="${name}" data-value="${esc(value)}">${options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>${icon("pick")}</span>`;
+
+// Words that say nothing about the matter, so that two of them in common are no likeness.
+const EMPTY = new Set("about after also another been before both could does down each every from have here into just like made make many more most much must need needs nobody only other over please same should show shows some somebody than that their them then there these they this those through under until want wants what when where which while will with without would your".split(" "));
+const telling = (t) => new Set((t.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !EMPTY.has(w)).map((w) => w.replace(/s$/, "")));
+const common = (a, b) => { const x = telling(a); return [...telling(b)].filter((w) => x.has(w)).length; };
+/** The projects that can take an ask. */
+export const takers = (s) => s.projects.filter((p) => may(p, "ask"));
+const LIKE = { working: "is in work", queued: "is up next", needs: "waits for you", suggested: "is suggested" };
+
+/** What would be sent now: the draft that SIA wrote, or the words as they are with what the page makes of them. null: something is missing still. */
+export function asking(s, a) {
+  const p = project(s, a.project);
+  if (a.card) return a.card.title.trim() && a.card.body.trim() && p ? { project: p.id, title: a.card.title.trim(), ask: a.card.body.trim(), doneWhen: [] } : null;
+  if (!p || !a.text.trim()) return null;
+  const d = draft(s, p.id, a.text);
+  return { project: p.id, title: (a.title ?? d.title).trim() || d.title, ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
+}
+
+/** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
+function leader(ui) {
+  const { can, busy, raw, said } = ui.leader, words = ui.ask.text.trim();
+  if (can === false) return `<p class="note">Claude Code is not on this computer. With it, SIA can write the issue out for you.</p>`;
+  if (!can) return "";
+  if (busy) return `<div class="writes" role="status" data-key="writes"><p class="note">${icon("working")} SIA is writing…</p>${raw ? `<div class="text">${md(streamingText(raw).text)}</div>` : ""}</div>`;
+  const offer = `<div class="send">${button(said ? "Let SIA Write It Again" : "Let SIA Write It", "write", { data: words ? "" : "disabled" })}<small>It makes a full issue of your words. This uses some of your Claude plan.</small></div>`;
+  if (!said) return offer;
+  const again = `<div class="write"><label for="answer">${ui.ask.card ? "What should be different?" : "Your answer to SIA"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="writeReply" data-value="${esc(ui.ask.reply ?? "")}">${esc(ui.ask.reply ?? "")}</textarea>${button("Send", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
+  return `<div class="writes" data-key="writes">${said.error ? `<p class="wrong" role="alert">${icon("failed")}<span>${esc(said.error)}</span></p>` : ""}${said.text ? `<blockquote aria-label="SIA says">${md(said.text)}</blockquote>` : ""}</div>${said.text && !said.error ? again : offer}`;
+}
+/** What the draft of the leader is, where it is no issue for a project but a note for the home's own planning. */
+const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)}.</small></div></section>`;
+
+export function ask(s, ui) {
+  const a = ui.ask, p = project(s, a.project), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
+  const like = now && s.issues.find((i) => i.project === p.id && LIKE[i.state] && common(i.title, `${now.title} ${a.text}`) > 1);
+  const earlier = ui.leader.earlier && !a.text && !a.card ? `<p class="like">You did not send what SIA wrote for you earlier, “${inline(ui.leader.earlier.title)}”. ${button("Open It", "cardUse", { kind: "small" })}${button("Throw It Away", "cardDrop", { kind: "plain small" })}</p>` : "";
+  const reading = a.card ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3><div class="field"><span>In short</span>${fits("cardTitle", a.card.title, undefined, "In short")}</div><div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${button("Use My Own Words Instead", "cardDrop", { kind: "plain small" })}</section>`
+    : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3><div class="field"><span>In short</span>${fits("askTitle", a.title ?? now.title, undefined, "In short")}</div><div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
+  return sheet("ask", "Ask for Something", `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="What do you want?" placeholder="Say it in your own words, as you would to a colleague.">${esc(a.text)}</textarea>${earlier}
+    <label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>
+    ${leader(ui)}${a.note ? noteCard(a.note) : reading}
+    ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${LIKE[like.state]}.</p>` : ""}
+    ${starts ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
+  a.note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
+}
+
+export function found(s, ui) {
+  const text = ui.find.text.trim(), low = text.toLowerCase(), r = search(s, text), here = ui.here && find(s, ui.here);
+  const verbs = (here ? allMoves(s, here) : []).map((m) => ({ label: inline(m.label), small: "This issue", key: m.key, move: m })), cmds = COMMANDS(s, ui).filter((c) => !c.off && c.act !== "find").map((c) => ({ label: esc(c.label), key: c.key, go: c.go, act: c.act }));
+  const told = (x) => low.split(/\s+/).every((w) => x.label.toLowerCase().includes(w));
+  const fits = (p) => low.split(/\s+/).every((w) => p.name.toLowerCase().includes(w)), named = r.projects.some(fits); // who types the name of a project wants the project
+  const P = r.projects.sort((a, b) => fits(b) - fits(a)).map((p) => ({ label: esc(p.name), small: "Project", go: `#/p/${p.id}`, sym: icon("projects") }));
+  const I = (text ? r.issues : needsYou(s)).slice(0, 7).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), sym: icon(kindOf(i), `k-${kindOf(i)}`) }));
+  return (text ? [...(named ? [["Projects", P], ["Issues", I]] : [["Issues", I], ["Projects", P]]), ["Do", [...verbs, ...cmds].filter(told)], ["New", takers(s).length ? [{ label: `Ask for “${esc(text)}”`, act: "askThis", sym: icon("plus") }] : []]] : [["This Issue", verbs], ["Waiting for You", I], ["Projects", P], ["Do", cmds]]).filter(([, xs]) => xs.length);
+}
+export function finder(s, ui) {
+  const groups = found(s, ui), at = Math.min(ui.find.at, groups.flatMap(([, xs]) => xs).length - 1); let k = -1;
+  return `<dialog class="sheet finder" data-key="finder" aria-label="Find"><div class="findline">${icon("find")}<input id="findtext" type="text" autocomplete="off" data-in="find" data-value="${esc(ui.find.text)}" role="combobox" aria-expanded="true" aria-controls="hits" aria-activedescendant="hit${at}" aria-label="Find an issue, a project or something to do" placeholder="Issues, projects, things to do">${ui.room === "phone" ? button("Cancel", "shut", { kind: "plain" }) : ""}</div>
+    <div id="hits" role="listbox" aria-label="Found" data-scroll>${groups.map(([name, xs]) => `<div role="group" aria-label="${name}" data-key="g${name}"><h3 aria-hidden="true">${name}</h3>${xs.map((h) => { k++; return `<div id="hit${k}" role="option" aria-selected="${k === at}" data-do="hit" data-k="${k}">${h.sym ?? ""}<span>${h.label}</span><small>${h.small ?? ""}</small>${h.key ? `<kbd>${esc(keyText(h.key))}</kbd>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="none">Nothing found.</p>`}</div></dialog>`;
+}
+
+const KEYS = [["1 2", "Answer a question"], ["R", "Answer in your own words"], ["A", "Do a suggestion"], ["D", "Dismiss it"], ["F", "Make it first in line"], ["L", "Keep for later"], ["T", "Take back"], ["B", "Bring back"], ["X", "Drop"], ["O", "Open it where it is kept"], ["⌘↩", "Send what you wrote"]];
+export function help(s, ui) {
+  const used = new Set(s.issues.flatMap((i) => allMoves(s, i).map((m) => m.key))); // only the keys that do something now are listed
+  const row = ([k, w]) => `<div><dt>${k.split(" ").map((x) => `<kbd>${esc(keyText(x))}</kbd>`).join(" ")}</dt><dd>${w}</dd></div>`, everywhere = COMMANDS(s, { side: ui.side }).filter((c) => c.key).map((c) => [c.key, c.label.replace(/…$/, "")]);
+  return sheet("help", "Keyboard Shortcuts", `<p class="note">Rest the pointer on a button to see its key. Menus show their keys too.</p><div class="keys">
+    <section><h3>Everywhere</h3><dl>${[...everywhere, ["G 1", "Your first project"], ["Esc", "Close, or back"]].map(row).join("")}</dl></section>
+    <section><h3>In a List</h3><dl>${[["J K", "The next one, the one before"], ["↩", "Open"], ["⇧F10", "Everything you can do with it"]].map(row).join("")}</dl>
+    <h3>With an Issue</h3><dl>${KEYS.filter(([k]) => k.length > 1 || used.has(k.toLowerCase())).map(row).join("")}</dl></section></div>`, "", "wide");
+}
+export const connect = (s) => sheet("connect", "Connect a Project", `<div class="invite">${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p></div>`);
+/** It stops everything, so it takes a second click. */
+export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>Every agent stops where it is. What was changed so far is kept, and nothing goes on by itself. Work goes on when you start SIA again in a terminal:</p>${typed(sia(s, "serve"))}</div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
+
+// ---- Menus. What they hold is fixed when they open, so nothing moves under the pointer.
+const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" class="${x.bad ? "bad" : ""}" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);
+const menu = (name, items, head = "") => `<div role="menu" aria-label="${esc(name)}" tabindex="-1">${head}${items.map(item).join("")}</div>`;
+const moveItem = (i, keys) => (m) => ({ label: inline(m.label), act: m.act, key: keys && m.key, bad: m.bad, data: `${on(i)} data-text="${esc(m.text ?? "")}" ${m.url ? `data-url="${esc(m.url)}"` : ""}` });
+
+const card = (title, inside, kind = "") => `<div class="card ${kind}" role="dialog" aria-label="${title}"><h2>${title}</h2>${inside}</div>`;
+/** A few words of the person, beside what they are about. */
+const wordsCard = (ui, i, { title, note, act, label, text }) => card(title, `<p class="note">${note}</p><textarea rows="4" id="reply" data-draft="${esc(i.key)}" data-send="${act}" data-text="${esc(text)}" data-value="${esc(ui.drafts[i.key] ?? "")}" aria-label="${title}">${esc(ui.drafts[i.key] ?? "")}</textarea>${wrong(ui, i.key)}<footer>${button("Cancel", "popShut")}${button(esc(label), act, { kind: "solid", data: `${on(i)} data-text="${esc(text)}"`, tip: "Send your words", key: "⌘↩" })}</footer>`, "reply");
+/** Why SIA wants this from a terminal, by the command. */
+const TYPED = { approve: "SIA takes this yes only from a terminal. The page shows it a few seconds later.", resume: "SIA goes on with this from a terminal. The page shows it a few seconds later.", "kernel-pending": "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no." };
+const THEMES = { system: "As the System", light: "Light", dark: "Dark" };
+
+export const POPS = {
+  menu: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i); return !m?.more.length ? "" : menu(`More for ${i.title}`, [...(ui.here === id ? [] : [m.main, ...m.side].filter(Boolean)), ...m.more].map(moveItem(i, true))); },
+  /** The same moves, with a secondary click on a row. */
+  context: (s, ui, { id, whole }) => { const i = find(s, id); if (!i) return ""; const m = movesOf(s, i), a = moveItem(i, false), first = [...m.answers.filter((x) => x.act !== "reply"), m.main, ...m.side].filter((x) => x && inRow(i, x, whole)).map(a); return menu(i.title, [{ label: "Open", go: link(i) }, ...(first.length ? ["-", ...first] : []), ...(m.more.length ? ["-", ...m.more.map(a)] : [])]); },
+  waits: (s, ui) => menu("Waiting for you", needsYou(s).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), on: ui.here === i.key }))),
+  app: (s, ui) => { const { plan, stopped, paused } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label) }] : []; };
+    const says = stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : "At work";
+    return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk")], `<p class="status"><b>${says}</b>${plan ? `<small>${plan.used}% of the ${esc(plan.program)} plan used, renews ${esc(plan.resets)}</small>` : ""}</p>`); },
+  why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
+    `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${d.by ? `<small>${esc(d.by)}</small>` : ""}${backButton(s, d)}</div></div>`; },
+  refuse: (s, ui, { id, text }) => { const i = find(s, id); return i?.need?.kind === "question" ? wordsCard(ui, i, { title: "Why Not?", note: "SIA wants a reason with a no.", act: "refuseText", label: text, text }) : ""; },
+  type: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i).main; return m?.act === "type" ? card("In Your Terminal", `<p class="note">${TYPED[m.cmd.split(" ")[0]]}</p>${typed(sia(s, m.cmd))}`) : ""; },
+  wrong: (s, ui, { text }) => card("That Did Not Work", `<p class="note">${esc(text)}</p><footer>${button("OK", "popShut")}</footer>`),
+};
+/** What was just done, the issue it was done to as a link, and the way back. */
+export const notice = ({ text, about = [], more = "", undo, learn }) => { const named = about.map((i) => `<a href="${link(i)}">${inline(i.title)}</a>`).join(", ");
+  return `<div class="notice" data-key="notice"><span><b>${esc(text)}</b>${named ? `<small>${named}</small>` : ""}${more ? `<small>${esc(more)}</small>` : ""}${learn ? `<small class="learn">Next time you can press <kbd>${esc(learn)}</kbd></small>` : ""}</span>${undo ? button("Undo", "undo", { key: "⌘Z", tip: "Undo" }) : ""}</div>`; };
+export const isMenu = (kind) => ["menu", "context", "waits", "app"].includes(kind);

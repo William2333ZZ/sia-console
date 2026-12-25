@@ -1,195 +1,71 @@
-/* Design tokens: the only file with colour literals and lengths. Paper is the default, whatever the system prefers; Ink is <html data-theme="dark">, set by the button in the masthead. */
+/* The values stand in DESIGN.md under the same names. A test checks that the two agree. */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
+  --canvas: light-dark(#ffffff, #17151f);
+  --ground: light-dark(#f3f2f8, #0f0e15);
+  --group: light-dark(#f3f2f8, #221f2d);
+  --raised: light-dark(#ffffff, #242131);
+  --knob: light-dark(#ffffff, #3b374c);
+  --glass: light-dark(#f7f6fbe0, #1e1b29e0);
+  --ink: light-dark(#1b1838, #f3f1fb);
+  --ink-2: light-dark(#5b5872, #aaa6bd);
+  --hairline: light-dark(#1b18381f, #f3f1fb24);
+  --edge: light-dark(#1b183880, #f3f1fb80);
+  --fill: light-dark(#1b18380f, #f3f1fb14);
+  --fill-2: light-dark(#1b18381c, #f3f1fb26);
+  --accent: light-dark(#5a45f0, #6a57f2);
+  --on-accent: light-dark(#ffffff, #ffffff);
+  --violet: light-dark(#4f3bdc, #a99dff);
+  --violet-soft: light-dark(#efecfe, #2e2850);
+  --wait: light-dark(#9a4a00, #ffa757);
+  --bad: light-dark(#b8233a, #ff8f96);
+  --ok: light-dark(#17724a, #64cf9a);
+  --veil: light-dark(#1b18384d, #00000080);
+  --ring: light-dark(#5a45f0, #a99dff);
 
-  /* Type: figures and titles in the display face, reading in the sans, ids and times in the fixed-width one. Nothing is under 12px, reading text is 14px or more */
-  --sans: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --display: "Bodoni 72", Didot, "Playfair Display", "Iowan Old Style", Georgia, "Times New Roman", serif;
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --text-label: 0.75rem;
-  --text-note: 0.8125rem;
-  --text-body: 0.875rem;
-  --text-read: 0.9375rem;
-  --text-lead: 1rem;
-  --text-chat: 1.0625rem;
-  --text-figure: 1.5rem;
-  --text-seat: 1.65rem;
-  --text-brand: clamp(1.75rem, 2.4vw, 2.3rem);
-  --text-card: clamp(1.15rem, 1.5vw, 1.35rem);
-  --text-slip: clamp(1.2rem, 1.75vw, 1.5rem);
-  --text-section: clamp(1.35rem, 1.8vw, 1.75rem);
-  --text-line: clamp(1.7rem, 2.8vw, 2.45rem);
-  --text-stat: clamp(2.35rem, 3.2vw, 3.05rem);
-  --text-release: clamp(2.3rem, 3.4vw, 3.15rem);
-  --text-latest: clamp(3rem, 4.4vw, 4rem);
-  --text-run: clamp(1.9rem, 4.2vw, 3.65rem);
-  --text-run-long: clamp(1.45rem, 2.5vw, 2.2rem);
-  --text-display: clamp(3.3rem, 9.4vw, 9.25rem);
-  --text-display-short: clamp(3.3rem, 6vw, 5.4rem);
-  --text-statement: clamp(2.35rem, 6.4vw, 5.9rem);
-  --track-tight: -0.02em;
-  --track-close: -0.01em;
-  --track-label: 0.09em;
-  --track-wide: 0.13em;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
+  --serif: "Bodoni 72", "Bodoni 72 Oldstyle", "Bodoni MT", Didot, "Playfair Display", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --t-view: 600 .9375rem/1.25rem var(--sans);
+  --t-issue: 600 1.375rem/1.75rem var(--sans);
+  --t-goal: 400 1.375rem/1.75rem var(--sans);
+  --t-lead: 400 1.0625rem/1.5rem var(--sans);
+  --t-ask: 500 .9375rem/1.25rem var(--sans);
+  --t-section: 600 .8125rem/1.125rem var(--sans);
+  --t-body: 400 .8125rem/1.125rem var(--sans);
+  --t-strong: 500 .8125rem/1.125rem var(--sans);
+  --t-small: 400 .75rem/1rem var(--sans);
+  --t-tiny: 500 .6875rem/.875rem var(--sans);
+  --t-code: 400 .75rem/1rem var(--mono);
+  --t-name: 700 1.5625rem/1.75rem var(--serif);
+  --t-signature: 700 1.0625rem/1.25rem var(--serif);
 
-  /* Spacing, named by its size in px */
-  --sp-0: 0rem;
-  --sp-2: 0.125rem;
-  --sp-4: 0.25rem;
-  --sp-6: 0.375rem;
-  --sp-8: 0.5rem;
-  --sp-10: 0.625rem;
-  --sp-12: 0.75rem;
-  --sp-14: 0.875rem;
-  --sp-16: 1rem;
-  --sp-20: 1.25rem;
-  --sp-24: 1.5rem;
-  --sp-28: 1.75rem;
-  --pad: clamp(1.25rem, 3.8vw, 3.5rem);
-  --pad-card: clamp(1.1rem, 2vw, 1.6rem);
-  --gap-head: clamp(2rem, 6vw, 6rem);
-  --gap-columns: clamp(2rem, 5.5vw, 5.75rem);
-  --gap-section: clamp(2.1rem, 4.2vw, 3.5rem);
-  --gap-side: clamp(2rem, 3.4vw, 2.75rem);
-  --head-top: clamp(1.75rem, 4.4vw, 3.6rem);
-  --head-bottom: clamp(1.5rem, 3vw, 2.4rem);
-  --head-short: clamp(1.4rem, 2.1vw, 1.9rem);
-  --page-end: clamp(4rem, 8vw, 7.25rem);
-
-  /* Lines and shapes */
-  --line: 0.0625rem;
-  --line-2: 0.125rem;
-  --line-3: 0.1875rem;
-  --radius-btn: 0.625rem;
-  --radius-btn-small: 0.5rem;
-  --radius-bar: 0.125rem;
-  --target: 1.5rem;
-  --control: 2.375rem;
-  --control-small: 2rem;
-  --control-tall: 2.75rem;
-  --nav-item: 3.25rem;
-  --nav-item-small: 2.75rem;
-  --mark: 0.4375rem;
-  --mode-mark: 0.5625rem;
-
-  /* Widths and heights */
-  --maxw: 90rem;
-  --aside-min: 13.75rem;
-  --aside-max: 21.25rem;
-  --side-min: 17.5rem;
-  --read-max: 62ch;
-  --card-max: 68ch;
-  --desc-max: 37ch;
-  --run-title-max: 25ch;
-  --chat-least: 20rem;
-  --chat-around: 19rem;
-  --composer-text: 6rem;
-  --draft-text: 5.75rem;
-  --row-label: 6rem;
-  --row-label-small: 3.4rem;
-  --row-gap: 0.875rem;
-  --row-track: 1.875rem;
-  --axis: 1.625rem;
-  --tip: 18.75rem;
-  --swatch: 1.875rem;
-  --swatch-height: 1rem;
-  --seat-card: 11.9rem;
-  --col-id: 4.75rem;
-  --col-state: 8.75rem;
-  --col-order: 4rem;
-  --col-seat: 4rem;
-  --col-time: 8.25rem;
-  --col-go: 1.125rem;
-  --col-n: 1.75rem;
-  --col-station: 7rem;
-  --col-when: 9.5rem;
-  --col-took: 5.5rem;
-  --col-fact: 7.5rem;
-  --col-version: 8rem;
-  --col-clock: 3rem;
-  --col-who: 4rem;
-  --bar: 0.625rem;
-  --meter: 0.5rem;
-  --way-lane: 2.75rem;
-
-  /* Motion */
-  --dur-hover: 0.12s;
-  --dur-beat: 2s;
-
-  /* Paper */
-  --paper: #f4f2fb;
-  --surface: #ffffff;
-  --wash: #e8e4f6;
-  --ink: #1b1838;
-  --ink-2: #3a3564;
-  --ink-3: #625d86;
-  --rule: #d9d4ee;
-  --rule-strong: #b7b0d8;
-  --accent: #5a45f0;
-  --accent-strong: #4630d6;
-  --on-accent: #ffffff;
-  --accent-inv: #c2b8ff;
-  --btn: #e8e4f6;
-  --btn-hover: #d9d3f1;
-  --danger: #b42318;
-  --danger-inv: #ff9d8f;
-  --danger-fill: #d92d20;
-  --danger-fill-hover: #b42318;
-  --on-danger: #ffffff;
-
-  /* The dark panel: Now, and an Order to approve */
-  --panel: #241f52;
-  --panel-fg: #f5f3ff;
-  --panel-muted: #b0aad6;
-  --panel-rule: #4e4977;
-  --panel-accent: #a99bff;
-  --panel-danger: #ff9d8f;
-
-  /* Stations: a tone and a pattern each. The Run at work now has the deeper set, so finished work stands back. The veil, the surface let through, does that to the colours of a Line pack */
-  --tl-strong: #5f5898;
-  --tl-mid: #958fbd;
-  --tl-light: #d0cce6;
-  --tl-edge: #8a84ae;
-  --tl-veil: #ffffff99;
-  --tl-grid: #eeebf9;
-  --live-strong: #2a1f8f;
-  --live-mid: #6e62d8;
-  --live-light: #b9b0f2;
-  --live-edge: #3a2fa8;
+  --r-xs: .25rem; --r-sm: .4375rem; --r-md: .625rem; --r-lg: .875rem; --r-xl: 1.625rem; --r-full: 62.4375rem;
+  --s-xxs: .125rem; --s-xs: .25rem; --s-snug: .375rem; --s-sm: .5rem; --s-md: .75rem; --s-lg: 1rem; --s-xl: 1.5rem; --s-xxl: 2rem; --s-end: 4rem;
+  --z-control: 1.75rem; --z-small-control: 1.375rem; --z-toolbar: 3.25rem; --z-sidebar: 14rem; --z-aside: 17.5rem; --z-state: 7.25rem; --z-icon: 1rem;
+  --float: 0 .375rem 1.5rem color-mix(in srgb, var(--veil) 60%, transparent);
+  --calm: .32s cubic-bezier(.32, .72, 0, 1);
 }
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --paper: #0e0c1f;
-  --surface: #15122b;
-  --wash: #1d1938;
-  --ink: #f1effc;
-  --ink-2: #c9c5e6;
-  --ink-3: #9893bd;
-  --rule: #2a2648;
-  --rule-strong: #443e6e;
-  --accent: #8f7dff;
-  --accent-strong: #a99bff;
-  --on-accent: #0d0a26;
-  --accent-inv: #4a36c9;
-  --btn: #1d1938;
-  --btn-hover: #2a2648;
-  --danger: #ff8d7e;
-  --danger-inv: #b42318;
-  --panel: #f1effc;
-  --panel-fg: #16122f;
-  --panel-muted: #4d4880;
-  --panel-rule: #c9c6da;
-  --panel-accent: #4a36c9;
-  --panel-danger: #b42318;
-  --tl-strong: #9690c2;
-  --tl-mid: #645e8b;
-  --tl-light: #3c3763;
-  --tl-edge: #6d6798;
-  --tl-veil: #15122b99;
-  --tl-grid: #211d3f;
-  --live-strong: #c4bbff;
-  --live-mid: #8a7ce6;
-  --live-light: #544a9e;
-  --live-edge: #a99bff;
+:root[data-room=phone] {
+  --t-view: 600 2.125rem/2.5625rem var(--sans);
+  --t-issue: 600 1.75rem/2.125rem var(--sans);
+  --t-goal: 400 1.375rem/1.75rem var(--sans);
+  --t-lead: 400 1.25rem/1.625rem var(--sans);
+  --t-ask: 500 1.0625rem/1.375rem var(--sans);
+  --t-section: 600 1.25rem/1.5625rem var(--sans);
+  --t-body: 400 1.0625rem/1.375rem var(--sans);
+  --t-strong: 500 1.0625rem/1.375rem var(--sans);
+  --t-small: 400 .9375rem/1.25rem var(--sans);
+  --t-tiny: 500 .8125rem/1.125rem var(--sans);
+  --t-code: 400 .875rem/1.25rem var(--mono);
+  --t-name: 700 2.125rem/2.5625rem var(--serif);
+  --t-signature: 700 1.3125rem/1.5rem var(--serif);
+  --z-control: 2.75rem; --z-small-control: 2.125rem; --z-icon: 1.25rem;
 }
+:root[data-room=pad] { font-size: 115%; }
+/* On a phone the page is the ground and every group lies on it. */
+:root[data-room=phone] { --group: var(--canvas); }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --hairline: var(--edge); } }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--ground); } }

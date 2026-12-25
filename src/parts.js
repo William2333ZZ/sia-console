@@ -1,0 +1,169 @@
+// The small parts that every view is made of: words, times, symbols, rows.
+import { NEED_WORDS, STATE_WORDS, stepsOf, agentOf, progress, doingNow, since } from "./work.js";
+import { kindOf, movesOf, decidedOn, decisionOn, wayBack } from "./buttons.js";
+import { SIA_ITSELF } from "./projects.js";
+
+export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Text of an agent or a person, with `code` in it. */
+export const inline = (x) => esc(x).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+export const link = (i) => `#/i/${encodeURIComponent(i.key).replaceAll("%2F", "/")}`;
+export const find = (s, key) => s.issues.find((i) => i.key === key) ?? null;
+export const project = (s, id) => s.projects.find((p) => p.id === id);
+export const on = (i) => `data-id="${esc(i.key)}"`;
+/** An age never breaks over two lines. "" when nobody knows since when. */
+export const age = (s, at) => { const t = since(s, at); return t === null ? "" : t === "now" ? "a moment" : t.replace(" ", "\u00a0"); };
+export const ago = (s, at) => { const t = age(s, at); return !t ? "" : t === "a moment" ? "just now" : `${t}\u00a0ago`; };
+export const day = (at) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+export const clock = (at) => new Date(at).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" });
+/** "23:12 last night", "7:10" */
+export const when = (s, at) => { const days = Math.round((new Date(s.now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5), h = new Date(at).getHours(); return `${clock(at)}${days === 0 ? "" : days === 1 ? (h >= 18 ? " last night" : " yesterday") : `, ${days} days ago`}`; };
+
+const PATHS = {
+  today: `<rect x="2.2" y="3.2" width="11.6" height="10.6" rx="2.4"/><path d="M2.2 6.6h11.6M5.4 1.9v2.4M10.6 1.9v2.4"/><path class="solid" d="M7 9h2v2H7z"/>`,
+  projects: `<path d="M3.8 14.2V2.4M3.8 3.2h8.6l-2 2.9 2 2.9H3.8"/>`, next: `<path d="M6.4 4h7.2M6.4 8h7.2M6.4 12h7.2M2.6 2.8v2.6M2.2 8h1M2.2 12h1"/>`,
+  lines: `<circle cx="3.2" cy="8" r="1.8"/><circle cx="12.8" cy="8" r="1.8"/><circle class="solid" cx="8" cy="8" r="1.8"/><path d="M5 8h1.2M9.8 8H11"/>`,
+  find: `<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.3 3.3"/>`, plus: `<path d="M8 2.8v10.4M2.8 8h10.4"/>`, more: `<path class="dots" d="M3.4 8h.01M8 8h.01M12.6 8h.01"/>`,
+  back: `<path d="M10 2.8 4.8 8l5.2 5.2"/>`, go: `<path d="m6 3.2 4.8 4.8L6 12.8"/>`, up: `<path d="m3 10 5-5 5 5"/>`, down: `<path d="m3 6 5 5 5-5"/>`, pick: `<path d="m5 6.2 3-3 3 3M5 9.8l3 3 3-3"/>`,
+  sidebar: `<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2.4"/><path d="M6.2 2.8v10.4"/>`, check: `<path d="m3.2 8.4 3 3L12.8 5"/>`, close: `<path d="m4 4 8 8M12 4l-8 8"/>`,
+  question: `<circle cx="8" cy="8" r="6.2"/><path d="M6.2 6.4a1.85 1.85 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3M8 11.4h.01"/>`, review: `<path d="M1.6 8S3.9 3.9 8 3.9 14.4 8 14.4 8 12.1 12.1 8 12.1 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>`,
+  failed: `<path d="M8 2.4 14.3 13.2H1.7z"/><path d="M8 6.4v3M8 11.2h.01"/>`, working: `<path d="M8 1.8A6.2 6.2 0 1 1 1.8 8"/><circle class="solid" cx="8" cy="8" r="1.7"/>`, queued: `<circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.3 1.5"/>`,
+  suggested: `<path d="M6 10.6a4.4 4.4 0 1 1 4 0v1.2H6zM6.7 13.9h2.6"/>`, done: `<circle cx="8" cy="8" r="6.2"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>`, dropped: `<circle cx="8" cy="8" r="6.2"/><path d="m5.9 5.9 4.2 4.2M10.1 5.9l-4.2 4.2"/>`, none: `<circle cx="8" cy="8" r="6.2"/>`,
+  write: `<path d="m3 13 .7-2.9 7-7a1.45 1.45 0 0 1 2.1 0l.1.1a1.45 1.45 0 0 1 0 2.1l-7 7L3 13zM9.5 4.4l2.1 2.1"/>`, read: `<path d="M8 4.3C6.6 3.3 4.6 3 2.3 3.1v9c2.3-.1 4.3.2 5.7 1.2 1.4-1 3.4-1.3 5.7-1.2v-9C11.4 3 9.4 3.3 8 4.3zM8 4.3v9"/>`,
+  look: `<rect x="2.2" y="3" width="11.6" height="10" rx="2"/><path d="m3.2 11.6 3-3.2 2.3 2.2 1.7-1.6 2.6 2.4"/><path d="M10.6 6h.01"/>`, test: `<path d="m2.4 4.8 1.2 1.2 2-2.4M2.4 11l1.2 1.2 2-2.4M8.4 5h5.2M8.4 11.2h5.2"/>`,
+  lock: `<rect x="3.6" y="7" width="8.8" height="6.4" rx="1.6"/><path d="M5.6 7V5.2a2.4 2.4 0 0 1 4.8 0V7"/>`, tree: `<circle cx="4.6" cy="3.6" r="1.6"/><circle cx="4.6" cy="12.4" r="1.6"/><circle cx="11.4" cy="5.4" r="1.6"/><path d="M4.6 5.2v5.6M11.4 7c0 2.7-6.8 1.6-6.8 3.8"/>`, note: `<rect x="2.8" y="2.2" width="10.4" height="11.6" rx="2"/><path d="M5.4 5.6h5.2M5.4 8.2h5.2M5.4 10.8h2.8"/>`,
+};
+export const icon = (k, more = "") => `<svg class="icon ${more}" viewBox="0 0 16 16" aria-hidden="true">${PATHS[k]}</svg>`;
+
+// ---- What an issue is, in a word and a shape. A colour never says it alone.
+export const wordOf = (i) => (i.state === "needs" ? NEED_WORDS[i.need.kind] : STATE_WORDS[i.state]);
+export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}">${icon(kindOf(i))}${word}</span>`;
+/** Work that stands part-way because the person stopped it. SIA keeps what was changed so far. */
+export const halted = (i) => i.state === "suggested" && i.held !== null && i.partWay !== null;
+/** The first paragraph of a longer text as one line, without the marks of Markdown. */
+export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.replace(/^[#>│\s*-]+/, "").replace(/\n│ ?/g, " ").replace(/\*\*/g, "").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+/** What a waiting issue says, in one line. SIA does not record it for every one. */
+export const asks = (i) => plain((i.need.kind === "review" && i.result?.says) || i.need.text) || i.title;
+/** Before work begins, a question is about the issue itself. Then its title says more than the question. */
+export const isAsked = (i) => i.need?.kind === "question" && !i.begun && asks(i) !== i.title;
+/** SIA does not always say why. Then the page says that, and makes nothing up. */
+export const NO_REASON = "SIA gave no reason.";
+
+// ---- The goal, in its words. SIA's own is kept in a repository of its own.
+export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? `Its goal is kept in <code>${esc(p.goal.repo)}</code>` : p.id === SIA_ITSELF ? "SIA’s work on itself" : "No goal yet");
+
+// ---- Work on its way.
+export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { name: "", usual: null, steps: [] };
+/** The step that it is at. SIA's data does not name the steps of every Line. */
+export const stepNow = (s, i) => stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)] ?? { name: "", does: null };
+export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${s.settings.stopped ? "still" : ""}" role="img" aria-label="Step ${Math.min(i.step + 1, steps.length)} of ${steps.length}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
+export const nowDoing = (s, i) => (s.settings.stopped ? "Stands still" : doingNow(s, i));
+/** In a row the step is named already. So only what an agent reports itself is worth its place. */
+export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
+export const agentName = (s, id) => (id == null ? "An agent" : id === "you" ? "You" : agentOf(s, id)?.name ?? "SIA");
+/** How long it still takes, where the usual time of the Line is known. */
+export function timing(s, i) {
+  const { usual, steps } = lineOf(s, i), took = Math.floor((s.now - i.since) / 60_000);
+  if (s.settings.stopped) return `Goes on at ${esc(s.settings.stopped.until)}`;
+  if (i.since === null) return "";
+  if (!usual) return `For ${age(s, i.since)}`;
+  return took >= usual ? `<span class="late">Longer than usual</span>` : `About ${Math.max(1, Math.min(usual - took, Math.round(usual * (1 - i.step / steps.length))))} min left`;
+}
+/** The copy of the project that it is worked on in. null: nobody looked yet, or it has none. */
+export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.issue === i.key) ?? null;
+
+// ---- How far SIA goes alone in a project, by the two things that its records say of that.
+const STARTS = { true: ["Starts by itself", "SIA starts work here by itself."], false: ["Asks first", "Nothing starts here without your yes."] };
+const MERGES = { sia: "SIA puts it in when the tests pass and the reviewer agrees.", ask: "SIA shows it to you before it goes in." };
+export const levelName = (p) => STARTS[p.autopilot]?.[0] ?? "";
+export const mergesSay = (p) => MERGES[p.merges] ?? "";
+export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when the tests pass and the reviewer agrees.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
+
+// ---- SIA signs what it decided alone. The name says why, and offers the way back.
+export const keyOf = (d) => `${d.key ?? d.project ?? ""}-${d.at}-${d.text.length}`;
+/** What SIA did, in one word. Its records say it at the beginning of the text. */
+export const verbOf = (d) => d.text.match(/^(Approved|Declined|Closed|Answered)\b/)?.[1] ?? "Decided";
+export const signed = (s, i) => { const d = decisionOn(s, i), verb = d && verbOf(d); return d ? `<button type="button" class="sig" data-do="why" data-anchor="why${esc(i.key)}" data-d="${esc(keyOf(d))}" aria-haspopup="dialog" aria-label="${verb} by SIA alone. Why?" data-tip="${verb} by SIA alone">SIA</button>` : ""; };
+/** What SIA did, with the issue as a link. The issue can be out of sight, and then the words that were written down stand alone. */
+export function toldOf(s, d) {
+  const i = decidedOn(s, d), name = i && `${i.label}, ${i.title}`, at = i ? d.text.indexOf(name) : -1;
+  return at < 0 ? inline(d.text) : `${inline(d.text.slice(0, at))}<a href="${link(i)}">${inline(i.title)}</a>${inline(d.text.slice(at + name.length))}`;
+}
+export const backButton = (s, d, kind = "") => { const [act, label] = wayBack(s, d) ?? [], i = decidedOn(s, d); return act ? button(label, "back", { kind, data: `data-d="${esc(keyOf(d))}"`, name: `${label.replace("…", "")}: ${i?.title ?? d.text}` }) : ""; };
+export function signedItem(s, ui, d, { name = true } = {}) {
+  const key = esc(keyOf(d)), p = project(s, d.project), where = [d.by && esc(d.by), p && name && esc(p.name), ago(s, d.at)].filter(Boolean).join(", ");
+  return `<li class="signed ${d.taken ? "taken" : ""}" data-key="${key}" data-glide="${key}"><p class="what">${toldOf(s, d)}</p>${d.why ? fold(ui, `why${keyOf(d)}`, d.why, "why", 170) : `<p class="why">${NO_REASON}</p>`}
+    <div class="foot"><span class="name" aria-label="SIA">SIA</span><small>${where}</small>${d.taken ? `<small class="gone">You took it back</small>` : backButton(s, d, "small")}</div></li>`;
+}
+
+// ---- Controls.
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform);
+/** A key as this computer writes it. */
+export const keyText = (k) => (MAC ? k : k.replace("⇧⌘", "Ctrl+Shift+").replace("⌃⌘", "Ctrl+Alt+").replace("⌘", "Ctrl+").replace("⌥", "Alt+").replace("⇧", "Shift+").replace("↩", "Enter")).replace(/^[a-z]$/, (x) => x.toUpperCase());
+/** What a button tells when the pointer rests on it. Keys stand there and in menus, not on the button. */
+export const hint = (tip, key) => `${tip ? `data-tip="${esc(tip)}"` : ""} ${key ? `data-keyhint="${esc(keyText(key))}"` : ""}`;
+export const button = (label, act, { kind = "", tip = "", key = "", data = "", name = "" } = {}) => `<button type="button" class="btn ${kind}" data-do="${act}" ${name ? `aria-label="${esc(name)}"` : ""} ${hint(tip, key)} ${data}>${label}</button>`;
+export const tool = (shape, act, name, { key = "", data = "", kind = "" } = {}) => `<button type="button" class="btn tool ${kind}" data-do="${act}" aria-label="${esc(name)}" ${hint(name, key)} ${data}>${icon(shape)}</button>`;
+/** A place outside of SIA. */
+const outside = (i, m, kind, row) => `<a class="btn ${kind}" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" ${row ? `aria-label="${esc(`${m.label}: ${i.title}`)}"` : ""} ${hint(m.tip, m.key)}>${m.label}</a>`;
+/** The button of a move. In a row it also says which issue it is about, for who cannot see the row. */
+export const moveButton = (i, m, { kind = "", row = false } = {}) => m.url ? outside(i, m, kind, row) : button(inline(m.label), m.act, { kind, tip: m.tip, key: m.key, name: row ? `${m.label}: ${i.title}` : "", data: `${on(i)} data-text="${esc(m.text ?? "")}" data-anchor="${m.act}${esc(i.key)}"` });
+export const more = (i, name = "More") => tool("more", "menu", name, { kind: "plain", data: `${on(i)} data-anchor="more${esc(i.key)}" aria-haspopup="menu"` });
+
+/** A command to type in a terminal, all of it in sight, with Copy. */
+export const typed = (command) => `<div class="typed" data-key="c${esc(command)}"><code>${esc(command)}</code>${button("Copy", "copy", { data: `data-copy="${esc(command)}"`, name: `Copy the command: ${command}` })}</div>`;
+
+// ---- Rows. An issue looks the same in every list: its shape, its title, what matters in its state, and what can be done.
+/** What became of the person's last move on it, when SIA did not get it, or nobody knows. */
+export const moveSays = (i) => ({ failed: `This did not reach SIA: ${i.move?.why}`, unsure: i.move?.why }[i.move?.phase] ?? "");
+export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue="${id}" data-key="${id}" data-glide="${id}"`; };
+const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
+export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
+  <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name)}</small></span><span class="who"><b>${esc(agentName(s, i.by))}</b> <small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
+const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.why) || NO_REASON);
+/** `under` is the state that the heading above the row already says. Then the row says its own only when it is another one. */
+export function issueRow(s, i, { under: said = null, name = false } = {}) {
+  const k = kindOf(i), m = movesOf(s, i);
+  if (k === "working") return workRow(s, i, { sym: said === null });
+  const under = moveSays(i) || i.unsure || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `Number ${i.rank} in line`, suggested: () => suggestedAs(s, i) }[k]?.()) || "";
+  const says = [name ? project(s, i.project).name : "", under].filter(Boolean).map((x) => inline(x.replace(/\.$/, ""))).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
+  const open = (word) => `<a class="btn" href="${link(i)}" aria-label="${word}: ${esc(i.title)}">${word}</a>`;
+  const here = (x, kind = "") => (x && !x.url ? moveButton(i, x, { kind, row: true }) : ""); // the row itself opens the issue, and the way out stands there
+  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => here(m.main) + here(m.side[0], "plain"), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
+  return `<li class="row ${k}" ${attrs(i)}>${said === null ? state(i) : ""}<span class="cell">${main(i, word + says)}${signed(s, i)}</span>${k === "done" ? `<small class="time">${said === null ? "" : "Done "}${ago(s, i.doneAt)}</small>` : ""}${acts ? `<span class="acts">${acts}</span>` : ""}</li>`;
+}
+/** A list that shows its first ones, and the rest when it is asked for. */
+export const cut = (ui, key, rows, most) => (ui.open.has(key) || rows.length <= most + 1 ? rows.join("") : `${rows.slice(0, most).join("")}<li class="rest" data-key="rest"><button type="button" class="btn plain" data-do="open" data-open="${key}">Show ${rows.length - most} More</button></li>`);
+
+// ---- Longer text.
+/** The part of Markdown that agents use: headings, lists, code, paragraphs. In a text that SIA marked, every line of an agent begins with "│". It becomes a block. */
+export function md(text, marked = false) {
+  if (marked && /^│/m.test(text)) {
+    const runs = [];
+    for (const l of String(text).split("\n")) { const said = l.startsWith("│"); if (runs.at(-1)?.said !== said) runs.push({ said, lines: [] }); runs.at(-1).lines.push(l.replace(/^│ ?/, "")); }
+    return runs.map((r) => (r.said ? `<blockquote aria-label="Words of an agent">${md(r.lines.join("\n"))}</blockquote>` : md(r.lines.join("\n")))).join("");
+  }
+  const out = []; let list = null, code = null, para = null, said = null;
+  for (const line of String(text ?? "").split("\n")) {
+    if (line.startsWith("```")) { if (code) { out.push(`<pre data-scroll tabindex="0">${esc(code.join("\n"))}</pre>`); code = null; } else code = []; continue; }
+    if (code) { code.push(line); continue; }
+    const quote = line.match(/^>\s?(.*)/);
+    if (quote) { para = list = null; if (!said) out.push((said = { said: [] })); said.said.push(quote[1]); continue; }
+    said = null;
+    const item = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)/), head = line.match(/^#+\s+(.*)/);
+    if (item) { para = null; if (!list) out.push((list = { li: [], kind: item[1] ? "ol" : "ul" })); list.li.push(`<li>${inline(item[2])}</li>`); continue; }
+    list = null;
+    if (head) { para = null; out.push(`<h3>${inline(head[1])}</h3>`); } else if (!line.trim()) para = null; else if (para) para.p.push(inline(line)); else out.push((para = { p: [inline(line)] }));
+  }
+  return out.map((x) => (x.said ? `<blockquote>${md(x.said.join("\n"))}</blockquote>` : x.li ? `<${x.kind} class="${x.kind === "ol" ? "tried" : "dots"}">${x.li.join("")}</${x.kind}>` : x.p ? `<p>${x.p.join("\n")}</p>` : x)).join("");
+}
+/** How long a text takes to read, from about two minutes on. Chinese and Japanese are counted by their characters. */
+const lasts = (text) => { const signs = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0, min = Math.round((text.match(/[\p{Script=Latin}\p{Script=Cyrillic}\d'’-]+/gu)?.length ?? 0) / 200 + signs / 400); return min < 2 ? "" : `, about ${min} minutes`; };
+/** A long text shows its first lines, and the rest when it is asked for. Nothing below it is pushed out of the window. */
+export function fold(ui, key, text, kind = "", most = 420, marked = false) {
+  const long = text.length > most || text.split("\n").length > 7, open = !long || ui.open.has(key);
+  return `<div class="text ${kind} ${open ? "" : "folded"}" data-key="t${esc(key)}">${md(text, marked)}</div>${long ? `<button type="button" class="btn plain small unfold" data-key="u${esc(key)}" data-do="${open ? "shut" : "open"}" data-open="${esc(key)}" aria-expanded="${open}">${open ? "Show Less" : `Read All${lasts(text)}`}</button>` : ""}`;
+}
+/** What a row says of a long text: its first sentence. The rest is on the page of the issue. */
+export const headline = (text, most) => (text.length <= most ? text : text.match(/^.{24,}?(?:[.!?](?=\s+[\p{Lu}“"])|[\u3002\uff01\uff1f])/u)?.[0] ?? text);
+export const dots = (xs) => `<ul class="dots">${xs.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`;

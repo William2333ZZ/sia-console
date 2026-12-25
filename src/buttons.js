@@ -1,0 +1,110 @@
+// What a person can do with an issue, by the state it is in. The buttons, the menus, the tooltips and the keys all read this table.
+//   main     the one likely answer. It stands filled at the end of the toolbar.
+//   side     the other answers that stand beside it
+//   answers  the choices of a question, or what to do after a failure. They stand with the question, never in the toolbar, because they can be long.
+//   more     what the More menu holds
+// Only what SIA can do now is offered: `can` of the issue says it. What SIA takes in a terminal alone is a button that shows the command.
+import { needsYou } from "./work.js";
+
+export const kindOf = (i) => (i.state === "needs" ? i.need.kind : i.state);
+export const may = (x, move) => x.can.includes(move);
+/** Whether the page may do this for any project, such as the pause, which is about all of them. */
+export const mayAny = (s, move) => s.projects.some((p) => may(p, move));
+
+const move = (act, label, key, more = {}) => ({ act, label, key, ...more });
+const drop = move("drop", "Drop", "x", { bad: true, tip: "Close it without doing it" });
+const later = (label = "Keep for Later") => move("hold", label, "l", { tip: "Put it among the suggestions" });
+
+const MOVES = {
+  // Some questions take only a yes or a no, and a no wants its reason. The record says so in `takes`.
+  question: (i) => {
+    const { options, lean, item } = i.need, takes = item?.takes ?? [], no = (k) => k === 1 && takes.includes("reject");
+    const choices = options.map((o, k) => move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, lean: o === lean, tip: o === lean ? "SIA would take this" : "" }));
+    return { answers: [...choices, ...(takes.includes("answer") ? [move("reply", options.length ? "In Your Own Words…" : "Answer…", "r", { tip: "Write your own answer" })] : [])], more: [drop] };
+  },
+  review: () => ({ more: [drop] }),
+  // A Run that stands part-way goes on as it is, and SIA takes no words with that.
+  failed: (i) => ({ answers: i.partWay !== null ? [move("retry", "Go On", "1", { tip: "Go on from where it stopped" })] : [move("retry", "Try Again", "1", { tip: "Let the agents try once more" }), move("reply", "In Your Own Words…", "r", { tip: "Tell the agents what to do instead" })], more: [drop] }),
+  working: () => ({ side: [{ ...later("Stop"), tip: "Stop the work and keep the issue for later" }], more: [{ ...drop, label: "Stop and Drop" }] }),
+  queued: (i) => ({ main: i.rank > 1 ? move("first", "Make It First", "f", { tip: "Start this before all others" }) : null, side: [later()], more: [drop] }),
+  suggested: (i) => ({ main: i.partWay !== null ? move("accept", "Go On", "a", { tip: "Go on from where it stopped" }) : move("accept", "Do It", "a", { tip: "Put it in line" }), side: [move("dismiss", "Dismiss", "d", { tip: "SIA does not suggest it again" })] }),
+  done: () => ({ side: [move("takeBack", "Take Back…", "t", { tip: "Ask SIA to undo this change in the project" })] }),
+  dropped: () => ({ main: move("restore", "Bring Back", "b", { tip: "Put it among the suggestions" }) }),
+};
+
+// A move that only opens a field is named here by what it leads to. To take a change back is something that one asks for.
+const LEADS = { refuse: () => "answer", reply: (i) => (i.need?.kind === "failed" ? "retry" : "answer") };
+const allowed = (s, i) => (m) => (m.act === "takeBack" ? may(s.projects.find((p) => p.id === i.project), "ask") : may(i, LEADS[m.act]?.(i) ?? m.act));
+
+/** How a person types `sia` for this home. Where the page does not know the program, the plain word has to do. */
+export const sia = (s, words) => `${s.home?.command ?? "sia"} ${words}`;
+/** An Order's name as an argument: SIA's own are written without the mark, and in a shell a mark inside a word needs quotes. */
+const nameIn = (label) => (label.startsWith("#") ? label.slice(1) : `'${label}'`);
+
+/** Where a click cannot do it and a terminal can: the button that shows the command. null: no command would help. */
+function terminal(s, i) {
+  if (i.move && i.move.phase !== "failed") return null;
+  const kind = kindOf(i), says = (label, tip, cmd) => move("type", label, "a", { tip, cmd });
+  if (kind === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending");
+  if (!["suggested", "failed"].includes(kind) || may(i, "accept") || may(i, "retry")) return null;
+  if (i.partWay !== null) return says("Go On…", "Shows the command that goes on with it", `resume ${i.partWay}`);
+  return i.label ? says(kind === "failed" ? "Try Again…" : "Do It…", "Shows the command that says yes to it", `approve ${nameIn(i.label)}`) : null;
+}
+
+/** Where the person has to go elsewhere, this opens the place. It is the one button when nothing can be done here. */
+const elsewhere = (i) => { const url = i.need?.pull?.url ?? i.url; return url?.startsWith("https://") ? move("visit", url.startsWith("https://github.com/") ? "Open on GitHub" : "Open Its Page", "o", { url, tip: "Opens in a new window" }) : null; };
+
+export function movesOf(s, i) {
+  const { main = null, side = [], answers = [], more = [] } = MOVES[kindOf(i)](i), ok = allowed(s, i), visit = elsewhere(i);
+  const m = { main: main && ok(main) ? main : terminal(s, i), side: side.filter(ok), answers: answers.filter(ok), more: more.filter(ok) };
+  if (!visit) return m;
+  if (m.main || m.side.length || m.answers.length) m.more.push(visit); else if (i.state === "needs") m.main = visit; else m.side.push(visit);
+  return m;
+}
+export const allMoves = (s, i) => { const m = movesOf(s, i); return [m.main, ...m.answers, ...m.side, ...m.more].filter(Boolean); };
+
+const bare = (x) => String(x ?? "").replace(/[\s│>]+/g, "");
+/** Whether one text says no more than another. */
+export const sameText = (a, b) => bare(b).includes(bare(a));
+/** Whether the whole text of a question says more than its parts, which a page shows by themselves. A line that ends with ":" only announces the next one. */
+export const saysMore = ({ whole, text, why, options }) => { const shown = [text, why, ...options].join(""); return (whole ?? "").split("\n").some((l) => !/:\s*$/.test(l) && !sameText(l.replace(/^[│\s]*-\s+/, ""), shown)); };
+
+/** An answer can stand in a row only when the row shows all that it depends on: the question and its reason, each in about two lines, and what a yes would start. */
+export const brief = (i) => !saysMore(i.need) && !(i.need.item?.starts && i.ask && !sameText(i.ask, i.need.why)) && [i.need.text, i.need.why].every((t) => !t || (t.length <= 160 && !/\n\s*\n/.test(t)));
+/** Whether an answer counts from a row, by a key or a menu. `whole`: the row is one of Today, which shows what the answer depends on when that is short. Else the issue is opened to answer. */
+export const inRow = (i, m, whole) => !["answer", "refuse", "retry"].includes(m.act) || (whole && i.need?.kind === "question" && brief(i));
+/** Whether anything can be decided here. Some things that wait can only be read, or are decided elsewhere. */
+export const settles = (s, i) => { const m = movesOf(s, i); return [m.main, ...m.answers, ...m.side].some((x) => x && !["visit", "type"].includes(x.act)); };
+/** Where going through what waits leads from here: to the next one that was not looked at, then back to what can still be decided, then to nothing, which means Today. */
+export function onward(s, ui, i) {
+  const list = needsYou(s), k = list.indexOf(i), rest = [...list.slice(k + 1), ...list.slice(0, Math.max(k, 0))];
+  return rest.find((x) => !ui.seen.has(x.key)) ?? rest.find((x) => settles(s, x)) ?? null;
+}
+
+// ---- SIA signs what it decided alone. The page offers the way back that there is: a move where SIA has one, else something to ask for.
+export const decidedOn = (s, d) => (d.key && s.issues.find((i) => i.key === d.key)) || null;
+/** [the move, its button]. null: it is taken back already, or no way back is known. */
+export function wayBack(s, d) {
+  const i = decidedOn(s, d);
+  if (d.taken) return null;
+  if (i && may(i, "restore")) return ["restore", "Bring Back"];
+  if (i && ["queued", "working"].includes(i.state) && may(i, "hold")) return ["hold", "Put Back"];
+  return s.projects.some((p) => p.id === d.project && may(p, "ask")) ? ["takeBack", "Take Back…"] : null;
+}
+/** The decision that an issue stands on. */
+export const decisionOn = (s, i) => s.decided.find((d) => d.key === i.key && !d.taken) ?? null;
+
+/** A tab bar has room for one word, and then the page has the same name as its tab. */
+export const linesName = (ui) => (ui.room === "mac" ? "Lines and Agents" : "Lines");
+/** What can be done from anywhere. `go` is an address, `act` a name in the table of main.js. */
+export const COMMANDS = (s, ui) => {
+  const goesOn = s.settings.paused ? "unpause" : "pause", { undo, redo } = ui;
+  return [
+    ...(mayAny(s, "ask") ? [{ label: "Ask for Something…", act: "ask", key: "N" }] : []), { label: "Find…", act: "find", key: "⌘K" }, { label: "Go Through What Waits", act: "settle", key: "S", off: !needsYou(s).length },
+    { label: "Today", go: "#/", key: "G T" }, { label: "All Projects", go: "#/projects", key: "G P" }, { label: "Up Next", go: "#/next", key: "G N" }, { label: linesName(ui), go: "#/lines", key: "G L" },
+    ...(mayAny(s, goesOn) ? [{ label: s.settings.paused ? "Start New Work Again" : "Pause New Work", act: "pause", key: "P" }] : []),
+    { label: undo ? `Undo “${undo}”` : "Undo", act: "undo", key: "⌘Z", off: !undo }, { label: redo ? `Redo “${redo}”` : "Redo", act: "redo", key: "⇧⌘Z", off: !redo },
+    ...(s.home && !s.home.viewOnly ? [{ label: "Connect a Project…", act: "connect" }] : []), ...(s.home?.command && !s.home.setup ? [{ label: "Stop SIA…", act: "stopAsk" }] : []),
+    ...(ui.room === "phone" ? [] : [{ label: ui.side ? "Hide Sidebar" : "Show Sidebar", act: "side", key: "⌃⌘S" }, { label: "Keyboard Shortcuts", act: "help", key: "?" }]),
+  ];
+};
