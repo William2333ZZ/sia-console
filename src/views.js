@@ -127,7 +127,7 @@ function worktrees(s, ui, p) {
   const changed = (n) => (n === null ? "" : n ? `, ${many(n, "file")} changed` : ", no changes");
   const rows = (p.worktrees ?? []).map((w) => { const i = w.issue && find(s, w.issue), name = `<code>${esc(w.branch ?? w.folder.split("/").pop())}</code>`;
     return `<li data-key="${esc(w.folder)}">${i ? `<a href="${link(i)}">${name}</a>` : name}<small>${w.yours ? "Yours" : i ? `For “${inline(i.title)}”` : "SIA’s"}${changed(w.changed)}. ${esc(w.folder)}</small></li>`; });
-  return sec("Worktrees", rows.length ? `<ul class="trees">${cut(ui, `trees${p.id}`, rows, 6)}</ul><p class="note">Each issue is worked on in a copy of the project of its own.</p>` : "");
+  return sec("Worktrees", rows.length ? `<ul class="trees">${cut(ui, `trees${p.id}`, rows, 6)}</ul><p class="note">SIA works on each issue in a copy of the project of its own, so your folder stays as it is.${(p.worktrees ?? []).some((w) => !w.yours) ? " Read what is in SIA’s folders, but start nothing there, and no git either: that could run an agent’s program as you." : ""}</p>` : "");
 }
 
 // ---- Up next: the line, and what SIA suggests.

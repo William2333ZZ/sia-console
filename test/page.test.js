@@ -226,7 +226,8 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
 
   it("a home without a project shows the one command that connects one", async () => {
     const p = await open({ issues: [], runs: [], sia: { items: [] }, hash: "#/" });
-    await p.sees("project onboard");
+    await p.sees("Which project should SIA work on?");
+    assert.match(await p.evaluate("document.querySelector('.typed code').innerText"), /sia --home \S+ start$/);
     assert.deepEqual(p.faults, []);
   });
 

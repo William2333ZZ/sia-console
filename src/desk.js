@@ -117,7 +117,7 @@ function workOf({ live, vm, runs, lines, issueOf }) {
       to: g.live ? null : toMs(g.end),
     };
   };
-  const real = (g) => toMs(g?.start) !== null && (g.live || toMs(g.end) > toMs(g.start)); // the exporter's own rule, and the timeline's
+  const real = (g) => toMs(g?.start) !== null && (g.live || toMs(g.end) > toMs(g.start)); // the exporter's own rule
   const out = live.seats.flatMap((seat) => list(seat?.segments).filter((g) => real(g) && g.station !== "wait").map((g) => entry(seat, g)));
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
