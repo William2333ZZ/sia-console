@@ -2,8 +2,8 @@
 import { orderRequest, siaCommand } from "./waiting.js";
 import { nameOf } from "./work.js";
 
-export const fail = (why) => {
-  throw new Error(why);
+export const fail = (why, more) => {
+  throw Object.assign(new Error(why), more);
 };
 
 const ofItem = (i, words) => ({ n: i.need.item.n, digest: i.need.item.digest, ...words });
@@ -34,7 +34,7 @@ function ask(project, args) {
 
 /** Each move: the request it sends, as [endpoint, body], and what to tell the person. `of` is the issue, or the project of an "ask". */
 const MOVES = {
-  answer: [answer, (i) => (i.need.item.takes.includes("answer") ? `Answered. Work on ${nameOf(i)} goes on` : `Answered ${nameOf(i)}`)],
+  answer: [answer, (i) => `Answered ${nameOf(i)}`],
   accept: [start, (i) => startSaid(i, `${nameOf(i)} is up next`)],
   retry: [start, (i) => startSaid(i, `${nameOf(i)} is tried again`)],
   dismiss: [drop, (i) => `Dismissed ${nameOf(i)}`],

@@ -433,8 +433,8 @@ class ThePersonsFolder(Case):
         theirs = [impl, impl / "src", link, self.home / "run/a-0001/001/tmp/x", self.home / "commands/7/x", self.home / "mcode-login/x", self.tmp / "other home/work/a-0001/impl"]
         if (self.home / "WORK").exists():
             theirs.append(self.home / "WORK/a-0001/IMPL")
-        said = {folder: ("It is where SIA's agents work, not a folder of your own.", []) for folder in theirs}
-        said[away] = ("Its repository is where SIA's agents work, not one of your own.", [["-C", str(away), "rev-parse", "--git-common-dir"]])  # git starts nothing for this answer
+        said = {folder: ("It is where SIA works, not a folder of your own.", []) for folder in theirs}
+        said[away] = ("Its repository is where SIA works, not one of your own.", [["-C", str(away), "rev-parse", "--git-common-dir"]])  # git starts nothing for this answer
         run_git = worktrees.run_git
         for folder, (problem, only) in said.items():
             asked = []

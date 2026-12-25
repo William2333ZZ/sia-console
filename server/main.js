@@ -19,14 +19,13 @@ import { addOrder, runSia, saidOf } from "./sia.js";
 import { readHome, setupNeeded, shellWord } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
-import { ON_ITEM, ON_ORDER, siaCommand, orderRequest, kernelChanges, resumableRuns, unapprovedOrders } from "../src/waiting.js";
+import { ON_ITEM, ON_ORDER, siaCommand, orderRequest } from "../src/waiting.js";
 import { clickProblem, digestOf, readInbox } from "./inbox.js";
 import { MAY_APPROVE, orderMoves } from "./orders.js";
 import { startExporter } from "./exporter.js";
 import { worktreeLooks } from "./worktrees.js";
 import { issueLists } from "./issues.js";
 import { deskReader } from "./desk.js";
-import { SIA_ITSELF } from "../src/projects.js";
 import { orderName } from "../src/issues.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -135,8 +134,23 @@ function readStatus(file) {
 
 const REFUSED = { invalid: "This card is malformed and cannot be filed.", discarded: "This card was discarded.", filing: "Filing now, wait a moment." };
 
-/** `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove` is for tests. */
-export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...config }) {
+const ENDS_KEPT = 500;
+
+/** What became of the commands that a page sent, by the name that it gave each: how it ended, or null while SIA is at it. */
+function endings() {
+  const ends = new Map();
+  return {
+    keep(name, end) {
+      if (typeof name !== "string" || !name || name.length > 80) return;
+      ends.set(name, end);
+      if (ends.size > ENDS_KEPT) ends.delete(ends.keys().next().value);
+    },
+    of: (names) => Object.fromEntries(names.filter((n) => ends.has(n)).map((n) => [n, ends.get(n)])),
+  };
+}
+
+/** `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove` and `waitMs`, how long one of SIA's commands may take, are for tests. */
+export async function startServer({ beside = null, mayApprove = MAY_APPROVE, waitMs, ...config }) {
   const { home, stateDir } = config;
   const leaderDir = join(stateDir, "leader");
   mkdirSync(leaderDir, { recursive: true, mode: 0o700 });
@@ -157,7 +171,6 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
       home: at,
       sia,
       typed: sia ? `${shellWord(sia)} --home ${shellWord(at.dir)}` : null, // what a person types where a text says `sia`
-      program: sia ? shellWord(sia) : null, // the same for a command about no home, or about another one
       goalRepo: config.goalRepo ?? at.goalRepo,
       places: config.orderRepos?.map((repo) => ({ id: repo, name: repo, where: repo, labels: [] })) ?? at.places,
       setup: setupNeeded(at, sia),
@@ -197,7 +210,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   function startTurn(res, body) {
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text || text.length > TEXT_MAX) return send(res, 400, { error: `Say something (${TEXT_MAX} characters at most).` });
-    if (turn) return send(res, 409, { error: "leader is still replying. Send when it has finished." });
+    if (turn) return send(res, 409, { error: "SIA is still writing. Send this when it has finished." });
     const owner = { id: `m-${randomUUID()}`, role: "owner", at: localIso(), text };
     update((c) => ({ ...c, messages: [...c.messages, owner] }));
     const current = { partial: "", listeners: new Set([res]) };
@@ -249,7 +262,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
     if (place.where !== null) return createIssue({ repo: place.where, title, body, labels }, env).finally(() => lists.sooner(place.where));
     const { sia, setup } = known();
     if (setup) throw new Error(`${setup.text} ${setup.command}`);
-    return { said: saidOf(await addOrder({ bin: sia, home, dir: stateDir, place, title, body, env })) };
+    return { said: saidOf(await addOrder({ bin: sia, home, dir: stateDir, place, title, body, env, waitMs })) };
   }
 
   // ---- The owner's commands. Messages are in English, like the page. ----
@@ -257,43 +270,18 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   /** One command at a time, in the order they came: a page that closes sends all its moves at once. */
   const inTurn = (f) => (last = last.then(f, f));
 
-  async function listWaiting(res) {
-    const { home: at, sia, typed, program, goalRepo, places, setup } = known();
-    const [inbox, issues] = await Promise.all([
-      setup ? null : readInbox({ bin: sia, home, env }).catch((e) => ({ error: e.message })),
-      goalRepo ? fetchOpenIssues(goalRepo, env) : null,
-    ]);
-    const questions = !issues
-      ? null
-      : issues.error
-        ? { repo: goalRepo, error: issues.error }
-        : { repo: goalRepo, list: issues.list.filter((i) => Number.isSafeInteger(i.number) && i.labels.includes("question")).map((i) => ({ number: i.number, title: i.title, url: `https://github.com/${goalRepo}/issues/${i.number}` })) };
-    let runs = [];
-    let orders = [];
-    let kernel = [];
-    let runsError = null;
-    if (!setup) {
-      try {
-        const live = JSON.parse(readFileSync(config.liveJson, "utf8"));
-        runs = resumableRuns(live, inbox.items ?? null);
-        orders = unapprovedOrders(live);
-        kernel = kernelChanges(live);
-      } catch (e) {
-        runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
-      }
-    }
-    send(res, 200, { setup, home: { dir: at.dir, local: at.local, serial: at.serial, sia: typed, program }, gh: hasProgram("gh", env), inbox, orders, kernel, questions, runs, runsError, places });
-  }
+  /** What went wrong with a command. One that SIA or GitHub had and did not answer in time is not known to have failed. */
+  const failed = (e) => ({ status: e.late ? 504 : 502, error: e.message, ...(e.late && { unsure: true }) });
 
-  /** Files an Order, and approves it when the person said that work starts. Answers with SIA's name for it, or null when that is not known. */
-  async function fileOrder(res, body) {
+  /** Files an Order, and approves it when the person said that work starts: { status, result, order } or { status, error }. `order` is SIA's name for it, or null when that is not known. */
+  async function fileOrder(body) {
     const { home: at, places, setup } = known();
     const asked = orderRequest(body, places);
-    if (asked.error) return send(res, asked.moved ? 409 : 400, { error: asked.error });
+    if (asked.error) return { status: asked.moved ? 409 : 400, error: asked.error };
     const place = places.find((p) => p.id === asked.repo);
     const starts = body.approve === true;
-    if (starts && !mayApprove) return send(res, 409, { error: "This page does not approve Orders. Nothing was filed." });
-    if ((place.where === null || starts) && setup) return send(res, 409, { error: `${setup.text} ${setup.command}` });
+    if (starts && !mayApprove) return { status: 409, error: "This page does not approve Orders. Nothing was filed." };
+    if ((place.where === null || starts) && setup) return { status: 409, error: `${setup.text} ${setup.command}` };
     const digest = digestOf([asked.title, asked.body]);
     let filed;
     let order = null;
@@ -302,14 +290,15 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
       const queue = at.queues.find((q) => q.projects.includes(place.id));
       if (queue) order = filed.number ? orderName(queue, filed.number) : lists.nameOf(queue, digest);
     } catch (e) {
-      if (!filed) return send(res, 502, { error: e.message });
+      if (!filed) return failed(e);
     }
     const { url, number, said } = filed;
     const result = said ?? `Filed ${place.where}#${number}. It is not approved: it has to be approved before work starts.`;
-    if (!starts) return send(res, 200, { result, order, url });
+    if (!starts) return { status: 200, result, order, url };
     const approved = order ? await runCommand("approve", { order, digest }) : { error: "The page could not tell its number." };
-    if (approved.error) return send(res, 502, { error: `It is filed${order ? ` as ${order}` : ""}, and it waits for a yes: SIA did not start it. ${approved.error}`, order, url });
-    send(res, 200, { result: approved.result, order, url });
+    if (approved.unsure) return { ...approved, error: `It is filed as ${order}. ${approved.error}`, order, url };
+    if (approved.error) return { status: 502, error: `It is filed${order ? ` as ${order}` : ""}, and it waits for a yes: SIA did not start it. ${approved.error}`, order, url };
+    return { status: 200, result: approved.result, order, url };
   }
 
   /** Runs one of SIA's commands for a click that still counts: { status, result } or { status, error }. */
@@ -320,25 +309,31 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
     if (setup) return { status: 409, error: `${setup.text} ${setup.command}` };
     if (action === "resume" && at.serial) return { status: 409, error: `This SIA does one Run at a time, so resuming one lasts as long as the Run. Type it in a terminal: ${typed} ${command.args.join(" ")}` };
     const run = { bin: sia, home, env };
+    let sent = false;
     try {
       const problem = ON_ITEM.includes(action) ? clickProblem(await readInbox(run), body) : ON_ORDER.includes(action) ? await orders.problem(action, body, { bin: sia, queues: at.queues }) : null;
       if (problem) return { status: 409, error: problem };
-      return { status: 200, result: saidOf(await runSia({ ...run, args: command.args })) };
+      sent = true;
+      return { status: 200, result: saidOf(await runSia({ ...run, args: command.args, waitMs })) };
     } catch (e) {
-      return { status: 502, error: e.message };
+      return sent ? failed(e) : { status: 502, error: `${e.message.replace(/\.$/, "")}. Nothing was sent.` };
     } finally {
       lists.sooner();
     }
   }
 
-  function commandApi(res, action, body) {
-    if (action === "list") return listWaiting(res);
-    if (action === "order") return inTurn(() => fileOrder(res, body));
-    const run = async () => {
-      const { status, ...said } = await runCommand(action, body);
-      send(res, status, said);
-    };
-    return action === "stop" ? run() : inTurn(run); // to stop everything waits for nothing
+  const ends = endings();
+  async function commandApi(res, action, body) {
+    const name = body?.move, run = () => (action === "order" ? fileOrder(body) : runCommand(action, body));
+    ends.keep(name, null);
+    const now = action === "stop"; // to stop everything waits for nothing
+    const end = await (now ? run() : inTurn(run)).catch((e) => {
+      console.error(e);
+      return { status: 500, error: "Server error.", unsure: true };
+    });
+    ends.keep(name, end);
+    const { status, ...said } = end;
+    send(res, status, said);
   }
 
   const looks = worktreeLooks({ home, env });
@@ -350,37 +345,21 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   }
   const state = deskReader({ lists, looks, able });
 
-  async function listWorktrees(res, { project }) {
-    const { home } = known();
-    if (project !== SIA_ITSELF && !home.projects.includes(project)) return send(res, 404, { error: home.error ?? "this SIA home has no such project" });
-    let live = null;
-    try {
-      live = JSON.parse(readFileSync(config.liveJson, "utf8"));
-    } catch {} // the page says itself that the data cannot be read; the person's own folder is still there
-    try {
-      send(res, 200, await looks.look(project, live));
-    } catch (e) {
-      send(res, 502, { error: e.message });
-    }
-  }
-
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { leader: hasProgram("claude", env), messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
     if (path === "/api/export" && req.method === "GET") return send(res, 200, exporter ? { enabled: true, ...exporter.status() } : { enabled: false });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
-    const command = /^\/api\/(?:waiting\/(list|answer|accept|reject|stop|resume|abandon|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
-    const worktrees = path === "/api/worktrees";
+    const command = /^\/api\/(?:waiting\/(answer|accept|reject|stop|resume|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
     const issues = path === "/api/issues";
     const whole = path === "/api/desk";
-    if (path !== "/api/chat" && !card && !command && !worktrees && !issues && !whole) return send(res, 404, { error: "No such endpoint." });
+    if (path !== "/api/chat" && !card && !command && !issues && !whole) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
-    if (worktrees) return listWorktrees(res, Object(body));
     if (issues) return send(res, 200, await lists.list(known()));
-    if (whole) return send(res, 200, await state.answer(known(), Object(body)));
+    if (whole) return send(res, 200, { ...(await state.answer(known(), Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }) });
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }
@@ -433,7 +412,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const s = await startServer({ ...options, beside: join(ROOT, "../sia") });
     console.log(`SIA console: ${s.link}\nThe link is the key to the page: whoever has it can do there what you can, until the console stops.\nSIA home: ${options.home}\nIts chat is kept in ${options.stateDir}. Ctrl+C stops the console.`);
     if (options.unused) console.log(options.unused);
-    if (options.port) console.log(`Port ${options.port} is the same at every start. If an agent ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.`);
+    if (options.port) console.log(`Port ${options.port} is the same at every start. If a program that SIA ran ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.`);
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
   } catch (e) {
     console.error(`Not started: ${e.message}`);

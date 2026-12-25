@@ -17,6 +17,7 @@ Usage: export_live.py <sia-home> <out-file> [--window MINUTES] [--watch SECONDS]
   --sia-repo: repo for links to SIA's own Orders (or "sia_repo" at the top of config.json); without it, the repo SIA's Orders share (github.repo), else null.
 """
 import ast
+import fcntl
 import json
 import math
 import os
@@ -190,6 +191,21 @@ def carries_on(cfg, e):
         return False
     tries = by_itself is None or (isinstance(by_itself, dict) and by_itself.get("enabled", True) is True)
     return e.get("stop_kind") in WAITED_OUT or (tries and e.get("stop_kind") in TRIED_AGAIN)
+
+
+def is_running(home):
+    """Whether SIA runs: `sia serve` holds this lock until its process ends, however it ends. `sia status` looks at it in the same way.
+    None: the lock cannot be read."""
+    try:
+        with open(home / "kernel/supervisor.lock") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)  # closing the file lets go of it
+    except BlockingIOError:
+        return True
+    except FileNotFoundError:
+        pass  # it never ran
+    except OSError:
+        return None
+    return False
 
 
 def order_named(e):
@@ -513,12 +529,13 @@ def line_list(home: Path, cfg, runs, lines, warnings, hide):
 
 
 def run_stations(run_segs):
-    """A Run's stations by start time; a repeat of the same station merges into the previous one. Short steps stay, unlike on
-    the timeline: a check that fails in seconds is what sent the work back. A station still open has end None."""
+    """A Run's stations by start time; a repeat of the same station merges into the previous one, unless the Run was stopped in
+    between. Short steps stay, unlike on the timeline: a check that fails in seconds is what sent the work back. A station still
+    open has end None."""
     out = []
     for s in sorted(run_segs, key=lambda x: x["start"]):
         p = out[-1] if out else None
-        if p and p["station"] == s["station"]:
+        if p and p["station"] == s["station"] and p["end"] == s["start"]:
             p["end"] = s["end"]
             continue
         out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
@@ -550,6 +567,8 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
             result = short(result, 240)
         elif state in ("running", "waiting"):
             result = ""
+        elif state == "stopped" and r["by_person"]:  # SIA writes its reason in Chinese, so that an older Kernel can read it
+            result = "You stopped it. What was changed so far is kept."
         elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
         elif r["reason"] and (none or state in ("failed", "abandoned")):  # why nothing came of it
@@ -694,7 +713,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
                                    "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
                                    "repo": "", "left": None, "unchanged": False,
-                                   "model": "", "models": {}, "kernel_waiting": None, "carries_on": None, "review": "review"})
+                                   "model": "", "models": {}, "kernel_waiting": None, "carries_on": None, "by_person": False, "review": "review"})
 
     def close(a, t):
         s = open_seg.pop(a, None)
@@ -789,6 +808,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
             r["kernel_waiting"] = reason(e) if e.get("phase") == "kernel_waiting" else None
             r["carries_on"] = carries_on(cfg, e)
+            r["by_person"] = e.get("stop_kind") == "person"
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
@@ -978,6 +998,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         "records": records,
         "window": {"start": cut, "end": nowi, "minutes": window_min},
         "agencies": ["sia"] + projects,
+        "running": is_running(home),
         "version": {"current": version, "today": versions_today if records == "read" else None},
         # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
         "runs": seen,

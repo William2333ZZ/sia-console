@@ -1,8 +1,8 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { findingsOf, noteOf, questionOf } from "./forms.js";
-import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf } from "./desk-lines.js";
+import { findingsOf, noteOf, proposalOf, questionOf } from "./forms.js";
+import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS } from "./work.js";
 
 const orNull = (text) => text || null;
@@ -21,12 +21,14 @@ function guessed({ why }, atWork) {
   return atWork ? ["working", "Whether SIA goes on with it by itself is not known."] : ["suggested", "What SIA did for it could not be read. It may be in work, or approved."];
 }
 
+/** Where a change stands that SIA left to the person as a pull request, by what became of that. */
+const LEFT_TO_MERGE = { open: ["needs", null], merged: ["done", null], closed: ["dropped", "Its pull request was closed and not merged. Who closed it is not recorded."], unknown: ["needs", "Whether you merged it already is not known."] };
 /** [state, unsure]. An item of the inbox about it comes before all else. */
 function stateOf(issue, run, item) {
   const { stands } = issue;
   if (item) return ["needs", null];
   if (stands.state === "not-known") return guessed(stands, issue.run && !OVER.includes(issue.run.state));
-  if (stands.state === "done" && run?.toMerge) return ["needs", "Whether you merged it already is not recorded."];
+  if (stands.state === "done" && run?.toMerge) return LEFT_TO_MERGE[run.toMerge.state ?? "unknown"];
   const byWhom = stands.state === "closed" && !["not_planned", "duplicate"].includes(stands.why);
   return [STATES[stands.state], byWhom ? `It was closed${stands.why === "completed" ? " as completed" : ""}, and no Run of SIA's did it. Who closed it is not recorded.` : null];
 }
@@ -41,23 +43,24 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
+const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
-/** An open item of the inbox. `whole` is all of its text and `why` keeps every line break: a click answers all of it. */
+/** An open item of the inbox. `whole` is all of its text and `why` keeps every line break: a click answers all of it. What SIA itself says around a question is in `own`. */
 export function askedBy(item) {
   const takes = takesOf(item);
   const starts = STARTS_WORK.includes(item.approval);
   const need = { ...NO_NEED, kind: "question", whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes, starts } };
-  const advice = item.triage && `What SIA's triage agent, which gives a first opinion, says:\n${item.triage}`;
+  if (!takes.length) return { ...handedUpAs(item), item: need.item };
+  const advice = item.triage && `SIA's first opinion:\n${item.triage}`;
   if (item.kind === "question") {
-    const { text, why, options, lean } = questionOf(item);
-    return { ...need, text, options, lean, why: paragraphs([why, advice]) };
+    const asks = questionOf(item);
+    return { ...need, ...asks, marked: false, why: paragraphs([asks.why, advice]) };
   }
-  return { ...need, text: starts ? "May SIA start this?" : item.about || `Item ${item.n}`, options: !takes.length ? [] : starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([item.text, advice]) };
+  return { ...need, text: starts ? "May SIA start this?" : item.about || `Item ${item.n}`, options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([item.text, advice]) };
 }
 
-/** A matter that SIA handed up to the person. There is nothing to answer it with. */
+/** A matter that SIA handed up to the person, or an item that it could not read. There is nothing to answer it with. */
 export function handedUpAs({ text, marked }) {
   const [first, ...rest] = text.split("\n");
   return { ...NO_NEED, kind: "question", text: first, why: orNull(rest.join("\n").trim()), whole: text, marked: marked === true };
@@ -66,9 +69,9 @@ export function handedUpAs({ text, marked }) {
 /** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. */
 function askedByRun({ state, why }, run, tried) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
-  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: run.toMerge };
+  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
-  if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered. This SIA does one Run at a time, so it goes on only when you resume it in a terminal.", tried: [] };
+  if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered, and it can go on. This SIA does one Run at a time, so it does not do that by itself.", tried: [] };
   return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried };
 }
 
@@ -93,30 +96,36 @@ function canDo({ stands, digest, closed }, need, partWay, able) {
 }
 
 /** The number of the Run that stands part-way, as `sia resume` takes it. null: there is none, and only a new approval starts the work. */
-const partWayOf = ({ state, why }, run) => (run?.state === "stopped" && (state === "on-hold" || why === "stopped") ? Number(/^a-(\d+)$/.exec(run.id)?.[1] ?? 0) || null : null);
+const partWayOf = ({ state, why }, run) => (why === "resume" || (run?.state === "stopped" && (state === "on-hold" || why === "stopped")) ? Number(/^a-(\d+)$/.exec(run?.id)?.[1] ?? 0) || null : null);
 
 // ---------- where it comes from, and what came of it ----------
 
-const PICKED = "SIA's picking agent proposed it as the next work.";
+const PICKED = "SIA chose it as its next work.";
 const FILED_BY_SIA = { "sia-picked": PICKED, "sia-ticket": "SIA split it off from a larger issue.", "sia-spec": "SIA wrote it as the plan of a larger issue.", "needs-triage": null };
-export const FROM_SIA = { who: "sia", why: null, run: null, issue: null, name: null };
+export const FROM_SIA = { who: "sia", why: null, says: null, run: null, issue: null, name: null };
 
-/** Whose idea it was. On GitHub SIA files under the name of the owner, so only its records and its labels tell the two apart. */
+/**
+ * Whose idea it was. On GitHub SIA files under the name of the owner, so only its records and its labels tell the two apart. `why` is how SIA
+ * came to it, and `says` the reason that it wrote into what it chose itself.
+ */
 function originOf(issue, whose, nameOf) {
+  const says = proposalOf(issue.body).why;
   if (issue.from) {
     const order = whose?.[issue.from];
-    if (!order || order === "picking") return { ...FROM_SIA, why: order ? PICKED : null, run: issue.from };
+    if (!order || order === "picking") return { ...FROM_SIA, why: order ? PICKED : null, says, run: issue.from };
     return { ...FROM_SIA, why: `SIA saw it while it worked on ${nameOf(order)}.`, run: issue.from, issue: order };
   }
   const label = Object.keys(FILED_BY_SIA).find((l) => issue.labels.includes(l));
-  if (label) return { ...FROM_SIA, why: FILED_BY_SIA[label] };
+  if (label) return { ...FROM_SIA, why: FILED_BY_SIA[label], says: label === "sia-picked" ? says : null };
   const owner = /^https:\/\/github\.com\/([^/]+)\//.exec(issue.url ?? "")?.[1];
   if (!issue.author || issue.author.toLowerCase() === owner?.toLowerCase()) return { ...FROM_SIA, who: "you" };
   return { ...FROM_SIA, who: "other", why: `${issue.author} filed it on GitHub.`, name: issue.author };
 }
 
-/** The findings of a review are called by the first one: what the reviewer calls them together is often only "Follow-ups". */
-function titleOf({ title, body, from }) {
+/** The findings of a review are called by the first one: what they are called together is often only "Follow-ups". Where one repository
+ *  has the issues of several projects, SIA writes the project before the title. The page says it beside the title. */
+function titleOf({ title: full, body, from }, project) {
+  const title = full.startsWith(`[${project}] `) ? full.slice(project.length + 3) : full;
   const [first, ...more] = from ? findingsOf(body) : [];
   return first ? first.replace(/[.\u3002]$/, "") + (more.length ? `, and ${more.length} more` : "") : title;
 }
@@ -130,13 +139,13 @@ function filesOf(issue, run, look) {
   return { files: files.list.map(([kind, path]) => ({ path, kind: KINDS[kind] ?? "changed", plus: null, minus: null, what: null, diff: null })), filesWhole: files.whole && files.list.length === files.count };
 }
 
-/** That a reviewer passed the change: SIA finishes none without it, on a Line that has one. What they said is in the note. */
-function reviewOf(run, line) {
-  const reviews = run.visits.filter((v) => line.steps.some((s) => s.id === v.station && s.role === "reviewer")).length;
-  return reviews && !run.noDelivery ? { by: run.by, says: null, rounds: reviews } : null;
+/** That the change passed a review: SIA finishes none without it, on a Line that has one. What it said is in the note. */
+function reviewOf(run, line, reviews) {
+  const way = visitsOf(run, line.steps), rounds = Math.max(0, ...reviews.map((id) => way.filter((v, k) => v.station === id && way[k - 1]?.station !== id).length));
+  return rounds && !run.noDelivery ? { says: null, rounds } : null;
 }
 
-/** What the change is, from the reviewer's note where the data has it. */
+/** What the change is, from the note that was written at the review, where the data has it. */
 function resultOf(run, notes) {
   const said = noteOf(notes?.[run.id]);
   return { ...said, says: said.says ?? (run.noDelivery ? orNull(run.result) : null), notice: null, look: null, link: run.link };
@@ -144,21 +153,22 @@ function resultOf(run, notes) {
 
 const lastWords = (run) => (run.state !== "succeeded" ? run.result || run.stateLabel : run.noDelivery ? NO_DELIVERY[run.noDelivery].run : run.toMerge ? `Left ${run.toMerge.name} to you to merge.` : "Delivered.");
 
-/** What is recorded of it, in the order it happened. `who` is null where nobody wrote down who it was. */
-function logOf({ issue, state, from, runs, need, by, line }) {
+/** What is recorded of it, in the order it happened. `who` is null for what happened at a station, and where nobody wrote down who it was. */
+function logOf({ issue, state, from, runs, need, line, reviews }) {
   const out = [];
   const add = (at, who, text, kind) => at !== null && out.push({ at, who, text, kind });
-  add(toMs(issue.opened), from.who, from.who === "you" ? "Asked for this." : from.why ?? "Suggested this.", "state");
+  const came = from.who === "you" ? "Asked for this." : from.why ?? "Suggested this.";
+  add(toMs(issue.opened), from.who, from.who === "sia" ? came.replace(/^SIA (.)/, (_, c) => c.toUpperCase()) : came, "state"); // the page names SIA before it
   for (const r of runs) {
     add(r.startMs, "sia", "Started.", "state");
     for (const { station, start, end } of r.visits.filter((v) => v.end && isStep(v))) {
-      const step = line.steps.find((s) => s.id === station);
-      const role = step?.role ?? "sia";
-      add(toMs(end), role === "sia" ? "sia" : r.by, `${step?.name ?? stationLabel(station)}: ${formatSpan(toMs(end) - toMs(start))}.`, role === "reviewer" ? "review" : "step");
+      const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
+      add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r), "state");
+    if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
   }
-  if (need?.item) add(need.asked, by ?? "sia", need.text, "question");
+  if (need?.item) add(need.asked, "sia", need.text, "question");
   add(toMs(issue.closed), state === "done" ? "sia" : null, "Closed.", "state");
   return out.sort((a, b) => a.at - b.at);
 }
@@ -186,10 +196,10 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
 
   const from = originOf(issue, facts?.whose, nameOf);
   const wait = run?.visits.findLast((v) => v.station === "wait" && !v.end);
-  const doneAt = state === "done" ? run?.endMs ?? toMs(issue.closed) : null;
-  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: toMs(issue.closed) }[state];
+  const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
+  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
-  const at = stepOf(run, line);
+  const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
   return {
@@ -197,7 +207,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     label: issue.order ?? "",
     n: issue.number,
     project,
-    title: titleOf(issue),
+    title: titleOf(issue, project),
     url: issue.url,
     state,
     since: since ?? null,
@@ -218,16 +228,15 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     touches: line.id === KERNEL_LINE ? "SIA's own Kernel" : null,
     line: line.id,
     ...at,
-    by: state !== "working" ? null : line.steps[at.step]?.role === "sia" ? "sia" : run?.by ?? null,
     doing: state === "working" && STANDS_STILL[stands.why] ? { [at.step]: [STANDS_STILL[stands.why]] } : null,
     rank: null,
     held: toMs(issue.held),
     first: toMs(issue.first),
     tries,
     ...filesOf(issue, run, look),
-    review: run && (state === "done" || judged) ? reviewOf(run, line) : null,
+    review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
-    log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, by: run?.by, line }),
+    log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews }),
   };
 }
 

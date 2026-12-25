@@ -1,6 +1,7 @@
 """Tests for tools/export_live.py: hand-written events.jsonl / config.json / inbox.json in, exported JSON checked.
 Run from the repo root: python3 -B -m unittest discover -s tools -p "test_*.py"   (-B leaves no __pycache__; `npm test` runs it too)
 Standard library only."""
+import fcntl
 import importlib.util
 import json
 import sys
@@ -223,6 +224,33 @@ class OrderRecords(ExportCase):
         gave_up = {"time": T(12, 12), "event": "self_resume_gave_up", "attempt": "a-0001", "cause": "model"}
         self.assertIs(self.carried_on(several, gave_up, stop_kind="model"), False)
 
+    def test_sia_runs_while_it_holds_its_lock(self):
+        for parallel in (1, 2):
+            with self.subTest(parallel=parallel):
+                home = self.home(config={"parallel_attempts": parallel})
+                lock = home / "kernel/supervisor.lock"
+
+                def says():
+                    return export_live.build(home, 60, now=NOW)["running"]
+                self.assertIs(says(), False, "it never ran")
+                with open(lock, "w") as held:
+                    self.assertIs(says(), False, "nobody holds it")
+                    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.assertEqual([says(), says()], [True, True])
+                self.assertIs(says(), False, "it ended, or crashed: a Run that is still open in the records says nothing of it")
+                with open(lock, "w") as again:
+                    fcntl.flock(again, fcntl.LOCK_EX | fcntl.LOCK_NB)  # raises if looking had kept it
+        lock.unlink()
+        lock.mkdir()
+        self.assertIsNone(says(), "the lock cannot be read")
+
+    def test_a_stop_by_the_person_is_said_in_words_of_the_console(self):
+        def result(**pause):
+            return self.build(events=[{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 One"},
+                                      {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x", **pause}])["runs"][0]["result"]
+        self.assertEqual(result(stop_kind="person"), "You stopped it. What was changed so far is kept.")
+        self.assertEqual(result(stop_kind="crash"), "Stopped: x")
+
     def test_a_stopped_run_that_was_told_to_go_on_waits_for_no_person(self):
         told = {"time": T(12, 12), "event": "resume_requested", "attempt": "a-0001", "by": "decision_maker"}
         self.assertIs(self.carried_on({"parallel_attempts": 2}, told, stop_kind="person"), True)
@@ -303,6 +331,16 @@ class Lines(ExportCase):
         ]
         d = self.build(events=ev)
         self.assertEqual([s["station"] for s in d["seats"][0]["segments"]], ["implement", "check", "review"])
+
+    def test_a_stop_ends_the_visit_so_the_station_did_not_work_while_it_lasted(self):
+        event = lambda at, kind, **more: {"time": at, "event": kind, "attempt": "a-0009", **more}
+        begun = [event(T(12, 0), "attempt_started", request="#5 x"), event(T(12, 0), "call_started", role="implementer")]
+        stations = lambda *more: [(s["station"], s["start"], s["end"]) for s in self.build(events=begun + list(more))["runs"][0]["stations"]]
+        again = event(T(12, 40), "call_started", role="implementer")
+        self.assertEqual(stations(event(T(12, 10), "attempt_paused", status="stopped"), event(T(12, 39), "attempt_resumed"), again),
+                         [("implement", T(12, 0), T(12, 10)), ("implement", T(12, 40), None)])
+        self.assertEqual(stations(event(T(12, 40), "candidate_checks_started"), again), [("implement", T(12, 0), None)],
+                         "a step without any length in between ends no visit")
 
     def test_live_segment_ends_now(self):
         segs = self.seat[2]["segments"]

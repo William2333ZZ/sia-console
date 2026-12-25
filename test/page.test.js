@@ -1,0 +1,393 @@
+// The page in a real browser on the real server; only `sia`, `gh` and `claude` are fakes. Skipped where there is no Chrome.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CHROME } from "./chrome.js";
+import { QUESTION, at, browser, issue, line, open, run } from "./window.js";
+
+test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
+  const it = (name, f) => t.test(name, f);
+
+  it("the key leaves the address; a click answers, Undo takes it back, a key answers again, and SIA gets it once", async () => {
+    const p = await open();
+    assert.equal(await p.evaluate("location.hash"), "#/");
+    await p.sees("Which day starts a week?");
+    await p.click("text=Monday");
+    await p.sees("Undo");
+    await p.gone("Which day starts a week?");
+    await p.click("text=Undo");
+    await p.sees("Which day starts a week?");
+    assert.deepEqual(p.calls(), [], "nothing was sent");
+    await p.evaluate(`location.hash = "#/i/%235"`);
+    await p.sees("In your own words".replace("In", "Or in"));
+    await new Promise((ok) => setTimeout(ok, 600)); // a key answers only what the person had the time to read
+    await p.key("2");
+    await p.gone("Which day starts a week?");
+    assert.equal(await p.ran("answer"), "answer 14 Sunday");
+    await p.gone("Undo");
+    assert.deepEqual(p.calls(), ["answer 14 Sunday"]);
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("what SIA refuses: why, on the page; the issue is back, the words are in their field, and Try Again sends them", async () => {
+    const p = await open({ hash: "#/i/%235", sia: { items: [QUESTION], refuse: { answer: "Item 14 is closed already." } } });
+    await p.click("#own");
+    await p.type("The first of the two, please");
+    await p.key("Meta+Enter");
+    await at(p, "#/i/#6"); // the next one that waits
+    await p.sees("Your answer on #5 did not reach SIA. Item 14 is closed already.");
+    await p.evaluate(`location.hash = "#/i/%235"`);
+    assert.equal(await p.until(`document.querySelector("#own")?.value`), "The first of the two, please");
+    p.script({ items: [QUESTION] });
+    await p.click("text=Try Again");
+    assert.equal(await p.ran("answer"), "answer 14 The first of the two, please");
+    await p.gone("did not reach SIA");
+    assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
+  });
+
+  it("Undo takes back the move that it names, until that one is sent, and never ends a pause", async () => {
+    const p = await open({ hash: "#/i/%232" }), notice = () => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
+    await p.key("x");
+    await p.sees("Dropped #2");
+    await p.key("p");
+    await p.sees("You paused SIA");
+    assert.doesNotMatch(await notice(), /Undo/, "a pause is sent at once");
+    await p.key("Meta+z");
+    await p.sees("Undone: Dropped #2");
+    await p.key("Meta+z");
+    await p.sees("Too late to undo.");
+    assert.match(await p.says(), /You paused SIA/);
+    await p.ran("pause");
+    p.script({ items: [QUESTION], refuse: { order: "SIA is updating itself." } });
+    await p.key("x");
+    await p.hover("#notice .notice");
+    assert.match(await notice(), /Dropped #2 .*Undo/);
+    await p.sees("Your no on #2 did not reach SIA. SIA is updating itself.");
+    assert.doesNotMatch(await notice(), /Undo/, "it is sent, and the notice still stands under the pointer");
+    await p.key("Meta+z");
+    await p.sees("Nothing to undo. It did not reach SIA");
+    assert.deepEqual(p.calls().filter((c) => /pause/.test(c)), ["pause"]);
+  });
+
+  it("a server that goes away: since when, and what was clicked meanwhile did not arrive and can be put away", async () => {
+    const p = await open();
+    await p.sees("Which day starts a week?");
+    await p.stop();
+    await p.sees("does not answer. What you see is from");
+    await p.click("text=Monday");
+    await p.sees("Your answer on #5 did not reach SIA. The page's server does not answer. Nothing was sent.");
+    await p.sees("Which day starts a week?");
+    await p.click("text=Put Away");
+    await p.gone("did not reach SIA");
+    assert.deepEqual(p.faults.filter((f) => !/ERR_CONNECTION_REFUSED/.test(f)), []);
+  });
+
+  it("the keyboard alone: through the rows, into an issue, back, to the views, the menus, the finder and the sheet", async () => {
+    const p = await open(), focus = () => p.evaluate("document.activeElement.innerText || document.activeElement.id");
+    await p.sees("Which day starts a week?");
+    for (const key of ["j", "j"]) await p.key(key);
+    assert.match(await focus(), /did not|failed/i);
+    await p.key("Enter");
+    await p.until(`document.querySelector(".issue")`);
+    await p.key("Escape");
+    await at(p, "#/");
+    for (const key of ["g", "n"]) await p.key(key);
+    await p.until(`document.querySelector(".queue")`);
+    await p.key("j");
+    await p.key("Shift+F10");
+    await p.until(`document.querySelector("#pop [role=menu]")`);
+    await p.key("ArrowDown");
+    assert.match(await focus(), /Keep for Later/);
+    await p.key("Enter");
+    await p.sees("waits among the suggestions");
+    await p.key("Meta+z");
+    await p.sees("Undone:");
+    await p.key("Meta+k");
+    await p.type("lines");
+    await p.key("Enter");
+    await p.until(`document.querySelector("main[data-view=lines]")`);
+    await p.key("?");
+    await p.sees("Keyboard Shortcuts");
+    await p.key("Escape");
+    await p.until(`!document.querySelector("dialog")`);
+    await p.key("n");
+    await p.type("my words come first");
+    assert.equal(await p.until(`document.querySelector("#asktext")?.value`), "my words come first");
+    assert.equal(await p.evaluate(`document.querySelector("[data-in=askProject]").value`), "my-app", "with one project of one's own, that is the one");
+    await p.key("Escape");
+    await p.until(`!document.querySelector("dialog")`);
+    assert.deepEqual([p.calls(), p.faults], [[], []]);
+  });
+
+  it("asking, with the leader's help: its draft can be changed, SIA gets it, and its page is found under the new number", async () => {
+    const card = JSON.stringify({ kind: "order", repo: "my-app", title: "Show the week number", body: "Beside each week.\n\nDone when: it is there." });
+    const p = await open({ claude: { reply: `I wrote it down.\n\n\`\`\`sia-proposal\n${card}\n\`\`\`` } });
+    await p.key("n");
+    await p.type("I want to see the number of the week.");
+    await p.click("text=Let SIA Write It");
+    await p.until(`document.querySelector('[data-in=cardTitle]')?.value === "Show the week number"`);
+    await p.click("[data-in=cardTitle]");
+    await p.type(" in the calendar");
+    await p.click("text=Send");
+    await p.click("#notice a");
+    assert.match(await p.ran("order add"), /--project=my-app --title=Show the week number in the calendar/);
+    await p.until(`document.querySelector(".issue")?.innerText.includes("#7")`);
+    await p.click("text=Do It…");
+    await p.sees(`approve 7`);
+    assert.ok(!p.calls().some((c) => c.startsWith("approve")), "the page says no yes of its own");
+    assert.deepEqual(p.faults, []);
+  });
+
+  const ago = (min) => new Date(Date.now() - min * 6e4).toISOString(), visits = (...all) => ({ started: ago(all[0][1]), stations: all.map(([station, from, to]) => ({ station, start: ago(from), end: to === undefined ? null : ago(to) })) });
+  const LONG = "paper-forms-to-web-pages-for-all-offices-in-the-whole-country";
+  const LINES = [line("default", ["my-app"]), line(LONG, ["forms"], { copy: 2, purpose: "It reads each form, plans the pages, draws them and builds them. ".repeat(4) }), line("default", ["sia"], { delivers: "version" })];
+  const TWO = { projects: { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." }, forms: { repo: "me/forms" } } };
+  const WORK = [run(5, 5, "waiting", visits(["implement", 50, 21], ["wait", 21])), run(6, 6, "failed", visits(["implement", 90, 80], ["review", 80, 70])), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4]), ended: null })];
+
+  // Names and titles that a person may well write: a path, one long word, a station with a sentence for a name
+  const PATH = "src/components/workbench/panels/timeline/hours-of-one-line/index.integration.test.js", WORD = "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamtengesellschaft";
+  const NAMES = ["Read the forms", "Accessibility review", "Compare each page with the paper that it came from", "Rechtsschutzversicherungsgesellschaftspruefstelle", "Deliver"];
+  const named = (id, names) => line(id, [id], { stations: names.map((label, k) => ({ id: `s${k}`, station: `s${k}`, label, by: k < names.length - 1 ? "agent" : "kernel", back: null })) });
+  const LONG_NAMES = {
+    lines: [...LINES, named("long", NAMES), named("short", NAMES.filter((x) => x.length < 24)), named("calm", NAMES)],
+    config: { projects: { ...TWO.projects, long: { repo: "me/long" }, short: { repo: "me/short" }, calm: { repo: "me/calm" } } },
+    issues: [2, 3, 4, 5, issue(6, { title: `Move ${PATH} to where the others are` }), ...[[7, "long"], [8, "long"], [9, "long"], [10, "short"], [11, "short"]].map(([n, id]) => issue(n, { labels: [`project:${id}`], title: n % 2 ? `See to ${PATH}` : WORD }))],
+    runs: [...WORK, ...[[7, "long", "failed", ["s0", 170, 120], ["s1", 120, 90], ["s2", 90, 80]], [8, "long", "running", ["s0", 150, 100], ["s1", 100, 70], ["s2", 70, 60], ["s3", 60]], [9, "long", "running", ["s0", 100, 90], ["s1", 90]], [10, "short", "failed", ["s0", 100, 90], ["s1", 90, 60]], [11, "short", "running", ["s0", 70, 60], ["s1", 60]]]
+      .map(([n, id, state, ...way]) => run(n, n, state, { agency: id, line: id, ...visits(...way), ...(state === "running" ? { ended: null } : {}) }))],
+  };
+
+  it("the name of a station is never covered, on the page of its Line, among all Lines and on Today, however long it is", async () => {
+    const p = await open(LONG_NAMES);
+    // What is painted over a part of a name, or that it is cut off there. The place for a finger may be larger than what one sees.
+    const covered = `(() => {
+      const texts = (e) => { const all = document.createRange(); all.selectNodeContents(e); return [...all.getClientRects()].filter((r) => r.width > 2); };
+      const paints = (e, x, y) => { const c = getComputedStyle(e), filled = c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; return [...(filled ? e.getClientRects() : []), ...[...e.childNodes].filter((n) => n.nodeType === 3).flatMap(texts)].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); };
+      document.querySelectorAll(".count").forEach((e) => (e.textContent = "30+"));
+      return [...document.querySelectorAll(".bands h3, .nows .at, .stop h3, .stations b, .axis i, .way small")].filter((e) => e.getClientRects().length).flatMap((e) => {
+        e.scrollIntoView({ block: "center" });
+        const over = texts(e).flatMap((r) => Array.from({ length: Math.floor(r.width / 6) }, (_, k) => [r.left + 1 + k * 6, r.top + r.height / 2])).flatMap(([x, y]) => {
+          const stack = document.elementsFromPoint(x, y), k = stack.findIndex((o) => o === e || e.contains(o));
+          return k < 0 ? ["is cut off"] : stack.slice(0, k).filter((o) => paints(o, x, y)).map((o) => "is under " + o.outerHTML.slice(0, 90));
+        });
+        return over.length ? [e.innerText + " " + over[0]] : [];
+      });
+    })()`;
+    for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const hash of ["#/", "#/lines", "#/line/long", "#/line/short"]) {
+      await p.size(w, h);
+      await p.evaluate(`location.hash = "${hash}"`);
+      await p.until(hash.length < 8 ? `document.querySelector("${hash === "#/" ? ".way" : ".floor"}")` : `document.querySelector(".hours") && document.querySelector("h1").innerText === "${hash.slice(7)}"`);
+      assert.deepEqual(await p.evaluate(covered), [], `${hash} at ${w}`);
+    }
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("the Lines: an issue stands at its station; a click or Enter opens a Line and the issue, Escape goes back; the wish for a Line names it", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" });
+    assert.match(await p.until(`document.querySelector(".stop.busy.lit")?.innerText`), /Implement\s+1 waits for you\s+Order 5\s+Question/);
+    await p.click("text=Default Line");
+    await at(p, "#/line/default");
+    await p.hover(".nows a");
+    assert.ok(await p.until(`document.querySelectorAll(".bands .same").length`), "pointing at an issue shows its way");
+    await p.click(".nows a");
+    await p.until(`document.querySelector(".issue")`);
+    await p.key("Escape");
+    await at(p, "#/line/default");
+    await p.click("text=Ask for a Change to This Line…");
+    await p.sees("Ask for a Change to “Default Line”");
+    await p.type("Look at the pictures too");
+    await p.key("Escape");
+    await p.until(`!document.querySelector("dialog")`);
+    await p.click("text=Ask for a Change to This Line…");
+    assert.equal(await p.until(`document.querySelector("#asktext")?.value`), "Look at the pictures too", "what was typed is still there");
+    await p.key("Meta+Enter");
+    const wish = await p.ran("order add");
+    assert.match(wish, /--title=Default Line: Look at the pictures too/);
+    assert.doesNotMatch(wish, /--project/, "it is for SIA itself");
+    await p.key("Escape");
+    await p.key("Meta+k");
+    await p.type("all-offices");
+    await p.key("Enter");
+    await at(p, `#/line/${LONG}-2`);
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("the keyboard keeps its place: it goes with an issue to the next station, and on to a neighbour when the issue is gone", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" }), RUN3 = run(3, 3, "running", { ...visits(["implement", 1]), ended: null });
+    const now = (text) => p.until(`document.activeElement.innerText?.startsWith(${JSON.stringify(text)}) && (document.activeElement.closest(".stop")?.querySelector("h3").innerText ?? "nowhere")`), focus = (css) => p.evaluate(`document.querySelector(${JSON.stringify(css)}).focus()`);
+    await p.until(`document.querySelectorAll(".piece").length === 3`);
+    await focus(".piece[data-issue='#2'] .main");
+    assert.match(await now("Order 2"), /^Review/);
+    p.tell.runs([...WORK.slice(0, 2), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4, 1], ["check", 1]), ended: null })]);
+    await p.until(`document.querySelector(".piece[data-issue='#2']")?.closest(".stop").innerText.startsWith("Check")`);
+    assert.match(await now("Order 2"), /^Check/);
+    await focus(".stop.in .end"); // Order 3 is the next one
+    p.tell.runs([...WORK, RUN3]);
+    await p.until(`document.querySelector(".piece[data-issue='#3']")`);
+    assert.match(await now("Order 3"), /^Implement/, "it began, and stands at its first station");
+    await focus(".piece[data-issue='#6'] .main");
+    p.tell.issues([2, 3, 4, 5, issue(6, { state: "closed", state_reason: "not_planned", closed_at: ago(0) })]);
+    await p.until(`!document.querySelector(".piece[data-issue='#6']")`);
+    assert.match(await now("Order 2"), /^Review/, "the one that stood beside it");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("Return decides only on what the person had the time to read: not on a question that just came, nor on a neighbour", async () => {
+    const other = { ...QUESTION, number: 15, text: QUESTION.text.replaceAll("Which day starts a week?", "Which month starts a year?").replace("Monday", "January").replace("Sunday", "April") };
+    const p = await open(), clock = (ms) => p.evaluate(`performance.now = () => ${ms}`), focused = () => p.evaluate(`document.activeElement.innerText`);
+    await p.sees("Which day starts a week?");
+    await p.evaluate(`document.querySelector("[data-do=answer]").focus()`);
+    await clock(1e7);
+    p.script({ items: [other] });
+    await p.sees("Which month starts a year?");
+    assert.match(await focused(), /January/, "the focus is where it was, on the first choice, and that is another one now");
+    await p.key("Enter");
+    assert.match(await p.says(), /Which month starts a year\?/);
+    await clock(1e7 + 500);
+    await p.key("Enter");
+    assert.equal(await p.ran("answer"), "answer 15 January");
+    assert.deepEqual([p.calls(), p.faults], [["answer 15 January"], []]);
+  });
+
+  it("where an issue goes from under the focus, its neighbour's title has it, and no button of the neighbour", async () => {
+    const p = await open({ sia: {}, runs: [], issues: [4, 7, 8], hash: "#/next" }), rows = `[...document.querySelectorAll("main [data-row]:has([data-do=dismiss])")]`;
+    const [, near, last] = await p.until(`${rows}.length === 3 && ${rows}.map((e) => e.dataset.issue)`);
+    await p.evaluate(`${rows}[2].querySelector("[data-do=dismiss]").focus()`);
+    p.tell.issues([4, 7, 8].map((n) => (`#${n}` === last ? issue(n, { state: "closed", state_reason: "not_planned", closed_at: new Date().toISOString() }) : issue(n))));
+    await p.until(`${rows}.length === 2`);
+    assert.deepEqual([await p.evaluate(`[document.activeElement.className, document.activeElement.closest("[data-row]")?.dataset.issue]`), p.calls(), p.faults], [["main", near], [], []]);
+  });
+
+  it("the keyboard after a list unfolds: it stands on the first one that came", async () => {
+    const lost = (n) => run(n, n, "failed", visits(["implement", 100 + n, 90 + n], ["review", 90 + n, 40 + n])), p = await open({ lines: LINES, config: TWO, issues: [4, 5, 7, 8, 9, 10], runs: [4, 5, 6, 7, 8, 9, 10].map(lost), hash: "#/lines" }); // Order 6 is in no list any more, so its title is no link
+    const unfold = async (css) => {
+      const all = `[...document.querySelectorAll("${css} li:not(.rest)")]`, had = await p.until(`${all}.length`);
+      await p.evaluate(`document.querySelector("${css} [data-do=open]").focus()`);
+      await p.key("Enter");
+      await p.until(`${all}.length > ${had}`);
+      for (const width of [1400, 1440]) await p.size(width, 900); // the page is drawn anew
+      await p.evaluate("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+      return [await p.evaluate(`${all}.indexOf(document.activeElement.closest("li"))`), had];
+    };
+    for (const [hash, css] of [["#/lines", ".stop.lit"], ["#/line/default", ".stations"]]) {
+      await p.evaluate(`location.hash = "${hash}"`);
+      const [focused, first] = await unfold(css);
+      assert.equal(focused, first, hash);
+    }
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("many that wait at one station: the count on the page of the Line leads to the first of the others, by name", async () => {
+    const p = await open({ lines: LINES, config: TWO, hash: "#/line/default", runs: [4, 5, 6].map((n) => run(n, n, "failed", visits(["implement", 60 + n, 40 + n]))) });
+    await p.click("text=2 more wait for you");
+    assert.match(await p.evaluate("document.activeElement.innerText"), /^Order 5\s+Question, /);
+    assert.equal(await p.evaluate("location.hash"), "#/line/default");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("on the phone the bar at the end covers nothing: the last thing of a page stands above it", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, size: [375, 600] });
+    for (const [hash, last, bar] of [["#/line/default", ".stations + .btn", ".low-bar"], ["#/", "main > :last-child", ".low-bar"], ["#/i/%236", "main > :last-child", ".actions"], ["#/i/%232", "main > :last-child", ".actions"]]) {
+      await p.evaluate(`location.hash = "${hash}"`);
+      await p.until(`document.querySelector(${JSON.stringify(last)}) && document.querySelector("${bar}")`);
+      await p.evaluate("scrollTo(0, 1e6)");
+      assert.ok(await p.evaluate(`document.querySelector(${JSON.stringify(last)}).getBoundingClientRect().bottom <= document.querySelector("${bar}").getBoundingClientRect().top`), hash);
+    }
+  });
+
+  it("with the page's yes switched on: Do It puts it in line, and asking starts at once", async () => {
+    const p = await open({ mayApprove: true, hash: "#/i/%234" });
+    await p.click("text=Do It");
+    await p.sees("#4 is up next");
+    assert.equal(await p.ran("approve"), "approve 4");
+    await p.key("n");
+    await p.type("Something new");
+    await p.key("Tab");
+    await p.key("m"); // the project, by its first letter
+    await p.sees("Keep for Later");
+    await p.key("Meta+Enter");
+    await p.ran("order add");
+    assert.equal(await p.ran("approve 7"), "approve 7");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("only a person's click counts, and a held key does nothing twice", async () => {
+    const p = await open();
+    await p.sees("Which day starts a week?");
+    await p.evaluate(`[...document.querySelectorAll("[data-do=answer]")].forEach((b) => b.click()); dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }))`);
+    assert.doesNotMatch(await p.says(), /Undo|You paused/);
+    await p.key("p");
+    await p.sees("You paused SIA");
+    assert.match(await p.ran("pause"), /^pause/);
+    await p.click("text=Start Again");
+    await p.gone("You paused SIA");
+    await p.ran("unpause");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("a page without its key is locked and says nothing of the home; the right link opens it", async () => {
+    const p = await open(), fresh = await browser.page();
+    await fresh.goto(`${p.link.split("#")[0]}#key=wrong`);
+    await fresh.until(`document.body.innerText.includes("This Page Is Locked")`);
+    assert.doesNotMatch(await fresh.evaluate("document.body.innerText + document.title"), /my-app|week/);
+    await fresh.key("n");
+    assert.equal(await fresh.evaluate(`document.querySelector("dialog")`), null);
+    await fresh.evaluate(`location.hash = ${JSON.stringify(new URL(p.link).hash)}`);
+    await fresh.until(`document.body.innerText.includes("Which day starts a week?")`);
+    assert.equal(await fresh.evaluate("location.hash"), "#/");
+  });
+
+  it("the look follows the system until the person chooses one, which holds after a reload; stopping SIA takes two clicks", async () => {
+    const p = await open(), ground = () => p.evaluate("getComputedStyle(document.documentElement).backgroundColor");
+    await p.look("light");
+    const day = await ground();
+    await p.look("dark");
+    const night = await ground();
+    assert.notEqual(night, day);
+    await p.click("[data-do=app]");
+    await p.click("text=Light");
+    assert.equal(await ground(), day);
+    await p.send("Page.reload");
+    await p.sees("Which day starts a week?");
+    assert.equal(await ground(), day);
+    await p.click("[data-do=app]");
+    await p.click("text=As the System");
+    assert.equal(await ground(), night);
+    await p.click("[data-do=app]");
+    await p.click("text=Stop SIA");
+    await p.sees("All work stops where it is");
+    assert.deepEqual(p.calls(), []);
+    await p.click("dialog [data-do=stop]");
+    await p.sees("SIA stopped");
+    assert.deepEqual([p.calls(), p.faults], [["stop"], []]);
+  });
+
+  it("a home without a project shows the one command that connects one", async () => {
+    const p = await open({ issues: [], runs: [], sia: { items: [] }, hash: "#/" });
+    await p.sees("Which project should SIA work on?");
+    assert.match(await p.evaluate("document.querySelector('.typed code').innerText"), /sia --home \S+ start$/);
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("on a phone the one line for the title of an issue that waits says as much of a path as there is room for", async () => {
+    const p = await open({ issues: [issue(5, { title: `See to ${PATH}` })], size: [375, 812] });
+    const filled = await p.until(`(() => { const e = document.querySelector(".wait .one"); if (!e) return; const all = document.createRange(); all.selectNodeContents(e); return all.getClientRects()[0].width / e.clientWidth; })()`);
+    assert.ok(filled > .8, `only ${Math.round(filled * 100)} % of the line`);
+  });
+
+  it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
+    const p = await open(LONG_NAMES);
+    // Against the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page.
+    const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
+      return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
+    for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
+      await p.size(w, h);
+      await p.look(look);
+      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/line/long", "#/i/%238", "#/i/%239", "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
+        await p.evaluate(`location.hash = "${hash}"`);
+        await p.until(`document.querySelector("main h1, .toolbar h1")`);
+        assert.deepEqual(await p.evaluate(tooWide(w)), [], `${hash} at ${w} ${look}`);
+        assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= ${w}`), `${hash} at ${w} scrolls sideways`);
+      }
+    }
+    assert.deepEqual(p.faults, []);
+  });
+});

@@ -11,7 +11,7 @@ function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
     execFile("gh", args, { env, timeout: TIMEOUT_MS, maxBuffer }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       if (err.code === "ENOENT") return reject(new Error("the gh program is not on this computer"));
-      if (err.signal && !stderr) return reject(new Error("GitHub did not answer in time"));
+      if (err.signal && !stderr) return reject(Object.assign(new Error("GitHub did not answer in time"), { late: true }));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
       reject(new Error(why.slice(0, 300)));
     });
@@ -87,6 +87,14 @@ export async function fetchIssues(repo, env) {
     whole: all(open),
     closedSince: all(closed) ? null : closed.nodes.at(-1).updatedAt,
   };
+}
+
+/** What became of pull requests of one repository: { [number]: { state: "open" | "merged" | "closed", at } }, `at` being when it was over. Throws with the reason. */
+export async function fetchPulls(repo, numbers, env) {
+  const [owner, name] = repo.split("/"), each = numbers.map((n) => `p${n}: pullRequest(number: ${n}) { state mergedAt closedAt }`).join(" ");
+  const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${each} } }`;
+  const { repository } = JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`], env)).data;
+  return Object.fromEntries(numbers.map((n) => [n, repository[`p${n}`]]).map(([n, p]) => [n, { state: p.state.toLowerCase(), at: p.mergedAt ?? p.closedAt }]));
 }
 
 /** The digest of one issue as it is on GitHub now. Throws with the reason. */

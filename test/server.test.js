@@ -87,7 +87,7 @@ test("the server serves the page, and refuses other hosts, other origins and any
   const s = await boot();
   const page = await request(s.port);
   assert.equal(page.status, 200);
-  assert.match(page.text, /<title>SIA console<\/title>/);
+  assert.match(page.text, /<title>SIA<\/title>/);
   assert.match(page.headers["content-security-policy"], /frame-ancestors 'none'/);
   assert.equal((await request(s.port, { path: "/src/styles/app.css" })).headers["content-type"], "text/css; charset=utf-8");
   assert.equal((await request(s.port, { path: "/src/chat.js" })).status, 200);
@@ -253,6 +253,6 @@ test("when the leader or GitHub fails, the owner sees why", async () => {
   fresh({ claude: { reply: "", exitCode: 1, errorText: "API Error: overloaded" }, gh: { goalError: "HTTP 502" } });
   const s = await boot();
   const msg = (await say(s.port, "在吗")).events.at(-1).message;
-  assert.match(msg.error, /leader did not reply: API Error: overloaded/);
+  assert.match(msg.error, /SIA did not reply: API Error: overloaded/);
   assert.match(flag(leaderCalls()[0].argv, "-p"), /<goal repo="o\/goal" file="GOAL.md" error="cannot read: HTTP 502"\/>/);
 });

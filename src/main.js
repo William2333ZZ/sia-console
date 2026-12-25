@@ -1,533 +1,594 @@
-import { buildConsole, resolveSource, toggleSelection, clearSelection } from "./model.js";
-import { RANGE_MINUTES, renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
-import { RUNS_FIRST, RUNS_MORE, renderFactoryFigures, renderFirstRun, renderHomeDir, renderHomeNeeds, renderLatest, renderNav, renderNeedsFigures, renderNow, renderProject, renderProjects, renderProjectsFigures, renderRun, renderRunPicks, renderRuns, renderRunsCount, renderRunsFigures, renderSteps } from "./pages.js";
-import { PAGES, parseRoute } from "./route.js";
-import { factoryNow, figures, firstRun, firstSteps } from "./home.js";
-import { FIND_ALL, listRuns, pickFrom } from "./runs.js";
-import { SIA_ITSELF, applyLook, newLook } from "./projects.js";
-import { focusPath } from "./focus.js";
-import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
-import { applyChatEvent, replaceCard } from "./chat.js";
+// The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
+// (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
+import { needsYou, knowsWaits, draft, sawOf, issueOf, standsFor } from "./work.js";
+import { createStore, UNDO_MS } from "./store.js";
+import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
-import { loadTheme, themeCookie, toggleTheme, themeButton } from "./theme.js";
+import { fallback } from "./read-only.js";
+import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
+import { morph } from "./morph.js";
+import { esc, link, find, keyOf } from "./parts.js";
+import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward } from "./buttons.js";
+import { shell, locked, route, nameAt } from "./shell.js";
+import { SIA_ITSELF } from "./projects.js";
+import * as over from "./over.js";
 
-export const POLL_MS = 5000;
-/** Blocks that take no room when they are empty. */
-const HIDE_EMPTY = ["lines", "pipelines", "banner", "notices", "filters", "range", "seats", "results-filter", "lines-filter", "runs-picks", "home-needs", "first-run", "steps", "latest"];
+const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
+const keep = (name, value) => { document.cookie = cookieOf(name, value); };
+const where = () => location.hash || "#/";
 
-// ---- The key: it comes with the link, after "#", and leaves the address bar before anything else happens ----
-let locked = null; // the server does not know this page: { why, login }
-const { ask, take } = door({
-  fetch: globalThis.fetch.bind(globalThis),
-  storage: () => globalThis.localStorage,
-  pause: () => new Promise((ok) => setTimeout(ok, 1000)),
-  onLock(next) {
-    locked = next;
-    showPage();
-  },
-});
-function takeKey() {
-  if (take(location.hash)) history.replaceState(null, "", "#/");
-}
+// ---- The server. The key comes with the link and leaves the address before anything else happens.
+const { ask, take } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); } });
+const takeKey = () => { if (take(location.hash)) history.replaceState(null, "", "#/"); };
 takeKey();
+const later = (f, ms) => { const id = setTimeout(f, ms); return () => clearTimeout(id); };
 
-let selection = {};
-let range = null; // minutes of the window that the timeline shows; null is all of it
-let find = FIND_ALL; // what the person looks for among the Runs
-let runsShown = RUNS_FIRST;
-let route = parseRoute(location.hash);
-let lastText = null; // the raw text read last time; unchanged means no new validation
-let lastSource = null;
-let lastData = null;
-let lastLive = null; // the factory's own data read last: once a factory was seen, no failure turns it into "none"
-let vm = null; // the view model painted last; null until the first data
-const painted = {}; // the HTML last written per block; an unchanged block is left alone
+let before = 0, since = 0; // when the visit before this one ended, and since when something is new
+const kept = unsentIn(() => sessionStorage);
+const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
+const ui = {
+  room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, undos: [], redos: [],
+  drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
+  ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
+  get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
+};
+const forms = () => [ui.ask, ...ui.asides].filter(Boolean);
+const leader = createLeader({ ask, later, busy: forms().some((f) => f.waits), changed: () => { heard(); frame ||= requestAnimationFrame(() => { frame = 0; if (ui.dialog === "ask") drawSheet(); }); } });
+let frame = 0;
+ui.leader = leader.state;
 
-const slotOf = (key) => document.querySelector(`[data-slot="${key}"]`);
-
-/** Gives the keyboard focus to the first of these that is in the block and can take it, else to the page's title. */
-function refocus(el, path) {
-  for (const selector of path) {
-    el.querySelector(selector)?.focus({ preventScroll: true });
-    if (el.contains(document.activeElement)) return;
-  }
-  pageTitle()?.focus({ preventScroll: true });
-}
-
-/** Writes the blocks whose HTML changed. The keyboard focus, and the caret in a draft, stay where they were; what is gone leaves the focus close by. */
-function write(html) {
-  for (const [key, value] of Object.entries(html)) {
-    if (painted[key] === value) continue;
-    const el = slotOf(key);
-    if (!el) continue;
-    const active = el.contains(document.activeElement) ? document.activeElement : null;
-    const path = active ? focusPath(active, CSS.escape) : null;
-    const caret = active?.dataset.wDraft && active.tagName !== "SELECT" ? [active.selectionStart, active.selectionEnd] : null;
-    el.innerHTML = value;
-    painted[key] = value;
-    if (HIDE_EMPTY.includes(key)) el.hidden = value === "";
-    if (path) refocus(el, path);
-    if (caret && document.activeElement.id === active.id) document.activeElement.setSelectionRange(...caret);
+const remember = () => keepUnsent(() => sessionStorage, { drafts: ui.drafts, asks: forms(), moves: s.moves });
+/** SIA has a move. Words that went with it are no draft any more. What was written since stays. */
+function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.wrote) delete ui.drafts[sawOf(m.was)]; }
+const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
+/** SIA adds its own advice to a question later. That makes another digest and not another question, so the person's words stay in its field. */
+function follow() {
+  for (const { need } of s.issues) {
+    if (!need?.item) continue;
+    const question = `${need.item.n} ${need.whole}`, now = need.item.digest, before = asked.get(question);
+    asked.set(question, now);
+    if (!before || before === now) continue;
+    followed.set(before, now);
+    if (ui.drafts[before]) { ui.drafts[now] = ui.drafts[before]; delete ui.drafts[before]; }
+    if (ui.pop?.saw === before) ui.pop.saw = now;
   }
 }
-
-/** Measures the axis width and tick font size, so that renderConsole can make room for "Now" in pixels. */
-function measureAxis() {
-  const slot = slotOf("timeline");
-  const tick = slot.querySelector(".ftick");
-  if (tick) return { axisPx: tick.parentElement.getBoundingClientRect().width, fontPx: parseFloat(getComputedStyle(tick).fontSize) };
-  return { axisPx: slot.clientWidth, fontPx: 0 };
-}
-
-function paint(retry = true) {
-  if (lastSource === null) return;
-  const measure = measureAxis();
-  vm = buildConsole(lastData, { selection, source: lastSource, range, clock: Date.now() });
-  const agencies = renderAgencyFilter(vm);
-  write({
-    ...renderConsole(vm, measure),
-    notices: renderNotices(vm.notices, route.page),
-    "results-filter": agencies,
-    "lines-filter": vm.pipelines ? agencies : "",
-    dateline: vm.day ?? "",
-  });
-  linkRun();
-  paintRuns();
-  paintSummaries();
-  // The first paint has no axis to measure; paint again if the width turned out different
-  const after = measureAxis();
-  if (retry && Math.abs(after.axisPx - measure.axisPx) > 1) paint(false);
-}
-
-function paintRuns() {
-  if (!vm) return;
-  const list = listRuns(vm.runs, route.show, find);
-  write({ "runs-figures": renderRunsFigures(vm), "runs-count": renderRunsCount(vm, list, runsShown), "runs-picks": renderRunPicks(pickFrom(vm.runs), find), runs: renderRuns(vm, list, runsShown) });
-}
-
-/** What the page knows of the data, for everything that says what waits for the person. */
-const pageFacts = () => (vm ? { serverDown: vm.source.serverDown, gap: vm.gap } : { loading: true });
-const waitingPage = () => renderWaiting(waiting, pageFacts());
-
-/** What reads the data, the "Waiting on you" list and the chat together: a change in any of them repaints it. */
-function paintSummaries() {
-  const needs = needsSummary(waiting, pageFacts());
-  const figs = figures(vm, needs);
-  const steps = firstSteps({ vm, waiting, chat });
-  const home = waiting.data?.home ?? null;
-  const first = firstRun(vm, { program: home?.program, sia: home?.sia, leader: chat.available !== false && chat.leader });
-  write({
-    "home-dir": renderHomeDir(home),
-    nav: renderNav(route, { needs, figs, vm }),
-    now: renderNow(vm, vm && factoryNow(vm, waiting.data), figs),
-    "home-needs": steps && needs.state === "setup" ? "" : renderHomeNeeds(needs),
-    "first-run": renderFirstRun(first),
-    latest: first ? "" : renderLatest(vm), // the first Run tells it whole
-    steps: renderSteps(steps, home),
-    "factory-figures": renderFactoryFigures(figs),
-    "needs-figures": renderNeedsFigures(needs, figs),
-    waiting: waitingPage(),
-    run: vm && route.run ? renderRun(vm, route.run, waiting.lost ? null : waiting.data) : "",
-    "projects-figures": vm ? renderProjectsFigures(vm) : "",
-    projects: vm ? renderProjects(vm, home) : "",
-    project: projectPage(),
-  });
-}
-
-// ---- One project: its worktrees, read again every few seconds while its page is open and on the screen ----
-let look = newLook();
-let looking = false;
-const filesOpen = new Set(); // the Runs whose files are all shown
-
-const projectPage = () => (vm && route.project ? renderProject(vm, route.project, look, waiting.lost ? null : waiting.data, filesOpen, waiting.data?.home ?? null) : "");
-
-async function lookAtProject() {
-  const { project } = route;
-  if (look.project !== project) {
-    look = newLook(project);
-    filesOpen.clear();
-  }
-  const known = project === SIA_ITSELF || vm?.projects.includes(project);
-  if (!known || looking || look.state === "none" || document.visibilityState === "hidden") return;
-  looking = true;
-  let answer;
-  try {
-    const res = await ask("./api/worktrees", { body: { project }, waits: true });
-    answer = { status: res.status, body: await res.json().catch(() => null) };
-  } catch {
-    answer = { status: 0, body: { error: "the local server did not answer" } };
-  }
-  looking = false;
-  if (route.project !== project) return void lookAtProject(); // the person went on to another one meanwhile
-  look = applyLook(look, answer);
-  write({ project: projectPage() });
-}
-
-slotOf("project").addEventListener(
-  "toggle",
-  (e) => {
-    const { files } = e.target.dataset;
-    if (!files) return;
-    if (e.target.open) filesOpen.add(files);
-    else filesOpen.delete(files);
-    painted.project = projectPage(); // the page shows it already: the HTML is recorded without a repaint
-  },
-  true,
-);
-
-// ---- The bars of one Run light up together, so that its way over the Seats can be followed ----
-let linkedRun = "";
-function linkRun() {
-  const map = slotOf("timeline").querySelector(".fmap");
-  if (!map) return;
-  const bars = [...map.querySelectorAll(".fbar")];
-  for (const bar of bars) bar.classList.toggle("is-linked", linkedRun !== "" && bar.dataset.run === linkedRun);
-  map.classList.toggle("is-hovering", bars.some((bar) => bar.classList.contains("is-linked")));
-}
-for (const type of ["pointerover", "pointerleave", "focusin", "focusout"])
-  slotOf("timeline").addEventListener(type, (e) => {
-    const run = type === "pointerover" || type === "focusin" ? (e.target.closest(".fbar")?.dataset.run ?? "") : "";
-    if (run === linkedRun) return;
-    linkedRun = run;
-    linkRun();
-  });
-
-// ---- Pages: the address after "#" says which one is shown ----
-history.scrollRestoration = "manual"; // the browser cannot restore a position on a page that is still hidden
-const scrolls = new Map(); // address -> where the reader was, for the back button
-let shownHash = location.hash;
-let freshVisit = false; // a followed link starts at the top; the back button returns to where the reader was
-
-const pageTitle = () => document.querySelector("[data-page]:not([hidden]) h1");
-
-function showPage() {
-  const page = locked ? "locked" : route.run ? "run" : route.project ? "project" : route.page;
-  slotOf("locked").textContent = locked?.why ?? "";
-  document.getElementById("log-in").hidden = !locked?.login;
-  for (const el of document.querySelectorAll("[data-unlocked]")) el.hidden = locked !== null; // what would grow old meanwhile
-  for (const el of document.querySelectorAll("[data-page]")) el.hidden = el.dataset.page !== page;
-  document.title = `${locked ? "Locked" : route.run || route.project || PAGES.find((p) => p.id === route.page).label} · SIA console`;
-}
-
-globalThis.addEventListener("hashchange", () => {
-  takeKey(); // the link put into a tab that has this address already
-  const before = route;
-  scrolls.set(shownHash, scrollY);
-  shownHash = location.hash;
-  route = parseRoute(location.hash);
-  showPage();
-  if (before.show !== route.show) runsShown = RUNS_FIRST;
-  lookAtProject();
-  if (vm) paint();
-  else paintSummaries();
-  const samePage = before.page === route.page && before.run === route.run && before.project === route.project; // another tab of the same list
-  if (!samePage) {
-    scrollTo(0, freshVisit ? 0 : (scrolls.get(shownHash) ?? 0));
-    pageTitle()?.focus({ preventScroll: true });
-  }
-  freshVisit = false;
+const made = new Map(); // the Order that SIA made of something the person asked for, by the name that it had here until then
+store.on(() => {
+  for (const u of ui.undos) u.phase = s.moves.find((m) => m.id === u.id)?.phase ?? u.phase;
+  if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
+  for (const m of s.moves) if (m.made) made.set(m.key, m.made);
+  follow();
+  if (document.visibilityState === "visible") keep("sia-visit", `${before}.${Date.now()}`);
+  draw();
 });
+/** The person looks at the page, or no longer does. Coming back after a while is a new visit. */
+function looks() {
+  const yes = document.visibilityState === "visible";
+  if (yes) { before = visitBefore(cookieIn(document.cookie, "sia-visit"), Date.now()); since = newSince(before, Date.now()); onScreen.clear(); onScreenNow(); }
+  store.seen(yes);
+}
+document.addEventListener("visibilitychange", looks);
+addEventListener("pagehide", () => { store.flush(); remember(); });
 
-let resizeTimer = 0;
-globalThis.addEventListener("resize", () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => paint(), 100);
+// ---- How much room there is, measured in the person's own text size. So larger text gets the form for less room.
+const PAD = 1.15;
+function measure() {
+  const text = parseFloat(getComputedStyle(root).fontSize) / (root.dataset.room === "pad" ? PAD : 1), w = innerWidth / (text / 16);
+  ui.room = w < 600 ? "phone" : w < 1000 ? "pad" : "mac";
+  root.dataset.room = ui.room;
+}
+addEventListener("resize", () => { popShut(); draw(); });
+
+// ---- Where we are.
+const trail = [where()]; // the addresses behind us, so that Back finds the old place
+function go(hash, { instead = false } = {}) {
+  ui.over = false;
+  if (where() === hash) return draw();
+  fresh = true;
+  if (!instead) return void (location.hash = hash);
+  history.replaceState(history.state, "", hash);
+  trail[trail.length - 1] = hash;
+  draw();
+}
+// The history of the browser and the trail differ after a link that leads back. So each entry knows what stands before it, and only then the browser goes back.
+const back = () => { const to = document.querySelector("[data-do=back0]")?.dataset.go; if (!to) return; if (history.state?.before === to) history.back(); else go(to); };
+addEventListener("hashchange", () => { takeKey(); const h = where(); if (trail.at(-2) === h) { trail.pop(); fresh = false; } else { history.replaceState({ before: trail.at(-1) }, ""); trail.push(h); } popShut(); draw(); });
+
+/** What a person looks at stays where it is when something above it changes: the field or the row with the focus, else the first thing below the toolbar that is still there. */
+function hold() {
+  const a = document.activeElement, field = /INPUT|TEXTAREA/.test(a?.tagName), low = document.querySelector(".toolbar")?.offsetHeight ?? 0, top = (e) => e.getBoundingClientRect().top, seen = (e) => e.getClientRects().length && top(e) >= low && top(e) < innerHeight;
+  if (scrollY <= 2 && !field) return () => {};
+  const on = [...(a?.closest?.("main") && a.tagName !== "H1" ? [a] : []), ...all("main [data-key], main h2")].filter(seen).map((e) => [e, top(e)]);
+  return () => { const [e, was] = on.find(([e]) => e.isConnected) ?? [], by = e ? Math.round(top(e) - was) : 0; if (by) scrollBy(0, by); };
+}
+
+/** Since when the person has each question before them. Another view of it shows more, so there it counts anew. */
+let onScreen = new Map();
+const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map(({ dataset: { saw } }) => [saw, onScreen.get(saw) ?? performance.now()])); };
+const READ_AFTER = 500;
+let decidedAt = -Infinity;
+/** Whether they can have read it. A key that comes sooner was meant for what stood there before. */
+const isRead = (i) => performance.now() - Math.max(decidedAt, onScreen.get(sawOf(i)) ?? Infinity) >= READ_AFTER;
+/** When something else came, by itself, to where the focus is. Return on it was meant for what stood there before, too. */
+let changedAt = -Infinity;
+
+const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.getClientRects().length > 0;
+/** The issue that an element is a part of, or leads to. */
+const issueAt = (e) => { const row = e.closest("[data-issue]"), a = e.closest("a[href^='#/i/']"); return row ? row.dataset.issue : a && route(a.getAttribute("href")).a; };
+/**
+ * What has the focus can move: an issue goes to another station, a question gets another number, a list ends. The focus goes with the words that
+ * somebody writes, or the next letters would be keys; else with the issue; and from what is gone to what stood beside it, never to the start of the
+ * page. Beside it can be another issue. Then the focus goes to its title, and not to a button that decides.
+ */
+function holdFocus() {
+  const a = document.activeElement, inPage = $("app").contains(a);
+  const { true: after = [], false: before = [] } = Object.groupBy(all(`#app :is(${STOPS})`), (e) => (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
+  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), { draft: saw, saw: about } = a.dataset, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
+  return () => {
+    const stays = a === document.activeElement && issueAt(a) === issue;
+    if (stays && a.dataset.saw === about) return;
+    changedAt = performance.now();
+    if (stays) return;
+    if (saw !== undefined) {
+      const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
+      if (field) { field.focus({ preventScroll: true }); return field.setSelectionRange(from, to); }
+    }
+    if (!inPage) return; // a sheet or a menu lies over the page and has its own way back
+    const same = issue ? all(`main :is(${STOPS})`).filter((e) => seen(e) && issueAt(e) === issue) : [], beside = [...after, ...before.reverse()].filter(seen).map((e) => e.closest("[data-row]")?.querySelector(".main") ?? e);
+    const next = same.find((e) => e.dataset.do === a.dataset.do) ?? same[0] ?? (seen(a) ? a : null) ?? beside.find((e) => list?.contains(e)) ?? beside[0] ?? document.querySelector("h1");
+    next?.focus({ preventScroll: true, focusVisible });
+  };
+}
+
+const named = new Map(); // the question that an address showed, for when SIA files that under another name
+let arriving = null; // what to do once the view that go() leads to is there
+let drawn = null;
+function draw() {
+  measure();
+  const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
+  if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
+  if (moved) ui.wrong = null;
+  // On a phone the notice of a decision would cover the proof of the next issue. There it stands above it in the page, until the person goes on.
+  if (moved && ui.notice && ui.room === "phone") { ui.notice = ui.notice.goes ? { ...ui.notice, goes: false, inside: r.view === "i" } : null; clearTimeout(noticeTimer); tell(); if (ui.notice && !ui.notice.inside) noticeTimer = setTimeout(hush, UNDO_MS); }
+  ui.here = r.view === "i" && find(s, r.a) ? r.a : null;
+  ui.behind = behind ? [nameAt(s, behind), behind] : null; // a page that was opened by its address has none, and then its view says where it belongs
+  if (ui.here) { ui.seen.add(ui.here); named.set(ui.here, sawOf(find(s, ui.here))); } else if (r.view !== "i") ui.seen.clear(); // what was looked at on the way through what waits
+  if (ui.lock) ui.dialog = ui.pop = null;
+  const keep = holdFocus();
+  morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold });
+  const n = ui.lock ? 0 : needsYou(s).length;
+  document.title = `${n ? `(${n}) ` : ""}${document.querySelector("h1")?.textContent ?? "Today"} · SIA`;
+  drawSheet(); drawPop();
+  if (moved) { arrive(hash); onScreen.clear(); } else keep();
+  onScreenNow();
+  drawn = hash;
+  remember();
+  const then = arriving;
+  arriving = null;
+  then?.();
+}
+
+// ---- Arriving at a view: the title gets the focus, and going back finds the old place.
+const spots = new Map();
+let fresh = true;
+history.scrollRestoration = "manual";
+const scrolled = () => { const h = document.querySelector("main h1"), bar = document.querySelector(".toolbar"); root.toggleAttribute("data-scrolled", scrollY > 2); root.toggleAttribute("data-past", !!h && !!bar && h.getBoundingClientRect().bottom < bar.offsetHeight); };
+addEventListener("scroll", () => { if (drawn === where()) spots.set(drawn, scrollY); scrolled(); tipHide(); if (ui.pop && !ui.pop.point) place(); }, { passive: true });
+function arrive(hash) {
+  scrollTo(0, fresh ? 0 : spots.get(hash) ?? 0);
+  if (drawn !== null && !ui.dialog) document.querySelector("h1")?.focus({ preventScroll: true });
+  fresh = false;
+  scrolled();
+}
+
+// ---- Sheets.
+const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, stop: over.stop };
+function drawSheet() {
+  const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
+  if (old && old.dataset.key !== ui.dialog) old.close();
+  morph($("sheet"), D ? D(s, ui) : "");
+  const d = $("sheet").querySelector("dialog");
+  if (!d || d.open) return;
+  d.showModal();
+  (d.querySelector("#asktext, #findtext") ?? d.querySelector("h2"))?.focus();
+  d.addEventListener("close", () => { if (d.isConnected && ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
+  d.addEventListener("mousedown", (e) => e.target === d && d.close());
+}
+const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };
+const shut = () => { ui.dialog = null; drawSheet(); };
+
+// ---- Menus and popovers. They stand at the button that opened them. On a phone a popover comes from below as a sheet.
+const anchorOf = (key) => all("[data-anchor]").find((e) => e.dataset.anchor === key && e.getClientRects().length);
+/** Where one stands whose button is not on the page, because a menu opened it: at the row, or at the end of the toolbar. */
+const standIn = (id) => (mains().find((e) => e.closest("[data-row]").dataset.issue === id) ?? document.querySelector(".toolbar .tools") ?? document.body).getBoundingClientRect();
+function popOpen(kind, args = {}, { byKey = false } = {}) {
+  if (ui.pop?.kind === kind && ui.pop.anchor === args.anchor && !args.point) return popShut(true);
+  ui.pop = { kind, ...args, was: document.activeElement };
+  if (over.isMenu(kind)) ui.pop.html = over.POPS[kind](s, ui, ui.pop); // fixed while it is open
+  if (!args.point && !args.rect && !anchorOf(args.anchor)) ui.pop.rect = standIn(args.id);
+  drawPop();
+  const p = $("pop").querySelector(".pop");
+  (p?.querySelector("textarea") ?? (over.isMenu(kind) ? (byKey ? p?.querySelector("[role^=menuitem]:not(:disabled)") : p?.querySelector("[role=menu]")) : p?.querySelector(".foot .btn") ?? p?.querySelector("button")))?.focus({ preventScroll: true });
+  tipHide();
+}
+function popShut(refocus = false) {
+  if (!ui.pop) return;
+  const { anchor, was } = ui.pop, had = $("pop").contains(document.activeElement);
+  ui.pop = null;
+  drawPop();
+  if (refocus === true && had) (anchorOf(anchor) ?? (was?.isConnected ? was : mains()[0]))?.focus({ preventScroll: true });
+}
+function drawPop() {
+  const p = ui.pop, html = p && (p.html ?? over.POPS[p.kind](s, ui, p)), anchor = p && anchorOf(p.anchor);
+  all("[aria-haspopup]").forEach((e) => e.toggleAttribute("aria-expanded", false));
+  if (!p) return morph($("pop"), "");
+  if (!html || !(anchor || p.point || p.rect)) { ui.pop = null; if (p.kind === "refuse") say("That question is not open any more. Nothing was sent"); return morph($("pop"), ""); }
+  const low = ui.room === "phone" && !over.isMenu(p.kind);
+  morph($("pop"), `<div class="scrim ${low ? "dim" : ""}" data-do="popShut"></div><div class="pop ${low ? "low" : ""}" data-kind="${p.kind}">${html}</div>`);
+  anchor?.setAttribute("aria-expanded", "true");
+  place();
+}
+function place() {
+  const p = $("pop").querySelector(".pop"), a = ui.pop.point ? { left: ui.pop.point[0], right: ui.pop.point[0], top: ui.pop.point[1], bottom: ui.pop.point[1] } : (ui.pop.rect = anchorOf(ui.pop.anchor)?.getBoundingClientRect() ?? ui.pop.rect); // its row can leave the list while a menu is open
+  if (!p || !a || p.classList.contains("low")) return;
+  const gap = ui.pop.point ? 0 : 6, edge = 8, w = p.offsetWidth, h = p.scrollHeight, under = innerHeight - a.bottom - gap - edge, above = a.top - gap - edge, up = h > under && above > under;
+  const left = (a.left + a.right) / 2 > innerWidth / 2 && !ui.pop.point ? a.right - w : a.left;
+  Object.assign(p.style, { left: `${Math.max(edge, Math.min(innerWidth - w - edge, left))}px`, top: up ? "" : `${a.bottom + gap}px`, bottom: up ? `${innerHeight - a.top + gap}px` : "", maxHeight: `${up ? above : under}px` });
+}
+
+// ---- A tooltip says what a button does, and its key.
+let tipTimer = 0;
+function tipShow(e) {
+  const { tip: says, keyhint } = e.dataset, t = $("tip");
+  if (!says && !keyhint) return;
+  t.innerHTML = `<span>${esc(says || e.getAttribute("aria-label") || e.textContent.replace("…", ""))}</span>${keyhint ? `<kbd>${esc(keyhint)}</kbd>` : ""}`;
+  t.hidden = false;
+  t.showPopover?.();
+  const a = e.getBoundingClientRect(), b = t.getBoundingClientRect(), low = a.bottom + 6 + b.height > innerHeight;
+  Object.assign(t.style, { left: `${Math.max(8, Math.min(innerWidth - b.width - 8, (a.left + a.right - b.width) / 2))}px`, top: `${low ? a.top - b.height - 6 : a.bottom + 6}px` });
+}
+function tipHide() { clearTimeout(tipTimer); const t = $("tip"); if (!t.hidden) { if (t.matches?.(":popover-open")) t.hidePopover(); t.hidden = true; } }
+const TIPS = "[data-tip]:not([data-tip='']), [data-keyhint]";
+/** Pointing at one piece of an issue's way over a Line shows all of it. */
+function trace(e) { const id = e.target.closest?.("[data-of]")?.dataset.of ?? null; if (id !== ui.trace) { ui.trace = id; draw(); } }
+let pointer = "";
+addEventListener("pointermove", (e) => (pointer = `${e.clientX} ${e.clientY}`), { passive: true });
+addEventListener("pointerover", (e) => {
+  if (e.pointerType === "touch") return;
+  trace(e);
+  if (pointer === `${e.clientX} ${e.clientY}`) return; // a button that came under a resting pointer says nothing
+  const t = e.target.closest?.(TIPS); tipHide(); if (t) tipTimer = setTimeout(() => t.isConnected && tipShow(t), 550);
 });
+addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.closest?.(TIPS); if (t?.matches(":focus-visible") && !/TEXTAREA|INPUT/.test(t.tagName)) tipTimer = setTimeout(() => t.isConnected && document.activeElement === t && tipShow(t), 700); });
 
-async function fetchJson(url) {
-  const res = await ask(`${url}?t=${Date.now()}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = await res.text();
-  try {
-    return { text, json: JSON.parse(text) };
-  } catch (err) {
-    // Read but not valid JSON: told apart from "cannot read".
-    return { text, json: null, parseError: err.message };
-  }
+// ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
+let byMouse = "", noticeTimer = 0;
+const told = new Set(); // keys that the person was told once
+/** Only what still waits here can be undone. A pause is sent at once. */
+function isWaiting(id) { return s.moves.some((m) => m.id === id && m.phase === "waiting"); }
+/** Does a move. `said` is what the notice says, `wrote` the person's words, `form` what they asked for, and `at` where it was clicked, with the name of the field there. null: it could not be done, and that is said there. */
+function act(name, args, { said, wrote = null, at = {}, more = "", form = null } = {}) {
+  let r;
+  ui.wrong = null;
+  try { r = store.act(name, { ...args, wrote, form, field: wordsTo(args.saw) }); } catch (e) { if (e.changed) showNew(args.key, e.message); else sayWrong(at, e.message); return null; }
+  const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name), { stopped, running } = s.settings;
+  const goesOn = starts && running === false ? "SIA takes it up when it runs." : starts && stopped ? `It goes on at ${stopped.until}.` : more;
+  ui.undos.push({ id: m.id, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
+  say(said ?? r.said, { undo: isWaiting(r.id) ? r.id : null, about, more: goesOn });
+  return r;
 }
+/** Says why a click did nothing: beside the field, where there is one, and else at the button. */
+function sayWrong({ el = null, field = null }, text) {
+  ui.wrong = { at: field, text };
+  draw();
+  if (!document.querySelector("[data-key=wrong]")) popOpen("wrong", { text, rect: (el?.isConnected ? el : document.querySelector(".toolbar .tools") ?? document.body).getBoundingClientRect() });
+}
+/** Something else stands behind that name by now. The person sees what it is, and that nothing was sent. */
+function showNew(key, text) {
+  const i = find(s, key), tell = () => sayWrong({ field: key }, text);
+  popShut();
+  if (!i || ui.here === key) return tell();
+  arriving = tell;
+  go(link(i));
+}
+/** Goes to where the person's own words to it stand, and puts the pen there. `no` is the answer that wants a reason. */
+function openWords(i, no = null) {
+  const show = () => (no ? DO.refuse(asOn(i, no)) : $("own")?.focus());
+  popShut();
+  if (ui.here === i.key) return show();
+  arriving = show;
+  go(link(i));
+}
+const TOO_LATE = { failed: "Nothing to undo. It did not reach SIA", sending: "Too late to undo. It is on its way to SIA", unsure: "Too late to undo. Whether SIA has it is not known yet" };
+/** Takes back the move that a button names, or the last one that still waits. */
+function undo(id) {
+  const u = id ? ui.undos.find((x) => x.id === id) : ui.undo ?? ui.undos.at(-1);
+  if (!u?.undo()) return say(u ? TOO_LATE[u.phase] ?? "Too late to undo. SIA has it already" : "Nothing to undo");
+  ui.undos.splice(ui.undos.indexOf(u), 1);
+  ui.redos.push(u);
+  if (u.form) takeUp(structuredClone(u.form));
+  say(`Undone: ${u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : "" });
+  goes(u.hash, { instead: !!ui.here && u.hash.startsWith("#/i/") }); // on the way through what waits, Back still leads to where the way began
+}
+function redoLast() {
+  const u = ui.redos.pop();
+  if (!u) return say("Nothing to do again");
+  const i = u.was && standsFor(find(s, u.args), u) ? find(s, u.args) : null, form = u.form && forms().find((f) => f.id === u.form.id);
+  if (i && isRewritten(u)) return openAgain(i, u);
+  if (form && JSON.stringify(over.asking(s, form)) !== JSON.stringify(over.asking(s, u.form))) { takeUp(form); return openAsk(); }
+  if (act(u.name, u.args, u) && form) dropForm(form.id);
+  draw();
+}
+function say(text, { undo = null, more = "", about = [] } = {}) {
+  clearTimeout(noticeTimer);
+  const learn = undo && byMouse && ui.room !== "phone" && !told.has(byMouse) ? byMouse : "";
+  if (learn) told.add(learn);
+  ui.notice = { text, undo, more, about, learn };
+  tell();
+  noticeTimer = setTimeout(hush, undo ? UNDO_MS : 4000);
+}
+/** It floats over the window. Where it stands in the page, only a screen reader hears it from here. */
+const tell = () => { const n = ui.notice; $("notice").innerHTML = !n ? "" : n.inside ? `<p class="sr">${esc(n.text)}</p>` : over.notice(n); };
+/** The words stay as long as somebody is at them. */
+function hush() {
+  if (!$("notice").matches(":hover, :focus-within")) ui.notice = null; else noticeTimer = setTimeout(hush, 2000);
+  tell();
+  if (document.querySelector("main > .notice")) draw();
+}
+/** Going on because of a move, not of a link. The notice comes along. */
+const goes = (hash, how) => { if (ui.notice && where() !== hash) ui.notice.goes = true; go(hash, how); };
 
-async function tick() {
-  let live = null;
-  let liveError = "";
-  let liveParseError = "";
-  let text = "";
-  try {
-    const r = await fetchJson("./data/live.json");
-    live = r.json;
-    text = r.text;
-    liveParseError = r.parseError ?? "";
-  } catch (err) {
-    liveError = err.message;
-    text = `error:${err.message}`;
-  }
-  // Repaint even when nothing changed: the data's age is counted from now, and only that line changes
-  if (text === lastText) return paint();
-  const { data, source } = resolveSource({ live, liveError, liveParseError, last: lastLive });
-  const serverBack = lastSource?.serverDown && !source.serverDown;
-  if (source.contact === "live") lastLive = data;
-  lastText = text;
-  lastData = data;
-  lastSource = source;
-  if (source.warnings.length) console.warn("Data check:", ...source.warnings);
-  paint();
-  if (serverBack && waiting.available && !waiting.busy) requestWaiting({ action: "list", body: {} });
+const idIn = (e) => e.dataset.id;
+/** What the field to a question or a failed try holds now. */
+const wordsTo = (saw) => (ui.drafts[saw]?.text ?? "").trim();
+/** Whether the person wrote in that field since a move. Then that move is not what they want any more. */
+const isRewritten = (m) => ["answer", "retry"].includes(m.name) && wordsTo(sawOf(m.was)) !== m.field;
+/** Opens the field with what is in it now, in place of sending what was in it. */
+function openAgain(i, { args, body }) {
+  openWords(i, (args ?? body).reason === undefined ? null : movesOf(s, i).answers.find((x) => x.act === "refuse"));
+  say("You wrote something else since. Nothing was sent");
 }
-
-let theme = loadTheme(document.cookie);
-function applyTheme() {
-  document.documentElement.dataset.theme = theme;
-  const button = document.getElementById("theme-toggle");
-  const { text, label } = themeButton(theme);
-  button.textContent = text;
-  button.setAttribute("aria-label", label);
+const mains = () => all("main [data-row] .main").filter((e) => e.getClientRects().length);
+/** After a decision in the view of an issue, the next waiting one comes. From a list, the person stays in the list. */
+function decide(e, name, { said, wrote, ...more } = {}) {
+  const key = idIn(e), { saw } = e.dataset, inside = ui.here === key, i = find(s, key), waits = i && needsYou(s).includes(i), next = i && onward(s, ui, i);
+  const row = mains().findIndex((m) => m.closest("[data-row]").dataset.issue === key), was = mains()[row]?.closest("[data-row]"), had = row >= 0 && (document.activeElement === document.body || !!document.activeElement.closest("[data-row], #pop"));
+  const at = { el: ui.pop && anchorOf(ui.pop.anchor) || e, field: key };
+  if (!wrote) popShut();
+  if (!act(name, { key, saw, ...more }, { said, wrote, at })) return;
+  decidedAt = performance.now();
+  popShut();
+  if (inside && waits) return goes(next ? link(next) : "#/", { instead: !!next });
+  draw();
+  if (!inside && had && (!was.isConnected || !document.activeElement?.closest("[data-row]"))) (mains()[row] ?? mains().pop())?.focus({ preventScroll: true });
 }
-applyTheme();
-
-// ---- Chat with leader: only when the page is served by the local server (npm start) ----
-let chat = { available: null, leader: true, messages: [], pending: null, busyCards: new Set(), notice: "" };
-let chatFrame = 0;
-
-function paintChat() {
-  chatFrame = 0;
-  write({ "chat-log": renderChatLog(chat), "chat-pending": renderChatPending(chat.pending) });
-  slotOf("chat-log").setAttribute("aria-busy", String(chat.pending !== null));
-  const notice = slotOf("chat-notice");
-  notice.textContent = chat.notice;
-  notice.hidden = !chat.notice;
-  const silent = chat.available === false || !chat.leader;
-  document.getElementById("chat-form").hidden = silent;
-  for (const key of ["home-about", "chat-about"]) slotOf(key).hidden = silent;
-  const send = document.getElementById("chat-send");
-  send.disabled = chat.available !== true || chat.pending !== null;
-  send.textContent = chat.pending ? "leader is replying…" : "Send";
-  paintSummaries();
-}
-// At the bottom, new content or a reflow keeps the newest message in view; scrolled up, it is left alone.
-let chatStick = true;
-const chatScroller = slotOf("chat-scroll");
-chatScroller?.addEventListener("scroll", () => {
-  chatStick = chatScroller.scrollHeight - chatScroller.scrollTop - chatScroller.clientHeight < 48;
-});
-if (chatScroller && globalThis.ResizeObserver) {
-  const keep = new ResizeObserver(() => {
-    if (chatStick) chatScroller.scrollTop = chatScroller.scrollHeight;
-  });
-  for (const key of ["chat-log", "chat-pending"]) keep.observe(slotOf(key));
-}
-const paintChatSoon = () => {
-  chatFrame ||= requestAnimationFrame(paintChat);
+const withWords = (name, args = (text) => ({ text })) => (e) => {
+  const text = wordsTo(e.dataset.saw);
+  if (text) decide(e, name, { ...args(text, e), wrote: text }); else ($("reply") ?? $("own"))?.focus();
 };
 
-/** Reads the chat log; while leader is replying (after a page reload, say) reads again every 1.5 s. Local server only, no model call. */
-async function loadChat() {
-  try {
-    const res = await ask("./api/chat");
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const v = await res.json();
-    chat = { ...chat, available: true, leader: v.leader, messages: v.messages, pending: v.busy ? { raw: v.partial } : null };
-    if (v.busy) setTimeout(loadChat, 1500);
-  } catch {
-    if (chat.available !== true) chat = { ...chat, available: false };
-  }
-  paintChatSoon();
+/** On the page of a project that project is meant. Elsewhere nobody knows, so the person chooses it, unless there is only one. */
+/** The project that a wish is for, where that is plain: the one on the page, or the only one of the person's own. */
+const meant = () => { const r = ui.route, can = over.takers(s), own = can.filter((p) => p.id !== SIA_ITSELF), few = own.length ? own : can; return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (few.length === 1 ? few[0].id : ""); };
+/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. */
+function takeUp(form) {
+  ui.asides = ui.asides.filter((f) => f.id !== form.id);
+  if (ui.ask && ui.ask.id !== form.id && over.hasWords(ui.ask)) ui.asides.push(ui.ask);
+  ui.ask = form;
+}
+const newId = () => Math.random().toString(36).slice(2);
+const newAsk = (more = {}) => takeUp({ id: newId(), text: "", project: meant(), ...more });
+function dropForm(id) {
+  ui.asides = ui.asides.filter((f) => f.id !== id);
+  if (ui.ask?.id === id) ui.ask = null;
+}
+const openAsk = () => { open("ask"); leader.look(); };
+const reading = () => ui.ask.doneWhen ?? draft(s, ui.ask.project, ui.ask.text).doneWhen;
+/** Puts what the leader wrote to the wish that it is for, where the person can change it. A draft that they changed already is set aside. */
+function useCard(a, c) {
+  const p = s.projects.find((x) => x.place?.id === c.repo), { title, body } = c;
+  if (over.isEdited(a.card)) ui.asides.push({ ...a, id: newId(), talks: false });
+  Object.assign(a, { own: false }, c.kind === "order" ? { card: { id: c.id, title, body, was: { title, body } }, note: null, project: a.project || p?.id || "" } : { note: c, card: null });
+}
+/** The leader's reply goes to what it was asked for. When that is sent already, the sheet offers the draft by itself. */
+function heard() {
+  const { busy, said, cards: [c] } = leader.state, a = !busy && said && forms().find((f) => f.waits);
+  if (!a) return;
+  a.waits = false;
+  if (!said.error && a.reply?.trim() === a.told) a.reply = "";
+  if (c) useCard(a, c);
+}
+/** Throws a draft of the leader away on the server too, so that it is not offered again. Where that fails, it is only offered once more. */
+const cardGone = (id) => id && leader.discard(id).catch(() => {});
+function askSend(later) {
+  const form = structuredClone(ui.ask), now = over.asking(s, form);
+  if (!now) return document.querySelector(form.project ? "#asktext" : "[data-in=askProject]")?.focus();
+  const starts = may(s.projects.find((p) => p.id === now.project), "later");
+  if (!act("ask", { ...now, doneWhen: now.doneWhen.filter((x) => x.trim()), later }, { form: { ...form, again: null }, at: { field: "ask" }, more: starts ? "" : "It waits for your yes there." })) return;
+  if (form.again) store.forget(form.again);
+  cardGone(form.card?.id);
+  ui.ask = null;
+  shut(); draw();
+}
+function write(text) {
+  for (const f of forms()) f.talks = f.waits = f === ui.ask;
+  leader.write(text);
+}
+const redraw = (f) => (e) => { f(e); ui.dialog ? drawSheet() : draw(); };
+const last = (css) => all(css).pop()?.focus();
+const decisionIn = (e) => s.decided.find((d) => keyOf(d) === e.dataset.d);
+const pops = (kind) => (e, ev) => popOpen(kind, { anchor: kind }, { byKey: !ev?.detail });
+
+const DO = {
+  accept: (e) => decide(e, "accept"), dismiss: (e) => decide(e, "dismiss"), drop: (e) => decide(e, "drop"), restore: (e) => decide(e, "restore"), first: (e) => decide(e, "first"), retry: (e) => decide(e, "retry"),
+  hold: (e) => decide(e, "hold", { said: find(s, idIn(e))?.state === "working" ? "Stopped. What was changed so far is kept" : undefined }),
+  answer: (e) => decide(e, "answer", { text: e.dataset.text }), answerText: withWords("answer"), retryText: withWords("retry"),
+  // SIA wants to know why the person says no, so a no asks for the reason first.
+  refuse: (e, ev) => { const key = idIn(e), at = `refuse${key}`; popOpen("refuse", { id: key, saw: e.dataset.saw, text: e.dataset.text, anchor: anchorOf(at) ? at : `more${key}` }, { byKey: !ev?.detail }); },
+  refuseText: withWords("answer", (reason, e) => ({ text: `${e.dataset.text}. ${reason}`, reason, said: "You said no" })),
+  takeBack: (e) => { const i = find(s, idIn(e)); popShut(); if (i) askBack(i.project, i.title, i.label); },
+  back: (e) => { const d = decisionIn(e), i = d && decidedOn(s, d), [name] = (d && wayBack(s, d)) || []; popShut(true); if (name === "takeBack") askBack(d.project, i?.title ?? d.text, i?.label); else if (name) { act(name, { key: i.key, saw: e.dataset.saw }, { at: { el: e } }); draw(); } },
+  visit: (e) => { if (e.dataset.url) window.open(e.dataset.url, "_blank", "noopener"); },
+  type: (e, ev) => popOpen("type", { id: idIn(e), anchor: `type${idIn(e)}` }, { byKey: !ev?.detail }),
+  copy: async (e) => {
+    const { copy, saw } = e.dataset, copied = await navigator.clipboard?.writeText(copy ?? ui.drafts[saw].text).then(() => true).catch(() => false);
+    if (!copied) { if (copy === undefined) all("textarea[data-draft]").find((x) => x.dataset.draft === saw)?.select(); else getSelection().selectAllChildren(e.parentElement.querySelector("code")); }
+    say(copied ? "Copied" : "It is selected. Copy it with your keyboard");
+  },
+  // A question is answered on its page, where all of it stands.
+  reply: (e) => { const i = find(s, idIn(e)); if (i) openWords(i); },
+  menu: (e, ev) => popOpen("menu", { id: idIn(e), anchor: e.dataset.anchor }, { byKey: !ev?.detail }), waits: pops("waits"), app: pops("app"),
+  why: (e) => popOpen("why", { d: e.dataset.d, anchor: e.dataset.anchor }), popShut: () => popShut(true),
+  again: (e) => {
+    const m = s.moves.find((x) => x.id === Number(e.dataset.m)), i = m?.was && issueOf(s, m);
+    if (!m) return;
+    if (m.name === "ask") { takeUp(forms().find((f) => f.again === m.id) ?? { ...structuredClone(m.form), again: m.id }); return openAsk(); }
+    if (i && standsFor(i, m) && isRewritten(m)) return openAgain(i, m);
+    act(m.name, { key: m.key, saw: m.was && sawOf(m.was), text: m.text ?? undefined, reason: m.body.reason }, { at: { el: e, field: m.key }, wrote: m.wrote });
+    draw();
+  },
+  wordsGone: (e) => { delete ui.drafts[e.dataset.saw]; draw(); },
+  forget: (e) => store.forget(Number(e.dataset.m)),
+  go: (e) => { popShut(); go(e.dataset.go, { instead: !!ui.here && e.dataset.go.startsWith("#/i/") && needsYou(s).some((i) => i.key === ui.here) }); }, back0: back,
+  step: (e) => { const list = needsYou(s), k = list.findIndex((i) => i.key === ui.here); go(link(list[(k + Number(e.dataset.by) + list.length) % list.length]), { instead: true }); },
+  onward: () => { const next = onward(s, ui, find(s, ui.here)); go(next ? link(next) : "#/", { instead: !!next }); },
+  /** From a part of a sentence to the place that it tells of. The place lights up, because often it is in sight already. */
+  jump: (e) => { const at = () => all("main [data-key]").find((x) => x.dataset.key === e.dataset.to); if (!at()) { ui.open.add("waits"); draw(); } const to = at(); if (!to) return;
+    const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
+  settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say(knowsWaits(s) ? "Nothing waits for you" : "Not known what waits for you"); },
+  open: (e) => { // the button gives way to the rest of its list, and the focus goes to the first one of these
+    const had = new Set(all("#app *")); ui.open.add(e.dataset.open); draw();
+    const came = !e.isConnected && all("#app *").find((x) => !had.has(x));
+    if (came) (came.querySelector(STOPS) ?? came).focus({ preventScroll: true });
+  },
+  shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
+  undo: (e) => undo(Number(e.dataset.m)), redo: redoLast, pause: (e) => { const ends = e.dataset.to ? e.dataset.to === "unpause" : s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
+  side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
+  ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside
+    const l = s.lines.find((x) => x.id === e.dataset.line), line = l && { id: l.id, name: l.name };
+    if (!ui.ask || ui.ask.line?.id !== line?.id) newAsk(line && { line, project: SIA_ITSELF }); else ui.ask.project ||= meant();
+    openAsk();
+  }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
+  askOwn: () => { ui.ask.own = !ui.ask.own; drawSheet(); }, asideUse: (e) => { const f = ui.asides.find((x) => x.id === e.dataset.f); if (f) takeUp(f); drawSheet(); }, asideDrop: (e) => { dropForm(e.dataset.f); drawSheet(); },
+  whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
+  write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project, ui.ask.line?.name)); },
+  writeReply: () => {
+    const { reply, card } = ui.ask, told = ui.ask.told = reply?.trim();
+    if (!told) return $("answer")?.focus();
+    const mine = over.isEdited(card) ? `\n\nI changed your draft. It reads now:\n\n# ${card.title}\n\n${card.body}` : "";
+    if (mine) card.was = { title: card.title, body: card.body };
+    write(told + mine);
+  },
+  cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
+  fileNote: async (e) => {
+    const a = ui.ask, { id, where } = a.note;
+    try { await leader.file(id); } catch (x) { return sayWrong({ el: e, field: "ask" }, x.message); }
+    if (a.text.trim() === a.asked && !a.reply?.trim()) { dropForm(a.id); shut(); } else { Object.assign(a, { note: null, talks: false }); drawSheet(); } // what was written since is not in it
+    say(`Filed in ${where}`);
+  },
+  find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), connect: () => open("connect"), stopAsk: () => open("stop"),
+  stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.seen(true); },
+  theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
+  skip: () => document.querySelector("h1").focus(),
+};
+const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
+/** A move as a button of it would carry it. */
+const asOn = (i, m) => ({ dataset: { id: i.key, saw: sawOf(i), text: m.text ?? "", url: m.url } });
+const press = (i, m) => DO[m.act](asOn(i, m));
+const hits = () => over.found(s, ui).flatMap(([, xs]) => xs);
+const seek = (text) => { ui.find = { text, pick: null }; ui.find.pick = hits()[0]?.id ?? null; };
+function choose(id) {
+  const h = hits().find((x) => x.id === id), here = ui.here && find(s, ui.here);
+  if (!h) return;
+  shut();
+  h.move ? press(here, h.move) : h.go ? go(h.go) : DO[h.act]({ dataset: h.about ?? {} });
 }
 
-async function sendChat(text, input) {
-  chatStick = true;
-  chat = { ...chat, pending: { raw: "" }, notice: "" };
-  paintChatSoon();
-  let accepted = false;
-  try {
-    const res = await ask("./api/chat", { body: { text } });
-    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
-        const event = JSON.parse(buf.slice(0, i));
-        buf = buf.slice(i + 1);
-        accepted ||= event.type === "owner";
-        chat = applyChatEvent(chat, event);
-        paintChatSoon();
-      }
-    }
-    if (chat.pending) throw new Error("Lost the connection to the server. Reload to see whether leader replied.");
-  } catch (err) {
-    chat = { ...chat, pending: null, notice: accepted ? err.message : `Not sent: ${err.message}` };
-    if (!accepted && !input.value) input.value = text;
-  }
-  paintChatSoon();
-}
+// A click counts only when a person made it. What is on the page can come from anybody who wrote an issue.
+addEventListener("click", (e) => {
+  if (!e.isTrusted) return;
+  const el = e.target.closest("[data-do]"), a = e.target.closest("a[href^='#']");
+  tipHide();
+  if (el && !el.disabled) {
+    if (e.detail > 1 && el.closest(".tools, .actions, .acts, .choices")) return; // the second click of a double click must not settle the next issue
+    if (e.detail === 0 && el.dataset.saw && performance.now() - changedAt < READ_AFTER) return;
+    if (el.tagName === "A") e.preventDefault();
+    byMouse = e.detail > 0 && el.dataset.keyhint?.length === 1 ? el.dataset.keyhint : "";
+    if (el.matches("[role^=menuitem]")) popShut(true); // a chosen menu item always closes its menu
+    DO[el.dataset.do](el, e);
+    byMouse = "";
+  } else if (a) { e.preventDefault(); popShut(); go(a.getAttribute("href")); }
+});
+addEventListener("contextmenu", (e) => { const row = e.target.closest?.("[data-row][data-issue]"); if (!row || e.target.closest("textarea, input")) return; e.preventDefault(); popOpen("context", { id: row.dataset.issue, whole: row.matches(".wait"), point: [e.clientX, e.clientY] }); });
 
-async function actOnCard(action, id) {
-  if (chat.busyCards.has(id)) return;
-  chat = { ...chat, busyCards: new Set([...chat.busyCards, id]), notice: "" };
-  paintChatSoon();
-  try {
-    const res = await ask(`./api/proposals/${encodeURIComponent(id)}/${action}`, { body: {} });
-    const out = await res.json().catch(() => ({}));
-    if (out.proposal) chat = { ...chat, messages: replaceCard(chat.messages, res.ok ? out.proposal : { ...out.proposal, error: out.proposal.error ?? out.error }) };
-    else if (!res.ok) chat = { ...chat, notice: out.error ?? `HTTP ${res.status}` };
-  } catch (err) {
-    chat = { ...chat, notice: `Cannot reach the local server: ${err.message}` };
-  }
-  chat = { ...chat, busyCards: new Set([...chat.busyCards].filter((x) => x !== id)) };
-  paintChatSoon();
-}
-
-// ---- Waiting on you: the inbox, Stop / Resume / Abandon, placing an Order. Only clicks start anything. ----
-export const WAITING_POLL_MS = 30000;
-let waiting = initialWaiting();
-
-/**
- * Brings the person to how their click went when that stands above the list, because the place they clicked is gone. Whoever
- * types an answer by then is left alone. False when it does not stand there.
- */
-function showSaid() {
-  const el = document.getElementById("waiting-said");
-  if (el && !document.activeElement?.dataset.wDraft) {
-    el.scrollIntoView({ block: "nearest" });
-    el.focus({ preventScroll: true });
-  }
-  return el !== null;
-}
-
-async function requestWaiting(request) {
-  waiting = { ...waiting, busy: request.action !== "list" };
-  paintSummaries();
-  let response;
-  try {
-    const res = await ask(`./api/waiting/${request.action}`, { body: request.body, waits: request.action === "list" });
-    const out = await res.json().catch(() => null);
-    if (request.action === "list" && !res.ok && waiting.available !== true) {
-      // The page is not served by the local server (a static server has no such endpoint)
-      waiting = { ...waiting, busy: false, available: false };
-      return paintSummaries();
-    }
-    response = res.ok ? { ok: true, data: out, result: out?.result, url: out?.url } : { ok: false, error: out?.error ?? `HTTP ${res.status}` };
-  } catch (err) {
-    if (request.action === "list" && waiting.available !== true) {
-      waiting = { ...waiting, busy: false, available: false };
-      return paintSummaries();
-    }
-    response = { ok: false, error: `The local server did not answer: ${err.message}` };
-  }
-  waiting = applyWaitingResult(waiting, request, response);
-  paintSummaries();
-  if (request.action === "list") return;
-  const shown = showSaid();
-  await requestWaiting({ action: "list", body: {} });
-  if (!shown) showSaid();
-}
-
-async function pollWaiting() {
-  if (!waiting.busy) await requestWaiting({ action: "list", body: {} });
-  if (waiting.available !== false) setTimeout(pollWaiting, WAITING_POLL_MS);
-}
-
-document.addEventListener("input", (e) => {
-  const { wDraft, find: looksFor } = e.target.dataset;
-  if (wDraft) {
-    waiting = { ...waiting, drafts: { ...waiting.drafts, [wDraft]: e.target.value } };
-    // The page already shows this value: record the HTML without repainting, so typing is not interrupted
-    painted.waiting = waitingPage();
-  }
-  if (looksFor) {
-    find = { ...find, [looksFor]: e.target.value };
-    runsShown = RUNS_FIRST;
-    paintRuns();
-  }
+addEventListener("input", (e) => {
+  const t = e.target, k = Number(t.dataset.k), a = ui.ask;
+  if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
+  const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value) }[t.dataset.in];
+  if (f) { f(); drawSheet(); remember(); }
 });
 
-/** Copies the command beside the button. It only reaches the clipboard; the person runs it in a terminal. */
-async function copyCommand(button) {
-  const code = button.parentElement.querySelector("code");
-  try {
-    await navigator.clipboard.writeText(code.textContent);
-    if (button.textContent === "Copied") return;
-    const words = button.innerHTML;
-    button.textContent = "Copied";
-    setTimeout(() => (button.innerHTML = words), 1500);
-  } catch {
-    // No clipboard here: the command is left selected, ready to copy by hand
-    getSelection().selectAllChildren(code);
-  }
+// ---- Keys. Each move and each command has one, and the tables in buttons.js say which.
+let chord = 0;
+function walk(by) {
+  const rows = mains(), k = rows.indexOf(document.activeElement.closest?.("[data-row]")?.querySelector(".main")), to = rows[k < 0 ? (by > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, k + by))];
+  to?.focus({ preventScroll: true, focusVisible: true });
+  to?.scrollIntoView({ block: "nearest" });
 }
-
-const chatForm = document.getElementById("chat-form");
-const chatInput = document.getElementById("chat-input");
-chatForm?.addEventListener("submit", (e) => {
+/** Up, down, first, last and letters inside a menu. */
+function menuKey(e, key) {
+  const items = all("#pop [role^=menuitem]:not(:disabled)"), k = items.indexOf(document.activeElement);
+  const to = key === "arrowdown" ? items[(k + 1) % items.length] : key === "arrowup" ? items[(k <= 0 ? items.length : k) - 1] : key === "home" ? items[0] : key === "end" ? items.at(-1) : key.length === 1 && !e.metaKey ? [...items.slice(k + 1), ...items].find((x) => x.querySelector("span").textContent.toLowerCase().startsWith(key)) : null;
+  if (key === "tab") { e.preventDefault(); return popShut(true); }
+  if (to) { e.preventDefault(); to.focus(); }
+}
+addEventListener("keydown", (e) => {
+  if (!e.isTrusted || ui.lock || e.isComposing || e.keyCode === 229) return; // 229: Return ends a word in an input method, as for Chinese
+  const t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName), key = e.key.toLowerCase(), cmd = e.metaKey || e.ctrlKey;
+  // A held key repeats. Going through a list may repeat, and typing. A move or a command never does, or one long press would answer what nobody has seen.
+  if (e.repeat && !(typing && !cmd) && (cmd || e.altKey || !/^(arrow.*|page.*|home|end|tab|j|k)$/.test(key))) { if (key === "enter" || (cmd && key === "k")) e.preventDefault(); return; }
+  if (cmd && key === "k") { e.preventDefault(); return ui.dialog === "finder" ? shut() : DO.find(); }
+  if (cmd && key === "s" && (e.altKey || (e.ctrlKey && e.metaKey))) { e.preventDefault(); return DO.side(); }
+  if (cmd && key === "enter" && t.dataset.send) { e.preventDefault(); return DO[t.dataset.send]({ dataset: { id: t.dataset.id, saw: t.dataset.draft, text: t.dataset.text } }); }
+  if (cmd && key === "enter" && ui.dialog === "ask" && (!ui.ask.note || ui.ask.own)) { e.preventDefault(); return DO.askSend(); }
+  if (ui.dialog === "finder" && ["arrowdown", "arrowup", "enter"].includes(key)) {
+    e.preventDefault();
+    if (key === "enter") return choose(ui.find.pick);
+    const ids = hits().map((h) => h.id), k = ids.indexOf(ui.find.pick), n = ids.length;
+    ui.find.pick = ids[key === "arrowdown" ? (k + 1) % n : (Math.max(k, 0) + n - 1) % n] ?? null;
+    drawSheet();
+    return document.querySelector("#hits [aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }
+  if (ui.pop && key === "escape") { e.preventDefault(); return popShut(true); }
+  if (ui.pop && over.isMenu(ui.pop.kind)) { if (key !== "enter" && key !== " ") menuKey(e, key); return; }
+  if (ui.pop && key === "tab") { const xs = all("#pop button, #pop textarea").filter((x) => x.tabIndex >= 0), end = e.shiftKey ? xs[0] : xs.at(-1); if (t === end || !$("pop").contains(t)) { e.preventDefault(); (e.shiftKey ? xs.at(-1) : xs[0])?.focus(); } return; }
+  if (key === "escape" && !ui.dialog) { if (typing) return t.blur(); if (ui.over) return DO.side(); return back(); }
+  if (ui.dialog || ui.pop || typing) return;
+  if (cmd && key === "z") { e.preventDefault(); return e.shiftKey ? redoLast() : undo(); }
+  if (cmd) return;
+  const row = t.closest?.("[data-row]"), i = find(s, row?.dataset.issue ?? ui.here ?? "");
+  if (e.shiftKey && key === "f10" && row?.dataset.issue) { e.preventDefault(); const b = t.getBoundingClientRect(); return popOpen("context", { id: row.dataset.issue, whole: row.matches(".wait"), point: [b.left + 12, b.bottom] }, { byKey: true }); }
+  if (e.altKey) return;
+  if (Date.now() - chord < 1200) {
+    chord = 0;
+    const p = s.projects[Number(key) - 1], to = COMMANDS(s, ui).find((c) => c.key?.toLowerCase() === `g ${key}`)?.go ?? (p && `#/p/${p.id}`);
+    if (to) { e.preventDefault(); return go(to); }
+  }
+  if (key === "g") return void (chord = Date.now());
+  const m = i && allMoves(s, i).find((x) => x.key === key);
+  if (m && i.need && !isRead(i)) return e.preventDefault();
+  if (m) { e.preventDefault(); return !row || inRow(i, m, row.matches(".wait")) ? press(i, m) : go(link(i)); } // what the row does not show is read first
+  const c = COMMANDS(s, ui).find((x) => x.key?.toLowerCase() === key);
+  if (c) { e.preventDefault(); return DO[c.act]({ dataset: c.about ?? {} }); }
+  const by = { j: 1, k: -1, ...(row ? { arrowdown: 1, arrowup: -1 } : {}) }[key];
+  if (!by) return;
   e.preventDefault();
-  const text = chatInput.value.trim();
-  if (!text || chat.pending || chat.available !== true) return;
-  chatInput.value = "";
-  sendChat(text, chatInput);
-});
-chatInput?.addEventListener("keydown", (e) => {
-  // Enter while an input method is composing does not send
-  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
-  e.preventDefault();
-  chatForm.requestSubmit();
+  if (!row && ui.here && needsYou(s).some((x) => x.key === ui.here)) DO.step({ dataset: { by } }); else walk(by);
 });
 
-document.addEventListener("click", (e) => {
-  const link = e.target.closest?.('a[href^="#/"]');
-  freshVisit = Boolean(link) && link.hash !== location.hash;
-  const wBtn = e.isTrusted ? e.target.closest?.('[data-slot="waiting"] button[data-w]') : null;
-  if (wBtn) {
-    if (wBtn.disabled) return;
-    const { state, request } = clickWaiting(waiting, { action: wBtn.dataset.w, n: wBtn.dataset.n, of: wBtn.dataset.of });
-    waiting = state;
-    paintSummaries();
-    if (request) requestWaiting(request);
-    return;
-  }
-  const cardBtn = e.isTrusted ? e.target.closest?.("button[data-file], button[data-discard]") : null;
-  if (cardBtn) {
-    if (!cardBtn.disabled) actOnCard(cardBtn.dataset.file ? "file" : "discard", cardBtn.dataset.file ?? cardBtn.dataset.discard);
-    return;
-  }
-  if (e.target.closest?.("#theme-toggle")) {
-    theme = toggleTheme(theme);
-    document.cookie = themeCookie(theme);
-    applyTheme();
-    return;
-  }
-  if (e.target.closest?.("#skip")) {
-    pageTitle()?.focus();
-    return;
-  }
-  const btn = e.target.closest?.("button[data-group], button[data-clear], button[data-range], button[data-more], button[data-copy]");
-  if (!btn) return;
-  const { group, value, clear, range: minutes, more, copy } = btn.dataset;
-  if (copy) return void copyCommand(btn);
-  if (more) {
-    runsShown += RUNS_MORE;
-    return paintRuns();
-  }
-  if (minutes) range = Number(minutes) === RANGE_MINUTES ? RANGE_MINUTES : null;
-  if (group) selection = toggleSelection(selection, group, value);
-  if (clear) selection = clearSelection();
-  paint();
-});
-
-async function loop() {
-  try {
-    await tick();
-  } catch (err) {
-    console.warn("Refresh failed:", err.message);
-  }
-  lookAtProject();
-  setTimeout(loop, POLL_MS);
-}
-document.addEventListener("visibilitychange", lookAtProject);
-
-showPage();
-paintSummaries();
-loop();
-loadChat();
-pollWaiting();
+draw();
+store.seen(true); // also behind another tab the title says how much waits
+looks();
+if (leader.state.busy) leader.look();

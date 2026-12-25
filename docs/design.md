@@ -1,19 +1,20 @@
 # Design
 
 What a contributor needs beyond the code: how the console learns about a home, its settings file, the data the page
-reads, and the formats it depends on. The rules are in `AGENTS.md`.
+is made of, and the formats it depends on. The rules are in `AGENTS.md`, the look is in `DESIGN.md`.
 
 ## How it fits together
 
 ```text
-SIA home ──(read only)──> tools/export_live.py ──> live.json ──> page (src/)
-   ^  └──(read only)──> tools/worktrees.py ──> server/ ──> a project's page, while it is open
-   │                                                                │
-   └── bin/sia, gh <── server/ <── a click, checked twice ──────────┘
+SIA home ──(read only)──> tools/export_live.py ──> live.json ─┐
+   ^  ├──(read only)──> tools/worktrees.py ───────────────────┤
+   │  └──> sia inbox --json, gh ──────────────────────────────┴─> server/ ──> /api/desk ──> page (src/)
+   │                                                                                          │
+   └── bin/sia, gh <── server/ <── a move, checked twice ─────────────────────────────────────┘
 ```
 
-`server/main.js` serves the page and the API. Every `exportSeconds` it runs the exporter, one round at a time. The page
-polls `live.json` every 5 seconds and redraws only what changed. `GET /api/export` says how the last round went.
+`server/main.js` serves the page and the API. Every `exportSeconds` it runs the exporter, one round at a time; `GET /api/export` says
+how the last round went. The page asks for [the whole as one state](#the-whole-as-one-state) every five seconds while it is seen.
 
 ## The key and the address
 
@@ -22,7 +23,7 @@ own addresses carries an agent's requests to the page, and an agent may listen o
 this computer is not yet the person's.
 
 - **The key.** Each start makes 32 random bytes, held in memory. The server answers with the empty page to anybody, and with
-  data, the inbox, the chat and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
+  the state, the talk with the leader and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
   says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
   address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
   reload and more tabs work and an old link locks none of them. It is never in a cookie: the browser sends those to every
@@ -48,7 +49,7 @@ console never writes in a home; `sia` does.
 | Where is SIA's program? | `repo` in `kernel/kernels/current.json`, else the stored Kernel's `bin/sia`, else a clone in `../sia` beside the console, which only the command line looks for. `--sia` overrules it. |
 | Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
-| Which goal repository? | `picking.goal_repo`. Without one, the pages and the leader's prompt have no goal parts. |
+| Which goal repository? | `picking.goal_repo`. Without one, the page and the leader's prompt have no goal of SIA's own. |
 | What is a project's goal, and its branch? | `goal` and `branch` in `projects.<name>`. SIA itself has neither there. |
 | One Run at a time? | `parallel_attempts` is not over 1. `sia resume` then lasts as long as the Run, so the page shows the command and does not run it. |
 
@@ -94,32 +95,32 @@ python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--
 It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
 `plan.json`, `local-queue.json` and `items.json`. For the Lines it also reads the files that "The Lines of a home" names.
 It reads no credentials. It writes a temporary file and renames it, so
-the page never sees half a file. A file it cannot read is a line in `warnings`; the page shows it on the pages it touches.
+nobody ever sees half a file. A file it cannot read is a line in `warnings`; the page says in plain words what may be missing.
 
 - `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else the one
   that the Run's own record names, else `default`.
-- `--line <console.json>` shows a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
-  Only `id` is required. A station with `state: "blocked"` is greyed and shows `why`. The console adds a pattern to each
-  station by its place in the list, so that they differ without colour; after ten the patterns begin again.
-- `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
-  `design/live-example.json` has the shape. The name must be the Agency's name.
+- `--line <console.json>` adds a Line package: `{"line": "…", "stations": [{"id", "label", "color", "state", "why"}]}`.
+  Only `id` is required. It goes into the data as `line`. The page does not show it.
+- `--pipeline <agency>=<file>` adds how that Agency's Line is being built, as `pipelines`. The page does not show it.
 - `--desk` adds `desk`, what only the person's own page needs: agents' whole words, and what SIA decided alone. For it the script
   also reads `kernel/channel/triage.json` and, for each change that a person can judge, its Run's record in `kernel/state/attempts/`.
   The console's server asks for it. `tools/serve.py`, whose page is for others, never does.
-- A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
+- A finished step under 15 seconds joins the one before it in the `segments` of a Seat. The `stations` of a Run have every step, and one
+  that was stopped and went on is there twice, with the time in between left out.
 - Titles come out whole. The summary of a version is the first sentence of its change note after any heading.
 
 ## Data
 
-Times are ISO 8601 with a zone. Only `window` and `seats` are required: without them the data is refused, with the reason.
-Any other missing part shows as empty. An unknown station, harness, state or kind is shown as it is written.
+Times are ISO 8601 with a zone. No part is required: what is missing is not known. An unknown station, harness, state or kind is
+shown as it is written. `src/model.js` reads it. The page and the leader need only a part of it.
 
 ```jsonc
 {
-  "generated_at": "…",                  // the page's "now"; also how old the data is
-  "records": "read",                    // read | none (a new home) | unreadable; in the last two, counts are unknown
+  "generated_at": "…",                  // also how old the data is
+  "records": "read",                    // read | none (a new home) | unreadable; in the last one, no list is whole
   "window": { "start": "…", "end": "…", "minutes": 60 },
   "agencies": ["sia", "my-app"],
+  "running": true,                      // whether `sia serve` runs, by the lock that it holds. null: the lock cannot be read
   "version": { "current": 203, "today": 2 },        // SIA's own versions; a home that never installed one has the
                                         // version it came with
   "run_stats": { "total": 295, "active": 1 },       // total: null = not known
@@ -174,8 +175,8 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
                                         // it made one, and the same change was in place before it could deliver. `result` says more
-    "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. Whether
-                                        // they merged it since is not recorded
+    "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. What
+                                        // became of it since only GitHub knows
     "result": "…",
     "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
   }],
@@ -210,13 +211,12 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
 }
 ```
 
-Nothing stands in for data that is not there: the pages say so, with the reason. Once live data was read, a failure keeps
-the last data and says "Contact lost". The tests' own factory is `test/fixtures/factory.json`.
+Nothing stands in for data that is not there. The page says what is not known, and since when.
 
 ## The Lines of a home
 
-The Lines page and a Run's page draw a Line from `lines`. The exporter takes it from the home's own files, so the drawing
-is the Line that SIA follows, and it leaves out what they do not say.
+The exporter takes `lines` from the home's own files, so what the page shows is the Line that SIA follows, and it leaves out what
+they do not say.
 
 | What | Where in `kernel/` |
 |---|---|
@@ -228,11 +228,11 @@ is the Line that SIA follows, and it leaves out what they do not say.
 | How the work is delivered, who picks it, and who may approve | `config.json`: `github.kind`, `merge_projects`, `picking`, `keeper`, `decision_maker.triage` |
 
 - Check and Deliver are the Kernel's. It adds them to every Line, and no Line can leave them out.
-- The default Line is drawn only from a workflow that was read. A home that has no version yet gets the two Stations that SIA
+- The default Line is made only of a workflow that was read. A home that has no version yet gets the two Stations that SIA
   comes with; so does an older version, whose workflow has no definition. Otherwise the Line has an error.
 - A password does not belong in the command of a project's check: SIA writes the command into its records, and gives it to its
   agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
-  Run that failed at the check, which quotes the command and what it printed. The page says that it failed, the exit code, and
+  Run that failed at the check, which quotes the command and what it printed. The data says that it failed, the exit code, and
   that `sia status` shows the rest, under the Run's name. Any other reason of a failed Run that quotes a registered command is not exported either.
 - In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
   for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
@@ -240,34 +240,31 @@ is the Line that SIA follows, and it leaves out what they do not say.
   not a part of it, not a command that is no longer registered. The title of an Order is never changed.
 - A package's own words on itself are exported, cut to a few hundred characters.
 - What is wrong with one Line or setting is that Line's `error`, and the rest is exported. A Line of more than 100 steps is
-  not drawn. A number that JSON does not have is written as null.
-- What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words; when
-  it has none, the page says so.
+  left out. A number that JSON does not have is written as null.
+- What a Station of the default Line does is a sentence in `src/model.js`. A package's Station has the package's words.
 - A review's count starts again when the Kernel hands the work back, so a Run may go back from it more often than its number.
   The Kernel hands back a change of SIA's own when it clashes with a newer version, loses lines of one, or touches a Kernel
-  file. Each has a count of its own, so the drawing gives none.
-- A Run on a package is drawn on the copy that it went over. If the home does not have that copy any more, there is no
-  drawing. A Run on the default Line is drawn with the Stations, and the way to deliver, that this home has today. An old
-  one may have begun with a version of SIA that had others.
+  file. Each has a count of its own, so `most` is null.
+- A Run on a package is on the copy that it went over. If the home does not have that copy any more, its Line is not known. A Run
+  on the default Line has the steps, and the way to deliver, that this home has today. An old one may have begun with a version of
+  SIA that had others.
 - A change to the Kernel goes another way: a person, or the role that `kernel_line.approver` names, approves it before any of
-  it runs. It has no drawing yet.
+  it runs. The data does not describe it. The page calls it the Kernel Line, with the four steps of any work, and says so.
 
 ## Worktrees
 
-A worktree is a folder of its own with a copy of the project. A project's page (`#/projects/<name>`) lists two kinds: the one
-that each unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/projects/sia` is
-SIA itself.
+A worktree is a folder of its own with a copy of the project. A project's page (`#/p/<name>`) lists two kinds: the one that each
+unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself.
 
-Which Runs there are, and what happens in each, comes from `live.json`, like everything on the other pages. What is in the folders
-comes from `POST /api/worktrees` with `{"project": "my-app"}`, which runs `tools/worktrees.py`. It is not in `live.json`: comparing
-folders every five seconds for nobody would be a waste, and `live.json` is shown to others too. So the page asks only while a
-project is open and on the screen. Pages that ask at the same time share one look, and the next look waits five times as long as the
-last one took. The server names the Runs, 20 at most, so the records of the ones that are over are not read. A look that takes more
-than 20 seconds is told to end, with whatever it started, and is stopped for good 2 seconds later. The pages get an error at once, and
-there is no other look at this project before the first one is gone.
+Which Runs there are, and what happens in each, comes from `live.json`. What is in the folders comes from `tools/worktrees.py`, which
+the server runs while a page asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:
+that is shown to others too, and comparing folders every five seconds would be a waste. The next look at a project also waits five
+times as long as the last one took. The server names the Runs, 20 at most, so the records of the ones that are over are not read. A
+look that takes more than 20 seconds is told to end, with whatever it started, and is stopped for good 2 seconds later. It counts as
+failed at once, and there is no other look at this project before it is gone.
 
-What is not there and what could not be read are different facts. The page says when a look failed and that what it still shows is from
-the last time. As long as no look came back, it does not know whether there are worktrees of the person's own, and says so.
+What is not there and what could not be read are different facts. `trouble` says when a look failed, and the state keeps what the last
+good one saw. As long as no look came back, `worktrees` is null.
 
 ```bash
 python3 tools/worktrees.py <SIA home> <project> [RUN ...]
@@ -310,7 +307,7 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
 
 **The person's own.** The home knows the folder of a project that was connected from one, or that the person named with
 `sia project folder <name> <folder>`: it is `folder` in the project's registration, `projects.<name>` in `kernel/config.json`. For
-SIA itself it is the clone in `kernel/kernels/current.json`. For a project without one the page says how to name it.
+SIA itself it is the clone in `kernel/kernels/current.json`.
 
 - A folder where agents write is not asked, nor one whose repository is there: git would start what their settings name. That is
   `work`, `run`, `commands` and `mcode-login` in a SIA home, this one or another. What has `kernel/config.json` is a home, and no agent can make or
@@ -328,7 +325,8 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
 
 ## Issues
 
-`POST /api/issues` with `{}` tells which issues each project has, SIA itself last, and where each one stands. No page uses it yet.
+`POST /api/issues` with `{}` tells which issues each project has, SIA itself last, and where each one stands. The state of the page is made
+of it. The page itself does not ask for it; it is there to look at by hand.
 
 ```jsonc
 {
@@ -385,6 +383,9 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
   repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
   something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
   needs no request, as it is in the home.
+- What became of the pull requests that SIA left to the person is asked in the same way, with one request for each repository that has
+  some. A merged one is not asked about again. While it is open, its issue waits for the person. Merged, the issue is done; closed
+  without a merge, it is dropped. As long as GitHub has not said it, the issue waits and says that this is not known.
 - The text of an issue is anybody's. It is passed on as it is, cut to its limits, and never put in `live.json`, which others see too.
 
 ## The inbox
@@ -392,32 +393,34 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
 `server/inbox.js` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide
 describes it. The printed `sia inbox` is never taken apart: an agent's question can hold text that looks like another item.
 
-- An item's `kind` alone decides its buttons: a question takes an answer, an approval a verdict. An unknown kind has none.
-- Each item gets a digest of all that SIA says about it. A click on Accept, Reject or Send answer sends it back; the server
-  reads the inbox again and refuses (409) when the item is gone or its digest is another one. The page then reads the list.
-- A SIA without `--json` is told by its refusal of that option. The page then gives the commands of SIA's README that
-  update it, and shows the printed text without buttons; the server refuses a click. They are not `git pull`: a home with
-  a stored Kernel does not run the clone's code.
+- An item's `kind` alone decides what it takes: a question an answer, an approval a verdict. An unknown kind takes nothing.
+- Each item gets a digest of all that SIA says about it. An answer sends it back; the server reads the inbox again and refuses (409)
+  when the item is gone or its digest is another one.
+- A SIA without `--json` is told by its refusal of that option. The page then gives the commands of SIA's README that update it, and
+  the server refuses an answer. They are not `git pull`: a home with a stored Kernel does not run the clone's code.
 - In an item with `"marked": true`, SIA starts every line that an agent wrote with "│ ", and none of its own. The page draws such
   lines as a block with a ground and a line of its own instead of the marks: a long line, or one padded with spaces, wraps into
-  rows that would have no mark and would read as SIA's own words. A screen reader hears a quote, and whose words it holds. The
-  first line of a marked question is its heading, on Home and on Needs you, however long.
+  rows that would have no mark and would read as SIA's own words. A screen reader hears a quote.
+- In a marked question the agent's lines are the question, so they stand without a block, and once. SIA's own lines around them (why
+  it asks, what an answer does, until when it waits) stand beside it under "About Your Answer". SIA's title and the line that
+  announces the question are left out, as the page has both.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
-- An item with `"damaged": true` is a record that SIA could not read. It stands first, with SIA's text and no box or button,
-  and the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
-- SIA may refuse the answers to the others until such a record is repaired. All that SIA says to a click, yes or no, is shown
-  below the button; once the item is gone, above the list, where the page brings the person and the keyboard focus.
-- What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
-- A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
+- An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
+  the request, with the advice of triage, stand above the choices. A text of more than about twenty lines is folded there, with Read
+  All.
+- An item with `"damaged": true` is a record that SIA could not read. It is shown with SIA's text and nothing to answer it with, and
+  the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
+- SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
+- What cannot be read is in `trouble`, never an empty inbox. No waiting Run is then said to have all its answers.
+- A Run with `kernel_waiting` has no item and is not answered. The page shows the command `sia kernel-pending`.
 - `test/fakes/sia.cjs` prints the same shape.
 
 ## The whole as one state
 
-`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything a page needs to show projects
-and issues. The answer has a `tag`. A page that sends it back as `have` hears only `{"same": true, "now": …}` as long as nothing else
-changed: the server still reads the records, and a large state is neither sent nor drawn again. No page uses it yet. `desk()` in `src/desk.js` makes it of the answers above and is pure; `server/desk.js` gathers them. The
-answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
+`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything that the page shows. The answer has a `tag`. A page that sends it back as `have` hears only `{"same": true, "now": …}` as long as nothing else
+changed: the server still reads the records, and a large state is neither sent nor drawn again. `desk()` in `src/desk.js` makes it of the answers above and is pure;
+`server/desk.js` gathers them. The answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
 most every 30 seconds, and the state has what the last look saw.
 
 All times are in ms. **`null` is not known. `[]` and `""` are none.** What could not be read is in `trouble`.
@@ -431,7 +434,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
     "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
-    "goal": { "text": "…", "conditions": [], "repo": null },        // repo: where SIA's own goal is
+    "goal": { "text": "…", "conditions": [], "repo": null },        // text: "" is no goal. repo: where SIA's own goal is
     "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
@@ -447,44 +450,60 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
     "can": ["answer", "drop"],          // the moves that SIA can carry out for it now ("Moves"). A page offers no other
     "digest": "…",                      // of the title and the text. null: they are not known, and no move on the Order is offered
-    "partWay": null,                    // the number of the Run that `accept` or `retry` goes on with. SIA takes no words with that
+    "partWay": null,                    // the number of the Run that stands part-way, and goes on with `accept`, `retry` or
+                                        // `sia resume`. SIA takes no words with that
     "need": {                           // only when it needs the person
       "kind": "question",               // question | review (a finished change) | failed
       "text": "…", "why": "…",
-      "options": ["…"], "lean": "…",    // lean: what the agent would take
+      "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
-      "whole": "…", "marked": true,     // all of the inbox item, to show before a click counts; marked: as in "The inbox"
+      "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
+      "own": ["…"],                     // SIA's own lines around a question: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
                                         // first and the second of the options, and SIA asks for a reason to reject. []: it takes no
                                         // answer. starts: a yes starts the work, and a no ends it
       "pull": null },                   // { name, url } of a pull request left to the person
     "waitsFor": null,                   // why an approved one is not taken yet
-    "from": { "who": "sia", "why": "…", "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with their name
-    "line": "default", "step": 1, "stepSince": 0, "by": "a1",       // by: an agent, or sia. step: the place in the Line's steps
+    "from": { "who": "sia", "why": "…", "says": null, "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with
+                                      // their name. why: how SIA came to it. says: the reason that SIA wrote into what it chose itself
+    "line": "default", "step": 1, "stepSince": 0,                   // step: the place in the Line's `steps` of the station that it is at.
+                                        // null: the data does not describe the station
     "doing": null,                      // { step: ["…"] } while it stands still without needing anybody
     "rank": null, "tries": 1,           // rank: the place in the order in which SIA takes them
     "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
     "filesWhole": true,                 // files: of one at work, from the last look. null: not known
-    "review": { "by": "a1", "says": null, "rounds": 1 },            // a reviewer passed it. null: no
+    "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
     "held": null, "first": null,        // since when the person holds it, or had it put at the front of the line
     "doneWhen": null, "serves": null, "meets": null,                // SIA does not record these
-    "log": [{ "at": 0, "who": "a1", "text": "…", "kind": "step" }]  // kind: state | step | review | question
+    "log": [{ "at": 0, "who": "sia", "text": "…", "kind": "state" }]          // kind: state | step | review | question. who: you | sia |
+                                        // other. null: what happened at a station, and where nobody wrote down who it was
   }],
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
-    "steps": [{ "id": "review", "name": "Review", "role": "reviewer", "does": "…" }] }], // role: writer | reviewer | sia
-  "agents": [{ "id": "a1", "name": "Agent 1", "role": null, "program": "Cursor" }],      // the Seats. None has a fixed role
-  "work": [{                            // who was at what in the last hour, the oldest first. null: not known
-    "by": "a1", "key": "#4",            // key: of the issue in `issues`. null for a chore, such as picking the next work, and for
-                                        // an issue that is not among them; the title is then the Run's
+    "steps": [{ "id": "check", "name": "Check", "does": "…",        // its stations
+      "usual": 1.5, "own": true, "judges": false }] }],             // usual: minutes that a time at it takes ("The Lines"); null under five
+                                        // own: SIA runs it itself. judges: the change is read there, and passes or goes back
+  "work": [{                            // an entry for each visit of a Run to a station, the oldest first. null: not known
+    "line": "default", "step": 1,       // step: the place in the Line's `steps`. null: the data does not describe the station
+    "run": "a-0301",                    // the Run that it is of. An issue can have had several
+    "way": "#4",                        // the same in all entries of one issue, also of one that is in no list
+    "key": "#4",                        // of the issue in `issues`. null when it is not among them; the title is then the Run's
     "project": "my-app", "n": 4, "title": "…",      // null: not recorded, or it has no number
-    "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
-    "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
-  "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
-  "settings": { "atOnce": 2,
+    "from": 0, "to": null,              // to: null while it is there now
+    "wait": false,                      // true: it did not work there, but waited for the person
+    "out": "back",                      // how the visit ended, see below. null: it did not, or that is not known
+    "why": null }],                     // SIA does not record this
+  "workWhole": true,                    // each Run that SIA has on record is in `work`. false: older ones are not. null: `work` is not known
+  "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "text": "…", "why": "…", "back": null, "taken": false }],
+  "settings": { "running": true,        // null: not known
+    "atOnce": 2, "programs": ["Cursor"],                            // programs: that do the work, by the names people know, each once
     "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
     "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
+  "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
+    "setup": null,                      // { text, command }: why SIA can do nothing here yet, and what helps
+    "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
+    "viewOnly": null },                 // on a page that can only show: why
   "found": [],
   "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0 }]             // since when it is not known any more. null: it never was
 }
@@ -495,19 +514,30 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
 
-`work` is the `segments` of the Seats, so a step under 15 seconds is part of the one before it. The Kernel's own steps, such as the
-check, are with the agent that has the Run. While a Run waits nobody is at it, and it is left out. When some of SIA's records could not
-be read, an hour without any work is not known and not `[]`.
+`work` goes back as far as the Runs that the data lists. A Run that only picked work is on no Line and not in it. How a visit ended:
+
+| `out` | What came after it |
+|---|---|
+| `on` | The next station, or the end of the Line: the change was delivered |
+| `nothing` | The end of the Run, as nothing had to change, or the same change was there already |
+| `back` | A station that it had come through already. SIA's own versions stand in line at Deliver before their check, so Deliver to Check is `on` |
+| `asked` | The person was asked. The wait is the next entry, at the same station |
+| `stopped` | The same station after a while, or nothing at all: a person or a limit stopped it |
+| `failed` | Nothing: the Run failed there |
+
+A question that SIA answers itself does not end the visit; the time that it took is the station's work. A wait lasts until the Run goes
+on, so it has the time after the answer in it, and its `out` is `on` or `back` by where the Run went then. When some of SIA's records
+could not be read, a list without any work is not known and not `[]`.
 
 An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
 
 - **A question** in the inbox: the first paragraph, or its first question, is `text`, the rest is `why`. The `- ` lines after a line
-  `Choices:` are the `options`, and the first is `lean`.
+  `Choices:` are the `options`, and the first is `lean`. `why` is what decides it. It stands under the question, not with SIA's pick.
 - **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
   when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
 - **The findings of a review**, which SIA files as one issue: `1. `, the finding, its text, an empty line, `2. ` and so on. `title` is the
-  first finding and how many more there are. What the reviewer called them together is on GitHub.
+  first finding and how many more there are. What they are called together is on GitHub.
 
 ## Moves
 
@@ -531,11 +561,13 @@ command that the server runs for it, with an argument list and never a shell.
   time or more; with this SIA. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
   together. That is asked once, and again when another Kernel answers for the home (`server/orders.js`). An older SIA can still answer,
   approve and resume, and end a pause.
-- **A move counts only for the text that the page showed.** The server reads that one issue again, from the home or from GitHub, and
-  refuses (409) when it is gone or its digest is another one. When GitHub does not answer, `drop` and `hold` go through, as they only
-  stop work, and the others are refused.
+- **A move counts only for what the page showed.** Every button, key and menu entry carries what its issue was when it was drawn: the
+  digest of the question, the try that failed, or the digest of the Order's text (`sawOf()` in `src/work.js`). When something else
+  stands there at the click, `act()` sends nothing, and the page opens the issue and says so. Right before the command the server
+  reads the item, or that one Order, again, from the home or from GitHub, and refuses (409) when it is gone or its digest is another
+  one. When GitHub does not answer, `drop` and `hold` go through, as they only stop work, and the others are refused.
 - **Commands run one after the other**, in the order in which they came. `sia stop` alone waits for none.
-- **The page does not approve Orders.** `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
+- **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
   failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a
   Run that stands part-way is no approval.
 - `ask` answers with SIA's name for the new Order, as `order`. When it was filed and not approved, the answer is an error that says so.
@@ -544,7 +576,7 @@ command that the server runs for it, with an argument list and never a shell.
 
 ```
 clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, or 60 s)──▶ gone
-   └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it)──▶ gone, or after 20 s failed
+   └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it, or the server says it)──▶ gone, or after 20 s failed
                      └─refused─▶ failed, until the person tries again or puts it away
 ```
 
@@ -553,18 +585,102 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 
 - `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
   have and what the server would refuse for its text. An issue takes one move at a time.
-- Undo works as long as nothing was sent, and is `false` after that. `pause` and `unpause` are sent at once, and each is the undo of the
-  other.
+- Undo takes back the one move that its notice names, as long as that was not sent, and is `false` after that. Then the notice has no
+  Undo any more. `pause` and `unpause` are sent at once, so they have none, and the banner of a pause has Start Again.
 - Moves are sent one after the other. `flush()` is for a page that closes: it sends at once what still waits, in requests that outlive
   the page. They cannot be undone then.
-- A move that failed changes nothing, and stays in `state.moves` and as `move` on its issue, with its words (`text`) and the reason
-  (`why`). It is never sent again by itself.
-- When the server went away while a move was sent, nobody knows whether SIA has it. The records tell, once they can be read: it counts
-  as taken when they show it, and as failed when they do not within 20 seconds.
+- A move that failed changes nothing, and stays in `state.moves` with its words (`text`) and the reason (`why`). It is `move` on its
+  issue as long as the question or the text that it was for still stands there. It is never sent again by itself. Try Again sends it, and
+  opens the field instead when the person wrote something else there since.
+- Each request has a name of its own (`move`), and the server keeps how the last 500 ended. A page that did not hear it, because it was
+  opened again or the connection broke, sends the names of its moves with `/api/desk` (`moves`) and gets `became`: the answer of each,
+  or `null` while SIA is at it.
+- A command that does not end within a minute is no failure (504, `unsure`). When neither the server nor SIA's records show within 20
+  seconds that SIA has a move, it counts as failed, and the page says that nobody knows.
 - The state is read every five seconds while the page is seen, and right after each move. When that fails, the last good one stays, and
   `trouble` has `{ "what": "server", "since": … }`. Before the first one `asOf` is null, and what is empty is not known.
 
+## The page
+
+`index.html` is empty. `src/main.js` listens, keeps what only this window knows (`ui`: what is open, the drafts, the focus), and draws
+`shell(state, ui)` into it. `src/morph.js` changes only what is different, so the focus, a half-written answer and the scroll stay.
+What has the focus can still move or go. `holdFocus()` then takes the focus to the same issue in its new place, or to what stood beside
+one that is gone. After a decision in a list it goes on to the next row, and after "Show 5 More" to the first one that came.
+
+| File | What is in it |
+|---|---|
+| `src/shell.js` | The addresses, the frame, the banners, the locked page |
+| `src/views.js` | Today, Up Next, the projects, an issue |
+| `src/lines.js` | All Lines, and the page of one |
+| `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
+| `src/over.js` | What lies over a view: sheets, menus, cards |
+| `src/buttons.js` | Every move and command: its words, its key, where it is offered |
+| `src/parts.js` | Rows, buttons, times, texts that SIA wrote |
+| `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
+| `src/kept.js`, `src/leader.js`, `src/read-only.js` | What the browser keeps, the talk with the leader, a server that only shows |
+
+The addresses are `#/`, `#/next`, `#/lines`, `#/line/<id>`, `#/projects`, `#/p/<project>` and `#/i/<key of the issue>`. An issue that was asked for on
+the page has the key `ask:…` until SIA gave it a number; its address then leads to that one.
+
+**The Lines.** Work is shown as issues that pass the stations of a Line. Who works at a station is not shown.
+
+- `#/lines` has each Line that a project uses and each one with an issue on it or before it. Those that only SIA itself uses come last. An
+  issue stands at the station of its last visit in `work`. With one Line, `#/lines` is the page of that Line.
+- `#/line/<id>` has the record of the Line, and a row for each station with the last 1, 3, 8 or 24 hours. They reach back to where the
+  oldest issue in work began, or went on after it stood still. A visit is drawn as a way back when it came after one with `out: "back"`.
+- The record is of the last 20 issues that came off the Line with a change, or did not work. An issue that needed no change (`nothing`) is
+  not in it, nor is one that the person took off. Each one is in the first of these groups that is true of it:
+
+  | In words | What it counts |
+  |---|---|
+  | did not work | Its last Run failed, and none came after it |
+  | needed another try | A station sent it back, or it had more than one Run: the one before did not work, or was stopped and given up |
+  | needed your answer | It asked, and waited for the person |
+  | went straight through | One try at each station, and no word from the person on the way |
+
+  The yes at the end of a Line is no word on the way: only stations that SIA runs itself come after it. A Run that was stopped and went on
+  where it was is no other try. "At the first try" of a station counts the same way.
+- A time at a station is all that the station worked on an issue from when it came until it left. A question or a stop in the middle does
+  not divide it, and the waits are not in it. "Usually" is the middle one of these times, five at least, and an issue shows its own time
+  by the same measure (`roundsAt()` in `src/desk-lines.js`).
+- "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
+- The page of a Line names every issue in `floorOf(s, l).here`. The hours name those with a visit that goes on in them, and one of those
+  that wait for the person at a station. All others follow below by name, under their station: with no visit yet, or behind the count
+  "4 more wait for you", which leads there.
+- A Line without `steps` has its issues and no station. An issue with `step: null` stands beside the stations, and the page says so.
+- A number counts what is known. It is "30+" when there may be more, and "?" when none is seen and there may be some. What came off since
+  yesterday is known when the records could be read, and the closed issues of each project of the Line for a day back (`closedSince`). What
+  is up next is known when these projects and SIA's approvals could be read.
+- What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
+- "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
+  of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
+
+**The words.** `agent`, `reviewer` and the names of programs stand in no text of the page. SIA's menu alone says once what SIA runs on.
+What SIA wrote, such as a question or a note, is shown as it is.
+
+A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
+when `isTrusted`, and a move only when `can` has it at that moment. A key answers only a question that was on the screen for half a
+second, so that pressing it twice does not answer the next one. The finder keeps what is chosen by what it is, not by its place.
+
+**The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a
+number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
+that text, or when the person puts it away. When its question is gone, a banner on every page has the words, with Copy. "Ask for
+Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
+it.
+
+**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). Each start of the server is a new address
+with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
+`sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
+as new, and when the person last looked). A look after half an hour is a new visit. All homes on one computer share them. The words that were not sent, the wishes and the moves
+that are not over are in `sessionStorage`: they outlive a reload of the tab, and no other program gets them.
+
 ## The leader
+
+"Let SIA Write It" in "Ask for Something…" sends the person's words to `POST /api/chat`, with one line before them: that an Order is
+wanted, and for which project. The reply comes in pieces. The draft in it can be changed, and is sent as `ask` is, with the same Undo;
+the card of the leader's is then thrown away. What the person wrote after SIA had their words goes along below it, and their own words
+can always be sent instead. A reply comes to the wish that it was asked for, and is offered by itself when that is sent. A note or a change of the goal, which the leader may propose instead, goes to the goal
+repository with `POST /api/proposals/<id>/file`. A draft that was not sent is offered again when the page is opened again.
 
 One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
 CLAUDE.md. It resumes the same session. The server builds the context of a turn: the goal and the open issues if there is
@@ -573,39 +689,15 @@ and refuses a place the home does not name. A turn is stopped after 10 minutes.
 
 If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
 
-## Reading a Run's page
-
-The drawing at the top is the Run's Line with this Run on it: each Station has the state of its last visit, how many visits
-there were and how long they took together, and only the ways back that this Run took are drawn. Below it the page lists
-every visit to a Station in the order it happened, then the Stations that the records show no visit to.
-
-- **Done**: the work went on from there. In the drawing, a review or a check says **Passed** instead. **Sent back**: it went from there to an earlier Station. **Not recorded**: the
-  records have no such Station although a later one was reached.
-- The records show that work went back, not why.
-- Deliver before Check is the normal order for SIA's own versions. The builder's wrap-up after a passed review counts as
-  Review. Neither is work sent back.
-
-## Timeline bars
-
-A bar is at least 0.6% of the axis wide, so short steps stay visible. One rule holds: two steps that do not overlap in
-the data do not overlap on the page. Widening moves neighbours, so a bar's place can be off by a little; the times in
-its tooltip are always the real ones. `applyMinWidth` in `src/model.js` does it, and `test/min-width.test.js` has the edge
-cases.
-
-The bars of a Run that is over on that Seat stand back, also in the colours of a Line package; the Seat's current Run
-does not, also between two steps. The bars of one Run light up together under the pointer or the focus, so its way over
-the Seats can be followed. When every Seat is idle with nothing in the window, a sentence above the timeline says so
-once, with what is paused. When the records cannot be read, that is what it says instead. The legend lists the Stations
-on the timeline. A filter with one option is left out: it tells nothing apart. "30 min" shows the last part of the
-window, and changes no number elsewhere.
-
 ## A read-only page for others
 
 ```bash
 python3 tools/serve.py <SIA home> --port 8080 --passcode-file <file> [--bind <address>] [--line …]
 ```
 
-It serves the page behind a passcode, without the chat, the panel or any other write. The passcode file has mode 600 and
+It serves the same page behind a passcode, and takes no write. `POST /api/desk` is refused there with 405, so the page makes its state
+itself, of `live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are what a Run is
+at or has finished, without the text that a person wrote, and what waits is not known. The passcode file has mode 600 and
 at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no HTTPS: with `--bind` to anything
 but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode
 nowhere else.

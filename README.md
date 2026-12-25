@@ -1,7 +1,7 @@
 # SIA console
 
-A page on your own computer that shows what your [SIA](https://github.com/William2333ZZ/sia) is doing: which agent works
-on what, what it finished, and what waits for you. You can answer SIA's questions there, stop it, and file Orders.
+A page on your own computer to work with your [SIA](https://github.com/William2333ZZ/sia). You see what waits for you and
+answer it, how far the work for each project is, and what SIA decided without you. You ask for something new there too.
 
 It has no dependencies and nothing to install or set up.
 
@@ -43,47 +43,56 @@ Then open the link that it prints.
 
 ## What you see
 
-| Page | What is on it |
+| View | What is on it |
 |---|---|
-| Home | A chat with the leader. Beside it: what SIA is doing now, what needs you, and the latest delivery. Before your first Run, the steps to get there; after it, what SIA did and what to do next. |
-| Factory | A timeline with one row for each Seat, which is room for one Run at a time. Select a bar to open its Run. |
-| Runs | Every Run with its state. Open one to see where it is on its Line, each step, how long it took, and the result. |
-| Needs you | SIA's questions and approvals with a box for your answer, Orders to approve, Stop, and a form for a new Order. |
-| Results | What was delivered, what was decided, and the latest events. |
-| Lines | The way an Order takes: who does each step, where work goes back when it does not pass, and how much of your plan is used. SIA changes its own Kernel another way, which is not drawn. |
-| Projects | What SIA works on. A project's page lists its worktrees, the separate copies of it that exist now: what each is for, how far it is, which files changed, and its folder to copy. It also lists the git worktrees of your own folder, when your home knows that folder. |
+| Today | What waits for you, with its answers. Then what is in work, what SIA decided alone, and what is new since you were last here. |
+| Up Next | What SIA does next, in order, and what it suggests. |
+| Lines | Each Line with its stations: which issue is at which one, what comes next and what came off. |
+| A Line | How its last issues did, the last hours at each station, how long each one usually takes, and what did not pass there. |
+| A project | Its goal, what is in work, next and finished, and its worktrees: the separate copies that SIA works in, and your own. |
+| An issue | What it needs from you, what you asked for, what changed, and what happened so far. |
 
-The page reads your home again every few seconds. When it cannot, it says so and says how old the data is. It is light;
-the button at the top right turns it dark, and your browser remembers that.
+Click, and it is done: a line says what you did, and for nine seconds Undo takes it back. Then it goes to SIA. What SIA does not
+take stays on the page with the reason and your words, until you try again or put it away. What you wrote and did not send stays too,
+also when SIA asks something else by then, or when you load the page again.
 
-**The leader** is Claude Code on your own login. You say what you want, it writes the Order, and you decide whether to
-file it. Each message you send uses some of your Claude plan. The other pages call no model.
+**Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
+for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
+send it. That uses some of your Claude plan. Nothing else on the page calls a model.
+
+`⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause and Stop SIA. The page is light or
+dark as your system is, unless you choose one there.
+
+The page reads your home again every few seconds. When something cannot be read, it says what, and since when.
 
 ## What it can and cannot do
 
-It can:
+It can, for a click or a key of yours:
 
-- run `sia inbox`, `answer`, `accept`, `reject`, `stop`, `resume` and `abandon` for you;
-- file an Order: in your home, or as a GitHub issue if your home keeps its Orders on GitHub.
+- answer SIA's questions, and accept or reject what it asks you to approve;
+- put an issue first, keep it for later, drop it, or bring it back;
+- resume a Run that stands still, pause SIA, and stop it;
+- file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
-It does these only when you click. Reading the inbox and open questions it does by itself.
+A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back or pause.
 
 It cannot:
 
-- approve an Order. You do that in a terminal with `sia approve <number>`, and nothing runs before;
+- approve an Order. The page shows the command, `sia approve <number>`, you type it in a terminal, and nothing runs before;
 - change SIA's configuration, limits or logins;
 - file to a project or repository that your home does not name;
 - be opened from another computer, or without its link. It listens on 127.0.0.1 only, and refuses requests from other web
   sites and from programs that do not have the link, SIA's own agents among them.
 
-The leader has three tools, and all of them only read. It cannot change files, run commands or file anything itself.
+The part of SIA that writes issues with you has three tools, and all of them only read. It cannot change files, run commands or
+file anything itself.
 
 It works without some programs, and says on the page what is missing:
 
 | Not on your computer | What you lose |
 |---|---|
-| `claude` | The chat. |
-| `gh` | Filing Orders and reading open questions, and only for a home that uses GitHub. |
+| `claude` | "Let SIA Write It". You can still ask in your own words. |
+| `gh` | Reading and filing issues, and only for a home that uses GitHub. |
 
 ## Troubleshooting
 
@@ -93,18 +102,19 @@ It works without some programs, and says on the page what is missing:
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
-| `This page is locked` | Open the link in the terminal where the page was started, or run the same command again: it shows a link that works. |
-| `The inbox could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
-| `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. Then click Refresh. |
-| The page says that the data is old | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
-| A Run that has all its answers does not go on | If your home does one Run at a time, type the `sia resume` command that the page shows. |
-| The leader did not reply | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then send again. |
+| `This Page Is Locked` | Open the link in the terminal where the page was started, or run the same command again: it shows a link that works. |
+| `What waits for you could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
+| `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. |
+| `What SIA does is known as of …` | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
+| `SIA is not running` | Type the command that the page shows, and leave that terminal open. |
+| An issue has all its answers and does not go on | Your home does one Run at a time. Type the `sia resume` command that the page shows. |
+| `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
 
-The console keeps its chat in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is
+What you wrote with SIA is kept in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is
 not affected. Settings such as a proxy or the leader's model go in `~/.sia-console/config.json`, which you write yourself;
 [docs/design.md](docs/design.md#settings-file) lists them.
 
 ## Change it
 
-[AGENTS.md](AGENTS.md) has the rules and the tests. [docs/design.md](docs/design.md) has the settings, the data
+[AGENTS.md](AGENTS.md) has the rules and the tests, and [DESIGN.md](DESIGN.md) the look. [docs/design.md](docs/design.md) has the settings, the data
 format and the read-only web server.

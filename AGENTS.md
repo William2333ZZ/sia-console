@@ -1,7 +1,7 @@
 # AGENTS.md
 
 The console for a SIA home: a local Node server, a page without a framework, and a Python exporter. Read `README.md` for
-what it does and `docs/design.md` for settings, data and formats.
+what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.md` for settings, data and formats.
 
 ## Run and test
 
@@ -12,6 +12,8 @@ what it does and `docs/design.md` for settings, data and formats.
   `gh-script.json` they answer from, and put it first on `PATH`.
 - Tests use only the fakes in `test/fakes/`, never the real `claude`, `gh` or `sia`, also when the console is cloned beside
   SIA. A test that needs the server starts it with `test/start.js`, on a temporary home.
+- `test/page.test.js` drives the page in a headless Chrome of its own, on the real server. It is skipped where there is no
+  Chrome; `CHROME` names one in another place. A change to `src/main.js` is not tested without it.
 
 ## Rules
 
@@ -19,14 +21,17 @@ what it does and `docs/design.md` for settings, data and formats.
 - **A home is the source of what it knows**: SIA's program, its projects, where its Orders live, its goal repository
   (`server/home.js`). Do not add a setting for any of these, and never a default that names somebody's repository. The
   console does not start without a home, and never shows data that is not that home's.
-- **Every page works on every home, or says what it lacks**: no Run yet, Orders without GitHub, no `gh`, no `claude`.
-  Not known, none yet and could not be read are three facts. Read them from `vm.records`, `vm.runsTotal` (null is unknown)
-  and `vm.source.contact`, never from an empty list. With `vm.gap` some of the data is missing: an empty list is then
-  unknown and a count is "3+", the least there are. When no reason is known, say so; do not infer one.
-- Logic is pure functions in `src/`. Only `src/main.js` touches the DOM, apart from `src/theme-init.js`, which sets the
-  theme before the first paint. New logic has tests for the normal, empty, missing and unknown case.
-- All text goes through `esc()`. Data is shown as it is, in whatever language, and is never rewritten. Text that a person
-  decides on keeps every line break and space, in a heading too.
+- **Every view works on every home, or says what it lacks**: no project yet, Orders without GitHub, no `gh`, no `claude`, a
+  page that can only show. Not known, none yet and could not be read are three facts. In the state `null` is not known, `[]`
+  and `""` are none, and `trouble` has what could not be read. What is not known is said or left out, never shown as none
+  or 0. When no reason is known, say so; do not infer one.
+- Logic and HTML are pure functions in `src/`. Only `src/main.js` and `src/morph.js` touch the DOM, apart from
+  `src/theme-init.js`, which sets the theme before the first paint. New logic has tests for the normal, empty, missing and
+  unknown case, and a new view or state joins `test/views.test.js`, with very long texts too.
+- All text goes through `esc()`, or `inline()` and `md()`, which call it. Data is shown as it is, in whatever language, and is
+  never rewritten. Text that a person decides on keeps every line break, and all of it can be read before the click.
+- The page shows issues at the stations of a Line, and nobody who works there. `agent`, `reviewer` and the names of programs are in
+  no text of its own, except once in SIA's menu ([how](docs/design.md#the-page)).
 - The export logic is in `tools/export_live.py` only. A failed round never stops the server or touches the last file.
 - What is in the folder of a Run is read by `tools/worktrees.py` only. An agent can have put anything there: run no program
   in it, git included, follow no link out of it, and trust no name ([how](docs/design.md#worktrees)).
@@ -36,22 +41,20 @@ what it does and `docs/design.md` for settings, data and formats.
 
 ## What it may write
 
-Three ways, all by a real click (`isTrusted`), and no others:
+Only by a real click or key (`isTrusted`), and only in these ways:
 
-1. **A card in the chat.** The leader proposes; the server files it only after the click, only where the card said, and
-   only while the home still names that place. The Order form follows the same rule.
-2. **The "Waiting on you" panel** (`src/waiting.js`, `renderWaiting`, `POST /api/waiting/<action>`). It runs a fixed set of
-   `sia` commands, built in `siaCommand()` alone. Stop and Abandon take a second click. An answer or a verdict counts only
-   for the text the page showed (`server/inbox.js`). Items come from `sia inbox --json`; never parse printed text. How much
-   waits is said by `needsSummary` alone: the menu, Home, the page's head and its heading all show that one answer.
-3. **A move on an issue** ([how](docs/design.md#moves)): `store.act()` in `src/store.js`, `POST /api/order/<move>` and
-   `/api/pause`. `can` in `desk()` says which are possible now, `src/moves.js` what each one sends, and `siaCommand()` the
-   command. A move counts only for the title and the text that the page showed, and can be undone until it is sent. What
-   did not reach SIA is said, with the person's words kept, and is never sent again by itself.
+1. **A move on an issue** ([how](docs/design.md#moves)): `store.act()` in `src/store.js`. `can` in `desk()` says which are
+   possible now, `src/buttons.js` which button, menu entry and key each one has, `src/moves.js` what it sends, and
+   `siaCommand()` in `src/waiting.js` the command. A move counts only for the question or the text that the page showed, and can be
+   undone until it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
+2. **"Ask for Something…"**: the person's own words, or a draft of the leader's that they read and sent. It is filed only where the
+   page said, and only while the home still names that place. "Ask for a Change to This Line…" is the same way, for SIA itself.
+3. **Stop SIA**, in the SIA menu, behind a second click.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
-  on. It never changes the Kernel's config, limits, credentials or a repository's visibility.
-- Timeline, decisions, events and deliverables have no buttons. A test checks it.
+  on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console
+  never changes the Kernel's config, limits, credentials or a repository's visibility.
+- The inbox comes from `sia inbox --json` (`server/inbox.js`); never parse printed text.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
   leader escaped, inside `<context>`.
 - The leader's tools only read.
@@ -65,38 +68,21 @@ Three ways, all by a real click (`isTrusted`), and no others:
   line or a program's environment, and the console writes it to no file. In the page every request goes through `ask()`. A
   new endpoint joins the list in `test/key.test.js`.
 - Every request also passes `allowedRequest`: the Host is this port on this computer, and a POST has this page's Origin and a
-  JSON body. Every endpoint of the panel is a POST, reading included. A new one needs its own test without an Origin
+  JSON body. Every endpoint that runs a command is a POST. A new one needs its own test without an Origin
   (`ROUTES` in `test/waiting-server.test.js`).
 - Programs are started with an argument list, never through a shell. Text is one argument, unchanged; empty, over 8000
   characters, with a NUL or starting with `-` is refused.
 
 ## Look and words
 
-- The look is the owner's design, called Ledger: a ledger on paper. A serif for titles and figures, hairlines, square
-  panels, one family of indigo. A page starts with its number, a large title, and a short text with its figures at the
-  right. New parts are made of what is there: `subHead`, `figure`, `stamp`, `empty`.
-- Colours, sizes, spacing, widths and durations are defined in `src/styles/tokens.css`. `app.css` uses `var(--…)` only.
-  Breakpoints are in `em`. Tests check it, and that no token or class is left over.
-- Paper (light) by default, whatever the system says; Ink (dark) only by the button on the page, which is remembered. Text
-  has a contrast of at least 4.5:1 in both. A new text colour joins the table in `test/style.test.js`.
-- A colour has one meaning. Violet: can be acted on, is selected, waits for a person, or is live. Red: failed, or not
-  true any more. Everything else is ink, stronger or weaker.
-- A state is a stamp: a mark and the word. Filled violet waits for the person, filled ink is under way, red failed, a
-  dashed line is over or not there.
-- A Station is a tone and a pattern, so that any two differ without colour. The Run at work is deeper and outlined; one
-  that is over stands back. A Line package brings its own colours: the console gives each of its Stations a pattern, and
-  lays a veil on the ones that are over. No words on a bar: they are in its tooltip and its label.
-- Body text is at least 14 px and nothing is under 12 px. Fixed-width type is for ids, code, times and commands. Spaced
-  capitals are for the page's own words, never for text from the data (`is-raw`).
-- State is never colour alone: add text, a shape or a pattern. Marks are characters, not emoji. New motion stops under
-  `prefers-reduced-motion`.
-- A title from the data can be long, in any language: large type steps down for it and wraps. What a person decides on is
-  never cut and has no scroll box.
-- The menu counts only what the data knows, and no page's filter changes it. Not known is "unknown" or a dash, never 0.
-- A control that its own click removes hands the keyboard focus on, to a place close by (`src/focus.js`).
-- No horizontal scroll at 375 and 1440 px.
-- One page for each job, named by the part after `#` (`src/route.js`). The controls live in one place, Needs you; other
-  pages link to it. An empty page says what would be there and what to do.
-- English throughout, short, with SIA's words: Agency, Line, Station, Run, Order, Seat, Kernel, Harness, Workflow, Agent,
-  leader. A test checks that there is no Chinese.
-- Station names come from `STATION_LABELS` in `src/model.js`. `picking` is a chore of the Kernel, not a Line.
+- [DESIGN.md](DESIGN.md) has the look, what each part is for and what not to do. A new part is made of what is there. When a
+  change makes a sentence of it untrue, change the sentence too.
+- Colours, sizes, spacing, widths and durations are defined in `src/styles/tokens.css`, each colour once for light and once for
+  dark. `app.css` uses `var(--…)` only. Tests check it, that DESIGN.md has the same values, and that no token or class is left over.
+- Text has a contrast of at least 4.5:1 in both looks. A new text colour joins the table in `test/style.test.js`. State is
+  never colour alone, and new motion stops under `prefers-reduced-motion`.
+- Everything can be done with the keyboard alone. A key does the same as its button, a held key does nothing twice, and the
+  focus is kept or handed on when a click removes what had it (`src/morph.js`).
+- Nothing goes over the edge at 1440, 1024, 768 and 375 px.
+- English throughout, short, in the person's words: issue, project, Line, station, "up next", "needs you". SIA's own words, such
+  as Order, Run, Seat and Kernel, stay in the code and in texts that SIA wrote. A test checks that there is no Chinese.

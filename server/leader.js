@@ -35,10 +35,10 @@ function finish(state, code, stderr, timedOutMin) {
   const r = state.result;
   const text = state.texts.join("\n\n") || (r && !r.is_error && typeof r.result === "string" ? r.result : "");
   let error = null;
-  if (timedOutMin) error = `leader did not finish within ${timedOutMin} min and was stopped.`;
+  if (timedOutMin) error = `SIA did not finish within ${timedOutMin} min and was stopped.`;
   else if (code !== 0 || !r || r.is_error) {
-    const why = (r?.is_error && typeof r.result === "string" && r.result) || stderr.trim().split("\n").filter(Boolean).at(-1) || `claude exit code ${code}`;
-    error = `leader did not reply: ${why.slice(0, 300)}`;
+    const why = (r?.is_error && typeof r.result === "string" && r.result) || stderr.trim().split("\n").filter(Boolean).at(-1) || `the program ended with code ${code}`;
+    error = `SIA did not reply: ${why.slice(0, 300)}`;
   }
   return { text, sessionId: state.sessionId, error };
 }
@@ -79,7 +79,7 @@ export function runLeader({ args, cwd, env, timeoutMs, onDelta = () => {} }) {
     });
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
-    child.on("error", (e) => end({ text: "", sessionId: null, error: e.code === "ENOENT" ? "leader did not reply: the claude program is not on this computer." : `leader did not reply: ${e.message}` }));
+    child.on("error", (e) => end({ text: "", sessionId: null, error: e.code === "ENOENT" ? "SIA did not reply: the program that it writes with is not on this computer." : `SIA did not reply: ${e.message}` }));
     child.on("close", (code) => {
       line(buf);
       end(finish(state, code, stderr, timedOutMin));

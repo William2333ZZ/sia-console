@@ -46,9 +46,9 @@ async function boot({ config = LOCAL, live = NO_RUNS, gh = null, sia = {}, files
     process.env.PATH = before;
   }
 }
-/** Asks until the answer is as wanted, as a page does that asks again and again. */
+/** Asks until the answer is as wanted, as a page does that asks again and again. macOS checks a new program at its first start, which can take seconds. */
 async function until(s, wanted) {
-  for (let i = 0; i < 200; i++) {
+  for (const end = Date.now() + 20_000; Date.now() < end; ) {
     const answer = (await s.ask()).json();
     if (wanted(answer)) return answer;
     await new Promise((ok) => setTimeout(ok, 25));
@@ -107,7 +107,7 @@ test("what the home holds and cannot be read is said, and is no empty list and n
   const queue = { next: 2, prs: {}, issues: { 1: { number: 1, title: "A", body: "", labels: [], state: "open", blocked_by: [] } } };
   const noList = of((await (await boot({ files: { "local-queue.json": "{oops" } })).ask()).json(), "my-app");
   assert.deepEqual([noList.issues, noList.at], [null, null]);
-  assert.match(noList.error, /^The home's own list of issues could not be read: /);
+  assert.match(noList.error, /^SIA's own list of them is damaged or locked \(/);
 
   for (const broken of ["{oops", "[]"]) {
     const sia = of((await (await boot({ files: { "local-queue.json": queue, "items.json": broken } })).ask()).json(), "sia");
@@ -201,16 +201,37 @@ test("after the person filed an Order from the page, or answered SIA there, the 
   await until(s, () => asked("Own") === 2);
 });
 
+test("what became of a pull request that SIA left to the person is GitHub's word", async () => {
+  const run = (n, to_merge) => ({ id: `a-000${n}`, order: `#${n}`, title: `T${n}`, agency: "my-app", state: "succeeded", started: "2026-12-24T09:00:00+08:00", ended: "2026-12-24T10:00:00+08:00", stations: [], to_merge });
+  const pull = (n, where = "github.com/me/my-app") => ({ number: n, url: `https://${where}/pull/${n}` });
+  const pulls = { 12: { state: "MERGED", mergedAt: "2026-12-24T11:00:00Z", closedAt: "2026-12-24T11:00:00Z" }, 13: { state: "CLOSED", mergedAt: null, closedAt: "2026-12-24T12:00:00Z" }, 14: { state: "OPEN", mergedAt: null, closedAt: null } };
+  const runs = [run(1, pull(12)), run(2, pull(13))], older_runs = [run(3, pull(14)), run(4, pull(15, "example.com/me/my-app")), run(5, null)];
+  const s = await boot({
+    config: GITHUB,
+    live: { ...NO_RUNS, records: "read", runs, older_runs, orders: [...runs, ...older_runs].map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })) },
+    gh: { repos: { "me/orders": { closed: [1, 2, 3, 4, 5].map((number) => ({ number, labels: ["project:my-app"] })) }, "Me/Own": {}, "me/my-app": { pulls } } },
+  });
+  let state;
+  for (let i = 0; i < 200 && !state?.issues.some((x) => x.key === "#1" && x.state === "done"); i++) {
+    state = (await s.ask("/api/desk")).json();
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  assert.deepEqual(Object.fromEntries(state.issues.map((i) => [i.key, i.state])), { "#1": "done", "#2": "dropped", "#3": "needs", "#4": "needs", "#5": "done" });
+  const asked = s.calls().filter((a) => a.some((x) => x.includes("pullRequest(")));
+  assert.deepEqual(asked.map((a) => a.slice(4)), [["-f", "owner=me", "-f", "name=my-app"]], "one request for all of a repository, and none for an address that is not on GitHub");
+});
+
 // ---------- how often, by the clock ----------
 
 /** The lists of a home with two repositories, on a clock and a GitHub of the test's own. */
 function onClock() {
   const home = readHome(join(put(join(tempDir(), "h/kernel/config.json"), GITHUB), "../.."));
   const liveJson = put(join(tempDir(), "live.json"), NO_RUNS);
-  const t = { ms: Date.parse("2026-12-25T10:00:00Z"), asked: [], inboxes: 0 };
+  const t = { ms: Date.parse("2026-12-25T10:00:00Z"), asked: [], pulls: [], inboxes: 0 };
   const lists = issueLists({
     liveJson,
     env: {},
+    pulls: (repo, numbers) => new Promise((ok, fail) => t.pulls.push({ repo, numbers, answer: (told) => (told ? ok(told) : fail(new Error("no route"))) })),
     now: () => t.ms,
     inbox: async () => ({ items: (t.inboxes++, []) }),
     fetch: (repo) => new Promise((ok, fail) => t.asked.push({ repo, answer: (problem) => (problem ? fail(new Error(problem)) : ok({ issues: [], whole: true, closedSince: null })) })),
@@ -219,7 +240,12 @@ function onClock() {
     await new Promise((ok) => setImmediate(ok));
     return (await lists.list({ home, sia: "/bin/sia" })).projects;
   };
-  return { ...lists, t, list };
+  const left = (...numbers) => put(liveJson, { ...NO_RUNS, runs: numbers.map((n) => ({ to_merge: { number: n, url: `https://github.com/me/my-app/pull/${n}` } })) });
+  const pulls = async () => {
+    await new Promise((ok) => setImmediate(ok));
+    return Object.fromEntries(Object.entries((await lists.read({ home, sia: "/bin/sia" })).pulls).map(([url, p]) => [url.split("/").at(-1), p.state]));
+  };
+  return { ...lists, t, list, left, pulls };
 }
 
 test("a repository is asked at most once a minute, only when a page asks, and never twice at the same time", async () => {
@@ -255,6 +281,27 @@ test("when GitHub fails later, the earlier list stays, with the time it is from 
     ["own", [], "2026-12-25T10:00:00.000Z", "no route"],
     ["sia", [], "2026-12-25T10:01:00.000Z", null],
   ]);
+});
+
+test("a merged pull request is asked about once, an open or closed one again after a minute, and no answer changes nothing", async () => {
+  const { t, left, pulls } = onClock();
+  left(12, 13, 14);
+  assert.deepEqual([await pulls(), await pulls()], [{}, {}], "the page does not wait for it");
+  assert.deepEqual(t.pulls.map((a) => [a.repo, a.numbers]), [["me/my-app", [14, 13, 12]]]);
+  t.pulls[0].answer({ 12: { state: "merged" }, 13: { state: "closed" }, 14: { state: "open" } });
+  assert.deepEqual(await pulls(), { 12: "merged", 13: "closed", 14: "open" });
+  t.ms += 59_999;
+  await pulls();
+  assert.equal(t.pulls.length, 1);
+  t.ms += 1;
+  await pulls();
+  assert.deepEqual(t.pulls.at(-1).numbers, [14, 13], "a closed one can be opened again");
+  t.pulls[1].answer(null);
+  assert.deepEqual(await pulls(), { 12: "merged", 13: "closed", 14: "open" });
+  left(12);
+  t.ms += 60_000;
+  await pulls();
+  assert.equal(t.pulls.length, 2, "nothing is left to ask");
 });
 
 test("something done while a question is under way is asked for again when the answer is in", async () => {

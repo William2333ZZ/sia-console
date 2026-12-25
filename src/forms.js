@@ -1,14 +1,22 @@
-// Three texts of SIA's agents that have a form, so that a page can use their parts: a question and the change note of a review, whose forms
-// SIA's sia/kickoff.py asks for, and the findings of a review, which SIA puts together itself. What a text does not say in its form is not
-// known, and is never read out of its other words.
+// Four texts of SIA's agents that have a form, so that a page can use their parts: a question and the change note of a review, whose forms
+// SIA's sia/kickoff.py asks for, and the findings of a review and an issue that SIA proposes, which SIA puts together itself. What a text
+// does not say in its form is not known, and is never read out of its other words.
 
 const BORDER = /^│ ?/; // SIA starts each line of an agent's with it, in the inbox
 const HEADING = /^#{1,6}\s+(.*)$/;
 const joined = (lines) => lines.join("\n").trim();
 const orNull = (text) => text || null;
 
-/** The lines of an agent's in an item of the inbox. Only where SIA says that it marked them: an agent can write the border too. */
-const theirWords = (item) => (item.marked ? item.text.split("\n").filter((l) => BORDER.test(l)).map((l) => l.replace(BORDER, "")) : []);
+/**
+ * The lines of a question, and SIA's own around them: why it asks, and what an answer does. SIA's title is not among them, nor the line
+ * right before the question, which only announces it. They are told apart only where SIA says that it marked an agent's: an agent can
+ * write the border too.
+ */
+function voicesIn({ text, marked }) {
+  const lines = text.split("\n"), theirs = (l) => marked && BORDER.test(l), from = lines.findIndex(theirs);
+  const said = lines.filter(theirs).map((l) => l.replace(BORDER, ""));
+  return said.some((l) => l.trim()) ? { said, own: lines.filter((l, i) => i > 0 && i !== from - 1 && l.trim() && !theirs(l)) } : { said: lines, own: [] };
+}
 
 /** The choices: the "- " lines right after `Choices:`, each with the lines set in below it. null without that form. */
 function choicesIn(lines) {
@@ -37,26 +45,28 @@ function split(lines) {
 }
 
 /**
- * A question of the inbox: { text, why, options, lean }. `lean` is what the agent would take, the first of its choices. Without the
- * agent's own words in it, the text is SIA's first line. A question that gives no choices has none: options is [].
+ * A question of the inbox: { text, why, options, lean, whole, own }. `lean` is what the agent would take, the first of its choices, and
+ * `whole` is all of its words. Without an agent's words in it, the text is SIA's first line. A question that gives no choices has none:
+ * options is []. `own` is what SIA itself says around it, line by line.
  */
 export function questionOf(item) {
-  const said = theirWords(item);
-  const lines = said.some((l) => l.trim()) ? said : item.text.split("\n");
-  const choices = choicesIn(lines);
-  const [text, why] = split(choices?.before ?? lines);
-  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null };
+  const { said, own } = voicesIn(item);
+  const choices = choicesIn(said);
+  const [text, why] = split(choices?.before ?? said);
+  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null, whole: joined(said), own };
 }
 
-/** The lines under a heading of the note, or null without it. */
-function section(note, name) {
-  const lines = note.split("\n");
+/** A text around one of its headings: [the lines before it, the lines under it, the lines after those], or null without it. */
+function around(text, name) {
+  const lines = text.split("\n");
   const at = lines.findIndex((l) => HEADING.exec(l)?.[1].trim().toLowerCase() === name.toLowerCase());
   if (at < 0) return null;
   const level = /^#+/.exec(lines[at])[0].length;
   const end = lines.findIndex((l, i) => i > at && HEADING.test(l) && /^#+/.exec(l)[0].length <= level);
-  return lines.slice(at + 1, end < 0 ? undefined : end);
+  return [lines.slice(0, at), lines.slice(at + 1, end < 0 ? undefined : end), end < 0 ? [] : lines.slice(end)];
 }
+/** The lines under a heading of the note, or null without it. */
+const section = (note, name) => around(note, name)?.[1] ?? null;
 const firstLine = (lines) => lines?.map((l) => l.trim()).find((l) => l && !HEADING.test(l))?.replace(/^[-*+] +/, "") ?? null;
 
 const COUNT = "(\\d{1,3}(?:,\\d{3})+|\\d+)";
@@ -72,7 +82,7 @@ function testsIn(line) {
   return { passed: one(passed), added: one(added), failed: one(failed), names: null };
 }
 
-const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: was (?:left out|left undone|skipped))?(?:[.,:;] (?:all|everything)(?: of it)? (?:was|is) done)?\.?$/i;
+const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: else)?(?: was (?:left out|left undone|skipped))?(?:[.,:;] (?:all|everything)(?: of it)? (?:was|is) done)?\.?$/i;
 
 /**
  * What a change note says: { says, tests, try, care, note }. `try` is how a person can see it for themselves. `care` is what did not run
@@ -84,6 +94,12 @@ export function noteOf(note) {
   const ran = firstLine(section(note, "What ran"));
   const left = [under("What did not run"), under("What was not done")].filter(Boolean);
   return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !NOTHING.test(text)).join("\n\n") : null, note };
+}
+
+/** An issue that SIA proposed: { why, rest }, the reason that it gives and the text without it. `why` is null when it gives none. */
+export function proposalOf(text) {
+  const [before, why, after] = around(text ?? "", "Why") ?? [[], [], []];
+  return joined(why) ? { why: joined(why), rest: joined([...before, ...after]) } : { why: null, rest: text };
 }
 
 /**

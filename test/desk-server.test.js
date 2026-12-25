@@ -40,6 +40,7 @@ test("one answer has all of it: the issues, what waits for the person, the proje
   assert.deepEqual(state.issues.map((i) => [i.key, i.state, i.need.text, i.need.item.n, i.can]), [["#2", "needs", "Which name?", 14, ["answer", "drop"]]]);
   assert.deepEqual(state.projects.map((p) => [p.id, p.goal.text, p.branch, p.can]), [["my-app", "Flags for everybody.", "main", ["ask", "pause", "unpause"]], ["sia", null, null, ["ask", "pause", "unpause"]]]);
   assert.deepEqual([state.settings.lastVisit, state.settings.atOnce, Math.abs(state.now - Date.now()) < 5000], [5, 1, true]);
+  assert.deepEqual([state.home.command.endsWith(` --home ${s.home}`), state.home.setup, state.home.local, state.home.viewOnly], [true, null, true, null]);
   for (const visit of ["5", null, [5], undefined]) assert.equal((await s.ask({ visit })).json().settings.lastVisit, null, JSON.stringify(visit));
   assert.equal((await s.ask("null")).status, 200);
 });
@@ -101,7 +102,7 @@ test("a look that fails is said with since when, and what the last good one saw 
   await r.read();
   await r.fail("git is not there");
   const never = await r.read();
-  assert.deepEqual([folders(never), never.trouble.find((t) => t.what === "folders")], [[null], { what: "folders", project: "my-app", text: "The folders of my-app could not be read: git is not there", since: null }]);
+  assert.deepEqual([folders(never), never.trouble.find((t) => t.what === "folders")], [[null], { what: "folders", project: "my-app", text: "The folders of my-app could not be read: git is not there.", since: null }]);
   r.later(100);
   await r.read();
   await r.answer("/me/my-app");
@@ -118,5 +119,5 @@ test("a home that cannot be read has no projects and says why", async () => {
   const home = readHome(tempDir());
   const lists = { read: async () => ({ issues: { home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null } }) };
   const state = await deskReader({ lists, looks: {} }).read({ home, sia: null, places: [], goalRepo: null }, null);
-  assert.deepEqual([state.projects, state.issues, state.trouble], [[], [], [{ what: "settings", project: null, text: home.error, since: null }]]);
+  assert.deepEqual([state.projects, state.issues, state.trouble], [[], [], [{ what: "settings", project: null, text: `${home.error}.`, since: null }]]);
 });
