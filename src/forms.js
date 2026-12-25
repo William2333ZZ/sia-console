@@ -71,12 +71,16 @@ function testsIn(line) {
   return { passed: one(passed), added: one(added), failed: one(failed), names: null };
 }
 
-const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: was (?:left out|skipped))?\.?$/i;
+const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: was (?:left out|left undone|skipped))?(?:[.,:;] (?:all|everything)(?: of it)? (?:was|is) done)?\.?$/i;
 
-/** What a change note says: { says, tests, care, note }. `care` is what did not run; "" when the note says that it is nothing. */
+/**
+ * What a change note says: { says, tests, try, care, note }. `try` is how a person can see it for themselves. `care` is what did not run
+ * or was not done; "" when the note says that it is nothing. SIA's own notes have the one heading, those of a project the other.
+ */
 export function noteOf(note) {
-  if (!note) return { says: null, tests: null, care: null, note: null };
-  const [ran, left] = [firstLine(section(note, "What ran")), section(note, "What did not run")];
-  const care = left && joined(left);
-  return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), care: care && NOTHING.test(care) ? "" : orNull(care), note };
+  if (!note) return { says: null, tests: null, try: null, care: null, note: null };
+  const under = (name) => orNull(joined(section(note, name) ?? []));
+  const ran = firstLine(section(note, "What ran"));
+  const left = [under("What did not run"), under("What was not done")].filter(Boolean);
+  return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !NOTHING.test(text)).join("\n\n") : null, note };
 }

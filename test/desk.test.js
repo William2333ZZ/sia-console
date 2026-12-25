@@ -150,11 +150,11 @@ test("what waits and belongs to no issue stands alone, with a name of its own", 
 });
 
 test("a finished change: what came of it from the reviewer's note, and null for what no note says", () => {
-  const note = "## What changed\nA list opens on the day somebody opens it.\n\n## What ran\n12 tests passed, 2 of them new.\n\n## What did not run\nNo phone was tried.";
+  const note = "## What changed\nA list opens on the day somebody opens it.\n\n## What ran\n12 tests passed, 2 of them new.\n\n## How to try it\nOpen list.html.\n\n## What was not done\nNo phone was tried.";
   const runs = [run(6, "#7", "failed", ["implement 9:00 9:10"], { result: "The tests failed." }), run(7, "#7", "succeeded", ["implement 10:00 10:10", "review 10:10 10:15", "check 10:15 10:16"]), run(8, "#8", "succeeded", ["implement 9:00 9:30"], { no_delivery: "already", result: "It was there already." })];
   const s = stateOf({ issues: [closed(7), closed(8)], approvals: approve(7, 8), live: liveOf({ runs, desk: { notes: { "a-0007": note } } }) });
   const [one, other] = [by(s, "#7"), by(s, "#8")];
-  assert.deepEqual(one.result, { says: "A list opens on the day somebody opens it.", tests: { passed: 12, added: 2, failed: null, names: null }, care: "No phone was tried.", note, notice: null, look: null, link: null });
+  assert.deepEqual(one.result, { says: "A list opens on the day somebody opens it.", tests: { passed: 12, added: 2, failed: null, names: null }, try: "Open list.html.", care: "No phone was tried.", note, notice: null, look: null, link: null });
   assert.deepEqual(pick(one, "state", "doneAt", "since", "step", "tries", "review", "by", "files"), { state: "done", doneAt: ms("10:16"), since: ms("10:16"), step: 4, tries: 2, review: { by: "a1", says: null, rounds: 1 }, by: null, files: null });
   assert.deepEqual(one.log.map((l) => l.text), ["Asked for this.", "Started.", "Implement: 10 min.", "The tests failed.", "Started.", "Implement: 10 min.", "Review: 5 min.", "Check: 1 min.", "Delivered.", "Closed."]);
   assert.deepEqual([other.result.says, other.result.note, other.result.tests, other.review], ["It was there already.", null, null, null]);

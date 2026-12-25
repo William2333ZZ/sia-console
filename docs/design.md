@@ -457,7 +457,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
     "filesWhole": true,                 // files: of one at work, from the last look. null: not known
     "review": { "by": "a1", "says": null, "rounds": 1 },            // a reviewer passed it. null: no
-    "result": { "says": "…", "tests": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
+    "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
     "doneWhen": null, "serves": null, "meets": null, "held": null,  // SIA does not record these
     "log": [{ "at": 0, "who": "a1", "text": "…", "kind": "step" }]  // kind: state | step | review | question
@@ -482,7 +482,8 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 - **A question** in the inbox: the first paragraph, or its first question, is `text`, the rest is `why`. The `- ` lines after a line
   `Choices:` are the `options`, and the first is `lean`.
 - **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
-  when it plainly says how many passed. `care` is what stands under `## What did not run`, and `""` when that is nothing.
+  when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
+  `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
 
 ## The leader
 

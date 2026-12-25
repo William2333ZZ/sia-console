@@ -44,9 +44,19 @@ test("where SIA did not mark the agent's words, a border proves nothing and all 
 const NOTE = "## What changed\n\nStaff can now refund an order on its page.\n\n- `orders/refund.js` takes a lock\n\n## What ran\n- 616 tests passed, 4 of them are new\n- `node tools/open.mjs`\n\n## What did not run\n\n- The real payment service\n- Old orders\n\n## Returns\n\n1";
 
 test("a change note: what people notice, how many tests, what nobody tried, and the whole of it", () => {
-  assert.deepEqual(noteOf(NOTE), { says: "Staff can now refund an order on its page.", tests: { passed: 616, added: 4, failed: null, names: null }, care: "- The real payment service\n- Old orders", note: NOTE });
-  assert.deepEqual(noteOf(undefined), { says: null, tests: null, care: null, note: null });
-  assert.deepEqual(noteOf("It works now."), { says: null, tests: null, care: null, note: "It works now." }, "a note without the form is still there to read");
+  assert.deepEqual(noteOf(NOTE), { says: "Staff can now refund an order on its page.", tests: { passed: 616, added: 4, failed: null, names: null }, try: null, care: "- The real payment service\n- Old orders", note: NOTE });
+  assert.deepEqual(noteOf(undefined), { says: null, tests: null, try: null, care: null, note: null });
+  assert.deepEqual(noteOf("It works now."), { says: null, tests: null, try: null, care: null, note: "It works now." }, "a note without the form is still there to read");
+});
+
+test("the note of a project's change: how to try it, and what was not done", () => {
+  const note = "## What changed\nThe list can be printed.\n\n## What ran\n40 tests passed, 3 of them new.\n\n## How to try it\n\nOpen `list.html` and press Print.\n\nThe menu is not on the paper.\n\n## What was not done\nColours, as nobody asked for them.";
+  assert.deepEqual(noteOf(note), { says: "The list can be printed.", tests: { passed: 40, added: 3, failed: null, names: null }, try: "Open `list.html` and press Print.\n\nThe menu is not on the paper.", care: "Colours, as nobody asked for them.", note });
+  const parts = (text) => [noteOf(text).try, noteOf(text).care];
+  assert.deepEqual(parts("## How to try it\n\n## What was not done\nNothing: all of it was done."), [null, ""], "a heading alone tells nothing");
+  assert.deepEqual(parts("## What did not run\nNo phone.\n\n## What was not done\nNo colours."), [null, "No phone.\n\nNo colours."]);
+  assert.deepEqual(parts("## What did not run\nNothing.\n\n## What was not done\nNo colours."), [null, "No colours."]);
+  assert.deepEqual(parts("Try it: open list.html. What was not done: colours."), [null, null], "never out of other words");
 });
 
 test("numbers of tests only where the first line plainly says them", () => {
