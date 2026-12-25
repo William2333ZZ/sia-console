@@ -71,7 +71,7 @@ function askedByRun({ state, why }, run, tried) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
   if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
-  if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered. This SIA does one Run at a time, so it goes on only when you resume it in a terminal.", tried: [] };
+  if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered, and it can go on. This SIA does one Run at a time, so it does not do that by itself.", tried: [] };
   return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried };
 }
 

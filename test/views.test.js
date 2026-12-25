@@ -416,7 +416,7 @@ test("with the page's yes switched off the command stands there; with it on, the
   const off = stateOf({ issues: [suggested(8), failed(4)] }), on = stateOf({ issues: [suggested(8, { can: ["accept", "dismiss"] }), failed(4, { can: ["retry", "drop"] })] });
   assert.ok(button(at(off, "#/i/#8").html, "Do It…"));
   assert.match(over.POPS.type(off, uiOf(), { id: "#8" }), /<code>sia --home ~\/sia-home approve 8<\/code>/);
-  assert.match(at(off, "#/i/#4").says, /SIA takes no answer to this here\. A command in your terminal does it/);
+  assert.match(at(off, "#/i/#4").says, /SIA takes this yes only from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 4 Copy/, "in sight, not behind a button");
   assert.match(button(at(on, "#/i/#8").html, "Do It"), /data-do="accept"/);
   assert.match(at(on, "#/i/#4").says, /Try Again Or in your own words Try This/);
 });
@@ -427,6 +427,13 @@ test("a Run that stands part-way is stopped, and goes on without words or by its
   assert.doesNotMatch(at(stateOf({ issues: [can] }), "#/").says, /did not work/i);
   assert.doesNotMatch(at(stateOf({ issues: [can] }), "#/i/#4").html, /id="own"/);
   assert.match(over.POPS.type(stateOf({ issues: [not] }), uiOf(), { id: "#4" }), /<code>sia --home ~\/sia-home resume 315<\/code>/);
+  assert.match(at(stateOf({ issues: [not] }), "#/i/#4").says, /SIA goes on with this from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home resume 315 Copy/);
+});
+
+test("what is just so says so, and never asks to wait a moment", () => {
+  const s = stateOf({ issues: [question(1, { options: [], item: null }, { can: [], since: stateOf().now - 5000 })] });
+  assert.match(at(s, "#/i/#1").says, /waits for under a minute/);
+  assert.match(at(s, "#/").says, /just now/);
 });
 
 test("an Order in the queue of its own project is typed with quotes, as the shell wants it", () => {
@@ -588,8 +595,16 @@ test("a SIA that does not run is said, with the command that starts it; nobody i
   const off = (more = {}) => stateOf({ settings: { ...stateOf().settings, running: false, ...more } });
   assert.match(at(off(), "#/").says, /SIA is not running\. You can decide, ask and sort.*sia --home ~\/sia-home serve Copy/);
   assert.match(at(off({ paused: { by: "you", since: min(5), why: null } }), "#/").says, /You paused SIA 11:55\. Nothing new starts\./);
+  assert.match(at(off(), "#/next").says, /Nothing starts until SIA runs\./);
   for (const s of [stateOf(), stateOf({ settings: { ...stateOf().settings, running: null } }), empty({ settings: { ...stateOf().settings, running: false } })]) assert.doesNotMatch(at(s, "#/").says, /not running/);
   assert.deepEqual([off(), stateOf()].map((s) => COMMANDS(s, { side: true }).some((c) => c.act === "stopAsk")), [false, true]);
+});
+
+test("a SIA that does one Run at a time ends when nothing is left to do, and that is said only when something waits for it", () => {
+  const one = (issues) => stateOf({ settings: { ...stateOf().settings, running: false, atOnce: 1 }, issues }), all = stateOf().issues;
+  assert.ok(all.some((i) => i.state === "queued"));
+  assert.match(at(one(all), "#/").says, /SIA is not running\..*sia --home ~\/sia-home serve Copy/);
+  assert.doesNotMatch(at(one(all.filter((i) => i.state !== "queued")), "#/").says, /not running/);
 });
 
 // ---------- sheets and menus ----------

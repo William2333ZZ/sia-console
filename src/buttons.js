@@ -41,14 +41,14 @@ export const sia = (s, words) => `${s.home?.command ?? "sia"} ${words}`;
 /** An Order's name as an argument: SIA's own are written without the mark, and in a shell a mark inside a word needs quotes. */
 const nameIn = (label) => (label.startsWith("#") ? label.slice(1) : `'${label}'`);
 
-/** Where a click cannot do it and a terminal can: the button that shows the command. null: no command would help. */
+/** Where a click cannot do it and a terminal can: the button that shows the command, and what the command does. null: no command would help. */
 function terminal(s, i) {
   if (i.move && i.move.phase !== "failed") return null;
-  const kind = kindOf(i), says = (label, tip, cmd) => move("type", label, "a", { tip, cmd });
-  if (kind === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending");
+  const kind = kindOf(i), says = (label, tip, cmd, note) => move("type", label, "a", { tip, cmd, note });
+  if (kind === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending", "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no.");
   if (!["suggested", "failed"].includes(kind) || may(i, "accept") || may(i, "retry")) return null;
-  if (i.partWay !== null) return says("Go On…", "Shows the command that goes on with it", `resume ${i.partWay}`);
-  return i.label ? says(kind === "failed" ? "Try Again…" : "Do It…", "Shows the command that says yes to it", `approve ${nameIn(i.label)}`) : null;
+  if (i.partWay !== null) return says("Go On…", "Shows the command that goes on with it", `resume ${i.partWay}`, "SIA goes on with this from a terminal. The page shows it a few seconds later.");
+  return i.label ? says(kind === "failed" ? "Try Again…" : "Do It…", "Shows the command that says yes to it", `approve ${nameIn(i.label)}`, "SIA takes this yes only from a terminal. The page shows it a few seconds later.") : null;
 }
 
 /** Where the person has to go elsewhere, this opens the place. It is the one button when nothing can be done here. */

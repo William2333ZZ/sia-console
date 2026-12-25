@@ -1,7 +1,7 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
-import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
+import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, sia, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { connectSays, wrong } from "./views.js";
@@ -124,7 +124,6 @@ const card = (title, inside, kind = "") => `<div class="card ${kind}" role="dial
 /** A few words of the person, beside what they are about. */
 const wordsCard = (ui, i, { title, note, act, label, text }) => card(title, `<p class="note">${note}</p>${ownField("reply", sawOf(i), wroteTo(ui, i), { rows: 4, more: `data-id="${esc(i.key)}" data-send="${act}" data-text="${esc(text)}" aria-label="${title}"` })}${wrong(ui, i.key)}<footer>${button("Cancel", "popShut")}${button(esc(label), act, { kind: "solid", data: `${on(i)} data-text="${esc(text)}"`, tip: "Send your words", key: "⌘↩" })}</footer>`, "reply");
 /** Why SIA wants this from a terminal, by the command. */
-const TYPED = { approve: "SIA takes this yes only from a terminal. The page shows it a few seconds later.", resume: "SIA goes on with this from a terminal. The page shows it a few seconds later.", "kernel-pending": "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no." };
 const THEMES = { system: "As the System", light: "Light", dark: "Dark" };
 
 /** The programs that do the work, and how much of the plan is used that is used most. This is the only place that names them. */
@@ -142,7 +141,7 @@ export const POPS = {
     `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${backButton(s, d)}</div></div>`; },
   /** It stays with the question that it was opened for. When SIA asks something else, it is gone, and the words stand above the view. */
   refuse: (s, ui, { id, saw, text }) => { const i = saw === undefined ? find(s, id) : s.issues.find((x) => x.need && sawOf(x) === saw); return i?.need?.kind === "question" ? wordsCard(ui, i, { title: "Why Not?", note: "SIA wants a reason with a no.", act: "refuseText", label: text, text }) : ""; },
-  type: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i).main; return m?.act === "type" ? card("In Your Terminal", `<p class="note">${TYPED[m.cmd.split(" ")[0]]}</p>${typed(sia(s, m.cmd))}`) : ""; },
+  type: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i).main; return m?.act === "type" ? card("In Your Terminal", byHand(s, m)) : ""; },
   wrong: (s, ui, { text }) => card("That Did Not Work", `<p class="note">${esc(text)}</p><footer>${button("OK", "popShut")}</footer>`),
 };
 /** What was just done, the issue it was done to as a link, and the way back: `undo` is the move that it takes back, null once that is sent. */

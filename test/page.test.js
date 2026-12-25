@@ -112,6 +112,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.key("n");
     await p.type("my words come first");
     assert.equal(await p.until(`document.querySelector("#asktext")?.value`), "my words come first");
+    assert.equal(await p.evaluate(`document.querySelector("[data-in=askProject]").value`), "my-app", "with one project of one's own, that is the one");
     await p.key("Escape");
     await p.until(`!document.querySelector("dialog")`);
     assert.deepEqual([p.calls(), p.faults], [[], []]);

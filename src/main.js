@@ -370,7 +370,8 @@ const withWords = (name, args = (text) => ({ text })) => (e) => {
 };
 
 /** On the page of a project that project is meant. Elsewhere nobody knows, so the person chooses it, unless there is only one. */
-const meant = () => { const r = ui.route, can = over.takers(s); return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (can.length === 1 ? can[0].id : ""); };
+/** The project that a wish is for, where that is plain: the one on the page, or the only one of the person's own. */
+const meant = () => { const r = ui.route, can = over.takers(s), own = can.filter((p) => p.id !== SIA_ITSELF), few = own.length ? own : can; return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (few.length === 1 ? few[0].id : ""); };
 /** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. */
 function takeUp(form) {
   ui.asides = ui.asides.filter((f) => f.id !== form.id);

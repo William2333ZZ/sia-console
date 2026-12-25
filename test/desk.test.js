@@ -207,7 +207,7 @@ test("did not work: what the Run said last, what the ones before it said, and th
   assert.deepEqual(stopped({ serial: true }).can, [], "resuming lasts as long as the Run there, so the server refuses it");
   const resume = by(stateOf({ issues: [issue(5)], approvals: approve(5), home: { serial: true }, live: liveOf({ runs: [run(5, "#5", "waiting", ["wait 9:00"])] }) }), "#5");
   assert.deepEqual([resume.state, resume.need.kind, resume.can, resume.partWay], ["needs", "failed", [], 5]);
-  assert.match(resume.need.text, /only when you resume it in a terminal/);
+  assert.match(resume.need.text, /it can go on\. This SIA does one Run at a time/);
 });
 
 /** One issue in each place where an Order can stand, and what SIA wrote down of it. */

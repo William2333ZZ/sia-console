@@ -1,6 +1,6 @@
 // The small parts that every view is made of: words, times, symbols, rows.
 import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
-import { kindOf, movesOf, decidedOn, decisionOn, wayBack } from "./buttons.js";
+import { kindOf, movesOf, decidedOn, decisionOn, wayBack, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { workedSoFar } from "./floor.js";
 
@@ -24,8 +24,8 @@ export const short = (t) => { const one = plain(t).trim().replace(/\s+/g, " "); 
 /** The field for them. It holds the same words wherever it stands. */
 export const ownField = (id, saw, text, { rows = 2, more = "" } = {}) => `<textarea class="fit" rows="${rows}" ${id ? `id="${id}"` : ""} data-draft="${esc(saw)}" data-value="${esc(text)}" ${more}>${esc(text)}</textarea>`;
 /** An age never breaks over two lines. "" when nobody knows since when. */
-export const age = (s, at) => { const t = since(s, at); return t === null ? "" : t === "now" ? "a moment" : t.replace(" ", "\u00a0"); };
-export const ago = (s, at) => { const t = age(s, at); return !t ? "" : t === "a moment" ? "just now" : `${t}\u00a0ago`; };
+export const age = (s, at) => { const t = since(s, at); return t === null ? "" : t === "now" ? "under\u00a0a\u00a0minute" : t.replace(" ", "\u00a0"); };
+export const ago = (s, at) => { const t = age(s, at); return !t ? "" : since(s, at) === "now" ? "just now" : `${t}\u00a0ago`; };
 export const day = (at) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 export const clock = (at) => new Date(at).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" });
 /** "23:12 last night", "7:10" */
@@ -133,6 +133,8 @@ export const more = (i, name = "More") => tool("more", "menu", name, { kind: "pl
 
 /** A command to type in a terminal, all of it in sight, with Copy. */
 export const typed = (command) => `<div class="typed" data-key="c${esc(command)}"><code>${esc(command)}</code>${button("Copy", "copy", { data: `data-copy="${esc(command)}"`, name: `Copy the command: ${command}` })}</div>`;
+/** What only a terminal does: what comes of the command, and the command. */
+export const byHand = (s, { cmd, note }) => `<p class="note">${note}</p>${typed(sia(s, cmd))}`;
 
 // ---- Rows. An issue looks the same in every list: its shape, its title, what matters in its state, and what can be done.
 /** What became of the person's last move on it, when SIA did not get it, or nobody knows. */
