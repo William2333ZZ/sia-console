@@ -4,8 +4,8 @@ const NO_SERVER = "The page’s server does not answer. Nothing was sent.";
 const BROKE_OFF = "The reply broke off, because the page’s server went away. What SIA wrote until then may still come.";
 const BUSY_MS = 1500;
 
-/** The person's words, as they are, after what the leader has to know about them. */
-export const request = (words, project) => `${project ? `This is for the project ${project}. ` : ""}Write it as one order card for me to look at. If you must know something first, ask me that and write no card.\n\n${words}`;
+/** The person's words, as they are, after what the leader has to know about them. `line`: the name of SIA's Line that they want changed. */
+export const request = (words, project, line = "") => `${project ? `This is for the project ${project}. ` : ""}${line ? `It is about a change to SIA's Line “${line}”. Name the Line in the title. ` : ""}Write it as one order card for me to look at. If you must know something first, ask me that and write no card.\n\n${words}`;
 
 /**
  * Returns { state, look, write, file, discard }. `ask` is door().ask of src/key.js, `later(f, ms)` calls f then, and `changed()` is called

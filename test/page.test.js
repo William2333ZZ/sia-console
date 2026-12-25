@@ -1,6 +1,8 @@
 // The page in a real browser on the real server; only `sia`, `gh` and `claude` are fakes. Skipped where there is no Chrome.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { QUESTION, at, browser, line, open, run } from "./window.js";
 
@@ -142,7 +144,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
   const TWO = { projects: { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." }, forms: { repo: "me/forms" } } };
   const WORK = [run(5, 5, "waiting", visits(["implement", 50, 21], ["wait", 21])), run(6, 6, "failed", visits(["implement", 90, 80], ["review", 80, 70])), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4]), ended: null })];
 
-  it("the Lines: an issue stands at its station; a click or Enter opens a Line and the issue, Escape goes back; the finder leads to a Line", async () => {
+  it("the Lines: an issue stands at its station; a click or Enter opens a Line and the issue, Escape goes back; the wish for a Line names it", async () => {
     const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" });
     assert.match(await p.until(`document.querySelector(".stop.busy.lit")?.innerText`), /Implement\s+1 waits for you\s+Order 5\s+Question/);
     await p.click("text=Default Line");
@@ -153,6 +155,17 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.until(`document.querySelector(".issue")`);
     await p.key("Escape");
     await at(p, "#/line/default");
+    await p.click("text=Ask for a Change to This Line…");
+    await p.sees("Ask for a Change to “Default Line”");
+    await p.type("Look at the pictures too");
+    await p.key("Escape");
+    await p.until(`!document.querySelector("dialog")`);
+    await p.click("text=Ask for a Change to This Line…");
+    assert.equal(await p.until(`document.querySelector("#asktext")?.value`), "Look at the pictures too", "what was typed is still there");
+    await p.key("Meta+Enter");
+    assert.match(await p.ran("order add"), /--title=Default Line: Look at the pictures too/);
+    assert.equal(JSON.parse(readFileSync(join(p.bin, "sia-orders.jsonl"), "utf8")).project, "", "it is for SIA itself");
+    await p.key("Escape");
     await p.key("Meta+k");
     await p.type("all-offices");
     await p.key("Enter");

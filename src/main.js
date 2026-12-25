@@ -10,6 +10,7 @@ import { morph } from "./morph.js";
 import { esc, link, find, keyOf } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
+import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -231,9 +232,9 @@ function tipShow(e) {
 }
 function tipHide() { clearTimeout(tipTimer); const t = $("tip"); if (!t.hidden) { if (t.matches?.(":popover-open")) t.hidePopover(); t.hidden = true; } }
 const TIPS = "[data-tip]:not([data-tip='']), [data-keyhint]";
-let pointer = "";
 /** Pointing at one piece of an issue's way over a Line shows all of it. */
 function trace(e) { const id = e.target.closest?.("[data-of]")?.dataset.of ?? null; if (id !== ui.trace) { ui.trace = id; draw(); } }
+let pointer = "";
 addEventListener("pointermove", (e) => (pointer = `${e.clientX} ${e.clientY}`), { passive: true });
 addEventListener("pointerover", (e) => {
   if (e.pointerType === "touch") return;
@@ -367,7 +368,7 @@ const openAsk = () => { open("ask"); leader.look(); };
 const reading = () => ui.ask.doneWhen ?? draft(s, ui.ask.project, ui.ask.text).doneWhen;
 /** Puts what the leader wrote to the wish that it is for, where the person can change it. A draft that they changed already is set aside. */
 function useCard(a, c) {
-  const p = s.projects.find((x) => x.place?.id === c.repo), { title, body } = c;
+  const p = s.projects.find((x) => x.place?.id === c.repo), { body } = c, title = over.titled(a, c.title, body);
   if (over.isEdited(a.card)) ui.asides.push({ ...a, id: newId(), talks: false });
   Object.assign(a, { own: false }, c.kind === "order" ? { card: { id: c.id, title, body, was: { title, body } }, note: null, project: a.project || p?.id || "" } : { note: c, card: null });
 }
@@ -440,10 +441,14 @@ const DO = {
   open: (e) => { ui.open.add(e.dataset.open); draw(); }, shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
   undo: (e) => undo(Number(e.dataset.m)), redo: redoLast, pause: (e) => { const ends = e.dataset.to ? e.dataset.to === "unpause" : s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
-  ask: () => { if (!ui.ask) newAsk(); else ui.ask.project ||= meant(); openAsk(); }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
+  ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside
+    const l = s.lines.find((x) => x.id === e.dataset.line), line = l && { id: l.id, name: l.name };
+    if (!ui.ask || ui.ask.line?.id !== line?.id) newAsk(line && { line, project: SIA_ITSELF }); else ui.ask.project ||= meant();
+    openAsk();
+  }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
   askOwn: () => { ui.ask.own = !ui.ask.own; drawSheet(); }, asideUse: (e) => { const f = ui.asides.find((x) => x.id === e.dataset.f); if (f) takeUp(f); drawSheet(); }, asideDrop: (e) => { dropForm(e.dataset.f); drawSheet(); },
   whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
-  write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project)); },
+  write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project, ui.ask.line?.name)); },
   writeReply: () => {
     const { reply, card } = ui.ask, told = ui.ask.told = reply?.trim();
     if (!told) return $("answer")?.focus();

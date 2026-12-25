@@ -2,7 +2,9 @@
 import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
 import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, stands } from "./parts.js";
-import { kindOf } from "./buttons.js";
+import { kindOf, may, mayAny } from "./buttons.js";
+import { NO_LINE } from "./desk-lines.js";
+import { SIA_ITSELF } from "./projects.js";
 import { sec, missing, unread } from "./views.js";
 
 const MIN = 60_000;
@@ -152,8 +154,15 @@ function stations(c, r) {
       ${tries ? `<td data-label="At the first try">${passed[k]}</td>` : ""}
       ${caught ? `<td data-label="Did not pass lately">${shown.length ? `<ul>${shown.map(({ way, last, times }) => `<li data-key="${esc(way.id)}">${last.why ? `<span>${inline(last.why)}</span>` : ""}<span>${named(s, way)}</span>${small(`${last.asked ? "went back after your answer" : left[last.out]}, ${TIMES[times] ?? `${times} times, `}${ago(s, last.to)}`)}</li>`).join("")}</ul>${f.caught.length > shown.length ? button(`Show ${f.caught.length - shown.length} More`, "open", { kind: "plain small", data: `data-open="${esc(key)}"` }) : ""}` : ""}</td>` : ""}</tr>`;
   }).join("");
-  const says = l.unsure ? `<p class="note">${esc(l.unsure)}</p>` : "";
-  if (!rows) return sec("Stations", says || `<p class="none">The stations of this Line are not known.</p>`);
+  const phone = ui.room === "phone", change = askFor(c), says = l.unsure ? `<p class="note">${esc(l.unsure)}</p>` : "", foot = change.button && !phone ? "" : change.button || change.says;
+  if (!rows) return sec("Stations", `${says || `<p class="none">The stations of this Line are not known.</p>`}${foot}`, { act: phone ? "" : change.button });
   const heads = ["Station", known && "Usually", tries && "At the first try", caught && "Did not pass lately"].filter(Boolean);
-  return sec("Stations", `<table class="stations"><thead><tr>${heads.map((x) => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>${says}`);
+  return sec("Stations", `<table class="stations"><thead><tr>${heads.map((x) => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>${says}${foot}`, { act: phone ? "" : change.button });
+}
+/** What this Line should do better is a wish for SIA itself. A home without a place for these says so, and offers nothing. */
+function askFor({ s, l }) {
+  const own = project(s, SIA_ITSELF);
+  if (l.id === NO_LINE || s.home?.viewOnly) return { button: "", says: "" };
+  if (own && may(own, "ask")) return { button: button("Ask for a Change to This Line…", "ask", { data: `data-line="${esc(l.id)}"`, tip: "Say what this Line should do better" }), says: "" };
+  return { button: "", says: `<p class="note">${mayAny(s, "ask") ? "A change to this Line is an issue for SIA itself, and this home has no place for those." : "A change to this Line cannot be asked for here."}</p>` };
 }

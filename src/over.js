@@ -1,7 +1,7 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
-import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, button, tool, typed, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
+import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, sia, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { connectSays, wrong } from "./views.js";
@@ -23,7 +23,8 @@ const LIKE = { working: "is in work", queued: "is up next", needs: "waits for yo
 
 // What a person asks for, while it is written: { id, text, project, title, doneWhen, … }. `card` is what SIA's leader wrote of it, `note` what
 // it wrote for the home's own planning, and `own` says that the person's words are sent in their place. `asked` is the text that the leader
-// was given, `talks` says that its last talk was about this, and `waits` that its reply is still to come.
+// was given, `talks` says that its last talk was about this, and `waits` that its reply is still to come. `line` is the Line of SIA's that the
+// wish is about, { id, name }. The issue names it, so that whoever reads it knows what it changes.
 /** Whether anything in it would be missed. `given` is a text that the page wrote. */
 export const hasWords = (a) => Boolean((a.text.trim() && a.text !== a.given) || a.card || a.note || a.title || a.doneWhen || a.reply?.trim());
 export const isEdited = (card) => Boolean(card?.was) && (card.title !== card.was.title || card.body !== card.was.body);
@@ -32,6 +33,8 @@ const wroteSince = (a) => (a.asked === undefined || a.text.trim() === a.asked ? 
 /** What the leader wrote that belongs to nothing here: the wish is sent, or it is from an earlier visit. */
 export const offered = (ui) => { const forms = [ui.ask, ...ui.asides].filter(Boolean); return [ui.leader.earlier, ...ui.leader.cards].find((c) => c && !forms.some((f) => (f.waits && ui.leader.busy) || [f.card?.id, f.note?.id].includes(c.id))) ?? null; };
 
+/** The title that SIA gets for a wish. One about a Line names it. */
+export const titled = (a, title, body = "") => (a.line && !`${title}\n${body}`.includes(a.line.name) ? `${a.line.name}: ${title}` : title);
 /** What would be sent now: the draft that SIA wrote, or the words as they are with what the page makes of them. null: something is missing still. */
 export function asking(s, a) {
   const p = project(s, a.project);
@@ -41,7 +44,7 @@ export function asking(s, a) {
   }
   if (!p || !a.text.trim()) return null;
   const d = draft(s, p.id, a.text);
-  return { project: p.id, title: (a.title ?? d.title).trim() || d.title, ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
+  return { project: p.id, title: (a.title ?? "").trim() || titled(a, d.title), ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
 }
 
 /** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
@@ -68,8 +71,10 @@ export function ask(s, ui) {
   const wrote = a.own && (a.card ?? a.note), since = !a.own && a.card && wroteSince(a), back = wrote ? `<p class="like">SIA wrote “${inline(wrote.title)}” for this. ${button("Use What SIA Wrote", "askOwn", { kind: "small" })}</p>` : "";
   const reading = a.card && !a.own ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3><div class="field"><span>In short</span>${fits("cardTitle", a.card.title, undefined, "In short")}</div><div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${since ? `<p class="note">You changed your own words after SIA wrote this. They go along, below the issue.</p>` : ""}${mineInstead}</section>`
     : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3><div class="field"><span>In short</span>${fits("askTitle", a.title ?? now.title, undefined, "In short")}</div><div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
-  return sheet("ask", "Ask for Something", `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="What do you want?" placeholder="Say it in your own words, as you would to a colleague.">${esc(a.text)}</textarea>${earlier}${asides}
-    <label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>
+  const [title, says, how] = a.line ? [`Ask for a Change to “${esc(a.line.name)}”`, "What should this Line do better?", "What should this Line do better?"] : ["Ask for Something", "What do you want?", "Say it in your own words, as you would to a colleague."], over = p && s.lines.find((l) => l.id === p.lines[0]);
+  const place = a.line ? `<div class="field"><span>For</span><p><b>${esc(p?.name ?? "SIA itself")}</b>${over ? ` <small>The change goes over ${esc(lineName(over))}, like any other.</small>` : ""}</p></div>` : `<label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>`;
+  return sheet("ask", title, `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="${says}" placeholder="${how}">${esc(a.text)}</textarea>${earlier}${asides}
+    ${place}
     ${leader(ui)}${back}${note ? noteCard(note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${LIKE[like.state]}.</p>` : ""}
     ${starts || note ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
@@ -119,6 +124,9 @@ const wordsCard = (ui, i, { title, note, act, label, text }) => card(title, `<p 
 const TYPED = { approve: "SIA takes this yes only from a terminal. The page shows it a few seconds later.", resume: "SIA goes on with this from a terminal. The page shows it a few seconds later.", "kernel-pending": "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no." };
 const THEMES = { system: "As the System", light: "Light", dark: "Dark" };
 
+/** The programs that do the work, and how much of the plan is used that is used most. This is the only place that names them. */
+const runsOn = ({ programs, plan }) => { const used = plan && `${plan.used}% of its plan used, renews ${plan.resets}`, all = [...new Set([...(plan ? [plan.program] : []), ...(programs ?? [])])]; return all.map((x) => `Runs on ${x}${x === plan?.program ? `, ${used}` : ""}`); };
+
 export const POPS = {
   menu: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i); return !m?.more.length ? "" : menu(`More for ${i.title}`, [...(ui.here === id ? [] : [m.main, ...m.side].filter(Boolean)), ...m.more].map(moveItem(i, true))); },
   /** The same moves, with a secondary click on a row. */
@@ -126,9 +134,6 @@ export const POPS = {
   waits: (s, ui) => menu("Waiting for you", needsYou(s).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), on: ui.here === i.key }))),
   app: (s, ui) => { const { stopped, paused } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label), data: carries(x.about) }] : []; };
     const says = stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : "At work";
-/** The programs that do the work, and how much of the plan is used that is used most. This is the only place that names them. */
-const runsOn = ({ programs, plan }) => { const used = plan && `${plan.used}% of its plan used, renews ${plan.resets}`, all = [...new Set([...(plan ? [plan.program] : []), ...(programs ?? [])])]; return all.map((x) => `Runs on ${x}${x === plan?.program ? `, ${used}` : ""}`); };
-
     return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk")], `<p class="status"><b>${says}</b>${runsOn(s.settings).map((x) => `<small>${esc(x)}</small>`).join("")}</p>`); },
   why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
     `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${backButton(s, d)}</div></div>`; },

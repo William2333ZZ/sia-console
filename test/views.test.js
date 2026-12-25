@@ -241,7 +241,7 @@ test("a Line whose stations are not known still has its work, and one whose stat
   const bare = line("website", { name: "Website", steps: [], unsure: "This Line's own file cannot be read." });
   const s = floor([working(2, on("website"))], wayOf(2, ["? 8 now"], on("website")), { lines: [bare, line("texts")] });
   for (const x of [at(s, "#/lines").says, at(s, "#/lines").phone]) assert.match(x, /This Line's own file cannot be read\. .*On the Line Title 2 my-app, 8 min/);
-  assert.match(at(s, "#/line/website").says, /On It Now Title 2 my-app, 8 min Stations|On It Now Title 2 my-app, 8 min Stations This Line's own file cannot be read\./);
+  assert.match(at(s, "#/line/website").says, /On It Now Title 2 my-app, 8 min Ask for a Change to This Line… Stations|On It Now Title 2 my-app, 8 min Stations Ask for a Change to This Line… This Line's own file cannot be read\./);
   const lost = floor([working(2, on("website", { step: null }))], wayOf(2, ["0 9 8 on", "? 8 now"], on("website")));
   for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station (this one|one of them) stands is not known[.:] Title 2/, hash);
 });
@@ -266,6 +266,27 @@ test("the page of a Line: how it did, its last hours in words, what each station
   const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
   assert.match(busy, /Of the last 8, 8 went back and came through\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("a change to a Line is asked for as an issue of SIA itself; where the home has no place for that, it says so and offers nothing", () => {
+  const offer = /data-do="ask"[^>]*data-line="website"[^>]*>Ask for a Change to This Line…</, page = (more) => at(floor([], [], more), "#/line/website");
+  assert.match(page().html, offer);
+  const none = page({ projects: [PAGES["my-app"], PAGES.other] });
+  assert.doesNotMatch(none.html, offer);
+  assert.match(none.says, /A change to this Line is an issue for SIA itself, and this home has no place for those\./);
+  const show = page({ projects: [{ ...PAGES["my-app"], can: [] }], home: { command: null, setup: null, local: null, viewOnly: "Look only." } });
+  assert.doesNotMatch(show.says, /change to this Line/i);
+  const nobody = stateOf({ lines: [line("unknown", { name: "Line not known", steps: [], unsure: "SIA's data does not describe the Line of this work." })], projects: Object.values(PAGES), issues: [] });
+  assert.doesNotMatch(at(nobody, "#/line/unknown").html, /data-line=/, "nobody can change a Line that is not known");
+});
+
+test("the sheet for a Line's change names the Line, says what makes the change, and SIA gets it with the name", () => {
+  const s = floor([], []), a = { text: "Look at the page on a phone too.", project: SIA_ITSELF, line: { id: "website", name: "Website" } }, html = sound(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a } })));
+  assert.match(words(html), /Ask for a Change to “Website” .*For SIA itself The change goes over the Line Website, SIA itself, like any other\. .*In short Website: Look at the page on a phone too/);
+  assert.doesNotMatch(html, /data-in="askProject"/);
+  assert.equal(over.asking(s, a).title, "Website: Look at the page on a phone too");
+  assert.deepEqual([over.asking(s, { ...a, text: "Website changes need a phone" }).title, over.asking(s, { ...a, title: "Mine" }).title, over.asking(s, { text: a.text, project: "my-app" }).title], ["Website changes need a phone", "Mine", "Look at the page on a phone too"], "named once, and what the person wrote stays");
+  assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "b", text: "", project: "" }, asides: [{ id: "a", ...a }] }))), /You did not send “Look at the page on a phone too\.” yet/);
 });
 
 test("the finder has Lines too, and who types the name of one gets it first", () => {
