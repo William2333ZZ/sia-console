@@ -344,14 +344,16 @@ function renderOwnTree(tree, folder) {
 /** The git worktrees of the person's own folder, or how to name that folder when this home does not record it. "" when nobody has looked yet. */
 function renderOwn({ own, state }, name, home) {
   if (own === undefined && state === "lost") return `<section>${subHead("Your own worktrees")}${empty("Your own worktrees are not known.", "They are listed here, if this home knows your folder, once the folders can be read.")}</section>`;
-  if (own === null && name !== SIA_ITSELF) {
-    const command = `sia project folder ${name} <your folder>`;
-    return `<section>${subHead("Your own worktrees")}${empty("SIA does not know your own folder of this project.", `Name it in a terminal. The git worktrees that you made there are then listed here.<code class="command">${esc(command)}</code>`)}${home?.sia ? `<p class="hint note">${typedSia("this page", home.sia)}</p>` : ""}</section>`;
-  }
+  const command = name === SIA_ITSELF ? "" : `<code class="command">${esc(`sia project folder ${name} <your folder>`)}</code>`;
+  const typed = command && home?.sia ? `<p class="hint note">${typedSia("this page", home.sia)}</p>` : "";
+  if (own === null && command) return `<section>${subHead("Your own worktrees")}${empty("SIA does not know your own folder of this project.", `Name it in a terminal. The git worktrees that you made there are then listed here.${command}`)}${typed}</section>`;
   if (!own) return "";
   const { folder, trees, problem, more } = own;
   const head = subHead("Your own worktrees", trees.length ? `${trees.length + more} on this computer` : "");
-  if (problem) return `<section>${head}${empty("Your own folder could not be read.", `${esc(problem)}${folder ? ` SIA recorded it as <code>${esc(folder)}</code>.` : ""}`)}</section>`;
+  if (problem) {
+    const another = folder && command ? ` To name another one, type in a terminal:${command}` : "";
+    return `<section>${head}${empty("Your own folder could not be read.", `${esc(problem)}${folder ? ` SIA recorded it as <code>${esc(folder)}</code>.` : ""}${another}`)}${another && typed}</section>`;
+  }
   const alone = trees.length === 1 && !more ? " There is only one here, your folder itself." : "";
   return `<section>${head}<ul>${trees.map((t) => renderOwnTree(t, folder)).join("")}</ul><p class="hint note">These are the git worktrees of the folder you connected.${alone}${more > 0 ? ` ${more} more ${more === 1 ? "is" : "are"} not listed.` : ""} SIA does not work in them.</p></section>`;
 }

@@ -1,7 +1,7 @@
 // POST /api/worktrees on a small home made here: who may ask, what it answers, and that a big project does not keep the computer busy.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, readFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { worktreeLooks } from "../server/worktrees.js";
 import { request } from "./request.js";
@@ -46,6 +46,14 @@ test("only the page itself may ask, and only for a project of this home", async 
   assert.equal((await request(s.port, { path: "/api/worktrees" })).status, 405);
   for (const project of ["other", "../my-app", "--odd", "__proto__", "", null, ["my-app"], { a: 1 }]) assert.equal((await s.ask({ project })).status, 404, JSON.stringify(project));
   for (const body of ["null", "[]", '"my-app"']) assert.equal((await s.ask(body)).status, 404, body);
+});
+
+test("while SIA's settings are damaged the answer says that, not that there is no such project", async () => {
+  const s = await boot();
+  const settings = join(s.home, "kernel/config.json");
+  writeFileSync(settings, "{oops");
+  const r = await s.ask({ project: "my-app" });
+  assert.deepEqual([r.status, r.json()], [404, { error: `${settings} is not valid JSON` }]);
 });
 
 test("data that cannot be read, or a Run id that is none, does not break the answer", async () => {

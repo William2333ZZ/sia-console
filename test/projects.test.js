@@ -97,6 +97,8 @@ test("a look that fails keeps the last files and says so; a server that only sho
     assert.match(page(vm, none), /Order 1[\s\S]*Their folders and files are shown only on the computer that SIA runs on\./);
     assert.doesNotMatch(page(vm, none), /class="err"|being read|class="path"/);
   }
+  const damaged = applyLook(newLook("my-app"), { status: 404, body: { error: "/h/kernel/config.json is not valid JSON" } });
+  assert.match(page(vm, damaged), /could not be read just now: \/h\/kernel\/config\.json is not valid JSON\.<\/p>/, "this server has the answer, and gives it once the file is whole");
 });
 
 test("a look that fails is told also when nothing is in work, and the person's own worktrees do not vanish without a reason", () => {
@@ -160,7 +162,7 @@ test("the person's own worktrees stand apart, with their branch, last commit and
   assert.doesNotMatch(page(vmOf(), read([], { ...own, trees: [tree()], more: 1 })), /only one here/);
   assert.match(text(page(vmOf(), read([], { folder: null, problem: "SIA's record of it could not be read.", trees: [], more: 0 }))), /Your own folder could not be read\. SIA&#39;s record of it could not be read\. $/);
   assert.match(page(vmOf(), read([], { ...own, more: 3 })), /7 on this computer[\s\S]*3 more are not listed\./);
-  assert.match(text(page(vmOf(), read([], { folder: "/u/my-app", problem: "This folder is no longer there.", trees: [], more: 0 }))), /Your own folder could not be read\. This folder is no longer there\. SIA recorded it as \/u\/my-app/);
+  assert.match(text(page(vmOf(), read([], { folder: "/u/my-app", problem: "This folder is no longer there.", trees: [], more: 0 }))), /Your own folder could not be read\. This folder is no longer there\. SIA recorded it as \/u\/my-app \. To name another one, type in a terminal: sia project folder my-app &lt;your folder&gt;/);
   assert.equal(unsavedText({ unsaved: 1 }), "1 unsaved change");
 });
 

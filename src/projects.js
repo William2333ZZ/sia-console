@@ -43,10 +43,10 @@ export function doing(run, panel = null) {
  */
 export const newLook = (project = "") => ({ project, state: "loading", runs: [], own: undefined, problem: "" });
 
-/** The next look after an answer: { status, body }, or { status: 0, body: { error } } when no answer came. */
+/** The next look after an answer: { status, body }, or { status: 0, body: { error } } when no answer came. A server that only shows says in plain text that it has none, so its `body` is null. */
 export function applyLook(look, { status, body }) {
   if (status === 200 && Array.isArray(body?.runs)) return { ...look, state: "read", runs: body.runs, own: body.own ?? null, problem: "" };
-  if (look.state === "loading" && [404, 405, 501].includes(status)) return { ...look, state: "none" };
+  if (look.state === "loading" && !body && [404, 405, 501].includes(status)) return { ...look, state: "none" };
   return { ...look, state: "lost", problem: body?.error || `HTTP ${status}` };
 }
 

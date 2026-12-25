@@ -315,7 +315,8 @@ export async function startServer({ beside = null, ...config }) {
   const looks = worktreeLooks({ home, env });
 
   async function listWorktrees(res, { project }) {
-    if (project !== SIA_ITSELF && !known().home.projects.includes(project)) return send(res, 404, { error: "This SIA home has no such project." });
+    const { home } = known();
+    if (project !== SIA_ITSELF && !home.projects.includes(project)) return send(res, 404, { error: home.error ?? "this SIA home has no such project" });
     let live = null;
     try {
       live = JSON.parse(readFileSync(config.liveJson, "utf8"));
