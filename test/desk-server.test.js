@@ -40,6 +40,7 @@ test("one answer has all of it: the issues, what waits for the person, the proje
   assert.deepEqual(state.issues.map((i) => [i.key, i.state, i.need.text, i.need.item.n, i.can]), [["#2", "needs", "Which name?", 14, ["answer", "drop"]]]);
   assert.deepEqual(state.projects.map((p) => [p.id, p.goal.text, p.branch, p.can]), [["my-app", "Flags for everybody.", "main", ["ask", "pause", "unpause"]], ["sia", null, null, ["ask", "pause", "unpause"]]]);
   assert.deepEqual([state.settings.lastVisit, state.settings.atOnce, Math.abs(state.now - Date.now()) < 5000], [5, 1, true]);
+  assert.deepEqual([state.home.command.endsWith(` --home ${s.home}`), state.home.setup, state.home.local, state.home.viewOnly], [true, null, true, null]);
   for (const visit of ["5", null, [5], undefined]) assert.equal((await s.ask({ visit })).json().settings.lastVisit, null, JSON.stringify(visit));
   assert.equal((await s.ask("null")).status, 200);
 });

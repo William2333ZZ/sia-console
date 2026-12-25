@@ -20,12 +20,12 @@ const NOT_SHOWN = "The page's server went away while this was sent, and SIA's re
 
 const EMPTY = {
   now: 0, projects: [], issues: [], lines: [], agents: [], work: null, decided: [], found: [], trouble: [],
-  settings: { atOnce: null, paused: null, stopped: null, lastVisit: null, plan: null },
+  settings: { atOnce: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null,
 };
 
 /**
  * Returns { state, act, seen, flush, forget, on }. `ask(url, { body, waits, keepalive })` is door().ask of src/key.js, `now()` the time in
- * ms, `later(f, ms)` calls f then and returns what cancels that. `visit` is when the person looked last, in ms.
+ * ms, `later(f, ms)` calls f then and returns what cancels that. `visit()` is when the person looked last, in ms.
  *
  * `state` is one object for good, and its parts are new after each change: what desk() makes, with the moves on top (after() in
  * src/work.js), and
@@ -33,7 +33,7 @@ const EMPTY = {
  *   moves  what the person did and SIA's records do not show yet, or did not get:
  *          { id, name, key, project, title, text, at, phase, why, said, result, … }, phase: waiting | sending | sent | unsure | failed
  */
-export function createStore({ ask, now, later, visit = null }) {
+export function createStore({ ask, now, later, visit = () => null }) {
   const state = {};
   const listeners = new Set();
   let base = EMPTY;
@@ -63,7 +63,7 @@ export function createStore({ ask, now, later, visit = null }) {
   // ---------- reading ----------
 
   async function read() {
-    const heard = await hear("/api/desk", { body: { visit, have: tag }, waits: true });
+    const heard = await hear("/api/desk", { body: { visit: visit(), have: tag }, waits: true });
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
     if (heard.said.same) base = { ...base, now: heard.said.now };
     else ({ tag, ...base } = heard.said);

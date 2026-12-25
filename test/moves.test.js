@@ -43,7 +43,7 @@ async function open({ issues = ISSUES, projects = [APP], seen = true } = {}) {
     timers.push(timer);
     return () => (timers = timers.filter((t) => t !== timer));
   };
-  const store = createStore({ ask, now: () => clock, later, visit: 7 });
+  const store = createStore({ ask, now: () => clock, later, visit: () => 7 });
   /** Lets that much time go by, with everything that happens in it. */
   async function pass(ms) {
     const end = clock + ms;

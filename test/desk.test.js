@@ -185,7 +185,7 @@ test("did not work: what the Run said last, what the ones before it said, and th
   assert.deepEqual([stopped().need.text, stopped().partWay, stopped().need.tried, stopped().can], ["You stopped SIA.", 5, [], ["retry"]]);
   assert.deepEqual(stopped({ serial: true }).can, [], "resuming lasts as long as the Run there, so the server refuses it");
   const resume = by(stateOf({ issues: [issue(5)], approvals: approve(5), home: { serial: true }, live: liveOf({ runs: [run(5, "#5", "waiting", ["wait 9:00"])] }) }), "#5");
-  assert.deepEqual([resume.state, resume.need.kind, resume.can], ["needs", "failed", []]);
+  assert.deepEqual([resume.state, resume.need.kind, resume.can, resume.partWay], ["needs", "failed", [], 5]);
   assert.match(resume.need.text, /only when you resume it in a terminal/);
 });
 
@@ -241,6 +241,17 @@ test("what a reviewer found is called by its first finding, and an issue of the 
   const found = { approved: false, lock: null, source: "a-0009" };
   const s = stateOf({ issues: [issue(1, { title: "Follow-ups", body }), issue(2, { title: "Follow-ups", body: "1. Only one" }), issue(3, { title: "No list", body: "It has none." }), issue(4, { title: "Mine", body })], approvals: { 1: found, 2: found, 3: found } });
   assert.deepEqual(["#1", "#2", "#3", "#4"].map((k) => by(s, k).title), ["The list forgets its order, and 1 more", "Only one", "No list", "Mine"]);
+});
+
+test("where one repository has the issues of several projects, the project before the title is left out", () => {
+  const s = stateOf({ issues: [issue(1, { title: "[my-app] Sort the list" }), issue(2, { title: "[other] Sort the list" })] });
+  assert.deepEqual([by(s, "#1").title, by(s, "#2").title], ["Sort the list", "[other] Sort the list"]);
+});
+
+test("what the page has to know of the home itself: what to type for it, what it lacks, and where its Orders live", () => {
+  const setup = { text: "Set it up first.", command: "sia init" };
+  assert.deepEqual(stateOf({ home: { command: "/opt/sia --home /h", setup, local: true } }).home, { command: "/opt/sia --home /h", setup, local: true, viewOnly: null });
+  assert.deepEqual(stateOf().home, { command: null, setup: null, local: null, viewOnly: null }, "not known");
 });
 
 test("whose idea it was: the person's, somebody else's, or SIA's own with the work it came from", () => {

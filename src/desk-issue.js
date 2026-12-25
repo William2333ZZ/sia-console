@@ -93,7 +93,7 @@ function canDo({ stands, digest, closed }, need, partWay, able) {
 }
 
 /** The number of the Run that stands part-way, as `sia resume` takes it. null: there is none, and only a new approval starts the work. */
-const partWayOf = ({ state, why }, run) => (run?.state === "stopped" && (state === "on-hold" || why === "stopped") ? Number(/^a-(\d+)$/.exec(run.id)?.[1] ?? 0) || null : null);
+const partWayOf = ({ state, why }, run) => (why === "resume" || (run?.state === "stopped" && (state === "on-hold" || why === "stopped")) ? Number(/^a-(\d+)$/.exec(run?.id)?.[1] ?? 0) || null : null);
 
 // ---------- where it comes from, and what came of it ----------
 
@@ -115,8 +115,10 @@ function originOf(issue, whose, nameOf) {
   return { ...FROM_SIA, who: "other", why: `${issue.author} filed it on GitHub.`, name: issue.author };
 }
 
-/** The findings of a review are called by the first one: what the reviewer calls them together is often only "Follow-ups". */
-function titleOf({ title, body, from }) {
+/** The findings of a review are called by the first one: what the reviewer calls them together is often only "Follow-ups". Where one repository
+ *  has the issues of several projects, SIA writes the project before the title. The page says it beside the title. */
+function titleOf({ title: full, body, from }, project) {
+  const title = full.startsWith(`[${project}] `) ? full.slice(project.length + 3) : full;
   const [first, ...more] = from ? findingsOf(body) : [];
   return first ? first.replace(/[.\u3002]$/, "") + (more.length ? `, and ${more.length} more` : "") : title;
 }
@@ -197,7 +199,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     label: issue.order ?? "",
     n: issue.number,
     project,
-    title: titleOf(issue),
+    title: titleOf(issue, project),
     url: issue.url,
     state,
     since: since ?? null,

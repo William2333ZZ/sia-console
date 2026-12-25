@@ -447,7 +447,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
     "can": ["answer", "drop"],          // the moves that SIA can carry out for it now ("Moves"). A page offers no other
     "digest": "…",                      // of the title and the text. null: they are not known, and no move on the Order is offered
-    "partWay": null,                    // the number of the Run that `accept` or `retry` goes on with. SIA takes no words with that
+    "partWay": null,                    // the number of the Run that stands part-way, and goes on with `accept`, `retry` or
+                                        // `sia resume`. SIA takes no words with that
     "need": {                           // only when it needs the person
       "kind": "question",               // question | review (a finished change) | failed
       "text": "…", "why": "…",
@@ -485,6 +486,10 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "settings": { "atOnce": 2,
     "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
     "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
+  "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
+    "setup": null,                      // { text, command }: why SIA can do nothing here yet, and what helps
+    "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
+    "viewOnly": null },                 // on a page that can only show: why
   "found": [],
   "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0 }]             // since when it is not known any more. null: it never was
 }

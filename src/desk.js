@@ -42,7 +42,8 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   live    live.json, or null
  *   inbox   { items, handedUp, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
- *   home    { serial, places, about, goalRepo } as readHome gives them
+ *   home    { serial, local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
+ *           and `setup`, why no command can run yet
  *   pause   { since, why } while the person's own pause lasts, or null
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
@@ -88,6 +89,7 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
     issues: out,
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
     settings: settingsOf(vm, live, pause, visit),
+    home: { command: home.command ?? null, setup: home.setup ?? null, local: home.local ?? null, viewOnly: null },
     found: [],
     trouble: troubleOf({ issues, inbox, trees, vm, live, facts }),
   };
