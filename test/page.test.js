@@ -1,8 +1,6 @@
 // The page in a real browser on the real server; only `sia`, `gh` and `claude` are fakes. Skipped where there is no Chrome.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { QUESTION, at, browser, line, open, run } from "./window.js";
 
@@ -163,8 +161,9 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.click("text=Ask for a Change to This Line…");
     assert.equal(await p.until(`document.querySelector("#asktext")?.value`), "Look at the pictures too", "what was typed is still there");
     await p.key("Meta+Enter");
-    assert.match(await p.ran("order add"), /--title=Default Line: Look at the pictures too/);
-    assert.equal(JSON.parse(readFileSync(join(p.bin, "sia-orders.jsonl"), "utf8")).project, "", "it is for SIA itself");
+    const wish = await p.ran("order add");
+    assert.match(wish, /--title=Default Line: Look at the pictures too/);
+    assert.doesNotMatch(wish, /--project/, "it is for SIA itself");
     await p.key("Escape");
     await p.key("Meta+k");
     await p.type("all-offices");
