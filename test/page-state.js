@@ -34,7 +34,7 @@ const FULL = {
   ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", conditions: [], repo: null }, worktrees: null })],
   issues: [question(1), mayStart(2), review(3), failed(4), working(5), queued(6), queued(7), suggested(8), suggested(9, { held: min(9), from: YOU }), done(10), dropped(11)],
   lines: [{ id: "default", name: "Default Line", what: "Any change.", usual: 12, unsure: null, steps: STEPS }],
-  work: [{ key: "#5", project: "my-app", n: 5, title: "Title 5", step: 0, name: "Implement", from: min(8), to: null }, { key: "#10", project: "my-app", n: 10, title: "Title 10", step: 1, name: "Review", from: min(40), to: min(30) }],
+  work: [{ line: "default", key: "#10", project: "my-app", n: 10, title: "Title 10", step: 1, from: min(40), to: min(30), wait: false, out: "on", why: null }, { line: "default", key: "#5", project: "my-app", n: 5, title: "Title 5", step: 0, from: min(8), to: null, wait: false, out: null, why: null }],
   decided: [{ at: min(20), project: "my-app", n: 6, key: "#6", by: "The keeper", text: "Approved #6, Title 6", why: "It is small.", back: null, taken: false }],
   settings: { ...EMPTY.settings, programs: ["Cursor", "Claude Code"], plan: { used: 40, resets: "18:00", program: "Cursor" } },
 };

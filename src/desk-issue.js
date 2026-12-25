@@ -2,7 +2,7 @@
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
 import { findingsOf, noteOf, questionOf } from "./forms.js";
-import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf } from "./desk-lines.js";
+import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS } from "./work.js";
 
 const orNull = (text) => text || null;
@@ -133,8 +133,8 @@ function filesOf(issue, run, look) {
 }
 
 /** That the change passed a review: SIA finishes none without it, on a Line that has one. What it said is in the note. */
-function reviewOf(run, reviews) {
-  const rounds = run.visits.filter((v) => reviews.includes(v.station)).length;
+function reviewOf(run, line, reviews) {
+  const rounds = visitsOf(run, line.steps).filter((v, k, way) => reviews.includes(v.station) && v.station !== way[k - 1]?.station).length;
   return rounds && !run.noDelivery ? { says: null, rounds } : null;
 }
 
@@ -225,7 +225,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     first: toMs(issue.first),
     tries,
     ...filesOf(issue, run, look),
-    review: run && (state === "done" || judged) ? reviewOf(run, reviews) : null,
+    review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
     log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews }),
   };

@@ -105,7 +105,8 @@ nobody ever sees half a file. A file it cannot read is a line in `warnings`; the
 - `--desk` adds `desk`, what only the person's own page needs: agents' whole words, and what SIA decided alone. For it the script
   also reads `kernel/channel/triage.json` and, for each change that a person can judge, its Run's record in `kernel/state/attempts/`.
   The console's server asks for it. `tools/serve.py`, whose page is for others, never does.
-- A finished step under 15 seconds joins the one before it in the `segments` of a Seat. The `stations` of a Run have every step.
+- A finished step under 15 seconds joins the one before it in the `segments` of a Seat. The `stations` of a Run have every step, and one
+  that was stopped and went on is there twice, with the time in between left out.
 - Titles come out whole. The summary of a version is the first sentence of its change note after any heading.
 
 ## Data
@@ -470,13 +471,16 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // other. null: what happened at a station, and where nobody wrote down who it was
   }],
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
-    "steps": [{ "id": "check", "name": "Check", "does": "…", "own": true }] }],          // its stations. own: SIA runs it itself
-  "work": [{                            // what was at which station in the last hour, the oldest first. null: not known
-    "key": "#4",                        // key: of the issue in `issues`. null for a chore, such as picking the next work, and for
-                                        // an issue that is not among them; the title is then the Run's
+    "steps": [{ "id": "check", "name": "Check", "does": "…",        // its stations
+      "usual": 1.5, "own": true }] }],  // usual: minutes, of the visits that it finished; null under five. own: SIA runs it itself
+  "work": [{                            // an entry for each visit of a Run to a station, the oldest first. null: not known
+    "line": "default", "step": 1,       // step: the place in the Line's `steps`. null: the data does not describe the station
+    "key": "#4",                        // of the issue in `issues`. null when it is not among them; the title is then the Run's
     "project": "my-app", "n": 4, "title": "…",      // null: not recorded, or it has no number
-    "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
-    "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
+    "from": 0, "to": null,              // to: null while it is there now
+    "wait": false,                      // true: it did not work there, but waited for the person
+    "out": "back",                      // how the visit ended, see below. null: it did not, or that is not known
+    "why": null }],                     // SIA does not record this
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
     "atOnce": 2, "programs": ["Cursor"],                            // programs: that do the work, by the names people know, each once
@@ -496,9 +500,19 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
 
-`work` is the `segments` of the Seats, so a step under 15 seconds is part of the one before it. While a Run waits it is at no station,
-and it is left out. When some of SIA's records could not
-be read, an hour without any work is not known and not `[]`.
+`work` goes back as far as the Runs that the data lists. A Run that only picked work is on no Line and not in it. How a visit ended:
+
+| `out` | What came after it |
+|---|---|
+| `on` | The next station, or the end of the Line: delivered, or finished with nothing to deliver |
+| `back` | A station that it had come through already. SIA's own versions stand in line at Deliver before their check, so Deliver to Check is `on` |
+| `asked` | The person was asked. The wait is the next entry, at the same station |
+| `stopped` | Nothing for a while, or nothing at all: a person or a limit stopped it |
+| `failed` | Nothing: the Run failed there |
+
+A question that SIA answers itself does not end the visit; the time that it took is the station's work. A wait lasts until the Run goes
+on, so it has the time after the answer in it, and its `out` is `on` or `back` by where the Run went then. When some of SIA's records
+could not be read, a list without any work is not known and not `[]`.
 
 An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
 

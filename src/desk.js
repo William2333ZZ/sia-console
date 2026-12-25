@@ -1,10 +1,10 @@
 // Pure functions: everything that SIA records, as one state for a page: the projects, their issues and where each one stands, the
 // Lines, the work on them, and what SIA decided alone. docs/design.md has its shape. The facts come from the server's own answers, which
 // server/desk.js gathers. null is "not known"; [] and "" are "none". What cannot be read is told in `trouble`.
-import { formatClock, formatDateTime, harnessLabel, stationLabel, toMs } from "./model.js";
+import { formatClock, formatDateTime, harnessLabel, toMs } from "./model.js";
 import { SIA_ITSELF, projectLabel } from "./projects.js";
 import { standing } from "./issues.js";
-import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf } from "./desk-lines.js";
+import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf, visitsOf } from "./desk-lines.js";
 import { and, askedBy, handedUpAs, issueView, waitingAlone } from "./desk-issue.js";
 import { orderOf, ranked } from "./work.js";
 
@@ -55,7 +55,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  */
 export function desk({ issues, live, inbox, trees = {}, home, pause = null, able = {}, visit = null, now }) {
   const vm = viewOf(live, now);
-  const [runs, lines, facts] = [runsIn(live, vm), linesOf(live, vm), live?.desk ?? null];
+  const runs = runsIn(live, vm), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, home.serial, list(live?.orders));
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
@@ -85,11 +85,12 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
   const out = ranked([...shown, ...waiting]);
   /** The entry for the issue that a Run is about, or null when the state has none. */
   const issueOf = (run) => out.find((i) => i.key === `run:${run}` || (i.label && i.label === runs.get(run)?.order)) ?? null;
+  const work = workOf({ live, vm, runs, lines, issueOf });
   return {
     now,
     projects: projectsOf({ issues, trees, home, out, lines, issueOf, able }),
-    lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || out.some((i) => i.line === l.id)),
-    work: workOf({ live, vm, runs, lines, issueOf }),
+    lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
+    work,
     issues: out,
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
     settings: settingsOf(vm, live, pause, visit),
@@ -99,28 +100,14 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
   };
 }
 
-/**
- * What was at which station in the last hour, the oldest first. While a Run waits it is at none, so that is left out. null: not known.
- */
+/** The way of every Run over its Line, the oldest visit first. docs/design.md has what each entry says. null: not known. */
 function workOf({ live, vm, runs, lines, issueOf }) {
-  if (!vm?.seatsKnown || !Array.isArray(live.seats)) return null;
-  const entry = (g) => {
-    const [run, issue] = [runs.get(g.run), issueOf(g.run)];
-    const steps = run ? lines.all.find((l) => l.id === lines.forRun(run)).steps : [];
-    const step = steps.findIndex((s) => s.id === g.station);
-    return {
-      key: issue?.key ?? null,
-      project: issue?.project ?? orNull(g.agency),
-      n: issue?.n ?? orderOf(run?.order)?.n ?? null,
-      step: step < 0 ? null : step,
-      name: steps[step]?.name ?? stationLabel(g.station),
-      title: issue?.title ?? orNull(g.title),
-      from: toMs(g.start),
-      to: g.live ? null : toMs(g.end),
-    };
-  };
-  const real = (g) => toMs(g?.start) !== null && (g.live || toMs(g.end) > toMs(g.start)); // the exporter's own rule
-  const out = live.seats.flatMap((seat) => list(seat?.segments).filter((g) => real(g) && g.station !== "wait").map(entry));
+  if (!vm || !Array.isArray(live.runs)) return null;
+  const out = [...runs.values()].filter((r) => !r.picking).flatMap((run) => {
+    const issue = issueOf(run.id), line = lines.all.find((l) => l.id === lines.forRun(run));
+    const about = { line: line.id, key: issue?.key ?? null, project: issue?.project ?? orNull(run.agency), n: issue?.n ?? orderOf(run.order)?.n ?? null, title: orNull(issue?.title ?? run.title) };
+    return visitsOf(run, line.steps).map(({ step, from, to, wait, out }) => ({ ...about, step, from, to, wait, out, why: null }));
+  });
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
 
