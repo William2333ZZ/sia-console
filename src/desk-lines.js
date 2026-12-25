@@ -17,15 +17,23 @@ export const isStep = (visit) => !NOT_A_STEP.includes(visit.station);
 /** model.js's view of the data, with the Runs that the exporter lists for the issues only. null without data. */
 export const viewOf = (live, clock) => live && buildConsole({ ...live, older_runs: [...list(live.older_runs), ...list(live.desk?.runs)] }, { clock });
 
-/** The Runs by id: what model.js says of each, with the facts that it leaves out. */
-export function runsIn(live, vm) {
+/**
+ * The Runs by id: what model.js says of each, with the facts that it leaves out. `toMerge`, the pull request that a Run left to the person,
+ * gets what became of it from `pulls`: { name, url, state: "open" | "merged" | "closed" | null, at }. Until then it waited for them.
+ */
+export function runsIn(live, vm, pulls = {}) {
   const raw = new Map([...list(live?.desk?.runs), ...list(live?.older_runs), ...list(live?.runs)].map((r) => [r?.id, r]));
   const more = (r) => ({ visits: list(r.stations), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, kernelChange: isKernelChange(r) });
-  return new Map((vm?.runs ?? []).map((r) => [r.id, { ...r, ...more(raw.get(r.id) ?? {}) }]));
+  return new Map((vm?.runs ?? []).map((r) => {
+    const facts = more(raw.get(r.id) ?? {}), toMerge = r.toMerge && { ...r.toMerge, state: null, at: null, ...pulls[r.toMerge.url] };
+    if (toMerge?.at) facts.visits = [...facts.visits, { station: "wait", start: facts.visits.at(-1)?.end, end: toMerge.at }];
+    return [r.id, { ...r, ...facts, toMerge }];
+  }));
 }
 
 /** How a Run of this state left the station that it was at last. */
 const ENDS = { succeeded: "on", failed: "failed", stopped: "stopped", abandoned: "stopped" };
+const endOf = (run) => (run.toMerge?.state === "closed" ? "stopped" : ENDS[run.state]);
 
 /**
  * The way of a Run over a Line with these stations: [{ station, step, wait, from, to, out }]. docs/design.md has what `work` says of
@@ -47,7 +55,7 @@ export function visitsOf(run, steps) {
     const next = way[k + 1];
     if (!behind.includes(v.station)) behind.push(v.station);
     if (v.to === null) return;
-    if (!next) v.out = ENDS[run.state] ?? (run.state !== "running" ? null : v.wait ? "on" : "stopped");
+    if (!next) v.out = endOf(run) ?? (run.state !== "running" ? null : v.wait ? "on" : "stopped");
     else if (!v.wait && next.from !== v.to) v.out = "stopped"; // only a stop leaves a time between two visits
     else if (next.wait) v.out = "asked";
     else {

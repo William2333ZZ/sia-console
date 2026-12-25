@@ -176,7 +176,23 @@ test("ready to judge: a change to the Kernel, and a pull request that SIA left t
   const [one, other] = [by(s, "#5"), by(s, "#6")];
   assert.deepEqual([one.state, one.need.kind, one.need.text, one.can, one.touches, one.result.says, one.line, one.step, one.since], ["needs", "review", "Read the summary in a terminal.", [], "SIA's own Kernel", "It is quicker.", "kernel", 3, ms("9:20")]);
   assert.match(s.lines.find((l) => l.id === "kernel").unsure, /does not describe this Line/);
-  assert.deepEqual([other.state, other.need.kind, other.need.pull, other.can, other.unsure, other.doneAt], ["needs", "review", { name: "pull request #12", url: pull.url }, [], "Whether you merged it already is not recorded.", null]);
+  assert.deepEqual([other.state, other.need.kind, other.need.pull, other.can, other.unsure, other.doneAt], ["needs", "review", { name: "pull request #12", url: pull.url }, [], "Whether you merged it already is not known.", null]);
+});
+
+test("a pull request that SIA left to the person: it waits while it is open, and is over when it was merged or closed", () => {
+  const url = "https://github.com/me/my-app/pull/12";
+  const left = run(6, "#6", "succeeded", ["implement 9:00 9:10", "review 9:10 9:20"], { to_merge: { number: 12, url } });
+  const told = (pulls) => stateOf({ issues: [closed(6)], approvals: approve(6), live: liveOf({ runs: [left] }), pulls: { [url]: pulls } });
+  const facts = (s) => { const i = by(s, "#6"); return [i.state, i.unsure, i.since, i.doneAt, i.need?.kind ?? null, i.log.at(-1).text]; };
+
+  assert.deepEqual(facts(told({ state: "open", at: null })), ["needs", null, ms("9:20"), null, "review", "Closed."]);
+  const merged = told({ state: "merged", at: at("11:45") }), dropped = told({ state: "closed", at: at("11:45") });
+  assert.deepEqual(facts(merged), ["done", null, ms("11:45"), ms("11:45"), null, "Merged pull request #12."]);
+  assert.deepEqual(facts(dropped), ["dropped", "Its pull request was closed and not merged. Who closed it is not recorded.", ms("11:45"), null, null, "Closed pull request #12 without merging it."]);
+  assert.deepEqual([merged, dropped].map((s) => s.work.slice(1).map((w) => [w.step, w.wait, w.from, w.to, w.out])), [
+    [[1, false, ms("9:10"), ms("9:20"), "asked"], [1, true, ms("9:20"), ms("11:45"), "on"]],
+    [[1, false, ms("9:10"), ms("9:20"), "asked"], [1, true, ms("9:20"), ms("11:45"), "stopped"]],
+  ], "until then it waited for the person");
 });
 
 test("did not work: what the Run said last, what the ones before it said, and the move that is possible", () => {

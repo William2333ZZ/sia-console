@@ -29,14 +29,14 @@ export function deskReader({ lists, looks, able = async () => ({}), now = Date.n
 
   async function read(known, visit) {
     const { home, sia, places, goalRepo } = known;
-    const [{ issues, live, inbox, pause }, can] = await Promise.all([lists.read({ home, sia }), able(known)]);
+    const [{ issues, live, inbox, pause, pulls }, can] = await Promise.all([lists.read({ home, sia }), able(known)]);
     const projects = issues.projects.map((p) => p.id);
     if (now() >= next) {
       next = Infinity;
       lookAround(projects, live).finally(() => (next = now() + restMs));
     }
     const seen = projects.filter((id) => trees.has(id)).map((id) => [id, trees.get(id)]);
-    return desk({ issues, live, inbox, trees: Object.fromEntries(seen), home: { serial: home.serial, local: home.local, about: home.about, places, goalRepo, command: known.typed, setup: known.setup }, pause, able: can, visit, now: now() });
+    return desk({ issues, live, inbox, trees: Object.fromEntries(seen), pulls, home: { serial: home.serial, local: home.local, about: home.about, places, goalRepo, command: known.typed, setup: known.setup }, pause, able: can, visit, now: now() });
   }
 
   async function answer(known, { visit, have }) {

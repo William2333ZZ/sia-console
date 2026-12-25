@@ -89,6 +89,14 @@ export async function fetchIssues(repo, env) {
   };
 }
 
+/** What became of pull requests of one repository: { [number]: { state: "open" | "merged" | "closed", at } }, `at` being when it was over. Throws with the reason. */
+export async function fetchPulls(repo, numbers, env) {
+  const [owner, name] = repo.split("/"), each = numbers.map((n) => `p${n}: pullRequest(number: ${n}) { state mergedAt closedAt }`).join(" ");
+  const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${each} } }`;
+  const { repository } = JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`], env)).data;
+  return Object.fromEntries(numbers.map((n) => [n, repository[`p${n}`]]).map(([n, p]) => [n, { state: p.state.toLowerCase(), at: p.mergedAt ?? p.closedAt }]));
+}
+
 /** The digest of one issue as it is on GitHub now. Throws with the reason. */
 export async function fetchDigest(repo, number, env) {
   const { title, body } = JSON.parse(await gh(["issue", "view", String(number), `--repo=${repo}`, "--json=title,body"], env, ISSUES_BUFFER));

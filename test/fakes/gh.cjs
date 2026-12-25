@@ -2,7 +2,8 @@
 // Stands in for `gh` in tests. Reads gh-script.json next to itself and records each call in gh-calls.jsonl.
 // `repos` in the script answers the question for a repository's issues (`gh api graphql`), as GitHub does: { "owner/name": { open: [node],
 // closed: [node], error, delayMs, hangs } }. A node needs its number only. A repository that is not there cannot be resolved; for one
-// that `hangs` the program is stopped by a signal, as after its time is over.
+// that `hangs` the program is stopped by a signal, as after its time is over. `pulls` in it, { number: { state, mergedAt, closedAt } },
+// answers the question for pull requests.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -28,12 +29,16 @@ if (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/contents\/GOAL\.md$/.test(args[1
     process.kill(process.pid, "SIGTERM");
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
   }
+  const pulls = [...of("query").matchAll(/(p\d+): pullRequest\(number: (\d+)\) \{ state mergedAt closedAt \}/g)];
   const list = (key, state, all) => {
     const first = Number(new RegExp(`${key}: issues\\(states: ${state}, first: (\\d+),`).exec(of("query"))[1]);
     const node = ({ labels = [], ...n }) => ({ title: `Issue ${n.number}`, body: "", state, stateReason: state === "CLOSED" ? "COMPLETED" : null, createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-02T08:00:00Z", closedAt: state === "CLOSED" ? "2026-12-02T08:00:00Z" : null, author: { login: of("owner") }, blockedBy: { nodes: [] }, ...n, labels: { nodes: labels.map((name) => ({ name })) } });
     return { totalCount: all.length, nodes: all.slice(0, first).map(node) };
   };
-  process.stdout.write(JSON.stringify({ data: { repository: { open: list("open", "OPEN", repo.open ?? []), closed: list("closed", "CLOSED", repo.closed ?? []) } } }));
+  const gone = pulls.find(([, , n]) => !repo.pulls?.[n]);
+  if (gone) fail(`gh: Could not resolve to a PullRequest with the number of ${gone[2]}.`);
+  if (pulls.length) process.stdout.write(JSON.stringify({ data: { repository: Object.fromEntries(pulls.map(([, key, n]) => [key, repo.pulls[n]])) } }));
+  else process.stdout.write(JSON.stringify({ data: { repository: { open: list("open", "OPEN", repo.open ?? []), closed: list("closed", "CLOSED", repo.closed ?? []) } } }));
 } else if (args[0] === "issue" && args[1] === "list") {
   process.stdout.write(JSON.stringify(s.issues));
 } else if (args[0] === "issue" && args[1] === "view") {

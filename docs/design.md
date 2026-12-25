@@ -175,8 +175,8 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
                                         // it made one, and the same change was in place before it could deliver. `result` says more
-    "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. Whether
-                                        // they merged it since is not recorded
+    "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. What
+                                        // became of it since only GitHub knows
     "result": "…",
     "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
   }],
@@ -383,6 +383,9 @@ of it. The page itself does not ask for it; it is there to look at by hand.
   repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
   something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
   needs no request, as it is in the home.
+- What became of the pull requests that SIA left to the person is asked in the same way, with one request for each repository that has
+  some. A merged one is not asked about again. While it is open, its issue waits for the person. Merged, the issue is done; closed
+  without a merge, it is dropped. As long as GitHub has not said it, the issue waits and says that this is not known.
 - The text of an issue is anybody's. It is passed on as it is, cut to its limits, and never put in `live.json`, which others see too.
 
 ## The inbox

@@ -47,15 +47,16 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   live    live.json, or null
  *   inbox   { items, handedUp, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
+ *   pulls   by address: { state, at }, what became of the pull requests that SIA left to the person, as far as GitHub said it
  *   home    { serial, local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
  *           and `setup`, why no command can run yet
  *   pause   { since, why } while the person's own pause lasts, or null
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, home, pause = null, able = {}, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, visit = null, now }) {
   const vm = viewOf(live, now);
-  const runs = runsIn(live, vm), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
+  const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, home.serial, list(live?.orders));
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);

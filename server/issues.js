@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { homeIssues, orderName, projectIssues, runsByOrder } from "../src/issues.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { OLD_SIA } from "../src/waiting.js";
-import { fetchDigest, fetchIssues } from "./github.js";
+import { fetchDigest, fetchIssues, fetchPulls } from "./github.js";
 import { digestOf, readInbox } from "./inbox.js";
 
 const REST_MS = 60 * 1000;
 const INBOX_REST_MS = 10 * 1000;
+const PULLS_MAX = 100; // in one question
 const NEVER = -Infinity;
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -59,20 +60,33 @@ function pauseOf(home) {
   }
 }
 
+const PULL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
+/** The pull requests that Runs left to the person: repo -> their numbers, once each. */
+function pullsLeft(live) {
+  const out = new Map();
+  for (const r of [live?.desk?.runs, live?.older_runs, live?.runs].flatMap((runs) => (Array.isArray(runs) ? runs : []))) {
+    const [, repo, n] = PULL.exec(r?.to_merge?.url) ?? [];
+    if (repo) out.set(repo, (out.get(repo) ?? new Set()).add(Number(n)));
+  }
+  return out;
+}
+
 const NOTHING = { issues: null, at: null, error: null, whole: true, closedSince: null };
 const NO_REPO = { ...NOTHING, error: "The home's settings do not say where these issues are." };
 
 /**
  * Returns { list, read, digestNow, nameOf, sooner }. `liveJson` is the console's data file.
  *   list({ home, sia })        the answer for the page, from what readHome says and SIA's program; docs/design.md has its shape
- *   read({ home, sia })        that answer with what it was made from: { issues, live, inbox, pause }, `inbox` being
- *                              { items, handedUp, error, at } with `at` when it was last read
+ *   read({ home, sia })        that answer with what it was made from: { issues, live, inbox, pause, pulls }, `inbox` being
+ *                              { items, handedUp, error, at } with `at` when it was last read, and `pulls` what is known of the pull
+ *                              requests that SIA left to the person, by their address: { state, at } of fetchPulls()
  *   digestNow(queue, number)   one issue read again: its digest, or null when it is not there
  *   nameOf(queue, digest)      SIA's name for the newest issue with that text in the home's own list, or null
  *   sooner(repo), sooner()     something was just done there, or anywhere, so the next list asks again without the rest
  */
-export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetchDigest, inbox: askInbox = readInbox, now = Date.now }) {
+export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetchDigest, pulls: askPulls = fetchPulls, inbox: askInbox = readInbox, now = Date.now }) {
   const repos = new Map(); // repo -> { list, next: when it may be asked again, asking }
+  const left = new Map(); // the same with `known`, what became of its pull requests by their number
   let inbox = { next: NEVER, answer: null, at: null };
 
   function gitHubList(repo) {
@@ -87,6 +101,25 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
         .finally(() => (r.asking = false));
     }
     return r.list;
+  }
+
+  /** What became of the pull requests left to the person. One that was merged stays merged, so it is asked about once. */
+  function becameOf(live) {
+    const known = {};
+    for (const [repo, numbers] of pullsLeft(live)) {
+      const r = left.get(repo) ?? { known: {}, next: NEVER, asking: false };
+      left.set(repo, r);
+      const open = [...numbers].filter((n) => r.known[n]?.state !== "merged").sort((a, b) => b - a).slice(0, PULLS_MAX);
+      if (open.length && !r.asking && now() >= r.next) {
+        Object.assign(r, { asking: true, next: now() + REST_MS });
+        askPulls(repo, open, env)
+          .then((told) => Object.assign(r.known, told))
+          .catch(() => {}) // the page says that it does not know
+          .finally(() => (r.asking = false));
+      }
+      for (const n of numbers) if (r.known[n]) known[`https://github.com/${repo}/pull/${n}`] = r.known[n];
+    }
+    return known;
   }
 
   function openItems(bin, home) {
@@ -114,7 +147,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
 
   async function read({ home, sia }) {
     const at = new Date(now()).toISOString();
-    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null }, pause: null };
+    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null }, pause: null, pulls: {} };
     const asked = await openItems(sia, home.dir);
     const { live, runs, error } = records();
     const projects = home.queues.flatMap((queue) =>
@@ -130,7 +163,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
     );
     const last = (p) => p.id === SIA_ITSELF;
     const issues = { at, home: null, runs: error, inbox: asked.error, projects: projects.sort((a, b) => last(a) - last(b) || (a.id < b.id ? -1 : 1)) };
-    return { issues, live, inbox: asked, pause: pauseOf(home) };
+    return { issues, live, inbox: asked, pause: pauseOf(home), pulls: becameOf(live) };
   }
   const list = async (known) => (await read(known)).issues;
 
@@ -147,7 +180,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
 
   function sooner(repo) {
     inbox.next = NEVER;
-    for (const [name, r] of repos) if (repo === undefined || name === repo) r.next = NEVER;
+    for (const [name, r] of [...repos, ...left]) if (repo === undefined || name === repo) r.next = NEVER;
   }
 
   return { list, read, digestNow, nameOf, sooner };

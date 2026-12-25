@@ -21,12 +21,14 @@ function guessed({ why }, atWork) {
   return atWork ? ["working", "Whether SIA goes on with it by itself is not known."] : ["suggested", "What SIA did for it could not be read. It may be in work, or approved."];
 }
 
+/** Where a change stands that SIA left to the person as a pull request, by what became of that. */
+const LEFT_TO_MERGE = { open: ["needs", null], merged: ["done", null], closed: ["dropped", "Its pull request was closed and not merged. Who closed it is not recorded."], unknown: ["needs", "Whether you merged it already is not known."] };
 /** [state, unsure]. An item of the inbox about it comes before all else. */
 function stateOf(issue, run, item) {
   const { stands } = issue;
   if (item) return ["needs", null];
   if (stands.state === "not-known") return guessed(stands, issue.run && !OVER.includes(issue.run.state));
-  if (stands.state === "done" && run?.toMerge) return ["needs", "Whether you merged it already is not recorded."];
+  if (stands.state === "done" && run?.toMerge) return LEFT_TO_MERGE[run.toMerge.state ?? "unknown"];
   const byWhom = stands.state === "closed" && !["not_planned", "duplicate"].includes(stands.why);
   return [STATES[stands.state], byWhom ? `It was closed${stands.why === "completed" ? " as completed" : ""}, and no Run of SIA's did it. Who closed it is not recorded.` : null];
 }
@@ -67,7 +69,7 @@ export function handedUpAs({ text, marked }) {
 /** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. */
 function askedByRun({ state, why }, run, tried) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
-  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: run.toMerge };
+  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
   if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered. This SIA does one Run at a time, so it goes on only when you resume it in a terminal.", tried: [] };
   return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried };
@@ -159,6 +161,7 @@ function logOf({ issue, state, from, runs, need, line, reviews }) {
       add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r), "state");
+    if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
   }
   if (need?.item) add(need.asked, "sia", need.text, "question");
   add(toMs(issue.closed), state === "done" ? "sia" : null, "Closed.", "state");
@@ -188,8 +191,8 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
 
   const from = originOf(issue, facts?.whose, nameOf);
   const wait = run?.visits.findLast((v) => v.station === "wait" && !v.end);
-  const doneAt = state === "done" ? run?.endMs ?? toMs(issue.closed) : null;
-  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: toMs(issue.closed) }[state];
+  const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
+  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
