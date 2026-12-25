@@ -38,8 +38,7 @@ const EMPTY = {
  *   asOf   when it was read last; null: never, so what is empty in it is not known
  *   moves  what the person did and SIA's records do not show yet, or did not get:
  *          { id, name, key, project, title, text, at, phase, why, said, result, … }, phase: waiting | sending | sent | unsure | failed.
- *          `was` is the issue as the person saw it, `wrote` their own words and `form` what they asked for, `unknown` a failed one of
- *          which nobody knows whether SIA has it
+ *          `was` is the issue as the person saw it, `unknown` a failed one of which nobody knows whether SIA has it. act() has the rest
  */
 export function createStore({ ask, now, later, visit = () => null, kept = [], arrived = () => {} }) {
   const state = {};
@@ -186,8 +185,8 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   /**
    * act("drop", { project, n, text }) and so on, `text` being the person's words, if there are any; an issue is also found by { key }. A no
    * to SIA has its `reason` as well. "ask" takes { project, title, ask, doneWhen, later }, "pause" and "unpause" need nothing.
-   * `saw` is sawOf() the issue that the person had before them. When that is another one by now, the error has `changed`. `wrote` and `form`
-   * are for the page: what the person typed for it.
+   * `saw` is sawOf() the issue that the person had before them. When that is another one by now, the error has `changed`. Kept for
+   * the page: `wrote`, the person's own words in it, `field`, what stood in the field for them, and `form`, an "ask" as it was written.
    * Returns { said, id, issue, undo }: undo() takes the move back and returns true, or false when it is sent. The two pauses are sent at
    * once. Throws, in words for the person, what cannot be done.
    */
@@ -198,7 +197,7 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
     const at = now();
     const id = ++lastId;
     const sentAs = `${at.toString(36)}-${Math.random().toString(36).slice(2)}`; // the server keeps by this what became of it
-    const move = { id, sentAs, name, ...about, text: args.text ?? args.ask ?? null, wrote: args.wrote ?? null, form: args.form ?? null, at, due: isPause(name) ? at : at + UNDO_MS, phase: "waiting", why: null, said, made: null, result: null, ...request };
+    const move = { id, sentAs, name, ...about, text: args.text ?? args.ask ?? null, wrote: args.wrote ?? null, field: args.field ?? "", form: args.form ?? null, at, due: isPause(name) ? at : at + UNDO_MS, phase: "waiting", why: null, said, made: null, result: null, ...request };
     moves = [...moves.filter((m) => m.phase !== "failed" || !isSame(m, move)), move];
     draw();
     pump();

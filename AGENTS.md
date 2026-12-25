@@ -43,8 +43,8 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 
 1. **A move on an issue** ([how](docs/design.md#moves)): `store.act()` in `src/store.js`. `can` in `desk()` says which are
    possible now, `src/buttons.js` which button, menu entry and key each one has, `src/moves.js` what it sends, and
-   `siaCommand()` in `src/waiting.js` the command. A move counts only for the text that the page showed, and can be undone until
-   it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
+   `siaCommand()` in `src/waiting.js` the command. A move counts only for the question or the text that the page showed, and can be
+   undone until it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
 2. **"Ask for Something…"**: the person's own words, or a draft of the leader's that they read and sent. It is filed only where the
    page said, and only while the home still names that place.
 3. **Stop SIA**, in the SIA menu, behind a second click.

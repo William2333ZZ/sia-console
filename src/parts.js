@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, stepsOf, progress, doingNow, since } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
 import { kindOf, movesOf, decidedOn, decisionOn, wayBack } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
@@ -14,7 +14,14 @@ export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 export const link = (i) => `#/i/${encodeURIComponent(i.key).replaceAll("%2F", "/")}`;
 export const find = (s, key) => s.issues.find((i) => i.key === key) ?? null;
 export const project = (s, id) => s.projects.find((p) => p.id === id);
-export const on = (i) => `data-id="${esc(i.key)}"`;
+/** What a control carries: which issue it is about, and what stands there as the person sees it. A click counts only while that is so. */
+export const on = (i) => `data-id="${esc(i.key)}" data-saw="${esc(sawOf(i))}"`;
+/** The person's own words to it that were not sent yet. They belong to this question or this failed try, whatever comes after it. */
+export const wroteTo = (ui, i) => ui.drafts[sawOf(i)]?.text ?? "";
+/** The start of a text, to name it by. */
+export const short = (t) => { const one = plain(t).trim().replace(/\s+/g, " "); return one.length > 80 ? `${one.slice(0, 80).trim()}…` : one; };
+/** The field for them. It holds the same words wherever it stands. */
+export const ownField = (id, saw, text, { rows = 2, more = "" } = {}) => `<textarea class="fit" rows="${rows}" ${id ? `id="${id}"` : ""} data-draft="${esc(saw)}" data-value="${esc(text)}" ${more}>${esc(text)}</textarea>`;
 /** An age never breaks over two lines. "" when nobody knows since when. */
 export const age = (s, at) => { const t = since(s, at); return t === null ? "" : t === "now" ? "a moment" : t.replace(" ", "\u00a0"); };
 export const ago = (s, at) => { const t = age(s, at); return !t ? "" : t === "a moment" ? "just now" : `${t}\u00a0ago`; };
@@ -92,7 +99,7 @@ export function toldOf(s, d) {
   const i = decidedOn(s, d), name = i && `${i.label}, ${i.title}`, at = i ? d.text.indexOf(name) : -1;
   return at < 0 ? inline(d.text) : `${inline(d.text.slice(0, at))}<a href="${link(i)}">${inline(i.title)}</a>${inline(d.text.slice(at + name.length))}`;
 }
-export const backButton = (s, d, kind = "") => { const [act, label] = wayBack(s, d) ?? [], i = decidedOn(s, d); return act ? button(label, "back", { kind, data: `data-d="${esc(keyOf(d))}"`, name: `${label.replace("…", "")}: ${i?.title ?? d.text}` }) : ""; };
+export const backButton = (s, d, kind = "") => { const [act, label] = wayBack(s, d) ?? [], i = decidedOn(s, d); return act ? button(label, "back", { kind, data: `data-d="${esc(keyOf(d))}" ${i ? `data-saw="${esc(sawOf(i))}"` : ""}`, name: `${label.replace("…", "")}: ${i?.title ?? d.text}` }) : ""; };
 export function signedItem(s, ui, d, { name = true } = {}) {
   const key = esc(keyOf(d)), p = project(s, d.project), where = [d.by && esc(d.by), p && name && esc(p.name), ago(s, d.at)].filter(Boolean).join(", ");
   return `<li class="signed ${d.taken ? "taken" : ""}" data-key="${key}" data-glide="${key}"><p class="what">${toldOf(s, d)}</p>${d.why ? fold(ui, `why${keyOf(d)}`, d.why, "why", 170) : `<p class="why">${NO_REASON}</p>`}
@@ -110,7 +117,7 @@ export const tool = (shape, act, name, { key = "", data = "", kind = "" } = {}) 
 /** A place outside of SIA. */
 const outside = (i, m, kind, row) => `<a class="btn ${kind}" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" ${row ? `aria-label="${esc(`${m.label}: ${i.title}`)}"` : ""} ${hint(m.tip, m.key)}>${m.label}</a>`;
 /** The button of a move. In a row it also says which issue it is about, for who cannot see the row. */
-export const moveButton = (i, m, { kind = "", row = false } = {}) => m.url ? outside(i, m, kind, row) : button(inline(m.label), m.act, { kind, tip: m.tip, key: m.key, name: row ? `${m.label}: ${i.title}` : "", data: `${on(i)} data-text="${esc(m.text ?? "")}" data-anchor="${m.act}${esc(i.key)}"` });
+export const moveButton = (i, m, { kind = "", row = false } = {}) => m.url ? outside(i, m, kind, row) : button(inline(m.label), m.act, { kind, tip: m.tip, key: m.key, name: row ? `${m.label}: ${i.title}` : "", data: `${on(i)} data-key="${esc(`${m.act} ${m.text ?? ""} ${sawOf(i)}`)}" data-text="${esc(m.text ?? "")}" data-anchor="${m.act}${esc(i.key)}"` });
 export const more = (i, name = "More") => tool("more", "menu", name, { kind: "plain", data: `${on(i)} data-anchor="more${esc(i.key)}" aria-haspopup="menu"` });
 
 /** A command to type in a terminal, all of it in sight, with Copy. */
@@ -119,7 +126,7 @@ export const typed = (command) => `<div class="typed" data-key="c${esc(command)}
 // ---- Rows. An issue looks the same in every list: its shape, its title, what matters in its state, and what can be done.
 /** What became of the person's last move on it, when SIA did not get it, or nobody knows. */
 export const moveSays = (i) => ({ failed: `This did not reach SIA: ${i.move?.why}`, unsure: i.move?.why }[i.move?.phase] ?? "");
-export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue="${id}" data-key="${id}" data-glide="${id}"`; };
+export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue="${id}" data-saw="${esc(sawOf(i))}" data-key="${id}" data-glide="${id}"`; };
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
 export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
   <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name)}</small></span><span class="who"><small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;

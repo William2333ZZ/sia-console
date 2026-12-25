@@ -401,7 +401,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue everything that SIA says about
-  the item, with the advice of triage, stands above the choices. A text of more than about twelve lines is folded there, with Read All.
+  the item, with the advice of triage, stands above the choices. A text of more than about twenty lines is folded there, with Read All.
 - An item with `"damaged": true` is a record that SIA could not read. It is shown with SIA's text and nothing to answer it with, and
   the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
@@ -546,9 +546,11 @@ command that the server runs for it, with an argument list and never a shell.
   time or more; with this SIA. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
   together. That is asked once, and again when another Kernel answers for the home (`server/orders.js`). An older SIA can still answer,
   approve and resume, and end a pause.
-- **A move counts only for the text that the page showed.** The server reads that one issue again, from the home or from GitHub, and
-  refuses (409) when it is gone or its digest is another one. When GitHub does not answer, `drop` and `hold` go through, as they only
-  stop work, and the others are refused.
+- **A move counts only for what the page showed.** Every button, key and menu entry carries what its issue was when it was drawn: the
+  digest of the question, the try that failed, or the digest of the Order's text (`sawOf()` in `src/work.js`). When something else
+  stands there at the click, `act()` sends nothing, and the page opens the issue and says so. Right before the command the server
+  reads the item, or that one Order, again, from the home or from GitHub, and refuses (409) when it is gone or its digest is another
+  one. When GitHub does not answer, `drop` and `hold` go through, as they only stop work, and the others are refused.
 - **Commands run one after the other**, in the order in which they came. `sia stop` alone waits for none.
 - **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
   failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a
@@ -559,7 +561,7 @@ command that the server runs for it, with an argument list and never a shell.
 
 ```
 clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, or 60 s)──▶ gone
-   └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it)──▶ gone, or after 20 s failed
+   └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it, or the server says it)──▶ gone, or after 20 s failed
                      └─refused─▶ failed, until the person tries again or puts it away
 ```
 
@@ -568,14 +570,18 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 
 - `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
   have and what the server would refuse for its text. An issue takes one move at a time.
-- Undo works as long as nothing was sent, and is `false` after that. `pause` and `unpause` are sent at once, and each is the undo of the
-  other.
+- Undo takes back the one move that its notice names, as long as that was not sent, and is `false` after that. Then the notice has no
+  Undo any more. `pause` and `unpause` are sent at once, so they have none, and the banner of a pause has Start Again.
 - Moves are sent one after the other. `flush()` is for a page that closes: it sends at once what still waits, in requests that outlive
   the page. They cannot be undone then.
-- A move that failed changes nothing, and stays in `state.moves` and as `move` on its issue, with its words (`text`) and the reason
-  (`why`). It is never sent again by itself.
-- When the server went away while a move was sent, nobody knows whether SIA has it. The records tell, once they can be read: it counts
-  as taken when they show it, and as failed when they do not within 20 seconds.
+- A move that failed changes nothing, and stays in `state.moves` with its words (`text`) and the reason (`why`). It is `move` on its
+  issue as long as the question or the text that it was for still stands there. It is never sent again by itself. Try Again sends it, and
+  opens the field instead when the person wrote something else there since.
+- Each request has a name of its own (`move`), and the server keeps how the last 500 ended. A page that did not hear it, because it was
+  opened again or the connection broke, sends the names of its moves with `/api/desk` (`moves`) and gets `became`: the answer of each,
+  or `null` while SIA is at it.
+- A command that does not end within a minute is no failure (504, `unsure`). When neither the server nor SIA's records show within 20
+  seconds that SIA has a move, it counts as failed, and the page says that nobody knows.
 - The state is read every five seconds while the page is seen, and right after each move. When that fails, the last good one stays, and
   `trouble` has `{ "what": "server", "since": … }`. Before the first one `asOf` is null, and what is empty is not known.
 
@@ -598,18 +604,26 @@ The addresses are `#/`, `#/next`, `#/lines`, `#/projects`, `#/p/<project>` and `
 the page has the key `ask:…` until SIA gave it a number; its address then leads to that one.
 
 A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
-when `isTrusted`, and a move only when `can` has it at that moment.
+when `isTrusted`, and a move only when `can` has it at that moment. A key answers only a question that was on the screen for half a
+second, so that pressing it twice does not answer the next one. The finder keeps what is chosen by what it is, not by its place.
+
+**The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a number or a
+field. It goes only when SIA has exactly that text, or when the person puts it away. When its question is gone, a banner on every page
+has the words, with Copy. "Ask for Something…" holds one wish. When something else has to stand there, the one with words in it is set
+aside, and the sheet offers it.
 
 **What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). Each start of the server is a new address
 with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
-as new, and when the person last looked). A look after half an hour is a new visit. All homes on one computer share them.
+as new, and when the person last looked). A look after half an hour is a new visit. All homes on one computer share them. The words that were not sent, the wishes and the moves
+that are not over are in `sessionStorage`: they outlive a reload of the tab, and no other program gets them.
 
 ## The leader
 
 "Let SIA Write It" in "Ask for Something…" sends the person's words to `POST /api/chat`, with one line before them: that an Order is
 wanted, and for which project. The reply comes in pieces. The draft in it can be changed, and is sent as `ask` is, with the same Undo;
-the card of the leader's is then thrown away. A note or a change of the goal, which the leader may propose instead, goes to the goal
+the card of the leader's is then thrown away. What the person wrote after SIA had their words goes along below it, and their own words
+can always be sent instead. A reply comes to the wish that it was asked for, and is offered by itself when that is sent. A note or a change of the goal, which the leader may propose instead, goes to the goal
 repository with `POST /api/proposals/<id>/file`. A draft that was not sent is offered again when the page is opened again.
 
 One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or

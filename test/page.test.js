@@ -19,6 +19,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.calls(), [], "nothing was sent");
     await p.evaluate(`location.hash = "#/i/%235"`);
     await p.sees("In your own words".replace("In", "Or in"));
+    await new Promise((ok) => setTimeout(ok, 600)); // a key answers only what the person had the time to read
     await p.key("2");
     await p.gone("Which day starts a week?");
     assert.equal(await p.ran("answer"), "answer 14 Sunday");

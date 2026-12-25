@@ -1,7 +1,7 @@
 // What the browser keeps, the page on a server that can only show, and the talk with the leader: what the window needs besides the store.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cookieIn, cookieOf, newSince, themeIn, visitBefore } from "../src/kept.js";
+import { cookieIn, cookieOf, keepUnsent, newSince, themeIn, unsentIn, visitBefore } from "../src/kept.js";
 import { fallback } from "../src/read-only.js";
 import { createLeader, request } from "../src/leader.js";
 
@@ -12,6 +12,18 @@ test("a cookie is found by its whole name, and what is no choice counts as none"
   assert.deepEqual(["sia-theme=dark", "sia-theme=neon", ""].map(themeIn), ["dark", "system", "system"]);
   assert.equal(cookieOf("sia-theme", "dark"), "sia-theme=dark; Path=/; Max-Age=31536000; SameSite=Strict");
   assert.match(cookieOf("sia-theme", null), /^sia-theme=; .*Max-Age=0/);
+});
+
+test("what was not sent comes back in the same tab, and a tab that keeps nothing or something else has none", () => {
+  const box = new Map(), storage = () => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }), none = { drafts: {}, asks: [], moves: [] };
+  const unsent = { drafts: { d1: { text: "Monday", name: "#5", asks: "Which day?" } }, asks: [{ id: "a", text: "A wish" }], moves: [{ id: 3, sentAs: "m-3", phase: "sending" }] };
+  assert.deepEqual(unsentIn(storage), none);
+  keepUnsent(storage, unsent);
+  assert.deepEqual(unsentIn(storage), unsent);
+  for (const [k] of box) for (const other of ["{", "null", "7", `{"drafts":null,"asks":{},"moves":"x"}`, `{"drafts":{"d1":"Monday"},"asks":[null,{}],"moves":[{"id":1}]}`]) { box.set(k, other); assert.deepEqual(unsentIn(storage), none, other); }
+  const broken = () => { throw new Error("no storage here"); };
+  keepUnsent(broken, unsent);
+  assert.deepEqual(unsentIn(broken), none);
 });
 
 test("what is new counts from the visit before this one, and a look after half an hour is a new visit", () => {
@@ -50,9 +62,9 @@ test("while such a server has no data yet the page says so, and every other answ
 const card = (more = {}) => ({ id: "p-1", kind: "order", repo: "my-app", where: null, title: "Sort it", body: "By date", status: "open", ...more });
 const reply = (more = {}) => ({ id: "m-2", role: "leader", text: "Here it is.", proposals: [], ...more });
 const stream = (...events) => new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
-function talk(answers) {
+function talk(answers, more = {}) {
   const sent = [], raws = [], timers = [];
-  const it = createLeader({ ask: async (url, o = {}) => { sent.push([url, o.body]); const a = answers[url]; if (!a) throw new Error("no server"); return typeof a === "function" ? a() : a; }, later: (f) => timers.push(f), changed: () => raws.push(it?.state.raw) });
+  const it = createLeader({ ask: async (url, o = {}) => { sent.push([url, o.body]); const a = answers[url]; if (!a) throw new Error("no server"); return typeof a === "function" ? a() : a; }, later: (f) => timers.push(f), changed: () => raws.push(it?.state.raw), ...more });
   return { ...it, sent, raws, timers };
 }
 
@@ -90,6 +102,30 @@ test("a page that was opened again finds the draft that was not sent, and waits 
   assert.deepEqual([busy.state.busy, busy.state.raw, busy.timers.length], [true, "Here", 1]);
   await busy.timers[0]();
   assert.deepEqual([busy.state.busy, busy.state.cards.length, busy.state.said.text], [false, 1, "Here it is."]);
+});
+
+test("a page that was closed while the leader wrote gets the reply, and what broke off is offered at the next look", async () => {
+  const answers = { "/api/chat": () => Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card()] })] }) };
+  const again = talk(answers, { busy: true });
+  await again.look();
+  assert.deepEqual([again.state.busy, again.state.cards.length, again.state.earlier], [false, 1, null]);
+
+  let first = true;
+  const broken = talk({ "/api/chat": () => (first ? ((first = false), stream({ type: "delta", text: "Here" })) : answers["/api/chat"]()) });
+  await broken.write("x");
+  await broken.look();
+  assert.equal(broken.state.earlier.id, "p-1");
+});
+
+test("an earlier draft is still offered when the person asks the leader for something else", async () => {
+  let said = Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card()] })] });
+  const t = talk({ "/api/chat": () => said });
+  await t.look();
+  said = stream({ type: "done", message: reply({ proposals: [card({ id: "p-2" })] }) });
+  await t.write("Something else");
+  said = Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card({ id: "p-2" })] })] });
+  await t.look();
+  assert.deepEqual([t.state.earlier.id, t.state.cards.map((c) => c.id)], ["p-1", ["p-2"]]);
 });
 
 test("without the leader's program, or without an answer, it is not offered", async () => {

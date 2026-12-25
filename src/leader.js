@@ -9,18 +9,18 @@ export const request = (words, project) => `${project ? `This is for the project
 
 /**
  * Returns { state, look, write, file, discard }. `ask` is door().ask of src/key.js, `later(f, ms)` calls f then, and `changed()` is called
- * after each change. `state` is one object for good:
+ * after each change. `busy` says that the page before this one was waiting for a reply. `state` is one object for good:
  *   can      whether this computer has the leader's program; null: not known yet
  *   busy     it is writing, and `raw` is what came so far
  *   said     its last reply { text, error }, null before there is one
  *   cards    the drafts of that reply that nobody sent or threw away
  *   earlier  the draft of a talk from before this page was opened, or null
  */
-export function createLeader({ ask, later, changed }) {
-  const state = { can: null, busy: false, raw: "", said: null, cards: [], earlier: null };
+export function createLeader({ ask, later, changed, busy = false }) {
+  const state = { can: null, busy, raw: "", said: null, cards: [], earlier: null };
   const set = (more) => (Object.assign(state, more), changed());
   const openIn = (message) => (message?.proposals ?? []).filter((p) => p.status === "open");
-  let mine = false; // whether the last reply was to this page
+  let mine = busy; // whether the last reply was to this page
 
   function heard(message) {
     const bad = message.proposals.find((p) => p.status === "invalid"), cards = openIn(message);
@@ -39,13 +39,13 @@ export function createLeader({ ask, later, changed }) {
     }
     state.can = said.leader;
     if (state.busy && last) return heard(last);
-    set({ earlier: mine ? null : openIn(last).find((c) => c.kind === "order") ?? null });
+    set({ earlier: mine ? state.earlier : openIn(last).find((c) => c.kind === "order") ?? null });
   }
 
   async function write(text) {
     if (state.busy) return;
     mine = true;
-    set({ busy: true, raw: "", said: null, cards: [], earlier: null });
+    set({ busy: true, raw: "", said: null, cards: [] });
     const res = await ask("/api/chat", { body: { text } }).catch(() => null);
     if (!res?.ok) return set({ busy: false, said: { text: "", error: res ? (await res.json().catch(() => null))?.error ?? `The page’s server answers ${res.status}.` : NO_SERVER } });
     try {
@@ -61,7 +61,9 @@ export function createLeader({ ask, later, changed }) {
     } catch {
       // the stream ended early, which the next line says
     }
-    if (state.busy) set({ busy: false, said: { text: "", error: BROKE_OFF } });
+    if (!state.busy) return;
+    mine = false; // what still comes is offered at the next look
+    set({ busy: false, said: { text: "", error: BROKE_OFF } });
   }
 
   const decide = async (id, what) => {

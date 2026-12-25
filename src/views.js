@@ -1,7 +1,7 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, knowsWaits, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, nowDoing, timing, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
+import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, nowDoing, timing, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
@@ -177,7 +177,7 @@ export function issuePage(s, ui, key) {
   const on = at >= 0 && !settles(s, i) ? button(onward(s, ui, i) ? "Next" : "Back to Today", "onward", { kind: m.main ? "" : "solid", tip: onward(s, ui, i) ? "Leave this one as it is and go on" : "" }) : "";
   const acts = on ? on + main : m.side.map((x) => moveButton(i, x)).join("") + main;
   const times = { needs: i.since !== null && `waits for ${age(s, i.since)}`, done: i.doneAt !== null && `finished ${ago(s, i.doneAt)}` }[i.state] ?? by;
-  return { title: i.title, own: true, back: at >= 0 ? ["Today", "#/"] : [p.name, `#/p/${p.id}`], tools: walk + (ui.room === "phone" ? "" : acts) + (m.more.length ? more(i) : ""), bottom: ui.room === "phone" ? acts : "", body: `<article class="issue is-${k}" data-key="${esc(key)}" data-issue="${esc(key)}">
+  return { title: i.title, own: true, back: at >= 0 ? ["Today", "#/"] : [p.name, `#/p/${p.id}`], tools: walk + (ui.room === "phone" ? "" : acts) + (m.more.length ? more(i) : ""), bottom: ui.room === "phone" ? acts : "", body: `<article class="issue is-${k}" data-key="${esc(key)}" data-issue="${esc(key)}" data-saw="${esc(sawOf(i))}">
     <header><p class="meta">${state(i)}<small>${[`<a href="#/p/${esc(p.id)}">${esc(p.name)}</a>`, esc(i.label), ui.room === "phone" ? "" : times].filter(Boolean).join(", ")}</small>${signed(s, i)}</p><h1 tabindex="-1" class="${i.title.length > 110 ? "long" : ""}">${inline(i.title)}</h1></header>
     <div class="cols"><div class="head">${head}</div><aside class="proof">${i.unsure ? verdict("question", "", "Not certain", `<p>${inline(i.unsure)}</p>`) : ""}${side}</aside><div class="tail">${tail}</div></div></article>` };
 }
@@ -213,16 +213,16 @@ function review(s, ui, i) {
     side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(i)}${testNote(i)}${outNote(i)}`,
     tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${r.says ? noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
 }
-/** The choices stand with what they answer, on every width, and the person's own words under them. */
+/** The choices stand with what they answer, on every width, and the person's own words under them. Those of another question are other buttons and another field, so that no click and no word that was meant for one lands in the next. */
 function choices(s, ui, i, lean, says, send, act) {
-  const all = movesOf(s, i).answers, xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length;
-  return `${xs.length ? `<div class="choices">${xs.map((a) => `<button type="button" class="choice" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this. ${inline(lean)}</small>` : ""}</button>`).join("")}</div>` : ""}
-    ${i.move?.phase === "unsure" && ui.drafts[i.key] ? `<div class="write"><label for="own">What you wrote</label>${field(ui, i.key, act)}</div><p class="note">${esc(i.move.why)}</p>` : !own ? (xs.length ? "" : `<p class="note">${i.move && i.move.phase !== "failed" ? "Your answer is on its way." : `SIA takes no answer to this here. ${canNow(s, ui, i)}`}</p>`) : `<div class="write"><label for="own">${xs.length ? "Or in your own words" : says}</label>${field(ui, i.key, act)}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
+  const all = movesOf(s, i).answers, xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length, saw = esc(sawOf(i));
+  return `${xs.length ? `<div class="choices" data-key="c${saw}">${xs.map((a) => `<button type="button" class="choice" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this. ${inline(lean)}</small>` : ""}</button>`).join("")}</div>` : ""}
+    ${!own ? (xs.length ? "" : `<p class="note">SIA takes no answer to this here. ${canNow(s, ui, i)}</p>`) : `<div class="write" data-key="w${saw}"><label for="own">${xs.length ? "Or in your own words" : says}</label>${ownField("own", sawOf(i), wroteTo(ui, i), { more: `data-id="${esc(i.key)}" data-send="${act}"` })}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
 }
 /** What a person can do now with something that waits and cannot be decided here. */
 const canNow = (s, ui, i) => { const { main } = movesOf(s, i), next = onward(s, ui, i); return `${main?.act === "type" ? "A command in your terminal does it" : main ? `You can open ${main.label.endsWith("GitHub") ? "it on GitHub" : "its page"}` : "You can only read it"}${next ? `${main ? ", or" : " and"} go on to the next one` : ""}.`; };
-/** How much of a text stands open above the choices, about twelve lines. A longer one folds, so that they are never pushed out of sight. */
-const OPEN = 1000;
+/** How much of a text stands open above the choices, about twenty lines. A longer one folds, so that they are never pushed out of sight. */
+const OPEN = 1700;
 /** All that an answer depends on stands above the choices. SIA's whole text does where it says more than the question, the reason and the choices, and with it what of the advice it does not have. */
 function question(s, ui, i, p, said) {
   const q = i.need, id = i.key, why = q.why ?? "", starts = q.item?.starts, beside = q.lean && !saysMore(q) && why.length <= 280 && sameText(why, plain(why)); // a short reason stands with the choice that it is for
@@ -254,7 +254,6 @@ function waitingIdea(s, ui, i) {
   return { head: `${why}${asked(ui, i)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes through the Line ${esc(l.name)}`, `<p>${steps}.${l.usual ? ` Usually ${l.usual} min.` : ""}</p>`) : ""}`, tail: `${files(i)}${past(s, i, true)}` };
 }
 
-const field = (ui, id, act) => `<textarea class="fit" rows="2" id="own" data-draft="${esc(id)}" data-send="${act}" data-value="${esc(ui.drafts[id] ?? "")}">${esc(ui.drafts[id] ?? "")}</textarea>`;
 /** Why the last click there did nothing. It stands where the click was, and the words stay in the field. */
 export const wrong = (ui, at) => (ui.wrong?.at === at ? `<p class="wrong" role="alert" data-key="wrong">${icon("failed")}<span>${esc(ui.wrong.text)}</span></p>` : "");
 

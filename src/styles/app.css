@@ -131,6 +131,7 @@ main:has(> .banner) { padding-top: 0; }
 .banner { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-xs) var(--s-sm); padding: var(--s-sm) var(--s-md); margin-bottom: var(--s-sm); border-radius: var(--r-md); background: var(--group); }
 .banner > span:not(.acts) { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
+.banner textarea { margin-top: var(--s-snug); }
 .banner .icon { color: var(--wait); }
 
 /* ---- Sections and rows */
@@ -430,7 +431,7 @@ dialog::backdrop { background: var(--veil); }
 .reading h3 { font: var(--t-section); margin-bottom: var(--s-md); }
 .lines-in { display: grid; gap: var(--s-snug); justify-items: start; }
 .lines-in > div { display: flex; gap: var(--s-xs); width: 100%; }
-.like { color: var(--ink-2); }
+.like { color: var(--ink-2); margin-block: var(--s-md); }
 .like .btn { margin-inline: var(--s-xs) 0; }
 .writes { margin-block: var(--s-md); }
 .writes .note { display: flex; align-items: center; gap: var(--s-snug); }

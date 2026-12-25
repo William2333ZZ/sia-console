@@ -7,6 +7,7 @@ import * as over from "../src/over.js";
 import { COMMANDS } from "../src/buttons.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
+import { sawOf } from "../src/work.js";
 import { NOW, min, stateOf, empty, unread, uiOf, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
@@ -16,10 +17,13 @@ const VOID = ["br", "hr", "input", "path", "rect", "circle"];
 /** What must be true of all HTML that the page makes. */
 function sound(html, where = "") {
   assert.doesNotMatch(words(html), /\b(undefined|null|NaN|Infinity)\b|\[object/, where);
-  const open = [];
+  const open = [], keysIn = [new Set()]; // morph.js takes two neighbours with one key for one element
   for (const [tag, end, name, self] of html.matchAll(/<(\/?)([a-z][\w]*)(?:"[^"]*"|[^">])*?(\/?)>/g)) {
-    if (end) assert.equal(open.pop(), name, `${where}: ${tag} closes something else`);
-    else if (!self && !VOID.includes(name)) open.push(name);
+    if (end) { assert.equal(open.pop(), name, `${where}: ${tag} closes something else`); keysIn.pop(); continue; }
+    const key = / data-key="([^"]*)"/.exec(tag)?.[1];
+    assert.ok(!key || !keysIn.at(-1).has(key), `${where}: twice ${key}`);
+    keysIn.at(-1).add(key);
+    if (!self && !VOID.includes(name)) { open.push(name); keysIn.push(new Set()); }
   }
   assert.deepEqual(open, [], `${where}: left open`);
   for (const [, does] of html.matchAll(/data-do="([^"]*)"/g)) assert.ok(DOES.has(does), `${where}: no click does "${does}"`);
@@ -51,7 +55,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", by: bad, text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
-  const ui = { drafts: { "#1": bad }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, ask: { text: bad, project: "my-app" }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
+  const ui = { drafts: { [sawOf(s.issues[0])]: { text: bad, name: "#1", asks: bad }, gone: { text: bad, name: bad, asks: bad } }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, asides: [{ id: bad, text: bad }], ask: { id: "a", text: bad, project: "my-app", talks: true }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
   const pages = [...VIEWS.map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   for (const html of pages) assert.doesNotMatch(html, /<img|<b data-do/);
@@ -311,9 +315,9 @@ test("everything that a question says stands above its choices", () => {
   assert.match(words(start.split('<div class="choices"')[0]), /What SIA Proposed .* It deletes the old list\./, "a yes starts all of it");
 });
 
-test("a text of about twelve lines stands whole above the choices, a longer one is folded with Read All above them", () => {
+test("a text of about twenty lines stands whole above the choices, a longer one is folded with Read All above them", () => {
   const head = (lines) => { const why = Array.from({ length: lines }, (_, k) => `${k + 1}. A reason with a few words.`).join("\n"); return at(stateOf({ issues: [question(1, { why, whole: `Which format?\n\n${why}\n\nChoices:\n- Text\n- JSON` })] }), "#/i/#1").html.split('<div class="choices"')[0]; };
-  assert.doesNotMatch(head(12), /Read All/);
+  assert.doesNotMatch(head(16), /Read All/);
   assert.match(head(30), /class="text +folded"[\s\S]*30[\s\S]*Read All/);
 });
 
@@ -324,8 +328,31 @@ const move = (more) => ({ id: 1, name: "answer", key: "#1", project: "my-app", t
 test("a move that did not reach SIA: on every page what and why, and the issue is back with the person's words", () => {
   const s = stateOf({}, { moves: [move()] });
   for (const hash of ["#/", "#/next", "#/i/#6"]) assert.match(at(s, hash).says, /Your answer on #1 did not reach SIA\. SIA says no\. Try Again Put Away/, hash);
-  assert.match(at(s, "#/i/#1", { drafts: { "#1": "My own words" } }).html, /id="own"[^>]*>My own words</);
+  assert.match(at(s, "#/i/#1", { drafts: { [sawOf(s.issues[0])]: { text: "My own words" } } }).html, /id="own"[^>]*>My own words</);
   assert.match(at(s, "#/").says, /This did not reach SIA: SIA says no\./);
+});
+
+test("words to a question that is gone stand on every page, once, with a way to copy them", () => {
+  const drafts = { gone: { text: "Text, <please>", name: "#1", asks: "Which format?" } }, waits = question(1), of = { [sawOf(waits)]: { text: "Text, <please>", name: "#1", asks: "Which format?" } };
+  for (const hash of ["#/", "#/next", "#/i/#1"]) {
+    const { says, html } = at(stateOf(), hash, { drafts });
+    assert.match(says, /What you wrote was not sent\. It was for “Which format\?” on #1, which does not wait for you any more\. Text, <please> Copy Put Away/, hash);
+    assert.equal([...html.matchAll(/<textarea[^>]*data-draft="gone"/g)].length, 1, hash);
+  }
+  assert.doesNotMatch(at(stateOf({ issues: [waits] }), "#/next", { drafts: of }).says, /What you wrote/, "its question still stands, and the words are in its field");
+  const sent = move({ was: waits, wrote: "Text, <please>", body: { text: "Text, <please>" }, phase: "sending" }), s = (m) => stateOf({ issues: [working(1)] }, { moves: [m] });
+  assert.doesNotMatch(at(s(sent), "#/", { drafts: of }).says, /What you wrote/, "they are on their way");
+  const { says } = at(s({ ...sent, phase: "failed" }), "#/", { drafts: of });
+  assert.match(says, /did not reach SIA\. SIA says no\. Put Away What you wrote was not sent/);
+  assert.equal(says.split("Text, <please>").length, 2, "once");
+  assert.doesNotMatch(at(unread(), "#/", { drafts }).says, /What you wrote/, "nothing is known yet");
+});
+
+test("a failed answer is offered again only for the question that it answered", () => {
+  const says = (issues, more) => at(stateOf({ issues }, { moves: [move(more)] }), "#/").says;
+  assert.match(says([question(1)]), /did not reach SIA\. SIA says no\. Try Again Put Away/);
+  assert.match(says([question(1, { item: { ...question(1).need.item, digest: "another" } })]), /did not reach SIA\. SIA says no\. It said: “Text” Put Away/);
+  assert.match(says([question(1)], { unknown: true }), /Your answer on #1 is not in SIA’s records\./);
 });
 
 test("a refused answer that nothing asks for any more is still there to read", () => {
@@ -388,7 +415,7 @@ test("where asking starts nothing, the sheet says that it waits for a yes and wi
 });
 
 test("the leader: offered only where it is there; its draft and its question are in the sheet", () => {
-  const s = stateOf(), leader = uiOf().leader, asks = (l, a = {}) => words(sound(over.ask(s, uiOf("#/", { ask: { text: "Sort it", project: "my-app", ...a }, leader: { ...leader, ...l } }))));
+  const s = stateOf(), leader = uiOf().leader, asks = (l, a = {}) => words(sound(over.ask(s, uiOf("#/", { ask: { text: "Sort it", project: "my-app", talks: true, ...a }, leader: { ...leader, ...l } }))));
   assert.doesNotMatch(asks({ can: null }), /Let SIA|Claude Code is not/);
   assert.match(asks({ can: false }), /Claude Code is not on this computer/);
   assert.match(asks({ can: true }), /Let SIA Write It/);
@@ -405,6 +432,23 @@ test("what would be sent: the draft that SIA wrote, or the person's words with w
   assert.deepEqual(over.asking(s, { text: "Sort the list. Please!", project: "my-app" }), { project: "my-app", title: "Sort the list", ask: "Sort the list. Please!", doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."] });
   assert.deepEqual(over.asking(s, { text: "x", project: "my-app", card: { title: " Sort ", body: " All " } }), { project: "my-app", title: "Sort", ask: "All", doneWhen: [] });
   for (const a of [{ text: "x", project: "" }, { text: " ", project: "my-app" }, { text: "x", project: "my-app", card: { title: "", body: "b" } }]) assert.equal(over.asking(s, a), null);
+});
+
+test("what the person and SIA wrote for a wish is all there: words since the draft, their own ones, and what made room", () => {
+  const s = stateOf(), card = { id: "p", title: "Sort by date", body: "All of it" }, a = { id: "a", text: "Sort it, please", asked: "Sort it", project: "my-app", card };
+  assert.equal(over.asking(s, a).ask, "All of it\n\n## In my own words\n\nSort it, please");
+  assert.equal(over.asking(s, { ...a, text: "Sort it" }).ask, "All of it");
+  assert.equal(over.asking(s, { ...a, own: true }).ask, "Sort it, please");
+  const says = (ask, more = {}) => words(sound(over.ask(s, uiOf("#/", { ask, ...more }))));
+  assert.match(says(a), /You changed your own words after SIA wrote this\. They go along, below the issue\. Use My Own Words Instead/);
+  assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*What SIA Gets/);
+  const note = { id: "n", kind: "note", title: "A thought", body: "Later", where: "me/goal" };
+  assert.match(says({ ...a, card: null, note }), /File It It becomes an issue of me\/goal\. Use My Own Words Instead/);
+  assert.match(says({ ...a, card: null, note, own: true }), /SIA wrote “A thought” for this\. Use What SIA Wrote .*Send$/);
+  assert.match(says(a, { asides: [{ id: "b", text: "A red\nbutton" }] }), /You did not send “A red button” yet\. Open It Throw It Away/);
+  const leader = { ...uiOf().leader, can: true, cards: [{ ...card, id: "q", title: "For another one", kind: "order" }] };
+  assert.match(says(a, { leader }), /You did not send what SIA wrote for you earlier, “For another one”/);
+  assert.match(says({ ...a, talks: false }, { leader: { ...leader, busy: true } }), /SIA is still writing out something else that you asked for/);
 });
 
 test("the SIA menu: how SIA does, the theme as one choice of three, and Stop behind a second click", () => {

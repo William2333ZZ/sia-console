@@ -52,7 +52,8 @@ Then open the link that it prints.
 | An issue | What it needs from you, what you asked for, what changed, and what happened so far. |
 
 Click, and it is done: a line says what you did, and for nine seconds Undo takes it back. Then it goes to SIA. What SIA does not
-take stays on the page with the reason and your words, until you try again or put it away.
+take stays on the page with the reason and your words, until you try again or put it away. What you wrote and did not send stays too,
+also when SIA asks something else by then, or when you load the page again.
 
 **Ask for Something…** takes what you want in your own words. With Claude Code on your computer, "Let SIA Write It" makes an issue
 of them, which you can change before you send it. That uses some of your Claude plan. Nothing else on the page calls a model.

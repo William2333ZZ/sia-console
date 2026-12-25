@@ -173,10 +173,10 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - **Row.** The whole row opens the issue. Its buttons act at once and can be undone. An answer stands in a row only when the row shows all that it depends on. Else the row shows the first sentence and opens the issue, and so do the keys.
 - **Signature.** In a list: what was decided, the reason, the name, the way back. In a row: the name alone in `violet`, which opens the reason. Taken back, a line goes through the name.
 - **Verdict.** A symbol, a few words, one sentence behind them. The proof of a finished change is a column of these: first what is left open and what is not known, then what speaks for it.
-- **Notice.** What was just done, the name of the issue as a link, and Undo. It floats at the bottom. On a phone it would cover the proof of the next issue, so there it stands above it in the page until the person goes on. A phone gets no hints about keys.
+- **Notice.** What was just done, the name of the issue as a link, and Undo until it is sent. It floats at the bottom. On a phone it would cover the proof of the next issue, so there it stands above it in the page until the person goes on. A phone gets no hints about keys.
 - **State.** A symbol and a word, never a colour alone.
 - **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. The button that opens it ends with "…".
-- **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. When more than three things could not be read, two are shown and the rest is asked for.
+- **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. Words to a question that is gone stand there in a field, with Copy. When more than three things could not be read, two are shown and the rest is asked for.
 - **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button. Where nobody asks for the words any more, the banner still has them.
 - **Quote.** What an agent wrote stands on a ground of its own with a line around it, so that it cannot pass for the words of SIA.
 
@@ -187,7 +187,8 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - Do let every act be undone, and then do not ask before it. Where SIA cannot undo it, offer no Undo and promise none. To stop SIA is the one thing that asks first.
 - Do offer only what SIA can carry out for this issue now, in every button, menu and key. Where the person has to go elsewhere, one button takes them there or shows the command.
 - Do keep the line breaks of a text that somebody decides on, and never cut it on the page of its issue.
-- Don't let a held key do a move twice.
+- Don't let a held key do a move twice, or a key answer what nobody can have read yet.
+- Don't let a word go that somebody wrote, unless exactly that text was sent.
 - Don't fill a second button in one view.
 - Don't put a colour on a surface to decorate it.
 - Don't use the serif for anything but the name.

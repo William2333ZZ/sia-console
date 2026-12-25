@@ -1,8 +1,8 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
-import { needsYou, queued, nameOf } from "./work.js";
-import { esc, inline, link, find, project, plain, icon, tool, button, typed, many, when } from "./parts.js";
-import { mayAny, sia } from "./buttons.js";
+import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
+import { esc, inline, link, find, project, plain, icon, tool, button, typed, ownField, many, when } from "./parts.js";
+import { mayAny, movesOf, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
 
@@ -32,20 +32,30 @@ function sidebar(s, ui) {
 
 const DID = { answer: "Your answer", accept: "Your yes", retry: "Your yes", dismiss: "Your no", drop: "Your no", hold: "Your stop", restore: "Your change", first: "Your change", ask: "What you asked for", pause: "The pause", unpause: "The end of the pause" };
 /** What a person did and SIA did not get, or nobody knows. It stands on every page until they try again or put it away. */
-function moveBanner(s, m) {
-  const i = find(s, m.key), about = i ? ` on <a href="${link(i)}">${inline(nameOf(i))}</a>` : m.title ? `, “${inline(m.title)}”,` : "", failed = m.phase === "failed";
-  const again = m.name === "ask" || !i || i.can.includes(m.name), wrote = again ? "" : m.body?.text ?? m.body?.reason; // without a field to go back to, the words stand here
+function moveBanner(s, ui, m) {
+  const i = issueOf(s, m), about = i ? ` on <a href="${link(i)}">${inline(nameOf(i))}</a>` : m.title ? `, “${inline(m.title)}”,` : "", failed = m.phase === "failed";
+  const again = m.name === "ask" || !m.was || (standsFor(i, m) && i.can.includes(m.name)), wrote = again || (m.wrote && ui.drafts[sawOf(m.was)]) ? "" : m.body?.text ?? m.body?.reason; // where they stand in a field, they are not said here
   const acts = failed ? `<span class="acts">${again ? button(m.name === "ask" ? "Open It Again…" : "Try Again", "again", { data: `data-m="${m.id}"` }) : ""}${button("Put Away", "forget", { kind: "plain", data: `data-m="${m.id}"` })}</span>` : "";
-  return one(failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${failed ? "did not reach SIA" : "may not have reached SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts, `m${m.id}`);
+  return one(failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${!failed ? "may not have reached SIA" : m.unknown ? "is not in SIA’s records" : "did not reach SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts, `m${m.id}`);
 }
-const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" ${key ? `data-key="${key}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
+/** Whether the person's words to it have a place on its page. */
+const takesWords = (s, i) => movesOf(s, i).answers.some((m) => ["reply", "refuse"].includes(m.act));
+/** What the person wrote to a question that is gone, with nothing of it sent: the words stand here, whole, until the person puts them away. */
+function strays(s, ui) {
+  if (s.asOf === null) return "";
+  const has = (saw) => s.issues.some((i) => sawOf(i) === saw && takesWords(s, i)) || s.moves.some((m) => m.was && sawOf(m.was) === saw && ["waiting", "sending", "unsure"].includes(m.phase));
+  return Object.entries(ui.drafts).filter(([saw, d]) => d.text.trim() && !has(saw)).map(([saw, d]) => { const data = `data-saw="${esc(saw)}"`;
+    return one("question", `<b>What you wrote was not sent.</b> It was for “${inline(d.asks)}”${d.name ? ` on ${inline(d.name)}` : ""}, which does not wait for you any more.${ownField("", saw, d.text, { more: `aria-label="What you wrote"` })}`, `<span class="acts">${button("Copy", "copy", { data, name: "Copy what you wrote" })}${button("Put Away", "wordsGone", { kind: "plain", data })}</span>`, `d${saw}`); }).join("");
+}
+const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" ${key ? `data-key="${esc(key)}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, off = running === false && s.projects.length > 0, setup = s.projects.length ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
   const trouble = s.trouble.filter((t) => s.projects.length || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${t.project && project(s, t.project) ? `${esc(project(s, t.project).name)}: ` : ""}${inline(t.text)}</b> ${t.since ? `What you see is from ${when(s, t.since)}.` : "So the page does not know it."}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
-    ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, m)),
+    ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),
+    strays(s, ui),
     s.home?.viewOnly ? one("lock", `<b>You can only look here.</b> ${esc(s.home.viewOnly)}`) : "",
     setup ? one("failed", `${inline(setup.text)}${typed(setup.command)}`) : "",
     off ? one("failed", `<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.${s.home?.command ? ` Start it in a terminal, and leave that open:${typed(sia(s, "serve"))}` : ""}`) : "",

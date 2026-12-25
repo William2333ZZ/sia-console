@@ -1,7 +1,7 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
-import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, button, tool, typed, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
+import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, button, tool, typed, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, sia, COMMANDS } from "./buttons.js";
 import { connectSays, wrong } from "./views.js";
 
@@ -20,10 +20,24 @@ const common = (a, b) => { const x = telling(a); return [...telling(b)].filter((
 export const takers = (s) => s.projects.filter((p) => may(p, "ask"));
 const LIKE = { working: "is in work", queued: "is up next", needs: "waits for you", suggested: "is suggested" };
 
+// What a person asks for, while it is written: { id, text, project, title, doneWhen, … }. `card` is what SIA's leader wrote of it, `note` what
+// it wrote for the home's own planning, and `own` says that the person's words are sent in their place. `asked` is the text that the leader
+// was given, `talks` says that its last talk was about this, and `waits` that its reply is still to come.
+/** Whether anything in it would be missed. `given` is a text that the page wrote. */
+export const hasWords = (a) => Boolean((a.text.trim() && a.text !== a.given) || a.card || a.note || a.title || a.doneWhen || a.reply?.trim());
+export const isEdited = (card) => Boolean(card?.was) && (card.title !== card.was.title || card.body !== card.was.body);
+/** What the person wrote since the leader had their words. Its draft does not know of that. */
+const wroteSince = (a) => (a.asked === undefined || a.text.trim() === a.asked ? "" : a.text.trim());
+/** What the leader wrote that belongs to nothing here: the wish is sent, or it is from an earlier visit. */
+export const offered = (ui) => { const forms = [ui.ask, ...ui.asides].filter(Boolean); return [ui.leader.earlier, ...ui.leader.cards].find((c) => c && !forms.some((f) => (f.waits && ui.leader.busy) || [f.card?.id, f.note?.id].includes(c.id))) ?? null; };
+
 /** What would be sent now: the draft that SIA wrote, or the words as they are with what the page makes of them. null: something is missing still. */
 export function asking(s, a) {
   const p = project(s, a.project);
-  if (a.card) return a.card.title.trim() && a.card.body.trim() && p ? { project: p.id, title: a.card.title.trim(), ask: a.card.body.trim(), doneWhen: [] } : null;
+  if (a.card && !a.own) {
+    const title = a.card.title.trim(), body = a.card.body.trim(), since = wroteSince(a);
+    return title && body && p ? { project: p.id, title, ask: since ? `${body}\n\n## In my own words\n\n${since}` : body, doneWhen: [] } : null;
+  }
   if (!p || !a.text.trim()) return null;
   const d = draft(s, p.id, a.text);
   return { project: p.id, title: (a.title ?? d.title).trim() || d.title, ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
@@ -31,30 +45,34 @@ export function asking(s, a) {
 
 /** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
 function leader(ui) {
-  const { can, busy, raw, said } = ui.leader, words = ui.ask.text.trim();
+  const a = ui.ask, { can, busy, raw } = ui.leader, said = a.talks ? ui.leader.said : null, words = a.text.trim();
   if (can === false) return `<p class="note">Claude Code is not on this computer. With it, SIA can write the issue out for you.</p>`;
   if (!can) return "";
+  if (busy && !a.talks) return `<p class="note">${icon("working")} SIA is still writing out something else that you asked for. After that it can write this one.</p>`;
   if (busy) return `<div class="writes" role="status" data-key="writes"><p class="note">${icon("working")} SIA is writing…</p>${raw ? `<div class="text">${md(streamingText(raw).text)}</div>` : ""}</div>`;
   const offer = `<div class="send">${button(said ? "Let SIA Write It Again" : "Let SIA Write It", "write", { data: words ? "" : "disabled" })}<small>It makes a full issue of your words. This uses some of your Claude plan.</small></div>`;
   if (!said) return offer;
-  const again = `<div class="write"><label for="answer">${ui.ask.card ? "What should be different?" : "Your answer to SIA"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="writeReply" data-value="${esc(ui.ask.reply ?? "")}">${esc(ui.ask.reply ?? "")}</textarea>${button("Tell SIA", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
-  return `<div class="writes" data-key="writes">${said.error ? `<p class="wrong" role="alert">${icon("failed")}<span>${esc(said.error)}</span></p>` : ""}${said.text ? `<blockquote aria-label="SIA says">${md(said.text)}</blockquote>` : ""}</div>${said.text && !said.error ? again : offer}`;
+  const again = `<div class="write"><label for="answer">${a.card ? "What should be different?" : "Your answer to SIA"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="writeReply" data-value="${esc(a.reply ?? "")}">${esc(a.reply ?? "")}</textarea>${button("Tell SIA", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
+  return `<div class="writes" data-key="writes">${said.error ? `<p class="wrong" role="alert">${icon("failed")}<span>${esc(said.error)}</span></p>` : ""}${said.text ? `<blockquote aria-label="SIA says">${md(said.text)}</blockquote>` : ""}</div>${(said.text && !said.error) || a.reply ? again : offer}`;
 }
+const mineInstead = button("Use My Own Words Instead", "askOwn", { kind: "plain small" });
 /** What the draft of the leader is, where it is no issue for a project but a note for the home's own planning. */
-const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)}.</small></div></section>`;
+const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)}.</small>${mineInstead}</div></section>`;
 
 export function ask(s, ui) {
-  const a = ui.ask, p = project(s, a.project), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
+  const a = ui.ask, note = a.own ? null : a.note, p = project(s, a.project), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
   const like = now && s.issues.find((i) => i.project === p.id && LIKE[i.state] && common(i.title, `${now.title} ${a.text}`) > 1);
-  const earlier = ui.leader.earlier && !a.text && !a.card ? `<p class="like">You did not send what SIA wrote for you earlier, “${inline(ui.leader.earlier.title)}”. ${button("Open It", "cardUse", { kind: "small" })}${button("Throw It Away", "cardDrop", { kind: "plain small" })}</p>` : "";
-  const reading = a.card ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3><div class="field"><span>In short</span>${fits("cardTitle", a.card.title, undefined, "In short")}</div><div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${button("Use My Own Words Instead", "cardDrop", { kind: "plain small" })}</section>`
+  const c = offered(ui), earlier = c ? `<p class="like" data-key="earlier">You did not send what SIA wrote for you earlier, “${inline(c.title)}”. ${button("Open It", "cardUse", { kind: "small", data: `data-c="${esc(c.id)}"` })}${button("Throw It Away", "cardDrop", { kind: "plain small", data: `data-c="${esc(c.id)}"` })}</p>` : "";
+  const asides = ui.asides.map((f) => `<p class="like" data-key="f${esc(f.id)}">You did not send “${esc(short(f.card?.title || f.text || f.title || "what you began"))}” yet. ${button("Open It", "asideUse", { kind: "small", data: `data-f="${esc(f.id)}"` })}${button("Throw It Away", "asideDrop", { kind: "plain small", data: `data-f="${esc(f.id)}"` })}</p>`).join("");
+  const wrote = a.own && (a.card ?? a.note), since = !a.own && a.card && wroteSince(a), back = wrote ? `<p class="like">SIA wrote “${inline(wrote.title)}” for this. ${button("Use What SIA Wrote", "askOwn", { kind: "small" })}</p>` : "";
+  const reading = a.card && !a.own ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3><div class="field"><span>In short</span>${fits("cardTitle", a.card.title, undefined, "In short")}</div><div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${since ? `<p class="note">You changed your own words after SIA wrote this. They go along, below the issue.</p>` : ""}${mineInstead}</section>`
     : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3><div class="field"><span>In short</span>${fits("askTitle", a.title ?? now.title, undefined, "In short")}</div><div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
-  return sheet("ask", "Ask for Something", `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="What do you want?" placeholder="Say it in your own words, as you would to a colleague.">${esc(a.text)}</textarea>${earlier}
+  return sheet("ask", "Ask for Something", `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="What do you want?" placeholder="Say it in your own words, as you would to a colleague.">${esc(a.text)}</textarea>${earlier}${asides}
     <label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>
-    ${leader(ui)}${a.note ? noteCard(a.note) : reading}
+    ${leader(ui)}${back}${note ? noteCard(note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${LIKE[like.state]}.</p>` : ""}
-    ${starts || a.note ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
-  a.note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
+    ${starts || note ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
+  note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 
 /** What fits the typed words, in groups. The `id` of a hit says what it does, so that the one that was chosen stays chosen while the list changes. */
@@ -94,7 +112,7 @@ const moveItem = (i, keys) => (m) => ({ label: inline(m.label), act: m.act, key:
 
 const card = (title, inside, kind = "") => `<div class="card ${kind}" role="dialog" aria-label="${title}"><h2>${title}</h2>${inside}</div>`;
 /** A few words of the person, beside what they are about. */
-const wordsCard = (ui, i, { title, note, act, label, text }) => card(title, `<p class="note">${note}</p><textarea rows="4" id="reply" data-draft="${esc(i.key)}" data-send="${act}" data-text="${esc(text)}" data-value="${esc(ui.drafts[i.key] ?? "")}" aria-label="${title}">${esc(ui.drafts[i.key] ?? "")}</textarea>${wrong(ui, i.key)}<footer>${button("Cancel", "popShut")}${button(esc(label), act, { kind: "solid", data: `${on(i)} data-text="${esc(text)}"`, tip: "Send your words", key: "⌘↩" })}</footer>`, "reply");
+const wordsCard = (ui, i, { title, note, act, label, text }) => card(title, `<p class="note">${note}</p>${ownField("reply", sawOf(i), wroteTo(ui, i), { rows: 4, more: `data-id="${esc(i.key)}" data-send="${act}" data-text="${esc(text)}" aria-label="${title}"` })}${wrong(ui, i.key)}<footer>${button("Cancel", "popShut")}${button(esc(label), act, { kind: "solid", data: `${on(i)} data-text="${esc(text)}"`, tip: "Send your words", key: "⌘↩" })}</footer>`, "reply");
 /** Why SIA wants this from a terminal, by the command. */
 const TYPED = { approve: "SIA takes this yes only from a terminal. The page shows it a few seconds later.", resume: "SIA goes on with this from a terminal. The page shows it a few seconds later.", "kernel-pending": "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no." };
 const THEMES = { system: "As the System", light: "Light", dark: "Dark" };
@@ -109,7 +127,8 @@ export const POPS = {
     return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk")], `<p class="status"><b>${says}</b>${plan ? `<small>${plan.used}% of the ${esc(plan.program)} plan used, renews ${esc(plan.resets)}</small>` : ""}</p>`); },
   why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
     `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${d.by ? `<small>${esc(d.by)}</small>` : ""}${backButton(s, d)}</div></div>`; },
-  refuse: (s, ui, { id, text }) => { const i = find(s, id); return i?.need?.kind === "question" ? wordsCard(ui, i, { title: "Why Not?", note: "SIA wants a reason with a no.", act: "refuseText", label: text, text }) : ""; },
+  /** It stays with the question that it was opened for. When SIA asks something else, it is gone, and the words stand above the view. */
+  refuse: (s, ui, { id, saw, text }) => { const i = saw === undefined ? find(s, id) : s.issues.find((x) => x.need && sawOf(x) === saw); return i?.need?.kind === "question" ? wordsCard(ui, i, { title: "Why Not?", note: "SIA wants a reason with a no.", act: "refuseText", label: text, text }) : ""; },
   type: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i).main; return m?.act === "type" ? card("In Your Terminal", `<p class="note">${TYPED[m.cmd.split(" ")[0]]}</p>${typed(sia(s, m.cmd))}`) : ""; },
   wrong: (s, ui, { text }) => card("That Did Not Work", `<p class="note">${esc(text)}</p><footer>${button("OK", "popShut")}</footer>`),
 };
