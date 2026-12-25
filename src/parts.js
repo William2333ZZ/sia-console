@@ -50,7 +50,7 @@ export const isAsked = (i) => i.need?.kind === "question" && !i.begun && asks(i)
 export const NO_REASON = "SIA gave no reason.";
 
 // ---- The goal, in its words. SIA's own is kept in a repository of its own.
-export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? `Its goal is kept in <code>${esc(p.goal.repo)}</code>` : p.id === SIA_ITSELF ? "SIA’s work on itself" : "No goal yet");
+export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? `Its goal is kept in <code>${esc(p.goal.repo)}</code>` : p.id === SIA_ITSELF ? "SIA’s work on itself" : p.goal.text === "" ? "No goal yet" : "Its goal is not known here");
 
 // ---- Work on its way.
 export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { name: "", usual: null, steps: [] };

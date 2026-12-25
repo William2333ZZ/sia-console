@@ -426,7 +426,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
     "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
-    "goal": { "text": "…", "conditions": [], "repo": null },        // repo: where SIA's own goal is
+    "goal": { "text": "…", "conditions": [], "repo": null },        // text: "" is no goal. repo: where SIA's own goal is
     "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"

@@ -264,6 +264,12 @@ test("a move that did not reach SIA: on every page what and why, and the issue i
   assert.match(at(s, "#/").says, /This did not reach SIA: SIA says no\./);
 });
 
+test("a refused answer that nothing asks for any more is still there to read", () => {
+  const { says, html } = at(stateOf({ issues: [working(1)] }, { moves: [move({ body: { text: "By <month>, please" } })] }), "#/next");
+  assert.match(says, /did not reach SIA\. SIA says no\. It said: “By <month>, please” Put Away/);
+  assert.doesNotMatch(html, /data-do="again"/);
+});
+
 test("a move of which nobody knows whether it arrived keeps the words, and offers nothing until it is known", () => {
   const s = stateOf({ issues: [question(1), queued(6)] }, { moves: [move({ phase: "unsure", why: "Whether SIA has it shows soon." })] });
   assert.match(at(s, "#/next").says, /Your answer.* may not have reached SIA\. Whether SIA has it shows soon\./);

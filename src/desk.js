@@ -13,22 +13,27 @@ const orNull = (text) => text || null;
 
 const isAbout = (item, order, run) => (item.order !== null && item.order === order) || (item.run !== null && item.run === run);
 
-/** A Run that is not over as an issue, where no list has one for it: GitHub could not be read, or SIA works on something without an issue. */
+/** A Run as an issue, where no list has one for it: GitHub could not be read, or SIA works on something without an issue. */
 function issueOfRun(run, items, serial) {
   const about = items && items.filter((it) => isAbout(it, run.order, run.id));
   const known = about?.length || items?.every((it) => it.run !== null); // an item without a Run may be about this one
+  const over = OVER.includes(run.state);
   return {
-    order: orNull(run.order), number: orderOf(run.order)?.n ?? null, title: run.title, body: null, whole: null, labels: [], author: null, opened: null, closed: null, url: orNull(run.url), from: null, approved: null,
+    order: orNull(run.order), number: orderOf(run.order)?.n ?? null, title: run.title, body: null, whole: null, labels: [], author: null, opened: null, closed: over ? run.ended : null, url: orNull(run.url), from: null, approved: null,
     run: { id: run.id, state: run.state },
-    stands: standing({ open: true, closedAs: null, labels: [], seen: true, approval: null, held: null, run, items: known ? about : null, serial }),
+    stands: standing({ open: !over, closedAs: null, labels: [], seen: true, approval: null, held: null, run, items: known ? about : null, serial }),
   };
 }
 
-/** Everything that the lists of issues hold and SIA has a part in, and the Runs that are not over and are in none of them: [{ project, issue }]. */
-function allIssues(issues, runs, items, serial) {
+/**
+ * Everything that the lists of issues hold and SIA has a part in, and the Runs that are in none of them: [{ project, issue }]. Of the
+ * ones that are over only the last of an Order that did the work, where there is no list to say more.
+ */
+function allIssues(issues, runs, items, serial, orders) {
   const lists = issues.projects.flatMap((p) => list(p.issues).map((issue) => ({ project: p.id, issue })));
   const has = (r) => lists.some(({ issue }) => issue.run?.id === r.id || (r.order && issue.order === r.order));
-  const others = [...runs.values()].filter((r) => !r.picking && !OVER.includes(r.state) && !has(r));
+  const did = (r) => r.state === "succeeded" && orders.some((o) => o.run === r.id) && issues.projects.some((p) => p.id === r.agency && !p.issues);
+  const others = [...runs.values()].filter((r) => !r.picking && (!OVER.includes(r.state) || did(r)) && !has(r));
   return [...lists.filter(({ issue }) => issue.stands.state !== "outside"), ...others.map((r) => ({ project: r.agency || null, issue: issueOfRun(r, items, serial) }))];
 }
 
@@ -51,7 +56,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
 export function desk({ issues, live, inbox, trees = {}, home, pause = null, able = {}, visit = null, now }) {
   const vm = viewOf(live, now);
   const [runs, lines, facts] = [runsIn(live, vm), linesOf(live, vm), live?.desk ?? null];
-  const all = allIssues(issues, runs, inbox.items, home.serial);
+  const all = allIssues(issues, runs, inbox.items, home.serial, list(live?.orders));
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
@@ -141,7 +146,7 @@ function projectsOf({ issues, trees, home, out, lines, issueOf, able }) {
       lines: line ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && (line.delivers === "pr" ? "ask" : "sia"),
-      goal: { text: about?.goal ?? null, conditions: [], repo: id === SIA_ITSELF ? home.goalRepo ?? null : null },
+      goal: { text: about ? about.goal ?? "" : null, conditions: [], repo: id === SIA_ITSELF ? home.goalRepo ?? null : null },
       worktrees: look
         ? [
             ...list(look.own?.trees).filter((t) => !t.gone).map((t) => ({ branch: t.branch, folder: t.folder, changed: t.unsaved, yours: true, issue: null })),

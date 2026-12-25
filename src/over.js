@@ -53,7 +53,7 @@ export function ask(s, ui) {
     <label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>
     ${leader(ui)}${a.note ? noteCard(a.note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${LIKE[like.state]}.</p>` : ""}
-    ${starts ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
+    ${starts || a.note ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
   a.note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 

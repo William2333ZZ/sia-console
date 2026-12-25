@@ -34,8 +34,9 @@ const DID = { answer: "Your answer", accept: "Your yes", retry: "Your yes", dism
 /** What a person did and SIA did not get, or nobody knows. It stands on every page until they try again or put it away. */
 function moveBanner(s, m) {
   const i = find(s, m.key), about = i ? ` on <a href="${link(i)}">${inline(nameOf(i))}</a>` : m.title ? `, “${inline(m.title)}”,` : "", failed = m.phase === "failed";
-  const acts = failed ? `<span class="acts">${m.name === "ask" || !i || i.can.includes(m.name) ? button(m.name === "ask" ? "Open It Again…" : "Try Again", "again", { data: `data-m="${m.id}"` }) : ""}${button("Put Away", "forget", { kind: "plain", data: `data-m="${m.id}"` })}</span>` : "";
-  return one(failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${failed ? "did not reach SIA" : "may not have reached SIA"}.</b> ${esc(m.why)}`, acts, `m${m.id}`);
+  const again = m.name === "ask" || !i || i.can.includes(m.name), wrote = again ? "" : m.body?.text ?? m.body?.reason; // without a field to go back to, the words stand here
+  const acts = failed ? `<span class="acts">${again ? button(m.name === "ask" ? "Open It Again…" : "Try Again", "again", { data: `data-m="${m.id}"` }) : ""}${button("Put Away", "forget", { kind: "plain", data: `data-m="${m.id}"` })}</span>` : "";
+  return one(failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${failed ? "did not reach SIA" : "may not have reached SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts, `m${m.id}`);
 }
 const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" ${key ? `data-key="${key}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;

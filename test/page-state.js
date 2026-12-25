@@ -31,7 +31,7 @@ export const EMPTY = {
   settings: { running: true, atOnce: 2, paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
 };
 const FULL = {
-  ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: null, conditions: [], repo: null }, worktrees: null })],
+  ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", conditions: [], repo: null }, worktrees: null })],
   issues: [question(1), mayStart(2), review(3), failed(4), working(5), queued(6), queued(7), suggested(8), suggested(9, { held: min(9), from: YOU }), done(10), dropped(11)],
   lines: [{ id: "default", name: "Default Line", what: "Any change.", usual: 12, unsure: null, steps: STEPS }], agents: [{ id: "a1", name: "Agent 1", role: null, program: "Cursor" }, { id: "a2", name: "Agent 2", role: null, program: "Claude Code" }],
   work: [{ by: "a1", key: "#5", project: "my-app", n: 5, title: "Title 5", step: 0, name: "Implement", from: min(8), to: null }, { by: "a2", key: "#10", project: "my-app", n: 10, title: "Title 10", step: 1, name: "Review", from: min(40), to: min(30) }],

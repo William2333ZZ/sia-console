@@ -65,7 +65,7 @@ function standing(s, p) {
 function calm(s, going) {
   const first = going[0], ends = first && (project(s, first.project).merges === "sia" && !first.touches ? "SIA puts it in by itself." : "You decide on it when it is finished.");
   const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>. ${ends}` : s.projects.some((p) => may(p, "ask")) ? "Ask for something new, or start something that SIA suggested." : "";
-  const blind = s.trouble.some((t) => t.what === "inbox");
+  const blind = s.home?.viewOnly || s.trouble.some((t) => t.what === "inbox");
   return `<section class="calm"><h2>${blind ? "Not Known What Waits for You" : "Nothing Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}</section>`;
 }
 
@@ -110,7 +110,7 @@ export function projectPage(s, ui, id) {
   const waits = needsYou(s, id), past = done(s, id), gone = s.issues.filter((i) => i.project === id && i.state === "dropped"), alone = s.decided.filter((d) => d.project === id);
   const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (get, st, most = 99) => list([cut(ui, `${st}${id}`, rows(get(s, id), st), most)].filter(Boolean));
   const facts = waits.length ? `${many(waits.length, "issue")} ${waits.length === 1 ? "waits" : "wait"} for you. ` : "", bare = !s.issues.some((i) => i.project === id);
-  const goal = p.goal.text || p.goal.repo || p.id === SIA_ITSELF ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`));
+  const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`));
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
     body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>
       ${goal ? `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>` : ""}<div class="goalmeta"><span>${facts}${levelSays(p)}</span></div></div>

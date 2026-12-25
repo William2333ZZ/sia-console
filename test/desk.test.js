@@ -337,9 +337,13 @@ test("who was at what in the last hour: one list, the oldest first, with the iss
   assert.deepEqual(work.filter((w) => w.key && !issues.some((i) => i.key === w.key)), []);
 });
 
-test("while GitHub has not answered the work is there, with the issue where its Run is not over", () => {
+test("while GitHub has not answered the work is there, and what the last Run of an issue finished", () => {
   const live = liveOf({ runs: [run(5, "#5", "running", ["implement 11:10"]), run(6, "#6", "succeeded", ["land 11:00 11:05"])], seats: seats([segment("a-0006", "land 11:00 11:05"), segment("a-0005", "implement 11:10")]) });
-  assert.deepEqual(stateOf({ live, list: { issues: null, at: null } }).work.map((w) => [w.key, w.n, w.name, w.title]), [[null, 6, "Deliver", "Title of a-0006"], ["#5", 5, "Implement", "Title #5"]]);
+  assert.deepEqual(stateOf({ live, list: { issues: null, at: null } }).work.map((w) => [w.key, w.n, w.name, w.title]), [["#6", 6, "Deliver", "Title #6"], ["#5", 5, "Implement", "Title #5"]]);
+  const over = [run(6, "#6", "succeeded", ["land 11:00 11:05"]), run(7, "#7", "failed", ["check 11:00 11:05"]), run(3, "#8", "succeeded", ["land 10:00 10:05"]), run(8, "#8", "running", ["implement 11:10"])];
+  const known = (issues) => stateOf({ live: liveOf({ runs: over, orders: [["#6", 6, "succeeded"], ["#7", 7, "failed"], ["#8", 8, "running"]].map(([order, n, state]) => ({ order, run: `a-000${n}`, state })) }), list: { issues, at: null } }).issues.map((i) => [i.key, i.state]);
+  assert.deepEqual(known(null).sort(), [["#6", "done"], ["#8", "working"]], "of what failed nobody knows what came of it");
+  assert.deepEqual(known([]).map(([k]) => k), ["#8"], "a list that was read says itself what is finished");
 });
 
 test("nobody at work is known, and is not the same as not known", () => {
