@@ -291,7 +291,7 @@ test("whose idea it was: the person's, somebody else's, or SIA's own with the wo
   ]);
   assert.deepEqual(["#1", "#2", "#3", "#4"].map((k) => by(s, k).log[0]).map((l) => [l.who, l.text]), [["you", "Asked for this."], ["sia", "Saw it while it worked on #1, T1."], ["sia", "Chose it as its next work."], ["sia", "Suggested this."]]);
   const told = (body, over = {}) => by(stateOf({ issues: [issue(3, { body, ...over })], approvals: over.labels ? {} : { 3: found("a-0003") }, live }), "#3").from.says;
-  const says = "(SIA proposed it.)\n\n## Why\nTwo people asked for it.\n\n## Deliverable\nA list by date.";
+  const says = "## Why\nTwo people asked for it.\n\n## Deliverable\nA list by date.";
   assert.deepEqual([told(says), told(says, { labels: ["sia-picked"] }), told("## Why\n\n## Deliverable\nx")], ["Two people asked for it.", "Two people asked for it.", null], "in its own words, where it gave some");
   const onGitHub = (author) => by(stateOf({ queue: { repo: "Me/orders", trusted: ["me", "friend"] }, issues: [issue(1)], authors: { 1: author } }), "#1")?.from;
   assert.deepEqual([onGitHub("me").who, onGitHub("friend").who, onGitHub("friend").why, onGitHub("stranger")], ["you", "other", "friend filed it on GitHub.", undefined]);
