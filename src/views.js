@@ -5,6 +5,7 @@ import { knowsWork, wayOf, workedSoFar } from "./floor.js";
 import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
+import { comparisonOf } from "./change.js";
 import { copyOf, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
 
@@ -242,8 +243,12 @@ function choices(s, ui, i, says, send, act) {
 const canNow = (s, ui, i) => { const { main } = movesOf(s, i), next = onward(s, ui, i); return `${main ? `You can open ${main.label.endsWith("GitHub") ? "it on GitHub" : "its page"}` : "You can only read it"}${next ? `${main ? ", or" : " and"} go on to the next one` : ""}.`; };
 /** How much of a text stands open above the choices, about twenty lines. A longer one folds, so that they are never pushed out of sight. */
 const OPEN = 1700;
-/** What a change takes out of an Order and what it puts in. A long one folds and many are cut, so that the choices stay in sight. */
-const swapsOf = (ui, id, all) => `<ul>${cut(ui, `x${id}`, all.map(({ under, out, put }, k) => `<li class="swap" data-key="x${k}">${under && under !== all[k - 1]?.under ? `<h3>${inline(under)}</h3>` : ""}${[["del", "Taken out", out], ["ins", "Put in", put]].filter((x) => x[2] !== null).map(([tag, says, text]) => `<small>${says}</small><${tag}>${fold(ui, `${tag}${id}.${k}`, text, "", 600)}</${tag}>`).join("")}</li>`), 6)}</ul>`;
+/** What a yes changes, one comparison or two: with the text that was approved, and with the one that stands there now when somebody changed it since. */
+const COMPARED = { approved: ["What a Yes Changes in the Text That Was Approved", "SIA compared the two texts"], now: ["What a Yes Changes in the Text as It Stands Now", "Somebody changed it since"] };
+const isCompared = (all) => all.every((x) => x.lines.length); // else SIA says why not
+function changeOf(ui, id, all) {
+  return all.map((x) => { const [title, note] = COMPARED[x.of]; return sec(all.length > 1 ? title : "What Would Change", comparisonOf(ui, `${id}.${x.of}`, x), { note: x.lines.length ? note : "" }); }).join("");
+}
 /** The parts of a request by the names that SIA gives them. The others are called as SIA calls them. */
 const AFTER = "The whole Order after the change";
 const PARTS = { [AFTER]: "The Order After the Change", "SIA's note on that round": "SIA’s Note on That Round", "The whole spec": "The Whole Spec" };
@@ -251,9 +256,11 @@ const PARTS = { [AFTER]: "The Order After the Change", "SIA's note on that round
 function question(s, ui, i, p, said) {
   const q = i.need, id = i.key, why = reasonOf(i), starts = q.item?.starts;
   const whole = !q.parts.length && saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
-  const reason = why && !whole ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : "";
-  const parts = q.parts.map((x, k) => q.changes.length && x.title === AFTER ? textOf(ui, `w${id}.${k}`, x.text, OPEN, PARTS[AFTER]) : sec(starts && !k ? "What SIA Would Do" : esc(labelOf(PARTS, x.title, x.title ?? "What You Would Accept")), textOf(ui, `w${id}.${k}`, x.text, OPEN))).join("");
-  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${reason}${sec("What Would Change", q.changes.length ? swapsOf(ui, id, q.changes) : "", { note: "SIA compared the two texts" })}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : parts}${starts ? asked(ui, i) : ""}
+  // Above a change the reason is short, because the person decides on what changes.
+  const reason = !why || whole ? "" : q.change ? fold(ui, `y${id}`, why, "why", ui.room === "phone" ? 180 : 400, q.marked, 4) : fold(ui, `y${id}`, why, "", OPEN, q.marked);
+  const after = (x) => q.change && x.title === AFTER; // where SIA compared nothing, all of it stands open
+  const parts = q.parts.map((x, k) => after(x) && isCompared(q.change) ? textOf(ui, `w${id}.${k}`, x.text, OPEN, PARTS[AFTER]) : sec(starts && !k ? "What SIA Would Do" : esc(labelOf(PARTS, x.title, x.title ?? "What You Would Accept")), textOf(ui, `w${id}.${k}`, x.text, after(x) ? Infinity : OPEN))).join("");
+  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${reason}${q.change ? changeOf(ui, id, q.change) : ""}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : parts}${starts ? asked(ui, i) : ""}
       ${choices(s, ui, i, "Your answer", "Answer", "answerText")}`,
     side: `${stoodStill(s, i)}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
 }

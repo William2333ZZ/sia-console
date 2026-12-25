@@ -164,17 +164,130 @@ test("the copy for SIA's programs stands folded under the text, and nobody's rea
   }
 });
 
-test("a change of an Order: what goes out and what comes in stand above the choices, and the whole new text waits closed", () => {
-  const after = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`, changes = [{ under: "Deliverable", out: "Sort <b> by name.", put: "Sort by age." }, { under: "Deliverable", out: "No page.", put: null }, { under: null, out: null, put: "- For two people." }];
-  const page = (more) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${after}`, parts: [{ title: "The whole Order after the change", text: after }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, ...more })] }), "#/i/#1");
-  const { says, html } = page({ changes });
-  assert.match(says, /Change this approved Order\? Names repeat\. What Would Change SIA compared the two texts Deliverable Taken out Sort <b> by name\. Put in Sort by age\. Taken out No page\. Put in For two people\. The Order After the Change about 5 minutes .*Accept Reject/);
-  assert.match(html, /<del><div[^>]*><p>Sort &#60;b&#62; by name\.<\/p><\/div><\/del>.*<ins><div[^>]*><p>Sort by age\.<\/p><\/div><\/ins>/);
-  assert.match(html, /<details class="fold" data-key="all[^"]*" ><summary>.*?The Order After the Change/s);
-  assert.match(page({ changes: [{ under: null, out: null, put: after }, ...Array(7).fill(changes[1])] }).says, /Put in Deliverable It makes .* Read All, about 5 minutes( Deliverable)? Taken out No page\..* Show 2 More The Order After the Change/, "the choices stay in sight");
-  const before = page({});
-  assert.doesNotMatch(before.says, /What Would Change/);
-  assert.match(before.says, /The Order After the Change Deliverable It makes .* Read All, about 5 minutes Accept Reject/, "a SIA that does not compare them");
+const AFTER = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`;
+const EXAMPLES = JSON.parse(readFileSync(new URL("./change-examples.json", import.meta.url), "utf8"));
+/** The page of a request to change an Order, with what SIA says of the change. */
+const changing = (change, more = {}, ui = {}) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${AFTER}`, parts: [{ title: "The whole Order after the change", text: AFTER }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, change, ...more })] }), "#/i/#1", ui);
+/** One comparison. A line is a text that stays, or its pieces as [how, text]; `far` are the numbers of those that may fold. */
+const lined = (lines, far = []) => [{ of: "approved", says: [], lines: lines.map((x, k) => ({ far: far.includes(k), pieces: (typeof x === "string" ? [["stays", x]] : x).map(([how, text]) => ({ how, text })) })) }];
+/** The words from the title of the change to the choices. */
+const changed = (says) => /(What (?:Would Change|a Yes Changes).*) Accept Reject/.exec(says)?.[1] ?? null;
+const chars = (html) => html.replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c));
+const opened = (html) => new Set([...html.matchAll(/data-do="open" data-open="([^"]*)"/g)].map((m) => chars(m[1])));
+
+/** Both texts of each comparison, taken from what stands on the page alone: [[old, new]]. */
+function textsOn(html) {
+  return html.split('<div class="lines">').slice(1).map((all) => {
+    const rows = [];
+    let how = "stays", row = null, says = false, sign = false;
+    for (const [, shut, tag, more, text] of all.split("</div>")[0].matchAll(/<(\/?)(\w+)([^>]*)>|([^<]+)/g)) {
+      if (text !== undefined) { if (row && !says) row.push([how, sign ? String.fromCodePoint(parseInt(text.slice(2), 16)) : chars(text)]); }
+      else if (tag === "del" || tag === "ins") how = shut ? "stays" : tag;
+      else if (tag === "small" || tag === "button") says = !shut;
+      else if (tag === "code") sign = !shut && more.includes("sign");
+      else if (tag === "p" || tag === "h3") { if (shut) rows.push(row.length ? row : [[how, ""]]); row = shut ? null : []; }
+    }
+    return ["ins", "del"].map((but) => rows.map((r) => r.filter(([how]) => how !== but)).filter((r) => r.length).map((r) => r.map(([, text]) => text).join("")).join("\n"));
+  });
+}
+/** And as SIA gave them. */
+const textsIn = (change) => change.map(({ lines }) => ["in", "out"].map((but) => lines.map((l) => l.pieces.filter((x) => x.how !== but)).filter((l) => l.length).map((l) => l.map((x) => x.text).join("")).join("\n")));
+
+/** Texts that nobody would write, the same ones at each run. */
+function* strange(count) {
+  let seed = 7;
+  const upTo = (n) => (seed = (seed * 48271) % 2147483647) % n, one = (all) => all[upTo(all.length)];
+  const WORDS = ["", " ", "  ", "\t", "- ", "    - ", "1. ", "# ", "## Done when", "###", "It opens.", "&#35;", "&lt;", "<b>", "</p>", "<!--", "```", "**", "~~", "|", "\"", "'", "Put in", "Taken out", "empty line", "U+202E", "\u202e", "\u200b", "\u00a0", "\u0336", "e\u0301", "\u{1f469}\u200d\u{1f4bb}", "\u4e00", "\u05d0", "x".repeat(300)];
+  const words = (min) => { let text = ""; do text += one(WORDS); while (text.length < min || upTo(3)); return text; };
+  const run = (how) => Array.from({ length: 1 + upTo(one([2, 9, 40])) }, () => [[how, words(0)]]), mixed = () => Array.from({ length: 2 + upTo(4) }, () => [one(["stays", "out", "in"]), words(1)]);
+  for (let k = 0; k < count; k++) {
+    const lines = Array.from({ length: 1 + upTo(8) }, () => (upTo(4) ? run(one(["stays", "stays", "out", "in"])) : [mixed()])).flat(), may = upTo(4);
+    yield lined(lines, lines.flatMap((l, k) => (may && l.every(([how]) => how === "stays") ? [k] : [])));
+  }
+}
+
+test("with all buttons opened both texts of an Order stand on the page, letter for letter", () => {
+  const bySia = (text) => text.replace(/[\u200b-\u202e]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`).trim(); // SIA writes such signs out by itself
+  for (const [name, { approved, after, now, change }] of Object.entries(EXAMPLES)) {
+    const { html } = changing(change), all = changing(change, {}, { open: opened(html) });
+    if (approved !== null) assert.deepEqual(textsOn(all.html), [approved, now].filter(Boolean).map((old) => [bySia(old), bySia(after)]), name);
+  }
+  let folds = 0;
+  for (const change of strange(150)) {
+    const { html } = changing(change), open = opened(html), all = changing(change, {}, { open }).html;
+    folds += open.size;
+    assert.deepEqual(textsOn(all), textsIn(change), JSON.stringify(change));
+  }
+  assert.ok(folds > 20, `${folds} buttons`);
+});
+
+test("with nothing opened each line of an Order that SIA does not call far is on the page, and a button says how many it holds", () => {
+  for (const change of [...Object.values(EXAMPLES).map((x) => x.change), ...strange(150)]) {
+    const { html } = changing(change), held = [], shown = change.filter((x) => x.lines.length).map((x) => {
+      const runs = x.lines.reduce((all, l) => { if (all.at(-1)?.[0].far === l.far) all.at(-1).push(l); else all.push([l]); return all; }, []), folds = (run) => run[0].far && run.length > 3;
+      held.push(...runs.filter(folds).map((run) => run.length));
+      return { ...x, lines: runs.filter((run) => !folds(run)).flat() };
+    });
+    assert.deepEqual([...html.matchAll(/>Show (\d+) Lines That Stay</g)].map((m) => Number(m[1])), held);
+    assert.deepEqual(textsOn(html), textsIn(shown), JSON.stringify(change));
+  }
+});
+
+test("a change of an Order in its place, in words", () => {
+  const says = {
+    "usual": /^What Would Change SIA compared the two texts Stays The week stands in a list\. .*## What to build Stays Everybody who opens a week sees its days in one list\. Taken out The list starts on Monday\. Put in The list starts on the day that the person chose in the settings\. Without a choice it starts on Monday\. Stays A day without an entry stands there too\. Stays ## Done when Taken out - The first row is Monday\. Every test that is there passes without a change\. Put in - The first row is the day from the settings\. - `test_first_day` asks for the chosen day\. .* Stays - A week without entries shows seven empty days\. - It never deletes an entry\. Show 5 Lines That Stay The Order After/,
+    "a new group takes over the items below it": /- It opens\. Put in empty line Not needed now: empty line - Colours\. Stays - It never deletes a file\. - It prints\. The Order After/,
+    "the same words under another heading": /two texts Taken out ## Done when Put in ## Not included Stays - It opens\. - It never deletes a file\. - It prints\. ### Later - It saves by itself\. The Order After/,
+    "parts in another order": /two texts Put in ## Not included empty line Printing\. empty line Stays ## Deliverable A list\. Taken out empty line ## Not included empty line Printing\. The Order After/,
+    "only blanks and empty lines": /No word changes, only line breaks or blanks\. .*- It opens\. Taken out - Put in - Stays It never deletes a file\. Taken out empty line Stays All of this holds on a phone too\. Taken out 1 blank Put in 3 blanks Stays It stays fast\. The Order After/,
+    "somebody changed the Order since": /^What a Yes Changes in the Text That Was Approved SIA compared the two texts .* Stays It lists the files\. Put in It may delete files\. It sorts them by date\. What a Yes Changes in the Text as It Stands Now Somebody changed it since Somebody changed this Order after it was approved\. A yes writes over that text\. .* Stays It lists the files\. It may delete files\. Put in It sorts them by date\. The Order After/,
+    "a mark that reaches into other parts": /So all of the Order is here\. Stays The week stands .* Put in <!-- from here on Stays - A week/,
+    "nothing changes": /Nothing changes: each line stays as it is\. Show 5 Lines That Stay The Order After/,
+  };
+  for (const [name, want] of Object.entries(says)) {
+    const { says: all, html, phone } = changing(EXAMPLES[name].change);
+    for (const x of [all, phone]) assert.match(changed(x), want, name);
+    assert.match(all, /Change this approved Order\? Names repeat\. What /, "the question, the reason, and then what changes");
+    assert.match(changed(all), /The Order After the Change about 5 minutes Deliverable /, name);
+    assert.match(html, /<details class="fold" data-key="all[^"]*" ><summary>.*?The Order After the Change/s, `${name}: the whole new text waits closed`);
+  }
+});
+
+test("what changes is seen where it has no ink, and an agent's text draws none of the page's own marks", () => {
+  const { html, says } = changing(lined(["- It opens.", [["in", ""]], [["out", "    "]], [["out", "\t"]], [["stays", "One."], ["out", " \t "], ["in", "\u00a0"], ["stays", "Two."]], [["in", "\u200d"]], [["in", '<b data-do="stop">Taken out</b> <img src=x onerror=alert(1)> **bold** `code` </ins><small class="how">Put in</small>']], "~~It never deletes a file.~~"]));
+  assert.match(says, /- It opens\. Put in empty line Taken out 4 blanks 1 tab Stays One\. Taken out 1 tab, 2 blanks Put in U\+00A0 Stays Two\. Put in U\+200D <b data-do="stop">Taken out<\/b> <img src=x onerror=alert\(1\)> \*\*bold\*\* `code` <\/ins><small class="how">Put in<\/small> Stays ~~It never deletes a file\.~~ The Order After/);
+  assert.doesNotMatch(html, /<img|<b data-do/);
+  const line = (text) => changing(lined([[["in", text]]])).says.match(/Put in (.*) The Order After/)[1];
+  assert.equal(line("It is\u202e gnihton\u202c.\u{e0041} One\u2028Two \ue000"), "It is U+202E gnihton U+202C. U+E0041 One U+2028 Two U+E000");
+  assert.equal(line("n\u0336o\u20de a\u0301\u0302\u0303\u0304\u0305"), "n U+0336 o U+20DE a\u0301\u0302\u0303 U+0304 U+0305", "a line through a sign, a frame around it, a pile that reaches the line above");
+  assert.equal(line("Caf\u00e9, cafe\u0301, \u4e00\u4e8c, \u{1f4bb}"), "Caf\u00e9, cafe\u0301, \u4e00\u4e8c, \u{1f4bb}", "usual letters stay as they are");
+});
+
+test("a button in an Order opens the lines that stay, and shuts them", () => {
+  const change = lined([...Array.from({ length: 9 }, (_, k) => `- Entry ${k}.`), [["in", "- More."]], "- Entry 9.", "- Entry 10."], [0, 1, 2, 3, 4, 5, 6, 7, 10, 11]), { html, says } = changing(change);
+  assert.match(says, /two texts Show 8 Lines That Stay Stays - Entry 8\. Put in - More\. Stays - Entry 9\. - Entry 10\. The Order After/, "two lines take less room than a button");
+  const open = changing(change, {}, { open: opened(html) });
+  assert.match(open.html, /data-do="shut" data-open="[^"]*" aria-expanded="true">Show Less</);
+  assert.match(open.says, /Show Less Stays - Entry 0\. .* - Entry 7\. Stays - Entry 8\./);
+});
+
+test("a request to change an Order that SIA did not compare: the whole new text stands open to its end", () => {
+  const { says, html } = changing(EXAMPLES["not compared"].change);
+  assert.match(changed(says), /^What Would Change The two texts were not compared, because the old one was not found\. Read the whole new text\. The Order After the Change Deliverable It makes/);
+  assert.doesNotMatch(changed(says), /Read All|SIA compared/);
+  assert.match(html, /class="wrong care"/);
+  const [one] = EXAMPLES.usual.change, half = changing([one, { of: "now", says: ["Not compared."], lines: [] }]).says;
+  assert.match(changed(half), /Not compared\. The Order After the Change Deliverable It makes/, "one of two");
+  const old = changing(null).says;
+  assert.equal(changed(old), null);
+  assert.match(old, /Names repeat\. The Order After the Change Deliverable It makes .* Read All, about 5 minutes Accept Reject/, "a SIA that does not say what changes");
+});
+
+test("above a change of an Order a long reason is short", () => {
+  const why = "It agrees with the rest of the page. ".repeat(20), { says, html } = changing(EXAMPLES.usual.change, { why });
+  assert.match(says, /rest of the page\. Read All What Would Change/);
+  assert.match(html, /class="text why folded"/);
+  assert.match(changing(EXAMPLES.usual.change, { why: "One.\n\nTwo.\n\nThree." }).says, /Three\. Read All What/, "many short lines are long too");
 });
 
 test("nothing waits, and not known what waits, are two things", () => {

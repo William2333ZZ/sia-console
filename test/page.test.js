@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { CHROME } from "./chrome.js";
 import { QUESTION, at, browser, issue, line, open, run } from "./window.js";
 
+/** What stands over the edge or is cut, by the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page. */
+const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
+  return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
+
 test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
@@ -373,11 +377,35 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.ok(filled > .8, `only ${Math.round(filled * 100)} % of the line`);
   });
 
+  it("a request to change an Order: each line is in sight at every width, and the button over the lines that stay opens them and keeps the focus", async () => {
+    const far = "word".repeat(120), line = (...pieces) => ({ far: false, pieces: pieces.map(([how, text]) => ({ how, text })) });
+    const change = [{ of: "approved", says: [], lines: [...Array.from({ length: 25 }, (_, k) => ({ ...line(["stays", `- Entry ${k}.`]), far: true })), line(["stays", `## ${far}`]), line(["out", ""]), line(["in", `\t\t\t\t- ${far}`]),
+      line(["stays", `<b>${far}</b> `], ["out", `${far}.`], ["in", "    "], ["stays", far]), line(["stays", ""]), line(["out", `# ${far}`]), line(["out", "\u202e".repeat(200)]), line(["stays", "It stays."])] }];
+    const p = await open({ hash: "#/i/%235", sia: { items: [{ number: 14, kind: "approval", approval: "change", run: "a-0005", order: "#5", about: "Change this approved Order?", text: "Why.", triage: "", change }] } });
+    await p.sees("What Would Change");
+    const boxes = (which) => p.evaluate(`[...document.querySelectorAll(${JSON.stringify(which)})].map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.width > 20 && r.height > 8 && e.innerText.trim(); })`);
+    for (const [w, h, room] of [[1440, 900, "mac"], [1024, 768, "mac"], [768, 1024, "pad"], [375, 812, "phone"]]) for (const look of ["light", "dark"]) {
+      await p.size(w, h);
+      await p.look(look);
+      await p.until(`document.documentElement.dataset.room === "${room}"`);
+      assert.deepEqual(await p.evaluate(tooWide(w)), [], `${w} ${look}`);
+      assert.deepEqual(await boxes(".how"), ["Taken out", "Put in", "Taken out", "Put in", "Taken out"], `${w} ${look}`);
+      assert.deepEqual(await boxes("small.sign"), ["empty line", "4 blanks"], `${w} ${look}`);
+      assert.equal((await boxes(".lines :is(p, h3):not(:empty)")).filter(Boolean).length, 7, `${w} ${look}`);
+    }
+    await p.size(1440, 900);
+    await p.until(`document.documentElement.dataset.room === "mac"`);
+    await p.click("text=Show 25 Lines That Stay");
+    await p.sees("Entry 17.");
+    assert.equal(await p.evaluate("document.activeElement.innerText"), "Show Less");
+    await p.key("Enter");
+    await p.gone("Entry 17.");
+    assert.equal(await p.evaluate("document.activeElement.innerText"), "Show 25 Lines That Stay");
+    assert.deepEqual([p.calls(), p.faults], [[], []]);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open(LONG_NAMES);
-    // Against the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page.
-    const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
-      return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);

@@ -14,8 +14,15 @@ const maybe = (is) => (v) => v === undefined || is(v);
 const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shape));
 const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
 
+const yesOrNo = (v) => typeof v === "boolean", texts = (v) => Array.isArray(v) && v.every(text);
+const oneOf = (...all) => (v) => all.includes(v), some = (is) => (v) => is(v) && v.length > 0;
+/** One line of an Order, by the words in it that stay, go out or come in. One that may fold has only words that stay, and only an empty line has an empty piece. */
+const pieces = some(listOf({ how: oneOf("stays", "out", "in"), text: (v) => text(v) && !/[\r\n]/.test(v) }));
+const line = (v) => fits(v, { far: yesOrNo, pieces }) && (!v.far || v.pieces.every((x) => x.how === "stays")) && (v.pieces.length === 1 || v.pieces.every((x) => x.text));
+/** What a request changes in an approved Order: SIA's comparison with the text that was approved, and with the one that stands there now when that is another one. Without lines it says why. */
+const compared = (v) => fits(v, { of: oneOf("approved", "now"), says: texts, lines: (all) => Array.isArray(all) && all.every(line) }) && v.says.length + v.lines.length > 0;
 const INBOX = {
-  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe((v) => typeof v === "boolean") }),
+  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe(yesOrNo), change: maybe((v) => v === null || some((all) => Array.isArray(all) && all.every(compared))(v)) }),
   handed_up: listOf({ number, at: text, by: text, text }),
 };
 
@@ -23,8 +30,9 @@ const INBOX = {
 export const digestOf = (shown) => createHash("sha256").update(JSON.stringify(shown)).digest("hex");
 
 /**
- * What waits, newest first: { items: [{ n, kind, approval, run, order, about, text, triage, marked, damaged, digest }], handedUp }.
+ * What waits, newest first: { items: [{ n, kind, approval, run, order, about, text, change, triage, marked, damaged, digest }], handedUp }.
  * `approval` is what an approval is for, in SIA's own word: "order", "follow_up" and others; null for a question, and from a SIA that does not say it.
+ * `change` is what a request to change an Order does to its text, as `compared`; null for the others, and from a SIA that does not say it.
  * `damaged` is a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
  * A SIA that does not say so of its items gives one of them away by the number 0.
  * From a SIA without `--json`: { old: true }. Nothing of it can be answered from the page.
@@ -44,7 +52,7 @@ export async function readInbox(sia) {
   } catch {}
   if (!fits(inbox, INBOX)) throw new Error("sia inbox --json answered with something this console cannot read. Update the console.");
   return {
-    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, approval: it.approval ?? null, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
+    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, approval: it.approval ?? null, run: it.run, order: it.order, about: it.about, text: it.text, change: it.change ?? null, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
     handedUp: inbox.handed_up,
   };
 }

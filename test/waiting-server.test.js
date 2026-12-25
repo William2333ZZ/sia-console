@@ -24,9 +24,10 @@ const ROOT = tempDir("sia-srv-");
 const HOME = join(ROOT, "sia-home");
 const NASTY = `<img src=x onerror=alert(1)> $(touch ${BIN}/pwned) ; \`touch ${BIN}/pwned\` && echo "hi" | cat > ${BIN}/pwned 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
 const ask = (number, kind, over = {}) => ({ number, kind, run: "a-0315", order: "#82", about: "Order #82", text: "Which?", triage: "", ...over });
+const EXAMPLES = JSON.parse(readFileSync(new URL("./change-examples.json", import.meta.url), "utf8")), CHANGE = EXAMPLES.usual.change;
 const ITEMS = [
   ask(12, "question", { text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite", triage: "Triage agent's suggestion: SQLite", marked: true }),
-  ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause." }),
+  ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", change: CHANGE }),
   ask(14, "approval", { approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?' }),
 ];
 const NEXT = "Everything Run 316 waited for is answered."; // what the fake says after the word on the item
@@ -105,9 +106,9 @@ test("the inbox is read from `sia inbox --json` alone, newest first, and the pag
   const state = await desk(s.port);
   assert.deepEqual(siaCalls().filter((a) => a[2] === "inbox"), [INBOX], "the printed inbox is not even asked for");
   assert.deepEqual((await inbox()).items.map(({ digest, ...i }) => i), [
-    { n: 14, kind: "approval", approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false, damaged: false },
-    { n: 13, kind: "approval", approval: null, run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false, damaged: false },
-    { n: 12, kind: "question", approval: null, run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
+    { n: 14, kind: "approval", approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', change: null, triage: "", marked: false, damaged: false },
+    { n: 13, kind: "approval", approval: null, run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", change: CHANGE, triage: "", marked: false, damaged: false },
+    { n: 12, kind: "question", approval: null, run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, change: null, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
   ]);
   const digests = new Map((await inbox()).items.map((i) => [i.n, i.digest]));
   for (const i of itemsOf(state)) assert.equal(i.need.item.digest, digests.get(i.need.item.n));
@@ -193,6 +194,20 @@ test("an answer from `sia inbox --json` that is not what it should be is an erro
     const s = await boot();
     assert.match((await desk(s.port)).trouble.find((t) => t.what === "inbox").text, /this console cannot read/, json);
   }
+});
+
+test("what a request changes goes through as SIA says it, and a change of another shape is an error", async () => {
+  const says = (change) => { fresh({ sia: { items: [{ ...ITEMS[1], change }] } }); return inbox().then((x) => x.items[0].change); };
+  for (const [name, { change }] of [...Object.entries(EXAMPLES), ["none", { change: null }]]) assert.deepEqual(await says(change), change, name);
+  const it = (more) => [{ ...CHANGE[0], ...more }], line = (...pieces) => it({ lines: [{ far: false, pieces }] }), stays = { how: "stays", text: "x" }, comes = { how: "in", text: "x" };
+  const old = { of: "approved", says: [], whole: true, parts: [{ under: ["Done when"], how: "stays", was: null, pieces: [comes] }] };
+  for (const change of [[], CHANGE[0], [old], [CHANGE[0], null], it({ of: "before" }), it({ says: null }), it({ lines: null }), it({ lines: [], says: [] }), it({ lines: [[comes]] }), it({ lines: [{ pieces: [stays] }] }), it({ lines: [{ far: true, pieces: [stays, comes] }] }), line(), line({ how: "moved", text: "x" }), line({ how: "in" }), line({ how: "in", text: "One.\nTwo." }), line(stays, { how: "in", text: "" })]) await assert.rejects(says(change), /this console cannot read/, JSON.stringify(change));
+});
+
+test("a request that changes a very long Order hides no other", async () => {
+  const lines = Array(60_000).fill({ far: false, pieces: [{ how: "stays", text: "" }] }), change = ["approved", "now"].map((of) => ({ of, says: [], lines }));
+  fresh({ sia: { items: ITEMS.map((i) => ({ ...i, change })) } });
+  assert.equal((await inbox()).items.length, 3);
 });
 
 test("a click counts only for the item the page showed: gone, or with another text by now, it is refused and nothing runs", async () => {

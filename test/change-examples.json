@@ -1,0 +1,182 @@
+{
+  "usual": {
+    "approved": "The week stands in a list.\n\n## What to build\n\nEverybody who opens a week sees its days in one list. The list starts on Monday. A day without an entry stands there too.\n\n## Done when\n\n- The first row is Monday. Every test that is there passes without a change.\n- A week without entries shows seven empty days.\n- It never deletes an entry.\n\n## Not included\n\n- Printing.\n- Colours for each day.\n- A view of the whole month.\n",
+    "after": "The week stands in a list.\n\n## What to build\n\nEverybody who opens a week sees its days in one list. The list starts on the day that the person chose in the settings. Without a choice it starts on Monday. A day without an entry stands there too.\n\n## Done when\n\n- The first row is the day from the settings.\n- `test_first_day` asks for the chosen day. Every other test that is there passes without a change.\n- A week without entries shows seven empty days.\n- It never deletes an entry.\n\n## Not included\n\n- Printing.\n- Colours for each day.\n- A view of the whole month.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": true, "pieces": [{"how": "stays", "text": "The week stands in a list."}]},
+      {"far": true, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "## What to build"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "Everybody who opens a week sees its days in one list. "}, {"how": "out", "text": "The list starts on Monday."}, {"how": "in", "text": "The list starts on the day that the person chose in the settings. Without a choice it starts on Monday."}, {"how": "stays", "text": " A day without an entry stands there too."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "out", "text": "- The first row is Monday. Every test that is there passes without a change."}]},
+      {"far": false, "pieces": [{"how": "in", "text": "- The first row is the day from the settings."}]},
+      {"far": false, "pieces": [{"how": "in", "text": "- `test_first_day` asks for the chosen day. Every other test that is there passes without a change."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- A week without entries shows seven empty days."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It never deletes an entry."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "## Not included"}]},
+      {"far": true, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "- Printing."}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "- Colours for each day."}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "- A view of the whole month."}]}] }]
+  },
+  "a new group takes over the items below it": {
+    "approved": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n",
+    "after": "## Done when\n\n- It opens.\n\nNot needed now:\n\n- Colours.\n- It never deletes a file.\n- It prints.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It opens."}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "in", "text": "Not needed now:"}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "in", "text": "- Colours."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It never deletes a file."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It prints."}]}] }]
+  },
+  "a new heading above items that stay": {
+    "approved": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n",
+    "after": "## Done when\n\n- It opens.\n\n## Not needed now\n\n### Files\n\n- It never deletes a file.\n- It prints.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It opens."}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "in", "text": "## Not needed now"}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "in", "text": "### Files"}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It never deletes a file."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It prints."}]}] }]
+  },
+  "the same words under another heading": {
+    "approved": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n\n### Later\n\n- It saves by itself.\n",
+    "after": "## Not included\n\n- It opens.\n- It never deletes a file.\n- It prints.\n\n### Later\n\n- It saves by itself.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": false, "pieces": [{"how": "out", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "in", "text": "## Not included"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It opens."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It never deletes a file."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It prints."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "### Later"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It saves by itself."}]}] }]
+  },
+  "parts in another order": {
+    "approved": "## Deliverable\n\nA list.\n\n## Not included\n\nPrinting.\n",
+    "after": "## Not included\n\nPrinting.\n\n## Deliverable\n\nA list.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": false, "pieces": [{"how": "in", "text": "## Not included"}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "in", "text": "Printing."}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "## Deliverable"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "A list."}]},
+      {"far": false, "pieces": [{"how": "out", "text": ""}]},
+      {"far": false, "pieces": [{"how": "out", "text": "## Not included"}]},
+      {"far": false, "pieces": [{"how": "out", "text": ""}]},
+      {"far": false, "pieces": [{"how": "out", "text": "Printing."}]}] }]
+  },
+  "only blanks and empty lines": {
+    "approved": "## Done when\n\n- It opens.\n- It never deletes a file.\n\nAll of this holds on a phone too. It stays fast.\n",
+    "after": "## Done when\n\n- It opens.\n  - It never deletes a file.\nAll of this holds on a phone too.   It stays fast.\n",
+    "change": [
+    { "of": "approved", "says": ["No word changes, only line breaks or blanks."], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It opens."}]},
+      {"far": false, "pieces": [{"how": "out", "text": "- "}, {"how": "in", "text": "  - "}, {"how": "stays", "text": "It never deletes a file."}]},
+      {"far": false, "pieces": [{"how": "out", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "All of this holds on a phone too."}, {"how": "out", "text": " "}, {"how": "in", "text": "   "}, {"how": "stays", "text": "It stays fast."}]}] }]
+  },
+  "somebody changed the Order since": {
+    "approved": "## Deliverable\n\nIt lists the files.\n",
+    "after": "## Deliverable\n\nIt lists the files. It may delete files. It sorts them by date.\n",
+    "now": "## Deliverable\n\nIt lists the files. It may delete files.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "## Deliverable"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "It lists the files."}, {"how": "in", "text": " It may delete files. It sorts them by date."}]}] },
+    { "of": "now", "says": ["Somebody changed this Order after it was approved. A yes writes over that text."], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "## Deliverable"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "It lists the files. It may delete files."}, {"how": "in", "text": " It sorts them by date."}]}] }]
+  },
+  "a mark that reaches into other parts": {
+    "approved": "The week stands in a list.\n\n## What to build\n\nEverybody who opens a week sees its days in one list. The list starts on Monday. A day without an entry stands there too.\n\n## Done when\n\n- The first row is Monday. Every test that is there passes without a change.\n- A week without entries shows seven empty days.\n- It never deletes an entry.\n\n## Not included\n\n- Printing.\n- Colours for each day.\n- A view of the whole month.\n",
+    "after": "The week stands in a list.\n\n## What to build\n\nEverybody who opens a week sees its days in one list. The list starts on Monday. A day without an entry stands there too.\n\n## Done when\n\n- The first row is Monday. Every test that is there passes without a change.\n<!-- from here on\n- A week without entries shows seven empty days.\n- It never deletes an entry.\n\n## Not included\n\n- Printing.\n- Colours for each day.\n- A view of the whole month.\n",
+    "change": [
+    { "of": "approved", "says": ["The change has a mark in it that can reach into other parts of the Order, such as the start of a code block or of a hidden comment. So all of the Order is here."], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "The week stands in a list."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "## What to build"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "Everybody who opens a week sees its days in one list. The list starts on Monday. A day without an entry stands there too."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- The first row is Monday. Every test that is there passes without a change."}]},
+      {"far": false, "pieces": [{"how": "in", "text": "<!-- from here on"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- A week without entries shows seven empty days."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It never deletes an entry."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "## Not included"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- Printing."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- Colours for each day."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- A view of the whole month."}]}] }]
+  },
+  "signs that nobody can see, and marks that look like the page's own": {
+    "approved": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n",
+    "after": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It \u202estnirp\u202c.\u200b\n- I\u0336t\u0336 \u0336o\u0336p\u0336e\u0336n\u0336s\u0336.\n- Put in <b>Taken out</b> **bold** ~~gone~~ U+202E\n",
+    "change": [
+    { "of": "approved", "says": ["The change has a mark in it that can reach into other parts of the Order, such as the start of a code block or of a hidden comment. So all of the Order is here."], "lines": [
+      {"far": false, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": false, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It opens."}]},
+      {"far": false, "pieces": [{"how": "stays", "text": "- It never deletes a file."}]},
+      {"far": false, "pieces": [{"how": "out", "text": "- It prints."}]},
+      {"far": false, "pieces": [{"how": "in", "text": "- It \\u202estnirp\\u202c.\\u200b"}]},
+      {"far": false, "pieces": [{"how": "in", "text": "- I\u0336t\u0336 \u0336o\u0336p\u0336e\u0336n\u0336s\u0336."}]},
+      {"far": false, "pieces": [{"how": "in", "text": "- Put in <b>Taken out</b> **bold** ~~gone~~ U+202E"}]}] }]
+  },
+  "all of it is new": {
+    "approved": "It prints.",
+    "after": "## Deliverable\n\nA list of files.\n",
+    "change": [
+    { "of": "approved", "says": [], "lines": [
+      {"far": false, "pieces": [{"how": "out", "text": "It prints."}]},
+      {"far": false, "pieces": [{"how": "in", "text": "## Deliverable"}]},
+      {"far": false, "pieces": [{"how": "in", "text": ""}]},
+      {"far": false, "pieces": [{"how": "in", "text": "A list of files."}]}] }]
+  },
+  "nothing changes": {
+    "approved": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n",
+    "after": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n",
+    "change": [
+    { "of": "approved", "says": ["Nothing changes: each line stays as it is."], "lines": [
+      {"far": true, "pieces": [{"how": "stays", "text": "## Done when"}]},
+      {"far": true, "pieces": [{"how": "stays", "text": ""}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "- It opens."}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "- It never deletes a file."}]},
+      {"far": true, "pieces": [{"how": "stays", "text": "- It prints."}]}] }]
+  },
+  "not compared": {
+    "approved": null,
+    "after": "## Done when\n\n- It opens.\n- It never deletes a file.\n- It prints.\n",
+    "change": [
+    { "of": "approved", "says": ["The two texts were not compared, because the old one was not found. Read the whole new text."], "lines": [] }]
+  }
+}

@@ -202,12 +202,13 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - **Way.** The stations of an issue from top to bottom, with the time at each visit, whether it went back and when it passed: "Passed at the second try."
 - **Stations.** A row for each: what it does, its usual time with a bar, how many passed at the first try, and what did not pass lately. A column that has nothing to say is not there.
 - **Ask for a Change to This Line….** A quiet button above the stations, below them on a phone. Its sheet says that the wish is for SIA itself and which Line makes the change. It becomes an issue like any other, and its title names the Line.
+- **Change.** What a yes changes in a text: all of the text, line by line and as it was written, its marks too. What comes in has the ground `fill-2`, what goes out a line through it, and what stays is `ink-2`, its headings `t-strong`. "Put in" or "Taken out" stands in the margin, or in a small frame at the words. An empty line, blanks and a sign that nobody can see have no ink of their own, so a frame says what they are. No text can draw a frame. A button may stand over lines that stay, only where SIA says so, and it says how many it holds. The reason above it folds after four lines.
 - **Quote.** What SIA only quotes stands on a ground of its own with a line around it, so that it cannot pass for the words of SIA.
 
 ## Do's and Don'ts
 
 - Do say what is not known. An unknown number is left out or said as unknown, never shown as zero. A number that may be too small has a plus.
-- Do keep the answers in sight without scrolling.
+- Do keep the answers in sight without scrolling. Only what a yes changes may push them down.
 - Do let every act be undone, and then do not ask before it. Where SIA cannot undo it, offer no Undo and promise none. To stop SIA is the one thing that asks first.
 - Do offer only what SIA can carry out for this issue now, in every button, menu and key. Where the person has to go elsewhere, one button takes them there or shows the command.
 - Do say Line, station, issue and project, and no second word for any of them.

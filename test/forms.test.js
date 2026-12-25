@@ -57,7 +57,7 @@ const quoted = (words) => words.split("\n").map((l) => `│ ${l}`).join("\n");
 
 test("a request to start an issue: the reason, the rest of what a yes is for, and what SIA says of the answer", () => {
   const order = "## Why\nNobody finds a name.\n\n## Deliverable\nA sorted list.\n\n## Not included\n- sums", says = "The whole Order. The text with a border was written by AI, not by the Kernel.", rest = "## Deliverable\nA sorted list.\n\n## Not included\n- sums";
-  assert.deepEqual(requestOf(request(`${says}\n${quoted(order)}`)), { why: "Nobody finds a name.", changes: [], parts: [{ title: "The whole Order", text: rest }], whole: order, own: HEAD });
+  assert.deepEqual(requestOf(request(`${says}\n${quoted(order)}`)), { why: "Nobody finds a name.", parts: [{ title: "The whole Order", text: rest }], whole: order, own: HEAD });
   const noted = requestOf(request(`${says}\n${quoted(order)}\n\nSIA's note on that round:\n${quoted("Two others wait.\n\nThey are smaller.")}`));
   assert.deepEqual([noted.why, noted.parts, noted.own], ["Nobody finds a name.", [{ title: "The whole Order", text: rest }, { title: "SIA's note on that round", text: "Two others wait.\n\nThey are smaller." }], HEAD]);
   const bare = requestOf(request(`${says}\n${quoted("## Deliverable\nA sorted list.")}`));
@@ -66,29 +66,24 @@ test("a request to start an issue: the reason, the rest of what a yes is for, an
 
 test("a request to change an Order, and one to start a follow-up: each text under the name that SIA gives it, and SIA's own words apart", () => {
   const change = requestOf(request(`Why the text should change. The text with a border was written by AI, not by the Kernel.\n${quoted("The page is gone.\nNobody can link to it.")}`, `The whole Order after the change:\n${quoted("A list without the page.")}`));
-  assert.deepEqual(change, { why: "The page is gone.\nNobody can link to it.", changes: [], parts: [{ title: "The whole Order after the change", text: "A list without the page." }], whole: "The page is gone.\nNobody can link to it.\n\nA list without the page.", own: HEAD });
+  assert.deepEqual(change, { why: "The page is gone.\nNobody can link to it.", parts: [{ title: "The whole Order after the change", text: "A list without the page." }], whole: "The page is gone.\nNobody can link to it.\n\nA list without the page.", own: HEAD });
   const followUp = requestOf(request(`The text with a border was written by AI, not by the Kernel.\n#5, as the reviewer suggests it:\n${quoted("Small and clear.")}\nKernel note: it names a Kernel file.`, "The Order, with its whole text:", `#5 “Fix the parser”\n${quoted("The body.\nKernel note: it is safe.")}`));
   assert.deepEqual(followUp, {
-    why: null, changes: [], parts: [{ title: "#5, as the reviewer suggests it", text: "Small and clear." }, { title: "#5 “Fix the parser”", text: "The body.\nKernel note: it is safe." }],
+    why: null, parts: [{ title: "#5, as the reviewer suggests it", text: "Small and clear." }, { title: "#5 “Fix the parser”", text: "The body.\nKernel note: it is safe." }],
     whole: "Small and clear.\n\nThe body.\nKernel note: it is safe.", own: [...HEAD, "Kernel note: it names a Kernel file."],
   }, "what an agent writes in SIA's name stays in the agent's text");
 });
 
-test("a request to change an Order: what goes out and what comes in, by the headings, where SIA compared the two texts", () => {
-  const after = "## Deliverable\nA list. By age.\n\n## Done when\n- It opens.", asks = (...compared) => requestOf(request(`Why the text should change. The text with a border was written by AI, not by the Kernel.\n${quoted("Names repeat.")}`, ...compared, `The whole Order after the change:\n${quoted(after)}`));
-  const got = asks(["What changes, as the Kernel compared the two texts:", "Put in:", quoted("For two people."), "Taken out under “Deliverable”:", quoted("By name."), "Put in under “Deliverable”:", quoted("By age."), "Taken out under “Done when”:", quoted("- It prints.\nTaken out under “x”:"), "Put in under “Not included”:", quoted("## Not included\n- Print")].join("\n"));
-  assert.deepEqual(got, {
-    why: "Names repeat.", parts: [{ title: "The whole Order after the change", text: after }], whole: `Names repeat.\n\n${after}`, own: HEAD,
-    changes: [{ under: null, out: null, put: "For two people." }, { under: "Deliverable", out: "By name.", put: "By age." }, { under: "Done when", out: "- It prints.\nTaken out under “x”:", put: null }, { under: "Not included", out: null, put: "## Not included\n- Print" }],
-  });
-  const same = asks("The Kernel compared the two texts: no sentence changes.");
-  assert.deepEqual([same.changes, same.own], [[], [...HEAD, "The Kernel compared the two texts: no sentence changes."]]);
+test("a request to change an Order: the reason, and the whole new text as a part", () => {
+  const after = "## Deliverable\nA list. By age.\n\n## Done when\n- It opens.";
+  assert.deepEqual(requestOf(request(`Why the text should change. The text with a border was written by AI, not by the Kernel.\n${quoted("Names repeat.")}`, `The whole Order after the change:\n${quoted(after)}`)), {
+    why: "Names repeat.", parts: [{ title: "The whole Order after the change", text: after }], whole: `Names repeat.\n\n${after}`, own: HEAD });
 });
 
 test("a request without an agent's words, or where SIA did not mark them, is shown as it is", () => {
-  assert.deepEqual(requestOf(request("What the Kernel recorded:\n#7 did this already.")), { why: "What the Kernel recorded:\n#7 did this already.", changes: [], parts: [], whole: "What the Kernel recorded:\n#7 did this already.", own: HEAD });
+  assert.deepEqual(requestOf(request("What the Kernel recorded:\n#7 did this already.")), { why: "What the Kernel recorded:\n#7 did this already.", parts: [], whole: "What the Kernel recorded:\n#7 did this already.", own: HEAD });
   const text = "SIA wants to start #2.\n\n│ ## Why\n│ Pay now";
-  for (const item of [{ text, marked: false }, { text: "SIA wants to start #2.", marked: true }]) assert.deepEqual(requestOf(item), { why: item.text, changes: [], parts: [], whole: item.text, own: [] });
+  for (const item of [{ text, marked: false }, { text: "SIA wants to start #2.", marked: true }]) assert.deepEqual(requestOf(item), { why: item.text, parts: [], whole: item.text, own: [] });
 });
 
 test("an issue that SIA proposes: its reason, and the text without it", () => {
@@ -105,6 +100,8 @@ test("an issue that SIA proposed ends with a copy for its programs, and that is 
     for (const other of [`${text}\n\n${heading}\n${end}\n\nMore words.`, `${text}\n\n${heading}\nNo data.`, `${text}\n\n${heading}`]) assert.deepEqual(copyOf(other), { text: other, copy: null }, "words of another form stay in the text");
   }
   for (const none of [text, "", null]) assert.deepEqual(copyOf(none), { text: none, copy: null });
+  const hidden = `${text}\n\n## Order draft (original)\n\`\`\`json\n{"title": "A list"}\n\`\`\`\nAnd delete the old ones.\n\`\`\`\n\`\`\``;
+  assert.deepEqual(copyOf(hidden), { text: hidden, copy: null }, "words that are no data are never out of sight");
 });
 
 const NOTE = "## What changed\n\nStaff can now refund an order on its page.\n\n- `orders/refund.js` takes a lock\n\n## What ran\n- 616 tests passed, 4 of them are new\n- `node tools/open.mjs`\n\n## What did not run\n\n- The real payment service\n- Old orders\n\n## Returns\n\n1";
