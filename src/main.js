@@ -114,7 +114,7 @@ const isRead = (i) => performance.now() - Math.max(decidedAt, onScreen.get(sawOf
 /** When something else came, by itself, to where the focus is. Return on it was meant for what stood there before, too. */
 let changedAt = -Infinity;
 
-const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.getClientRects().length > 0;
+const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.checkVisibility();
 /** The issue that an element is a part of, or leads to. */
 const issueAt = (e) => { const row = e.closest("[data-issue]"), a = e.closest("a[href^='#/i/']"); return row ? row.dataset.issue : a && route(a.getAttribute("href")).a; };
 /**
@@ -350,7 +350,8 @@ function openAgain(i, { args, body }) {
   openWords(i, (args ?? body).reason === undefined ? null : movesOf(s, i).answers.find((x) => x.act === "refuse"));
   say("You wrote something else since. Nothing was sent");
 }
-const mains = () => all("main [data-row] .main").filter((e) => e.getClientRects().length);
+/** The rows that a key walks through. What a closed fold holds has a place, and still takes no focus. */
+const mains = () => all("main [data-row] .main").filter((e) => e.checkVisibility());
 /** After a decision in the view of an issue, the next waiting one comes. From a list, the person stays in the list. */
 function decide(e, name, { said, wrote, ...more } = {}) {
   const key = idIn(e), { saw } = e.dataset, inside = ui.here === key, i = find(s, key), waits = i && needsYou(s).includes(i), next = i && onward(s, ui, i);
@@ -455,8 +456,11 @@ const DO = {
   step: (e) => { const list = needsYou(s), k = list.findIndex((i) => i.key === ui.here); go(link(list[(k + Number(e.dataset.by) + list.length) % list.length]), { instead: true }); },
   onward: () => { const next = onward(s, ui, find(s, ui.here)); go(next ? link(next) : "#/", { instead: !!next }); },
   /** From a part of a sentence to the place that it tells of. The place lights up, because often it is in sight already. */
-  jump: (e) => { const at = () => all("main [data-key]").find((x) => x.dataset.key === e.dataset.to); if (!at()) { ui.open.add("waits"); draw(); } const to = at(); if (!to) return;
+  jump: (e) => { const at = () => all("main [data-key]").find((x) => x.dataset.key === e.dataset.to); if (!at()) { ui.open.add(e.dataset.open ?? "waits"); draw(); } const to = at(); if (!to) return;
+    for (let d = to.parentElement.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
     const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
+  /** From an issue to the condition that it serves, on the page of the project. */
+  condition: (e) => { arriving = () => DO.jump(e); go(e.getAttribute("href")); },
   settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say(knowsWaits(s) ? "Nothing waits for you" : "Not known what waits for you"); },
   open: (e) => { // the button gives way to the rest of its list, and the focus goes to the first one of these
     const had = new Set(all("#app *")); ui.open.add(e.dataset.open); draw();

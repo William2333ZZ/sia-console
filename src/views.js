@@ -1,6 +1,6 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
+import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, workedSoFar } from "./floor.js";
 import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
@@ -105,8 +105,8 @@ function firstUse(s) {
 export function projectsPage(s) {
   if (!isRead(s)) return unread(s, "Projects");
   return { title: "Projects", sub: s.projects.length > 1 ? "Your goals, and what happens for each one." : "", body: `<ul class="rows projects">${s.projects.map((p) => {
-    const waits = needsYou(s, p.id).length, going = working(s, p.id).length, ideas = suggested(s, p.id).length;
-    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span></a><div class="far"><b ${waits ? `class="k-review"` : ""}>${waits ? `${many(waits, "issue")} ${waits === 1 ? "waits" : "wait"} for you` : knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b><small>${[going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion")].filter(Boolean).join(", ")}.${levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>` };
+    const waits = needsYou(s, p.id).length, going = working(s, p.id).length, ideas = suggested(s, p.id).length, { met, total } = goalOf(s, p.id);
+    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span>${total ? `<small>${met} of ${total} met</small>` : ""}</a><div class="far"><b ${waits ? `class="k-review"` : ""}>${waits ? `${many(waits, "issue")} ${waits === 1 ? "waits" : "wait"} for you` : knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b><small>${[going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion")].filter(Boolean).join(", ")}.${levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>` };
 }
 
 // ---- A project: its goal, and all of its work.
@@ -115,18 +115,58 @@ export function projectPage(s, ui, id) {
   if (!p) return isRead(s) ? missing() : unread(s, "Projects");
   const waits = needsYou(s, id), past = done(s, id), gone = s.issues.filter((i) => i.project === id && i.state === "dropped"), alone = s.decided.filter((d) => d.project === id);
   const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (get, st, most = 99) => list([cut(ui, `${st}${id}`, rows(get(s, id), st), most)].filter(Boolean));
-  const facts = waits.length ? `${many(waits.length, "issue")} ${waits.length === 1 ? "waits" : "wait"} for you. ` : "", bare = !s.issues.some((i) => i.project === id);
+  const facts = waits.length ? `${jump("sWaitingforYou", `${many(waits.length, "issue")} ${waits.length === 1 ? "waits" : "wait"} for you`)}. ` : "", bare = !s.issues.some((i) => i.project === id);
   const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`));
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
     body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>
-      ${goal ? `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>` : ""}<div class="goalmeta"><span>${facts}${levelSays(p)}</span></div></div>
-    <div class="cols"><div class="head">
+      ${goal ? `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>` : ""}${howFar(s, p)}<div class="goalmeta"><span>${facts}${levelSays(p)}</span></div></div>
+    <div class="cols"><div class="head">${conditions(s, ui, p)}
       ${sec("Waiting for You", of(needsYou, "needs"))}${sec("In Work", of(working, "working"))}${sec("Up Next", of(queued, "queued"))}${sec("Suggested", of(suggested, "suggested", 5))}
       ${!bare ? "" : `<p class="none">${p.whole === null ? "Its issues could not be read." : `Nothing here yet.${may(p, "ask") ? " Ask for something, and it stands here." : ""}`}</p>`}
       ${past.length ? disclose(`done${id}`, "Done", p.closedSince ? `${past.length} since ${day(p.closedSince)}` : past.length, list(rows(past, "done"))) : ""}${gone.length ? disclose(`gone${id}`, "Dropped", gone.length, list(rows(gone, "dropped"))) : ""}
       ${[!bare && p.whole === null && "Only what SIA works on is here. The other issues could not be read.", p.whole === false && "Only the open issues that changed last are here.", p.outside && `${many(p.outside, "issue")} ${p.outside === 1 ? "is" : "are"} left out, because SIA does not trust who wrote ${p.outside === 1 ? "it" : "them"}.`].filter(Boolean).map((x) => `<p class="note">${x}</p>`).join("")}</div>
     <aside>${alone.length ? decided(s, ui, alone, `alone${id}`, false) : ""}${worktrees(s, ui, p)}</aside></div>` };
 }
+
+// ---- How far a goal is, by its conditions: what is so once it is reached. SIA records them only for its own goal, and of a goal without them nothing is said.
+function howFar(s, p) {
+  const { met, total, conditions } = goalOf(s, p.id);
+  if (!conditions) return `<h2>Not Known How Far It Is</h2><p>SIA’s list of what this goal asks for could not be read.</p>`;
+  const not = conditions.filter((c) => c.met === false).length, unsure = total - met - not;
+  const others = [not && `${not} ${not === 1 ? "is" : "are"} not yet`, unsure && `SIA cannot tell for ${unsure}`].filter(Boolean).join(", and ");
+  return !total ? "" : `<h2>${met} of ${total} Met</h2><p>${others ? `The goal is reached when every condition is met. ${others}.` : "All that this goal asks for is so."}</p>`;
+}
+/** The list that a condition stands in while it is not met. It shows its first ones, so a link into it opens it (`condition` in main.js). */
+const lacksIn = (p, c) => `${c.met === null ? "unsure" : "unmet"}${p.id}`;
+/** What is not met stands open, first what is not so and then what SIA cannot tell. What is met stands closed, by the parts of the goal. */
+function conditions(s, ui, p) {
+  const { met, conditions: all } = goalOf(s, p.id), rows = (xs) => xs.map((c) => condition(s, ui, p, c)), so = (is) => (all ?? []).filter((c) => c.met === is);
+  const lacks = (title, xs, most) => sec(title, xs.length ? list([cut(ui, lacksIn(p, xs[0]), rows(xs), most)]) : "", { note: xs.length });
+  const parts = (p.goal.groups ?? []).map((g) => [g, all.filter((c) => c.group === g.id)]).map(([g, mine]) => { const xs = mine.filter((c) => c.met);
+    return xs.length ? `<section data-key="${esc(g.id)}"><h3>${inline(g.text)} <small>${xs.length} of ${mine.length}</small></h3>${list(rows(xs))}</section>` : ""; });
+  return `${lacks("Not Met Yet", so(false), 6)}${lacks("SIA Cannot Tell Yet", so(null), 4)}${met ? disclose(`met${p.id}`, "Met", met, parts.join("")) : ""}`;
+}
+/** One condition: what is to be so, what is in the way, and at the end what can change it. It opens where it stands, with all that the last check
+ *  showed and how to check it. Closed, it has two lines of that and not its first sentence, because that often tells what is well already. */
+function condition(s, ui, p, c) {
+  const says = c.now || (c.met === false ? "What is in the way is not written down." : "What the last check showed is not written down.");
+  return `<li class="row condition" data-row data-key="${esc(c.id)}"><details><summary class="main">${icon("go")}<span><span class="t">${inline(c.text)}</span>${c.met ? "" : `<small class="under">${inline([...says].slice(0, 300).join(""))}</small>`}</span></summary>
+    <div class="note"><p>${inline(says)}</p>${c.how ? `<p>How to check: ${inline(c.how)}</p>` : ""}${c.byRun && !c.met ? "<p>No change alone makes this so. Real work over time does, or something that a person does.</p>" : ""}</div></details>${c.met ? "" : movers(s, ui, p, c)}</li>`;
+}
+const standsAt = (s, i) => ({ working: () => ["In work", esc(stepNow(s, i).name)].filter(Boolean).join(" at "), queued: () => `Up next, number ${i.rank}`, done: () => `Done ${ago(s, i.doneAt)}` }[i.state]?.() ?? wordOf(i));
+/** What can change a condition: the open issues that say they are for it, else the one that was done last, and what is known where there is none. */
+function movers(s, ui, p, c) {
+  const open = c.issues.filter((i) => i.state !== "done"), rows = (open.length ? open : c.issues.slice(0, 1)).map((i) => `<li data-key="${esc(i.key)}">${state(i, standsAt(s, i))}<a href="${link(i)}">${inline(i.title)}</a></li>`);
+  const none = open.length ? "" : p.whole === null ? "Not known if an issue is for this" : `No open issue ${p.whole ? "" : "here "}says it is for this`;
+  const [sign, says] = c.byRun ? ["lines", "Only real use shows it"] : ["none", none];
+  return `<ul class="movers" aria-label="What can change it">${cut(ui, `for${c.id}`, rows, 2)}${says ? `<li data-key="else"><span class="state">${icon(sign)}${says}</span></li>` : ""}</ul>`;
+}
+/** From an issue back to the condition that it is for. */
+function servesNote(s, i, p) {
+  const c = goalOf(s, p.id).conditions?.find((c) => c.issues.includes(i));
+  return c ? verdict("projects", "", "Serves the goal", `<p>${{ true: "Met", false: "Not met yet", null: "SIA cannot tell yet" }[c.met]}: <a href="#/p/${esc(p.id)}" data-do="condition" data-to="${esc(c.id)}" data-open="${esc(lacksIn(p, c))}">${inline(c.text)}</a></p>`) : "";
+}
+
 const disclose = (key, title, count, inside, open = false) => `<details class="fold" data-key="${esc(key)}" ${open ? "open" : ""}><summary>${icon("go")}<span>${title}</span> <small>${count}</small></summary>${inside}</details>`;
 /** SIA's records name the issue that a worktree is for. The branch is not known before SIA looked at the folder. */
 function worktrees(s, ui, p) {
@@ -165,7 +205,7 @@ export function issuePage(s, ui, key) {
   const times = { needs: i.since !== null && `waits for ${age(s, i.since)}`, done: i.doneAt !== null && `finished ${ago(s, i.doneAt)}` }[i.state] ?? by;
   return { title: i.title, own: true, back: at >= 0 ? ["Today", "#/"] : [p.name, `#/p/${p.id}`], tools: walk + (ui.room === "phone" ? "" : acts) + (m.more.length ? more(i) : ""), bottom: ui.room === "phone" ? acts : "", body: `<article class="issue is-${k}" data-key="${esc(key)}" data-issue="${esc(key)}" data-saw="${esc(sawOf(i))}">
     <header><p class="meta">${state(i)}<small>${[`<a href="#/p/${esc(p.id)}">${esc(p.name)}</a>`, esc(i.label), ui.room === "phone" ? "" : times].filter(Boolean).join(", ")}</small>${signed(s, i)}</p><h1 tabindex="-1" class="${i.title.length > 110 ? "long" : ""}">${inline(i.title)}</h1></header>
-    <div class="cols"><div class="head">${head}</div><aside class="proof">${i.unsure ? verdict("question", "", "Not certain", `<p>${inline(i.unsure)}</p>`) : ""}${side}</aside><div class="tail">${tail}</div></div></article>` };
+    <div class="cols"><div class="head">${head}</div><aside class="proof">${i.unsure ? verdict("question", "", "Not certain", `<p>${inline(i.unsure)}</p>`) : ""}${side}${servesNote(s, i, p)}</aside><div class="tail">${tail}</div></div></article>` };
 }
 /** A thing to know before deciding: its verdict in a few words, and what is behind it. */
 const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${kind}" data-key="v${title.replace(/\W/g, "").slice(0, 12)}">${icon(shape)}<div><h2>${title}</h2>${inside}</div></section>`;

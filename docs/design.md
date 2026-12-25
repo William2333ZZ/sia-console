@@ -674,6 +674,14 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
   of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
 
+**How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions.
+
+- `conditions: []` is a goal without a list, and the page says nothing of it. `null` is a list that could not be read, and the page says that.
+- `met: false` comes first, then `met: null`, which is what SIA cannot tell. What is met is in a fold, by `groups`.
+- What can change a condition are the issues with its id in `serves`: the open ones, else the one that was done last. A dropped one does not
+  count. With `byRun` the row also says that only real use shows it. "No open issue says it is for this" is said only when the issues of the project could be read (`whole`).
+- An issue links back to its condition when that is in the list. The link opens the fold or the cut list that the condition is in.
+
 **The words.** `agent`, `reviewer` and the names of programs stand in no text of the page. SIA's menu alone says once what SIA runs on.
 What SIA wrote, such as a question or a note, is shown as it is.
 

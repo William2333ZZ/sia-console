@@ -9,8 +9,8 @@ h3, h4, b, em { font-weight: 500; }
 small { font: var(--t-small); color: var(--ink-2); }
 ul, ol, dl, dd { list-style: none; padding: 0; }
 a { color: inherit; text-decoration: none; }
-p a, small a, .verdict h2 a, .news a, .trees a, .jump { color: var(--violet); }
-.jump:hover, a:hover .t, p a:hover, .verdict h2 a:hover, small a:hover, .news a:hover, .what a:hover, td a:hover, h3 a:hover { text-decoration: underline; text-underline-offset: .15em; }
+p a, small a, .verdict h2 a, .news a, .trees a, .movers a, .jump { color: var(--violet); }
+.jump:hover, a:hover .t, p a:hover, .verdict h2 a:hover, small a:hover, .news a:hover, .movers a:hover, .what a:hover, td a:hover, h3 a:hover { text-decoration: underline; text-underline-offset: .15em; }
 code { font: var(--t-code); }
 hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s-xs) var(--s-sm); }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -279,8 +279,10 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .calm p { color: var(--ink-2); margin-top: var(--s-xxs); }
 
 /* ---- A project */
-.goaltext { font: var(--t-goal); max-width: 42rem; text-wrap: pretty; }
+.goaltext { font: var(--t-goal); max-width: 42rem; text-wrap: pretty; overflow-wrap: anywhere; }
 .goal { margin-bottom: var(--s-xl); }
+.goal > h2 { font: var(--t-issue); margin-top: var(--s-lg); }
+.goal > h2 + p { color: var(--ink-2); margin-top: var(--s-xxs); }
 .goalmeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-sm); margin-top: var(--s-sm); color: var(--ink-2); }
 .goalmeta .btn { margin-left: calc(-1 * var(--s-xs)); }
 [data-room=phone] .goalmeta .btn { margin-left: calc(-1 * var(--s-md)); }
@@ -293,6 +295,25 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .under b { font-weight: 500; }
 [data-room=phone] .row:not(.wait, .work, .next, .proj) { flex-wrap: wrap; gap: var(--s-xs) var(--s-md); }
 [data-room=phone] .row:not(.wait, .work, .next, .proj) > .state { width: 100%; }
+/* A condition of the goal opens where it stands. What can change it stands beside it, and below it where there is less room. */
+.condition { align-items: flex-start; }
+.condition > details { flex: 1; min-width: 0; }
+.condition .main { display: flex; align-items: flex-start; flex-wrap: nowrap; gap: var(--s-snug); min-height: 0; font: inherit; }
+.condition .main > span { min-width: 0; }
+.condition .main .icon { margin-top: calc((1lh - .75rem) / 2); }
+.condition .t { display: block; }
+.condition :is(.under, .note p) { max-width: 44rem; }
+.condition > details[open] .under { display: none; }
+.condition .note { position: relative; z-index: 1; margin-top: 0; padding-left: calc(.75rem + var(--s-snug)); }
+.condition .note p + p { margin-top: var(--s-xs); }
+.movers { flex: none; width: var(--z-aside); position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-xs); overflow-wrap: anywhere; }
+.movers a { display: block; padding-left: calc(var(--z-icon) + var(--s-snug)); }
+[data-room=phone] .condition > :is(details, .movers) { flex: 1 0 100%; }
+[data-room=phone] .condition .under { -webkit-line-clamp: 3; }
+[data-room=phone] .movers { padding-left: calc(.75rem + var(--s-snug)); }
+.head > .fold + .sec { margin-top: var(--s-xl); }
+.fold > section { padding: var(--s-xs) 0 var(--s-md); }
+.fold > section > h3 { margin-bottom: var(--s-xs); }
 .fold { border-top: 1px solid var(--hairline); padding: var(--s-xs) 0; }
 .fold summary { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--s-snug); min-height: var(--z-control); border-radius: var(--r-sm); font: var(--t-strong); }
 summary .icon { width: .75rem; height: .75rem; color: var(--ink-2); transition: rotate .2s; }

@@ -404,14 +404,52 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual([p.calls(), p.faults], [[], []]);
   });
 
+  const GOAL = { text: `Work that goes on alone, with ${WORD}.`, groups: [{ id: "B1", text: `Alone ${WORD}` }], conditions: Array.from({ length: 21 }, (_, k) => ({ id: `B1.${k}`, group: "B1", text: k % 4 ? `So is ${k}` : `${k} ${PATH}`, met: [false, null, true][k % 3], how: `Look at \`${PATH}\``, now: k % 4 ? `${WORD} ${"It stood still again. ".repeat(80)}` : "", by_a_run: k % 2 === 0 })) };
+  const OWN = (n, serves, title = `Order ${n}`) => issue(n, { labels: [], title, body: `Text ${n}\n\nServes: ${serves}` });
+
+  it("a condition of the goal: from the issue that serves it to its row, which a key opens, and it stays open and has the focus while SIA's records change", async () => {
+    const p = await open({ goal: GOAL, issues: [2, OWN(4, "B1.19"), OWN(7, "B1.5")], runs: [], sia: { items: [] }, hash: "#/i/%234" }), here = () => p.evaluate(`document.activeElement.closest("[data-key]")?.closest(".condition")?.dataset.key`);
+    const shown = (id) => p.evaluate(`document.querySelector('[data-key="${id}"] .note')?.checkVisibility({ contentVisibilityAuto: true }) ?? null`);
+    await p.sees("Serves the goal");
+    await p.evaluate(`document.querySelector('[data-do="condition"]').focus()`);
+    await p.key("Enter");
+    await at(p, "#/p/sia");
+    await p.sees("7 of 21 Met");
+    await p.until(`document.activeElement.matches("summary")`);
+    assert.equal(await here(), "B1.19", "its list was cut before it, and is open now");
+    assert.equal(await shown("B1.19"), false);
+    await p.key("Enter");
+    assert.equal(await shown("B1.19"), true);
+    p.tell.issues([2, OWN(4, "B1.19", "Another title"), OWN(7, "B1.5")]);
+    await p.sees("Another title");
+    assert.deepEqual([await shown("B1.19"), await here()], [true, "B1.19"]);
+    await p.key("j");
+    assert.equal(await here(), undefined, "the next row is the one of an issue");
+    await p.key("k");
+    assert.equal(await here(), "B1.19");
+    await p.key(" ");
+    assert.equal(await shown("B1.19"), false);
+    assert.equal(await shown("B1.5"), false, "what is met is closed");
+    await p.evaluate(`location.hash = "#/i/%237"`);
+    await p.sees("Met: So is 5");
+    await p.click("text=So is 5");
+    await at(p, "#/p/sia");
+    await p.until(`document.activeElement.closest(".condition")?.dataset.key === "B1.5"`);
+    assert.ok(await p.evaluate(`document.activeElement.checkVisibility()`), "the list of what is met opened for it");
+    await p.click("text=Another title");
+    await at(p, "#/i/#4");
+    assert.deepEqual([p.calls(), p.faults], [[], []]);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
-    const p = await open(LONG_NAMES);
+    const p = await open({ ...LONG_NAMES, goal: GOAL, issues: [...LONG_NAMES.issues, OWN(12, "B1.0", `See to ${PATH}`), OWN(13, "B1.1", WORD), OWN(14, "B1.3", WORD)] });
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);
-      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/line/long", "#/i/%238", "#/i/%239", "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
+      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/p/sia", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/line/long", "#/i/%2312", "#/i/%238", "#/i/%239", "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
         await p.evaluate(`location.hash = "${hash}"`);
         await p.until(`document.querySelector("main h1, .toolbar h1")`);
+        if (hash === "#/p/sia") await p.evaluate(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
         assert.deepEqual(await p.evaluate(tooWide(w)), [], `${hash} at ${w} ${look}`);
         assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= ${w}`), `${hash} at ${w} scrolls sideways`);
       }

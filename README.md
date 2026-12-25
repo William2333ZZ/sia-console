@@ -49,7 +49,7 @@ Then open the link that it prints.
 | Up Next | What SIA does next, in order, and what it suggests. |
 | Lines | Each Line with its stations: which issue is at which one, what comes next and what came off. |
 | A Line | How its last issues did, the last hours at each station, how long each one usually takes, and what did not pass there. |
-| A project | Its goal, what is in work, next and finished, and its worktrees: the separate copies that SIA works in, and your own. |
+| A project | Its goal, what is in work, next and finished, and its worktrees: the separate copies that SIA works in, and your own. For SIA itself also how far the goal is, what is missing, and which issue is for it. |
 | An issue | What it needs from you, what you asked for, what changed, and what happened so far. |
 
 Click, and it is done: a line says what you did, and for nine seconds Undo takes it back. Then it goes to SIA. What SIA does not
