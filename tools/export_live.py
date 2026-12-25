@@ -633,6 +633,14 @@ def note_of(home: Path, attempt):
     return text.strip() if isinstance(text, str) else ""
 
 
+def sent_back(home: Path, attempt, hide):
+    """What the reviewer said of each time that it did not pass the work, in one sentence for a person: ["…", None]. None: it said none.
+    The record has them in order and not by the visit, so src/desk-lines.js puts the two together."""
+    history = read_json(home / f"kernel/state/attempts/{attempt}.json", [], "", {}).get("history")
+    said = [h.get("result") for h in history if isinstance(h, dict) and h.get("role") == "reviewer"] if isinstance(history, list) else []
+    return [short(hide(r["why"]), 300) or None if isinstance(r.get("why"), str) else None for r in said if isinstance(r, dict) and r.get("verdict") == "fail"]
+
+
 KEEPER_DID = {"approve": "approved", "decline": "declined", "duplicate": "duplicate", "unpause": "unpaused", "resume": "resumed", "close_issue": "closed"}
 TRIAGE_DID = {"approve": "approved", "reject": "declined", "answer": "answered"}
 
@@ -714,15 +722,18 @@ def plain_line(text):
     return " ".join(text.split())
 
 
-def desk_facts(home: Path, ev, runs, more, inbox, hide, warnings):
+def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
     """`desk`: see docs/design.md. The notes are of the Runs that a person can judge: the newest one of an Order that the console lists,
     where it delivered or waits for a yes. A person decides on them, so none is cut."""
+    again = [r["id"] for r in listed + more if r["state"] == "failed" or len({s["station"] for s in r["stations"]}) < len(r["stations"])]  # at one station twice
+    back = {a: sent_back(home, a, hide) for a in again}
     judged = [a for a in last_of_orders(runs) if runs[a]["state"] == "succeeded"] + [a for a, r in runs.items() if r["kernel_waiting"]]
     notes = {a: note_of(home, a) for a in judged}
     return {"asked": {str(i["number"]): i["asked_at"] for i in inbox if isinstance(i, dict) and i.get("status") == "open" and i.get("number") and i.get("asked_at")},
             "alone": decided_alone(home, ev, hide, warnings),
             "runs": more,
             "notes": {a: hide(n) for a, n in notes.items() if n},
+            "sent_back": {a: whys for a, whys in back.items() if any(whys)},
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
 
@@ -1046,7 +1057,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
     seen, older, more = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     orders = open_orders(home, cfg, warnings)
     # None: without the records nobody can say what SIA did alone
-    own = {"desk": desk_facts(home, ev, runs, more, inbox, hide, warnings) if records != "unreadable" else None} if desk else {}
+    own = {"desk": desk_facts(home, ev, runs, seen + older, more, inbox, hide, warnings) if records != "unreadable" else None} if desk else {}
     return {
         "generated_at": nowi,
         "records": records,

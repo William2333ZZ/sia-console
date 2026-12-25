@@ -383,6 +383,15 @@ test("the way of an issue: an entry for each visit to a station, the oldest firs
   assert.deepEqual(way("succeeded", ["implement 9:00 9:10", "review 9:10 9:20"], { no_delivery: "unchanged" }), ["Implement 9:00 9:10 on", "Review 9:10 9:20 nothing"], "it finished, and no change came of it");
 });
 
+test("the way of an issue: why Review sent it back stands at that visit, and nowhere when SIA's records do not fit to the visits", () => {
+  const twice = ["implement 9:00 9:10", "review 9:10 9:20", "implement 9:20 9:25", "review 9:25 9:30", "check 9:30 9:31", "implement 9:31 9:40", "review 9:40 9:50"];
+  const whys = (state, said) => stateOf({ live: liveOf({ runs: [run(5, "#5", state, twice)], desk: { sent_back: { "a-0005": said } } }) }).work.map((w) => w.why);
+  assert.deepEqual(whys("succeeded", ["Two dates are refused."]), [null, "Two dates are refused.", null, null, null, null, null], "Check sent it back too, and that is not the reviewer's");
+  assert.deepEqual(whys("failed", ["Two dates are refused.", "One date is."]), [null, "Two dates are refused.", null, null, null, null, "One date is."]);
+  assert.deepEqual(whys("failed", ["Two dates are refused."])[1], "Two dates are refused.", "the last review broke off and said nothing");
+  for (const said of [["One.", "Two."], [], undefined, "One."]) assert.deepEqual(whys("succeeded", said).filter(Boolean), [], JSON.stringify(said));
+});
+
 test("the way of an issue: a station that sent it back, and only that one", () => {
   assert.deepEqual(way("succeeded", ["implement 9:00 9:10", "review 9:10 9:20", "implement 9:20 9:25", "review 9:25 9:30", "check 9:30 9:31", "land 9:31 9:32"]),
     ["Implement 9:00 9:10 on", "Review 9:10 9:20 back", "Implement 9:20 9:25 on", "Review 9:25 9:30 on", "Check 9:30 9:31 on", "Deliver 9:31 9:32 on"]);

@@ -54,7 +54,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
-    settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
+    work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
   const ui = { drafts: { [sawOf(s.issues[0])]: { text: bad, name: "#1", asks: bad }, gone: { text: bad, name: bad, asks: bad } }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, asides: [{ id: bad, text: bad }], ask: { id: "a", text: bad, project: "my-app", talks: true }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
   const pages = [...VIEWS.map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
@@ -539,6 +539,17 @@ test("the page of a Line: how it did, its last hours in words, what each station
   const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
   assert.match(busy, /All of the last 8 needed another try\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("why Review sent an issue back stands at the station, on the issue's own way, and beside it while it is worked on again", () => {
+  const why = "Dates before 1970 are refused.", said = (way) => way.map((v) => ({ ...v, why: v.out === "back" ? why : null }));
+  const s = stateOf({ issues: [working(5, { step: 0 }), done(10)], work: works(said(wayOf(10, ["0 32 21 on", "1 21 12 back", "0 12 11 on", "1 11 10.2 on", "2 10.2 10 on"])), said(wayOf(5, ["0 9 6 on", "1 6 4 back", "0 4 now"]))) });
+  const { says, html } = at(s, "#/line/default"), labels = [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, label]) => label.replaceAll("\u00a0", " "));
+  assert.match(says, /Did not pass lately .*Dates before 1970 are refused\. Title 5 sent back, 4 min ago Dates before 1970 are refused\. Title 10 sent back, 12 min ago/);
+  const both = floor([working(5, on("website", { step: 0 }))], said(wayOf(5, ["0 9 6 on", "1 6 4 back", "0 4 now"], { line: "website" })));
+  assert.match(at(both, "#/lines").says, /Implement Title 5 Sent back by Review ?: Dates before 1970 are refused\./, "where all Lines stand side by side");
+  for (const label of ["Review: Title 10, my-app. 9 min, until 11:48. Sent back: Dates before 1970 are refused.", "Implement: Title 10, my-app. 1 min, until 11:49. Sent back by Review: Dates before 1970 are refused."]) assert.ok(labels.includes(label), label);
+  for (const n of [5, 10]) assert.match(at(s, `#/i/#${n}`).says, /Review, .*Sent back: Dates before 1970 are refused\./, `#${n}`);
 });
 
 test("every issue that stands on a Line is on its page by name, with what it waits for, whether a station has worked on it or not", () => {
