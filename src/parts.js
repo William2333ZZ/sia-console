@@ -83,11 +83,12 @@ export const nowDoing = (s, i) => (s.settings.stopped ? "Stands still" : doingNo
 export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
 /** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. */
 export function timing(s, i) {
-  const { usual, steps } = lineOf(s, i), took = Math.floor((s.now - i.since) / 60_000);
   if (s.settings.stopped) return `Goes on at ${esc(s.settings.stopped.until)}`;
   if (i.since === null) return "";
-  if (!usual) return `For ${age(s, i.since)}`;
-  return took >= usual ? `<span class="late">Longer than usual</span>` : `About ${Math.max(1, Math.min(usual - took, Math.round(usual * (1 - i.step / steps.length))))} min left`;
+  const [here, ...next] = stepsOf(s, i).slice(i.step).map((x) => x.usual);
+  if (i.step === null || i.stepSince === null || !here || next.includes(null)) return `For ${age(s, i.since)}`;
+  const { took, slow } = stands(s, i.stepSince, here);
+  return slow ? `<span class="late">Longer than usual</span>` : `About ${span(Math.max(1, Math.max(0, here - took) + next.reduce((a, b) => a + b, 0)))} left`;
 }
 /** The copy of the project that it is worked on in. null: nobody looked yet, or it has none. */
 export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.issue === i.key) ?? null;
@@ -139,7 +140,7 @@ export const moveSays = (i) => ({ failed: `This did not reach SIA: ${i.move?.why
 export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue="${id}" data-saw="${esc(sawOf(i))}" data-key="${id}" data-glide="${id}"`; };
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
 export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
-  <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name)}</small></span><span class="who"><small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
+  <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name || (stepsOf(s, i).length ? "Not known" : ""))}</small></span><span class="says"><small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
 const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.why) || NO_REASON);
 /** `under` is the state that the heading above the row already says. Then the row says its own only when it is another one. */
 export function issueRow(s, i, { under: said = null, name = false } = {}) {

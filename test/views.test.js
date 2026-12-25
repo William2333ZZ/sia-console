@@ -244,6 +244,7 @@ test("a Line whose stations are not known still has its work, and one whose stat
   assert.match(at(s, "#/line/website").says, /On It Now Title 2 my-app, 8 min Ask for a Change to This Line… Stations|On It Now Title 2 my-app, 8 min Stations Ask for a Change to This Line… This Line's own file cannot be read\./);
   const lost = floor([working(2, on("website", { step: null }))], wayOf(2, ["0 9 8 on", "? 8 now"], on("website")));
   for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station (this one|one of them) stands is not known[.:] Title 2/, hash);
+  assert.match(at(lost, "#/i/#2").says, /Implement, passed 1 min Review, to come .*At which station it stands now is not known\./);
 });
 
 test("with one Line in the home, Lines is the page of that Line", () => {
@@ -296,6 +297,16 @@ test("the finder has Lines too, and who types the name of one gets it first", ()
   assert.ok(!groups("").some(([name]) => name === "Lines"));
 });
 
+test("no agent, no reviewer and no program stands in a text, but the programs once in SIA's menu", () => {
+  const names = /\b(agents?|reviewers?|keeper|Cursor|Claude|Codex|OpenCode)\b/i;
+  for (const s of [stateOf(), floor([working(2, on("website"))], []), empty()]) for (const hash of VIEWS) assert.doesNotMatch(at(s, hash).says, names, hash);
+  for (const sheet of ["ask", "finder", "help", "connect", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
+  const menu = words(over.POPS.app(stateOf(), uiOf()));
+  assert.match(menu, /Runs on Cursor, 40% of its plan used, renews 18:00 Runs on Claude Code/);
+  assert.deepEqual([menu.match(/Cursor/g).length, menu.match(/Claude Code/g).length], [1, 1]);
+  for (const settings of [{ programs: null, plan: null }, { programs: [], plan: null }]) assert.doesNotMatch(words(over.POPS.app(stateOf({ settings: { ...stateOf().settings, ...settings } }), uiOf())), /Runs on/);
+});
+
 // ---------- an issue ----------
 
 test("a question: its choices in full, the one SIA would take, and own words only where SIA takes them", () => {
@@ -313,8 +324,8 @@ test("a question that takes no answer here says what one can do", () => {
 });
 
 test("a finished change: what speaks against it and what nobody knows stand above what speaks for it", () => {
-  assert.match(at(stateOf(), "#/i/#3").says, /The list is sorted by date\..*It passed the review.*All 12 tests passed 1 test is new, for this change\. The change itself Pull request 7/);
-  const bare = at(stateOf({ issues: [review(3, {}, { result: null, review: null })] }), "#/i/#3").says;
+  assert.match(at(stateOf(), "#/i/#3").says, /The list is sorted by date\..*Passed Review All 12 tests passed 1 test is new, for this change\. The change itself Pull request 7/);
+  const bare = at(stateOf({ issues: [review(3, {}, { result: null, review: null })], work: null }), "#/i/#3").says;
   assert.match(bare, /No test results.*Not known what is left open/);
   assert.doesNotMatch(bare, /passed/);
   assert.match(at(stateOf({ issues: [review(3, {}, { result: { ...review(3).result, tests: { passed: 5, failed: 2, added: null }, care: "Nothing was tried on a phone." }, touches: "SIA's own Kernel" })] }), "#/i/#3").says, /Left open Nothing was tried on a phone\. Touches SIA's own Kernel .*2 tests failed, 5 passed/);
@@ -349,7 +360,7 @@ test("an Order in the queue of its own project is typed with quotes, as the shel
 });
 
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
-  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now Is at Implement.*Review.*Deliver Asks you first.*About 4 min left.*Its worktree \/work\/my-app\/a-0005/);
+  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\..*For 8 min Started 8 min ago\. On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
 });
@@ -361,6 +372,13 @@ test("very long texts fold or step down, and are never cut where somebody decide
   assert.equal(says.match(/The end\./g).length >= 4, true, "all of each text is on the page, folded or not");
   assert.match(html, /Read All, about \d+ minutes/);
   for (const hash of VIEWS) at(stateOf({ issues: [i, review(3, {}, { title: long, result: { ...review(3).result, says: long, care: long } }), failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), suggested(8, { title: long }), done(10, { title: long })], projects: [project("my-app", { goal: { text: long, conditions: [], repo: null } })] }), hash);
+  const name = "paper-forms-to-web-pages-for-every-office-in-the-whole-country", steps = Array.from({ length: 9 }, (_, k) => ({ ...STEPS[k % 3], id: `s${k}`, name: `${name} ${k}`, does: long }));
+  const s = stateOf({ projects: [project("my-app"), project("other", { lines: ["texts"] })], lines: [line("default", { name, what: long, steps }), line("texts", { what: "Short." })], issues: [failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), done(10, { title: long })], work: works(wayOf(5, ["0 90 60 on", "1 60 50 back", "0 50 now"], { title: long, why: long }), wayOf(4, ["7 80 4 failed"], { title: long, why: long }), wayOf(10, ["0 40 30 on", "8 30 10 on"], { title: long })) });
+  for (const hash of [...VIEWS, "#/line/texts"]) at(s, hash);
+  const page = at(s, "#/line/default").html;
+  assert.match(page, /<div class="title"><h1 tabindex="-1">[^<]*<\/h1><\/div>/, "the bar has one row, so what a Line is for stands in the page when it is long");
+  assert.match(page, /<p class="intro">Everybody [^<]*The end\.<\/p>/);
+  assert.match(at(s, "#/line/texts").html, /<small>Short\.<\/small><\/div>/);
 });
 
 // ---------- what SIA wrote ----------

@@ -233,7 +233,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) minmax(0, 1fr) 7rem; }
 .row.work:not(.nosym) .way { display: none; }
 .way { display: flex; align-items: center; gap: var(--s-sm); }
-.who { min-width: 0; }
+.says { min-width: 0; }
 .work .time { text-align: right; }
 [data-room=phone] .group { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-md) var(--s-lg); margin-bottom: var(--s-md); }
 [data-room=phone] .group > header { flex-wrap: wrap; gap: 0 var(--s-sm); }
@@ -241,14 +241,14 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .group > header h3 { flex: 1 0 100%; font: var(--t-ask); }
 [data-room=phone] .group .rows > li { padding: var(--s-sm) 0; }
 [data-room=phone] .row.work { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-xxs) var(--s-md); }
-[data-room=phone] .row.work > :is(.cell, .who, .state) { grid-column: 1 / -1; }
-[data-room=phone] .row.work .who { order: 1; }
+[data-room=phone] .row.work > :is(.cell, .says, .state) { grid-column: 1 / -1; }
+[data-room=phone] .row.work .says { order: 1; }
 [data-room=phone] .row.work:not(.nosym) .way { display: flex; }
 [data-room=phone] .acts:has(> a:only-child) { display: none; }
 [data-room=phone] .suggested .acts { flex: 1 0 100%; }
 [data-room=phone] .suggested .btn.plain { margin-left: 0; }
 [data-room=phone] :is(.pop, #hits) kbd { display: none; }
-[data-room=phone] .who:has(> :empty) { display: none; }
+[data-room=phone] .says:has(> :empty) { display: none; }
 
 /* What SIA decided alone, and signed */
 .signed { padding: var(--s-sm) 0; }
@@ -533,13 +533,20 @@ a.count:hover { background: var(--violet-soft); }
 .tried li[value]::before { content: attr(value) "."; } /* the number that the text says */
 .steps li { display: flex; gap: var(--s-md); padding-bottom: var(--s-md); position: relative; }
 .steps li:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--z-icon) / 2 - .5px); top: calc(var(--z-icon) + var(--s-xs)); bottom: var(--s-xxs); width: 1px; background: var(--edge); }
-.steps h2 { font: var(--t-body); color: var(--ink-2); }
+.steps :is(h2, h3) { font: var(--t-strong); }
+.steps small { margin-left: var(--s-xs); }
+.steps small b { font-weight: 500; color: var(--ink); }
+.steps p { color: var(--ink-2); text-wrap: pretty; }
+.steps p.sent { display: flex; gap: var(--s-xs); }
+.steps p.sent .icon { width: .875rem; height: .875rem; flex: none; margin-top: calc((1lh - .875rem) / 2); }
 .steps .icon { color: var(--ink-2); }
-.steps .done .icon { color: var(--ok); }
-.steps .now h2 { font: var(--t-ask); color: var(--ink); }
-.steps .now .icon { color: var(--violet); }
-.steps.still .now .icon { color: var(--ink-2); }
-.steps small { display: block; }
+.steps .todo > div > :is(h2, h3) { font: var(--t-body); color: var(--ink-2); }
+.steps .done > .icon { color: var(--ok); }
+.steps .now p:last-child { color: var(--ink); }
+.steps .now > .icon { color: var(--violet); }
+.steps .held :is([class*=k-]) { color: var(--wait); }
+.steps .held .k-failed { color: var(--bad); }
+.steps.still .now > .icon { color: var(--ink-2); }
 .log li { padding: var(--s-snug) 0; }
 .log small { white-space: nowrap; }
 .files > li > div, .files summary { display: grid; grid-template-columns: .75rem auto minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-sm); padding-block: var(--s-xs); min-height: 0; }

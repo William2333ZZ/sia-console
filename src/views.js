@@ -1,7 +1,8 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, nowDoing, timing, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
+import { wayOf } from "./floor.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, stands, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
@@ -41,7 +42,7 @@ function waitRow(s, ui, i) {
   const small = ui.room === "phone", about = isAsked(i), says = about ? i.title : headline(asks(i), here || k === "question" ? 160 : { mac: 150, pad: 110, phone: 70 }[ui.room]);
   const acts = choices.map((a) => moveButton(i, a, { row: true })).join("") || (small ? "" : `<a class="btn" href="${link(i)}" aria-label="${open}: ${esc(i.title)}">${open}</a>`); // on a phone the row itself opens it, so it needs no button for that
   const reason = headline(plain(q.why), here ? 160 : 0), leans = here && q.lean ? `SIA would take ${choices.length > 2 ? `the ${NTH[choices.findIndex((a) => a.lean)] ?? "one it marks"}` : `“${q.lean}”`}.` : "";
-  const under = moveSays(i) || (k === "question" ? [about && asks(i), leans, reason, i.unsure].filter(Boolean).join(" ") : i.unsure || (k === "review" ? evidence(i) : ""));
+  const under = moveSays(i) || (k === "question" ? [about && asks(i), leans, reason, i.unsure].filter(Boolean).join(" ") : i.unsure || (k === "review" ? evidence(s, i) : ""));
   const since = small ? age(s, i.since) : ago(s, i.since);
   return `<li class="row wait ${k} ${long ? "long" : ""} ${here ? "whole" : ""}" ${attrs(i)}>${icon(k, `k-${k}`)}
     <a class="main" href="${link(i)}"><small class="meta"><b class="k-${k}">${wordOf(i)}</b> ${says === i.title || small ? "" : `<em>${inline(i.title)}</em> `}<span>${[esc(project(s, i.project).name), since].filter(Boolean).join(", ")}</span></small><span class="q">${inline(says)}</span>
@@ -49,12 +50,12 @@ function waitRow(s, ui, i) {
     ${acts ? `<span class="acts">${acts}</span>` : icon("go", "goto")}</li>`;
 }
 /** What speaks against a finished change and then what speaks for it, in one line. What was not recorded is not claimed. */
-export function evidence(i) {
-  const { tests: t = null, care = null } = i.result ?? {}, says = [i.touches && `touches ${i.touches}`, care && "something is left open", t && (t.failed ? `${t.failed} tests failed` : `${t.failed === 0 ? "all " : ""}${t.passed} tests passed`), i.review && "the reviewer agreed"].filter(Boolean).join(", ");
+export function evidence(s, i) {
+  const { tests: t = null, care = null } = i.result ?? {}, says = [i.touches && `touches ${i.touches}`, care && "something is left open", t && (t.failed ? `${t.failed} tests failed` : `${t.failed === 0 ? "all " : ""}${t.passed} tests passed`), i.review && `it passed ${reviewOf(s, i)}`].filter(Boolean).join(", ");
   return [says && `${says.charAt(0).toUpperCase() + says.slice(1)}.`, !t && "No tests on record.", t && care === null && "What is left open is not on record."].filter(Boolean).join(" ");
 }
 
-/** How a project stands: its goal, and who works on what. */
+/** How a project stands: its goal, and where its issues are. */
 function standing(s, p) {
   const going = working(s, p.id), next = queued(s, p.id)[0], waits = needsYou(s, p.id).length, ideas = suggested(s, p.id).length;
   const far = [waits && `${waits} ${waits === 1 ? "waits" : "wait"} for you`, ideas && many(ideas, "suggestion")].filter(Boolean).join(", ");
@@ -92,7 +93,7 @@ export const connectSays = (s) => (s.home?.local === false
 function firstUse(s) {
   const broken = s.trouble.find((t) => t.what === "settings"), lacks = s.home?.setup ?? broken;
   return { title: "Today", own: true, body: `<div class="welcome"><span class="name" aria-hidden="true">SIA</span><h1 tabindex="-1">${lacks ? "This Home Is Not Ready Yet" : "Which project should SIA work on?"}</h1></div>
-    <div class="invite">${lacks ? `<p>${inline(lacks.text)}</p>${lacks.command ? typed(lacks.command) : ""}` : `<p>You say what you want from it. Agents do the work, and SIA asks you when a decision is yours.</p>${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p>`}</div>` };
+    <div class="invite">${lacks ? `<p>${inline(lacks.text)}</p>${lacks.command ? typed(lacks.command) : ""}` : `<p>SIA is a factory for your projects. What you ask for passes the stations of a Line, one after the other, and a station that needs you stands still and calls you.</p>${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p>`}</div>` };
 }
 
 // ---- All projects, by their goals.
@@ -164,16 +165,17 @@ export function issuePage(s, ui, key) {
 /** A thing to know before deciding: its verdict in a few words, and what is behind it. */
 const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${kind}" data-key="v${title.replace(/\W/g, "").slice(0, 12)}">${icon(shape)}<div><h2>${title}</h2>${inside}</div></section>`;
 const treeNote = (s, i) => { const w = treeOf(s, i); return w ? verdict("tree", "", "Its worktree", `<p><code>${esc(w.branch ?? w.folder)}</code></p>`) : ""; };
-const agreed = (i) => { const r = i.review; return r ? verdict("done", "ok", "It passed the review", `<p>${r.says ? inline(r.says) : r.rounds > 1 ? `It passed in round ${r.rounds}.` : "It passed."}</p>`) : ""; };
+const nth = (n) => (NTH[n - 1] ? `at the ${NTH[n - 1]} try` : `at try ${n}`);
+const agreed = (s, i) => { const r = i.review; return r ? verdict("done", "ok", `Passed ${esc(reviewOf(s, i))}${r.rounds > 1 ? ` ${nth(r.rounds)}` : ""}`, r.says ? `<p>${inline(r.says)}</p>` : "") : ""; };
 const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.failed ? "failed" : "done", t.failed ? "bad" : "ok", t.failed ? `${t.failed} tests failed, ${t.passed} passed` : `${t.failed === 0 ? "All " : ""}${t.passed} tests passed`, t.added ? `<p>${many(t.added, "test")} ${t.added === 1 ? "is" : "are"} new, for this change.</p>` : ""); };
 /** Where the change itself is: a pull request, or the version of SIA that it became. */
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
 /** What was asked. Of one that has no number, SIA has only the text that waits, and that stands on the page already. */
 const asked = (ui, i) => sec(!i.ask || (i.need?.whole && sameText(i.ask, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed", `${fold(ui, `ask${i.key}`, i.ask ?? "")}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}`);
-const noteOf = (ui, i) => (i.result?.note ? sec("The Reviewer’s Note", fold(ui, `note${i.key}`, i.result.note, "", 360), { note: "Written for programmers" }) : "");
-/** What a finished change does, in a sentence. Where SIA could not read one in the reviewer's note, the note itself stands in its place, open. */
-const summary = (i) => { const r = i.result; return r?.says || !r?.note ? lead(r?.says) : `<div class="raw"><div class="text ${r.note.length > 420 ? "" : "lead"}" data-key="raw${esc(i.key)}">${md(r.note)}</div><p class="note">This is the reviewer’s note as it was written. SIA found no summary in it.</p></div>`; };
-/** What was not run or not done. The agent writes a sentence or a list. */
+const noteOf = (s, ui, i) => (i.result?.note ? sec(`What Was Written at ${esc(reviewOf(s, i).replace(/^the r/, "the R"))}`, fold(ui, `note${i.key}`, i.result.note, "", 360), { note: "Written for programmers" }) : "");
+/** What a finished change does, in a sentence. Where SIA could not read one in the note that was written at the review, the note itself stands in its place, open. */
+const summary = (s, i) => { const r = i.result; return r?.says || !r?.note ? lead(r?.says) : `<div class="raw"><div class="text ${r.note.length > 420 ? "" : "lead"}" data-key="raw${esc(i.key)}">${md(r.note)}</div><p class="note">This is the note as it was written at ${esc(reviewOf(s, i))}. SIA found no summary in it.</p></div>`; };
+/** What was not run or not done. It is a sentence or a list. */
 const leftOpen = (r) => (r?.care ? verdict("failed", "care", "Left open", md(r.care)) : "");
 const tryIt = (ui, i) => (i.result?.try ? sec("How to Try It", fold(ui, `try${i.key}`, i.result.try)) : "");
 const FILE_KINDS = { new: "New", deleted: "Deleted" };
@@ -185,13 +187,41 @@ const WHO = { you: "<b>You</b> ", sia: "<b>SIA</b> " };
 const past = (s, i, open = false) => (!i.log.length ? "" : disclose(`log${i.key}`, "What Happened", many(i.log.length, "entry", "entries"), `<ol class="log">${[...i.log].reverse().map((l) => `<li>${WHO[l.who] ?? ""}<span>${inline(l.text)}</span> <small>${ago(s, l.at)}</small></li>`).join("")}</ol>`, open));
 const lead = (text) => (text ? `<p class="lead">${inline(text)}</p>` : "");
 
-function review(s, ui, i) {
+const wentBack = (n, verb) => (n > 1 ? `${verb} ${n === 2 ? "twice" : `${n} times`}` : verb);
+/** How long a station worked on it, each time that it came there. */
+function tookThere(s, i, x) {
+  const took = x.rounds.map((r) => r.took).filter(Boolean), late = x.state === "now" && i.stepSince !== null && stands(s, i.stepSince, x.usual);
+  return late?.slow ? `<b>${span(late.took)}, usually ${span(late.usual)}</b>` : took.length > 2 ? `${took.length} times, ${span(took.reduce((a, b) => a + b, 0))} in all` : took.map(span).join(", then ");
+}
+/** What happened at a station, a line for each thing: that it went back from there, that it stands still there now, that it passed. */
+function happenedAt(s, i, p, x, { held, isLast }) {
+  const back = x.rounds.filter((r) => r.out === "back"), sent = back.filter((r) => !r.asked), again = back.length - sent.length, failed = x.rounds.filter((r) => r.out === "failed").length, passed = x.state === "done" && !held;
+  const left = (n, verb) => (n ? `<p class="sent">${icon("sent")}<span>${wentBack(n, verb)}</span></p>` : ""), whys = sent.filter((r) => r.why), waited = x.rounds.reduce((sum, r) => sum + r.waited, 0), time = i.since === null ? "" : `, for ${age(s, i.since)}`;
+  const stillThere = i.partWay !== null ? "Stopped here" : { question: "Stands still for your answer", review: i.need?.pull ? "Left to you to merge" : "Waits for your yes" }[i.need?.kind] ?? "Did not work here";
+  return [whys.map((r) => `<p class="sent">${icon("sent")}<span>Sent back: ${inline(r.why)}</span></p>`).join(""), left(sent.length - whys.length, "Sent back"), left(again, "Went back after your answer"),
+    failed > (held ? 1 : 0) || (failed && !held) ? `<p>${wentBack(held && i.need.kind === "failed" ? failed - 1 : failed, "Did not work")}.</p>` : "", passed && back.length + failed ? `<p>Passed ${nth(back.length + failed + 1)}.</p>` : "",
+    x.state === "now" ? `<p>${inline(nowDoing(s, i))}</p>` : held ? `<p class="k-${kindOf(i)}">${stillThere}${time}.</p>` : passed && waited >= 1 ? `<p>It stood still for ${span(waited)}.</p>` : x.rounds.at(-1)?.out === "stopped" && i.state !== "done" ? "<p>Stopped here.</p>" : "",
+    x.state === "todo" && isLast && (p.merges === "ask" || i.touches) ? "<p>Asks you first.</p>" : ""].join("");
+}
+const AT = { done: ["done", "passed"], now: ["working", "now"], todo: ["none", "to come"] };
+/** The way of an issue through the stations of its Line. "" where nothing of it is on record. One in work has at least the station that it is at. */
+function stationsOf(s, i, p, h = "h3") {
+  const known = wayOf(s, i), way = known.length ? known : i.state === "working" ? progress(s, i).map((x) => ({ ...x, rounds: [] })) : [];
+  return !way.length ? "" : `<ol class="steps ${s.settings.stopped ? "still" : ""}">${way.map((x, k) => {
+    const held = i.state === "needs" && i.step !== null && k === Math.min(i.step, way.length - 1), lacks = known.length > 0 && x.state === "done" && !held && !x.rounds.length, [sign, says] = held ? [kindOf(i), "stands still"] : lacks ? ["none", "not on record"] : AT[x.state] ?? AT.todo;
+    const time = lacks ? "not on record" : tookThere(s, i, x);
+    return `<li class="${held ? "held" : lacks ? "todo" : x.state}" data-key="s${k}" ${x.state === "now" ? `aria-current="step"` : ""}>${icon(sign, held ? `k-${sign}` : "")}<div><${h}>${esc(x.name)}${lacks ? "" : `<span class="sr">, ${says}</span>`}${time ? ` <small>${time}</small>` : ""}</${h}>${happenedAt(s, i, p, x, { held, isLast: k === way.length - 1 })}</div></li>`; }).join("")}</ol>${i.step === null ? `<p class="note">At which station it stands now is not known.</p>` : ""}`;
+}
+const onLine = (l, name = esc(l.name)) => (l.id ? `<a href="#/line/${esc(l.id)}">${name}</a>` : name);
+const itsWay = (s, i, p) => sec("Its Way Through the Line", stationsOf(s, i, p), { note: onLine(lineOf(s, i)) });
+
+function review(s, ui, i, p) {
   const r = i.result ?? {}, bare = !r.says;
   // What nobody knows weighs as much as what speaks against it, so it stands above what speaks for it.
   const gaps = `${r.tests ? "" : verdict("none", "", "No test results", `<p>SIA has none on record for this change.</p>`)}${r.care == null ? verdict("none", "", "Not known what is left open", `<p>${r.note ? "SIA could not read it in the note." : "SIA has nothing on record about it."}</p>`) : ""}`;
-  return { head: `${fold(ui, `q${i.key}`, i.need.text ?? "", r.says ? "" : "lead", 280)}${summary(i)}${bare ? asked(ui, i) : ""}`,
-    side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(i)}${testNote(i)}${outNote(i)}`,
-    tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${r.says ? noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
+  return { head: `${fold(ui, `q${i.key}`, i.need.text ?? "", r.says ? "" : "lead", 280)}${summary(s, i)}${bare ? asked(ui, i) : ""}`,
+    side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(s, i)}${testNote(i)}${outNote(i)}`,
+    tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** The choices stand with what they answer, on every width, and the person's own words under them. Those of another question are other buttons and another field, so that no click and no word that was meant for one lands in the next. */
 function choices(s, ui, i, lean, says, send, act) {
@@ -209,29 +239,31 @@ function question(s, ui, i, p, said) {
   const whole = saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
   return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${whole ? sec("All That SIA Says About It", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : why && !beside ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : ""}${starts ? asked(ui, i) : ""}
       ${choices(s, ui, i, beside ? plain(why) : "", "Your answer", "Answer", "answerText")}`,
-    side: outNote(i), tail: `${starts ? "" : asked(ui, i)}${files(i)}${past(s, i)}` };
+    side: `${stoodStill(s, i)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
 }
-function failed(s, ui, i) {
-  const q = i.need;
+/** Which station a question holds up. */
+const stoodStill = (s, i) => { const { name } = stepNow(s, i); return i.begun === null || !name ? "" : verdict("working", "", `${esc(name)} stands still`, `<p>On ${onLine(lineOf(s, i), esc(lineName(lineOf(s, i))))}${i.since === null ? "" : `, for ${age(s, i.since)}`}.</p>`); };
+function failed(s, ui, i, p) {
+  const q = i.need, way = itsWay(s, i, p);
   return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${choices(s, ui, i, "", "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
-    side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${noteOf(ui, i)}${files(i)}${past(s, i, !q.tried?.length)}` };
+    side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${files(i)}${past(s, i, !q.tried?.length && !way)}` };
 }
 function inWork(s, ui, i, p) {
-  const steps = progress(s, i), l = lineOf(s, i), says = (x, k) => (x.state === "now" ? `<p>${inline(nowDoing(s, i))}</p>` : x.state === "todo" && k === steps.length - 1 && (p.merges === "ask" || i.touches) ? `<small>Asks you first</small>` : "");
-  return { head: steps.length ? `<ol class="steps ${s.settings.stopped ? "still" : ""}">${steps.map((x, k) => `<li class="${x.state}" ${x.state === "now" ? `aria-current="step"` : ""}>${icon(x.state === "done" ? "done" : x.state === "now" ? "working" : "none")}<div><h2>${esc(x.name)}<span class="sr">${x.state === "done" ? ", done" : x.state === "now" ? ", now" : ""}</span></h2>${says(x, k)}</div></li>`).join("")}</ol>` : `<p class="none">SIA’s data does not say which station it is at.</p>`,
-    side: `${timing(s, i) ? verdict("queued", "", timing(s, i), `<p>${i.since === null ? "" : `Started ${ago(s, i.since)}.`}${l.usual ? ` On the Line ${esc(l.name)}, an issue usually takes ${l.usual} min.` : ""}</p>`) : ""}${i.touches || mergesSay(p) ? verdict("review", "", "At the end", `<p>${i.touches ? `It touches ${esc(i.touches)}, so it waits for you.` : mergesSay(p)}</p>`) : ""}${treeNote(s, i)}`, tail: `${asked(ui, i)}${files(i)}${past(s, i, true)}` };
+  const l = lineOf(s, i), way = stationsOf(s, i, p, "h2");
+  return { head: way || `<p class="none">SIA’s data does not say which station it is at.</p>`,
+    side: `${timing(s, i) ? verdict("queued", "", timing(s, i), `<p>${i.since === null ? "" : `Started ${ago(s, i.since)}.`} ${l.usual ? `On ${onLine(l, esc(lineName(l)))}, an issue usually takes ${span(l.usual)}.` : l.id ? `It is on ${onLine(l, esc(lineName(l)))}.` : ""}</p>`) : ""}${i.touches || mergesSay(p) ? verdict("review", "", "At the end", `<p>${i.touches ? `It touches ${esc(i.touches)}, so it waits for you.` : mergesSay(p)}</p>`) : ""}${treeNote(s, i)}`, tail: `${asked(ui, i)}${files(i)}${past(s, i, !way)}` };
 }
-function finished(s, ui, i) {
+function finished(s, ui, i, p) {
   const r = i.result, d = decisionOn(s, i);
-  return { head: `${summary(i)}${r?.says ? "" : asked(ui, i)}`,
-    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(i)}${testNote(i)}${outNote(i)}`, tail: `${tryIt(ui, i)}${r?.says ? asked(ui, i) + noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
+  return { head: `${summary(s, i)}${r?.says ? "" : asked(ui, i)}`,
+    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${outNote(i)}`, tail: `${tryIt(ui, i)}${r?.says ? asked(ui, i) : ""}${itsWay(s, i, p)}${r?.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
-function waitingIdea(s, ui, i) {
-  const l = lineOf(s, i), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", ");
+function waitingIdea(s, ui, i, p) {
+  const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", ");
   const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : i.from.why ? fold(ui, `why${i.key}`, i.from.why, "lead", 280) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : s.settings.stopped ? `Work goes on at ${esc(s.settings.stopped.until)}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);
-  return { head: `${why}${asked(ui, i)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes through the Line ${esc(l.name)}`, `<p>${steps}.${l.usual ? ` Usually ${l.usual} min.` : ""}</p>`) : ""}`, tail: `${files(i)}${past(s, i, true)}` };
+  return { head: `${why}${asked(ui, i)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
 }
 
 /** Why the last click there did nothing. It stands where the click was, and the words stay in the field. */
