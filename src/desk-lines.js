@@ -84,7 +84,7 @@ export function linesOf(live, vm, runs) {
   const lineWith = (line, stations) => {
     const mine = onLine.get(line.id) ?? [], finished = mine.flatMap((r) => visitsOf(r, stations)).filter((v) => !v.wait && ["on", "back"].includes(v.out));
     const usual = (id) => { const ms = middle(finished.filter((v) => v.station === id).map((v) => v.to - v.from)); return ms === null ? null : Math.round(ms / 6000) / 10; };
-    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }) => ({ id, name, does: orNull(does), usual: usual(id), own: who === "kernel" })) };
+    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }) => ({ id, name, does: orNull(does), usual: usual(id), own: who === "kernel", judges: who === "reviewer" })) };
   };
   return {
     all: [

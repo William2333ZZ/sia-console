@@ -117,7 +117,7 @@ test("a question about an issue: the question, why, the choices and what a click
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
     kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, whole: text, marked: true, pull: null,
-    why: "Saved lists keep theirs.\n\nWhat SIA's triage agent, which gives a first opinion, says:\nI would take Monday.",
+    why: "Saved lists keep theirs.\n\nSIA's first opinion:\nI would take Monday.",
     item: { n: 14, digest: "d14", takes: ["answer"], starts: false },
   });
   assert.deepEqual(one.log.at(-1), { at: ms("11:21"), who: "sia", text: "Which day starts a week?", kind: "question" });
@@ -151,7 +151,7 @@ test("what waits and belongs to no issue stands alone, with a name of its own", 
   assert.deepEqual(s.projects.map((p) => p.id), ["my-app", "sia"]);
 });
 
-test("a finished change: what came of it from the reviewer's note, and null for what no note says", () => {
+test("a finished change: what came of it from its note, and null for what no note says", () => {
   const note = "## What changed\nA list opens on the day somebody opens it.\n\n## What ran\n12 tests passed, 2 of them new.\n\n## How to try it\nOpen list.html.\n\n## What was not done\nNo phone was tried.";
   const runs = [run(6, "#7", "failed", ["implement 9:00 9:10"], { result: "The tests failed." }), run(7, "#7", "succeeded", ["implement 10:00 10:10", "review 10:10 10:15", "check 10:15 10:16"]), run(8, "#8", "succeeded", ["implement 9:00 9:30"], { no_delivery: "already", result: "It was there already." })];
   const s = stateOf({ issues: [closed(7), closed(8)], approvals: approve(7, 8), live: liveOf({ runs, desk: { notes: { "a-0007": note } } }) });
@@ -162,6 +162,9 @@ test("a finished change: what came of it from the reviewer's note, and null for 
   assert.deepEqual([other.result.says, other.result.note, other.result.tests, other.review], ["It was there already.", null, null, null]);
   const rounds = (...visits) => by(stateOf({ issues: [closed(7)], live: liveOf({ runs: [run(7, "#7", "succeeded", visits)] }) }), "#7").review.rounds;
   assert.equal(rounds("implement 9:00 9:10", "review 9:10 9:15", "implement 9:15 9:20", "review 9:20 9:25", "wait 9:25 9:40", "review 9:40 9:45", "review 11:00 11:05"), 2, "a question or a stop in the middle of a review is no new one");
+  const two = line({ stations: [["implement", "agent"], ["review", "reviewer"], ["taste", "reviewer"], ["land", "kernel"]].map(([id, by]) => ({ id, station: id, by, back: null })) });
+  const read = (...visits) => by(stateOf({ issues: [closed(7)], live: liveOf({ lines: [two], runs: [run(7, "#7", "succeeded", visits)] }) }), "#7").review.rounds;
+  assert.deepEqual([read("implement 9:00 9:10", "review 9:10 9:15", "taste 9:15 9:20", "land 9:20 9:21"), read("implement 9:00 9:10", "review 9:10 9:15", "taste 9:15 9:20", "implement 9:20 9:25", "review 9:25 9:30", "taste 9:30 9:35")], [1, 2], "two stations that judge one after the other are one round");
 });
 
 test("ready to judge: a change to the Kernel, and a pull request that SIA left to the person", () => {
@@ -237,7 +240,7 @@ test("the front of the line: whom the person named last, but nothing before what
   assert.deepEqual(s.issues.sort((a, b) => a.rank - b.rank).map((i) => [i.key, i.first]), [["#5", ms("9:30")], ["#3", ms("9:00")], ["#1", null], ["#2", null], ["#4", ms("9:40")]]);
 });
 
-test("what a reviewer found is called by its first finding, and an issue of the person keeps its title", () => {
+test("what a review found is called by its first finding, and an issue of the person keeps its title", () => {
   const body = "1. The list forgets its order.\nSeen twice.\n\n2. A test waits two seconds";
   const found = { approved: false, lock: null, source: "a-0009" };
   const s = stateOf({ issues: [issue(1, { title: "Follow-ups", body }), issue(2, { title: "Follow-ups", body: "1. Only one" }), issue(3, { title: "No list", body: "It has none." }), issue(4, { title: "Mine", body })], approvals: { 1: found, 2: found, 3: found } });
@@ -263,7 +266,7 @@ test("whose idea it was: the person's, somebody else's, or SIA's own with the wo
     issues: [issue(1), issue(2), issue(3), issue(4), issue(5, { labels: ["needs-triage"] }), issue(6, { labels: ["sia-ticket"] })], approvals: { 2: found("a-0005"), 3: found("a-0003"), 4: found("a-0002") }, live,
   });
   assert.deepEqual(["#1", "#2", "#3", "#4", "#5", "#6"].map((k) => by(s, k).from).map((f) => [f.who, f.why, f.issue]), [
-    ["you", null, null], ["sia", "SIA saw it while it worked on #1, T1.", "#1"], ["sia", "SIA's picking agent proposed it as the next work.", null], ["sia", null, null], ["sia", null, null], ["sia", "SIA split it off from a larger issue.", null],
+    ["you", null, null], ["sia", "SIA saw it while it worked on #1, T1.", "#1"], ["sia", "SIA chose it as its next work.", null], ["sia", null, null], ["sia", null, null], ["sia", "SIA split it off from a larger issue.", null],
   ]);
   const onGitHub = (author) => by(stateOf({ queue: { repo: "Me/orders", trusted: ["me", "friend"] }, issues: [issue(1)], authors: { 1: author } }), "#1")?.from;
   assert.deepEqual([onGitHub("me").who, onGitHub("friend").who, onGitHub("friend").why, onGitHub("stranger")], ["you", "other", "friend filed it on GitHub.", undefined]);
@@ -301,7 +304,7 @@ test("the Lines with their stations, which of them SIA runs itself, and how long
   assert.deepEqual([usual(five), usual(five.slice(1)), usual([...five.slice(1), took(6, 1, { state: "failed" }), took(7, 1, { no_delivery: "already" })])], [10, null, null]);
   const { lines } = stateOf();
   assert.deepEqual(pick(lines[0], "name", "what", "usual", "unsure"), { name: "Default Line", what: null, usual: null, unsure: null });
-  assert.deepEqual(lines[0].steps.map((s) => [s.id, s.name, s.own]), [["implement", "Implement", false], ["review", "Review", false], ["check", "Check", true], ["land", "Deliver", true]]);
+  assert.deepEqual(lines[0].steps.map((s) => [s.id, s.name, s.own, s.judges]), [["implement", "Implement", false, false], ["review", "Review", false, true], ["check", "Check", true, false], ["land", "Deliver", true, false]]);
   assert.equal(lines[0].steps[3].does, "Opens a pull request on GitHub and merges it.");
   assert.deepEqual(lines.map((l) => [l.id, l.name]), [["default", "Default Line"], ["default-own", "Default Line, SIA itself"]]);
 });
@@ -334,7 +337,7 @@ test("the way of an issue: an entry for each visit to a station, the oldest firs
   const straight = run(5, "#5", "succeeded", ["implement 9:00 9:10", "review 9:10 9:20", "check 9:20 9:21", "land 9:21 9:21"]);
   const s = stateOf({ issues: [closed(5)], live: liveOf({ runs: [straight] }) });
   assert.deepEqual(told(s), ["Implement 9:00 9:10 on", "Review 9:10 9:20 on", "Check 9:20 9:21 on", "Deliver 9:21 9:21 on"]);
-  assert.deepEqual(s.work[1], { line: "default", key: "#5", project: "my-app", n: 5, title: "T5", step: 1, from: ms("9:10"), to: ms("9:20"), wait: false, out: "on", why: null });
+  assert.deepEqual(s.work[1], { line: "default", way: "#5", key: "#5", project: "my-app", n: 5, title: "T5", step: 1, from: ms("9:10"), to: ms("9:20"), wait: false, out: "on", why: null });
   assert.deepEqual(way("succeeded", ["implement 9:00 9:10", "review 9:10 9:20"], { no_delivery: "unchanged" }), ["Implement 9:00 9:10 on", "Review 9:10 9:20 on"], "nothing to deliver is no failure");
 });
 
@@ -373,6 +376,9 @@ test("the work of all Runs in one list: two of one issue, the older ones too, an
   const { work, issues } = stateOf({ issues: [issue(5)], approvals: approve(5), live });
   assert.deepEqual(work.map((w) => [clock(w.from), w.key, w.n, w.title]), [["8:00", null, 1, "Title #1"], ["9:00", "#5", 5, "T5"], ["9:10", null, 7, "Title #7"], ["9:20", "#5", 5, "T5"], ["11:30", "#5", 5, "T5"]], "one that is in no list has the title of its Run");
   assert.deepEqual(work.filter((w) => w.key && !issues.some((i) => i.key === w.key)), []);
+  assert.deepEqual(work.map((w) => w.way), ["#1", "#5", "#7", "#5", "#5"], "the same for both Runs of one issue");
+  const alone = [run(8, "", "succeeded", ["implement 9:00 9:10"], { item: null }), run(9, "", "succeeded", ["implement 9:20 9:30"])];
+  assert.deepEqual(stateOf({ live: liveOf({ runs: alone }) }).work.map((w) => w.way), ["run:a-0008", "run:a-0009"], "and two Runs without an issue are two");
 });
 
 test("work on a Line or at a station that the data does not describe is there, without its station", () => {
@@ -392,6 +398,8 @@ test("no work is known, and is not the same as not known", () => {
   assert.deepEqual([work({}), work({ records: "none", warnings: ["There is no events.jsonl yet"] }), work({ warnings: ["config.json is not valid JSON"], seats: [] })], [[], [], []]);
   assert.deepEqual([work(null), work({ records: "unreadable" }), work({ warnings: ["events.jsonl: skipped 2 unreadable lines"] })], [null, null, null], "with some of the records missing, nothing seen is not nothing done");
   assert.equal(work({ warnings: ["events.jsonl: skipped 2 unreadable lines"], runs: [run(5, "#5", "running", ["implement 11:10"])] }).length, 1);
+  const whole = (over) => stateOf({ live: over && liveOf({ runs: [run(5, "#5", "succeeded", ["implement 11:10 11:20"])], ...over }) }).workWhole;
+  assert.deepEqual([whole({}), whole({ run_stats: { total: 201 } }), whole({ run_stats: null }), whole({ run_stats: null, warnings: ["events.jsonl: skipped 2 unreadable lines"] }), whole(null)], [true, false, true, false, null], "whether each Run on record is in it");
 });
 
 test("while GitHub has not answered the work is there, and what the last Run of an issue finished", () => {
@@ -407,10 +415,11 @@ test("what SIA decided alone, with the reason it wrote down, and no way back tha
   const fact = (over) => ({ at: at("9:00"), by: "keeper", did: "approved", order: "#1", of: "", run: "", title: "", why: "It is small.", said: "", overruled: false, ...over });
   const alone = [fact(), fact({ by: "triage", did: "declined", order: "#90", why: "" }), fact({ did: "duplicate", order: "#91", title: "Again", of: "#1" }), fact({ by: "triage", did: "answered", order: "", run: "a-0005", said: "Take A.", overruled: true }), fact({ did: "resumed", order: "", run: "a-0005" }), fact({ did: "unpaused", order: "", title: "Cursor" }), fact({ by: "picking", order: "my-app#7" })];
   const { decided } = stateOf({ issues: [issue(1)], live: liveOf({ runs: [run(5, "#5", "running")], desk: { alone } }) });
-  assert.deepEqual(decided.map((d) => [d.by, d.text, d.project, d.key]), [
-    ["The keeper", "Approved #1, T1", "my-app", "#1"], ["The triage agent", "Declined #90", null, null], ["The keeper", "Closed #91, Again as the same as #1, T1", null, null],
-    ["The triage agent", "Answered a question: “Take A.”", "my-app", null], ["The keeper", "Carried on a stopped Run, a-0005", "my-app", null], ["The keeper", "Let Cursor take new work again", "sia", null], ["SIA's picking agent", "Approved my-app#7", "my-app", null],
+  assert.deepEqual(decided.map((d) => [d.text, d.project, d.key]), [
+    ["Approved #1, T1", "my-app", "#1"], ["Declined #90", null, null], ["Closed #91, Again as the same as #1, T1", null, null],
+    ["Answered a question: “Take A.”", "my-app", null], ["Carried on a stopped Run, a-0005", "my-app", null], ["Let Cursor take new work again", "sia", null], ["Approved my-app#7", "my-app", null],
   ]);
+  assert.ok(decided.every((d) => !("by" in d)), "SIA decided it, and no part of SIA has a name");
   assert.deepEqual(pick(decided[0], "at", "n", "why", "back", "taken"), { at: ms("9:00"), n: 1, why: "It is small.", back: null, taken: false });
   assert.deepEqual([decided[1].why, decided[3].taken], [null, true]);
 });

@@ -49,7 +49,7 @@ export function askedBy(item) {
   const takes = takesOf(item);
   const starts = STARTS_WORK.includes(item.approval);
   const need = { ...NO_NEED, kind: "question", whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes, starts } };
-  const advice = item.triage && `What SIA's triage agent, which gives a first opinion, says:\n${item.triage}`;
+  const advice = item.triage && `SIA's first opinion:\n${item.triage}`;
   if (item.kind === "question") {
     const { text, why, options, lean } = questionOf(item);
     return { ...need, text, options, lean, why: paragraphs([why, advice]) };
@@ -97,7 +97,7 @@ const partWayOf = ({ state, why }, run) => (why === "resume" || (run?.state === 
 
 // ---------- where it comes from, and what came of it ----------
 
-const PICKED = "SIA's picking agent proposed it as the next work.";
+const PICKED = "SIA chose it as its next work.";
 const FILED_BY_SIA = { "sia-picked": PICKED, "sia-ticket": "SIA split it off from a larger issue.", "sia-spec": "SIA wrote it as the plan of a larger issue.", "needs-triage": null };
 export const FROM_SIA = { who: "sia", why: null, run: null, issue: null, name: null };
 
@@ -115,7 +115,7 @@ function originOf(issue, whose, nameOf) {
   return { ...FROM_SIA, who: "other", why: `${issue.author} filed it on GitHub.`, name: issue.author };
 }
 
-/** The findings of a review are called by the first one: what the reviewer calls them together is often only "Follow-ups". Where one repository
+/** The findings of a review are called by the first one: what they are called together is often only "Follow-ups". Where one repository
  *  has the issues of several projects, SIA writes the project before the title. The page says it beside the title. */
 function titleOf({ title: full, body, from }, project) {
   const title = full.startsWith(`[${project}] `) ? full.slice(project.length + 3) : full;
@@ -134,11 +134,11 @@ function filesOf(issue, run, look) {
 
 /** That the change passed a review: SIA finishes none without it, on a Line that has one. What it said is in the note. */
 function reviewOf(run, line, reviews) {
-  const rounds = visitsOf(run, line.steps).filter((v, k, way) => reviews.includes(v.station) && v.station !== way[k - 1]?.station).length;
+  const way = visitsOf(run, line.steps), rounds = Math.max(0, ...reviews.map((id) => way.filter((v, k) => v.station === id && way[k - 1]?.station !== id).length));
   return rounds && !run.noDelivery ? { says: null, rounds } : null;
 }
 
-/** What the change is, from the reviewer's note where the data has it. */
+/** What the change is, from the note that was written at the review, where the data has it. */
 function resultOf(run, notes) {
   const said = noteOf(notes?.[run.id]);
   return { ...said, says: said.says ?? (run.noDelivery ? orNull(run.result) : null), notice: null, look: null, link: run.link };

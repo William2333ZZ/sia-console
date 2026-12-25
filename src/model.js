@@ -2,7 +2,7 @@
 // context say of it. A missing or malformed field becomes a safe empty value, never a throw; an unknown Station or program is shown as it is.
 
 export const STATION_LABELS = { implement: "Implement", review: "Review", check: "Check", land: "Deliver", pick: "Pick", wait: "Waiting", triage: "Triage" };
-const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code", fake: "Scripted agents", "fake-codex": "Scripted agents", "fake-opencode": "Scripted agents" };
+const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code", fake: "a demo script", "fake-codex": "a demo script", "fake-opencode": "a demo script" };
 const LINE_LABELS = { default: "Default Line", "android-to-harmony": "Android to HarmonyOS" };
 export const PAUSED_LABELS = { picking: STATION_LABELS.pick };
 const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", abandoned: "Abandoned", ended: "Ended" };
@@ -64,8 +64,8 @@ export function formatSpan(ms) {
 /** What SIA's own Stations do. Any other Station says it in the words of its Line. */
 const STATION_DOES = {
   implement: "Makes the change in a sandbox, on its own copy of the project.",
-  review: "Reads the finished change without the builder's notes. It cannot edit it: it passes it, or sends it back.",
-  check: "Runs the project's own check on exactly what will be merged. No agent runs it, and none can skip it. SIA's settings name the command.",
+  review: "Reads the finished change without the notes from before. It cannot edit it: it passes it on, or sends it back.",
+  check: "Runs the project's own check on exactly what will be merged. SIA's settings name the command.",
 };
 /** The same where SIA works on itself. */
 const VERSION_DOES = {
@@ -191,7 +191,7 @@ const EXPORT_AREAS = [
   { about: SETTINGS_WARNING, text: "SIA's settings are missing or cannot be read, so its projects and Lines are not known." },
   { about: /^(Cannot read )?inbox\.json/, text: "SIA's inbox is missing or cannot be read in full, so some of what was decided may be missing." },
   { about: /^(Cannot read )?plan\.json/, text: "How much of its plan SIA has used could not be read." },
-  { about: /^(Cannot read )?triage\.json/, text: "What SIA's triage agent decided could not be read, so some of what SIA decided alone is missing." },
+  { about: /^(Cannot read )?triage\.json/, text: "Some of what SIA decided alone could not be read, so it is missing here." },
   { about: /^(pipeline |(Cannot read )?Line package )/, text: "A Line's own file has a problem, so its stations or its name may be missing." },
 ];
 const UNKNOWN_AREA = { gap: true, text: "The export of SIA's records reported a problem, and this page cannot tell what it affects." };

@@ -448,7 +448,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "need": {                           // only when it needs the person
       "kind": "question",               // question | review (a finished change) | failed
       "text": "…", "why": "…",
-      "options": ["…"], "lean": "…",    // lean: what the agent would take
+      "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all of the inbox item, to show before a click counts; marked: as in "The inbox"
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
@@ -462,7 +462,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "rank": null, "tries": 1,           // rank: the place in the order in which SIA takes them
     "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
     "filesWhole": true,                 // files: of one at work, from the last look. null: not known
-    "review": { "says": null, "rounds": 1 },                        // it passed a review. null: no
+    "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
     "held": null, "first": null,        // since when the person holds it, or had it put at the front of the line
@@ -472,16 +472,19 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   }],
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
     "steps": [{ "id": "check", "name": "Check", "does": "…",        // its stations
-      "usual": 1.5, "own": true }] }],  // usual: minutes, of the visits that it finished; null under five. own: SIA runs it itself
+      "usual": 1.5, "own": true, "judges": false }] }],             // usual: minutes, of the visits that it finished; null under five
+                                        // own: SIA runs it itself. judges: the change is read there, and passes or goes back
   "work": [{                            // an entry for each visit of a Run to a station, the oldest first. null: not known
     "line": "default", "step": 1,       // step: the place in the Line's `steps`. null: the data does not describe the station
+    "way": "#4",                        // the same in all entries of one issue, also of one that is in no list
     "key": "#4",                        // of the issue in `issues`. null when it is not among them; the title is then the Run's
     "project": "my-app", "n": 4, "title": "…",      // null: not recorded, or it has no number
     "from": 0, "to": null,              // to: null while it is there now
     "wait": false,                      // true: it did not work there, but waited for the person
     "out": "back",                      // how the visit ended, see below. null: it did not, or that is not known
     "why": null }],                     // SIA does not record this
-  "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
+  "workWhole": true,                    // each Run that SIA has on record is in `work`. false: older ones are not. null: `work` is not known
+  "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
     "atOnce": 2, "programs": ["Cursor"],                            // programs: that do the work, by the names people know, each once
     "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
@@ -522,7 +525,7 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
   when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
 - **The findings of a review**, which SIA files as one issue: `1. `, the finding, its text, an empty line, `2. ` and so on. `title` is the
-  first finding and how many more there are. What the reviewer called them together is on GitHub.
+  first finding and how many more there are. What they are called together is on GitHub.
 
 ## Moves
 

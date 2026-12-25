@@ -86,11 +86,13 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
   /** The entry for the issue that a Run is about, or null when the state has none. */
   const issueOf = (run) => out.find((i) => i.key === `run:${run}` || (i.label && i.label === runs.get(run)?.order)) ?? null;
   const work = workOf({ live, vm, runs, lines, issueOf });
+  const total = live?.run_stats?.total ?? null;
   return {
     now,
     projects: projectsOf({ issues, trees, home, out, lines, issueOf, able }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
+    workWhole: work && (total === null ? !vm.gap : runs.size >= total),
     issues: out,
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
     settings: settingsOf(vm, live, pause, visit),
@@ -105,7 +107,7 @@ function workOf({ live, vm, runs, lines, issueOf }) {
   if (!vm || !Array.isArray(live.runs)) return null;
   const out = [...runs.values()].filter((r) => !r.picking).flatMap((run) => {
     const issue = issueOf(run.id), line = lines.all.find((l) => l.id === lines.forRun(run));
-    const about = { line: line.id, key: issue?.key ?? null, project: issue?.project ?? orNull(run.agency), n: issue?.n ?? orderOf(run.order)?.n ?? null, title: orNull(issue?.title ?? run.title) };
+    const about = { line: line.id, way: issue?.key ?? (run.order || `run:${run.id}`), key: issue?.key ?? null, project: issue?.project ?? orNull(run.agency), n: issue?.n ?? orderOf(run.order)?.n ?? null, title: orNull(issue?.title ?? run.title) };
     return visitsOf(run, line.steps).map(({ step, from, to, wait, out }) => ({ ...about, step, from, to, wait, out, why: null }));
   });
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
@@ -147,11 +149,10 @@ function projectsOf({ issues, trees, home, out, lines, issueOf, able }) {
   });
 }
 
-const WHO = { keeper: "The keeper", picking: "SIA's picking agent", triage: "The triage agent" };
 const DID = { approved: "Approved", declined: "Declined", closed: "Closed" };
 
 /** One thing that SIA decided alone. `back` is null: SIA takes none of them back from a page. */
-function decisionOf({ at, by, did, order, of, run, title, why, said, overruled }, { ofOrder, projectOf, nameOf }) {
+function decisionOf({ at, did, order, of, run, title, why, said, overruled }, { ofOrder, projectOf, nameOf }) {
   const issue = ofOrder(order);
   const named = [order, issue?.title ?? title].filter(Boolean).join(", ");
   const text =
@@ -160,7 +161,7 @@ function decisionOf({ at, by, did, order, of, run, title, why, said, overruled }
     : did === "resumed" ? `Carried on a stopped Run, ${run}`
     : did === "unpaused" ? `Let ${title} take new work again`
     : `${DID[did] ?? did} ${named}`;
-  return { at: toMs(at), project: projectOf(order, run), n: orderOf(order)?.n ?? null, key: issue?.key ?? null, by: WHO[by] ?? by, text, why: orNull(why), back: null, taken: overruled };
+  return { at: toMs(at), project: projectOf(order, run), n: orderOf(order)?.n ?? null, key: issue?.key ?? null, text, why: orNull(why), back: null, taken: overruled };
 }
 
 /** What the page says of all of SIA. A plan's use counts only while it is known now, for a program that does work here. */
