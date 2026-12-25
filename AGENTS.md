@@ -36,7 +36,7 @@ what it does and `docs/design.md` for settings, data and formats.
 
 ## What it may write
 
-Two ways, both by a real click (`isTrusted`), and no others:
+Three ways, all by a real click (`isTrusted`), and no others:
 
 1. **A card in the chat.** The leader proposes; the server files it only after the click, only where the card said, and
    only while the home still names that place. The Order form follows the same rule.
@@ -44,9 +44,13 @@ Two ways, both by a real click (`isTrusted`), and no others:
    `sia` commands, built in `siaCommand()` alone. Stop and Abandon take a second click. An answer or a verdict counts only
    for the text the page showed (`server/inbox.js`). Items come from `sia inbox --json`; never parse printed text. How much
    waits is said by `needsSummary` alone: the menu, Home, the page's head and its heading all show that one answer.
+3. **A move on an issue** ([how](docs/design.md#moves)): `store.act()` in `src/store.js`, `POST /api/order/<move>` and
+   `/api/pause`. `can` in `desk()` says which are possible now, `src/moves.js` what each one sends, and `siaCommand()` the
+   command. A move counts only for the title and the text that the page showed, and can be undone until it is sent. What
+   did not reach SIA is said, with the person's words kept, and is never sent again by itself.
 
-- **The console never approves an Order**, and never changes the Kernel's config, limits, credentials or a repository's
-  visibility.
+- **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
+  on. It never changes the Kernel's config, limits, credentials or a repository's visibility.
 - Timeline, decisions, events and deliverables have no buttons. A test checks it.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
   leader escaped, inside `<context>`.
@@ -62,7 +66,7 @@ Two ways, both by a real click (`isTrusted`), and no others:
   new endpoint joins the list in `test/key.test.js`.
 - Every request also passes `allowedRequest`: the Host is this port on this computer, and a POST has this page's Origin and a
   JSON body. Every endpoint of the panel is a POST, reading included. A new one needs its own test without an Origin
-  (`test/waiting-server.test.js`).
+  (`ROUTES` in `test/waiting-server.test.js`).
 - Programs are started with an argument list, never through a shell. Text is one argument, unchanged; empty, over 8000
   characters, with a NUL or starting with `-` is refused.
 
