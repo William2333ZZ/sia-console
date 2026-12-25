@@ -165,6 +165,7 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
     "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
                                         // Kernel's own words on it. The inbox has no item for it
+    "carries_on": null,                 // a stopped Run: whether SIA carries it on by itself, or a person has to
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
@@ -175,6 +176,9 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
+  "orders": [{ "order": "#4", "run": "a-0315", "state": "succeeded",   // every Order that had a Run, with its newest one
+    "opened": "…", "changed": "…" }],   // these two, and the Orders without a Run, only in a home that keeps its Orders itself.
+                                        // null: not recorded
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
                                         // kind: version | pr | merge (into the local home's copy). A pull request that SIA
                                         // left to the person has "left": true. The newest 60: that many are not a total

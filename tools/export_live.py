@@ -173,6 +173,49 @@ def open_orders(home: Path, cfg, warnings):
              "approved": bool((items.get(str(i["number"])) or {}).get("approved"))} for i in sorted(still, key=lambda i: i["number"])]
 
 
+# What stopped a Run, when SIA carries it on once that is gone: the first three by waiting, the others a few times only.
+# A stop for any other cause, or for none that the record names, waits for a person.
+WAITED_OUT = ("plan", "seat", "login")
+TRIED_AGAIN = ("crash", "service", "github", "model")
+
+
+def carries_on(cfg, e):
+    """Whether SIA carries on the Run that this attempt_paused stopped, without a person. Only a SIA that has several Runs at a time does."""
+    parallel, by_itself = cfg.get("parallel_attempts"), cfg.get("self_resume")
+    if e.get("status") != "stopped" or not isinstance(parallel, int) or parallel < 2:
+        return False
+    tries = by_itself is None or (isinstance(by_itself, dict) and by_itself.get("enabled", True) is True)
+    return e.get("stop_kind") in WAITED_OUT or (tries and e.get("stop_kind") in TRIED_AGAIN)
+
+
+def order_named(e):
+    """The Order that an event is about, as SIA writes it: "#4", or "my-app#4" from the queue in a project's own repository. "" for none."""
+    said = e["data"] if e["event"] == "kernel_op" and isinstance(e.get("data"), dict) else e
+    name = str(said.get("ref") or f"#{said.get('issue')}")
+    return name if re.fullmatch(r"[a-z0-9-]*#\d+", name) else ""
+
+
+def order_list(cfg, ev, runs):
+    """The newest Run of every Order that had one, as the Runs listed whole are only the last. Of Orders that the home keeps itself
+    also those without a Run, and when each was filed and last touched: nobody else has that."""
+    out = {}
+    for e in ev:
+        r = runs.get(e.get("attempt"))
+        turn = r and r["order"] and e["event"] in ("attempt_started", "attempt_paused", "attempt_resumed", "attempt_ended")
+        name = r["order"] if turn else order_named(e)
+        if not name:
+            continue
+        o = out.setdefault(name, {"order": name, "run": None, "state": None, "opened": None, "changed": None})
+        o["changed"] = e["time"]
+        if e["event"] == "order_opened" or (e["event"] == "kernel_op" and e.get("op") == "file_issue" and e.get("ok")):
+            o["opened"] = e["time"]
+        if e["event"] == "attempt_started" and turn:
+            o["run"], o["state"] = r["id"], r["state"]
+    if is_local(cfg):
+        return list(out.values())
+    return [{k: o[k] for k in ("order", "run", "state")} for o in out.values() if o["run"]]
+
+
 def seat_programs(cfg):
     """The builder's program on each Seat. `agent` lists slots, or names one program for all of SIA (an older form).
     More parallel Runs than slots take the slots in turn."""
@@ -514,6 +557,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
                 "ref": ticket_url(cfg, r["agency"] or "sia", order and order.group()),  # an Order without a project's name is in SIA's queue
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
+                "carries_on": r["carries_on"] if state == "stopped" else None,
                 "started": r["started"], "ended": ended, "stations": run_stations(mine),
                 "no_delivery": none, "to_merge": left,
                 "result": result, "link": r.get("pr_url") or (left and left["url"]) or (v["version"] if v else None)}
@@ -569,7 +613,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
                                    "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
                                    "repo": "", "left": None, "unchanged": False,
-                                   "model": "", "models": {}, "kernel_waiting": None, "review": "review"})
+                                   "model": "", "models": {}, "kernel_waiting": None, "carries_on": None, "review": "review"})
 
     def close(a, t):
         s = open_seg.pop(a, None)
@@ -663,6 +707,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             r["last"] = short(reason(e), 120)
             # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
             r["kernel_waiting"] = reason(e) if e.get("phase") == "kernel_waiting" else None
+            r["carries_on"] = carries_on(cfg, e)
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
@@ -671,6 +716,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
             runs[a]["paused_at"] = None
             runs[a]["last"] = ""
             runs[a]["kernel_waiting"] = None
+        elif k == "self_resume_gave_up":
+            run(a)["carries_on"] = False
         elif k == "kernel_verdict_given":
             run(a)["kernel_waiting"] = None
         elif k == "seed_version_stored":
@@ -850,6 +897,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None):
         # runs: Runs that are not over or were seen in the window; older_runs: the last ones that ended before it
         "runs": seen,
         "older_runs": older,
+        "orders": order_list(cfg, ev, runs),
         "lines": line_list(home, cfg, runs, lines, warnings, hide),
         # None: not known. Zero is only said when every line was read
         "run_stats": {"total": len(runs) if records == "read" and (runs or all_lines) else None, "active": sum(1 for s in seats if s["state"] != "idle")},

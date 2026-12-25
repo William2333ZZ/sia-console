@@ -173,6 +173,61 @@ class LocalHome(ExportCase):
         self.assertEqual([(s["name"], s["harness"]) for s in self.d["seats"]], [("Seat 1 · OpenCode", "opencode")])
 
 
+class OrderRecords(ExportCase):
+    """`orders`: what the records say of each Order, and `carries_on` of a Run that stopped."""
+
+    LATE = "2026-12-01T09:00:00+08:00"
+
+    def test_the_newest_run_of_every_order_is_there_however_old(self):
+        old = [{"time": self.LATE, "event": k, "attempt": a, **more} for a, order in (("a-0001", "#5 One"), ("a-0002", "#5 One"), ("a-0003", "#6 Two"))
+               for k, more in (("attempt_started", {"request": order}), ("attempt_ended", {"status": "failed" if a == "a-0002" else "succeeded"}))]
+        own = [{"time": T(12, 50), "event": "attempt_started", "attempt": "a-0004", "request": "#5 Three", "ref": "my-app#5", "project": "my-app"},
+               {"time": T(12, 51), "event": "attempt_started", "attempt": "a-0005", "request": "Picking"},
+               {"time": T(12, 52), "event": "item_approved", "issue": 7}]
+        with mock.patch.object(export_live, "OLDER_RUNS", 1):
+            d = self.build(events=[*old, *own], config={"github": {"kind": "gh", "repo": "o/r"}})
+        self.assertEqual(len(d["older_runs"]), 1)
+        self.assertEqual(d["orders"], [{"order": "#5", "run": "a-0002", "state": "failed"}, {"order": "#6", "run": "a-0003", "state": "succeeded"},
+                                       {"order": "my-app#5", "run": "a-0004", "state": "running"}], "GitHub has the others, and the times")
+
+    def test_a_home_that_keeps_its_orders_says_when_each_was_filed_and_last_touched(self):
+        events = [{"time": T(12, 1), "event": "order_opened", "attempt": None, "issue": 1},
+                  {"time": T(12, 2), "event": "item_approved", "attempt": None, "issue": 1},
+                  {"time": T(12, 3), "event": "attempt_started", "attempt": "a-0001", "request": "#1 Add a flag", "item": 1},
+                  {"time": T(12, 4), "event": "kernel_op", "attempt": "a-0001", "op": "file_issue", "ok": True, "data": {"issue": 2}},
+                  {"time": T(12, 5), "event": "kernel_op", "attempt": "a-0001", "op": "file_issue", "ok": False, "data": {"issue": 3}},
+                  {"time": T(12, 6), "event": "attempt_ended", "attempt": "a-0001", "status": "failed"},
+                  {"time": T(12, 7), "event": "kernel_op", "attempt": "a-0001", "op": "note", "data": "text"},
+                  {"time": T(12, 8), "event": "launched", "attempt": None, "ref": "seed-launch-7"}]
+        d = self.build(events=events, config={"github": {"kind": "local"}})
+        self.assertEqual(d["orders"], [{"order": "#1", "run": "a-0001", "state": "failed", "opened": T(12, 1), "changed": T(12, 6)},
+                                       {"order": "#2", "run": None, "state": None, "opened": T(12, 4), "changed": T(12, 4)},
+                                       {"order": "#3", "run": None, "state": None, "opened": None, "changed": T(12, 5)}])
+
+    def carried_on(self, config, *more, **pause):
+        d = self.build(config=config, events=[
+            {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 One"},
+            {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x", **pause}, *more])
+        return d["runs"][0]["carries_on"]
+
+    def test_a_stopped_run_says_whether_sia_carries_it_on_by_itself(self):
+        several = {"parallel_attempts": 2}
+        for cause in ("plan", "seat", "login", "crash", "service", "github", "model"):
+            self.assertIs(self.carried_on(several, stop_kind=cause), True, cause)
+            self.assertIs(self.carried_on({}, stop_kind=cause), False, "one Run at a time: a person does it")
+        for cause in ("person", "guard", "model_gone", "something new", None):
+            self.assertIs(self.carried_on(several, stop_kind=cause), False, cause)
+        self.assertIs(self.carried_on(several, status="limit_reached"), False)
+        off = {**several, "self_resume": {"enabled": False}}
+        self.assertEqual([self.carried_on(off, stop_kind=cause) for cause in ("plan", "crash")], [True, False])
+        gave_up = {"time": T(12, 12), "event": "self_resume_gave_up", "attempt": "a-0001", "cause": "model"}
+        self.assertIs(self.carried_on(several, gave_up, stop_kind="model"), False)
+
+    def test_only_a_stopped_run_says_it(self):
+        self.assertIsNone(self.carried_on({"parallel_attempts": 2}, {"time": T(12, 12), "event": "attempt_resumed", "attempt": "a-0001"}, stop_kind="crash"))
+        self.assertIsNone(self.carried_on({"parallel_attempts": 2}, status="waiting"))
+
+
 class Seats(ExportCase):
     def names(self, agent, **more):
         return [s["harness"] for s in self.build(config={"agent": agent, **more})["seats"]]
