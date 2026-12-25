@@ -465,6 +465,12 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
     "steps": [{ "id": "review", "name": "Review", "role": "reviewer", "does": "…" }] }], // role: writer | reviewer | sia
   "agents": [{ "id": "a1", "name": "Agent 1", "role": null, "program": "Cursor" }],      // the Seats. None has a fixed role
+  "work": [{                            // who was at what in the last hour, the oldest first. null: not known
+    "by": "a1", "key": "#4",            // key: of the issue in `issues`. null for a chore, such as picking the next work, and for
+                                        // an issue that is not among them; the title is then the Run's
+    "project": "my-app", "n": 4, "title": "…",      // null: not recorded, or it has no number
+    "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
+    "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "atOnce": 2, "paused": false, "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "found": [],
@@ -476,6 +482,10 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
 `not-approved` are `suggested`, `failed` and `needs-you` are `needs`, and `closed` is `dropped`. `outside` is only counted. One that is
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
+
+`work` is the `segments` of the Seats, so a step under 15 seconds is part of the one before it. The Kernel's own steps, such as the
+check, are with the agent that has the Run. While a Run waits nobody is at it, and it is left out. When some of SIA's records could not
+be read, an hour without any work is not known and not `[]`.
 
 An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
 

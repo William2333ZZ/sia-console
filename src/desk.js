@@ -1,7 +1,7 @@
 // Pure functions: everything that SIA records, as one state for a page: the projects, their issues and where each one stands, the
 // Lines, the agents, and what SIA decided alone. docs/design.md has its shape. The facts come from the server's own answers, which
 // server/desk.js gathers. null is "not known"; [] and "" are "none". What cannot be read is told in `trouble`.
-import { formatClock, formatDateTime, harnessLabel, toMs } from "./model.js";
+import { formatClock, formatDateTime, harnessLabel, stationLabel, toMs } from "./model.js";
 import { SIA_ITSELF, projectLabel } from "./projects.js";
 import { standing } from "./issues.js";
 import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf } from "./desk-lines.js";
@@ -80,11 +80,14 @@ export function desk({ issues, live, inbox, trees = {}, home, visit = null, now 
   ];
 
   const out = ranked([...shown, ...waiting]);
+  /** The entry for the issue that a Run is about, or null when the state has none. */
+  const issueOf = (run) => out.find((i) => i.key === `run:${run}` || (i.label && i.label === runs.get(run)?.order)) ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, runs, out, lines }),
+    projects: projectsOf({ issues, trees, home, out, lines, issueOf }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || out.some((i) => i.line === l.id)),
     agents: list(live?.seats).map((s) => ({ id: `a${s.id}`, name: `Agent ${s.id}`, role: null, program: harnessLabel(s.harness) })),
+    work: workOf({ live, vm, runs, lines, issueOf }),
     issues: out,
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
     settings: settingsOf(vm, live, visit),
@@ -101,9 +104,35 @@ function ranked(all) {
   return all.map((i) => (line.includes(i) ? { ...i, rank: line.indexOf(i) + 1 } : i));
 }
 
-function projectsOf({ issues, trees, home, runs, out, lines }) {
+/**
+ * Who was at what in the last hour, the oldest first. A step of SIA's own is with the agent that has the Run. While a Run waits nobody is
+ * at it, so that is left out. null: not known.
+ */
+function workOf({ live, vm, runs, lines, issueOf }) {
+  if (!vm?.seatsKnown || !Array.isArray(live.seats)) return null;
+  const entry = (seat, g) => {
+    const [run, issue] = [runs.get(g.run), issueOf(g.run)];
+    const steps = run ? lines.all.find((l) => l.id === lines.forRun(run)).steps : [];
+    const step = steps.findIndex((s) => s.id === g.station);
+    return {
+      by: `a${seat.id}`,
+      key: issue?.key ?? null,
+      project: issue?.project ?? orNull(g.agency),
+      n: issue?.n ?? orderOf(run?.order)?.n ?? null,
+      step: step < 0 ? null : step,
+      name: steps[step]?.name ?? stationLabel(g.station),
+      title: issue?.title ?? orNull(g.title),
+      from: toMs(g.start),
+      to: g.live ? null : toMs(g.end),
+    };
+  };
+  const real = (g) => toMs(g?.start) !== null && (g.live || toMs(g.end) > toMs(g.start)); // the exporter's own rule, and the timeline's
+  const out = live.seats.flatMap((seat) => list(seat?.segments).filter((g) => real(g) && g.station !== "wait").map((g) => entry(seat, g)));
+  return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
+}
+
+function projectsOf({ issues, trees, home, out, lines, issueOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
-  const keyOf = (run) => out.find((i) => i.key === `run:${run}` || (i.label && i.label === runs.get(run)?.order))?.key ?? null;
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
     const line = lines.settings(lines.forProject(id));
@@ -125,7 +154,7 @@ function projectsOf({ issues, trees, home, runs, out, lines }) {
       worktrees: look
         ? [
             ...list(look.own?.trees).filter((t) => !t.gone).map((t) => ({ branch: t.branch, folder: t.folder, changed: t.unsaved, yours: true, issue: null })),
-            ...look.runs.filter((r) => r.folder).map((r) => ({ branch: null, folder: r.folder, changed: r.files?.count ?? null, yours: false, issue: keyOf(r.run) })),
+            ...look.runs.filter((r) => r.folder).map((r) => ({ branch: null, folder: r.folder, changed: r.files?.count ?? null, yours: false, issue: issueOf(r.run)?.key ?? null })),
           ]
         : null,
       outside: read?.issues ? read.issues.filter((i) => i.stands.state === "outside").length : null,
