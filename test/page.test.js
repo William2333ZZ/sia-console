@@ -366,6 +366,12 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("on a phone the one line for the title of an issue that waits says as much of a path as there is room for", async () => {
+    const p = await open({ issues: [issue(5, { title: `See to ${PATH}` })], size: [375, 812] });
+    const filled = await p.until(`(() => { const e = document.querySelector(".wait .one"); if (!e) return; const all = document.createRange(); all.selectNodeContents(e); return all.getClientRects()[0].width / e.clientWidth; })()`);
+    assert.ok(filled > .8, `only ${Math.round(filled * 100)} % of the line`);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open(LONG_NAMES);
     // Against the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page.
