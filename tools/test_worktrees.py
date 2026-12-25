@@ -272,16 +272,15 @@ class ThePersonsFolder(Case):
         new = self.tree("new", "-b", "feat/<b>", message="Say <b>hi</b>", at="2026-12-22T10:00:00+08:00")
         apart = self.tree("apart", "--detach", at="")
         gone = self.tree("gone", "-b", "gone")
-        self.git(self.mine, "worktree", "lock", str(old))
         put(new, {"one": "1", "two/three": "3", "two/four": "4"})
         shutil.rmtree(gone)
         own = self.look()["own"]
         self.assertEqual([own["folder"], own["problem"], own["more"]], [str(self.mine), None, 0])
         head = self.git(self.mine, "rev-parse", "HEAD").strip()
-        self.assertEqual(own["trees"][0], {"folder": str(self.mine), "branch": "main", "commit": head, "subject": "Start", "at": "2026-12-20T10:00:00+08:00", "unsaved": 2, "gone": False, "locked": False})
-        self.assertEqual([(t["folder"], t["branch"], t["subject"], t["unsaved"], t["gone"], t["locked"]) for t in own["trees"][1:3]], [
-            (str(new), "feat/<b>", "Say <b>hi</b>", 2, False, False),
-            (str(old), "old-idea", "Older", 0, False, True)])
+        self.assertEqual(own["trees"][0], {"folder": str(self.mine), "branch": "main", "commit": head, "subject": "Start", "at": "2026-12-20T10:00:00+08:00", "unsaved": 2, "gone": False})
+        self.assertEqual([(t["folder"], t["branch"], t["subject"], t["unsaved"], t["gone"]) for t in own["trees"][1:3]], [
+            (str(new), "feat/<b>", "Say <b>hi</b>", 2, False),
+            (str(old), "old-idea", "Older", 0, False)])
         rest = {t["folder"]: (t["branch"], t["unsaved"], t["gone"]) for t in own["trees"][3:]}
         self.assertEqual(rest, {str(apart): (None, 0, False), str(gone): ("gone", None, True)})
         with mock.patch.object(worktrees, "OWN_TREES", 2):
@@ -346,7 +345,7 @@ class ThePersonsFolder(Case):
         self.git(bare, "init", "-q", "-b", "main")
         put(bare, {"x": "x"})
         self.project_from(bare)
-        self.assertEqual(self.look()["own"]["trees"], [{"folder": str(bare), "branch": "main", "commit": None, "subject": None, "at": None, "unsaved": 1, "gone": False, "locked": False}])
+        self.assertEqual(self.look()["own"]["trees"], [{"folder": str(bare), "branch": "main", "commit": None, "subject": None, "at": None, "unsaved": 1, "gone": False}])
 
     def test_for_sia_itself_it_is_the_clone_that_the_home_came_from(self):
         put(self.home, {"kernel/kernels/current.json": json.dumps({"current": "k-1", "repo": str(self.mine)})})

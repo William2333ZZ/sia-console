@@ -5,7 +5,7 @@ Usage: worktrees.py <sia-home> <project> [RUN ...]
   RUN: the unfinished Runs to look at, the most important first. The project "sia" is SIA itself.
 
 {"runs": [{"run", "folder", "from": {"branch", "commit"} or {"version"}, "files": {"count", "whole", "list": [["M", path], ...]}, "problem"}],
- "own": null or {"folder", "problem", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "unsaved", "gone", "locked"}]}}
+ "own": null or {"folder", "problem", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "unsaved", "gone"}]}}
 "files" is null when they could not be compared, and "problem" says why. "own" is null when the home does not record the person's folder.
 
 SIA's own copies, <home>/work/<Run>/impl, are written by agents, so nothing in them is trusted. No program runs there and none reads
@@ -415,7 +415,7 @@ def look_at_own(home, project):
         at, subject = commits.get(f.get("HEAD"), (None, None))
         tree = {"folder": f["worktree"], "branch": shown(re.sub("^refs/heads/", "", f["branch"])) if f.get("branch") else None, "commit": f["HEAD"] if at else None, "subject": subject and shown(subject), "at": at}
         gone = not os.path.isdir(f["worktree"])
-        trees.append(({**tree, "unsaved": None, "gone": gone, "locked": "locked" in f}, common if i == 0 else admin.get(os.path.realpath(f["worktree"]))))
+        trees.append(({**tree, "unsaved": None, "gone": gone}, common if i == 0 else admin.get(os.path.realpath(f["worktree"]))))
     trees.sort(key=lambda t: (os.path.realpath(t[0]["folder"]) == os.path.realpath(folder), t[0]["at"] or ""), reverse=True)
     more, trees = len(trees) - OWN_TREES, trees[:OWN_TREES]
     with ThreadPoolExecutor(4) as pool:
