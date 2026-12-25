@@ -3,7 +3,7 @@
 // says. A station is known by its place on the Line, and is null where the data does not describe it.
 import { needsYou, working, queued, progress } from "./work.js";
 import { SIA_ITSELF } from "./projects.js";
-import { returned, roundsAt } from "./desk-lines.js";
+import { redoneAfter, returned, roundsAt } from "./desk-lines.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const middle = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? null;
@@ -32,7 +32,7 @@ function upToNow(visits, i) {
   if (i?.line !== z.line) return visits;
   if (!stands(i)) return z.to === null ? [...visits.slice(0, -1), { ...z, to: Math.max(z.from, i.since ?? z.from), out: "stopped" }] : visits;
   const idle = i.state === "working", isNew = z.to !== null && z.to < i.begun; // the last Run was over by then, and the new one came to no station yet
-  const still = { ...z, step: isNew || i.need?.kind === "review" ? i.step : z.step, to: null, out: null, wait: true, idle };
+  const still = { ...z, run: isNew ? null : z.run, step: isNew || i.need?.kind === "review" ? i.step : z.step, to: null, out: null, wait: true, idle };
   if (z.to === null) return z.wait ? [...visits.slice(0, -1), still] : visits;
   if (idle && isNew) return visits;
   return [...visits, { ...still, from: idle ? z.to : Math.max(z.to, i.since ?? z.to) }];
@@ -40,7 +40,7 @@ function upToNow(visits, i) {
 
 /**
  * The way of each issue over a Line, the one that began first before the others: [{ id, project, title, visits, end, at }]. `id` is the key of
- * the issue where the state has it. `end`: "out" when it came off the Line, "failed" when it did not work, "off" when it was taken off or
+ * the issue where the state has it. `end`: "out" when it came off the Line, with a change or as it needed none, "failed" when it did not work, "off" when it was taken off or
  * nobody knows how it ended, null while it is on it. `at`: when that was.
  */
 export function waysOf(s, l) {
@@ -50,7 +50,7 @@ export function waysOf(s, l) {
     const last = all.at(-1), here = i?.line === l.id && stands(i);
     if (last.out === "failed" && i?.state !== "working") return { ...way, end: "failed", at: last.to };
     if (here || visits.at(-1).to === null) return { ...way, end: null, at: null };
-    return { ...way, end: last.out === "on" ? "out" : "off", at: visits.at(-1).to };
+    return { ...way, end: ["on", "nothing"].includes(last.out) ? "out" : "off", at: visits.at(-1).to };
   });
 }
 
@@ -79,20 +79,31 @@ export function workedSoFar(s, i) {
 
 const ENOUGH = 5; // fewer do not tell what is usual
 
-/** Of the last issues that came off a Line or did not work: how many went straight through, which ones went back and came through, which ones
- *  did not work, and how many minutes they usually wait for the person's yes at the end. That is null where most of them do not, and where too few are known. */
-export function recordOf(l, ways, most = 20) {
-  const ended = ways.filter((w) => w.end === "out" || w.end === "failed").sort((a, b) => b.at - a.at).slice(0, most), out = ended.filter((w) => w.end === "out"), back = out.filter((w) => w.visits.some(returned));
-  const yes = ({ visits }) => { const k = visits.findLastIndex((v) => v.wait); return k >= 0 && visits.slice(k + 1).every((v) => v.step === l.steps.length - 1) ? (visits[k].to - visits[k].from) / MIN : 0; };
-  return { ended, straight: out.length - back.length, back, failed: ended.filter((w) => w.end === "failed"), yes: (out.length >= ENOUGH && middle(out.map(yes))) || null };
+/** The wait for the person's yes at the end of a Line: only stations that SIA runs itself come after it. Every other wait is for a word on the way. */
+const lastYes = (l, visits) => { const k = visits.findLastIndex((v) => v.wait); return visits.slice(k + 1).every((v) => l.steps[v.step]?.own) ? visits[k] : undefined; };
+/** How an issue went over its Line, in one of four words. The first that is true of it counts. */
+function howItWent(l, { visits, end }) {
+  if (end === "failed") return "failed";
+  if (visits.some((_, j) => redoneAfter(visits, j))) return "again";
+  return visits.some((v) => v.wait && v !== lastYes(l, visits)) ? "asked" : "straight";
 }
 
-/** What the station `k` did with the issues of a record: how many it `saw`, how many passed at the `first` try, and how many it saw `again` after they
- *  went back. `caught`: of these and of those on the Line now the ones that did not pass it, the newest first, with the last time and how often. */
+/** The last issues that came off a Line with a change, or did not work: { ended, straight, again, asked, failed, yes }. `straight` had one try at each
+ *  station and no word from the person on the way, `again` needed another try, and `asked` an answer. `yes` is how many minutes they usually wait
+ *  for the yes at the end, and null where most of them do not, or too few are known. */
+export function recordOf(l, ways, most = 20) {
+  const changed = (w) => w.end === "out" && w.visits.at(-1).out === "on", ended = ways.filter((w) => w.end === "failed" || changed(w)).sort((a, b) => b.at - a.at).slice(0, most);
+  const { straight = [], again = [], asked = [], failed = [] } = Object.groupBy(ended, (w) => howItWent(l, w)), out = ended.filter(changed);
+  const waited = ({ visits }) => { const yes = lastYes(l, visits); return yes ? (yes.to - yes.from) / MIN : 0; };
+  return { ended, straight, again, asked, failed, yes: (out.length >= ENOUGH && middle(out.map(waited))) || null };
+}
+
+/** What the station `k` did with the issues of a record: how many it `saw`, how many passed at the `first` try, and how many it saw `again` as they
+ *  needed another one. `caught`: of these and of those on the Line now the ones that did not pass it, the newest first, with the last time and how often. */
 export function stationOf(ways, ended, k) {
   const at = (w) => roundsAt(w.visits, k, w.at), saw = ended.map(at).filter((r) => r.length);
   const caught = ways.filter((w) => w.end === null || ended.includes(w)).map((way) => { const xs = roundsAt(way.visits, k, 0).filter(returned); return { way, last: xs.at(-1), times: xs.length }; }).filter((x) => x.times);
-  return { saw: saw.length, first: saw.filter(([r]) => !returned(r)).length, again: saw.filter((rs) => rs.some((r) => r.after)).length, caught: caught.sort((a, b) => b.last.to - a.last.to) };
+  return { saw: saw.length, first: saw.filter(([r]) => r.out === "on").length, again: saw.filter((rs) => rs.some((r) => r.after)).length, caught: caught.sort((a, b) => b.last.to - a.last.to) };
 }
 
 const REACH = [1, 3, 8, 24]; // hours
@@ -100,7 +111,7 @@ const LEAST = 1.2; // a piece is never drawn narrower than this, in percent of t
 
 /** When a way began to move the last time, at its start or after it stood still, and when it moved last. null: it never did. */
 function movesOf({ visits, end, at }, now) {
-  const moving = visits.slice(0, visits.findLastIndex((v) => !v.wait) + 1), still = moving.findLastIndex((v, j) => j < moving.length - 1 && (v.wait || v.out === "stopped"));
+  const moving = visits.slice(0, visits.findLastIndex((v) => !v.wait) + 1), still = moving.findLastIndex((v, j) => j < moving.length - 1 && (v.wait || moving[j + 1].from - v.to > MIN));
   return moving.length ? { from: moving[still + 1].from, to: Math.max(moving.at(-1).to ?? now, end === "out" ? at : 0) } : null;
 }
 

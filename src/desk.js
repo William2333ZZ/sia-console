@@ -107,7 +107,7 @@ function workOf({ live, vm, runs, lines, issueOf }) {
   if (!vm || !Array.isArray(live.runs)) return null;
   const out = [...runs.values()].filter((r) => !r.picking).flatMap((run) => {
     const issue = issueOf(run.id), line = lines.all.find((l) => l.id === lines.forRun(run));
-    const about = { line: line.id, way: issue?.key ?? (run.order || `run:${run.id}`), key: issue?.key ?? null, project: issue?.project ?? orNull(run.agency), n: issue?.n ?? orderOf(run.order)?.n ?? null, title: orNull(issue?.title ?? run.title) };
+    const about = { line: line.id, run: run.id, way: issue?.key ?? (run.order || `run:${run.id}`), key: issue?.key ?? null, project: issue?.project ?? orNull(run.agency), n: issue?.n ?? orderOf(run.order)?.n ?? null, title: orNull(issue?.title ?? run.title) };
     return visitsOf(run, line.steps).map(({ step, from, to, wait, out }) => ({ ...about, step, from, to, wait, out, why: null }));
   });
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;

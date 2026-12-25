@@ -3,7 +3,7 @@ import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
 import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, isLate } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
-import { NO_LINE } from "./desk-lines.js";
+import { NO_LINE, redoneAfter } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
 import { sec, missing, unread } from "./views.js";
 
@@ -19,8 +19,8 @@ const about = (s, ui, l) => { const ways = waysOf(s, l); return { s, ui, l, ways
 /** Whose an issue is, where issues of several projects go over the Line. */
 const whose = ({ s, shared }, id) => (shared ? esc(project(s, id)?.name ?? "") : "");
 const nameAt = (l, k) => l.steps[k]?.name ?? "a station that is not known";
-/** Why an issue is at this station another time. */
-const cameBack = (l, v) => (v.out === "failed" ? `Did not work at ${nameAt(l, v.step)} before` : v.wait ? "Went back after your answer" : `Sent back by ${nameAt(l, v.step)}`);
+/** Why an issue is at a station once more, by the visit before it. */
+const cameBack = (l, v) => ({ back: v.wait ? "Went back after your answer" : `Sent back by ${nameAt(l, v.step)}`, failed: `Did not work at ${nameAt(l, v.step)} before`, stopped: `Stopped at ${nameAt(l, v.step)} before` }[v.out] ?? "Was finished before");
 /** The way that came off the Line last, or null. */
 const lastOut = ({ ways }) => ways.filter((w) => w.end === "out").reduce((a, b) => (a && a.at >= b.at ? a : b), null);
 
@@ -62,7 +62,7 @@ function track(c) {
   const r = recordOf(l, c.ways), steps = l.steps.length ? l.steps : [ON_LINE], lost = f.here.filter((y) => y.k === null), next = f.next[0], last = f.out[0];
   const end = (i, says) => (i ? `<a class="end" href="${link(i)}" data-glide="${esc(i.key)}"><span>${inline(i.title)}</span>${small(says)}</a>` : "");
   const count = (n, known) => (known ? n : `<span aria-hidden="true">?</span>`), said = (n, known) => (known ? `${n} up next` : "Not known how many are up next"), known = knowsNext(s, l) || f.next.length > 0;
-  return `<section class="line" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight} of the last ${r.ended.length} went straight through`) : ""}</header>
+  return `<section class="line" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}</header>
     ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lost.length ? `<div class="lost"><p class="note">At which station ${lost.length === 1 ? "this one stands" : "these stand"} is not known.</p><ul class="pieces">${lost.map((y) => piece(c, y)).join("")}</ul></div>` : ""}
     <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
       <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${said(f.next.length, known)} on ${esc(l.name)}">${count(f.next.length, known)}</a>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</li>
@@ -86,15 +86,17 @@ export function linePage(s, ui, id) {
   const c = about(s, ui, l), r = recordOf(l, c.ways), lines = linesOf(s), what = esc(l.what ?? ""), isLong = what.length > 80; // the bar has one row
   return { title: l.name, sub: isLong ? "" : what, back: lines.length === 1 && lines[0] === l ? null : ["Lines", "#/lines"], body: `${isLong ? `<p class="intro">${what}</p>` : ""}<p class="record">${recordSays(c, r)}</p>${lately(c)}${stations(c, r)}` };
 }
+const WENT = { straight: "went straight through", again: "needed another try", asked: "needed your answer", failed: "did not work" };
 /** The title of an issue on its way. One that is in no list stands without a link. */
 const named = (s, way) => { const i = find(s, way.id), title = inline(way.title ?? "Without a title"); return i ? `<a href="${link(i)}">${title}</a>` : title; };
-function recordSays({ s, l }, { ended, straight, back, failed, yes }) {
-  const n = ended.length, b = back.length, time = l.usual ? `<span>Usually ${span(l.usual)}${yes >= 1 ? `, and then ${span(yes)} until your yes` : ""}.</span>` : "";
-  if (!n) return !knowsWork(s) ? "What came off this Line is not known." : s.workWhole ? "Nothing came off this Line yet." : "Nothing came off this Line lately.";
-  if (n === 1) return `The last issue ${straight ? "went straight through" : b ? "went back and came through" : "did not work"}. ${time}`;
-  if (straight === n) return `All of the last ${n} went straight through. ${time}`;
-  const lost = failed.length && find(s, failed[0].id), bad = `${failed.length} did not work`;
-  return `Of the last ${n}, ${sentence([straight && `<b>${straight} went straight through</b>`, b && `${b} went back and came through`, failed.length && (failed.length === 1 && lost ? `<a href="${link(lost)}">${bad}</a>` : bad)].filter(Boolean))}. ${time}`;
+/** How the last issues went, one group after the other, and how long it usually takes. A group that nothing is in is not named. */
+function recordSays({ s, l }, { ended, yes, ...groups }) {
+  const n = ended.length, time = l.usual ? `<span>Usually ${span(l.usual)}${yes >= 1 ? `, and then ${span(yes)} until your yes` : ""}.</span>` : "";
+  if (!n) return !knowsWork(s) ? "What came off this Line is not known." : s.workWhole ? "No change came off this Line yet." : "No change came off this Line lately.";
+  const went = Object.entries(WENT).map(([group, words]) => ({ group, words, ways: groups[group] })).filter((g) => g.ways.length);
+  if (went.length === 1) return `${n === 1 ? "The last issue" : `All of the last ${n}`} ${went[0].words}. ${time}`;
+  const told = ({ group, words, ways }) => { const text = `${ways.length} ${words}`, one = group === "failed" && ways.length === 1 && find(s, ways[0].id); return group === "straight" ? `<b>${text}</b>` : one ? `<a href="${link(one)}">${text}</a>` : text; };
+  return `Of the last ${n}, ${sentence(went.map(told))}. ${time}`;
 }
 /** What is on the Line and what was there lately. Its stations make the rows, so without them there is only what is on it now. */
 function lately(c) {
@@ -111,14 +113,14 @@ function hours(c, h, last, note) {
   const of = (id) => small(whose(c, id), "whose"), without = (text) => text.replace(/[.]$/, "");
   /** One piece in words, for who points at it or hears the page. */
   const tells = ({ way, v, j }) => {
-    const i = find(s, way.id), took = span(((v.to ?? s.now) - v.from) / MIN), before = way.visits[j - 1], back = before && ["back", "failed"].includes(before.out) ? ` ${cameBack(l, before)}${before.why ? `: ${without(before.why)}` : ""}.` : "";
+    const i = find(s, way.id), took = span(((v.to ?? s.now) - v.from) / MIN), after = redoneAfter(way.visits, j), again = after ? ` ${cameBack(l, after)}${after.why ? `: ${without(after.why)}` : ""}.` : "";
     const does = v.idle ? `Stands still for ${took}. ${without(i?.doing?.[i.step]?.[0] ?? "It goes on by itself")}` : v.wait ? (v.to === null ? `Waits for you, for ${took}` : `Stood still for ${took}, until ${clock(v.to)}`)
       : v.to === null ? `For ${took}, and it goes on` : `${took}, until ${clock(v.to)}${{ back: ". Sent back", failed: ". It did not work", stopped: ". It was stopped there" }[v.out] ?? ""}${v.why ? `: ${without(v.why)}` : ""}`;
-    return `${l.steps[v.step].name}: ${way.title ?? "Without a title"}${c.shared && project(s, way.project) ? `, ${project(s, way.project).name}` : ""}. ${does}.${back}`;
+    return `${l.steps[v.step].name}: ${way.title ?? "Without a title"}${c.shared && project(s, way.project) ? `, ${project(s, way.project).name}` : ""}. ${does}.${again}`;
   };
   const bar = (p) => {
-    const { way, v, j } = p, i = find(s, way.id), back = ["back", "failed"].includes(way.visits[j - 1]?.out), says = esc(tells(p)), isFirst = !firsts.has(way.id) && firsts.add(way.id);
-    const inside = `${back && !v.wait ? icon("sent") : ""}<span aria-hidden="true">${v.wait ? "" : back ? "Again" : inline(way.title ?? "")}</span>`;
+    const { way, v, j } = p, i = find(s, way.id), again = redoneAfter(way.visits, j), says = esc(tells(p)), isFirst = !firsts.has(way.id) && firsts.add(way.id);
+    const inside = `${again && !v.wait ? icon("sent") : ""}<span aria-hidden="true">${v.wait ? "" : again ? "Again" : inline(way.title ?? "")}</span>`;
     return `<li class="${v.wait ? "stood" : ""} ${v.idle ? "idle" : ""} ${v.to === null ? "on" : ""} ${p.x ? "" : "before"} ${same(way)}" ${mine(way)} data-key="${esc(`${way.id} ${j}`)}" style="--l:${p.lane};left:${p.x.toFixed(2)}%;width:${Math.max(0, p.y - p.x).toFixed(2)}%">${i && ui.room !== "phone" ? `<a href="${link(i)}" ${isFirst ? "" : `tabindex="-1"`} aria-label="${says}" data-tip="${says}">${inside}</a>` : `<span class="bar" role="img" aria-label="${says}">${inside}</span>`}</li>`;
   };
   const many2 = ({ ways }) => `${ways.length} more ${ways.length === 1 ? "waits" : "wait"} for you`;

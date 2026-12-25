@@ -229,8 +229,8 @@ test("not known, none yet and none lately are three things on the floor and on t
   const GAP = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], older = { workWhole: false };
   const both = (more) => { const s = floor([], [], more); return [words(LINE("texts").exec(at(s, "#/lines").html)[0]), at(s, "#/line/texts").says]; };
   for (const [more, row, record, hours] of [
-    [{}, /Nothing on it\. Nothing came off it yet\./, /Nothing came off this Line yet\./, /Nothing was on this Line yet\./],
-    [older, /Nothing on it\. Nothing came off it lately\./, /Nothing came off this Line lately\./, /Nothing was on this Line lately\./],
+    [{}, /Nothing on it\. Nothing came off it yet\./, /No change came off this Line yet\./, /Nothing was on this Line yet\./],
+    [older, /Nothing on it\. Nothing came off it lately\./, /No change came off this Line lately\./, /Nothing was on this Line lately\./],
     [{ work: null, workWhole: null }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
     [{ trouble: GAP }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
   ]) { const [onFloor, page] = both(more); assert.match(onFloor, row); assert.match(page, record); assert.match(page, hours); }
@@ -253,7 +253,7 @@ test("a Line whose stations are not known still has its work, and one whose stat
 
 test("with one Line in the home, Lines is the page of that Line", () => {
   const { says, html } = at(stateOf(), "#/lines");
-  assert.match(says, /Default Line Any change\. .*Of the last 2, 1 went back and came through, and 1 did not work\. Usually 12 min\. The Last Hour 2 up next, 4 on it now/);
+  assert.match(says, /Default Line Any change\. .*Of the last 2, 1 needed another try, and 1 did not work\. Usually 12 min\. The Last Hour 2 up next, 4 on it now/);
   assert.match(html, /<a href="#\/lines" aria-current="page">/);
   assert.doesNotMatch(html, /data-do="back0"/);
   assert.match(at(floor([], []), "#/line/texts").html, /<a href="#\/lines" aria-current="page">[\s\S]*data-do="back0" data-go="#\/lines"/, "one of several leads back to all");
@@ -269,8 +269,19 @@ test("the page of a Line: how it did, its last hours in words, what each station
   assert.doesNotMatch(says, /Usually Not known|null/);
   const long = Array.from({ length: 8 }, (_, k) => k), asked = works(...long.map((k) => wayOf(k + 20, [`0 ${k + 100} ${k + 90} on`, `1 ${k + 90} ${k + 80} back`, `0 ${k + 80} ${k + 70} on`, `1 ${k + 70} ${k + 60} asked`, `1w ${k + 60} ${k + 20} on`, `2 ${k + 20} ${k + 19} on`], { key: null })));
   const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
-  assert.match(busy, /Of the last 8, 8 went back and came through\. Usually 31 min, and then 40 min until your yes\./);
+  assert.match(busy, /All of the last 8 needed another try\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("the record of a Line in words: each group once, and none that nothing is in", () => {
+  const way = (n, visits, more) => wayOf(n, visits, { key: null, ...more }), end = ["1 40 30 on", "2 30 29 on"], fine = (n) => way(n, ["0 50 40 on", ...end]);
+  const again = (n) => way(n, ["0 60 50 on", "1 50 45 back", "0 45 40 on", ...end]), asked = (n) => way(n, ["0 60 55 asked", "0w 55 45 on", "0 45 40 on", ...end]), bad = (n) => way(n, ["0 50 40 failed"]);
+  const says = (...all) => /(?:Of the|All of the|The) last .*?\.|No change .*?\./.exec(at(stateOf({ issues: [], work: works(...all) }), "#/line/default").says)?.[0];
+  assert.equal(says(...[1, 2, 3, 4].map(fine), again(5), again(6), asked(7), bad(8)), "Of the last 8, 4 went straight through, 2 needed another try, 1 needed your answer, and 1 did not work.");
+  assert.equal(says(fine(1), asked(2)), "Of the last 2, 1 went straight through, and 1 needed your answer.");
+  assert.equal(says(fine(1), fine(2), fine(3)), "All of the last 3 went straight through.");
+  assert.deepEqual([fine(1), again(1), asked(1), bad(1)].map((x) => says(x)), ["The last issue went straight through.", "The last issue needed another try.", "The last issue needed your answer.", "The last issue did not work."]);
+  assert.equal(says(way(1, ["0 60 50 nothing"])), "No change came off this Line yet.", "one that needed none is no part of it");
 });
 
 test("how long an issue is at its station: all of it that was worked, without the wait, and late only by that", () => {

@@ -32,11 +32,11 @@ export const STEPS = [["implement", "Implement", false], ["review", "Review", fa
 export const line = (id, more = {}) => ({ id, name: `${id} Line`, what: null, usual: null, unsure: null, steps: STEPS, ...more });
 /**
  * The way of an issue as `work` has it: "0 60 50 on" stood at the first station from 60 to 50 minutes ago and went on, "1w 50 now" waits at
- * the second one, and "? 9 now" is at one that the data does not describe.
+ * the second one, and "? 9 now" is at one that the data does not describe. All of it is one Run, unless `more` names another.
  */
 export const wayOf = (n, visits, more = {}) => visits.map((v) => {
   const [step, from, to, out = null] = v.split(" ");
-  return { line: "default", way: `#${n}`, key: `#${n}`, project: "my-app", n, title: `Title ${n}`, step: step[0] === "?" ? null : Number(step[0]), from: min(Number(from)), to: to === "now" ? null : min(Number(to)), wait: step.endsWith("w"), out, why: null, ...more };
+  return { line: "default", run: `a-${n}`, way: `#${n}`, key: `#${n}`, project: "my-app", n, title: `Title ${n}`, step: step[0] === "?" ? null : Number(step[0]), from: min(Number(from)), to: to === "now" ? null : min(Number(to)), wait: step.endsWith("w"), out, why: null, ...more };
 });
 /** The ways of several issues in one list, the oldest visit first. */
 export const works = (...ways) => ways.flat().sort((a, b) => a.from - b.from);

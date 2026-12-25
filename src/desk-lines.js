@@ -48,9 +48,9 @@ export function visitsOf(run, steps) {
     const next = way[k + 1];
     if (!behind.includes(v.station)) behind.push(v.station);
     if (v.to === null) return;
-    if (!next) v.out = ENDS[run.state] ?? (run.state !== "running" ? null : v.wait ? "on" : "stopped");
-    else if (!v.wait && next.from !== v.to) v.out = "stopped"; // only a stop leaves a time between two visits
+    if (!next) v.out = run.noDelivery ? "nothing" : ENDS[run.state] ?? (run.state !== "running" ? null : v.wait ? "on" : "stopped");
     else if (next.wait) v.out = "asked";
+    else if (!v.wait && next.station === v.station) v.out = "stopped"; // only a stop divides one time at a station
     else {
       // SIA's own versions are at Deliver twice: in line before their check, and after it. So an earlier station alone is not the way back.
       const onward = next.station === v.station || next.station === "land" || (v.step !== null && next.step > v.step);
@@ -61,20 +61,22 @@ export function visitsOf(run, steps) {
   return way;
 }
 
-/** A visit after which the work had to be done once more. */
+/** Whether a station did not let it pass. */
 export const returned = (v) => v.out === "back" || v.out === "failed";
+/** The visit before the one at place `j`, when the work began once more after it: a station did not let it pass, or another Run began. Else null. */
+export const redoneAfter = (visits, j) => { const before = visits[j - 1]; return before && (returned(before) || before.run !== visits[j].run) ? before : null; };
 
 /**
  * Each time that an issue came to the station at place `k`: { took, waited, out, why, asked, after, to }. In minutes `took` is how long the
  * station worked and `waited` how long it stood still, both until now while it goes on. `out` is how it left, `asked` that it left so after an
- * answer of the person, and `after` the visit that sent it back to here, or null. A question or a stop in the middle begins no new time. So
- * this is the only measure of a time at a station: what is usual there comes from it, and so does what an issue shows.
+ * answer of the person, and `after` the visit after which it was here once more, or null. A question or a stop in the middle begins no new time.
+ * This is the only measure of a time at a station: what is usual there comes from it, and so does what an issue shows.
  */
 export function roundsAt(visits, k, now) {
   const rounds = [];
   visits.forEach((v, j) => {
     if (v.step !== k) return;
-    const before = visits[j - 1], after = before && returned(before) ? before : null;
+    const before = visits[j - 1], after = redoneAfter(visits, j);
     if (!before || before.step !== k || after) rounds.push({ took: 0, waited: 0, after });
     const r = rounds.at(-1);
     r[v.wait ? "waited" : "took"] += ((v.to ?? now) - v.from) / MIN;
