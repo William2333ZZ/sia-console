@@ -33,6 +33,9 @@ function findSia(dir, beside) {
   return (typeof store.repo === "string" && programIn(store.repo)) || (stored && isFile(stored) ? stored : null) || (beside && programIn(beside));
 }
 
+/** The projects of a home, as [name, what its settings say]. */
+const projectsOf = (config) => Object.entries(obj(config.projects)).filter(([id, p]) => id !== "sia" && PROJECT.test(id) && isObj(p));
+
 /**
  * The places an Order can go to, and so the whole list of what may be written to: { id, name, where, labels }.
  * `where` is the GitHub repository SIA reads that project's Orders from, or null when the home keeps them itself.
@@ -41,8 +44,7 @@ function orderPlaces(config) {
   const github = obj(config.github);
   const local = github.kind === "local";
   const shared = github.kind === "gh" ? repoOf(github.repo) : null;
-  const projects = Object.entries(obj(config.projects)).filter(([id, p]) => id !== "sia" && PROJECT.test(id) && isObj(p));
-  const places = projects.map(([id, p]) => {
+  const places = projectsOf(config).map(([id, p]) => {
     const own = github.kind === "gh" && p.queue === "own";
     return { id, name: id, where: local ? null : own ? repoOf(p.repo) : shared, labels: local || own ? [] : [`project:${id}`] };
   });
@@ -58,7 +60,7 @@ export function setupNeeded(home, sia) {
 }
 
 /**
- * Never throws: a home that cannot be read has `error`, no places and no goal repository. Only the command line passes
+ * Never throws: a home that cannot be read has `error`, no projects, no places and no goal repository. Only the command line passes
  * `beside`, so that nothing else, a test above all, finds a real SIA by where this folder happens to be.
  */
 export function readHome(dir, { beside = null } = {}) {
@@ -77,6 +79,7 @@ export function readHome(dir, { beside = null } = {}) {
     error,
     sia: findSia(dir, beside),
     local: obj(c.github).kind === "local",
+    projects: projectsOf(c).map(([id]) => id),
     places: orderPlaces(c),
     goalRepo: repoOf(obj(c.picking).goal_repo),
     serial: !error && !(c.parallel_attempts > 1),

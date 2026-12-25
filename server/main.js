@@ -22,6 +22,8 @@ import { startOptions } from "./cli.js";
 import { ON_ITEM, siaCommand, orderRequest, kernelChanges, resumableRuns, unapprovedOrders } from "../src/waiting.js";
 import { clickProblem, readInbox } from "./inbox.js";
 import { startExporter } from "./exporter.js";
+import { worktreeLooks } from "./worktrees.js";
+import { SIA_ITSELF } from "../src/projects.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -310,17 +312,35 @@ export async function startServer({ beside = null, ...config }) {
     }
   }
 
+  const looks = worktreeLooks({ home, env });
+
+  async function listWorktrees(res, { project }) {
+    const { home } = known();
+    if (project !== SIA_ITSELF && !home.projects.includes(project)) return send(res, 404, { error: home.error ?? "this SIA home has no such project" });
+    let live = null;
+    try {
+      live = JSON.parse(readFileSync(config.liveJson, "utf8"));
+    } catch {} // the page says itself that the data cannot be read; the person's own folder is still there
+    try {
+      send(res, 200, await looks.look(project, live));
+    } catch (e) {
+      send(res, 502, { error: e.message });
+    }
+  }
+
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { leader: hasProgram("claude", env), messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
     if (path === "/api/export" && req.method === "GET") return send(res, 200, exporter ? { enabled: true, ...exporter.status() } : { enabled: false });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
     const waiting = /^\/api\/waiting\/(list|answer|accept|reject|stop|resume|abandon|order)$/.exec(path);
-    if (path !== "/api/chat" && !card && !waiting) return send(res, 404, { error: "No such endpoint." });
+    const worktrees = path === "/api/worktrees";
+    if (path !== "/api/chat" && !card && !waiting && !worktrees) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (waiting) return waitingApi(res, waiting[1], body);
+    if (worktrees) return listWorktrees(res, Object(body));
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }
@@ -358,6 +378,7 @@ export async function startServer({ beside = null, ...config }) {
     close: () =>
       (closing ??= Promise.all([
         exporter?.stop(),
+        looks.stop(),
         new Promise((ok) => {
           server.close(() => ok());
           server.closeAllConnections();

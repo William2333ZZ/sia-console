@@ -1,9 +1,10 @@
 import { buildConsole, resolveSource, toggleSelection, clearSelection } from "./model.js";
 import { RANGE_MINUTES, renderConsole, renderAgencyFilter, renderChatLog, renderChatPending, renderNotices, renderWaiting } from "./render.js";
-import { RUNS_FIRST, RUNS_MORE, renderFactoryFigures, renderFirstRun, renderHomeDir, renderHomeNeeds, renderLatest, renderNav, renderNeedsFigures, renderNow, renderRun, renderRunPicks, renderRuns, renderRunsCount, renderRunsFigures, renderSteps } from "./pages.js";
+import { RUNS_FIRST, RUNS_MORE, renderFactoryFigures, renderFirstRun, renderHomeDir, renderHomeNeeds, renderLatest, renderNav, renderNeedsFigures, renderNow, renderProject, renderProjects, renderProjectsFigures, renderRun, renderRunPicks, renderRuns, renderRunsCount, renderRunsFigures, renderSteps } from "./pages.js";
 import { PAGES, parseRoute } from "./route.js";
 import { factoryNow, figures, firstRun, firstSteps } from "./home.js";
 import { FIND_ALL, listRuns, pickFrom } from "./runs.js";
+import { SIA_ITSELF, applyLook, newLook } from "./projects.js";
 import { focusPath } from "./focus.js";
 import { initialWaiting, clickWaiting, applyWaitingResult, needsSummary } from "./waiting.js";
 import { applyChatEvent, replaceCard } from "./chat.js";
@@ -127,8 +128,52 @@ function paintSummaries() {
     "needs-figures": renderNeedsFigures(needs, figs),
     waiting: waitingPage(),
     run: vm && route.run ? renderRun(vm, route.run, waiting.lost ? null : waiting.data) : "",
+    "projects-figures": vm ? renderProjectsFigures(vm) : "",
+    projects: vm ? renderProjects(vm, home) : "",
+    project: projectPage(),
   });
 }
+
+// ---- One project: its worktrees, read again every few seconds while its page is open and on the screen ----
+let look = newLook();
+let looking = false;
+const filesOpen = new Set(); // the Runs whose files are all shown
+
+const projectPage = () => (vm && route.project ? renderProject(vm, route.project, look, waiting.lost ? null : waiting.data, filesOpen, waiting.data?.home ?? null) : "");
+
+async function lookAtProject() {
+  const { project } = route;
+  if (look.project !== project) {
+    look = newLook(project);
+    filesOpen.clear();
+  }
+  const known = project === SIA_ITSELF || vm?.projects.includes(project);
+  if (!known || looking || look.state === "none" || document.visibilityState === "hidden") return;
+  looking = true;
+  let answer;
+  try {
+    const res = await ask("./api/worktrees", { body: { project }, waits: true });
+    answer = { status: res.status, body: await res.json().catch(() => null) };
+  } catch {
+    answer = { status: 0, body: { error: "the local server did not answer" } };
+  }
+  looking = false;
+  if (route.project !== project) return void lookAtProject(); // the person went on to another one meanwhile
+  look = applyLook(look, answer);
+  write({ project: projectPage() });
+}
+
+slotOf("project").addEventListener(
+  "toggle",
+  (e) => {
+    const { files } = e.target.dataset;
+    if (!files) return;
+    if (e.target.open) filesOpen.add(files);
+    else filesOpen.delete(files);
+    painted.project = projectPage(); // the page shows it already: the HTML is recorded without a repaint
+  },
+  true,
+);
 
 // ---- The bars of one Run light up together, so that its way over the Seats can be followed ----
 let linkedRun = "";
@@ -156,12 +201,12 @@ let freshVisit = false; // a followed link starts at the top; the back button re
 const pageTitle = () => document.querySelector("[data-page]:not([hidden]) h1");
 
 function showPage() {
-  const page = locked ? "locked" : route.run ? "run" : route.page;
+  const page = locked ? "locked" : route.run ? "run" : route.project ? "project" : route.page;
   slotOf("locked").textContent = locked?.why ?? "";
   document.getElementById("log-in").hidden = !locked?.login;
   for (const el of document.querySelectorAll("[data-unlocked]")) el.hidden = locked !== null; // what would grow old meanwhile
   for (const el of document.querySelectorAll("[data-page]")) el.hidden = el.dataset.page !== page;
-  document.title = `${locked ? "Locked" : route.run || PAGES.find((p) => p.id === route.page).label} · SIA console`;
+  document.title = `${locked ? "Locked" : route.run || route.project || PAGES.find((p) => p.id === route.page).label} · SIA console`;
 }
 
 globalThis.addEventListener("hashchange", () => {
@@ -172,9 +217,10 @@ globalThis.addEventListener("hashchange", () => {
   route = parseRoute(location.hash);
   showPage();
   if (before.show !== route.show) runsShown = RUNS_FIRST;
+  lookAtProject();
   if (vm) paint();
   else paintSummaries();
-  const samePage = before.page === route.page && before.run === route.run; // another tab of the same list
+  const samePage = before.page === route.page && before.run === route.run && before.project === route.project; // another tab of the same list
   if (!samePage) {
     scrollTo(0, freshVisit ? 0 : (scrolls.get(shownHash) ?? 0));
     pageTitle()?.focus({ preventScroll: true });
@@ -402,8 +448,10 @@ async function copyCommand(button) {
   const code = button.parentElement.querySelector("code");
   try {
     await navigator.clipboard.writeText(code.textContent);
+    if (button.textContent === "Copied") return;
+    const words = button.innerHTML;
     button.textContent = "Copied";
-    setTimeout(() => (button.textContent = "Copy"), 1500);
+    setTimeout(() => (button.innerHTML = words), 1500);
   } catch {
     // No clipboard here: the command is left selected, ready to copy by hand
     getSelection().selectAllChildren(code);
@@ -473,8 +521,10 @@ async function loop() {
   } catch (err) {
     console.warn("Refresh failed:", err.message);
   }
+  lookAtProject();
   setTimeout(loop, POLL_MS);
 }
+document.addEventListener("visibilitychange", lookAtProject);
 
 showPage();
 paintSummaries();

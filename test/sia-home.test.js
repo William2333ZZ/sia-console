@@ -45,6 +45,7 @@ test("a home whose settings name no usable place offers none, instead of somebod
   }
   const odd = readHome(homeWith({ github: { kind: "local" }, projects: { "--home": {}, "A b": {}, ok: {} } }));
   assert.deepEqual(odd.places.map((p) => p.id), ["ok", "sia"], "a project name that cannot be one is not offered");
+  assert.deepEqual([odd.projects, readHome("/nowhere").projects], [["ok"], []]);
 });
 
 test("a folder that is no home, or a home whose settings cannot be read, says so", () => {

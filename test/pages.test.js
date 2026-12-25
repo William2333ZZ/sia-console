@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { PAGES, parseRoute, routeHref, runHref } from "../src/route.js";
+import { PAGES, parseRoute, projectHref, routeHref, runHref } from "../src/route.js";
 import { renderHomeNeeds, renderNav, renderNeedsFigures, renderNow, renderRun, renderRuns, renderSteps } from "../src/pages.js";
 import { buildConsole } from "../src/model.js";
 import { figures } from "../src/home.js";
@@ -16,13 +16,14 @@ const FIGS = { busy: null, inFlight: null, waiting: null, version: null };
 const bar = (page, { needs = NONE, figs = FIGS, vm = null, ...more } = {}) => renderNav({ page, run: "", show: "", ...more }, { needs, figs, vm });
 /** What the menu says beside each page's name. */
 const counts = (html) => Object.fromEntries([...html.matchAll(/href="#\/(\w*)"[\s\S]*?<\/a>/g)].map((m) => [m[1] || "home", /class="nav-c">([^<]*)</.exec(m[0])?.[1] ?? ""]));
-const route = (page) => ({ page, run: "", show: "" });
+const route = (page) => ({ page, run: "", project: "", show: "" });
 
-test("every address that the page writes is read back as the same page, Run and tab", () => {
+test("every address that the page writes is read back as the same page, Run, project and tab", () => {
   for (const p of PAGES) assert.deepEqual(parseRoute(routeHref({ page: p.id })), route(p.id));
-  assert.deepEqual(parseRoute(runHref("a-0315")), { page: "runs", run: "a-0315", show: "" });
-  assert.deepEqual(parseRoute(runHref("a/1 ?&#")), { page: "runs", run: "a/1 ?&#", show: "" });
-  assert.deepEqual(parseRoute(routeHref({ page: "runs", show: "failed" })), { page: "runs", run: "", show: "failed" });
+  assert.deepEqual(parseRoute(runHref("a-0315")), { ...route("runs"), run: "a-0315" });
+  assert.deepEqual(parseRoute(runHref("a/1 ?&#")), { ...route("runs"), run: "a/1 ?&#" });
+  assert.deepEqual(parseRoute(routeHref({ page: "runs", show: "failed" })), { ...route("runs"), show: "failed" });
+  assert.deepEqual(parseRoute(projectHref("my-app")), { ...route("projects"), project: "my-app" });
 });
 
 test("an empty, unknown or malformed address is Home, never an error", () => {
@@ -42,12 +43,12 @@ test("the menu numbers every page in its order, names it, and marks the one that
 });
 
 test("the menu counts only what the data knows; before the data there is no count at all", () => {
-  assert.deepEqual(counts(bar("home", { needs: { ...NONE, state: "loading" } })), { home: "", factory: "", runs: "", needs: "", results: "", lines: "" });
+  assert.deepEqual(counts(bar("home", { needs: { ...NONE, state: "loading" } })), { home: "", factory: "", runs: "", needs: "", results: "", lines: "", projects: "" });
   const seats = [{ id: 1, state: "busy", segments: [] }, { id: 2, state: "idle", segments: [] }];
   const vm = buildConsole({ window: { start: "2026-12-14T09:00:00Z", end: "2026-12-14T10:00:00Z" }, records: "read", seats, run_stats: { total: 295 }, version: { current: 12 } }, { source: { kind: "live", contact: "live", reason: "" } });
-  assert.deepEqual(counts(bar("home", { vm, figs: figures(vm, NONE) })), { home: "", factory: "1/2 busy", runs: "295", needs: "clear", results: "v12", lines: "" });
+  assert.deepEqual(counts(bar("home", { vm, figs: figures(vm, NONE) })), { home: "", factory: "1/2 busy", runs: "295", needs: "clear", results: "v12", lines: "", projects: "0" });
   const bare = buildConsole({ warnings: ["config.json is not valid JSON"] });
-  assert.deepEqual(counts(bar("home", { vm: bare, figs: figures(bare, NONE) })), { home: "", factory: "", runs: "", needs: "clear", results: "", lines: "" });
+  assert.deepEqual(counts(bar("home", { vm: bare, figs: figures(bare, NONE) })), { home: "", factory: "", runs: "", needs: "clear", results: "", lines: "", projects: "" });
 });
 
 test("the menu says how many things wait; what is not known is said to be unknown, never clear", () => {
@@ -85,9 +86,9 @@ test("what needs you: open inbox items and question issues; not loaded, no serve
 test("the page has one section per address, only Home open before the script runs, each with one h1", () => {
   const html = read("../index.html");
   const sections = [...html.matchAll(/<section class="page[^>]*data-page="(\w+)"([^>]*)>/g)];
-  assert.deepEqual(sections.map((m) => m[1]).sort(), [...PAGES.map((p) => p.id), "run", "locked"].sort());
+  assert.deepEqual(sections.map((m) => m[1]).sort(), [...PAGES.map((p) => p.id), "run", "project", "locked"].sort());
   assert.deepEqual(sections.filter((m) => !/\bhidden\b/.test(m[2])).map((m) => m[1]), ["home"]);
-  assert.equal((html.match(/<h1 /g) ?? []).length, PAGES.length + 1, "the Run page writes its own");
+  assert.equal((html.match(/<h1 /g) ?? []).length, PAGES.length + 1, "a Run's page and a project's write their own");
 });
 
 test("a redraw can find what had the keyboard focus again: a heading by its id, a link by its address, a block by its key", () => {

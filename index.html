@@ -163,6 +163,22 @@
         <aside data-slot="lines-side" aria-label="Capacity"></aside>
       </div>
     </section>
+
+    <section class="page" data-page="projects" aria-labelledby="projects-title" hidden>
+      <header class="page-head">
+        <p class="eyebrow"><span class="eyebrow-id">07</span>Worktrees</p>
+        <div class="page-head-grid">
+          <h1 class="page-title" id="projects-title" tabindex="-1">Projects</h1>
+          <div class="page-aside">
+            <p class="page-desc">What SIA works on. Open a project to see its worktrees: the separate copies of it that exist now, what each is for and how far it is.</p>
+            <p class="page-aside-meta head-figures" data-slot="projects-figures"></p>
+          </div>
+        </div>
+      </header>
+      <section data-slot="projects" aria-label="All projects"></section>
+    </section>
+
+    <section class="page" data-page="project" aria-labelledby="project-title" data-slot="project" hidden></section>
   </main>
   <footer class="foot"><div class="foot-in"><p><b>SIA console</b></p><p>Shows what SIA's own records say, read again every few seconds</p></div></footer>
 </body>
