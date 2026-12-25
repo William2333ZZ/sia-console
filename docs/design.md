@@ -478,7 +478,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   }],
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
     "steps": [{ "id": "check", "name": "Check", "does": "…",        // its stations
-      "usual": 1.5, "own": true, "judges": false }] }],             // usual: minutes, of the visits that it finished; null under five
+      "usual": 1.5, "own": true, "judges": false }] }],             // usual: minutes that a time at it takes ("The Lines"); null under five
                                         // own: SIA runs it itself. judges: the change is read there, and passes or goes back
   "work": [{                            // an entry for each visit of a Run to a station, the oldest first. null: not known
     "line": "default", "step": 1,       // step: the place in the Line's `steps`. null: the data does not describe the station
@@ -621,6 +621,9 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - `#/line/<id>` tells how the last 20 issues came off the Line, and has a row for each station with the last 1, 3, 8 or 24 hours. They
   reach back to where the oldest issue in work began, or went on after it stood still. A visit that came after one with `out: "back"` is
   drawn as a way back.
+- A time at a station is all that the station worked on an issue from when it came until it left. A question or a stop in the middle does
+  not divide it, and the waits are not in it. "Usually" is the middle one of these times, five at least, and an issue shows its own time
+  by the same measure (`roundsAt()` in `src/desk-lines.js`).
 - "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
 - A Line without `steps` has its issues and no station. An issue with `step: null` stands beside the stations, and the page says so.
 - What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.

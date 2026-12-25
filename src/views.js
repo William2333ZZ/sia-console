@@ -1,8 +1,8 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
-import { knowsWork, wayOf } from "./floor.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, stands, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
+import { knowsWork, wayOf, workedSoFar } from "./floor.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
@@ -190,8 +190,8 @@ const lead = (text) => (text ? `<p class="lead">${inline(text)}</p>` : "");
 const wentBack = (n, verb) => (n > 1 ? `${verb} ${n === 2 ? "twice" : `${n} times`}` : verb);
 /** How long a station worked on it, each time that it came there. */
 function tookThere(s, i, x) {
-  const took = x.rounds.map((r) => r.took).filter(Boolean), late = x.state === "now" && i.stepSince !== null && stands(s, i.stepSince, x.usual);
-  return late?.slow ? `<b>${span(late.took)}, usually ${span(late.usual)}</b>` : took.length > 2 ? `${took.length} times, ${span(took.reduce((a, b) => a + b, 0))} in all` : took.map(span).join(", then ");
+  const took = x.rounds.map((r) => r.took).filter(Boolean), now = x.state === "now" ? workedSoFar(s, i) : null;
+  return isLate(now, x.usual) ? `<b>${span(now)}, usually ${span(x.usual)}</b>` : took.length > 2 ? `${took.length} times, ${span(took.reduce((a, b) => a + b, 0))} in all` : took.map(span).join(", then ");
 }
 /** What happened at a station, a line for each thing: that it went back from there, that it stands still there now, that it passed. */
 function happenedAt(s, i, p, x, { held, isLast }) {

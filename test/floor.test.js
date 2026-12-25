@@ -1,7 +1,8 @@
 // What the records tell of a Line (src/floor.js). The data is made up; what the server makes of SIA's records is in desk.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, roundsAt, stationOf, wayOf as wayIn, waysOf } from "../src/floor.js";
+import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, stationOf, wayOf as wayIn, waysOf } from "../src/floor.js";
+import { roundsAt } from "../src/desk-lines.js";
 import { NOW, MIN, min, stateOf, empty, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, done, suggested, dropped } from "./page-state.js";
 
 const LINE = line("default"), DAY = 1440;
@@ -56,10 +57,10 @@ test("what is on a Line now, and where: what needs the person first, then the wo
     works(wayOf(1, ["0 30 1 asked", "0w 1 now"]), wayOf(5, ["0 30 25 on", "1 25 20 back", "0 20 10 on", "1 10 now"]), straight(10, 10)),
   );
   const f = floorOf(s, LINE);
-  assert.deepEqual(f.here.map((y) => [y.i.key, y.k, short([y.at])[0], y.after]), [["#1", 0, "0w 1-now", null], ["#5", 1, "1 10-now", null]]);
+  assert.deepEqual(f.here.map((y) => [y.i.key, y.k, short([y.at])[0], y.round.after]), [["#1", 0, "0w 1-now", null], ["#5", 1, "1 10-now", null]]);
   assert.deepEqual([f.next, f.asked, f.out].map((xs) => xs.map((i) => i.key)), [["#6"], ["#2"], ["#10"]]);
   const back = floorOf(state([working(5, { since: min(30), begun: min(30) })], wayOf(5, ["0 30 25 on", "1 25 20 back", "0 20 10 asked", "0w 10 5 on", "0 5 now"])), LINE).here[0];
-  assert.equal(back.after.step, 1, "also after a question in the middle");
+  assert.equal(back.round.after.step, 1, "also after a question in the middle");
 });
 
 test("where the station is not known, or the Line has none, the issue is on the Line and at no station", () => {

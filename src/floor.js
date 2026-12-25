@@ -3,10 +3,10 @@
 // says. A station is known by its place on the Line, and is null where the data does not describe it.
 import { needsYou, working, queued, progress } from "./work.js";
 import { SIA_ITSELF } from "./projects.js";
+import { returned, roundsAt } from "./desk-lines.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const middle = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? null;
-const returned = (v) => v.out === "back" || v.out === "failed";
 const onLine = (l) => (i) => i.line === l.id && !i.key.startsWith("matter:"); // something that SIA only wants seen is on no Line
 /** An issue that stands on its Line now: it is in work, or it began and needs the person. */
 const stands = (i) => i.state === "working" || (i.state === "needs" && i.begun !== null);
@@ -54,31 +54,13 @@ export function waysOf(s, l) {
   });
 }
 
-/**
- * Each time that an issue came to a station: { took, waited, out, why, asked, after, to }. In minutes `took` is how long the station worked and
- * `waited` how long it stood still, both until now while it goes on. `out` is how it left, `asked` that it left so after an answer of the
- * person, and `after` the visit that sent it back to here, or null. A question or a stop in the middle begins no new time.
- */
-export function roundsAt(visits, k, now) {
-  const rounds = [];
-  visits.forEach((v, j) => {
-    if (v.step !== k) return;
-    const before = visits[j - 1], after = before && returned(before) ? before : null;
-    if (!before || before.step !== k || after) rounds.push({ took: 0, waited: 0, after });
-    const r = rounds.at(-1);
-    r[v.wait ? "waited" : "took"] += ((v.to ?? now) - v.from) / MIN;
-    Object.assign(r, { out: v.out, why: v.why, asked: v.wait, to: v.to });
-  });
-  return rounds;
-}
-
 /** What is on a Line now, what comes next, what waits for a yes before it can come, and what came off it since this time yesterday, the newest first.
- *  Of each issue `here`: `at`, its visit that goes on, `k`, its station (null: not known), and `after`, the visit that sent it back to there. */
+ *  Of each issue `here`: `at`, its visit that goes on, `k`, its station (null: not known), and `round`, its time there so far. `at` and `round` are null where nothing of it is on record. */
 export function floorOf(s, l, ways = waysOf(s, l)) {
   const mine = onLine(l), byId = new Map(ways.map((w) => [w.id, w.visits]));
   const here = [...needsYou(s), ...working(s)].filter((i) => mine(i) && stands(i)).map((i) => {
     const visits = byId.get(i.key) ?? [], at = visits.at(-1)?.to === null ? visits.at(-1) : null, k = !l.steps.length ? 0 : at ? at.step : i.step === null ? null : Math.min(i.step, l.steps.length - 1);
-    return { i, at, k, after: (at && roundsAt(visits, at.step, s.now).at(-1).after) ?? null };
+    return { i, at, k, round: at && roundsAt(visits, at.step, s.now).at(-1) };
   });
   return { here, next: queued(s).filter(mine), asked: needsYou(s).filter((i) => mine(i) && !stands(i)), out: s.issues.filter((i) => mine(i) && i.state === "done" && s.now - i.doneAt < DAY).sort((a, b) => b.doneAt - a.doneAt) };
 }
@@ -87,6 +69,12 @@ export function floorOf(s, l, ways = waysOf(s, l)) {
 export function wayOf(s, i) {
   const all = (s.work ?? []).filter((w) => w.way === i.key && w.line === i.line), visits = all.length ? upToNow(all, i) : [];
   return !visits.length ? [] : progress(s, i).map((x, k) => { const rounds = roundsAt(visits, k, s.now); return { ...x, state: i.step === null && rounds.at(-1)?.out === "on" ? "done" : x.state, rounds }; });
+}
+
+/** How many minutes the station that an issue is at has worked on it so far. null: it stands still there, or nothing of it is on record. */
+export function workedSoFar(s, i) {
+  const now = wayOf(s, i)[i.step]?.rounds.at(-1);
+  return now && now.to === null && !now.asked ? now.took : null;
 }
 
 const ENOUGH = 5; // fewer do not tell what is usual

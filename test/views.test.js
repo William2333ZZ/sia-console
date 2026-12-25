@@ -273,6 +273,14 @@ test("the page of a Line: how it did, its last hours in words, what each station
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
 });
 
+test("how long an issue is at its station: all of it that was worked, without the wait, and late only by that", () => {
+  const steps = STEPS.map((x) => ({ ...x, usual: x.own ? 1 : 10 })), i = working(5, { step: 0, since: min(200), begun: min(200), stepSince: min(3) });
+  const page = (visits, hash) => at(stateOf({ issues: [i, queued(6)], lines: [line("default", { steps })], work: wayOf(5, visits) }), hash).says.replaceAll("\u00a0", " ");
+  const asked = ["0 200 180 asked", "0w 180 3 on", "0 3 now"], quick = ["0 200 197 asked", "0w 197 3 on", "0 3 now"];
+  for (const [hash, late] of [["#/line/default", /Title 5 23 min, usually 10 min/], ["#/i/#5", /Implement, now 23 min, usually 10 min/], ["#/", /Title 5 .*Longer than usual/]]) assert.match(page(asked, hash), late, hash);
+  for (const [hash, fine] of [["#/line/default", /Title 5 6 min/], ["#/i/#5", /Implement, now 6 min/], ["#/", /Title 5 .*About 15 min left/]]) { assert.match(page(quick, hash), fine, hash); assert.doesNotMatch(page(quick, hash), /usually 10 min|Longer than usual/, hash); }
+});
+
 test("a change to a Line is asked for as an issue of SIA itself; where the home has no place for that, it says so and offers nothing", () => {
   const offer = /data-do="ask"[^>]*data-line="website"[^>]*>Ask for a Change to This Line…</, page = (more) => at(floor([], [], more), "#/line/website");
   assert.match(page().html, offer);

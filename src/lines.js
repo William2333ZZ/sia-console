@@ -1,7 +1,7 @@
 // The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
 import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
-import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, stands } from "./parts.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, isLate } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
 import { NO_LINE } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -25,13 +25,13 @@ const cameBack = (l, v) => (v.out === "failed" ? `Did not work at ${nameAt(l, v.
 const lastOut = ({ ways }) => ways.filter((w) => w.end === "out").reduce((a, b) => (a && a.at >= b.at ? a : b), null);
 
 /** What happens to an issue where it stands. `says` fills a card, `short` one line. Only what stands still for the person has a sign. */
-function standing(c, { i, at, k, after }) {
+function standing(c, { i, at, k, round }) {
   const { s, l } = c, who = whose(c, i.project), last = (time) => small([who, time].filter(Boolean).join(", "));
   if (i.state === "needs") {
     const time = age(s, i.since), word = (t) => small(`${icon(kindOf(i))}<span><b>${wordOf(i)}</b>${t ? `, ${t}` : ""}</span>`, `lamp-word k-${kindOf(i)}`);
     return { says: who ? word("") + last(time) : word(time), short: word(time) };
   }
-  const { took, usual, slow } = stands(s, at?.from, l.steps[k]?.usual), by = after ? esc(cameBack(l, after)) : "", doing = inline(reports(s, i));
+  const { took, after } = round ?? {}, usual = l.steps[k]?.usual, slow = isLate(took, usual), by = after ? esc(cameBack(l, after)) : "", doing = inline(reports(s, i));
   const time = !at || at.idle ? "" : took < 1 ? "just arrived" : slow ? `<b>${span(took)}, usually ${span(usual)}</b>` : span(took);
   const sent = by && small(`${icon("sent")}<span><b>${by}</b>${after.why ? `: ${inline(after.why)}` : ""}</span>`, "sent");
   return {
