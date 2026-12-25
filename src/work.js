@@ -30,11 +30,7 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${i.title.length > 40 ? `${i.title.slice(0, 40).trim()}…` : i.title}”`;
 
-/** What an agent was at in the last minutes, the oldest first: [{ project, n, step, from, to }], `to` null while it goes on. null: not known. */
-export const workOf = (s, by, minutes = 60) => s.work && s.work.filter((w) => w.by === by && (w.to ?? s.now) > s.now - minutes * MIN).sort((a, b) => a.from - b.from);
-
 export const stepsOf = (s, i) => s.lines.find((l) => l.id === i.line)?.steps ?? [];
-export const agentOf = (s, id) => (id === "sia" ? { id: "sia", name: "SIA", role: "sia" } : s.agents.find((a) => a.id === id) ?? null);
 
 function stepState(i, k) {
   if (i.state === "done" || k < i.step) return "done";

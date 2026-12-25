@@ -182,18 +182,15 @@ test("up next: the line in its order, what each one waits for, and what the pers
   assert.match(at(stateOf({ issues: [] }), "#/next").says, /Nothing waits in line\./);
 });
 
-test("the Lines: every issue at its step, and a Line whose steps are not known still has its work", () => {
-  assert.match(at(stateOf(), "#/lines").says, /Implement .*Title 5 Agent 1/);
+test("the Lines: every issue at its station, and a Line whose stations are not known still has its work", () => {
+  assert.match(at(stateOf(), "#/lines").says, /Line Implement Review Deliver Default Line .*Title 5 Title 3 Waits for you Title 4 Did not work/);
   const line = { id: "x", name: "A Line that its data does not have", what: null, usual: null, unsure: "What it does is not known.", steps: [] };
   const { says, phone } = at(stateOf({ lines: [line], issues: [working(5, { line: "x" })] }), "#/lines");
   for (const x of [says, phone]) assert.match(x, /What it does is not known\. Title 5/);
-  assert.match(at(stateOf({ agents: [], work: null }), "#/lines").says, /What the agents do is not known now\./);
-  assert.match(at(stateOf({ agents: [], work: [] }), "#/lines").says, /This home has no agents yet\./);
 });
 
-test("an agent whose work is not known is not called free", () => {
-  assert.match(at(stateOf({ issues: [working(5, { by: null })] }), "#/lines").says, /Agent 1 Cursor Not known/);
-  assert.match(at(stateOf(), "#/lines").says, /Agent 2 Claude Code Free\. Last on Title 10/);
+test("what stands at a station is said, and never who is at it", () => {
+  for (const hash of VIEWS) assert.doesNotMatch(at(stateOf(), hash).says, /\bagent \d|\bAgents\b/i, hash);
 });
 
 // ---------- an issue ----------
@@ -213,10 +210,10 @@ test("a question that takes no answer here says what one can do", () => {
 });
 
 test("a finished change: what speaks against it and what nobody knows stand above what speaks for it", () => {
-  assert.match(at(stateOf(), "#/i/#3").says, /The list is sorted by date\..*Agent 1 read it.*All 12 tests passed 1 test is new, for this change\. The change itself Pull request 7/);
+  assert.match(at(stateOf(), "#/i/#3").says, /The list is sorted by date\..*It passed the review.*All 12 tests passed 1 test is new, for this change\. The change itself Pull request 7/);
   const bare = at(stateOf({ issues: [review(3, {}, { result: null, review: null })] }), "#/i/#3").says;
   assert.match(bare, /No test results.*Not known what is left open/);
-  assert.doesNotMatch(bare, /read it|passed/);
+  assert.doesNotMatch(bare, /passed/);
   assert.match(at(stateOf({ issues: [review(3, {}, { result: { ...review(3).result, tests: { passed: 5, failed: 2, added: null }, care: "Nothing was tried on a phone." }, touches: "SIA's own Kernel" })] }), "#/i/#3").says, /Left open Nothing was tried on a phone\. Touches SIA's own Kernel .*2 tests failed, 5 passed/);
 });
 
@@ -248,10 +245,10 @@ test("an Order in the queue of its own project is typed with quotes, as the shel
   assert.match(over.POPS.type(stateOf({ issues: [i] }), uiOf(), { id: "my-app#4" }), /approve &#39;my-app#4&#39;<\/code>/);
 });
 
-test("an issue in work shows its steps, who is at it, and where its copy is; a dropped one can come back", () => {
-  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now Agent 1 Is at Implement.*Review.*Deliver Asks you first.*About 4 min left.*Its worktree \/work\/my-app\/a-0005/);
+test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
+  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now Is at Implement.*Review.*Deliver Asks you first.*About 4 min left.*Its worktree \/work\/my-app\/a-0005/);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
-  assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which step it is at\./);
+  assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
 });
 
 test("very long texts fold or step down, and are never cut where somebody decides", () => {

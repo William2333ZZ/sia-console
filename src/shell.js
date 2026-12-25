@@ -2,7 +2,7 @@
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf } from "./work.js";
 import { esc, inline, link, find, project, plain, icon, tool, button, typed, many, when } from "./parts.js";
-import { linesName, mayAny, sia } from "./buttons.js";
+import { mayAny, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
 
@@ -15,9 +15,9 @@ export function viewOf(s, ui) {
   return ({ p: () => views.projectPage(s, ui, a), projects: () => views.projectsPage(s), i: () => views.issuePage(s, ui, a), next: () => views.nextPage(s, ui), lines: () => views.linesPage(s, ui) }[view] ?? (() => views.today(s, ui)))();
 }
 /** What a view is called on the button that leads back to it. */
-export function nameAt(s, ui, hash) {
+export function nameAt(s, hash) {
   const { view, a } = route(hash);
-  return { p: () => project(s, a)?.name, i: () => { const i = find(s, a); return i && plain(i.title); }, projects: () => "Projects", next: () => "Up Next", lines: () => linesName(ui) }[view]?.() ?? "Today";
+  return { p: () => project(s, a)?.name, i: () => { const i = find(s, a); return i && plain(i.title); }, projects: () => "Projects", next: () => "Up Next", lines: () => "Lines" }[view]?.() ?? "Today";
 }
 
 const PLACES = [["#/", "Today", "today", ""], ["#/projects", "Projects", "projects", "projects"], ["#/next", "Up Next", "next", "next"], ["#/lines", "Lines", "lines", "lines"]];
@@ -26,7 +26,7 @@ const badge = (n, says) => (n ? `<b class="badge" aria-label="${n} ${says}">${n}
 function sidebar(s, ui) {
   const r = ui.route, row = (hash, label, sym, on, end = "") => `<a href="${hash}" ${on ? `aria-current="page"` : ""}>${icon(sym)}<span>${label}</span>${end}</a>`;
   return `<aside class="sidebar" id="sidebar" data-scroll aria-label="Sidebar"><button type="button" class="brand" data-do="app" data-anchor="app" aria-haspopup="menu" aria-label="SIA, menu"><span class="name">SIA</span>${icon("pick")}</button>
-    <nav aria-label="Main">${row("#/", "Today", "today", r.view === "", badge(needsYou(s).length, "wait for you"))}${row("#/next", "Up Next", "next", r.view === "next", queued(s).length ? `<small>${queued(s).length}</small>` : "")}${row("#/lines", linesName(ui), "lines", r.view === "lines")}</nav>
+    <nav aria-label="Main">${row("#/", "Today", "today", r.view === "", badge(needsYou(s).length, "wait for you"))}${row("#/next", "Up Next", "next", r.view === "next", queued(s).length ? `<small>${queued(s).length}</small>` : "")}${row("#/lines", "Lines", "lines", r.view === "lines")}</nav>
     <nav aria-label="Projects"><h2>Projects</h2>${row("#/projects", "All Projects", "projects", r.view === "projects")}${s.projects.map((p) => `<a data-key="${esc(p.id)}" class="sub" href="#/p/${esc(p.id)}" ${r.view === "p" && r.a === p.id ? `aria-current="page"` : ""}><span>${esc(p.name)}</span>${badge(needsYou(s, p.id).length, "wait for you")}</a>`).join("")}</nav></aside>`;
 }
 

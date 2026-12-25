@@ -26,7 +26,7 @@ let before = 0, since = 0; // when the visit before this one ended, and since wh
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), drafts: {}, here: null, dialog: null, pop: null, wrong: null, find: { text: "", at: 0 }, ask: null, trace: null, stopping: false, undos: [], redos: [],
+  open: new Set(), seen: new Set(), drafts: {}, here: null, dialog: null, pop: null, wrong: null, find: { text: "", at: 0 }, ask: null, stopping: false, undos: [], redos: [],
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast(undoable)?.said; }, get redo() { return this.redos.at(-1)?.said; },
 };
 const leader = createLeader({ ask, later, changed: () => { const c = leader.state.cards[0]; if (ui.ask && c && c.id !== ui.ask.from) useCard(c); frame ||= requestAnimationFrame(() => { frame = 0; if (ui.dialog === "ask") drawSheet(); }); } });
@@ -94,7 +94,7 @@ function draw() {
   // On a phone the notice of a decision would cover the proof of the next issue. There it stands above it in the page, until the person goes on.
   if (moved && ui.notice && ui.room === "phone") { ui.notice = ui.notice.goes ? { ...ui.notice, goes: false, inside: r.view === "i" } : null; clearTimeout(noticeTimer); tell(); if (ui.notice && !ui.notice.inside) noticeTimer = setTimeout(hush, UNDO_MS); }
   ui.here = r.view === "i" && find(s, r.a) ? r.a : null;
-  ui.behind = behind ? [nameAt(s, ui, behind), behind] : null; // a page that was opened by its address has none, and then its view says where it belongs
+  ui.behind = behind ? [nameAt(s, behind), behind] : null; // a page that was opened by its address has none, and then its view says where it belongs
   if (ui.here) ui.seen.add(ui.here); else if (r.view !== "i") ui.seen.clear(); // what was looked at on the way through what waits
   if (ui.lock) ui.dialog = ui.pop = null;
   morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold });
@@ -183,16 +183,13 @@ function tipShow(e) {
 }
 function tipHide() { clearTimeout(tipTimer); const t = $("tip"); if (!t.hidden) { if (t.matches?.(":popover-open")) t.hidePopover(); t.hidden = true; } }
 const TIPS = "[data-tip]:not([data-tip='']), [data-keyhint]";
-/** Pointing at a piece of an agent's hour shows the same issue in the hours of the others. */
-const trace = (e) => { const id = e.target.closest?.("[data-of]")?.dataset.of ?? null; if (id !== ui.trace) { ui.trace = id; draw(); } };
 let pointer = "";
 addEventListener("pointermove", (e) => (pointer = `${e.clientX} ${e.clientY}`), { passive: true });
 addEventListener("pointerover", (e) => {
-  if (e.pointerType !== "touch") trace(e);
   if (e.pointerType === "touch" || pointer === `${e.clientX} ${e.clientY}`) return; // a button that came under a resting pointer says nothing
   const t = e.target.closest?.(TIPS); tipHide(); if (t) tipTimer = setTimeout(() => t.isConnected && tipShow(t), 550);
 });
-addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.closest?.(TIPS); if (t?.matches(":focus-visible") && !/TEXTAREA|INPUT/.test(t.tagName)) tipTimer = setTimeout(() => t.isConnected && document.activeElement === t && tipShow(t), 700); });
+addEventListener("focusin", (e) => { tipHide(); const t = e.target.closest?.(TIPS); if (t?.matches(":focus-visible") && !/TEXTAREA|INPUT/.test(t.tagName)) tipTimer = setTimeout(() => t.isConnected && document.activeElement === t && tipShow(t), 700); });
 
 // ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
 let byMouse = "", noticeTimer = 0;

@@ -127,9 +127,6 @@ components:
   quote: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
   command: { backgroundColor: "{colors.fill}", textColor: "{colors.ink}", typography: "{typography.code}", rounded: "{rounded.sm}" }
   banner: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
-  lane: { height: "{size.control}" }
-  lane-piece: { backgroundColor: "{colors.fill-2}", textColor: "{colors.ink}", typography: "{typography.small}", rounded: "{rounded.xs}" }
-  lane-piece-now: { backgroundColor: "{colors.accent}", textColor: "{colors.on-accent}" }
 ---
 
 ## Overview
@@ -178,7 +175,6 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - **Verdict.** A symbol, a few words, one sentence behind them. The proof of a finished change is a column of these: first what is left open and what is not known, then what speaks for it.
 - **Notice.** What was just done, the name of the issue as a link, and Undo. It floats at the bottom. On a phone it would cover the proof of the next issue, so there it stands above it in the page until the person goes on. A phone gets no hints about keys.
 - **State.** A symbol and a word, never a colour alone.
-- **Lane.** The last hour of an agent, as wide as the hour. A piece is as long as the work took, carries the symbol of its step and opens its issue. The right edge is now, and only what goes on now is filled with `accent` and touches it. A piece never gets shorter than its symbol. Pointing at one shows the same issue in the hours of the other agents.
 - **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. The button that opens it ends with "…".
 - **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. When more than three things could not be read, two are shown and the rest is asked for.
 - **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button. Where nobody asks for the words any more, the banner still has them.
@@ -195,7 +191,7 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - Don't fill a second button in one view.
 - Don't put a colour on a surface to decorate it.
 - Don't use the serif for anything but the name.
-- Don't add a sign that needs a legend. The steps in a lane are the one exception, and their words stand right above them.
+- Don't add a sign that needs a legend.
 
 ## Responsive Behavior
 

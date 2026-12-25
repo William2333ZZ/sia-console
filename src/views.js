@@ -1,8 +1,8 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, working, queued, suggested, done, news, progress, stepsOf, workOf } from "./work.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, clock, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, stepNow, nowDoing, reports, agentName, timing, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
-import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, linesName, sia } from "./buttons.js";
+import { needsYou, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, nowDoing, timing, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
+import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
 const sec = (title, inside, { act = "", kind = "", note = "" } = {}) => (title && inside ? `<section class="sec ${kind}" data-key="s${title.replace(/\W/g, "")}"><header><h2 tabindex="-1">${title}</h2>${note ? `<small>${note}</small>` : ""}${act}</header>${inside}</section>` : "");
@@ -142,57 +142,25 @@ export function nextPage(s, ui) {
     ${group("You Kept These for Later", kept, "kept", "", true)}${s.projects.map((p) => [p, fresh(p)]).sort((x, y) => x[1].length - y[1].length).map(([p, xs]) => group(`Suggested for ${esc(p.name)}`, xs, `of${p.id}`, xs.length > 7 ? `${xs.length}, the newest first` : "")).join("")}` };
 }
 
-// ---- The Lines and the agents: a row for each Line, a column for each step, and every issue where it stands.
+// ---- The Lines: a row for each Line, a column for each station, and every issue where it stands.
 export function linesPage(s, ui) {
-  if (!isRead(s)) return unread(s, linesName(ui));
+  if (!isRead(s)) return unread(s, "Lines");
   const onLine = (i) => !i.key.startsWith("matter:"); // something that SIA only wants seen is on no Line
   const lines = s.lines.filter((l) => s.projects.some((p) => p.lines.includes(l.id)) || s.issues.some((i) => i.line === l.id && onLine(i) && ["working", "needs", "queued"].includes(i.state))), steps = [];
   for (const l of lines) { let at = -1; for (const x of l.steps) { const k = steps.findIndex((y) => y.id === x.id); if (k < 0) steps.splice(++at, 0, x); else at = k; } }
   const at = (l) => s.issues.filter((i) => i.line === l.id && (i.state === "working" || (i.state === "needs" && i.begun))), here = (l, x) => at(l).filter((i) => l.steps[Math.min(i.step, l.steps.length - 1)].id === x.id);
-  const chip = (i) => `<li data-key="${esc(i.key)}" data-glide="${esc(i.key)}"><a href="${link(i)}"><span class="t">${inline(i.title)}</span></a>${i.state === "needs" ? state(i, i.need.kind === "failed" ? "Did not work" : "Waits for you") : `<small>${esc(agentName(s, i.by))}</small>`}</li>`;
+  const chip = (i) => `<li data-key="${esc(i.key)}" data-glide="${esc(i.key)}"><a href="${link(i)}"><span class="t">${inline(i.title)}</span></a>${i.state === "needs" ? state(i, i.need.kind === "failed" ? "Did not work" : "Waits for you") : ""}</li>`;
   const chips = (xs) => `<ul>${xs.map(chip).join("")}</ul>`;
   const facts = (l) => { const q = queued(s).filter((i) => i.line === l.id).length, d = done(s).filter((i) => i.line === l.id && s.now - i.doneAt < 864e5).length;
-    const asked = needsYou(s).filter((i) => i.line === l.id && onLine(i) && !i.begun); // what has not begun is in no step yet
+    const asked = needsYou(s).filter((i) => i.line === l.id && onLine(i) && !i.begun); // what has not begun is at no station yet
     return [q && `${q} up next`, asked.length && `<a href="${link(asked[0])}">${asked.length} ${asked.length === 1 ? "waits" : "wait"} for ${asked.every(isAsked) ? "your yes" : "you"}</a>`, d && `${d} done since yesterday`].filter(Boolean).join(", "); };
-  const cell = (l, x) => { const has = l.steps.some((y) => y.id === x.id), inside = has ? here(l, x) : []; return ui.room === "mac" ? `<td class="${has ? "" : "no"}">${has ? (inside.length ? chips(inside) : `<span class="sr">Nobody</span>`) : `<span aria-hidden="true">—</span><span class="sr">${esc(l.name)} has no such step</span>`}</td>` : has ? `<li data-key="${esc(x.id)}"><h3>${esc(x.name)}</h3>${inside.length ? chips(inside) : `<small>Free</small>`}</li>` : ""; };
-  // Where the steps of a Line are not known, its work stands beside its name.
+  const cell = (l, x) => { const has = l.steps.some((y) => y.id === x.id), inside = has ? here(l, x) : []; return ui.room === "mac" ? `<td class="${has ? "" : "no"}">${has ? (inside.length ? chips(inside) : `<span class="sr">Nothing</span>`) : `<span aria-hidden="true">—</span><span class="sr">${esc(l.name)} has no such station</span>`}</td>` : has ? `<li data-key="${esc(x.id)}"><h3>${esc(x.name)}</h3>${inside.length ? chips(inside) : `<small>Free</small>`}</li>` : ""; };
+  // Where the stations of a Line are not known, its work stands beside its name.
   const cells = (l) => (l.steps.length ? steps.map((x) => cell(l, x)).join("") : ui.room === "mac" ? `<td class="no" colspan="${steps.length || 1}">${chips(at(l))}</td>` : `<li>${chips(at(l))}</li>`);
   const about = (l) => [esc([l.what, l.usual && `Usually ${l.usual} min.`].filter(Boolean).join(" ")), facts(l), esc(l.unsure ?? "")].filter(Boolean).map((x) => `<small>${x}</small>`).join("");
-  const unknown = !s.work || working(s).some((i) => !i.by), busy = s.agents.filter((a) => working(s).some((i) => i.by === a.id)).length;
-  return { title: linesName(ui), sub: s.settings.stopped ? `Nobody works until ${esc(s.settings.stopped.until)}.` : !s.agents.length ? "" : unknown ? `${many(s.agents.length, "agent")}.` : `${busy} of ${many(s.agents.length, "agent")} at work.`, body: `<p class="intro">An issue goes through the steps of its Line.${lines.some((l) => l.steps.some((x) => x.role === "reviewer")) ? " Another agent reviews it, so nobody checks their own work." : ""}</p>
+  return { title: "Lines", sub: s.settings.stopped ? `Work stands still until ${esc(s.settings.stopped.until)}.` : "", body: `<p class="intro">An issue goes through the stations of its Line.</p>
     ${!lines.length ? `<p class="none">SIA’s data does not describe its Lines.</p>` : ui.room === "mac" ? `<table class="lines"><thead><tr><th scope="col">Line</th>${steps.map((x) => `<th scope="col">${esc(x.name)}</th>`).join("")}</tr></thead><tbody>${lines.map((l) => `<tr data-key="${esc(l.id)}"><th scope="row"><b>${esc(l.name)}</b>${about(l)}</th>${cells(l)}</tr>`).join("")}</tbody></table>`
-      : lines.map((l) => `<section class="oneline" data-key="${esc(l.id)}"><h2>${esc(l.name)}</h2>${about(l)}<ol>${cells(l)}</ol></section>`).join("")}
-    ${agents(s, ui, unknown)}` };
-}
-
-// ---- The agents. Each has its last hour as a lane that ends at now, so that one sees work going on and passing from hand to hand.
-const HOUR = 60, SHAPES = { implement: "write", write: "write", build: "write", review: "read", look: "look", test: "test", check: "test" };
-const shapeOf = (x) => SHAPES[x?.id] ?? SHAPES[x?.name?.toLowerCase()] ?? "note";
-function agents(s, ui, unknown) {
-  if (!s.agents.length) return sec("Agents", `<p class="none">${s.work ? "This home has no agents yet." : "What the agents do is not known now."}</p>`);
-  const at = (a) => working(s).filter((i) => i.by === a.id), seen = new Map();
-  const what = (i, says) => `<span><a href="${link(i)}">${inline(i.title)}</a> <small>${says}</small></span>`;
-  // A free agent says what it did last, as far back as the records go.
-  const last = (a) => { const w = workOf(s, a.id, Infinity)?.filter((x) => x.to !== null).sort((x, y) => y.to - x.to)[0], i = w?.key && find(s, w.key), title = w && inline(i?.title ?? w.title ?? ""); return title ? ` Last on ${i ? `<a href="${link(i)}">${title}</a>` : title}` : ""; };
-  const rows = s.agents.map((a) => `<li class="row" data-key="${esc(a.id)}"><span class="cell"><b>${esc(a.name)}</b><small>${esc(a.program)}</small></span>
-    <span class="now">${at(a).map((i) => what(i, inline(reports(s, i)))).join("") || `<small class="free">${unknown ? "Not known" : last(a) ? `Free.${last(a)}` : "Free"}</small>`}</span>${s.work ? lane(s, ui, a, seen) : ""}</li>`).join("");
-  const axis = s.work ? `<div class="axis"><span class="steps-key">${[...seen].map(([name, shape]) => `<span>${icon(shape)}${esc(name)}</span>`).join("")}</span><span class="hours" aria-hidden="true"><i>1 h ago</i><i>30 min ago</i><i>Now</i></span></div>` : "";
-  return sec("Agents", `${axis}<ul class="rows agents ${s.work ? "lanes" : ""} ${ui.trace ? "tracing" : ""}">${rows}</ul>`, { note: "Any of them takes any step" });
-}
-/** Every piece is as long as it took, and never too short to hit. What goes on now ends at the right edge and grows. */
-function lane(s, ui, a, seen) {
-  const from = s.now - HOUR * 60_000, min = (x, y) => (y - x) / 60_000, out = [];
-  let end = from;
-  for (const w of workOf(s, a.id, HOUR)) {
-    const i = w.key ? find(s, w.key) : null, title = i?.title ?? w.title ?? "", start = Math.max(w.from, from), to = w.to ?? s.now, on = w.to === null, shape = shapeOf(w);
-    seen.set(w.name, shape);
-    if (start > end) out.push(`<li class="gap" data-key="g${w.from}" style="flex-grow:${min(end, start).toFixed(2)}"></li>`);
-    const took = Math.max(1, Math.round(min(w.from, to))), says = `${w.name}: ${title}. ${on ? `For ${took} min, and it goes on` : `${took} min, until ${clock(to)}`}.`, inside = `${icon(shape)}<span aria-hidden="true">${inline(title)}</span>`;
-    out.push(`<li class="${on ? "on" : ""} ${w.from < from ? "before" : ""} ${i && ui.trace === i.key ? "same" : ""}" ${i ? `data-of="${esc(i.key)}"` : ""} data-key="${esc(`${w.key ?? ""}${w.name}-${w.from}`)}" style="flex-grow:${Math.max(.2, min(start, to)).toFixed(2)}">${i ? `<a href="${link(i)}" aria-label="${esc(says)}" data-tip="${esc(says)}">${inside}</a>` : `<span role="img" aria-label="${esc(says)}" data-tip="${esc(says)}">${inside}</span>`}</li>`);
-    end = to;
-  }
-  if (end < s.now) out.push(`<li class="gap" data-key="free" style="flex-grow:${min(end, s.now).toFixed(2)}"></li>`);
-  return `<ol class="lane ${s.settings.stopped ? "still" : ""}" aria-label="The last hour of ${esc(a.name)}">${out.join("")}</ol>`;
+      : lines.map((l) => `<section class="oneline" data-key="${esc(l.id)}"><h2>${esc(l.name)}</h2>${about(l)}<ol>${cells(l)}</ol></section>`).join("")}` };
 }
 
 // ---- One issue. First comes what the person needs in its state, then what proves it, then the rest.
@@ -217,7 +185,7 @@ export function issuePage(s, ui, key) {
 /** A thing to know before deciding: its verdict in a few words, and what is behind it. */
 const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${kind}" data-key="v${title.replace(/\W/g, "").slice(0, 12)}">${icon(shape)}<div><h2>${title}</h2>${inside}</div></section>`;
 const treeNote = (s, i) => { const w = treeOf(s, i); return w ? verdict("tree", "", "Its worktree", `<p><code>${esc(w.branch ?? w.folder)}</code></p>`) : ""; };
-const agreed = (s, i) => { const r = i.review; return r ? verdict("done", "ok", r.by ? `${esc(agentName(s, r.by))} read it` : "It passed the review", `<p>${r.says ? inline(r.says) : r.rounds > 1 ? `It passed in round ${r.rounds}.` : "It passed."}</p>`) : ""; };
+const agreed = (i) => { const r = i.review; return r ? verdict("done", "ok", "It passed the review", `<p>${r.says ? inline(r.says) : r.rounds > 1 ? `It passed in round ${r.rounds}.` : "It passed."}</p>`) : ""; };
 const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.failed ? "failed" : "done", t.failed ? "bad" : "ok", t.failed ? `${t.failed} tests failed, ${t.passed} passed` : `${t.failed === 0 ? "All " : ""}${t.passed} tests passed`, t.added ? `<p>${many(t.added, "test")} ${t.added === 1 ? "is" : "are"} new, for this change.</p>` : ""); };
 /** Where the change itself is: a pull request, or the version of SIA that it became. */
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
@@ -234,7 +202,8 @@ function files(i) {
   if (!i.files?.length) return ""; // null is not known, and then nothing is said
   return disclose(`files${i.key}`, many(i.files.length, "changed file"), i.filesWhole === false ? "and more" : "", `<ul class="files">${i.files.map((f) => `<li data-key="${esc(f.path)}"><div><code>${esc(f.path)}</code><small>${FILE_KINDS[f.kind] ?? ""}</small></div></li>`).join("")}</ul>`);
 }
-const past = (s, i, open = false) => (!i.log.length ? "" : disclose(`log${i.key}`, "What Happened", many(i.log.length, "entry", "entries"), `<ol class="log">${[...i.log].reverse().map((l) => `<li>${l.who == null ? "" : `<b>${esc(agentName(s, l.who))}</b> `}<span>${inline(l.text)}</span> <small>${ago(s, l.at)}</small></li>`).join("")}</ol>`, open));
+const WHO = { you: "<b>You</b> ", sia: "<b>SIA</b> " };
+const past = (s, i, open = false) => (!i.log.length ? "" : disclose(`log${i.key}`, "What Happened", many(i.log.length, "entry", "entries"), `<ol class="log">${[...i.log].reverse().map((l) => `<li>${WHO[l.who] ?? ""}<span>${inline(l.text)}</span> <small>${ago(s, l.at)}</small></li>`).join("")}</ol>`, open));
 const lead = (text) => (text ? `<p class="lead">${inline(text)}</p>` : "");
 
 function review(s, ui, i) {
@@ -242,7 +211,7 @@ function review(s, ui, i) {
   // What nobody knows weighs as much as what speaks against it, so it stands above what speaks for it.
   const gaps = `${r.tests ? "" : verdict("none", "", "No test results", `<p>SIA has none on record for this change.</p>`)}${r.care == null ? verdict("none", "", "Not known what is left open", `<p>${r.note ? "SIA could not read it in the note." : "SIA has nothing on record about it."}</p>`) : ""}`;
   return { head: `${fold(ui, `q${i.key}`, i.need.text ?? "", r.says ? "" : "lead", 280)}${summary(i)}${bare ? asked(ui, i) : ""}`,
-    side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(s, i)}${testNote(i)}${outNote(i)}`,
+    side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(i)}${testNote(i)}${outNote(i)}`,
     tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${r.says ? noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** The choices stand with what they answer, on every width, and the person's own words under them. */
@@ -266,14 +235,14 @@ function failed(s, ui, i) {
     side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${noteOf(ui, i)}${files(i)}${past(s, i, !q.tried?.length)}` };
 }
 function inWork(s, ui, i, p) {
-  const steps = progress(s, i), l = lineOf(s, i), says = (x, k) => (x.state === "now" ? `<p><b>${esc(agentName(s, i.by))}</b> ${inline(nowDoing(s, i))}</p>` : x.state === "todo" && k === steps.length - 1 && (p.merges === "ask" || i.touches) ? `<small>Asks you first</small>` : "");
-  return { head: steps.length ? `<ol class="steps ${s.settings.stopped ? "still" : ""}">${steps.map((x, k) => `<li class="${x.state}" ${x.state === "now" ? `aria-current="step"` : ""}>${icon(x.state === "done" ? "done" : x.state === "now" ? "working" : "none")}<div><h2>${esc(x.name)}<span class="sr">${x.state === "done" ? ", done" : x.state === "now" ? ", now" : ""}</span></h2>${says(x, k)}</div></li>`).join("")}</ol>` : `<p class="none">SIA’s data does not say which step it is at.</p>`,
+  const steps = progress(s, i), l = lineOf(s, i), says = (x, k) => (x.state === "now" ? `<p>${inline(nowDoing(s, i))}</p>` : x.state === "todo" && k === steps.length - 1 && (p.merges === "ask" || i.touches) ? `<small>Asks you first</small>` : "");
+  return { head: steps.length ? `<ol class="steps ${s.settings.stopped ? "still" : ""}">${steps.map((x, k) => `<li class="${x.state}" ${x.state === "now" ? `aria-current="step"` : ""}>${icon(x.state === "done" ? "done" : x.state === "now" ? "working" : "none")}<div><h2>${esc(x.name)}<span class="sr">${x.state === "done" ? ", done" : x.state === "now" ? ", now" : ""}</span></h2>${says(x, k)}</div></li>`).join("")}</ol>` : `<p class="none">SIA’s data does not say which station it is at.</p>`,
     side: `${timing(s, i) ? verdict("queued", "", timing(s, i), `<p>${i.since === null ? "" : `Started ${ago(s, i.since)}.`}${l.usual ? ` On the Line ${esc(l.name)}, an issue usually takes ${l.usual} min.` : ""}</p>`) : ""}${i.touches || mergesSay(p) ? verdict("review", "", "At the end", `<p>${i.touches ? `It touches ${esc(i.touches)}, so it waits for you.` : mergesSay(p)}</p>`) : ""}${treeNote(s, i)}`, tail: `${asked(ui, i)}${files(i)}${past(s, i, true)}` };
 }
 function finished(s, ui, i) {
   const r = i.result, d = decisionOn(s, i);
   return { head: `${summary(i)}${r?.says ? "" : asked(ui, i)}`,
-    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${outNote(i)}`, tail: `${tryIt(ui, i)}${r?.says ? asked(ui, i) + noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
+    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(i)}${testNote(i)}${outNote(i)}`, tail: `${tryIt(ui, i)}${r?.says ? asked(ui, i) + noteOf(ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i) {

@@ -47,7 +47,7 @@ Then open the link that it prints.
 |---|---|
 | Today | What waits for you, with its answers. Then what is in work, what SIA decided alone, and what is new since you were last here. |
 | Up Next | What SIA does next, in order, and what it suggests. |
-| Lines and Agents | The steps that work goes through, what is at each step, and the last hour of each agent. |
+| Lines | The stations that work goes through, and what is at each one. |
 | A project | Its goal, what is in work, next and finished, and its worktrees: the separate copies that SIA works in, and your own. |
 | An issue | What it needs from you, what you asked for, what changed, and what happened so far. |
 

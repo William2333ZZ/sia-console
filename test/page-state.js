@@ -47,5 +47,5 @@ export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, set
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({
   route: { view: hash.split("/")[1] ?? "", a: hash.split("/").slice(2).join("/") }, room: "mac", side: true, theme: "system", lock: null, open: new Set(), seen: new Set(), drafts: {}, here: null, behind: null, dialog: null, pop: null, wrong: null,
-  find: { text: "", at: 0 }, ask: { text: "", project: "" }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, trace: null, stopping: false, notice: null, undo: null, redo: null, ...more,
+  find: { text: "", at: 0 }, ask: { text: "", project: "" }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, stopping: false, notice: null, undo: null, redo: null, ...more,
 });

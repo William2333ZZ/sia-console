@@ -1,7 +1,7 @@
 // What a page asks of the state, and what a move makes of it (src/work.js). The state is what src/desk.js makes; here only the parts asked for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { after, agentOf, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, progress, queued, search, since, suggested, workOf, working } from "../src/work.js";
+import { after, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, progress, queued, search, since, suggested, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change.", role: "writer" }, { id: "review", does: "Reads it.", role: "reviewer" }, { id: "land", does: null, role: "sia" }] };
@@ -27,28 +27,26 @@ test("an issue is found by its number or its key, and one without a number by it
 
 test("what is not known is never taken for good news", () => {
   const s = stateOf([issue(1, "done", { doneAt: NOW })]);
-  assert.deepEqual([since(s, null), workOf(s, "a1"), news(s).finished, doingNow(s, issue(5, "working", { step: 2 }))], [null, null, [], null]);
+  assert.deepEqual([since(s, null), news(s).finished, doingNow(s, issue(5, "working", { step: 2 }))], [null, [], null]);
 });
 
-test("how long ago, who was at what in the last hour, and what is new since the last look", () => {
+test("how long ago, and what is new since the last look", () => {
   const ago = (min) => NOW - min * 60_000;
   const s = stateOf([issue(1, "done", { doneAt: ago(10) }), issue(2, "done", { doneAt: ago(90) }), issue(3, "suggested", { since: ago(5), from: { who: "sia" } }), issue(4, "suggested", { since: ago(5) }), issue(5, "needs", { since: ago(1), need: { kind: "failed" } })], {
-    work: [{ by: "a1", from: ago(20), to: null }, { by: "a1", from: ago(100), to: ago(50) }, { by: "a1", from: ago(100), to: ago(61) }, { by: "a2", from: ago(9), to: ago(8) }], decided: [{ project: "app", at: ago(3) }, { project: "app", at: null }], settings: { lastVisit: ago(60) },
+    decided: [{ project: "app", at: ago(3) }, { project: "app", at: null }], settings: { lastVisit: ago(60) },
   });
   assert.deepEqual([0, 4, 125, 47 * 60, 49 * 60].map((min) => since(s, ago(min))), ["now", "4 min", "2 h", "47 h", "2 d"]);
-  assert.deepEqual(workOf(s, "a1").map((w) => w.from), [ago(100), ago(20)]);
   const { finished, failed, decided, suggested: found } = news(s);
   assert.deepEqual([keys(finished), keys(failed), decided.length, keys(found)], [["#1"], ["#5"], 1, ["#3"]]);
 });
 
-test("where an issue is on its Line, and what its agent does there", () => {
+test("where an issue is on its Line, and what happens to it there", () => {
   const s = stateOf();
   const steps = (i) => progress(s, i).map((step) => step.state).join(" ");
   assert.deepEqual([issue(1, "working", { step: 1 }), issue(1, "done", { step: 3 }), issue(1, "queued"), issue(1, "dropped", { step: 1 }), ...["question", "review", "failed"].map((kind) => issue(1, "needs", { step: 1, need: { kind } }))].map(steps),
     ["done now todo", "done done done", "todo todo todo", "done todo todo", "done wait todo", "done done todo", "done failed todo"]);
   assert.equal(doingNow(s, issue(1, "working", { step: 1 })), "Reads it.");
   assert.equal(doingNow(s, issue(1, "working", { doing: { 0: ["one", "two"] }, stepSince: NOW - 15_000 })), "two");
-  assert.deepEqual([agentOf(s, "a1").name, agentOf(s, "sia").name, agentOf(s, null)], ["Agent 1", "SIA", null]);
 });
 
 test("words find projects and issues, and what somebody typed becomes an issue that serves the goal", () => {

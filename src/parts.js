@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, stepsOf, agentOf, progress, doingNow, since } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, stepsOf, progress, doingNow, since } from "./work.js";
 import { kindOf, movesOf, decidedOn, decisionOn, wayBack } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
@@ -54,13 +54,12 @@ export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? 
 
 // ---- Work on its way.
 export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { name: "", usual: null, steps: [] };
-/** The step that it is at. SIA's data does not name the steps of every Line. */
+/** The station that it is at. SIA's data does not name the stations of every Line. */
 export const stepNow = (s, i) => stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)] ?? { name: "", does: null };
-export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${s.settings.stopped ? "still" : ""}" role="img" aria-label="Step ${Math.min(i.step + 1, steps.length)} of ${steps.length}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
+export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${s.settings.stopped ? "still" : ""}" role="img" aria-label="Station ${Math.min(i.step + 1, steps.length)} of ${steps.length}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
 export const nowDoing = (s, i) => (s.settings.stopped ? "Stands still" : doingNow(s, i));
-/** In a row the step is named already. So only what an agent reports itself is worth its place. */
-export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
-export const agentName = (s, id) => (id == null ? "An agent" : id === "you" ? "You" : agentOf(s, id)?.name ?? "SIA");
+/** In a row the station is named already. So only what is said of this very issue is worth its place. */
+const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
 /** How long it still takes, where the usual time of the Line is known. */
 export function timing(s, i) {
   const { usual, steps } = lineOf(s, i), took = Math.floor((s.now - i.since) / 60_000);
@@ -119,7 +118,7 @@ export const moveSays = (i) => ({ failed: `This did not reach SIA: ${i.move?.why
 export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue="${id}" data-key="${id}" data-glide="${id}"`; };
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
 export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
-  <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name)}</small></span><span class="who"><b>${esc(agentName(s, i.by))}</b> <small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
+  <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name)}</small></span><span class="who"><small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
 const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.why) || NO_REASON);
 /** `under` is the state that the heading above the row already says. Then the row says its own only when it is another one. */
 export function issueRow(s, i, { under: said = null, name = false } = {}) {
