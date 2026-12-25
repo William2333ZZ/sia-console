@@ -600,6 +600,8 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 
 `index.html` is empty. `src/main.js` listens, keeps what only this window knows (`ui`: what is open, the drafts, the focus), and draws
 `shell(state, ui)` into it. `src/morph.js` changes only what is different, so the focus, a half-written answer and the scroll stay.
+What has the focus can still move or go. `holdFocus()` then takes the focus to the same issue in its new place, or to what stood beside
+one that is gone. After a decision in a list it goes on to the next row, and after "Show 5 More" to the first one that came.
 
 | File | What is in it |
 |---|---|

@@ -209,6 +209,45 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("the keyboard keeps its place: it goes with an issue to the next station, and on to a neighbour when the issue is gone", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" }), RUN3 = run(3, 3, "running", { ...visits(["implement", 1]), ended: null });
+    const now = (text) => p.until(`document.activeElement.innerText?.startsWith(${JSON.stringify(text)}) && (document.activeElement.closest(".stop")?.querySelector("h3").innerText ?? "nowhere")`), focus = (css) => p.evaluate(`document.querySelector(${JSON.stringify(css)}).focus()`);
+    await p.until(`document.querySelectorAll(".piece").length === 3`);
+    await focus(".piece[data-issue='#2'] .main");
+    assert.match(await now("Order 2"), /^Review/);
+    p.tell.runs([...WORK.slice(0, 2), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4, 1], ["check", 1]), ended: null })]);
+    await p.until(`document.querySelector(".piece[data-issue='#2']")?.closest(".stop").innerText.startsWith("Check")`);
+    assert.match(await now("Order 2"), /^Check/);
+    await focus(".stop.in .end"); // Order 3 is the next one
+    p.tell.runs([...WORK, RUN3]);
+    await p.until(`document.querySelector(".piece[data-issue='#3']")`);
+    assert.match(await now("Order 3"), /^Implement/, "it began, and stands at its first station");
+    await focus(".piece[data-issue='#6'] .main");
+    p.tell.issues([2, 3, 4, 5, issue(6, { state: "closed", state_reason: "not_planned", closed_at: ago(0) })]);
+    await p.until(`!document.querySelector(".piece[data-issue='#6']")`);
+    assert.match(await now("Order 2"), /^Review/, "the one that stood beside it");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("the keyboard after a list unfolds: it stands on the first one that came", async () => {
+    const lost = (n) => run(n, n, "failed", visits(["implement", 100 + n, 90 + n], ["review", 90 + n, 40 + n])), p = await open({ lines: LINES, config: TWO, issues: [4, 5, 7, 8, 9, 10], runs: [4, 5, 6, 7, 8, 9, 10].map(lost), hash: "#/lines" }); // Order 6 is in no list any more, so its title is no link
+    const unfold = async (css) => {
+      const all = `[...document.querySelectorAll("${css} li:not(.rest)")]`, had = await p.until(`${all}.length`);
+      await p.evaluate(`document.querySelector("${css} [data-do=open]").focus()`);
+      await p.key("Enter");
+      await p.until(`${all}.length > ${had}`);
+      for (const width of [1400, 1440]) await p.size(width, 900); // the page is drawn anew
+      await p.evaluate("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+      return [await p.evaluate(`${all}.indexOf(document.activeElement.closest("li"))`), had];
+    };
+    for (const [hash, css] of [["#/lines", ".stop.lit"], ["#/line/default", ".stations"]]) {
+      await p.evaluate(`location.hash = "${hash}"`);
+      const [focused, first] = await unfold(css);
+      assert.equal(focused, first, hash);
+    }
+    assert.deepEqual(p.faults, []);
+  });
+
   it("many that wait at one station: the count on the page of the Line leads to the first of the others, by name", async () => {
     const p = await open({ lines: LINES, config: TWO, hash: "#/line/default", runs: [4, 5, 6].map((n) => run(n, n, "failed", visits(["implement", 60 + n, 40 + n]))) });
     await p.click("text=2 more wait for you");

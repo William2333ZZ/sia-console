@@ -112,14 +112,27 @@ let decidedAt = -Infinity;
 /** Whether they can have read it. A key that comes sooner was meant for what stood there before. */
 const isRead = (i) => performance.now() - Math.max(decidedAt, onScreen.get(sawOf(i)) ?? Infinity) >= READ_AFTER;
 
-/** The field that somebody writes in can move: its question gets another number, or goes. The focus goes with the words, or the next letters would be keys. */
-function holdPen() {
-  const a = document.activeElement, saw = a?.dataset?.draft, [from, to] = [a?.selectionStart, a?.selectionEnd];
+const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.getClientRects().length > 0;
+/** The issue that an element is a part of, or leads to. */
+const issueAt = (e) => { const row = e.closest("[data-issue]"), a = e.closest("a[href^='#/i/']"); return row ? row.dataset.issue : a && route(a.getAttribute("href")).a; };
+/**
+ * What has the focus can move: an issue goes to another station, a question gets another number, a list ends. The focus goes with the words that
+ * somebody writes, or the next letters would be keys; else with the issue; and from what is gone to what stood beside it, never to the start of the page.
+ */
+function holdFocus() {
+  const a = document.activeElement, inPage = $("app").contains(a);
+  const { true: after = [], false: before = [] } = Object.groupBy(all(`#app :is(${STOPS})`), (e) => (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
+  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), saw = a.dataset.draft, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
   return () => {
-    if (saw === undefined || a === document.activeElement) return;
-    const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
-    field?.focus({ preventScroll: true });
-    field?.setSelectionRange(from, to);
+    if (a === document.activeElement && issueAt(a) === issue) return;
+    if (saw !== undefined) {
+      const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
+      if (field) { field.focus({ preventScroll: true }); return field.setSelectionRange(from, to); }
+    }
+    if (!inPage) return; // a sheet or a menu lies over the page and has its own way back
+    const same = issue ? all(`main :is(${STOPS})`).filter((e) => seen(e) && issueAt(e) === issue) : [], beside = [...after, ...before.reverse()].filter(seen);
+    const next = same.find((e) => e.dataset.do === a.dataset.do) ?? same[0] ?? (seen(a) ? a : null) ?? beside.find((e) => list?.contains(e)) ?? beside[0] ?? document.querySelector("h1");
+    next?.focus({ preventScroll: true, focusVisible });
   };
 }
 
@@ -137,12 +150,12 @@ function draw() {
   ui.behind = behind ? [nameAt(s, behind), behind] : null; // a page that was opened by its address has none, and then its view says where it belongs
   if (ui.here) { ui.seen.add(ui.here); named.set(ui.here, sawOf(find(s, ui.here))); } else if (r.view !== "i") ui.seen.clear(); // what was looked at on the way through what waits
   if (ui.lock) ui.dialog = ui.pop = null;
-  const pen = holdPen();
+  const keep = holdFocus();
   morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold });
   const n = ui.lock ? 0 : needsYou(s).length;
   document.title = `${n ? `(${n}) ` : ""}${document.querySelector("h1")?.textContent ?? "Today"} · SIA`;
   drawSheet(); drawPop();
-  if (moved) { arrive(hash); onScreen.clear(); } else pen();
+  if (moved) { arrive(hash); onScreen.clear(); } else keep();
   onScreenNow();
   drawn = hash;
   remember();
@@ -335,7 +348,7 @@ const mains = () => all("main [data-row] .main").filter((e) => e.getClientRects(
 /** After a decision in the view of an issue, the next waiting one comes. From a list, the person stays in the list. */
 function decide(e, name, { said, wrote, ...more } = {}) {
   const key = idIn(e), { saw } = e.dataset, inside = ui.here === key, i = find(s, key), waits = i && needsYou(s).includes(i), next = i && onward(s, ui, i);
-  const row = mains().findIndex((m) => m.closest("[data-row]").dataset.issue === key), had = row >= 0 && (document.activeElement === document.body || !!document.activeElement.closest("[data-row], #pop"));
+  const row = mains().findIndex((m) => m.closest("[data-row]").dataset.issue === key), was = mains()[row]?.closest("[data-row]"), had = row >= 0 && (document.activeElement === document.body || !!document.activeElement.closest("[data-row], #pop"));
   const at = { el: ui.pop && anchorOf(ui.pop.anchor) || e, field: key };
   if (!wrote) popShut();
   if (!act(name, { key, saw, ...more }, { said, wrote, at })) return;
@@ -343,7 +356,7 @@ function decide(e, name, { said, wrote, ...more } = {}) {
   popShut();
   if (inside && waits) return goes(next ? link(next) : "#/", { instead: !!next });
   draw();
-  if (!inside && had && !document.activeElement?.closest("[data-row]")) (mains()[row] ?? mains().pop())?.focus({ preventScroll: true });
+  if (!inside && had && (!was.isConnected || !document.activeElement?.closest("[data-row]"))) (mains()[row] ?? mains().pop())?.focus({ preventScroll: true });
 }
 const withWords = (name, args = (text) => ({ text })) => (e) => {
   const text = wordsTo(e.dataset.saw);
@@ -438,7 +451,12 @@ const DO = {
   jump: (e) => { const at = () => all("main [data-key]").find((x) => x.dataset.key === e.dataset.to); if (!at()) { ui.open.add("waits"); draw(); } const to = at(); if (!to) return;
     const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
   settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say(knowsWaits(s) ? "Nothing waits for you" : "Not known what waits for you"); },
-  open: (e) => { ui.open.add(e.dataset.open); draw(); }, shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
+  open: (e) => { // the button gives way to the rest of its list, and the focus goes to the first one of these
+    const had = new Set(all("#app *")); ui.open.add(e.dataset.open); draw();
+    const came = !e.isConnected && all("#app *").find((x) => !had.has(x));
+    if (came) (came.querySelector(STOPS) ?? came).focus({ preventScroll: true });
+  },
+  shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
   undo: (e) => undo(Number(e.dataset.m)), redo: redoLast, pause: (e) => { const ends = e.dataset.to ? e.dataset.to === "unpause" : s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
   ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside

@@ -33,9 +33,12 @@ export const line = (name, agencies, more = {}) => ({ name, copy: null, agencies
 /** `issues`: numbers, or what issue() gave. A home with Orders 2 and 3 up next, 4 not approved, a question about 5, and 6 that failed; its server; and the page of its link. */
 export async function open({ sia = { items: [QUESTION] }, claude = null, mayApprove, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, issues = [2, 3, 4, 5, 6] } = {}) {
   const root = tempDir(), bin = fakes({ sia, claude }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
-  put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(issues.map((n) => (n.number ? [n.number, n] : [n, issue(n)]))) });
+  /** What SIA's records say now. A test changes them under the open page. */
+  const tell = { issues: (all) => put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(all.map((n) => (n.number ? [n.number, n] : [n, issue(n)]))) }),
+    runs: (all) => put(join(root, "live.json"), { generated_at: new Date().toISOString(), records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], lines, runs: all, older_runs: [], orders: all.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, whose: Object.fromEntries(all.map((r) => [r.id, r.order])) } }) };
+  tell.issues(issues);
+  tell.runs(runs);
   put(join(records, "items.json"), Object.fromEntries([2, 3, 5].map((n) => [n, { approved: true, lock }])));
-  put(join(root, "live.json"), { generated_at: now, records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], lines, runs, older_runs: [], orders: runs.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, whose: Object.fromEntries(runs.map((r) => [r.id, r.order])) } });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/usr/bin:/bin`; // the server takes it at its start
   const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: mayApprove === undefined ? {} : { mayApprove } }).finally(() => (process.env.PATH = path));
@@ -50,6 +53,6 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, mayAppr
   const says = () => page.evaluate("document.body.innerText"), sees = (text) => page.until(`document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`), gone = (text) => page.until(`!document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`);
   const calls = () => (existsSync(join(bin, "sia-calls.jsonl")) ? readFileSync(join(bin, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)).filter((a) => a[0] !== "inbox" && !a.includes("--help")).map((a) => a.join(" ")) : []);
   const ran = async (command) => { for (const end = Date.now() + 15000; !calls().some((c) => c.startsWith(command)); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error(`sia did not get "${command}", only ${JSON.stringify(calls())}`); return calls().find((c) => c.startsWith(command)); };
-  return { ...s, ...page, page, bin, records, says, sees, gone, calls, ran, script: (next) => put(join(bin, "sia-script.json"), next) };
+  return { ...s, ...page, page, bin, records, says, sees, gone, calls, ran, tell, script: (next) => put(join(bin, "sia-script.json"), next) };
 }
 export const at = (p, hash) => p.until(`decodeURIComponent(location.hash) === ${JSON.stringify(hash)}`);
