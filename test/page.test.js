@@ -154,26 +154,26 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
       .map(([n, id, state, ...way]) => run(n, n, state, { agency: id, line: id, ...visits(...way), ...(state === "running" ? { ended: null } : {}) }))],
   };
 
-  it("the name of a station is never covered, on the page of its Line and among all Lines, however long it is", async () => {
+  it("the name of a station is never covered, on the page of its Line, among all Lines and on Today, however long it is", async () => {
     const p = await open(LONG_NAMES);
     // What is painted over a part of a name, or that it is cut off there. The place for a finger may be larger than what one sees.
     const covered = `(() => {
       const texts = (e) => { const all = document.createRange(); all.selectNodeContents(e); return [...all.getClientRects()].filter((r) => r.width > 2); };
-      const paints = (e, x, y) => { const c = getComputedStyle(e), filled = c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; return [...(filled ? e.getClientRects() : []), ...texts(e)].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); };
+      const paints = (e, x, y) => { const c = getComputedStyle(e), filled = c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; return [...(filled ? e.getClientRects() : []), ...[...e.childNodes].filter((n) => n.nodeType === 3).flatMap(texts)].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); };
       document.querySelectorAll(".count").forEach((e) => (e.textContent = "30+"));
-      return [...document.querySelectorAll(".bands h3, .nows .at, .stop h3, .stations b, .axis i")].filter((e) => e.getClientRects().length).flatMap((e) => {
+      return [...document.querySelectorAll(".bands h3, .nows .at, .stop h3, .stations b, .axis i, .way small")].filter((e) => e.getClientRects().length).flatMap((e) => {
         e.scrollIntoView({ block: "center" });
-        const over = texts(e).flatMap((r) => [.02, .25, .5, .75, .98].map((k) => [r.left + k * r.width, r.top + r.height / 2])).flatMap(([x, y]) => {
+        const over = texts(e).flatMap((r) => Array.from({ length: Math.floor(r.width / 6) }, (_, k) => [r.left + 1 + k * 6, r.top + r.height / 2])).flatMap(([x, y]) => {
           const stack = document.elementsFromPoint(x, y), k = stack.findIndex((o) => o === e || e.contains(o));
           return k < 0 ? ["is cut off"] : stack.slice(0, k).filter((o) => paints(o, x, y)).map((o) => "is under " + o.outerHTML.slice(0, 90));
         });
         return over.length ? [e.innerText + " " + over[0]] : [];
       });
     })()`;
-    for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const hash of ["#/lines", "#/line/long", "#/line/short"]) {
+    for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const hash of ["#/", "#/lines", "#/line/long", "#/line/short"]) {
       await p.size(w, h);
       await p.evaluate(`location.hash = "${hash}"`);
-      await p.until(hash === "#/lines" ? `document.querySelector(".floor")` : `document.querySelector(".hours") && document.querySelector("h1").innerText === "${hash.slice(7)}"`);
+      await p.until(hash.length < 8 ? `document.querySelector("${hash === "#/" ? ".way" : ".floor"}")` : `document.querySelector(".hours") && document.querySelector("h1").innerText === "${hash.slice(7)}"`);
       assert.deepEqual(await p.evaluate(covered), [], `${hash} at ${w}`);
     }
     assert.deepEqual(p.faults, []);
@@ -206,6 +206,45 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.type("all-offices");
     await p.key("Enter");
     await at(p, `#/line/${LONG}-2`);
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("the keyboard keeps its place: it goes with an issue to the next station, and on to a neighbour when the issue is gone", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" }), RUN3 = run(3, 3, "running", { ...visits(["implement", 1]), ended: null });
+    const now = (text) => p.until(`document.activeElement.innerText?.startsWith(${JSON.stringify(text)}) && (document.activeElement.closest(".stop")?.querySelector("h3").innerText ?? "nowhere")`), focus = (css) => p.evaluate(`document.querySelector(${JSON.stringify(css)}).focus()`);
+    await p.until(`document.querySelectorAll(".piece").length === 3`);
+    await focus(".piece[data-issue='#2'] .main");
+    assert.match(await now("Order 2"), /^Review/);
+    p.tell.runs([...WORK.slice(0, 2), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4, 1], ["check", 1]), ended: null })]);
+    await p.until(`document.querySelector(".piece[data-issue='#2']")?.closest(".stop").innerText.startsWith("Check")`);
+    assert.match(await now("Order 2"), /^Check/);
+    await focus(".stop.in .end"); // Order 3 is the next one
+    p.tell.runs([...WORK, RUN3]);
+    await p.until(`document.querySelector(".piece[data-issue='#3']")`);
+    assert.match(await now("Order 3"), /^Implement/, "it began, and stands at its first station");
+    await focus(".piece[data-issue='#6'] .main");
+    p.tell.issues([2, 3, 4, 5, issue(6, { state: "closed", state_reason: "not_planned", closed_at: ago(0) })]);
+    await p.until(`!document.querySelector(".piece[data-issue='#6']")`);
+    assert.match(await now("Order 2"), /^Review/, "the one that stood beside it");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("the keyboard after a list unfolds: it stands on the first one that came", async () => {
+    const lost = (n) => run(n, n, "failed", visits(["implement", 100 + n, 90 + n], ["review", 90 + n, 40 + n])), p = await open({ lines: LINES, config: TWO, issues: [4, 5, 7, 8, 9, 10], runs: [4, 5, 6, 7, 8, 9, 10].map(lost), hash: "#/lines" }); // Order 6 is in no list any more, so its title is no link
+    const unfold = async (css) => {
+      const all = `[...document.querySelectorAll("${css} li:not(.rest)")]`, had = await p.until(`${all}.length`);
+      await p.evaluate(`document.querySelector("${css} [data-do=open]").focus()`);
+      await p.key("Enter");
+      await p.until(`${all}.length > ${had}`);
+      for (const width of [1400, 1440]) await p.size(width, 900); // the page is drawn anew
+      await p.evaluate("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+      return [await p.evaluate(`${all}.indexOf(document.activeElement.closest("li"))`), had];
+    };
+    for (const [hash, css] of [["#/lines", ".stop.lit"], ["#/line/default", ".stations"]]) {
+      await p.evaluate(`location.hash = "${hash}"`);
+      const [focused, first] = await unfold(css);
+      assert.equal(focused, first, hash);
+    }
     assert.deepEqual(p.faults, []);
   });
 
@@ -303,16 +342,17 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
 
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open(LONG_NAMES);
-    const tooWide = `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
-      return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > innerWidth + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
+    // Against the width of the screen: a phone shows a page that is too wide smaller, and then innerWidth is that of the page.
+    const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
+      return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);
       for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/line/long", "#/i/%238", "#/i/%239", "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
         await p.evaluate(`location.hash = "${hash}"`);
         await p.until(`document.querySelector("main h1, .toolbar h1")`);
-        assert.deepEqual(await p.evaluate(tooWide), [], `${hash} at ${w} ${look}`);
-        assert.ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${hash} at ${w} scrolls sideways`);
+        assert.deepEqual(await p.evaluate(tooWide(w)), [], `${hash} at ${w} ${look}`);
+        assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= ${w}`), `${hash} at ${w} scrolls sideways`);
       }
     }
     assert.deepEqual(p.faults, []);

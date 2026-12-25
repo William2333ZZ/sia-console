@@ -48,7 +48,7 @@ function strays(s, ui) {
   return Object.entries(ui.drafts).filter(([saw, d]) => d.text.trim() && !has(saw)).map(([saw, d]) => { const data = `data-saw="${esc(saw)}"`;
     return one("question", `<b>What you wrote was not sent.</b> It was for “${inline(d.asks)}”${d.name ? ` on ${inline(d.name)}` : ""}, which does not wait for you any more.${ownField("", saw, d.text, { more: `aria-label="What you wrote"` })}`, `<span class="acts">${button("Copy", "copy", { data, name: "Copy what you wrote" })}${button("Put Away", "wordsGone", { kind: "plain", data })}</span>`, `d${saw}`); }).join("");
 }
-const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" ${key ? `data-key="${esc(key)}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
+const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" tabindex="-1" ${key ? `data-key="${esc(key)}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, off = running === false && s.projects.length > 0, setup = s.projects.length ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
