@@ -206,7 +206,7 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 
 ## Do's and Don'ts
 
-- Do say what is not known. An unknown number is left out or said as unknown, never shown as zero.
+- Do say what is not known. An unknown number is left out or said as unknown, never shown as zero. A number that may be too small has a plus.
 - Do keep the answers in sight without scrolling.
 - Do let every act be undone, and then do not ask before it. Where SIA cannot undo it, offer no Undo and promise none. To stop SIA is the one thing that asks first.
 - Do offer only what SIA can carry out for this issue now, in every button, menu and key. Where the person has to go elsewhere, one button takes them there or shows the command.

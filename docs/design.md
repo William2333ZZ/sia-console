@@ -639,6 +639,9 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   by the same measure (`roundsAt()` in `src/desk-lines.js`).
 - "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
 - A Line without `steps` has its issues and no station. An issue with `step: null` stands beside the stations, and the page says so.
+- A number counts what is known. It is "30+" when there may be more, and "?" when none is seen and there may be some. What came off since
+  yesterday is known when the records could be read, and the closed issues of each project of the Line for a day back (`closedSince`). What
+  is up next is known when these projects and SIA's approvals could be read.
 - What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
   of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.

@@ -1,7 +1,7 @@
 // What the records tell of a Line (src/floor.js). The data is made up; what the server makes of SIA's records is in desk.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, stationOf, wayOf as wayIn, waysOf } from "../src/floor.js";
+import { floorOf, hoursOf, isShared, knowsWork, linesOf, recordOf, stationOf, wayOf as wayIn, waysOf } from "../src/floor.js";
 import { roundsAt } from "../src/desk-lines.js";
 import { NOW, MIN, min, stateOf, empty, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, done, suggested, dropped } from "./page-state.js";
 
@@ -78,10 +78,9 @@ test("which Lines are shown, and which one has work of several projects", () => 
   assert.deepEqual([linesOf(empty()), linesOf(stateOf({ lines: [], projects: [project("my-app", { lines: [] })], issues: [] }))], [[], []]);
 });
 
-test("nothing seen, and not known: whether the records of the work and the issues could be read", () => {
+test("nothing seen, and not known: whether the records of the work could be read", () => {
   const gap = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], old = [{ ...gap[0], since: min(3) }];
   assert.deepEqual([empty(), empty({ work: null }), empty({ trouble: gap }), empty({ trouble: old })].map(knowsWork), [true, false, false, true]);
-  assert.deepEqual([true, false, null].map((whole) => knowsNext(stateOf({ projects: [project("my-app", { whole }), project("sia", { lines: ["own"], whole: null })] }), LINE)), [true, true, false]);
   assert.deepEqual([waysOf(empty({ work: null }), LINE), wayIn(state([working(5)], null), working(5))], [[], []]);
 });
 

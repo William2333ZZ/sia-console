@@ -219,6 +219,31 @@ test("the floor: each issue at its station, what comes in, what came off, and a 
   for (const [, tag] of html.matchAll(/<li class="piece[^"]*" ([^>]*)>/g)) assert.match(tag, /data-saw="[^"]+"/, "a piece carries what the person saw");
 });
 
+test("the numbers of a Line count what is known: 30+ where there may be more, and ? where nothing is", () => {
+  const GAP = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], LOCKED = [{ what: "approvals", project: null, text: "SIA's approvals could not be read.", since: null }];
+  const [next, out] = [queued(3, on("website")), Array.from({ length: 30 }, (_, k) => done(k + 10, on("website")))], busy = working(2, on("website", { step: 0 }));
+  const both = (issues, mine = {}, more = {}) => {
+    const s = floor([busy, ...issues], [], { projects: [{ ...PAGES["my-app"], ...mine }, PAGES.other], ...more }), line = LINE("website").exec(at(s, "#/lines").html)[0];
+    const [, up] = /<li class="stop in">.*?aria-label="([^"]*)"/s.exec(line), end = /<li class="stop out">.*?<\/li>/s.exec(line)[0];
+    return [words(/<a class="count".*?<\/a>/s.exec(line)[0]), up, words(/<b class="count">.*?<\/b>/s.exec(end)[0])];
+  };
+  assert.deepEqual(both([next, ...out]), ["1", "1 up next on Website", "30"]);
+  assert.deepEqual(both([]), ["0", "0 up next on Website", "0"]);
+  assert.deepEqual(both([next, ...out], { closedSince: min(300) }), ["1", "1 up next on Website", "30+ At least 30"], "of what closed, the list reaches back 5 hours");
+  assert.deepEqual(both([next, ...out], { closedSince: min(1500) }), ["1", "1 up next on Website", "30"], "25 hours are enough");
+  assert.deepEqual(both([next, ...out], { whole: null }), ["1+", "At least 1 up next on Website", "30+ At least 30"], "one project could not be read, and the other has some");
+  assert.deepEqual(both([], { whole: null }), ["?", "Not known how many are up next on Website", "? Not known how many"]);
+  assert.deepEqual(both([], {}, { work: null, workWhole: null }), ["?", "Not known how many are up next on Website", "? Not known how many"], "without the records nobody knows what SIA finished");
+  assert.deepEqual([both([], {}, { trouble: GAP })[2], both([next], {}, { trouble: LOCKED })[1]], ["? Not known how many", "At least 1 up next on Website"]);
+  const quiet = (more) => words(LINE("website").exec(at(floor([next, ...out], [], more), "#/lines").html)[0]);
+  assert.match(quiet({}), /Nothing on it\. 1 up next, 30 finished since yesterday\.$/);
+  const unread = { projects: [{ ...PAGES["my-app"], whole: null }, PAGES.other] };
+  assert.match(quiet(unread), /Nothing on it\. At least 1 up next, at least 30 finished since yesterday\.$/);
+  const page = (issues) => at(floor([busy, ...issues], wayOf(2, ["0 8 now"], on("website")), unread), "#/line/website").says;
+  assert.match(page([next]), /The Last Hour At least 1 up next, 1 on it now/);
+  assert.match(page([]), /The Last Hour Not known how many are up next, 1 on it now/);
+});
+
 test("the floor: more than four at one station are folded, and how many of them wait is said", () => {
   const many = [...Array.from({ length: 5 }, (_, k) => failed(k + 1, on("website", { step: 0 }))), working(7, on("website")), working(8, on("website"))], s = floor(many, []);
   assert.match(at(s, "#/lines").says, /Implement 5 wait for you .*Title 3 Did not work my-app, \d+ min 4 more, 2 for you/);
@@ -231,7 +256,7 @@ test("not known, none yet and none lately are three things on the floor and on t
   for (const [more, row, record, hours] of [
     [{}, /Nothing on it\. Nothing came off it yet\./, /No change came off this Line yet\./, /Nothing was on this Line yet\./],
     [older, /Nothing on it\. Nothing came off it lately\./, /No change came off this Line lately\./, /Nothing was on this Line lately\./],
-    [{ work: null, workWhole: null }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
+    [{ work: null, workWhole: null }, /Not known what is on it\. Not known how many are up next\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
     [{ trouble: GAP }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
   ]) { const [onFloor, page] = both(more); assert.match(onFloor, row); assert.match(page, record); assert.match(page, hours); }
   const today = (more) => at(floor([queued(3)], [], { settings: { ...stateOf().settings, lastVisit: min(600) }, ...more }), "#/").says;

@@ -20,8 +20,11 @@ export function linesOf(s) {
 export const isShared = (s, l) => new Set([...s.projects.filter((p) => p.lines.includes(l.id)).map((p) => p.id), ...s.issues.filter(onLine(l)).map((i) => i.project)]).size > 1;
 /** Whether all work of now is in the state. Where some of the records could not be read, nothing seen is not nothing there. */
 export const knowsWork = (s) => s.work !== null && !s.trouble.some((t) => t.what === "runs" && t.since === null);
-/** Whether each issue of the Line's projects could be read, so that none up next means that there is none. */
-export const knowsNext = (s, l) => !s.projects.some((p) => p.lines.includes(l.id) && p.whole === null);
+const readAll = (s, l, reads) => s.work !== null && s.projects.filter((p) => p.lines.includes(l.id)).every((p) => p.whole !== null && reads(p));
+/** Whether each issue that is up next on a Line is in the state. Else there may be more than one sees. */
+export const knowsNext = (s, l) => readAll(s, l, () => true) && !s.trouble.some((t) => t.what === "approvals");
+/** The same of what came off it since this time yesterday. Of the closed issues of a project, only the last ones are read. */
+export const knowsOut = (s, l) => knowsWork(s) && readAll(s, l, (p) => p.closedSince === null || p.closedSince <= s.now - DAY);
 
 /**
  * The visits of one issue as it stands now, with the person's own moves. The records end a visit when a station stops working. An issue that
