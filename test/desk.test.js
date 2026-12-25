@@ -116,7 +116,7 @@ test("a question about an issue: the question, why, the choices and what a click
   const one = by(s, "#5");
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
-    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
+    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, changes: [], parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
     whole: "Which day starts a week?\n\nSaved lists keep theirs.\n\nChoices:\n- Monday\n- Sunday",
     why: "Saved lists keep theirs.\n\nSIA's first opinion:\nI would take Monday.",
     item: { n: 14, digest: "d14", takes: ["answer"], starts: false },

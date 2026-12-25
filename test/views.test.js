@@ -164,6 +164,19 @@ test("the copy for SIA's programs stands folded under the text, and nobody's rea
   }
 });
 
+test("a change of an Order: what goes out and what comes in stand above the choices, and the whole new text waits closed", () => {
+  const after = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`, changes = [{ under: "Deliverable", out: "Sort <b> by name.", put: "Sort by age." }, { under: "Deliverable", out: "No page.", put: null }, { under: null, out: null, put: "- For two people." }];
+  const page = (more) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${after}`, parts: [{ title: "The whole Order after the change", text: after }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, ...more })] }), "#/i/#1");
+  const { says, html } = page({ changes });
+  assert.match(says, /Change this approved Order\? Names repeat\. What Would Change SIA compared the two texts Deliverable Taken out Sort <b> by name\. Put in Sort by age\. Taken out No page\. Put in For two people\. The Order After the Change about 5 minutes .*Accept Reject/);
+  assert.match(html, /<del><div[^>]*><p>Sort &#60;b&#62; by name\.<\/p><\/div><\/del>.*<ins><div[^>]*><p>Sort by age\.<\/p><\/div><\/ins>/);
+  assert.match(html, /<details class="fold" data-key="all[^"]*" ><summary>.*?The Order After the Change/s);
+  assert.match(page({ changes: [{ under: null, out: null, put: after }, ...Array(7).fill(changes[1])] }).says, /Put in Deliverable It makes .* Read All, about 5 minutes( Deliverable)? Taken out No page\..* Show 2 More The Order After the Change/, "the choices stay in sight");
+  const before = page({});
+  assert.doesNotMatch(before.says, /What Would Change/);
+  assert.match(before.says, /The Order After the Change Deliverable It makes .* Read All, about 5 minutes Accept Reject/, "a SIA that does not compare them");
+});
+
 test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [working(5)] }), "#/").says, /Nothing Waits for You Nearest to its end is Title 5/);
   const blind = at(stateOf({ issues: [], trouble: [{ what: "inbox", project: null, text: "What waits for you could not be read: no", since: null }] }), "#/").says;
