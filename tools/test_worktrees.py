@@ -320,12 +320,8 @@ class ThePersonsFolder(Case):
         return subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True, text=True, env=env).stdout
 
     def project_from(self, folder, project="my-app"):
-        """The Kernel's own repository of the project, which keeps the folder it started from."""
-        local = self.home / "kernel/state/projects" / project / "local.git"
-        local.mkdir(parents=True)
-        self.git(local, "init", "-q", "--bare")
-        if folder:
-            self.git(local, "config", "sia.source", str(folder))
+        """The project's registration in the Kernel config, which says where the person's folder is."""
+        put(self.home, {"kernel/config.json": json.dumps({"projects": {project: {"repo": "someone/my-app", **({"folder": str(folder)} if folder else {})}}})})
 
     def commit(self, folder, message, at):
         os.environ.update(GIT_AUTHOR_DATE=at, GIT_COMMITTER_DATE=at)
@@ -426,19 +422,21 @@ class ThePersonsFolder(Case):
         self.assertFalse(self.ran.exists())
 
     def test_a_home_that_does_not_record_the_folder_says_nothing_about_it(self):
-        self.assertIsNone(self.look()["own"], "a project on GitHub has no repository of its own here")
+        self.assertIsNone(self.look()["own"], "no such project")
         self.project_from(None)
-        self.assertIsNone(self.look()["own"], "one from before the Kernel kept it")
+        self.assertIsNone(self.look()["own"], "nobody told SIA the folder")
+        for odd in ({"projects": []}, {"projects": {"my-app": "x"}}, {"projects": {"my-app": {"folder": 7}}}, {"projects": {"my-app": {"folder": "src"}}}):
+            put(self.home, {"kernel/config.json": json.dumps(odd)})
+            self.assertIsNone(self.look()["own"], odd)
 
     def test_a_record_of_the_folder_that_cannot_be_read_is_not_told_as_none(self):
-        self.project_from(self.mine)
-        config = self.home / "kernel/state/projects/my-app/local.git/config"
-        for half, why in (("", "SIA's record of it could not be read."), ("[core]\n\tbare = true\n[sia", "git said: ")):
-            config.write_text(half)
-            own = self.look()["own"]
-            self.assertEqual([own["folder"], own["trees"], own["problem"][: len(why)]], [None, [], why], half)
+        unread = {"folder": None, "problem": "SIA's record of it could not be read.", "trees": [], "more": 0}
+        for half in ("", '{"projects": {"my-app": {"folder": "/'):
+            put(self.home, {"kernel/config.json": half})
+            self.assertEqual(self.look()["own"], unread, half)
         put(self.home, {"kernel/kernels/current.json": '{"repo": "/'})
-        self.assertEqual(self.look(project="sia")["own"], {"folder": None, "problem": "SIA's record of it could not be read.", "trees": [], "more": 0})
+        self.assertEqual(self.look(project="sia")["own"], unread)
+        self.project_from(self.mine)
         self.assertIsNone(self.look(project="other")["own"])
 
     def test_a_folder_whose_repository_is_elsewhere(self):

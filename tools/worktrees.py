@@ -379,22 +379,15 @@ def own_env():
     return {**env, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
 
 
-def recorded_folder(home, project, env, end):
-    """The person's folder of this project, or None when the home records none. For a project on the home's own queue the Kernel keeps
-    where its copy started from (sia.source); for SIA itself it is the clone that the home's Kernel came from."""
+def recorded_folder(home, project):
+    """The person's folder of this project, or None when the home records none. It is in the project's registration, where
+    `sia project folder` or connecting the folder puts it; for SIA itself it is the clone that the home's Kernel came from."""
     if project == "sia":
         folder = (read_json(os.path.join(home, "kernel", "kernels", "current.json")) or {}).get("repo")
     else:
-        config = os.path.join(home, "kernel", "state", "projects", project, "local.git", "config")
-        try:
-            with open(config, "rb") as f:
-                if not f.read(1):  # git takes an empty file for settings that say nothing
-                    raise Problem(NO_RECORD)
-        except FileNotFoundError:
-            return None
-        except OSError:
-            raise Problem(NO_RECORD) from None
-        folder = os.fsdecode(run_git(["config", "--file", config, "--no-includes", "--get", "sia.source"], env, end, ok=(0, 1))).removesuffix("\n")
+        projects = (read_json(os.path.join(home, "kernel", "config.json")) or {}).get("projects")
+        registration = projects.get(project) if isinstance(projects, dict) else None
+        folder = registration.get("folder") if isinstance(registration, dict) else None
     return folder if isinstance(folder, str) and os.path.isabs(folder) else None
 
 
@@ -445,7 +438,7 @@ def look_at_own(home, project):
     env, end = own_env(), time.monotonic() + OWN_SECONDS
     told = {"folder": None, "problem": None, "trees": [], "more": 0}
     try:
-        told["folder"] = folder = recorded_folder(home, project, env, end)
+        told["folder"] = folder = recorded_folder(home, project)
         if folder is None:
             return None
         if not os.path.isdir(folder):

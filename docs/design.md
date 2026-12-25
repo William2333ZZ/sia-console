@@ -287,10 +287,9 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
 - Characters in a name that do not print are written as escapes.
 - The page tells the person not to start anything in these folders, nor to use git there, as an agent's program could then run as them.
 
-**The person's own.** The home knows the folder of a project that was connected from one: the Kernel notes it as `sia.source` in the
-config of its own repository, `kernel/state/projects/<name>/local.git`. For SIA itself it is the clone in
-`kernel/kernels/current.json`. A project whose Orders are on GitHub, and one connected before the Kernel noted it, has none, and
-the page then leaves this part out.
+**The person's own.** The home knows the folder of a project that was connected from one, or that the person named with
+`sia project folder <name> <folder>`: it is `folder` in the project's registration, `projects.<name>` in `kernel/config.json`. For
+SIA itself it is the clone in `kernel/kernels/current.json`. For a project without one the page says how to name it.
 
 - git runs there, as the person has set it up, with `GIT_OPTIONAL_LOCKS=0`, so that it does not write the index. Hooks and
   `core.fsmonitor` are switched off, and nothing is fetched.
