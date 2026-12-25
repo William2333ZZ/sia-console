@@ -186,9 +186,9 @@ export function md(text, marked = false) {
 /** How long a text takes to read, from about two minutes on, and "" before that. Chinese and Japanese are counted by their characters. */
 export const lasts = (text) => { const signs = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0, min = Math.round((text.match(/[\p{Script=Latin}\p{Script=Cyrillic}\d'’-]+/gu)?.length ?? 0) / 200 + signs / 400); return min < 2 ? "" : `about ${min} minutes`; };
 /** A long text shows its first lines, and the rest when it is asked for. Nothing below it is pushed out of the window. */
-export function fold(ui, key, text, kind = "", most = 420, marked = false) {
+export function fold(ui, key, text, kind = "", most = 420, marked = false, draw = md) {
   const long = text.length > most || text.split("\n").length > Math.max(7, Math.round(most / 84)), open = !long || ui.open.has(key);
-  return `<div class="text ${kind} ${open ? "" : "folded"}" data-key="t${esc(key)}">${md(text, marked)}</div>${long ? `<button type="button" class="btn plain small unfold" data-key="u${esc(key)}" data-do="${open ? "shut" : "open"}" data-open="${esc(key)}" aria-expanded="${open}">${open ? "Show Less" : ["Read All", lasts(text)].filter(Boolean).join(", ")}</button>` : ""}`;
+  return `<div class="text ${kind} ${open ? "" : "folded"}" data-key="t${esc(key)}">${draw(text, marked)}</div>${long ? `<button type="button" class="btn plain small unfold" data-key="u${esc(key)}" data-do="${open ? "shut" : "open"}" data-open="${esc(key)}" aria-expanded="${open}">${open ? "Show Less" : ["Read All", lasts(text)].filter(Boolean).join(", ")}</button>` : ""}`;
 }
 /** What a row says of a long text: its first sentence. The rest is on the page of the issue. */
 export const headline = (text, most) => (text.length <= most ? text : text.match(/^.{24,}?(?:[.!?](?=\s+[\p{Lu}“"])|[\u3002\uff01\uff1f])/u)?.[0] ?? text);

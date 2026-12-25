@@ -60,6 +60,7 @@ textarea::placeholder, input::placeholder { color: var(--ink-2); opacity: 1; }
 .typed .btn { flex: none; background: var(--knob); box-shadow: inset 0 0 0 1px var(--hairline); }
 .wrong { display: flex; gap: var(--s-sm); margin-top: var(--s-sm); }
 .wrong .icon { color: var(--bad); margin-top: 1px; }
+.wrong.care .icon { color: var(--wait); }
 
 /* ---- Window */
 .sidebar { position: fixed; z-index: 3; inset: var(--s-sm) auto var(--s-sm) var(--s-sm); width: var(--z-sidebar); padding: var(--s-md) var(--s-sm); border-radius: var(--r-lg); background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); overflow: auto; overscroll-behavior: contain; }
@@ -517,7 +518,8 @@ a.count:hover { background: var(--violet-soft); }
 .swap + .swap { margin-top: var(--s-lg); }
 .swap h3 { grid-column: 1 / -1; font: var(--t-strong); }
 .swap > :is(del, ins) { text-decoration: none; }
-.swap > del { color: var(--ink-2); }
+.swap > :is(del, p) { color: var(--ink-2); }
+.wrong + ul > .swap:first-child { margin-top: var(--s-lg); }
 .unfold { margin: var(--s-xxs) 0 0 calc(-1 * var(--s-sm)); }
 .issue .lead, .lead.text { font: var(--t-lead); }
 .dots li { position: relative; padding-left: var(--s-lg); }

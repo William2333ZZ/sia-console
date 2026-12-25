@@ -43,7 +43,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, changes: [], parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
@@ -64,7 +64,7 @@ export function askedBy(item) {
     return { ...need, ...asks, marked: false, why: paragraphs([asks.why, advice]) };
   }
   const asks = requestOf(item);
-  return { ...need, ...asks, marked: item.marked && !asks.own.length, text: starts ? "May SIA start this?" : asksIn(item), options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([asks.why, advice]) };
+  return { ...need, ...asks, change: item.change, marked: item.marked && !asks.own.length, text: starts ? "May SIA start this?" : asksIn(item), options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([asks.why, advice]) };
 }
 
 /** A matter that SIA handed up to the person, or an item that it could not read. There is nothing to answer it with. */

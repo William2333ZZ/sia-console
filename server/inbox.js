@@ -14,8 +14,11 @@ const maybe = (is) => (v) => v === undefined || is(v);
 const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shape));
 const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
 
+const yesOrNo = (v) => typeof v === "boolean", texts = (v) => Array.isArray(v) && v.every(text);
+/** What a change takes out of an approved Order and puts in, as SIA compared the two texts. */
+const CHANGE = { says: texts, whole: yesOrNo, swaps: listOf({ under: texts, out: text, put: text, before: text }) };
 const INBOX = {
-  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe((v) => typeof v === "boolean") }),
+  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe(yesOrNo), change: maybe((v) => v === null || fits(v, CHANGE)) }),
   handed_up: listOf({ number, at: text, by: text, text }),
 };
 
@@ -23,8 +26,9 @@ const INBOX = {
 export const digestOf = (shown) => createHash("sha256").update(JSON.stringify(shown)).digest("hex");
 
 /**
- * What waits, newest first: { items: [{ n, kind, approval, run, order, about, text, triage, marked, damaged, digest }], handedUp }.
+ * What waits, newest first: { items: [{ n, kind, approval, run, order, about, text, change, triage, marked, damaged, digest }], handedUp }.
  * `approval` is what an approval is for, in SIA's own word: "order", "follow_up" and others; null for a question, and from a SIA that does not say it.
+ * `change` is what a request to change an Order takes out of its text and puts in; null for the others, and from a SIA that does not say it.
  * `damaged` is a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
  * A SIA that does not say so of its items gives one of them away by the number 0.
  * From a SIA without `--json`: { old: true }. Nothing of it can be answered from the page.
@@ -44,7 +48,7 @@ export async function readInbox(sia) {
   } catch {}
   if (!fits(inbox, INBOX)) throw new Error("sia inbox --json answered with something this console cannot read. Update the console.");
   return {
-    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, approval: it.approval ?? null, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
+    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, approval: it.approval ?? null, run: it.run, order: it.order, about: it.about, text: it.text, change: it.change ?? null, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
     handedUp: inbox.handed_up,
   };
 }

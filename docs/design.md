@@ -407,6 +407,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - A marked request begins with SIA's own lines, up to the first empty one. They stand beside it too. Then SIA announces each text of
   an agent's in the line before it. The page shows each as a part under a heading, without a block, and the reason before all: the part
   that SIA announces with "Why", or the `## Why` that the first one begins with. Without a reason, the page says how SIA came to it.
+- What a request takes out of an approved Order and puts in stands in the item's `change`, as SIA compared the two texts itself. The page
+  draws it above the choices, and never finds a change by itself or in a text. While `whole` is false, the list does not have every
+  difference, and the whole new text stands open below it. A text whose look would hide what changes stands there as it was written.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
@@ -461,7 +464,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
-      "changes": [],                    // of a request to change an Order: { under, out, put }, what goes out and comes in under a heading
+      "change": null,                   // of a request to change an Order, as SIA compares the two texts: { says, whole, swaps }. swaps:
+                                        // { under: ["…"], out, put, before }, what goes out and comes in under these headings, and the
+                                        // words after it. whole: they are all that differs. says: what SIA has to say of the comparison
       "parts": [],                      // of a request: { title, text }, what a yes is for, without the reason, which is in `why`
       "own": ["…"],                     // SIA's own lines around it: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the

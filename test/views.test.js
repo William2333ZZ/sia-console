@@ -164,17 +164,37 @@ test("the copy for SIA's programs stands folded under the text, and nobody's rea
   }
 });
 
+const AFTER = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`;
+/** The page of a request to change an Order. The texts of its change are [the headings, what goes out, what comes in, what follows]. */
+const changing = (swaps, more = {}) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${AFTER}`, parts: [{ title: "The whole Order after the change", text: AFTER }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false },
+  change: swaps && { says: [], whole: true, swaps: swaps.map(([under, out, put, before = ""]) => ({ under, out, put, before })), ...more } })] }), "#/i/#1");
+
 test("a change of an Order: what goes out and what comes in stand above the choices, and the whole new text waits closed", () => {
-  const after = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`, changes = [{ under: "Deliverable", out: "Sort <b> by name.", put: "Sort by age." }, { under: "Deliverable", out: "No page.", put: null }, { under: null, out: null, put: "- For two people." }];
-  const page = (more) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${after}`, parts: [{ title: "The whole Order after the change", text: after }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, ...more })] }), "#/i/#1");
-  const { says, html } = page({ changes });
-  assert.match(says, /Change this approved Order\? Names repeat\. What Would Change SIA compared the two texts Deliverable Taken out Sort <b> by name\. Put in Sort by age\. Taken out No page\. Put in For two people\. The Order After the Change about 5 minutes .*Accept Reject/);
+  const { says, html } = changing([[["Deliverable", "Print"], "Sort <b> by name.", "Sort by age."], [["Deliverable", "Print"], "No page.", ""], [[], "", "Not needed:", "- For two people."]]);
+  assert.match(says, /Change this approved Order\? Names repeat\. What Would Change SIA compared the two texts Deliverable › Print Taken out Sort <b> by name\. Put in Sort by age\. Taken out No page\. Before the First Heading Put in Not needed: Followed by - For two people\. The Order After the Change about 5 minutes .*Accept Reject/);
   assert.match(html, /<del><div[^>]*><p>Sort &#60;b&#62; by name\.<\/p><\/div><\/del>.*<ins><div[^>]*><p>Sort by age\.<\/p><\/div><\/ins>/);
   assert.match(html, /<details class="fold" data-key="all[^"]*" ><summary>.*?The Order After the Change/s);
-  assert.match(page({ changes: [{ under: null, out: null, put: after }, ...Array(7).fill(changes[1])] }).says, /Put in Deliverable It makes .* Read All, about 5 minutes( Deliverable)? Taken out No page\..* Show 2 More The Order After the Change/, "the choices stay in sight");
-  const before = page({});
+  const many = changing([[[], "", AFTER], ...Array(7).fill([["Deliverable"], "No page.", ""])]);
+  assert.match(many.says, /Put in Deliverable It makes .* Read All, about 5 minutes( Deliverable)? Taken out No page\..* Show 2 More The Order After the Change/, "the choices stay in sight");
+  const before = changing(null);
   assert.doesNotMatch(before.says, /What Would Change/);
   assert.match(before.says, /The Order After the Change Deliverable It makes .* Read All, about 5 minutes Accept Reject/, "a SIA that does not compare them");
+});
+
+test("where the list of a change is not enough, that stands at its head and the new text stands open", () => {
+  const { says, html } = changing([[["Done when"], "", "```\n# Done when"]], { says: ["This list is not enough.", "Somebody changed it."], whole: false });
+  assert.match(says, /What Would Change SIA compared the two texts This list is not enough\. Somebody changed it\. Done when Put in ``` # Done when The Order After the Change Deliverable It makes .* Read All, about 5 minutes Accept Reject/);
+  assert.match(html, /<p class="wrong care">/);
+  assert.match(changing([], { says: ["No word changes."] }).html, /<p class="note">No word changes\.<\/p><\/section>/, "nothing to look out for");
+});
+
+test("two texts of a change that would look alike stand as they were written", () => {
+  for (const [out, put] of [["- Do Y.", "  - Do Y."], ["* Do Y.", "- Do Y."], ["## Do", "### Do"]]) {
+    const { html } = changing([[[], out, put]]);
+    assert.ok(html.includes(`<p>${out}</p>`) && html.includes(`<p>${put}</p>`), put);
+  }
+  assert.match(changing([[[], "", "- ~~~\n- <b>"]]).html, /<ins><div[^>]*><p>- ~~~\n- &#60;b&#62;<\/p>/, "a mark that would make a block of the rest");
+  assert.match(changing([[["Done when"], "- Old.", "- New.\n  - Only on Mondays."]]).html, /<ins><div[^>]*><p>- New\.\n  - Only on Mondays\.<\/p>/, "an item inside of another one");
 });
 
 test("nothing waits, and not known what waits, are two things", () => {

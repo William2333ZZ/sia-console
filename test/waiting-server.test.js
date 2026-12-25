@@ -24,9 +24,10 @@ const ROOT = tempDir("sia-srv-");
 const HOME = join(ROOT, "sia-home");
 const NASTY = `<img src=x onerror=alert(1)> $(touch ${BIN}/pwned) ; \`touch ${BIN}/pwned\` && echo "hi" | cat > ${BIN}/pwned 'q' \\ & <script>fetch('/api/waiting/stop')</script>`;
 const ask = (number, kind, over = {}) => ({ number, kind, run: "a-0315", order: "#82", about: "Order #82", text: "Which?", triage: "", ...over });
+const CHANGE = { says: [], whole: true, swaps: [{ under: ["Clauses"], out: "Dark mode.", put: "", before: "" }] };
 const ITEMS = [
   ask(12, "question", { text: "Which database should I use?\n\n## Options\n1. Postgres\n2. SQLite", triage: "Triage agent's suggestion: SQLite", marked: true }),
-  ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause." }),
+  ask(13, "approval", { about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", change: CHANGE }),
   ask(14, "approval", { approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?' }),
 ];
 const NEXT = "Everything Run 316 waited for is answered."; // what the fake says after the word on the item
@@ -105,9 +106,9 @@ test("the inbox is read from `sia inbox --json` alone, newest first, and the pag
   const state = await desk(s.port);
   assert.deepEqual(siaCalls().filter((a) => a[2] === "inbox"), [INBOX], "the printed inbox is not even asked for");
   assert.deepEqual((await inbox()).items.map(({ digest, ...i }) => i), [
-    { n: 14, kind: "approval", approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', triage: "", marked: false, damaged: false },
-    { n: 13, kind: "approval", approval: null, run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", triage: "", marked: false, damaged: false },
-    { n: 12, kind: "question", approval: null, run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
+    { n: 14, kind: "approval", approval: "spec", run: "a-0316", order: null, about: "spec", text: 'Approve the spec "Legend for the timeline"?', change: null, triage: "", marked: false, damaged: false },
+    { n: 13, kind: "approval", approval: null, run: "a-0315", order: "#82", about: "a change to the locked tickets", text: "Change ticket 2: drop the dark-mode clause.", change: CHANGE, triage: "", marked: false, damaged: false },
+    { n: 12, kind: "question", approval: null, run: "a-0315", order: "#82", about: "Order #82", text: ITEMS[0].text, change: null, triage: "Triage agent's suggestion: SQLite", marked: true, damaged: false },
   ]);
   const digests = new Map((await inbox()).items.map((i) => [i.n, i.digest]));
   for (const i of itemsOf(state)) assert.equal(i.need.item.digest, digests.get(i.need.item.n));
@@ -188,7 +189,7 @@ test("a SIA from before `inbox --json`: the page says to update it, and no item 
 });
 
 test("an answer from `sia inbox --json` that is not what it should be is an error, never an empty inbox", async () => {
-  for (const json of ["", "Nothing is waiting", "[]", "{}", '{"items":[{"number":"1"}],"handed_up":[]}', JSON.stringify({ items: [{ ...ITEMS[0], text: null }], handed_up: [] })]) {
+  for (const json of ["", "Nothing is waiting", "[]", "{}", '{"items":[{"number":"1"}],"handed_up":[]}', ...[{ text: null }, { change: { ...CHANGE, whole: null } }, { change: { ...CHANGE, swaps: [{ under: "x" }] } }].map((x) => JSON.stringify({ items: [{ ...ITEMS[0], ...x }], handed_up: [] }))]) {
     fresh({ sia: { json } });
     const s = await boot();
     assert.match((await desk(s.port)).trouble.find((t) => t.what === "inbox").text, /this console cannot read/, json);
