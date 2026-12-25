@@ -235,9 +235,10 @@ test("with the page's yes switched off the command stands there; with it on, the
   assert.match(at(on, "#/i/#4").says, /Try Again Or in your own words Try This/);
 });
 
-test("a Run that stands part-way goes on without words, or by its command", () => {
+test("a Run that stands part-way is stopped, and goes on without words or by its command", () => {
   const can = failed(4, { can: ["retry", "drop"], partWay: 315 }), not = failed(4, { can: ["drop"], partWay: 315 });
-  assert.match(at(stateOf({ issues: [can] }), "#/i/#4").says, /The check failed: 3 tests\. Go On /);
+  assert.match(at(stateOf({ issues: [can] }), "#/i/#4").says, /Stopped my-app.*The check failed: 3 tests\. Go On /);
+  assert.doesNotMatch(at(stateOf({ issues: [can] }), "#/").says, /did not work/i);
   assert.doesNotMatch(at(stateOf({ issues: [can] }), "#/i/#4").html, /id="own"/);
   assert.match(over.POPS.type(stateOf({ issues: [not] }), uiOf(), { id: "#4" }), /<code>sia --home ~\/sia-home resume 315<\/code>/);
 });

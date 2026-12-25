@@ -61,7 +61,7 @@ export function doingNow(s, i) {
 /** What happened since the person last looked: { finished, failed, decided, suggested }, the newest first. */
 export function news(s, project) {
   const at = s.settings.lastVisit ?? Infinity, fresh = (x) => inProject(project)(x) && (x.doneAt ?? x.since ?? x.at) > at;
-  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && fresh(i)) };
+  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && i.partWay === null && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && fresh(i)) };
 }
 
 /** Issues and projects with these words in them, open ones first. */

@@ -1,7 +1,7 @@
 # SIA console
 
 A page on your own computer to work with your [SIA](https://github.com/William2333ZZ/sia). You see what waits for you and
-answer it, what the agents do for each project, and what SIA decided without you. You ask for something new there too.
+answer it, how far the work for each project is, and what SIA decided without you. You ask for something new there too.
 
 It has no dependencies and nothing to install or set up.
 

@@ -217,7 +217,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.equal(await ground(), night);
     await p.click("[data-do=app]");
     await p.click("text=Stop SIA");
-    await p.sees("Every agent stops where it is");
+    await p.sees("All work stops where it is");
     assert.deepEqual(p.calls(), []);
     await p.click("dialog [data-do=stop]");
     await p.sees("SIA stopped");
