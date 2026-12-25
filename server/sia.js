@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 const WAIT_MS = 60000;
+const PRINTED_MAX = 64 * 1024 * 1024; // a request that changes a very long Order takes several MiB alone, and one must not hide the others
 const SAID_MAX = 4000;
 const cut = (text) => (text.length > SAID_MAX ? `${text.slice(0, SAID_MAX)}…` : text);
 const lastLine = (text) => String(text ?? "").trim().split("\n").filter((l) => l.trim()).at(-1)?.trim() ?? "";
@@ -17,7 +18,7 @@ const lastLine = (text) => String(text ?? "").trim().split("\n").filter((l) => l
  */
 export function runSia({ bin, home, args, env, waitMs = WAIT_MS }) {
   return new Promise((resolve, reject) => {
-    execFile(bin, ["--home", home, ...args], { env, timeout: waitMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, ["--home", home, ...args], { env, timeout: waitMs, maxBuffer: PRINTED_MAX }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       const why = err.code === "ENOENT" ? `cannot run ${bin} (no such program)` : err.killed ? `sia ${args[0]} did not finish in ${waitMs / 1000} seconds` : [stdout.trim(), lastLine(stderr)].filter(Boolean).join("\n") || err.message;
       reject(Object.assign(new Error(cut(why)), { late: err.killed === true }));

@@ -204,6 +204,12 @@ test("what a request changes goes through as SIA says it, and a change of anothe
   for (const change of [[], CHANGE[0], [old], [CHANGE[0], null], it({ of: "before" }), it({ says: null }), it({ lines: null }), it({ lines: [], says: [] }), it({ lines: [[comes]] }), it({ lines: [{ pieces: [stays] }] }), it({ lines: [{ far: true, pieces: [stays, comes] }] }), line(), line({ how: "moved", text: "x" }), line({ how: "in" }), line({ how: "in", text: "One.\nTwo." }), line(stays, { how: "in", text: "" })]) await assert.rejects(says(change), /this console cannot read/, JSON.stringify(change));
 });
 
+test("a request that changes a very long Order hides no other", async () => {
+  const lines = Array(60_000).fill({ far: false, pieces: [{ how: "stays", text: "" }] }), change = ["approved", "now"].map((of) => ({ of, says: [], lines }));
+  fresh({ sia: { items: ITEMS.map((i) => ({ ...i, change })) } });
+  assert.equal((await inbox()).items.length, 3);
+});
+
 test("a click counts only for the item the page showed: gone, or with another text by now, it is refused and nothing runs", async () => {
   fresh();
   const s = await boot();
