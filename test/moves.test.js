@@ -1,0 +1,364 @@
+// The life of a move (src/store.js, src/moves.js): what a person clicks, what the server gets, and what the page says meanwhile. The server
+// here is made up, and so is the time. The same store on the real server is in orders-server.test.js.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { requestOf } from "../src/moves.js";
+import { UNDO_MS, createStore } from "../src/store.js";
+import { find } from "../src/work.js";
+
+const issue = (n, state, can, over = {}) => ({ key: `#${n}`, label: `#${n}`, n, project: "app", title: `T${n}`, url: null, ask: "", state, since: 0, doneAt: null, step: 0, line: "default", need: null, waitsFor: null, held: null, first: null, rank: null, partWay: null, digest: `d${n}`, serves: null, doing: null, from: { who: "you" }, can, ...over });
+const question = { kind: "question", text: "Which day?", options: ["Monday", "Sunday"], item: { n: 14, digest: "i14", takes: ["answer"], starts: false } };
+const approval = { kind: "question", text: "May SIA start this?", options: ["Start it", "Do not start it"], item: { n: 15, digest: "i15", takes: ["accept", "reject"], starts: true } };
+const LINE = ["drop", "hold", "first"];
+const ISSUES = [
+  issue(1, "queued", LINE), issue(2, "queued", LINE), issue(3, "suggested", ["dismiss"]), issue(4, "needs", ["answer", "drop"], { need: question }), issue(5, "dropped", ["restore"]),
+  issue(null, "needs", ["answer"], { key: "item:15", label: "", title: "Which plan comes first?", digest: null, need: { ...approval, item: { ...approval.item, starts: false } } }),
+];
+const APP = { id: "app", name: "app", place: { id: "app", where: null }, lines: ["default"], goal: { text: null, conditions: [] }, can: ["ask", "pause", "unpause"] };
+const settled = () => new Promise((ok) => setImmediate(ok));
+
+/** A page with its store, on a server that takes every move and shows nothing of it until the test says so. */
+async function open({ issues = ISSUES, projects = [APP], seen = true } = {}) {
+  let clock = 1_000_000;
+  let timers = [];
+  let version = 1;
+  const page = { got: [], reads: 0, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, lines: [], agents: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
+  const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
+  async function ask(url, { body, ...how } = {}) {
+    if (page.down) throw new TypeError("fetch failed");
+    if (url === "/api/desk") {
+      page.reads++;
+      if (page.error) return answer(500, { error: page.error });
+      const tag = `v${version}`;
+      const said = answer(200, body.have === tag ? { same: true, now: clock } : { ...page.sia, now: clock, tag });
+      await page.slow;
+      return said;
+    }
+    page.got.push({ url: url.slice("/api/".length), body: structuredClone(body), how });
+    const { status = 200, ...said } = await page.reply(url, body);
+    return answer(status, said);
+  }
+  const later = (f, ms) => {
+    const timer = { at: clock + ms, f };
+    timers.push(timer);
+    return () => (timers = timers.filter((t) => t !== timer));
+  };
+  const store = createStore({ ask, now: () => clock, later, visit: 7 });
+  /** Lets that much time go by, with everything that happens in it. */
+  async function pass(ms) {
+    const end = clock + ms;
+    for (;;) {
+      await settled();
+      const next = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      timers = timers.filter((t) => t !== next);
+      clock = Math.max(clock, next.at);
+      next.f();
+    }
+    clock = end;
+  }
+  /** SIA's records say something else from now on. */
+  const records = (more) => {
+    page.sia = { ...page.sia, ...more };
+    version++;
+  };
+  const change = (key, more) => records({ issues: page.sia.issues.map((i) => (i.key === key ? { ...i, ...more } : i)) });
+  if (seen) await store.seen(true);
+  const show = (key) => {
+    const i = find(store.state, { key });
+    return i && [i.state, i.move?.phase ?? null];
+  };
+  return Object.assign(page, { store, state: store.state, pass, records, change, show, urls: () => page.got.map((g) => g.url) });
+}
+
+test("a click shows at once, goes to SIA after nine seconds, and is over when the records show it", async () => {
+  const p = await open();
+  const { said, issue: now } = p.store.act("drop", { project: "app", n: 1, text: "Too big" });
+  assert.deepEqual([said, now.state, now.can, p.show("#1")], ["Dropped #1", "dropped", [], ["dropped", "waiting"]]);
+  await p.pass(UNDO_MS - 1);
+  assert.deepEqual([p.got, p.show("#1")], [[], ["dropped", "waiting"]]);
+  await p.pass(1);
+  assert.deepEqual(p.got, [{ url: "order/drop", body: { order: "#1", digest: "d1", reason: "Too big" }, how: { keepalive: false } }]);
+  assert.deepEqual([p.show("#1"), p.state.moves[0].result], [["dropped", "sent"], "Done."]);
+  p.change("#1", { state: "dropped", can: ["restore"] });
+  await p.pass(5000);
+  assert.deepEqual([p.show("#1"), find(p.state, { key: "#1" }).can, p.state.moves], [["dropped", null], ["restore"], []]);
+});
+
+test("what was sent and never shows in the records is left to them after a minute", async () => {
+  const p = await open();
+  p.store.act("hold", { key: "#1" });
+  await p.pass(UNDO_MS + 55_000);
+  assert.deepEqual(p.show("#1"), ["suggested", "sent"]);
+  await p.pass(10_000);
+  assert.deepEqual([p.show("#1"), p.got.length], [["queued", null], 1]);
+});
+
+test("undone in time, nothing is sent; too late, undo says so", async () => {
+  const p = await open();
+  const first = p.store.act("hold", { key: "#1" });
+  await p.pass(8000);
+  assert.deepEqual([first.undo(), p.show("#1"), p.state.moves], [true, ["queued", null], []]);
+  await p.pass(60_000);
+  assert.deepEqual(p.got, []);
+  const second = p.store.act("hold", { key: "#1" });
+  await p.pass(UNDO_MS);
+  assert.deepEqual([second.undo(), p.urls(), first.undo()], [false, ["order/hold"], false]);
+});
+
+test("the page closes before a move is sent: it goes out at once, and only once", async () => {
+  const p = await open();
+  p.store.act("drop", { key: "#1" });
+  p.store.act("answer", { key: "#4", text: "Monday" });
+  p.store.flush();
+  assert.deepEqual(p.got.map((g) => [g.url, g.how]), [["order/drop", { keepalive: true }], ["waiting/answer", { keepalive: true }]]);
+  p.store.flush();
+  await p.pass(60_000);
+  assert.equal(p.got.length, 2);
+});
+
+test("two quick moves go one after the other, in the order of the clicks", async () => {
+  const p = await open();
+  const answers = [];
+  p.reply = () => new Promise((ok) => answers.push(ok));
+  p.store.act("first", { key: "#2" });
+  p.store.act("drop", { key: "#1" });
+  assert.deepEqual([p.show("#2"), p.show("#1"), find(p.state, { key: "#2" }).rank], [["queued", "waiting"], ["dropped", "waiting"], 1]);
+  await p.pass(UNDO_MS + 1000);
+  p.store.act("pause");
+  await p.pass(0);
+  assert.deepEqual([p.urls(), p.show("#1")], [["order/first"], ["dropped", "waiting"]], "SIA has not answered the first one yet");
+  answers[0]({ result: "" });
+  await p.pass(0);
+  assert.deepEqual(p.urls(), ["order/first", "order/drop"]);
+  answers[1]({ result: "" });
+  await p.pass(0);
+  assert.deepEqual(p.urls(), ["order/first", "order/drop", "pause"]);
+});
+
+test("a refusal brings the issue back with SIA's reason, and the words are kept", async () => {
+  const p = await open();
+  p.reply = () => ({ status: 409, error: "Item 14 is not what this page showed. Nothing was sent; read it again." });
+  p.store.act("answer", { key: "#4", text: "Monday, as in the calendar" });
+  assert.deepEqual(p.show("#4"), ["working", "waiting"]);
+  await p.pass(UNDO_MS);
+  const { state, need, can, move } = find(p.state, { key: "#4" });
+  assert.deepEqual([state, need, can, move.phase, move.why, move.text], ["needs", question, ["answer", "drop"], "failed", "Item 14 is not what this page showed. Nothing was sent; read it again.", "Monday, as in the calendar"]);
+  await p.pass(120_000);
+  assert.deepEqual([p.show("#4"), p.got.length], [["needs", "failed"], 1], "it stays until the person saw it, and is not sent again by itself");
+  p.reply = () => ({ result: "Answered." });
+  p.store.act("answer", { key: "#4", text: move.text });
+  assert.deepEqual([p.show("#4"), p.state.moves.length], [["working", "waiting"], 1], "the next try takes its place");
+  p.store.act("drop", { key: "#1" });
+  p.reply = () => ({ status: 502, error: "no" });
+  await p.pass(UNDO_MS);
+  p.state.moves.filter((m) => m.phase === "failed").forEach((m) => p.store.forget(m.id));
+  assert.deepEqual([p.show("#4"), p.show("#1"), p.state.moves], [["needs", null], ["queued", null], []]);
+});
+
+test("the server away and back: the last state stays with since when, and a move that could not go says so", async () => {
+  const p = await open();
+  const seen = p.state.asOf;
+  p.down = true;
+  await p.pass(5000);
+  assert.deepEqual([p.state.issues.length, p.state.trouble], [6, [{ what: "server", project: null, text: "The page's server does not answer.", since: seen }]]);
+  p.store.act("drop", { key: "#1" });
+  await p.pass(UNDO_MS);
+  assert.deepEqual([p.show("#1"), p.state.moves[0].why], [["queued", "failed"], "The page's server does not answer. Nothing was sent."]);
+  p.down = false;
+  p.change("#2", { title: "Another" });
+  await p.pass(5000);
+  assert.deepEqual([p.state.trouble, find(p.state, { key: "#2" }).title, p.state.asOf > seen, p.got], [[], "Another", true, []]);
+  p.error = "The home's folder is gone.";
+  await p.pass(5000);
+  assert.deepEqual([p.state.trouble[0].text, p.state.issues.length], ["The home's folder is gone.", 6]);
+});
+
+test("an answer that SIA took while the page was not told counts as taken once the records show it", async () => {
+  const p = await open();
+  p.reply = () => {
+    p.change("#4", { state: "working", need: null });
+    p.down = true;
+    throw new TypeError("fetch failed");
+  };
+  p.store.act("answer", { key: "#4", text: "Monday" });
+  await p.pass(UNDO_MS);
+  assert.deepEqual([p.show("#4"), p.state.moves[0].why], [["working", "unsure"], "The page's server went away while this was sent. Whether SIA has it shows once the server is back."]);
+  await p.pass(120_000);
+  assert.deepEqual(p.show("#4"), ["working", "unsure"], "nothing new is known while the server is away");
+  p.down = false;
+  await p.pass(5000);
+  assert.deepEqual([p.show("#4"), p.state.moves, p.got.length], [["working", null], [], 1]);
+});
+
+test("a move that got lost on the way is told, and not sent a second time by itself", async () => {
+  const p = await open();
+  p.reply = () => {
+    throw new TypeError("fetch failed");
+  };
+  p.store.act("answer", { key: "#4", text: "Monday" });
+  await p.pass(UNDO_MS + 15_000);
+  assert.deepEqual(p.show("#4"), ["working", "unsure"]);
+  await p.pass(10_000);
+  const { state, move } = find(p.state, { key: "#4" });
+  assert.deepEqual([state, move.phase, move.text, p.got.length], ["needs", "failed", "Monday", 1]);
+  assert.match(move.why, /SIA's records do not show it\. Look whether it is there before you do it again/);
+});
+
+test("while the inbox cannot be read, nobody knows that a question is answered", async () => {
+  const p = await open();
+  p.reply = () => {
+    throw new TypeError("fetch failed");
+  };
+  p.store.act("answer", { key: "#4", text: "Monday" });
+  p.records({ issues: [issue(4, "needs", [], { need: { ...question, item: null } })], trouble: [{ what: "inbox", project: null, text: "sia does not answer", since: 1 }] });
+  await p.pass(UNDO_MS + 10_000);
+  assert.deepEqual(p.show("#4")[1], "unsure");
+});
+
+test("a state that comes in between a click and its sending keeps the click, which counts for what was shown then", async () => {
+  const p = await open();
+  p.store.act("drop", { key: "#1" });
+  p.records({ issues: [issue(1, "working", ["drop", "hold"], { title: "T1, and more", digest: "new" }), issue(8, "queued", LINE)] });
+  await p.pass(5000);
+  assert.deepEqual([p.show("#1"), p.show("#8"), find(p.state, { key: "#1" }).title], [["dropped", "waiting"], ["queued", null], "T1, and more"]);
+  await p.pass(4000);
+  assert.deepEqual(p.got[0].body, { order: "#1", digest: "d1" }, "so the server can tell that the text is another one by now");
+});
+
+test("an issue takes one move at a time", async () => {
+  const p = await open();
+  const first = p.store.act("hold", { key: "#1" });
+  assert.throws(() => p.store.act("drop", { key: "#1" }), /^Error: #1 is on its way already\. Undo that first, or wait a moment\.$/);
+  first.undo();
+  p.store.act("drop", { key: "#1" });
+  await p.pass(UNDO_MS);
+  assert.throws(() => p.store.act("restore", { key: "#1" }), /on its way already/, "it is sent, and the records do not show it yet");
+  assert.deepEqual(p.urls(), ["order/drop"]);
+});
+
+test("an issue without a number is answered by its key, and leaves the list", async () => {
+  const p = await open();
+  const { said, issue: gone } = p.store.act("answer", { key: "item:15", text: "Do not start it", reason: "Not this month" });
+  assert.deepEqual([said, gone, p.show("item:15")], ["Answered “Which plan comes first?”", null, null]);
+  await p.pass(UNDO_MS);
+  assert.deepEqual(p.got[0], { url: "waiting/reject", body: { n: 15, digest: "i15", reason: "Not this month" }, how: { keepalive: false } });
+});
+
+test("the pause is sent at once, and each of the two is the undo of the other", async () => {
+  const p = await open();
+  const { said, undo } = p.store.act("pause", { text: "Holidays" });
+  assert.deepEqual([said, p.state.settings.paused], ["Paused", { by: "you", since: 1_000_000, why: "Holidays" }]);
+  await p.pass(0);
+  assert.deepEqual(p.got.map((g) => [g.url, g.body]), [["pause", { paused: true, why: "Holidays" }]]);
+  p.records({ settings: { ...p.sia.settings, paused: { by: "you", since: 1_000_001, why: "Holidays" } } });
+  await p.pass(5000);
+  assert.deepEqual([p.state.moves, p.state.settings.paused.since], [[], 1_000_001]);
+  assert.equal(undo(), true);
+  assert.equal(p.state.settings.paused, false);
+  await p.pass(0);
+  assert.deepEqual(p.got[1].body, { paused: false });
+
+  const q = await open();
+  q.store.act("pause").undo();
+  await q.pass(0);
+  assert.deepEqual([q.got.map((g) => g.body.paused), q.state.settings.paused], [[true, false], false], "undone while it was on its way");
+});
+
+test("something asked for is there at once, and becomes the issue that SIA made of it", async () => {
+  const p = await open();
+  const { said, issue: mine } = p.store.act("ask", { project: "app", title: "Print a list", ask: "Print a list. On paper.", doneWhen: ["It prints.", "A test proves it."] });
+  assert.deepEqual([said, mine.key, mine.n, mine.state, mine.move.phase], ["“Print a list” is saved among the suggestions", "ask:1", null, "suggested", "waiting"]);
+  p.reply = () => ({ result: "Opened: #9.", order: "#9" });
+  await p.pass(UNDO_MS);
+  assert.deepEqual(p.got[0].body, { repo: "app", where: null, title: "Print a list", body: "Print a list. On paper.\n\nDone when:\n- It prints.\n- A test proves it." });
+  assert.deepEqual(find(p.state, { key: "ask:1" }).label, "#9");
+  p.records({ issues: [...ISSUES, issue(9, "suggested", ["dismiss"], { title: "Print a list" })] });
+  await p.pass(5000);
+  assert.deepEqual([p.show("ask:1"), p.show("#9"), p.state.moves], [null, ["suggested", null], []]);
+
+  p.reply = () => ({ status: 502, error: "the queue is locked" });
+  p.store.act("ask", { project: "app", title: "Another", ask: "" });
+  await p.pass(UNDO_MS);
+  assert.deepEqual([p.show("ask:2"), p.state.moves.map((m) => [m.name, m.title, m.why])], [null, [["ask", "Another", "the queue is locked"]]]);
+});
+
+test("something asked for that SIA took while the page was not told is found by its text, and is not there twice", async () => {
+  const p = await open();
+  p.reply = () => {
+    p.records({ issues: [...ISSUES, issue(9, "suggested", ["dismiss"], { title: "Print a list", ask: "On paper." })] });
+    throw new TypeError("fetch failed");
+  };
+  p.store.act("ask", { project: "app", title: " Print a list ", ask: "On paper.\n" });
+  await p.pass(UNDO_MS);
+  assert.deepEqual([p.state.issues.filter((i) => i.title === "Print a list").map((i) => i.key), p.state.moves], [["#9"], []]);
+});
+
+test("where the page may approve, what is asked for starts, unless it is kept for later", async () => {
+  const p = await open({ projects: [{ ...APP, can: ["ask", "later"] }] });
+  const states = [p.store.act("ask", { project: "app", title: "Now", ask: "x" }), p.store.act("ask", { project: "app", title: "Later", ask: "x", later: true })].map((r) => [r.said, r.issue.state]);
+  assert.deepEqual(states, [["“Now” is up next", "queued"], ["“Later” is saved among the suggestions", "suggested"]]);
+  p.store.flush();
+  assert.deepEqual(p.got.map((g) => g.body.approve), [true, undefined]);
+});
+
+test("what cannot be done, or would be refused for its words, is said at the click and nothing waits", async () => {
+  const p = await open();
+  for (const [name, args, why] of [
+    ["accept", { key: "#3" }, /SIA cannot do that now/], ["restore", { key: "#1" }, /SIA cannot do that now/], ["drop", { key: "#99" }, /no such issue any more/], ["ask", { project: "gone", title: "x" }, /no such project/], ["connect", {}, /No move is called connect/], ["toString", {}, /No move is called/],
+    ["answer", { key: "#4", text: " " }, /The answer is empty/], ["answer", { key: "#4", text: "-y" }, /cannot start with "-"/], ["answer", { key: "item:15", text: "Do not start it" }, /Write the reason/], ["answer", { key: "item:15", text: "No", reason: "" }, /reason for rejecting is empty/], ["ask", { project: "app", title: "" }, /needs a title/],
+  ])
+    assert.throws(() => p.store.act(name, args), why, name);
+  await p.pass(UNDO_MS);
+  assert.deepEqual([p.state.moves, p.got], [[], []]);
+});
+
+test("the state is read while the page is seen, and what is new is told", async () => {
+  const p = await open({ seen: false });
+  let told = 0;
+  const off = p.store.on(() => told++);
+  assert.deepEqual([p.state.asOf, p.state.issues, p.state.settings.paused, p.reads], [null, [], null, 0], "nothing was read, so nothing is known");
+  await p.store.seen(true);
+  await p.pass(0);
+  assert.deepEqual([p.state.issues.length, p.reads, told], [6, 1, 1]);
+  await p.pass(15_000);
+  assert.deepEqual([p.reads, p.state.now], [4, 1_015_000], "the same state, and the time of it goes on");
+  p.store.seen(false);
+  await p.pass(60_000);
+  assert.equal(p.reads, 5);
+  p.store.act("drop", { key: "#1" });
+  await p.pass(UNDO_MS + 10_000);
+  assert.ok(p.reads > 6, "a move that was sent is followed all the same");
+  off();
+});
+
+test("a read that began before SIA answered is followed by another at once", async () => {
+  const p = await open();
+  p.store.act("drop", { key: "#1" });
+  await p.pass(UNDO_MS - 1);
+  let arrive;
+  p.slow = new Promise((ok) => (arrive = ok));
+  p.store.seen(true);
+  p.reply = () => (p.change("#1", { state: "dropped", can: ["restore"] }), { result: "" });
+  await p.pass(1);
+  assert.deepEqual(p.show("#1"), ["dropped", "sent"]);
+  arrive();
+  await p.pass(0);
+  assert.deepEqual([p.show("#1"), p.state.moves], [["dropped", null], []]);
+});
+
+test("each move sends one request, from what the page shows of the issue", () => {
+  const request = (name, of, args = {}) => {
+    const { url, body } = requestOf(name, of, args);
+    return [url.slice("/api/".length), body];
+  };
+  const [plain, partWay] = [issue(3, "suggested", []), issue(3, "suggested", [], { partWay: 315 })];
+  const order = { order: "#3", digest: "d3" };
+  assert.deepEqual(
+    [request("accept", plain), request("accept", plain, { text: "Only on phones" }), request("accept", partWay), request("retry", plain), request("retry", partWay), request("dismiss", plain), request("drop", plain, { text: "Too big" }), request("hold", plain), request("restore", plain), request("first", plain)],
+    [["order/approve", order], ["order/approve", { ...order, note: "Only on phones" }], ["waiting/resume", { n: 315 }], ["order/approve", order], ["waiting/resume", { n: 315 }], ["order/drop", order], ["order/drop", { ...order, reason: "Too big" }], ["order/hold", order], ["order/back", order], ["order/first", order]],
+  );
+  assert.throws(() => request("retry", partWay, { text: "Try it with SQLite" }), /SIA takes no words when a Run goes on/, "the words would be lost");
+  const asked = issue(6, "needs", [], { need: approval });
+  assert.deepEqual([request("answer", asked, { text: "Start it" }), request("answer", asked, { text: "Do not start it", reason: "Too early" }), request("answer", issue(4, "needs", [], { need: question }), { text: "Monday" })], [["waiting/accept", { n: 15, digest: "i15" }], ["waiting/reject", { n: 15, digest: "i15", reason: "Too early" }], ["waiting/answer", { n: 14, digest: "i14", text: "Monday" }]]);
+});

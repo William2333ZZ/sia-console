@@ -4,7 +4,9 @@
 // `inbox --json` prints one object as SIA does (its docs/operator-guide.md): { items, decided, handed_up, approved_past_screen }.
 // With `old: true` it is a SIA from before that: `inbox --json` is refused as argparse refuses it, and `inbox` prints `printed`.
 // `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
-// Script: { items: [record], decided, handed_up, approved_past_screen, json: "printed verbatim instead", old, printed, fail: { <command>: "message" }, refuse: the same }
+// The moves on an Order, the pause and an approval change the home's records as SIA's do, in its shared queue only. `oldOrders: true` is
+// a SIA from before the moves and the pause.
+// Script: { items: [record], decided, handed_up, approved_past_screen, json: "printed verbatim instead", old, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -20,8 +22,9 @@ const fail = (msg, code = 1) => {
 };
 if (argv[0] !== "--home" || !argv[1]) fail("fake sia: expected --home <dir> first");
 const [cmd, ...rest] = argv.slice(2);
+if (s.delayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.delayMs[cmd] ?? 0);
 if (s.fail && s.fail[cmd]) fail(s.fail[cmd]);
-if (s.refuse && s.refuse[cmd]) {
+if (s.refuse && s.refuse[cmd] && rest[0] !== "--help") {
   process.stdout.write(s.refuse[cmd] + "\n");
   process.exit(2);
 }
@@ -29,6 +32,29 @@ const done = fs.existsSync(here("sia-done.json")) ? JSON.parse(fs.readFileSync(h
 const handle = (said) => {
   fs.writeFileSync(here("sia-done.json"), JSON.stringify([...done, Number(rest[0])]));
   process.stdout.write(`Item ${rest[0]} ${said}.\nEverything Run 316 waited for is answered.\n`);
+};
+
+const records = (f) => path.join(argv[1], "kernel/state", f);
+const load = (f, none) => (fs.existsSync(records(f)) ? JSON.parse(fs.readFileSync(records(f), "utf8")) : none);
+const store = (f, data) => {
+  fs.mkdirSync(records("."), { recursive: true });
+  fs.writeFileSync(records(f), JSON.stringify(data));
+};
+const now = new Date().toISOString();
+const queue = load("local-queue.json", { next: 7, prs: {}, issues: {} });
+const items = load("items.json", {});
+const change = (n, issue, item) => {
+  if (!queue.issues[n]) fail(`error: there is no Order #${n}`);
+  Object.assign(queue.issues[n], issue);
+  items[n] = { ...items[n], ...item };
+  store("local-queue.json", queue);
+  store("items.json", items);
+};
+const MOVES = {
+  drop: (n) => change(n, { state: "closed", state_reason: "not_planned", closed_at: now }, { approved: false, held: undefined, first: undefined }),
+  hold: (n) => change(n, {}, { approved: false, held: now, first: undefined }),
+  back: (n) => change(n, { state: "open", state_reason: null, closed_at: null }, { approved: false }),
+  first: (n) => change(n, {}, { first: now }),
 };
 
 if (cmd === "inbox" && s.old && rest.length) fail(`usage: sia [-h] --home HOME ...\nsia: error: unrecognized arguments: ${rest.join(" ")}`, 2);
@@ -45,6 +71,23 @@ else if (cmd === "abandon" && rest.length === 1) process.stdout.write(`Run ${res
 else if (cmd === "order" && rest[0] === "add") {
   const of = (name) => (rest.find((a) => a.startsWith(`--${name}=`)) || "").slice(name.length + 3);
   const file = of("body-file");
-  fs.appendFileSync(here("sia-orders.jsonl"), JSON.stringify({ project: of("project"), title: of("title"), body: fs.readFileSync(file, "utf8"), file, mode: fs.statSync(file).mode & 0o777 }) + "\n");
-  process.stdout.write("Opened: #7. It is not approved yet; to approve it, write `sia approve 7`.\n");
+  const order = { project: of("project"), title: of("title"), body: fs.readFileSync(file, "utf8") };
+  fs.appendFileSync(here("sia-orders.jsonl"), JSON.stringify({ ...order, file, mode: fs.statSync(file).mode & 0o777 }) + "\n");
+  const n = queue.next++;
+  queue.issues[n] = { number: n, title: order.title, body: order.body, labels: order.project ? [`project:${order.project}`] : [], state: "open", blocked_by: [], opened: now };
+  store("local-queue.json", queue);
+  process.stdout.write(`Opened: #${n}. It is not approved yet; to approve it, write \`sia approve ${n}\`.\n`);
+} else if (cmd === "order" && rest[0] === "--help") process.stdout.write(`usage: sia order [-h] {add,list${s.oldOrders ? "" : ",drop,hold,back,first"}} ...\n`);
+else if (cmd === "order" && !s.oldOrders && Object.hasOwn(MOVES, rest[0]) && (rest.length === 2 || (rest[0] === "drop" && rest.length === 3))) {
+  MOVES[rest[0]](rest[1]);
+  process.stdout.write(`#${rest[1]}: ${rest[0]}.\n`);
+} else if (cmd === "approve" && (rest.length === 1 || (!s.oldOrders && rest.length === 3 && rest[1] === "--note"))) {
+  change(rest[0], {}, { approved: true, held: undefined, lock: { project: queue.issues[rest[0]]?.labels.find((l) => l.startsWith("project:"))?.slice(8), locked_at: now } });
+  process.stdout.write(`Approved: #${rest[0]}.\n`);
+} else if (cmd === "pause" && !s.oldOrders && rest.length < 2) {
+  store("paused.json", { since: now, why: rest[0] ?? "" });
+  process.stdout.write("Paused.\n");
+} else if (cmd === "unpause" && rest.length === 0) {
+  fs.rmSync(records("paused.json"), { force: true });
+  process.stdout.write("SIA takes new work again.\n");
 } else fail(`fake sia: unexpected ${argv.join(" ")}`);

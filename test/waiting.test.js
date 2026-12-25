@@ -34,6 +34,13 @@ test("the fixed command set: each action maps to exactly one argument list", () 
   assert.deepEqual(siaCommand("resume", { n: 315 }), { args: ["resume", "315"] });
   assert.deepEqual(siaCommand("abandon", { n: 315, confirm: true }), { args: ["abandon", "315"] });
   assert.deepEqual(siaCommand("answer", { n: 12, text: NASTY }), { args: ["answer", "12", NASTY] }, "text is one unchanged argument");
+  assert.deepEqual(siaCommand("approve", { order: "#4" }), { args: ["approve", "4"] }, "SIA's own Order without the mark");
+  assert.deepEqual(siaCommand("approve", { order: "my-app#4", note: NASTY }), { args: ["approve", "my-app#4", "--note", NASTY] });
+  assert.deepEqual([siaCommand("drop", { order: "#4" }), siaCommand("drop", { order: "#4", reason: "too big" })], [{ args: ["order", "drop", "4"] }, { args: ["order", "drop", "4", "too big"] }]);
+  for (const move of ["hold", "back", "first"]) assert.deepEqual(siaCommand(move, { order: "my-app#4" }), { args: ["order", move, "my-app#4"] });
+  assert.deepEqual([siaCommand("pause", { paused: true }), siaCommand("pause", { paused: true, why: "holidays" }), siaCommand("pause", { paused: false })], [{ args: ["pause"] }, { args: ["pause", "holidays"] }, { args: ["unpause"] }]);
+  for (const order of [undefined, 4, "4", "", "#", "#0", "#4 --note x", "--home#4", "a b#4", "../x#4", ["#4"], "#4\n"]) for (const move of ["approve", "drop", "hold", "back", "first"]) assert.match(siaCommand(move, { order }).error, /name of the Order/, JSON.stringify([move, order]));
+  for (const [move, body] of [["approve", { order: "#4", note: "-y" }], ["drop", { order: "#4", reason: "x".repeat(TEXT_MAX + 1) }], ["pause", {}], ["pause", { paused: "yes" }], ["pause", { paused: true, why: "--now" }]]) assert.ok(siaCommand(move, body).error, JSON.stringify([move, body]));
 });
 
 test("the command set refuses: other commands, non-integer numbers, missing or option-like text, missing confirmation", () => {

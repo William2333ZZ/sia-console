@@ -18,12 +18,12 @@ export function put(file, content) {
 
 /**
  * `settings` is the settings file, about this home unless it says otherwise; null writes none, and the home is named with --home.
- * `config` is the home's own kernel/config.json. Returns the server with `home` and `state`, the folder of its chat and data.
+ * `config` is the home's own kernel/config.json, and `more` goes to startServer as it is. Returns the server with `home` and `state`, the folder of its chat and data.
  */
-export async function start({ root = tempDir(), config = { parallel_attempts: 2 }, settings = null, argv = [] } = {}) {
+export async function start({ root = tempDir(), config = { parallel_attempts: 2 }, settings = null, argv = [], more = {} } = {}) {
   const home = join(root, "sia-home");
   if (!existsSync(join(home, "kernel/config.json"))) put(join(home, "kernel/config.json"), config);
   if (settings) put(join(root, "state/config.json"), { siaHome: home, ...settings });
   const options = startOptions(["--state", join(root, "state"), "--port", "0", ...(settings ? [] : ["--home", home]), ...argv], { env: {}, cwd: root, userHome: root });
-  return { ...register(await startServer(options)), home, state: options.stateDir, root };
+  return { ...register(await startServer({ ...options, ...more })), home, state: options.stateDir, root };
 }

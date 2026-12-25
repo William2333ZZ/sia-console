@@ -2,11 +2,11 @@
 // and at most once a minute for each repository. What the home holds is read again on every ask.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeIssues, projectIssues, runsByOrder } from "../src/issues.js";
+import { homeIssues, orderName, projectIssues, runsByOrder } from "../src/issues.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { OLD_SIA } from "../src/waiting.js";
-import { fetchIssues } from "./github.js";
-import { readInbox } from "./inbox.js";
+import { fetchDigest, fetchIssues } from "./github.js";
+import { digestOf, readInbox } from "./inbox.js";
 
 const REST_MS = 60 * 1000;
 const INBOX_REST_MS = 10 * 1000;
@@ -43,9 +43,19 @@ function approvalsOf(records) {
 /** The issues that the home keeps itself. */
 function homeList(file, at) {
   try {
-    return { issues: homeIssues(ifThere(file, { issues: {} })), at, error: null, whole: true, closedSince: null };
+    return { issues: homeIssues(ifThere(file, { issues: {} }), digestOf), at, error: null, whole: true, closedSince: null };
   } catch (e) {
     return { issues: null, at: null, error: `The home's own list of issues could not be read: ${e.message}`, whole: true, closedSince: null };
+  }
+}
+
+/** The person's own pause, { since, why }, while it lasts. The file being there is the pause, whatever is in it. */
+function pauseOf(home) {
+  try {
+    const said = ifThere(join(home.dir, "kernel/state/paused.json"), null);
+    return said && { since: said.since ?? null, why: said.why || null };
+  } catch {
+    return { since: null, why: null };
   }
 }
 
@@ -53,12 +63,15 @@ const NOTHING = { issues: null, at: null, error: null, whole: true, closedSince:
 const NO_REPO = { ...NOTHING, error: "The home's settings do not say where these issues are." };
 
 /**
- * Returns { list, read, sooner }. `liveJson` is the console's data file. list({ home, sia }) is the answer for the page, from what readHome
- * says and SIA's program; docs/design.md has its shape. read() is that answer with what it was made from: { issues, live, inbox }, `inbox`
- * being { items, handedUp, error, at } with `at` when it was last read. sooner(repo), or sooner() for all: something was just done there,
- * so the next list asks again without the rest.
+ * Returns { list, read, digestNow, nameOf, sooner }. `liveJson` is the console's data file.
+ *   list({ home, sia })        the answer for the page, from what readHome says and SIA's program; docs/design.md has its shape
+ *   read({ home, sia })        that answer with what it was made from: { issues, live, inbox, pause }, `inbox` being
+ *                              { items, handedUp, error, at } with `at` when it was last read
+ *   digestNow(queue, number)   one issue read again: its digest, or null when it is not there
+ *   nameOf(queue, digest)      SIA's name for the newest issue with that text in the home's own list, or null
+ *   sooner(repo), sooner()     something was just done there, or anywhere, so the next list asks again without the rest
  */
-export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox = readInbox, now = Date.now }) {
+export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetchDigest, inbox: askInbox = readInbox, now = Date.now }) {
   const repos = new Map(); // repo -> { list, next: when it may be asked again, asking }
   let inbox = { next: NEVER, answer: null, at: null };
 
@@ -101,7 +114,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox
 
   async function read({ home, sia }) {
     const at = new Date(now()).toISOString();
-    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null } };
+    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null }, pause: null };
     const asked = await openItems(sia, home.dir);
     const { live, runs, error } = records();
     const projects = home.queues.flatMap((queue) =>
@@ -117,14 +130,25 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, inbox: askInbox
     );
     const last = (p) => p.id === SIA_ITSELF;
     const issues = { at, home: null, runs: error, inbox: asked.error, projects: projects.sort((a, b) => last(a) - last(b) || (a.id < b.id ? -1 : 1)) };
-    return { issues, live, inbox: asked };
+    return { issues, live, inbox: asked, pause: pauseOf(home) };
   }
   const list = async (known) => (await read(known)).issues;
+
+  function atHome(queue) {
+    const { issues, error } = homeList(queue.file, null);
+    if (error) throw new Error(error);
+    return issues;
+  }
+  const digestNow = async (queue, number) => (queue.file ? (atHome(queue).find((i) => i.number === number)?.digest ?? null) : fetchOne(queue.repo, number, env));
+  function nameOf(queue, digest) {
+    const number = Math.max(...atHome(queue).filter((i) => i.digest === digest).map((i) => i.number));
+    return number > 0 ? orderName(queue, number) : null;
+  }
 
   function sooner(repo) {
     inbox.next = NEVER;
     for (const [name, r] of repos) if (repo === undefined || name === repo) r.next = NEVER;
   }
 
-  return { list, read, sooner };
+  return { list, read, digestNow, nameOf, sooner };
 }

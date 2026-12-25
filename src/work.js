@@ -1,0 +1,181 @@
+// What an issue is, what a page asks of the state that src/desk.js makes, and what a move makes of that state. Pure functions.
+// null is "not known"; [] and "" are "none". docs/design.md has the shape of the state and the life of a move.
+
+export const STATE_WORDS = { suggested: "Suggested", queued: "Up next", working: "In work", needs: "Needs you", done: "Done", dropped: "Dropped" };
+/** Why an issue needs the person. Each has its own evidence and its own answers. */
+export const NEED_WORDS = { question: "Question", review: "Ready to judge", failed: "Did not work" };
+
+/** How far SIA may go alone in a project. Money, accounts and making something public always wait for the person. */
+export const LEVELS = [
+  { id: "ask", name: "Asks first", says: "SIA suggests work. Nothing starts and nothing goes in without your yes.", autopilot: false, merges: "ask" },
+  { id: "start", name: "Starts by itself", says: "SIA starts work that serves your goal. You see each change before it goes in.", autopilot: true, merges: "ask" },
+  { id: "all", name: "Does it all", says: "SIA starts work and puts it in when the tests pass and the reviewer agrees. You can take everything back.", autopilot: true, merges: "sia" },
+];
+export const levelOf = (project) => LEVELS.find((l) => l.autopilot === project.autopilot && l.merges === project.merges) ?? null;
+
+/** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
+export const BLANK = {
+  label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
+  step: 0, stepSince: null, by: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, review: null, result: null, log: [],
+};
+
+const MIN = 60_000;
+
+// ---------- what a page asks ----------
+
+const inProject = (project) => (i) => !project || i.project === project;
+const of = (state, order) => (s, project) => s.issues.filter((i) => i.state === state && inProject(project)(i)).sort(order);
+const KINDS = ["question", "review", "failed"]; // an agent stands still for an answer; a finished change waits; a failed one holds up nothing
+export const needsYou = of("needs", (a, b) => KINDS.indexOf(a.need.kind) - KINDS.indexOf(b.need.kind) || a.since - b.since);
+export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
+export const queued = of("queued", (a, b) => a.rank - b.rank);
+export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
+export const done = of("done", (a, b) => b.doneAt - a.doneAt);
+
+/** The issue with this key, or with this number in this project. One without a number is found by its key in both places. */
+export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.key === key : i.project === project && n !== null && (i.n === n || i.key === n))) ?? null;
+
+/** What a person calls it: its number, or its first words. */
+export const nameOf = (i) => i.label || `“${i.title.length > 40 ? `${i.title.slice(0, 40).trim()}…` : i.title}”`;
+
+/** A finished change that nothing speaks against. What is not known speaks against it. */
+export const clear = (i) => i.need?.kind === "review" && !i.touches && Boolean(i.review) && i.result?.care === "" && i.result.tests?.failed === 0;
+
+/** What an agent was at in the last minutes, the oldest first: [{ project, n, step, from, to }], `to` null while it goes on. null: not known. */
+export const workOf = (s, by, minutes = 60) => s.work && s.work.filter((w) => w.by === by && (w.to ?? s.now) > s.now - minutes * MIN).sort((a, b) => a.from - b.from);
+
+export const stepsOf = (s, i) => s.lines.find((l) => l.id === i.line)?.steps ?? [];
+export const agentOf = (s, id) => (id === "sia" ? { id: "sia", name: "SIA", role: "sia" } : s.agents.find((a) => a.id === id) ?? null);
+
+function stepState(i, k) {
+  if (i.state === "done" || k < i.step) return "done";
+  if (k > i.step || !["working", "needs"].includes(i.state)) return "todo";
+  if (i.state === "working") return "now";
+  return { failed: "failed", review: "done" }[i.need.kind] ?? "wait";
+}
+/** The steps of an issue on its Line: [{ id, name, does, role, state: "done" | "now" | "wait" | "failed" | "todo" }]. */
+export const progress = (s, i) => stepsOf(s, i).map((step, k) => ({ ...step, state: stepState(i, k) }));
+
+/** How far a project is on its goal: { text, met, total, conditions: [{ id, text, met, issues }] }. */
+export function goalOf(s, project) {
+  const { goal } = s.projects.find((p) => p.id === project);
+  const conditions = goal.conditions.map((c) => ({ ...c, issues: s.issues.filter((i) => i.project === project && i.serves === c.id && i.state !== "dropped") }));
+  return { text: goal.text, met: conditions.filter((c) => c.met).length, total: conditions.length, conditions };
+}
+
+/** What the agent of an issue in work does right now, in a few words. It changes every ten seconds at most. null: not known. */
+export function doingNow(s, i) {
+  const says = i.doing?.[i.step] ?? [stepsOf(s, i)[i.step]?.does ?? null];
+  return says[Math.min(says.length - 1, Math.floor((s.now - (i.stepSince ?? i.since)) / 10_000))];
+}
+
+/** What happened since the person last looked: { finished, failed, decided, suggested }, the newest first. */
+export function news(s, project) {
+  const at = s.settings.lastVisit ?? Infinity, fresh = (x) => inProject(project)(x) && (x.doneAt ?? x.since ?? x.at) > at;
+  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && fresh(i)) };
+}
+
+/** Issues and projects with these words in them, open ones first. */
+export function search(s, text) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean), order = ["needs", "working", "queued", "suggested", "done", "dropped"];
+  const has = (...said) => words.every((w) => said.filter(Boolean).join(" ").toLowerCase().includes(w));
+  return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
+}
+
+/** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
+export function draft(s, project, text) {
+  const said = text.trim().replace(/\s+/g, " ");
+  const line = said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, "");
+  const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  const best = goalOf(s, project).conditions.map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
+  return { project, title: line.charAt(0).toUpperCase() + line.slice(1, 80), ask: text.trim(), doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
+}
+
+/** "4 min", "3 h", "2 d" since then; "now" under a minute. null: not known. */
+export function since(s, at) {
+  if (at === null) return null;
+  const min = Math.floor((s.now - at) / MIN);
+  return min < 1 ? "now" : min < 60 ? `${min} min` : min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`;
+}
+
+// ---------- the line ----------
+
+/** An Order's name taken apart: "my-app#4" is number 4 in the queue of my-app, "#4" one in the queue that SIA shares with its projects. */
+export function orderOf(name) {
+  const m = /^([a-z0-9-]*)#(\d+)$/.exec(name ?? "");
+  return m && { queue: m[1], n: Number(m[2]) };
+}
+
+/**
+ * The issues with their places in line. SIA takes its shared queue first, then the projects' own by name; in each what the person put
+ * first, the last one so named before the others, and then the lowest number. What waits for something comes last.
+ */
+export function ranked(issues) {
+  const at = (i) => [Number(i.waitsFor !== null), orderOf(i.label)?.queue ?? "", i.first === null ? Infinity : -i.first, i.n ?? Infinity];
+  const before = (a, b) => at(a).reduce((sum, x, k) => sum || (x < at(b)[k] ? -1 : Number(x > at(b)[k])), 0);
+  const line = issues.filter((i) => i.state === "queued").sort(before);
+  return issues.map((i) => ({ ...i, rank: i.state === "queued" ? line.indexOf(i) + 1 : null }));
+}
+
+// ---------- what a move makes of it ----------
+
+export const HAS_ANSWERS = "It has all its answers, and goes on when an agent is free.";
+
+const NOTHING_NOW = { need: null, by: null, doing: null, waitsFor: null, held: null, first: null, partWay: null };
+const to = (state, more = {}) => (i, m) => ({ ...i, ...NOTHING_NOW, state, since: m.at, ...more });
+const inLine = to("queued");
+const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] } })(i, m);
+const goesOn = (i, m) => (m.was.partWay === null ? inLine : atWork)(i, m);
+const drop = to("dropped");
+
+/**
+ * What each move makes of an issue: [as long as the issue is so, SIA's records do not show the move yet; what it is then]. null: it is
+ * no entry any more. `m.was` is the issue as the person saw it when they clicked.
+ */
+const EFFECTS = {
+  answer: [(i, m) => i.need?.item?.digest === m.body.digest, (i, m) => (i.key.startsWith("item:") ? null : !m.was.need.item.starts ? atWork(i, m) : m.url.endsWith("/accept") ? inLine(i, m) : drop(i, m))],
+  accept: [(i) => i.state === "suggested", goesOn],
+  retry: [(i) => i.state === "needs", goesOn],
+  dismiss: [(i) => !["done", "dropped"].includes(i.state), drop],
+  drop: [(i) => !["done", "dropped"].includes(i.state), drop],
+  hold: [(i) => ["queued", "working"].includes(i.state), (i, m) => to("suggested", { held: m.at })(i, m)],
+  restore: [(i) => i.state === "dropped", to("suggested")],
+  first: [(i, m) => i.state === "queued" && i.first === m.was.first, (i, m) => ({ ...i, first: m.at })],
+};
+
+const pausedBy = (s) => s.settings.paused?.by === "you";
+
+/** Whether SIA's records show a move that was sent. What they do not hold, or could not be read, shows nothing. */
+export function shows(s, m) {
+  if (m.name === "pause") return pausedBy(s);
+  if (m.name === "unpause") return s.settings.paused === false;
+  if (m.name === "ask") return s.issues.some((i) => (m.made ? i.key === m.made : m.phase !== "waiting" && i.title === m.body.title && i.ask === m.body.body));
+  if (m.name === "answer") return !s.trouble.some((t) => t.what === "inbox") && !s.issues.some((i) => EFFECTS.answer[0](i, m));
+  const issue = find(s, m);
+  return issue !== null && !EFFECTS[m.name][0](issue, m);
+}
+
+/** What the person asked for, before SIA's records have an issue for it. */
+const asked = (s, m) => ({
+  ...BLANK, key: m.key, label: m.made ?? "", n: orderOf(m.made)?.n ?? null, project: m.project, title: m.title, ask: m.body.body, state: m.body.approve ? "queued" : "suggested", since: m.at, tries: 0,
+  from: { who: "you", why: null, run: null, issue: null, name: null }, line: s.projects.find((p) => p.id === m.project)?.lines[0] ?? null,
+});
+
+function put(s, m) {
+  if (m.phase === "failed") return { ...s, issues: s.issues.map((i) => (i.key === m.key ? { ...i, move: m } : i)) };
+  if (shows(s, m)) return s;
+  if (m.name === "pause") return { ...s, settings: { ...s.settings, paused: { by: "you", since: m.at, why: m.text || null } } };
+  if (m.name === "unpause") return { ...s, settings: { ...s.settings, paused: false } };
+  const moved = (i) => ({ ...i, can: [], move: m });
+  if (m.name === "ask") return { ...s, issues: [...s.issues, moved(asked(s, m))] };
+  return { ...s, issues: s.issues.flatMap((i) => (i.key === m.key ? (EFFECTS[m.name][1](i, m) ?? []) : i)).map((i) => (i.key === m.key ? moved(i) : i)) };
+}
+
+/**
+ * The state as the person sees it: `base`, what SIA's records say, with the moves on top that they do not show yet. An issue has its move
+ * as `move`, and takes no other one while that is under way. The ones that did not reach SIA change nothing, and say why.
+ */
+export function after(base, moves) {
+  const s = moves.reduce(put, base);
+  return { ...s, issues: ranked(s.issues.map((i) => ({ move: null, ...i }))), moves };
+}

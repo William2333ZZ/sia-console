@@ -36,6 +36,12 @@ if (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/contents\/GOAL\.md$/.test(args[1
   process.stdout.write(JSON.stringify({ data: { repository: { open: list("open", "OPEN", repo.open ?? []), closed: list("closed", "CLOSED", repo.closed ?? []) } } }));
 } else if (args[0] === "issue" && args[1] === "list") {
   process.stdout.write(JSON.stringify(s.issues));
+} else if (args[0] === "issue" && args[1] === "view") {
+  const repo = (s.repos ?? {})[args.find((a) => a.startsWith("--repo=")).slice("--repo=".length)];
+  if (!repo || repo.error) fail(repo?.error ?? "GraphQL: Could not resolve to a Repository");
+  const found = [...(repo.open ?? []), ...(repo.closed ?? [])].find((n) => n.number === Number(args[2]));
+  if (!found) fail(`GraphQL: Could not resolve to an issue or pull request with the number of ${args[2]}.`);
+  process.stdout.write(JSON.stringify({ title: `Issue ${found.number}`, body: "", ...found, labels: undefined }));
 } else if (args[0] === "issue" && args[1] === "create") {
   if (s.createError) fail(s.createError);
   const repo = args.find((a) => a.startsWith("--repo=")).slice("--repo=".length);

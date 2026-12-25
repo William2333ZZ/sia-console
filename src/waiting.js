@@ -16,6 +16,8 @@ export const OLD_SIA = "This SIA is too old for the console to know what waits f
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v) => Number.isSafeInteger(v) && v >= 0;
+const isEmpty = (v) => v === undefined || v === null || (typeof v === "string" && !v.trim());
+const ORDER = /^(?:[a-z0-9][a-z0-9-]*)?#[1-9]\d{0,8}$/;
 
 /** null when the text may be handed to the command as one argument; otherwise why not. */
 function textProblem(text, what) {
@@ -33,15 +35,17 @@ function textProblem(text, what) {
 export function siaCommand(action, body) {
   const b = isObj(body) ? body : {};
   const number = () => (isNumber(b.n) ? null : "The number must be a whole number.");
+  const order = () => (typeof b.order === "string" && ORDER.test(b.order) ? null : "The name of the Order must look like #4 or my-app#4.");
+  const name = String(b.order).replace(/^#/, ""); // SIA's own are written without the mark, as in `sia approve 4`
   const confirmed = (what) => (b.confirm === true ? null : `${what} needs the confirmation click.`);
   const done = (error, args) => (error ? { error } : { args });
+  /** Words that may be left out: the argument list without them, or with them after `...before`. */
+  const maybe = (error, args, text, what, ...before) => (error || isEmpty(text) ? done(error, args) : done(textProblem(text, what), [...args, ...before, text]));
   switch (action) {
     case "answer":
       return done(number() ?? textProblem(b.text, "The answer"), ["answer", String(b.n), b.text]);
-    case "accept": {
-      const note = b.note === undefined || b.note === null || (typeof b.note === "string" && !b.note.trim()) ? null : b.note;
-      return done(number() ?? (note === null ? null : textProblem(note, "The note")), note === null ? ["accept", String(b.n)] : ["accept", String(b.n), note]);
-    }
+    case "accept":
+      return maybe(number(), ["accept", String(b.n)], b.note, "The note");
     case "reject":
       return done(number() ?? textProblem(b.reason, "The reason for rejecting"), ["reject", String(b.n), b.reason]);
     case "stop":
@@ -50,6 +54,17 @@ export function siaCommand(action, body) {
       return done(number(), ["resume", String(b.n)]);
     case "abandon":
       return done(number() ?? confirmed("Abandon"), ["abandon", String(b.n)]);
+    case "approve":
+      return maybe(order(), ["approve", name], b.note, "The note", "--note");
+    case "drop":
+      return maybe(order(), ["order", "drop", name], b.reason, "The reason");
+    case "hold":
+    case "back":
+    case "first":
+      return done(order(), ["order", action, name]);
+    case "pause":
+      if (typeof b.paused !== "boolean") return { error: "Say whether to pause or to go on." };
+      return b.paused ? maybe(null, ["pause"], b.why, "The reason") : { args: ["unpause"] };
     default:
       return { error: "Not a command the console runs." };
   }
@@ -150,6 +165,8 @@ const PLACE = "order:place";
 const NEEDS_CONFIRM = ["stop", "abandon"];
 /** The actions on one inbox item. */
 export const ON_ITEM = Object.values(TAKES).flat();
+/** The actions on one Order, and the pause: what came to SIA with them. */
+export const ON_ORDER = ["approve", "drop", "hold", "back", "first", "pause"];
 /** Where on the page an action was clicked, which is where the page says how it went. */
 export const placeOf = (action, n) => (ON_ITEM.includes(action) ? `item-${n}` : ["resume", "abandon"].includes(action) ? `run-${n}` : action);
 const sameConfirm = (a, b) => a !== null && b !== null && a.action === b.action && a.n === b.n;

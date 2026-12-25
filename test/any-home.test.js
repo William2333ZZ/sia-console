@@ -71,7 +71,7 @@ test("an Order on such a home is filed with sia order add; the text goes through
   fresh();
   const s = await boot(LOCAL);
   const r = await post(s.port, "/api/waiting/order", { repo: "my-app", where: null, title: "--home=/x $(id)", body: "What: `x`\nDone when: it shows" });
-  assert.deepEqual([r.status, r.json()], [200, { result: "Opened: #7. It is not approved yet; to approve it, write `sia approve 7`." }]);
+  assert.deepEqual([r.status, r.json()], [200, { result: "Opened: #7. It is not approved yet; to approve it, write `sia approve 7`.", order: "#7" }]);
   const [order] = siaOrders();
   assert.deepEqual([order.project, order.title, order.body, order.mode], ["my-app", "--home=/x $(id)", "What: `x`\nDone when: it shows", 0o600]);
   assert.equal(existsSync(order.file), false);

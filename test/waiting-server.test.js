@@ -58,28 +58,36 @@ const click = async (port, action, body) => post(port, action, { ...body, digest
 
 // One valid request per route: every refusal below is tried against each of them.
 const ROUTES = {
-  list: {},
-  answer: { n: 12, text: "Use SQLite." },
-  accept: { n: 14 },
-  reject: { n: 13, reason: "keep the clause" },
-  stop: { confirm: true },
-  resume: { n: 310 },
-  abandon: { n: 310, confirm: true },
-  order: { repo: "o/sia", where: "o/sia", title: "Add a legend", body: "What: a legend" },
+  "waiting/list": {},
+  "waiting/answer": { n: 12, text: "Use SQLite." },
+  "waiting/accept": { n: 14 },
+  "waiting/reject": { n: 13, reason: "keep the clause" },
+  "waiting/stop": { confirm: true },
+  "waiting/resume": { n: 310 },
+  "waiting/abandon": { n: 310, confirm: true },
+  "waiting/order": { repo: "o/sia", where: "o/sia", title: "Add a legend", body: "What: a legend" },
+  "order/approve": { order: "#4", digest: "x" },
+  "order/drop": { order: "#4", digest: "x" },
+  "order/hold": { order: "#4", digest: "x" },
+  "order/back": { order: "#4", digest: "x" },
+  "order/first": { order: "#4", digest: "x" },
+  pause: { paused: true },
 };
 
-for (const [action, body] of Object.entries(ROUTES)) {
-  test(`${action}: a request without the page's Origin is refused and runs nothing`, async () => {
+for (const [route, body] of Object.entries(ROUTES)) {
+  test(`${route}: a request without the page's Origin is refused and runs nothing`, async () => {
     fresh();
     const s = await boot();
-    const raw = (headers) => request(s.port, { method: "POST", path: `/api/waiting/${action}`, body, headers: { "Content-Type": "application/json", ...headers } });
+    const path = `/api/${route}`;
+    const raw = (headers, sent = body) => request(s.port, { method: "POST", path, body: sent, headers: { "Content-Type": "application/json", ...headers } });
+    const Origin = `http://127.0.0.1:${s.port}`;
     assert.equal((await raw({})).status, 403, "no Origin");
     assert.equal((await raw({ Origin: "http://evil.com" })).status, 403, "another site");
     assert.equal((await raw({ Origin: "null" })).status, 403, "a sandboxed frame");
-    assert.equal((await raw({ Origin: `http://127.0.0.1:${s.port}`, Host: "evil.com" })).status, 403, "another Host");
-    assert.equal((await post(s.port, action, JSON.stringify(body), { "Content-Type": "text/plain" })).status, 415, "a plain form post");
-    assert.equal((await post(s.port, action, "{oops")).status, 400, "not JSON");
-    assert.equal((await request(s.port, { path: `/api/waiting/${action}`, headers: { Origin: `http://127.0.0.1:${s.port}` } })).status, 405, "GET");
+    assert.equal((await raw({ Origin, Host: "evil.com" })).status, 403, "another Host");
+    assert.equal((await raw({ Origin, "Content-Type": "text/plain" })).status, 415, "a plain form post");
+    assert.equal((await raw({ Origin }, "{oops")).status, 400, "not JSON");
+    assert.equal((await request(s.port, { path, headers: { Origin } })).status, 405, "GET");
     assert.deepEqual(siaCalls(), [], "sia was never run");
     assert.deepEqual(calls("gh-calls.jsonl"), [], "gh was never run");
   });
@@ -292,7 +300,7 @@ test("an Order is filed with gh in the chosen project's repository, without labe
   const s = await boot();
   const r = await post(s.port, "order", { repo: "o/console", where: "o/console", title: " Add a legend ", body: "What: a legend\nDone when: it shows" });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json(), { result: "Filed o/console#42. It is not approved: it has to be approved before work starts.", url: "https://github.com/o/console/issues/42" });
+  assert.deepEqual(r.json(), { result: "Filed o/console#42. It is not approved: it has to be approved before work starts.", order: null, url: "https://github.com/o/console/issues/42" });
   assert.deepEqual(ghCreates(), [["issue", "create", "--repo=o/console", "--title=Add a legend", "--body=What: a legend\nDone when: it shows"]]);
   assert.deepEqual(calls("gh-calls.jsonl").length, 1, "one gh call: nothing approves, labels or edits");
   assert.deepEqual(siaCalls(), [], "placing an Order runs no sia command");

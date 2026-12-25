@@ -53,14 +53,14 @@ export function door({ fetch, storage, pause, onLock }) {
 
   /**
    * Asks the server, with the key. While the server does not know the page, what only reads waits until it does; a click ends with
-   * the server's answer, so that nothing a person asked for happens later by itself.
+   * the server's answer, so that nothing a person asked for happens later by itself. `keepalive`: the page may close before the answer.
    */
-  async function ask(url, { body, waits = body === undefined } = {}) {
+  async function ask(url, { body, waits = body === undefined, keepalive = false } = {}) {
     for (;;) {
       const key = current();
       const headers = key ? { [KEY_HEADER]: key } : {};
       const post = body === undefined ? { headers } : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
-      const res = await fetch(url, { cache: "no-store", ...post });
+      const res = await fetch(url, { cache: "no-store", keepalive, ...post });
       if (res.status !== 401) {
         // 503: the data is not there yet, and the server says so only to a page that it knows
         if ((res.ok || res.status === 503) && key && key === tried) keep(key);

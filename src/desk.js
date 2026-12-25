@@ -6,15 +6,10 @@ import { SIA_ITSELF, projectLabel } from "./projects.js";
 import { standing } from "./issues.js";
 import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf } from "./desk-lines.js";
 import { and, askedBy, handedUpAs, issueView, waitingAlone } from "./desk-issue.js";
+import { orderOf, ranked } from "./work.js";
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const orNull = (text) => text || null;
-
-/** An Order's name taken apart: "my-app#4" is number 4 in the queue of my-app, "#4" one in the queue that SIA shares with its projects. */
-function orderOf(name) {
-  const m = /^([a-z0-9-]*)#(\d+)$/.exec(name ?? "");
-  return m && { queue: m[1], n: Number(m[2]) };
-}
 
 const isAbout = (item, order, run) => (item.order !== null && item.order === order) || (item.run !== null && item.run === run);
 
@@ -48,9 +43,11 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   inbox   { items, handedUp, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
  *   home    { serial, places, about, goalRepo } as readHome gives them
+ *   pause   { since, why } while the person's own pause lasts, or null
+ *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, home, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, home, pause = null, able = {}, visit = null, now }) {
   const vm = viewOf(live, now);
   const [runs, lines, facts] = [runsIn(live, vm), linesOf(live, vm), live?.desk ?? null];
   const all = allIssues(issues, runs, inbox.items, home.serial);
@@ -62,7 +59,7 @@ export function desk({ issues, live, inbox, trees = {}, home, visit = null, now 
     const item = [...open].find((it) => isAbout(it, issue.order, issue.run?.id));
     open.delete(item);
     const place = placed(project);
-    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, serial: home.serial, nameOf }), ...(place.unsure && { unsure: place.unsure }) };
+    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && !home.serial }, nameOf }), ...(place.unsure && { unsure: place.unsure }) };
   });
 
   const ofOrder = (order) => shown.find((i) => order && i.label === order) ?? null;
@@ -71,7 +68,7 @@ export function desk({ issues, live, inbox, trees = {}, home, visit = null, now 
   const waiting = [
     ...[...open].map((item) => {
       const [need, place] = [askedBy(item), placed(projectOf(item.order, item.run))];
-      return waitingAlone({ key: `item:${item.n}`, label: item.order ?? "", n: orderOf(item.order)?.n ?? null, title: item.kind === "question" ? need.text.split("\n")[0] : item.about || need.text, since: toMs(facts?.asked?.[item.n]), need, line: lines.forProject(place.project), ...place });
+      return waitingAlone({ can: able.answer && need.item.takes.length ? ["answer"] : [], key: `item:${item.n}`, label: item.order ?? "", n: orderOf(item.order)?.n ?? null, title: item.kind === "question" ? need.text.split("\n")[0] : item.about || need.text, since: toMs(facts?.asked?.[item.n]), need, line: lines.forProject(place.project), ...place });
     }),
     ...list(inbox.handedUp).map((m) => {
       const need = handedUpAs(m);
@@ -84,24 +81,16 @@ export function desk({ issues, live, inbox, trees = {}, home, visit = null, now 
   const issueOf = (run) => out.find((i) => i.key === `run:${run}` || (i.label && i.label === runs.get(run)?.order)) ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, issueOf }),
+    projects: projectsOf({ issues, trees, home, out, lines, issueOf, able }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || out.some((i) => i.line === l.id)),
     agents: list(live?.seats).map((s) => ({ id: `a${s.id}`, name: `Agent ${s.id}`, role: null, program: harnessLabel(s.harness) })),
     work: workOf({ live, vm, runs, lines, issueOf }),
     issues: out,
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
-    settings: settingsOf(vm, live, visit),
+    settings: settingsOf(vm, live, pause, visit),
     found: [],
     trouble: troubleOf({ issues, inbox, trees, vm, live, facts }),
   };
-}
-
-/** The order in which SIA takes what is approved: its shared queue first, then the projects' own by name, in each the lowest number first. What waits for something comes last. */
-function ranked(all) {
-  const at = (i) => [Number(i.waitsFor !== null), orderOf(i.label)?.queue ?? "", i.n ?? 0];
-  const before = (a, b) => at(a).reduce((sum, x, k) => sum || (x < at(b)[k] ? -1 : Number(x > at(b)[k])), 0);
-  const line = all.filter((i) => i.state === "queued").sort(before);
-  return all.map((i) => (line.includes(i) ? { ...i, rank: line.indexOf(i) + 1 } : i));
 }
 
 /**
@@ -131,7 +120,7 @@ function workOf({ live, vm, runs, lines, issueOf }) {
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
 
-function projectsOf({ issues, trees, home, out, lines, issueOf }) {
+function projectsOf({ issues, trees, home, out, lines, issueOf, able }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
@@ -162,7 +151,7 @@ function projectsOf({ issues, trees, home, out, lines, issueOf }) {
       closedSince: toMs(read?.closedSince),
       at: toMs(read?.at),
       place: place ? { id: place.id, where: place.where } : null,
-      can: place ? ["ask"] : [],
+      can: [...(place && able.ask ? ["ask", ...(able.approve ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : [])],
     };
   });
 }
@@ -184,16 +173,17 @@ function decisionOf({ at, by, did, order, of, run, title, why, said, overruled }
 }
 
 /** What the page says of all of SIA. A plan's use counts only while it is known now, for a program that an agent works with. */
-function settingsOf(vm, live, visit) {
+function settingsOf(vm, live, pause, visit) {
   const programs = [...new Set(list(live?.seats).map((s) => s.harness))];
   const resets = ({ harness }) => list(live.capacity).find((c) => c?.harness === harness)?.resets_at ?? "";
   const when = (c) => (resets(c).slice(0, 10) === String(live.generated_at).slice(0, 10) ? formatClock(resets(c)) : formatDateTime(resets(c)));
   const plans = (vm?.capacities ?? []).filter((c) => programs.includes(c.harness) && !c.old && c.percent !== null).sort((a, b) => b.percent - a.percent);
   const usedUp = plans.filter((c) => c.percent >= 100).sort((a, b) => toMs(resets(a)) - toMs(resets(b)));
   const known = Boolean(vm?.seatsKnown);
+  const byItself = known ? programs.length > 0 && programs.every((p) => vm.paused.some((x) => x.key === p)) : null; // after failures in a row
   return {
     atOnce: known ? list(live.seats).length : null,
-    paused: known ? programs.length > 0 && programs.every((p) => vm.paused.some((x) => x.key === p)) : null,
+    paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },
     stopped: usedUp.length && usedUp.length === programs.length ? { why: `The plan of ${and(usedUp.map((c) => c.harnessLabel))} is used up.`, until: when(usedUp[0]) } : null,
     lastVisit: visit,
     plan: plans.length ? { used: plans[0].percent, resets: when(plans[0]), program: plans[0].harnessLabel } : null,

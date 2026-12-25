@@ -42,6 +42,16 @@ test("held: approved, and SIA does not take it yet", () => {
   assert.equal(stands({ approval: "locked", labels: ["sia-spec"] }), "held spec", "a spec is approved, and the Orders split from it are what SIA takes");
 });
 
+test("on hold: the person took their yes back, and it is no failure and no question to them", () => {
+  assert.equal(stands({ onHold: true }), "on-hold");
+  assert.equal(stands({ onHold: true, labels: ["sia-failed"], run: over("failed") }), "on-hold");
+  assert.equal(stands({ onHold: true, run: { state: "stopped", carriesOn: false } }), "on-hold", "its Run is kept part-way");
+  assert.equal(stands({ onHold: true, approval: "approved", run: running }), "in-progress", "the Run is still being stopped");
+  assert.equal(stands({ onHold: true, approval: "approved" }), "up-next", "they said yes again");
+  assert.equal(stands({ onHold: true, items: [{ n: 14, kind: "question" }] }), "needs-you question 14");
+  assert.equal(stands({ onHold: true, open: false, closedAs: "not_planned" }), "closed not_planned");
+});
+
 test("failed: the last Run did not do it, and nobody approved it again", () => {
   assert.equal(stands({ labels: ["ready-for-agent", "sia-failed"], run: over("failed") }), "failed");
   assert.equal(stands({ run: over("failed") }), "failed", "SIA could not add the label yet");

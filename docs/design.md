@@ -344,7 +344,9 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
       "opened": "…", "changed": "…", "closed": null,           // null: not recorded, or not closed
       "url": "…",                       // null when it has none
       "from": null,                     // the Run that filed it as a follow-up
+      "digest": "…",                    // stands for the title and the whole text. A move on the issue sends it back
       "approved": "…",                  // since when it is approved. null: it is not, or the home does not say when
+      "held": null, "first": null,      // since when the person holds it, or had it put before the others. An older SIA writes neither
       "run": { "id": "a-0315", "state": "running" },           // its newest; null when it had none, or that is not known (`runs`)
       "stands": { "state": "held", "why": "blocked", "on": ["#3"] }
     }],
@@ -361,14 +363,16 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
 
 | `state` | `why`, with what `on` names | From |
 |---|---|---|
-| `needs-you` | `question`, `approval`: the numbers of the inbox items. `kernel-change`, `stopped`, `resume` | An open inbox item names the Order or its Run; `kernel_waiting`; a stopped Run that SIA does not carry on; one with all its answers, in a home that does one Run at a time |
+| `needs-you` | `question`, `approval`: the numbers of the inbox items | An open inbox item names the Order or its Run |
+| `on-hold` | | The person holds it (`held`), and its Run is stopped, or it is not approved and no Run is at work |
+| `needs-you` | `kernel-change`, `stopped`, `resume` | `kernel_waiting`; a stopped Run that SIA does not carry on; one with all its answers, in a home that does one Run at a time |
 | `in-progress` | none, `answered`, `paused` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told |
 | `done` | | Closed, and its last Run succeeded |
 | `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA also closes as completed what the person refused |
 | `outside` | | Its author is neither the owner of the repository nor in `github.trusted_authors`. SIA acts as if it were not there |
 | `not-known` | `runs`, `inbox`, `approvals`: which of them would tell | One of them could not be read, and the state depends on it |
 | `held` | `blocked`: Orders. `source`: a Run. `project`: a name. `spec` | Approved, but an Order before it is open, the Run that filed it is not over, or its project is not registered. A spec is never taken itself, only the Orders split from it |
-| `up-next` | | Approved. SIA takes the lowest number first |
+| `up-next` | | Approved. SIA takes the lowest number first, and before all others what the person put first, the last one so named leading |
 | `failed` | | Not approved, and its last Run failed or it has `sia-failed` |
 | `unsorted` | | Not approved, with `needs-triage` and no other label of triage |
 | `not-approved` | | Not approved |
@@ -411,7 +415,8 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 ## The whole as one state
 
 `POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything a page needs to show projects
-and issues. No page uses it yet. `desk()` in `src/desk.js` makes it of the answers above and is pure; `server/desk.js` gathers them. The
+and issues. The answer has a `tag`. A page that sends it back as `have` hears only `{"same": true, "now": …}` as long as nothing else
+changed: the server still reads the records, and a large state is neither sent nor drawn again. No page uses it yet. `desk()` in `src/desk.js` makes it of the answers above and is pure; `server/desk.js` gathers them. The
 answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
 most every 30 seconds, and the state has what the last look saw.
 
@@ -430,7 +435,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
-    "place": { "id": "my-app", "where": null }, "can": ["ask"]      // where an Order for it goes, as `POST /api/waiting/order` takes it
+    "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it
+    "can": ["ask", "pause", "unpause"]  // "later" as well where asking starts the work, so that keeping it for later is a choice
   }],
   "issues": [{
     "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
@@ -439,16 +445,19 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "state": "needs",                   // suggested | queued | working | needs | done | dropped
     "unsure": null,                     // what is not known about where it stands, in words
     "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
-    "can": ["answer"],                  // the moves that SIA can carry out for it now. A page offers no other
+    "can": ["answer", "drop"],          // the moves that SIA can carry out for it now ("Moves"). A page offers no other
+    "digest": "…",                      // of the title and the text. null: they are not known, and no move on the Order is offered
+    "partWay": null,                    // the number of the Run that `accept` or `retry` goes on with. SIA takes no words with that
     "need": {                           // only when it needs the person
       "kind": "question",               // question | review (a finished change) | failed
       "text": "…", "why": "…",
       "options": ["…"], "lean": "…",    // lean: what the agent would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all of the inbox item, to show before a click counts; marked: as in "The inbox"
-      "item": { "n": 14, "digest": "…", "takes": ["answer"] },      // what a click answers. ["accept", "reject"]: the first and the
-                                        // second of the options, and SIA asks for a reason to reject. []: it takes no answer
-      "run": 315, "pull": null },       // run: for `sia resume`. pull: { name, url } of a pull request left to the person
+      "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
+                                        // first and the second of the options, and SIA asks for a reason to reject. []: it takes no
+                                        // answer. starts: a yes starts the work, and a no ends it
+      "pull": null },                   // { name, url } of a pull request left to the person
     "waitsFor": null,                   // why an approved one is not taken yet
     "from": { "who": "sia", "why": "…", "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with their name
     "line": "default", "step": 1, "stepSince": 0, "by": "a1",       // by: an agent, or sia. step: the place in the Line's steps
@@ -459,7 +468,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "review": { "by": "a1", "says": null, "rounds": 1 },            // a reviewer passed it. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
-    "doneWhen": null, "serves": null, "meets": null, "held": null,  // SIA does not record these
+    "held": null, "first": null,        // since when the person holds it, or had it put at the front of the line
+    "doneWhen": null, "serves": null, "meets": null,                // SIA does not record these
     "log": [{ "at": 0, "who": "a1", "text": "…", "kind": "step" }]  // kind: state | step | review | question
   }],
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
@@ -472,14 +482,16 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
     "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
-  "settings": { "atOnce": 2, "paused": false, "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
+  "settings": { "atOnce": 2,
+    "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
+    "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "found": [],
   "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0 }]             // since when it is not known any more. null: it never was
 }
 ```
 
 `standing()` still says where an issue stands; the page has fewer names for it. `up-next` and `held` are `queued`, `unsorted` and
-`not-approved` are `suggested`, `failed` and `needs-you` are `needs`, and `closed` is `dropped`. `outside` is only counted. One that is
+`not-approved` and `on-hold` are `suggested`, `failed` and `needs-you` are `needs`, and `closed` is `dropped`. `outside` is only counted. One that is
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
 
@@ -494,6 +506,61 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 - **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
   when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
+
+## Moves
+
+A move is something that a person does with an issue. `src/moves.js` has what each one sends, `siaCommand()` in `src/waiting.js` the one
+command that the server runs for it, with an argument list and never a shell.
+
+| Move | Where the Order stands | Request | Command |
+|---|---|---|---|
+| `answer` | `needs-you` with an item | `/api/waiting/answer`, `accept` or `reject`, as the item takes it | `sia answer`, `accept`, `reject` |
+| `accept` | `not-approved`, `unsorted`, `on-hold` | `/api/order/approve` `{order, digest, note?}` | `sia approve 4 --note "…"` |
+| `retry` | `failed` | the same | the same |
+| `accept`, `retry` | its Run stands part-way | `/api/waiting/resume` `{n}` | `sia resume 315` |
+| `dismiss`, `drop` | anywhere but closed | `/api/order/drop` `{order, digest, reason?}` | `sia order drop 4 "…"` |
+| `hold` | `up-next`, `held`, a Run at work | `/api/order/hold` `{order, digest}` | `sia order hold 4` |
+| `first` | `up-next` | `/api/order/first` `{order, digest}` | `sia order first 4` |
+| `restore` | `closed` as `not_planned` | `/api/order/back` `{order, digest}` | `sia order back 4` |
+| `ask` | | `/api/waiting/order`, with `approve: true` where asking starts the work | `sia order add` or `gh issue create`, then `sia approve` |
+| `pause`, `unpause` | | `/api/pause` `{paused, why?}` | `sia pause "…"`, `sia unpause` |
+
+- **`can` has exactly what is possible now**: for this Order, by the table in SIA's operator guide; in this home, which does one Run at a
+  time or more; with this SIA. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
+  together. That is asked once, and again when another Kernel answers for the home (`server/orders.js`). An older SIA can still answer,
+  approve and resume, and end a pause.
+- **A move counts only for the text that the page showed.** The server reads that one issue again, from the home or from GitHub, and
+  refuses (409) when it is gone or its digest is another one. When GitHub does not answer, `drop` and `hold` go through, as they only
+  stop work, and the others are refused.
+- **Commands run one after the other**, in the order in which they came. `sia stop` alone waits for none.
+- **The page does not approve Orders.** `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
+  failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a
+  Run that stands part-way is no approval.
+- `ask` answers with SIA's name for the new Order, as `order`. When it was filed and not approved, the answer is an error that says so.
+
+### The life of a move
+
+```
+clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, or 60 s)──▶ gone
+   └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it)──▶ gone, or after 20 s failed
+                     └─refused─▶ failed, until the person tries again or puts it away
+```
+
+`createStore()` in `src/store.js` holds the last state of the server, and on top of it the moves that this does not show yet. A page draws
+`after(state, moves)` of `src/work.js`, so a click shows at once and the records replace it.
+
+- `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
+  have and what the server would refuse for its text. An issue takes one move at a time.
+- Undo works as long as nothing was sent, and is `false` after that. `pause` and `unpause` are sent at once, and each is the undo of the
+  other.
+- Moves are sent one after the other. `flush()` is for a page that closes: it sends at once what still waits, in requests that outlive
+  the page. They cannot be undone then.
+- A move that failed changes nothing, and stays in `state.moves` and as `move` on its issue, with its words (`text`) and the reason
+  (`why`). It is never sent again by itself.
+- When the server went away while a move was sent, nobody knows whether SIA has it. The records tell, once they can be read: it counts
+  as taken when they show it, and as failed when they do not within 20 seconds.
+- The state is read every five seconds while the page is seen, and right after each move. When that fails, the last good one stays, and
+  `trouble` has `{ "what": "server", "since": … }`. Before the first one `asOf` is null, and what is empty is not known.
 
 ## The leader
 
