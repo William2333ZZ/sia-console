@@ -1,7 +1,8 @@
 // The looks at the folders of a project, on a small home made here: what one sees, and that a big project does not keep the computer busy.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { worktreeLooks } from "../server/worktrees.js";
 import { put, tempDir } from "./start.js";
@@ -88,8 +89,11 @@ test("a look that never ends is answered in time, does not start again while it 
       return false;
     }
   };
+  put(join(dir, "well"), "");
+  execFileSync(bin); // macOS looks at a new program before its first start. On a busy computer that alone takes seconds
+  for (const file of ["well", "pids"]) rmSync(join(dir, file));
   let clock = 0;
-  const { look } = worktreeLooks({ home: "/h", env: process.env, python: bin, now: () => clock, timeoutMs: 3000, graceMs: 300 }); // macOS takes its time to start a new program
+  const { look } = worktreeLooks({ home: "/h", env: process.env, python: bin, now: () => clock, timeoutMs: 3000, graceMs: 300 });
   await assert.rejects(look("my-app", null), /took too long/);
   clock = 1_000_000;
   await assert.rejects(look("my-app", null), /took too long/, "the first one does not end at the first word, and there is no second beside it");
