@@ -46,8 +46,8 @@ export const nameOf = (i) => i.label || `“${i.title.length > 40 ? `${i.title.s
 export const stepsOf = (s, i) => s.lines.find((l) => l.id === i.line)?.steps ?? [];
 
 function stepState(i, k) {
-  if (i.state === "done" || k < i.step) return "done";
-  if (k > i.step || !["working", "needs"].includes(i.state)) return "todo";
+  if (i.state === "done" || (i.step !== null && k < i.step)) return "done";
+  if (k !== i.step || !["working", "needs"].includes(i.state)) return "todo";
   if (i.state === "working") return "now";
   return { failed: "failed", review: "done" }[i.need.kind] ?? "wait";
 }

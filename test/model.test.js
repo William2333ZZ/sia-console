@@ -56,7 +56,8 @@ test("a Line: its steps with what each does, in the Line's own words where it ha
   assert.deepEqual(lines.slice(2).map((l) => [l.label, l.error, l.stations.length]), [["odd", "its file cannot be read", 0], ["Line not known", "The data has no Stations for it", 0]]);
   assert.equal(lineOfRun(one({}), lines), lines[0]);
   assert.equal(lineOfRun(one({ agency: "sia", line_copy: 2 }), lines), lines[1]);
-  for (const over of [{ line: "odd" }, { line_copy: 9 }, { agency: "" }, { category: "picking" }]) assert.equal(lineOfRun(one(over), lines), null, JSON.stringify(over));
+  assert.equal(lineOfRun(one({ line: "odd" }), lines), lines[2], "a Line that cannot be read is still the one that the Run is on");
+  for (const over of [{ line: "gone" }, { line_copy: 9 }, { agency: "" }, { category: "picking" }]) assert.equal(lineOfRun(one(over), lines), null, JSON.stringify(over));
   assert.deepEqual([buildLines(undefined), lineOfRun(one({}), null)], [null, null], "the data does not say which there are");
 });
 

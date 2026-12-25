@@ -115,8 +115,8 @@ function lineKey(category, line) {
   return c !== "" && c !== "line" ? c : str(line).trim() || "default";
 }
 
-/** The Line a Run went over: the same copy of it, as that one had these Stations. null when the data does not have it, or does not say whose work the Run is. */
-export const lineOfRun = (run, lines) => (run.picking || run.agency === "" ? null : lines?.find((l) => l.stations.length > 0 && l.name === run.lineKey && l.copy === run.lineCopy && l.own === (run.agency === "sia"))) ?? null;
+/** The Line a Run went over: the same copy of it, as each copy has Stations of its own. null when the data does not have it, or does not say whose work the Run is. */
+export const lineOfRun = (run, lines) => (run.picking || run.agency === "" ? null : lines?.find((l) => l.name === run.lineKey && l.copy === run.lineCopy && l.own === (run.agency === "sia"))) ?? null;
 
 // ---------- Runs ----------
 

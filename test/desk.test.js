@@ -389,6 +389,10 @@ test("work on a Line or at a station that the data does not describe is there, w
   const kernel = stateOf({ live: liveOf({ runs: [run(5, "#5", "succeeded", visits, { agency: "sia", category: "kernel" })] }) });
   assert.deepEqual([told(kernel)[1], kernel.work[0].line], ["Review 9:10 9:20 back", "kernel"]);
   assert.deepEqual(way("running", ["implement 9:00 9:10", "polish 9:10"]), ["Implement 9:00 9:10 on", "? 9:10 now –"]);
+  const at5 = (visits, over = {}, lines) => pick(by(stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", visits, over)], ...(lines ? { lines } : {}) }) }), "#5"), "line", "step");
+  assert.deepEqual([at5(["implement 9:00 9:10", "polish 9:10"]), at5(["implement 9:00 9:10", "review 9:10"]), at5([])], [null, 1, 0].map((step) => ({ line: "default", step })), "a station that the Line does not have is not its first one");
+  const broken = line({ name: "texts", copy: 1, stations: [], error: "A station has no file." });
+  assert.deepEqual(at5(["write 9:10"], { line: "texts", line_copy: 1 }, [line(), broken]), { line: "texts-1", step: null }, "a Line that cannot be read is still the one that its work is on");
   assert.deepEqual(told(stateOf({ live: liveOf({ runs: [{ ...run(5, "#5", "running", visits), stations: [{ station: "implement", start: "soon", end: null }, { station: "review", start: at("9:10"), end: null }] }] }) })), ["Review 9:10 now –"], "one without its time is left out");
   assert.deepEqual(stateOf({ live: liveOf({ runs: [run(5, "", "running", ["implement 9:00"], { agency: "", title: "" })] }) }).work.map((w) => pick(w, "project", "n", "title")), [{ project: "sia", n: null, title: null }]);
 });

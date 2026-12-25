@@ -84,13 +84,13 @@ export function linesOf(live, vm, runs) {
   const lineWith = (line, stations) => {
     const mine = onLine.get(line.id) ?? [], finished = mine.flatMap((r) => visitsOf(r, stations)).filter((v) => !v.wait && ["on", "back"].includes(v.out));
     const usual = (id) => { const ms = middle(finished.filter((v) => v.station === id).map((v) => v.to - v.from)); return ms === null ? null : Math.round(ms / 6000) / 10; };
-    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }) => ({ id, name, does: orNull(does), usual: usual(id), own: who === "kernel", judges: who === "reviewer" })) };
+    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }) => ({ id, name: name.charAt(0).toUpperCase() + name.slice(1), does: orNull(does), usual: usual(id), own: who === "kernel", judges: who === "reviewer" })) };
   };
   return {
     all: [
       ...known.map(({ l, id }) => lineWith({ id, name: l.own ? `${l.label}, SIA itself` : l.label, what: orNull(l.purpose), unsure: orNull(l.error) }, l.stations)),
       lineWith({ id: KERNEL_LINE, name: "Kernel Line", what: "For changes to SIA's own Kernel.", unsure: "SIA's data does not describe this Line. These are the stations of any work." }, USUAL_STATIONS),
-      { id: NO_LINE, name: "Line not known", what: null, usual: null, steps: [], unsure: "SIA's data does not say which Line this work is on." },
+      { id: NO_LINE, name: "Line not known", what: null, usual: null, steps: [], unsure: "SIA's data does not describe the Line of this work." },
     ],
     forProject: (project) => known.find(({ raw }) => list(raw.agencies).includes(project))?.id ?? NO_LINE,
     forRun,
@@ -99,8 +99,8 @@ export function linesOf(live, vm, runs) {
   };
 }
 
-/** Which station of its Line a Run is at, or was at last, and since when it is there. */
+/** Which station of its Line a Run is at, or was at last, and since when it is there. Without a visit it is the first one. null: the data does not describe the station. */
 export function stepOf(run, line) {
   const last = run?.visits.findLast(isStep);
-  return { step: Math.max(0, line.steps.findIndex((s) => s.id === last?.station)), stepSince: last && !last.end ? toMs(last.start) : null };
+  return { step: last ? placeOf(line.steps, last.station) : 0, stepSince: last && !last.end ? toMs(last.start) : null };
 }
