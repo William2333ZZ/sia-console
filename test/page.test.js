@@ -172,6 +172,14 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("many that wait at one station: the count on the page of the Line leads to the first of the others, by name", async () => {
+    const p = await open({ lines: LINES, config: TWO, hash: "#/line/default", runs: [4, 5, 6].map((n) => run(n, n, "failed", visits(["implement", 60 + n, 40 + n]))) });
+    await p.click("text=2 more wait for you");
+    assert.match(await p.evaluate("document.activeElement.innerText"), /^Order 5\s+Question, /);
+    assert.equal(await p.evaluate("location.hash"), "#/line/default");
+    assert.deepEqual(p.faults, []);
+  });
+
   it("on the phone the bar at the end covers nothing: the last thing of a page stands above it", async () => {
     const p = await open({ lines: LINES, config: TWO, runs: WORK, size: [375, 600] });
     for (const [hash, last, bar] of [["#/line/default", ".stations + .btn", ".low-bar"], ["#/", "main > :last-child", ".low-bar"], ["#/i/%236", "main > :last-child", ".actions"], ["#/i/%232", "main > :last-child", ".actions"]]) {

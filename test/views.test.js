@@ -272,7 +272,7 @@ test("a Line whose stations are not known still has its work, and one whose stat
   for (const x of [at(s, "#/lines").says, at(s, "#/lines").phone]) assert.match(x, /This Line's own file cannot be read\. .*On the Line Title 2 my-app, 8 min/);
   assert.match(at(s, "#/line/website").says, /On It Now Title 2 my-app, 8 min Ask for a Change to This Line… Stations|On It Now Title 2 my-app, 8 min Stations Ask for a Change to This Line… This Line's own file cannot be read\./);
   const lost = floor([working(2, on("website", { step: null }))], wayOf(2, ["0 9 8 on", "? 8 now"], on("website")));
-  for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station (this one|one of them) stands is not known[.:] Title 2/, hash);
+  for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station this one stands is not known\. Title 2/, hash);
   assert.match(at(lost, "#/i/#2").says, /Implement, passed 1 min Review, to come .*At which station it stands now is not known\./);
 });
 
@@ -296,6 +296,21 @@ test("the page of a Line: how it did, its last hours in words, what each station
   const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
   assert.match(busy, /All of the last 8 needed another try\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("every issue that stands on a Line is on its page by name, with what it waits for, whether a station has worked on it or not", () => {
+  const asks = question(1, {}, { since: min(1), begun: min(30) }), begins = failed(4, { since: min(9), step: 0 }), moves = working(5, { step: 1 });
+  const page = (issues, work) => at(stateOf({ projects: [project("my-app")], issues, work }), "#/line/default");
+  const hours = page([asks, begins, moves], wayOf(5, ["0 20 8 on", "1 8 now"])); // no record has a visit of the first two
+  for (const says of [hours.says, hours.phone]) assert.match(says, /3 on it now .*Review Title 5 8 min .*At Implement Title 1 Question, 1 min Title 4 Did not work, 9 min/);
+  assert.match(page([asks, begins, moves], wayOf(5, ["0 8 now"])).says, /Implement Title 5 .*Also at Implement Title 1 Question, 1 min Title 4 Did not work, 9 min/, "beside the one in the hours");
+  assert.match(page([asks, moves], []).says, /On It Now .*Nothing moved in the last 24 hours\. At Implement Title 1 Question, 1 min At Review Title 5/, "where there are no hours to draw");
+
+  const many = Array.from({ length: 20 }, (_, k) => failed(k + 20, { since: min(k + 20), begun: min(k + 40), step: 0 }));
+  const { html, says } = page([...many, begins, moves], works(wayOf(5, ["0 20 8 on", "1 8 now"]), ...many.map((i) => wayOf(i.n, [`0 ${i.n + 20} ${i.n} failed`]))));
+  for (const i of [...many, begins]) assert.match(says, new RegExp(`${i.title} Did not work, `), i.title);
+  const [, to] = /data-do="jump" data-to="([^"]*)"[^>]*>20 more wait for you</.exec(html);
+  assert.ok(html.split(`data-key="${to}"`)[1].includes("Title 4<"), "the count leads to them");
 });
 
 test("the record of a Line in words: each group once, and none that nothing is in", () => {

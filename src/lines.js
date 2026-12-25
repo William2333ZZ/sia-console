@@ -67,10 +67,10 @@ function quietSays({ s, l, floor: { asked, out }, ...c }) {
 function track(c) {
   const { s, l, floor: f } = c, name = `<h2><a href="#/line/${esc(l.id)}">${esc(l.name)}${icon("go", "goto")}</a></h2>`;
   if (!f.here.length) return `<section class="line quiet" data-key="${esc(l.id)}"><header>${name}</header><ol class="rail" aria-label="Its stations">${l.steps.map((x, k) => `<li class="stop" data-key="s${k}"><h3>${esc(x.name)}</h3></li>`).join("")}</ol><small>${quietSays(c)}</small></section>`;
-  const r = recordOf(l, c.ways), steps = l.steps.length ? l.steps : [ON_LINE], lost = f.here.filter((y) => y.k === null), next = f.next[0], last = f.out[0];
+  const r = recordOf(l, c.ways), steps = l.steps.length ? l.steps : [ON_LINE], next = f.next[0], last = f.out[0];
   const end = (i, says) => (i ? `<a class="end" href="${link(i)}" data-glide="${esc(i.key)}"><span>${inline(i.title)}</span>${small(says)}</a>` : "");
   return `<section class="line" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}</header>
-    ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lost.length ? `<div class="lost"><p class="note">At which station ${lost.length === 1 ? "this one stands" : "these stand"} is not known.</p><ul class="pieces">${lost.map((y) => piece(c, y)).join("")}</ul></div>` : ""}
+    ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lostOnes(c, f.here)}
     <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
       <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</li>
       ${steps.map((x, k) => station(c, x, k)).join("")}
@@ -79,6 +79,11 @@ function track(c) {
 }
 const piece = (c, y) => `<li class="piece ${y.i.state === "needs" ? "lit" : ""}" ${attrs(y.i)}><a class="main" href="${link(y.i)}"><span class="t">${inline(y.i.title)}</span>${standing(c, y).says}</a></li>`;
 const pieces = (c, ys, rest = "") => `<ul class="pieces">${ys.map((y) => piece(c, y)).join("")}${rest}</ul>`;
+/** Those of `ys` whose station nobody knows. */
+const lostOnes = (c, ys) => { const lost = ys.filter((y) => y.k === null); return lost.length ? `<div class="standing" data-key="lost"><p class="note">At which station ${lost.length === 1 ? "this one stands" : "these stand"} is not known.</p>${pieces(c, lost)}</div>` : ""; };
+/** Issues under the name of the station that each one stands at. `beside`: whether others at this station are shown elsewhere. */
+const byStation = (c, ys, beside = () => false) => [...c.l.steps.entries()].map(([k, x]) => [k, x, ys.filter((y) => y.k === k)]).filter(([, , at]) => at.length)
+  .map(([k, x, at]) => `<div class="standing" data-key="at${k}"><h3>${beside(k) ? "Also at" : "At"} ${esc(x.name)}</h3>${pieces(c, at)}</div>`).join("") + lostOnes(c, ys);
 function station(c, x, k) {
   const here = c.floor.here.filter((y) => y.k === k), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, waits = forYou(here);
   const key = `at${c.l.id}/${k}`, most = x === ON_LINE ? 12 : 4, all = c.ui.open.has(key) || here.length <= most, rest = all ? [] : here.slice(most - 1), more = forYou(rest);
@@ -110,7 +115,7 @@ function lately(c) {
   const { s, l, floor: f, ways } = c, h = l.steps.length ? hoursOf(s, l, ways) : null, last = lastOut(c);
   const next = c.next.isNone ? "" : c.next.says, note = first([next, f.here.length && `${f.here.length} on it now`].filter(Boolean).join(", "));
   if (h) return hours(c, h, last, note);
-  if (f.here.length) return sec("On It Now", `${l.steps.length && knowsWork(s) ? `<p class="none">Nothing moved in the last 24 hours.</p>` : ""}${pieces(c, f.here)}`, { note: first(next) });
+  if (f.here.length) return sec("On It Now", `${l.steps.length && knowsWork(s) ? `<p class="none">Nothing moved in the last 24 hours.</p>` : ""}${l.steps.length ? byStation(c, f.here) : pieces(c, f.here)}`, { note: first(next) });
   const says = !knowsWork(s) ? "What was on this Line is not known." : last ? `Nothing was on this Line. The last one out was ${named(s, last)}, ${ago(s, last.at)}.` : ways.length ? "Nothing was on this Line." : s.workWhole ? "Nothing was on this Line yet." : "Nothing was on this Line lately.";
   return sec("The Last 24 Hours", `<p class="none">${says}</p>`, { note });
 }
@@ -130,17 +135,19 @@ function hours(c, h, last, note) {
     const inside = `${again && !v.wait ? icon("sent") : ""}<span aria-hidden="true">${v.wait ? "" : again ? "Again" : inline(way.title ?? "")}</span>`;
     return `<li class="${v.wait ? "stood" : ""} ${v.idle ? "idle" : ""} ${v.to === null ? "on" : ""} ${p.x ? "" : "before"} ${same(way)}" ${mine(way)} data-key="${esc(`${way.id} ${j}`)}" style="--l:${p.lane};left:${p.x.toFixed(2)}%;width:${Math.max(0, p.y - p.x).toFixed(2)}%">${i && ui.room !== "phone" ? `<a href="${link(i)}" ${isFirst ? "" : `tabindex="-1"`} aria-label="${says}" data-tip="${says}">${inside}</a>` : `<span class="bar" role="img" aria-label="${says}">${inside}</span>`}</li>`;
   };
-  const many2 = ({ ways }) => `${ways.length} more ${ways.length === 1 ? "waits" : "wait"} for you`;
+  // An issue has a place in the hours when a visit of it goes on there. All others stand below the hours by name, and the count of those that wait leads to them.
+  const placed = h.bands.map((b) => b.pieces.filter((p) => p.v.to === null).map((p) => p.way.id)), rest = f.here.filter((y) => !placed.flat().includes(y.i.key));
+  const moreAt = (k) => { const n = rest.filter((y) => y.k === k && y.i.state === "needs").length; return `${n} more ${n === 1 ? "waits" : "wait"} for you`; };
   const now = h.bands.flatMap((b, k) => [...b.pieces.filter((p) => p.v.to === null).map((p) => { const y = f.here.find((x) => x.i.key === p.way.id); return !y ? "" : `<li class="${same(p.way)}" ${mine(p.way)} style="${at(b.top + p.lane, k)}" data-key="${esc(p.way.id)}">${small(esc(b.step.name), "at")}<a href="${link(y.i)}">${inline(y.i.title)}</a> <span class="state-line">${standing(c, y).short}${of(y.i.project)}</span></li>`; }),
-    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<a href="#/">${many2(b.more)}</a></li>` : ""]).join("");
-  const lost = f.here.filter((y) => y.k === null), left = h.out[0]?.way ?? last;
+    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<button type="button" class="jump" data-do="jump" data-to="at${k}">${moreAt(k)}</button></li>` : ""]).join("");
+  const left = h.out[0]?.way ?? last;
   const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</li>`;
   return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${ui.trace ? "tracing" : ""} ${s.settings.stopped ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1}">
     <div class="plot"><div class="axis" aria-hidden="true">${ticks(h, s.now).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>
       <div class="joins" aria-hidden="true">${h.joins.map((j) => { const up = j.a > j.b, [a, ka, b, kb] = up ? [j.b, j.kb, j.a, j.ka] : [j.a, j.ka, j.b, j.kb]; return `<i class="${j.back ? "back" : ""} ${same(j.way)}" ${mine(j.way)} data-key="${esc(`${j.way.id} ${j.j}`)}" style="left:${j.x.toFixed(2)}%;--a:${a};--ka:${ka};--b:${b};--kb:${kb}"></i>`; }).join("")}</div>
-      <ol class="bands">${h.bands.map((b, k) => `<li data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${many2(b.more)} here"></span></li>` : ""}</ol></li>`).join("")}
+      <ol class="bands">${h.bands.map((b, k) => `<li data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${moreAt(k)} here"></span></li>` : ""}</ol></li>`).join("")}
         <li data-key="out" style="${at(h.lanes - 1, l.steps.length)};--n:1"><h3>Finished</h3><ol>${h.out.map(({ way, x }) => `<li class="came ${same(way)}" ${mine(way)} data-key="${esc(way.id)}" style="--l:0;left:${x.toFixed(2)}%"><span class="bar" role="img" aria-label="${esc(`Finished at ${clock(way.at)}: ${way.title ?? "Without a title"}`)}">${icon("check")}</span></li>`).join("")}</ol></li></ol></div>
-    <ul class="nows" aria-label="On it now">${now}${end}</ul></div>${lost.length ? `<p class="note">At which station ${lost.length === 1 ? "one of them stands" : `${lost.length} of them stand`} is not known: ${lost.map((y) => `<a href="${link(y.i)}">${inline(y.i.title)}</a>`).join(", ")}</p>` : ""}`, { note, kind: "past" });
+    <ul class="nows" aria-label="On it now">${now}${end}</ul></div>${byStation(c, rest, (k) => placed[k].length > 0)}`, { note, kind: "past" });
 }
 /** Round times of the clock. They move with the hours. */
 function ticks({ hours, from }, now) {

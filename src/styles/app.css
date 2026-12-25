@@ -350,9 +350,10 @@ a.count:hover { background: var(--violet-soft); }
 :is(.piece, .nows) small .icon { width: .875rem; height: .875rem; flex: none; margin-top: calc((1lh - .875rem) / 2); }
 :is(.piece, .nows) small b { font-weight: 500; }
 :is(.piece, .nows) small:not(.lamp-word) b { color: var(--ink); }
-.lost, .line > .note { margin-bottom: var(--s-lg); }
-.lost .note { margin-bottom: var(--s-snug); }
-[data-room=phone] .sec > .pieces .piece:not(.lit) { background: var(--canvas); }
+.standing, .line > .note { margin-bottom: var(--s-lg); }
+.standing > :first-child { margin-bottom: var(--s-snug); }
+.hours + .standing { margin-top: var(--s-xl); }
+[data-room=phone] .sec .piece:not(.lit) { background: var(--canvas); }
 .quiet { display: flex; align-items: center; gap: var(--s-md); padding-block: var(--s-md); }
 .quiet > header { margin: 0; width: 7.5rem; flex: none; }
 .quiet .rail { flex: 1; display: flex; min-width: 0; }

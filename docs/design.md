@@ -638,6 +638,9 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   not divide it, and the waits are not in it. "Usually" is the middle one of these times, five at least, and an issue shows its own time
   by the same measure (`roundsAt()` in `src/desk-lines.js`).
 - "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
+- The page of a Line names every issue in `floorOf(s, l).here`. The hours name those with a visit that goes on in them, and one of those
+  that wait for the person at a station. All others follow below by name, under their station: with no visit yet, or behind the count
+  "4 more wait for you", which leads there.
 - A Line without `steps` has its issues and no station. An issue with `step: null` stands beside the stations, and the page says so.
 - A number counts what is known. It is "30+" when there may be more, and "?" when none is seen and there may be some. What came off since
   yesterday is known when the records could be read, and the closed issues of each project of the Line for a day back (`closedSince`). What
