@@ -47,7 +47,8 @@ Then open the link that it prints.
 |---|---|
 | Today | What waits for you, with its answers. Then what is in work, what SIA decided alone, and what is new since you were last here. |
 | Up Next | What SIA does next, in order, and what it suggests. |
-| Lines | The stations that work goes through, and what is at each one. |
+| Lines | Each Line with its stations: which issue is at which one, what comes next and what came off. |
+| A Line | How its last issues did, the last hours at each station, how long each one usually takes, and what did not pass there. |
 | A project | Its goal, what is in work, next and finished, and its worktrees: the separate copies that SIA works in, and your own. |
 | An issue | What it needs from you, what you asked for, what changed, and what happened so far. |
 
@@ -55,8 +56,9 @@ Click, and it is done: a line says what you did, and for nine seconds Undo takes
 take stays on the page with the reason and your words, until you try again or put it away. What you wrote and did not send stays too,
 also when SIA asks something else by then, or when you load the page again.
 
-**Ask for Something…** takes what you want in your own words. With Claude Code on your computer, "Let SIA Write It" makes an issue
-of them, which you can change before you send it. That uses some of your Claude plan. Nothing else on the page calls a model.
+**Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
+for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
+send it. That uses some of your Claude plan. Nothing else on the page calls a model.
 
 `⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause and Stop SIA. The page is light or
 dark as your system is, unless you choose one there.

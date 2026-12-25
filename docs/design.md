@@ -597,15 +597,33 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 | File | What is in it |
 |---|---|
 | `src/shell.js` | The addresses, the frame, the banners, the locked page |
-| `src/views.js` | Today, Up Next, Lines and Agents, the projects, an issue |
+| `src/views.js` | Today, Up Next, the projects, an issue |
+| `src/lines.js` | All Lines, and the page of one |
+| `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
 | `src/over.js` | What lies over a view: sheets, menus, cards |
 | `src/buttons.js` | Every move and command: its words, its key, where it is offered |
-| `src/parts.js` | Rows, buttons, times, text from an agent |
+| `src/parts.js` | Rows, buttons, times, texts that SIA wrote |
 | `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
 | `src/kept.js`, `src/leader.js`, `src/read-only.js` | What the browser keeps, the talk with the leader, a server that only shows |
 
-The addresses are `#/`, `#/next`, `#/lines`, `#/projects`, `#/p/<project>` and `#/i/<key of the issue>`. An issue that was asked for on
+The addresses are `#/`, `#/next`, `#/lines`, `#/line/<id>`, `#/projects`, `#/p/<project>` and `#/i/<key of the issue>`. An issue that was asked for on
 the page has the key `ask:…` until SIA gave it a number; its address then leads to that one.
+
+**The Lines.** Work is shown as issues that pass the stations of a Line. Who works at a station is not shown.
+
+- `#/lines` has each Line that a project uses and each one with an issue on it or before it. Those that only SIA itself uses come last. An
+  issue stands at the station of its last visit in `work`. With one Line, `#/lines` is the page of that Line.
+- `#/line/<id>` tells how the last 20 issues came off the Line, and has a row for each station with the last 1, 3, 8 or 24 hours. They
+  reach back to where the oldest issue in work began, or went on after it stood still. A visit that came after one with `out: "back"` is
+  drawn as a way back.
+- "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
+- A Line without `steps` has its issues and no station. An issue with `step: null` stands beside the stations, and the page says so.
+- What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
+- "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
+  of the Line. Where the home has no place for SIA's own work, the page says so and has no button.
+
+**The words.** `agent`, `reviewer` and the names of programs stand in no text of the page. SIA's menu alone says once what SIA runs on.
+What SIA wrote, such as a question or a note, is shown as it is.
 
 A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
 when `isTrusted`, and a move only when `can` has it at that moment. A key answers only a question that was on the screen for half a

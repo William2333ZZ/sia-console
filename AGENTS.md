@@ -30,6 +30,8 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
   unknown case, and a new view or state joins `test/views.test.js`, with very long texts too.
 - All text goes through `esc()`, or `inline()` and `md()`, which call it. Data is shown as it is, in whatever language, and is
   never rewritten. Text that a person decides on keeps every line break, and all of it can be read before the click.
+- The page shows issues at the stations of a Line, and nobody who works there. `agent`, `reviewer` and the names of programs are in
+  no text of its own, except once in SIA's menu ([how](docs/design.md#the-page)).
 - The export logic is in `tools/export_live.py` only. A failed round never stops the server or touches the last file.
 - What is in the folder of a Run is read by `tools/worktrees.py` only. An agent can have put anything there: run no program
   in it, git included, follow no link out of it, and trust no name ([how](docs/design.md#worktrees)).
@@ -46,7 +48,7 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    `siaCommand()` in `src/waiting.js` the command. A move counts only for the question or the text that the page showed, and can be
    undone until it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
 2. **"Ask for Something…"**: the person's own words, or a draft of the leader's that they read and sent. It is filed only where the
-   page said, and only while the home still names that place.
+   page said, and only while the home still names that place. "Ask for a Change to This Line…" is the same way, for SIA itself.
 3. **Stop SIA**, in the SIA menu, behind a second click.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
