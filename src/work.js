@@ -54,11 +54,13 @@ function stepState(i, k) {
 /** The stations of an issue on its Line: [{ id, name, does, usual, own, state: "done" | "now" | "wait" | "failed" | "todo" }]. */
 export const progress = (s, i) => stepsOf(s, i).map((step, k) => ({ ...step, state: stepState(i, k) }));
 
-/** How far a project is on its goal: { text, met, total, conditions: [{ id, text, met, issues }] }. */
+/** How far a project is on its goal: { text, met, total, conditions }, each condition with the `issues` that serve it, what waits for the person first
+ *  and what is done last. All but the text are null where they are not known. */
 export function goalOf(s, project) {
   const { goal } = s.projects.find((p) => p.id === project);
-  const conditions = goal.conditions.map((c) => ({ ...c, issues: s.issues.filter((i) => i.project === project && i.serves === c.id && i.state !== "dropped") }));
-  return { text: goal.text, met: conditions.filter((c) => c.met).length, total: conditions.length, conditions };
+  const issues = [needsYou, working, queued, suggested, done].flatMap((get) => get(s, project));
+  const conditions = goal.conditions?.map((c) => ({ ...c, issues: issues.filter((i) => i.serves === c.id) })) ?? null;
+  return { text: goal.text, met: conditions && conditions.filter((c) => c.met).length, total: conditions && conditions.length, conditions };
 }
 
 /** What happens right now to an issue in work, in a few words. It changes every ten seconds at most. null: not known. */
@@ -85,7 +87,7 @@ export function draft(s, project, text) {
   const said = text.trim().replace(/\s+/g, " ");
   const line = said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, "");
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
-  const best = goalOf(s, project).conditions.map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
+  const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
   return { project, title: line.charAt(0).toUpperCase() + line.slice(1, 80), ask: text.trim(), doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
 }
 

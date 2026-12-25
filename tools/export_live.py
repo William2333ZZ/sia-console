@@ -401,13 +401,18 @@ def in_order(nodes):
     return out
 
 
+def in_use(kernel: Path):
+    """The folder of the version of SIA's own part that this home runs."""
+    return kernel / f"versions/v-{number_file(kernel / 'versions/current') or 0:04d}/tree"
+
+
 def default_line(kernel: Path):
     """SIA's own Line, as the version in use has it."""
     names, most = ["implement", "review"], None  # what SIA comes with, for a home that has no version yet
     if (kernel / "versions/current").exists():
         unknown = NotDrawn("SIA's version in use could not be read, so its Stations are not known")
         try:
-            workflow = kernel / f"versions/v-{number_file(kernel / 'versions/current') or 0:04d}/tree/sia/workflow.py"
+            workflow = in_use(kernel) / "sia/workflow.py"
             source, most = workflow.read_text(encoding="utf-8"), number_in(workflow, "MAX_RETURNS")
             if "DEFAULT_DEFINITION" in source:
                 names = [n["station"] for n in in_order(default_nodes(source))]
@@ -661,6 +666,54 @@ def decided_alone(home: Path, ev, hide, warnings):
     return sorted(out, key=lambda d: d["at"], reverse=True)[:ALONE_LIMIT]
 
 
+# SIA's own list of what is so once its goal is reached, docs/bootstrap-acceptance.md of the version in use. SIA reads it by the same
+# marks (sia/bootstrap_check.py, sia/order.py): an older list has the Chinese ones, and one heading has them still.
+CONDITION = re.compile(r"- \*\*(B\d+\.\d+) (.+?)\*\*(.*)", re.S)
+GROUP = re.compile(r"## (B\d+) (.+)")
+NOW = re.compile(r"(?:\bNow|\u73b0\u5728)[:\uff1a]\s*(?:(?P<met>met\b|\u6ee1\u8db3)|(?P<open>not met\b|\u4e0d\u6ee1\u8db3)|(?:cannot check\b|\u67e5\u4e0d\u4e86))[\s:\uff1a.,;]*", re.I)
+HOW = re.compile(r"(?:How to check|\u600e\u4e48\u67e5)[:\uff1a]\s*")
+VOID = re.compile(r"\u4f5c\u5e9f|^void(?:ed)?\s*[:\uff1a]", re.I)
+ONLY_BY_A_RUN = "## \u53ea\u80fd\u9760\u771f\u5b9e\u8fd0\u884c\u6ee1\u8db3\u7684\u6761\u4ef6"
+
+
+def goal_of(home: Path, hide):
+    """SIA's own goal: its words as SIA read them last, and each condition that is to be so once it is reached, by the list in the version
+    in use. None: that version has no such list, or it cannot be read."""
+    try:
+        text = (in_use(home / "kernel") / "docs/bootstrap-acceptance.md").read_text(encoding="utf-8")
+    except (NotDrawn, OSError, ValueError):
+        return None
+    of_a_run = set(re.findall(r"\bB\d+\.\d+", text.partition(ONLY_BY_A_RUN)[2].partition("\n## ")[0]))
+    groups, conditions = {}, []
+    for entry in re.split(r"\n(?=- |#)|\n\s*\n", text):
+        if group := GROUP.match(entry):
+            groups[group[1]] = plain_line(group[2])
+        elif (it := CONDITION.match(entry)) and not VOID.search(it[2]):
+            about, now = it[3], NOW.search(it[3])
+            how = HOW.search(about)
+            conditions.append({
+                "id": it[1], "group": it[1].partition(".")[0], "text": plain_line(it[2]),
+                "met": None if now is None else True if now["met"] else False if now["open"] else None,
+                "how": hide(plain_line(about[how.end() if how else 0:now.start() if now else None])),
+                "now": hide(plain_line(about[now.end():])) if now else "",
+                "by_a_run": it[1] in of_a_run,
+            })
+    return {"text": goal_words(home, hide), "groups": [{"id": g, "text": groups.get(g, "")} for g in dict.fromkeys(c["group"] for c in conditions)], "conditions": conditions}
+
+
+def goal_words(home: Path, hide):
+    """The first paragraph under "## Goal" of the owner's GOAL.md, as SIA read it last. "": the owner has none, or SIA never read it."""
+    read = read_json(home / "kernel/state/goal-last-read.json", [], "", {}, may_be_absent=True).get("files")
+    file = read.get("goal.md") if isinstance(read, dict) else None
+    text = file.get("text") if isinstance(file, dict) else None
+    said = re.search(r"^## Goal[ \t]*\n\s*(.+?)(?:\n\s*\n|\Z)", text, re.S | re.M) if isinstance(text, str) else None
+    return hide(plain_line(said[1])) if said else ""
+
+
+def plain_line(text):
+    return " ".join(text.split())
+
+
 def desk_facts(home: Path, ev, runs, more, inbox, hide, warnings):
     """`desk`: see docs/design.md. The notes are of the Runs that a person can judge: the newest one of an Order that the console lists,
     where it delivered or waits for a yes. A person decides on them, so none is cut."""
@@ -670,6 +723,7 @@ def desk_facts(home: Path, ev, runs, more, inbox, hide, warnings):
             "alone": decided_alone(home, ev, hide, warnings),
             "runs": more,
             "notes": {a: hide(n) for a, n in notes.items() if n},
+            "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
 
 

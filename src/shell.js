@@ -37,7 +37,7 @@ function moveBanner(s, ui, m) {
   const i = issueOf(s, m), about = i ? ` on <a href="${link(i)}">${inline(nameOf(i))}</a>` : m.title ? `, “${inline(m.title)}”,` : "", failed = m.phase === "failed";
   const again = m.name === "ask" || !m.was || (standsFor(i, m) && i.can.includes(m.name)), wrote = again || (m.wrote && ui.drafts[sawOf(m.was)]) ? "" : m.body?.text ?? m.body?.reason; // where they stand in a field, they are not said here
   const acts = failed ? `<span class="acts">${again ? button(m.name === "ask" ? "Open It Again…" : "Try Again", "again", { data: `data-m="${m.id}"` }) : ""}${button("Put Away", "forget", { kind: "plain", data: `data-m="${m.id}"` })}</span>` : "";
-  return one(failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${!failed ? "may not have reached SIA" : m.unknown ? "is not in SIA’s records" : "did not reach SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts, `m${m.id}`);
+  return one(`m${m.id}`, failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${!failed ? "may not have reached SIA" : m.unknown ? "is not in SIA’s records" : "did not reach SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts);
 }
 /** Whether the person's words to it have a place on its page. */
 const takesWords = (s, i) => movesOf(s, i).answers.some((m) => ["reply", "refuse"].includes(m.act));
@@ -46,26 +46,27 @@ function strays(s, ui) {
   if (s.asOf === null) return "";
   const has = (saw) => s.issues.some((i) => sawOf(i) === saw && takesWords(s, i)) || s.moves.some((m) => m.was && sawOf(m.was) === saw && ["waiting", "sending", "unsure"].includes(m.phase));
   return Object.entries(ui.drafts).filter(([saw, d]) => d.text.trim() && !has(saw)).map(([saw, d]) => { const data = `data-saw="${esc(saw)}"`;
-    return one("question", `<b>What you wrote was not sent.</b> It was for “${inline(d.asks)}”${d.name ? ` on ${inline(d.name)}` : ""}, which does not wait for you any more.${ownField("", saw, d.text, { more: `aria-label="What you wrote"` })}`, `<span class="acts">${button("Copy", "copy", { data, name: "Copy what you wrote" })}${button("Put Away", "wordsGone", { kind: "plain", data })}</span>`, `d${saw}`); }).join("");
+    return one(`d${saw}`, "question", `<b>What you wrote was not sent.</b> It was for “${inline(d.asks)}”${d.name ? ` on ${inline(d.name)}` : ""}, which does not wait for you any more.${ownField("", saw, d.text, { more: `aria-label="What you wrote"` })}`, `<span class="acts">${button("Copy", "copy", { data, name: "Copy what you wrote" })}${button("Put Away", "wordsGone", { kind: "plain", data })}</span>`); }).join("");
 }
-const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" tabindex="-1" ${key ? `data-key="${esc(key)}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
+/** It has a key, as all that comes and goes above a view: without one, morph.js would build the view anew, and what a person opened in it would close. */
+const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running, atOnce } = s.settings, has = s.projects.length > 0;
   const off = running === false && has && (atOnce !== 1 || queued(s).length > 0); // with one Run at a time SIA ends when nothing is left to do
   const setup = has ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
-  const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
+  const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t, k) => one(`trouble${k}`, "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),
     strays(s, ui),
-    s.home?.viewOnly ? one("lock", `<b>You can only look here.</b> ${esc(s.home.viewOnly)}`) : "",
-    setup ? one("failed", `${inline(setup.text)}${typed(setup.command)}`) : "",
-    off ? one("failed", `<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.${s.home?.command ? ` Start it in a terminal, and leave that open:${typed(sia(s, "serve"))}` : ""}`) : "",
-    stopped ? one("queued", `<b>${esc(stopped.why)}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
+    s.home?.viewOnly ? one("only", "lock", `<b>You can only look here.</b> ${esc(s.home.viewOnly)}`) : "",
+    setup ? one("setup", "failed", `${inline(setup.text)}${typed(setup.command)}`) : "",
+    off ? one("off", "failed", `<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.${s.home?.command ? ` Start it in a terminal, and leave that open:${typed(sia(s, "serve"))}` : ""}`) : "",
+    stopped ? one("stopped", "queued", `<b>${esc(stopped.why)}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
     ...trouble.slice(0, trouble.length > MOST + 1 && !ui.open.has("trouble") ? MOST : undefined),
-    trouble.length > MOST + 1 && !ui.open.has("trouble") ? `<p class="rest">${button(`Show ${many(trouble.length - MOST, "More Thing")} That Could Not Be Read`, "open", { kind: "plain", data: `data-open="trouble"` })}</p>` : "",
-    paused && !stopped ? one("queued", paused.by === "sia" ? `<b>SIA paused itself.</b> Its last tries all failed. ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
+    trouble.length > MOST + 1 && !ui.open.has("trouble") ? `<p class="rest" data-key="trouble">${button(`Show ${many(trouble.length - MOST, "More Thing")} That Could Not Be Read`, "open", { kind: "plain", data: `data-open="trouble"` })}</p>` : "",
+    paused && !stopped ? one("paused", "queued", paused.by === "sia" ? `<b>SIA paused itself.</b> Its last tries all failed. ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
   ].join("");
 }
 
@@ -79,9 +80,9 @@ export function shell(s, ui) {
   const reach = !has ? menu : r.view === "i" && !mac ? "" : `${room === "phone" ? "" : tool("find", "find", "Find", { key: "⌘K", kind: "plain" })}${!asks ? "" : mac && r.view !== "i" ? button(`${icon("plus")}Ask for Something…`, "ask", { tip: "Say what you want", key: "N" }) : tool("plus", "ask", "Ask for Something", { key: "N", kind: "plain" })}${room === "phone" ? menu : ""}`;
   return `<a class="skip" href="#main" data-do="skip">To the content</a>
   ${has && room !== "phone" && ui.side ? `${mac ? "" : `<div class="veil" data-do="side"></div>`}${sidebar(s, ui)}` : ""}
-  <div class="window ${!has ? "alone" : mac && ui.side ? "beside" : ""}">
+  <div class="window ${!has ? "alone" : mac && ui.side ? "beside" : ""}" data-key="window">
     <header class="toolbar"><div class="lead">${toggle}${backTo}${name}</div>${room === "pad" && has && r.view !== "i" ? tabs("top") : ""}<div class="tools">${v.tools ?? ""}${reach}</div></header>
-    <main id="main" data-view="${esc(r.view || "today")}">${!mac && !v.own ? `<header class="big"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<p>${v.sub}</p>` : ""}</header>` : ""}${banners(s, ui)}${ui.notice?.inside ? notice(ui.notice) : ""}${v.body}</main>
+    <main id="main" data-view="${esc(r.view || "today")}">${!mac && !v.own ? `<header class="big" data-key="big"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<p>${v.sub}</p>` : ""}</header>` : ""}${banners(s, ui)}${ui.notice?.inside ? notice(ui.notice) : ""}${v.body}</main>
   </div>
   ${room !== "phone" || !has ? "" : v.bottom ? `<div class="actions" role="group" aria-label="Your answer">${v.bottom}</div>` : r.view === "i" ? "" : `<div class="low-bar">${tabs("low")}<button type="button" class="btn tool search" data-do="find" aria-label="Find">${icon("find")}</button></div>`}`;
 }

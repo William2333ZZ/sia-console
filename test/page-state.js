@@ -7,7 +7,7 @@ const YOU = { who: "you", why: null, run: null, issue: null, name: null };
 const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 
 export const project = (id, more = {}) => ({
-  id, name: id, what: null, folder: `/home/me/${id}`, branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", conditions: [], repo: null },
+  id, name: id, what: null, folder: `/home/me/${id}`, branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
   worktrees: [{ branch: "main", folder: `/home/me/${id}`, changed: 2, yours: true, issue: null }, { branch: null, folder: `/work/${id}/a-0005`, changed: 1, yours: false, issue: "#5" }],
   outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, can: ["ask", "pause", "unpause"], ...more,
 });
@@ -45,7 +45,7 @@ export const EMPTY = {
   settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
 };
 const FULL = {
-  ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", conditions: [], repo: null }, worktrees: null })],
+  ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", repo: null, groups: [], conditions: [] }, worktrees: null })],
   issues: [question(1), mayStart(2), review(3), failed(4), working(5), queued(6), queued(7), suggested(8), suggested(9, { held: min(9), from: YOU }), done(10), dropped(11)],
   lines: [{ id: "default", name: "Default Line", what: "Any change.", usual: 12, unsure: null, steps: STEPS }],
   work: works(wayOf(10, ["0 32 21 on", "1 21 12 back", "0 12 11 on", "1 11 10.2 on", "2 10.2 10 on"]), wayOf(4, ["0 80 20 on", "1 20 4 failed"]), wayOf(3, ["0 50 10 on", "1 10 4 asked", "1w 4 now"]), wayOf(1, ["0 30 1 asked", "0w 1 now"]), wayOf(5, ["0 8 now"])),

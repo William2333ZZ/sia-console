@@ -1,9 +1,10 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { findingsOf, noteOf, proposalOf, questionOf, requestOf } from "./forms.js";
+import { findingsOf, noteOf, proposalOf, questionOf, requestOf, servesOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS } from "./work.js";
+import { SIA_ITSELF } from "./projects.js";
 
 const orNull = (text) => text || null;
 const paragraphs = (texts) => orNull(texts.filter(Boolean).join("\n\n"));
@@ -230,7 +231,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     ask: issue.body,
     askWhole: issue.whole,
     doneWhen: null,
-    serves: null,
+    serves: project === SIA_ITSELF ? servesOf(issue.body) : null,
     meets: null,
     touches: line.id === KERNEL_LINE ? "SIA's own Kernel" : null,
     line: line.id,

@@ -206,6 +206,12 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "runs": [],                         // same shape as `runs`: the ones that are in neither list, for the closed issues that the
                                         // console lists: the newest Run of an Order, the last 30 of each Agency
     "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
+    "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
+      "text": "…",                      // the first paragraph of the goal in `GOAL.md`, as SIA read it last. "": there is none
+      "groups": [{ "id": "B1", "text": "…" }],
+      "conditions": [{ "id": "B1.6", "group": "B1", "text": "…", "met": false, "how": "…", "now": "…", "by_a_run": true }] },
+                                        // what is so once the goal is reached, from docs/bootstrap-acceptance.md. met: null = SIA cannot
+                                        // tell. how: how to check it. now: what that showed last. by_a_run: only real work can meet it
     "whose": { "a-0315": "#4" }         // the Order of every Run there ever was; "picking", or "" for one without
   }
 }
@@ -440,7 +446,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
     "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
-    "goal": { "text": "…", "conditions": [], "repo": null },        // text: "" is no goal. repo: where SIA's own goal is
+    "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
+                                        // it is, and what `desk.goal` in the data says. null: its list cannot be read
     "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
@@ -486,7 +493,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
     "held": null, "first": null,        // since when the person holds it, or had it put at the front of the line
-    "doneWhen": null, "serves": null, "meets": null,                // SIA does not record these
+    "serves": null,                     // the condition of SIA's own goal that its text says it serves, such as "B1.6"
+    "doneWhen": null, "meets": null,    // SIA does not record these
     "log": [{ "at": 0, "who": "sia", "text": "…", "kind": "state" }]          // kind: state | step | review | question. who: you | sia |
                                         // other. null: what happened at a station, and where nobody wrote down who it was
   }],
@@ -665,6 +673,15 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
   of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
+
+**How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions. Under the
+number stands first what waits for the person, because work stops there. Then come the conditions, and then the work.
+
+- `conditions: []` is a goal without a list, and the page says nothing of it. `null` is a list that could not be read, and the page says that.
+- `met: false` comes first, then `met: null`, which is what SIA cannot tell. What is met is in a fold, by `groups`.
+- What can change a condition are the issues with its id in `serves`: the open ones, else the one that was done last. A dropped one does not
+  count. With `byRun` the row also says that only real use shows it. "No open issue says it is for this" is said only when the issues of the project could be read (`whole`).
+- An issue links back to its condition when that is in the list. The link opens the fold or the cut list that the condition is in.
 
 **The words.** `agent`, `reviewer` and the names of programs stand in no text of the page. SIA's menu alone says once what SIA runs on.
 What SIA wrote, such as a question or a note, is shown as it is.

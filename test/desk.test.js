@@ -311,17 +311,28 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", conditions: [], repo: null },
+    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, can: ["ask", "unpause"],
   });
-  assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, conditions: [], repo: null }, worktrees: null, can: ["unpause"] });
+  assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, repo: null, groups: null, conditions: null }, worktrees: null, can: ["unpause"] });
   const levels = (over) => stateOf({ live: liveOf({ lines: over && [line(over), line({ agencies: ["sia"], delivers: "version", picks: true, kernel_approves: true })] }) }).projects.map((p) => [p.autopilot, p.merges]);
   assert.deepEqual(levels({ delivers: "pr" }), [[false, "ask"], [true, "sia"]]);
   assert.deepEqual(levels({ delivers: "pr", triage_approves: ["my-app"] })[0], [true, "ask"]);
   assert.deepEqual(levels(null), [[null, null], [null, null]], "the settings cannot be read");
   const can = (able) => stateOf({ able }).projects.map((p) => p.can.join(" "));
   assert.deepEqual([can(ALL), can({ ...ALL, approve: false }), can({ ask: true }), can({})], [["ask later pause unpause", "pause unpause"], ["ask pause unpause", "pause unpause"], ["ask", ""], ["", ""]], "to keep something for later is a choice only where asking starts it");
+});
+
+test("SIA's own goal: its words, the list of what is so once it is reached, and the issues that serve one of these", () => {
+  const goal = { text: "SIA builds itself.", groups: [{ id: "B1", text: "It works alone" }], conditions: [{ id: "B1.1", group: "B1", text: "It works for a day", met: false, how: "The records of a day.", now: "it stopped twice", by_a_run: true }] };
+  const own = (n, body) => issue(n, { labels: ["project:sia"], body }), says = "The draft says that it serves condition B1.1 of SIA's goal.";
+  const home = { goalRepo: "me/goal" }, desk = (goal) => liveOf({ desk: { goal } });
+  const s = stateOf({ live: desk(goal), home, issues: [own(1, `## Why\nIt stops.\n\n## Where it comes from\n${says}`), own(2, "Serves: B1.1\n\nMake it go on."), own(3, "It serves: B1.1"), issue(4, { body: says })] });
+  assert.deepEqual(s.projects[1].goal, { text: "SIA builds itself.", repo: "me/goal", groups: goal.groups, conditions: [{ id: "B1.1", group: "B1", text: "It works for a day", met: false, how: "The records of a day.", now: "it stopped twice", byRun: true }] });
+  assert.deepEqual(["#1", "#2", "#3", "#4"].map((key) => by(s, key).serves), ["B1.1", "B1.1", null, null], "another project has no such list");
+  assert.deepEqual(stateOf({ live: desk(null), home }).projects[1].goal, { text: null, repo: "me/goal", groups: null, conditions: null }, "there is no list that can be read");
+  assert.deepEqual(stateOf({ live: desk({ text: "", groups: [], conditions: [] }) }).projects[1].goal, { text: null, repo: null, groups: [], conditions: [] }, "the owner wrote no goal");
 });
 
 test("the Lines with their stations, which of them SIA runs itself, and how long one usually takes when enough Runs tell", () => {

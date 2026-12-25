@@ -90,7 +90,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, issueOf, able }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -114,7 +114,10 @@ function workOf({ live, vm, runs, lines, issueOf }) {
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
 
-function projectsOf({ issues, trees, home, out, lines, issueOf, able }) {
+/** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */
+const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?.groups ?? null, conditions: goal?.conditions?.map(({ by_a_run, ...c }) => ({ ...c, byRun: by_a_run })) ?? null });
+
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
@@ -133,7 +136,7 @@ function projectsOf({ issues, trees, home, out, lines, issueOf, able }) {
       lines: line ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && (line.delivers === "pr" ? "ask" : "sia"),
-      goal: { text: about ? about.goal ?? "" : null, conditions: [], repo: id === SIA_ITSELF ? home.goalRepo ?? null : null },
+      goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },
       worktrees: look
         ? [
             ...list(look.own?.trees).filter((t) => !t.gone).map((t) => ({ branch: t.branch, folder: t.folder, changed: t.unsaved, yours: true, issue: null })),

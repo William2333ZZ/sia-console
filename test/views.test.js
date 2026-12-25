@@ -51,7 +51,7 @@ test("every view draws in every state, on every width", () => {
 test("text of others is text: nothing in it becomes a part of the page", () => {
   const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, i = { title: bad, ask: bad, unsure: bad, from: { who: "other", why: bad, run: null, issue: null, name: bad }, log: [{ at: NOW, who: null, text: bad, kind: "step" }], files: [{ path: bad, kind: "new" }], touches: bad, waitsFor: bad };
   const s = stateOf({
-    projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, conditions: [], repo: null }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
+    projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
@@ -97,7 +97,7 @@ test("a home that is not set up says what is missing, and the command that helps
 });
 
 test("a home where SIA works only on itself offers to connect a project beside the work", () => {
-  const { says } = at(stateOf({ projects: [project(SIA_ITSELF, { name: "SIA itself", goal: { text: null, conditions: [], repo: null } })], issues: [question(1, {}, { project: SIA_ITSELF })] }), "#/");
+  const { says } = at(stateOf({ projects: [project(SIA_ITSELF, { name: "SIA itself", goal: { text: null, repo: null, groups: [], conditions: [] } })], issues: [question(1, {}, { project: SIA_ITSELF })] }), "#/");
   assert.match(says, /Connect a Project/);
   assert.match(says, /Which format\?/);
 });
@@ -321,7 +321,7 @@ test("a project's worktrees: whose each is, for which issue, and what not to do 
 test("a project: its goal, or the command that gives it one", () => {
   assert.match(at(stateOf(), "#/p/my-app").says, /Lists that everybody can use\./);
   assert.match(at(stateOf(), "#/p/other").html, /sia --home ~\/sia-home project goal other &#34;/);
-  const itself = at(stateOf({ projects: [project(SIA_ITSELF, { goal: { text: null, conditions: [], repo: null } })] }), `#/p/${SIA_ITSELF}`);
+  const itself = at(stateOf({ projects: [project(SIA_ITSELF, { goal: { text: null, repo: null, groups: [], conditions: [] } })] }), `#/p/${SIA_ITSELF}`);
   assert.doesNotMatch(itself.html, /project goal/);
 });
 
@@ -338,6 +338,100 @@ test("how far SIA goes alone in a project is said, and also when it is not known
   assert.match(says(false, "ask"), /Nothing starts here without your yes\. You see each change before it goes in\./);
   assert.match(says(true, "sia"), /SIA starts work here by itself\. It puts a change in when that has passed every station/);
   assert.match(says(null, null), /How far SIA goes alone here is not known\./);
+});
+
+// ---------- how far a goal is ----------
+
+/** SIA itself with a list of conditions: [id, group, met, more]. */
+const asksFor = (...list) => project(SIA_ITSELF, { name: "SIA itself", goal: { text: "It builds itself.", repo: null, groups: [{ id: "B1", text: "It works alone" }, { id: "B2", text: "It repairs itself" }],
+  conditions: list.map(([id, group, met, more]) => ({ id, group, text: `So is ${id}`, met, how: `Look at ${id}.`, now: `The check of ${id}.`, byRun: false, ...more })) } });
+const ITSELF = `#/p/${SIA_ITSELF}`, forIt = (serves, more = {}) => ({ project: SIA_ITSELF, serves, ...more });
+const MIXED = [["B1.1", "B1", true], ["B1.2", "B1", null], ["B1.3", "B1", false], ["B2.1", "B2", true], ["B2.2", "B2", false], ["B2.3", "B2", null]];
+const goalAt = (list, issues = [], more = {}, ui = {}) => at(stateOf({ projects: [{ ...asksFor(...list), ...more }], issues, decided: [] }), ITSELF, ui);
+/** The row of one condition, in words. */
+const rowOf = ({ html }, id) => words(new RegExp(`<li class="row condition" data-row data-key="${id}">.*?</details>(?:<ul.*?</ul>)?</li>`, "s").exec(html)[0]);
+
+test("how far a goal is: the number before all else, then what is not so, what SIA cannot tell, and what is met, closed", () => {
+  const page = goalAt(MIXED, [working(5, forIt(null))]);
+  assert.match(page.says, /It builds itself\. 2 of 6 Met The goal is reached when every condition is met\. 2 are not yet, and SIA cannot tell for 2\. .*Not Met Yet 2 So is B1\.3 .*So is B2\.2 .*SIA Cannot Tell Yet 2 So is B1\.2 .*So is B2\.3 .*Met 2 It works alone 1 of 3 So is B1\.1 .*It repairs itself 1 of 3 So is B2\.1 .*In Work Title 5/);
+  assert.match(page.html, /<details class="fold" data-key="metsia" ><summary>/, "what is met is closed");
+  assert.doesNotMatch(page.html, /<details open/);
+});
+
+test("what waits for the person stands above what the goal still needs, and that above the work", () => {
+  assert.match(goalAt(MIXED, [review(3, {}, forIt(null)), working(5, forIt(null))]).says, /2 of 6 Met .* 1 issue waits for you\. .* Waiting for You Title 3 .* Not Met Yet 2 .* SIA Cannot Tell Yet 2 .* Met 2 .* In Work Title 5/);
+});
+
+test("how far a goal is says only what there is, also when it is one, none or all", () => {
+  const says = (...is) => /It builds itself\. (.*?) (?:Not Met Yet|SIA Cannot Tell Yet|Nothing starts)/.exec(goalAt(is.map((met, k) => [`B1.${k}`, "B1", met])).says)[1];
+  const reached = "The goal is reached when every condition is met.";
+  assert.match(says(true, true), /^2 of 2 Met All that this goal asks for is so\.$/);
+  assert.equal(says(true, false).split(" Nothing")[0], `1 of 2 Met ${reached} 1 is not yet.`);
+  assert.equal(says(null).split(" Nothing")[0], `0 of 1 Met ${reached} SIA cannot tell for 1.`);
+  const all = goalAt([["B1.1", "B1", true]]).says, none = goalAt([["B1.1", "B1", false]]).html;
+  assert.doesNotMatch(all, /Not Met Yet|Cannot Tell/);
+  assert.doesNotMatch(none, /metsia/, "no fold with nothing in it");
+});
+
+test("a goal without a list has no number, and a list that cannot be read is not none", () => {
+  for (const hash of ["#/p/my-app", "#/projects", "#/i/#5"]) assert.doesNotMatch(at(stateOf(), hash).says, /\d of \d|How Far|Met\b|Cannot Tell|Serves the goal/, hash);
+  const goal = { text: null, repo: "me/goal", groups: null, conditions: null }, s = stateOf({ projects: [project(SIA_ITSELF, { goal })], issues: [working(5, forIt("B1.1"))] });
+  assert.match(at(s, ITSELF).says, /Its goal is kept in me\/goal Not Known How Far It Is SIA\u2019s list of what this goal asks for could not be read\./);
+  assert.doesNotMatch(at(s, "#/projects").says, /\d of \d/);
+  assert.doesNotMatch(at(s, "#/i/#5").says, /Serves the goal/);
+});
+
+test("what is missing says who can change it: the open issues first, the last one that was done, or nobody", () => {
+  const issues = [done(10, forIt("B1.2")), done(12, forIt("B1.2")), suggested(8, forIt("B1.3")), working(5, forIt("B1.3", { step: 1 })), done(13, forIt("B1.3")), dropped(11, forIt("B2.3")), queued(3), queued(6, forIt("B2.2"))];
+  const page = goalAt([["B1.2", "B1", null], ["B1.3", "B1", false], ["B2.2", "B2", false, { byRun: true }], ["B2.3", "B2", null], ["B2.4", "B2", null, { byRun: true }]], issues);
+  assert.match(rowOf(page, "B1.3"), /In work at Review Title 5 Suggested Title 8$/);
+  assert.match(rowOf(page, "B1.2"), /Done 10 min ago Title 10 No open issue says it is for this$/);
+  assert.match(rowOf(page, "B2.2"), /Up next, number 2 Title 6 Only real use shows it$/);
+  assert.match(rowOf(page, "B2.3"), /B2\.3\. No open issue says it is for this$/, "a dropped issue changes nothing");
+  assert.match(rowOf(page, "B2.4"), /something that a person does\. Only real use shows it$/);
+  assert.match(page.html, /<ul class="movers" aria-label="What can change it"><li data-key="#5">.*?<a href="#\/i\/%235">Title 5<\/a>/);
+  const unread = (whole) => rowOf(goalAt([["B1.1", "B1", false]], [], { whole }), "B1.1");
+  assert.match(unread(null), /Not known if an issue is for this$/);
+  assert.match(unread(false), /No open issue here says it is for this$/);
+});
+
+test("what nobody wrote down about a condition is said, and what is met has no word on who can change it", () => {
+  const page = goalAt([["B1.1", "B1", false, { now: "", how: "" }], ["B1.2", "B1", null, { now: "" }], ["B1.3", "B1", true]], [done(10, forIt("B1.3"))]);
+  assert.match(rowOf(page, "B1.1"), /What is in the way is not written down\./);
+  assert.doesNotMatch(rowOf(page, "B1.1"), /How to check/);
+  assert.match(rowOf(page, "B1.2"), /What the last check showed is not written down\. How to check: Look at B1\.2\./);
+  assert.equal(rowOf(page, "B1.3"), "So is B1.3 The check of B1.3. How to check: Look at B1.3.");
+});
+
+test("an issue leads back to the condition that it serves, and says nothing of one that is not in the list", () => {
+  const of = (serves, met = false) => at(stateOf({ projects: [asksFor(["B1.1", "B1", met])], issues: [working(5, forIt(serves))] }), "#/i/#5");
+  assert.match(of("B1.1").says, /Serves the goal Not met yet: So is B1\.1/);
+  assert.match(of("B1.1", null).says, /SIA cannot tell yet: So is B1\.1/);
+  assert.match(of("B1.1", true).says, /Serves the goal Met: So is B1\.1/);
+  assert.match(button(of("B1.1").html, "So is B1.1"), /href="#\/p\/sia" data-do="condition" data-to="B1\.1" data-open="unmetsia"/);
+  for (const gone of ["B9.9", null]) assert.doesNotMatch(of(gone).says, /Serves the goal/);
+  assert.match(goalAt([["B1.1", "B1", false]], [working(5, forIt("B9.9"))]).says, /No open issue says it is for this/);
+});
+
+test("among all projects the row of one with a list says how far it is", () => {
+  const { says } = at(stateOf({ projects: [project("my-app"), asksFor(...MIXED)] }), "#/projects");
+  assert.match(says, /my-app Lists that everybody can use\. 4 issues wait for you .*SIA itself It builds itself\. 2 of 6 met Nothing waits/);
+});
+
+test("the conditions of a goal are text, however long and in whatever language, and a long list folds", () => {
+  const bad = `<img src=x onerror=alert(1)><b data-do="stop">`, far = `${"word".repeat(90)} ${"It went on for a day and then stood still. ".repeat(60)}\u4e00\u6761\u547d\u4ee4 \`sia project\` The end.`;
+  const list = Array.from({ length: 24 }, (_, k) => [`B1.${k}`, k % 2 ? "B1" : "B2", [false, null, true][k % 3], { text: k ? far : bad, now: k ? far : bad, how: k ? far : bad, byRun: k % 2 === 0 }]);
+  const issues = [question(1, {}, forIt("B1.0", { title: bad })), working(5, forIt("B1.0", { title: far })), suggested(8, forIt("B1.0", { title: far })), suggested(9, forIt("B1.0")), queued(6, forIt("B1.1", { title: far }))];
+  const p = asksFor(...list);
+  p.goal = { ...p.goal, text: bad, groups: p.goal.groups.map((g) => ({ ...g, text: bad })) };
+  const s = stateOf({ projects: [p], issues }), page = at(s, ITSELF);
+  for (const hash of [ITSELF, "#/projects", "#/i/#1", "#/i/#5"]) assert.doesNotMatch(at(s, hash).html, /<img|<b data-do/, hash);
+  assert.match(page.says, /Show 2 More SIA Cannot Tell Yet 8 .*Show 4 More/);
+  assert.match(rowOf(page, "B1.0"), /Show 2 More Only real use shows it$/);
+  assert.match(page.html, /<code>sia project<\/code> The end\.<\/p>/, "all of a long text is there once the row is open");
+  const [summary] = /<summary class="main">(?:(?!<\/summary>).)*word(?:(?!<\/summary>).)*<\/summary>/s.exec(page.html);
+  assert.equal(/<small class="under">(.*)<\/small>/s.exec(summary)[1].length, 300, "the name of a closed row is not all of it");
+  assert.match(at(s, ITSELF, { open: new Set(["unsuresia"]) }).says, /SIA Cannot Tell Yet 8 (?:(?!Show \d More).)*Met 8/);
 });
 
 test("up next: the line in its order, what each one waits for, and what the person kept", () => {
@@ -614,7 +708,7 @@ test("very long texts fold or step down, and are never cut where somebody decide
   assert.match(html, /<h1 tabindex="-1" class="long">/);
   assert.equal(says.match(/The end\./g).length >= 4, true, "all of each text is on the page, folded or not");
   assert.match(html, /Read All, about \d+ minutes/);
-  for (const hash of VIEWS) at(stateOf({ issues: [i, review(3, {}, { title: long, result: { ...review(3).result, says: long, care: long } }), failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), suggested(8, { title: long }), done(10, { title: long })], projects: [project("my-app", { goal: { text: long, conditions: [], repo: null } })] }), hash);
+  for (const hash of VIEWS) at(stateOf({ issues: [i, review(3, {}, { title: long, result: { ...review(3).result, says: long, care: long } }), failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), suggested(8, { title: long }), done(10, { title: long })], projects: [project("my-app", { goal: { text: long, repo: null, groups: [], conditions: [] } })] }), hash);
   const name = "paper-forms-to-web-pages-for-every-office-in-the-whole-country", steps = Array.from({ length: 9 }, (_, k) => ({ ...STEPS[k % 3], id: `s${k}`, name: `${name} ${k}`, does: long }));
   const s = stateOf({ projects: [project("my-app"), project("other", { lines: ["texts"] })], lines: [line("default", { name, what: long, steps }), line("texts", { what: "Short." })], issues: [failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), done(10, { title: long })], work: works(wayOf(5, ["0 90 60 on", "1 60 50 back", "0 50 now"], { title: long, why: long }), wayOf(4, ["7 80 4 failed"], { title: long, why: long }), wayOf(10, ["0 40 30 on", "8 30 10 on"], { title: long })) });
   for (const hash of [...VIEWS, "#/line/texts"]) at(s, hash);
