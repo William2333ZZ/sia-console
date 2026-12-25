@@ -24,6 +24,7 @@ import { clickProblem, readInbox } from "./inbox.js";
 import { startExporter } from "./exporter.js";
 import { worktreeLooks } from "./worktrees.js";
 import { issueLists } from "./issues.js";
+import { deskReader } from "./desk.js";
 import { SIA_ITSELF } from "../src/projects.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -316,6 +317,7 @@ export async function startServer({ beside = null, ...config }) {
 
   const looks = worktreeLooks({ home, env });
   const lists = issueLists({ liveJson: config.liveJson, env });
+  const state = deskReader({ lists, looks });
 
   async function listWorktrees(res, { project }) {
     const { home } = known();
@@ -338,7 +340,8 @@ export async function startServer({ beside = null, ...config }) {
     const waiting = /^\/api\/waiting\/(list|answer|accept|reject|stop|resume|abandon|order)$/.exec(path);
     const worktrees = path === "/api/worktrees";
     const issues = path === "/api/issues";
-    if (path !== "/api/chat" && !card && !waiting && !worktrees && !issues) return send(res, 404, { error: "No such endpoint." });
+    const whole = path === "/api/desk";
+    if (path !== "/api/chat" && !card && !waiting && !worktrees && !issues && !whole) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
@@ -346,6 +349,7 @@ export async function startServer({ beside = null, ...config }) {
     if (waiting) return waitingApi(res, waiting[1], body);
     if (worktrees) return listWorktrees(res, Object(body));
     if (issues) return send(res, 200, await lists.list(known()));
+    if (whole) return send(res, 200, await state.read(known(), Number.isFinite(body?.visit) ? body.visit : null));
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }

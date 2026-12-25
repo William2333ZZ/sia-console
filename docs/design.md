@@ -408,6 +408,82 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
 - `test/fakes/sia.cjs` prints the same shape.
 
+## The whole as one state
+
+`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything a page needs to show projects
+and issues. No page uses it yet. `desk()` in `src/desk.js` makes it of the answers above and is pure; `server/desk.js` gathers them. The
+answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
+most every 30 seconds, and the state has what the last look saw.
+
+All times are in ms. **`null` is not known. `[]` and `""` are none.** What could not be read is in `trouble`.
+
+```jsonc
+{
+  "now": 0,
+  "projects": [{
+    "id": "my-app", "name": "my-app", "what": null,
+    "folder": "…", "branch": "main", "repo": null, "tests": null,   // folder: the person's own; null until the first look, or not recorded
+    "lines": ["default"],
+    "autopilot": false,                 // SIA may start work here that nobody approved
+    "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
+    "goal": { "text": "…", "conditions": [], "repo": null },        // repo: where SIA's own goal is
+    "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
+    "outside": 0,                       // how many issues are left out, as SIA does not trust their author
+    "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
+    "place": { "id": "my-app", "where": null }, "can": ["ask"]      // where an Order for it goes, as `POST /api/waiting/order` takes it
+  }],
+  "issues": [{
+    "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
+    "label": "#4", "n": 4,              // "" and null when it has no number
+    "project": "my-app", "title": "…", "url": null, "ask": "…", "askWhole": true,
+    "state": "needs",                   // suggested | queued | working | needs | done | dropped
+    "unsure": null,                     // what is not known about where it stands, in words
+    "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
+    "can": ["answer"],                  // the moves that SIA can carry out for it now. A page offers no other
+    "need": {                           // only when it needs the person
+      "kind": "question",               // question | review (a finished change) | failed
+      "text": "…", "why": "…",
+      "options": ["…"], "lean": "…",    // lean: what the agent would take
+      "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
+      "whole": "…", "marked": true,     // all of the inbox item, to show before a click counts; marked: as in "The inbox"
+      "item": { "n": 14, "digest": "…", "takes": ["answer"] },      // what a click answers. ["accept", "reject"]: the first and the
+                                        // second of the options, and SIA asks for a reason to reject. []: it takes no answer
+      "run": 315, "pull": null },       // run: for `sia resume`. pull: { name, url } of a pull request left to the person
+    "waitsFor": null,                   // why an approved one is not taken yet
+    "from": { "who": "sia", "why": "…", "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with their name
+    "line": "default", "step": 1, "stepSince": 0, "by": "a1",       // by: an agent, or sia. step: the place in the Line's steps
+    "doing": null,                      // { step: ["…"] } while it stands still without needing anybody
+    "rank": null, "tries": 1,           // rank: the place in the order in which SIA takes them
+    "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
+    "filesWhole": true,                 // files: of one at work, from the last look. null: not known
+    "review": { "by": "a1", "says": null, "rounds": 1 },            // a reviewer passed it. null: no
+    "result": { "says": "…", "tests": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
+    "touches": null,                    // what in it always waits for the person
+    "doneWhen": null, "serves": null, "meets": null, "held": null,  // SIA does not record these
+    "log": [{ "at": 0, "who": "a1", "text": "…", "kind": "step" }]  // kind: state | step | review | question
+  }],
+  "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
+    "steps": [{ "id": "review", "name": "Review", "role": "reviewer", "does": "…" }] }], // role: writer | reviewer | sia
+  "agents": [{ "id": "a1", "name": "Agent 1", "role": null, "program": "Cursor" }],      // the Seats. None has a fixed role
+  "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
+  "settings": { "atOnce": 2, "paused": false, "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
+  "found": [],
+  "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0 }]             // since when it is not known any more. null: it never was
+}
+```
+
+`standing()` still says where an issue stands; the page has fewer names for it. `up-next` and `held` are `queued`, `unsorted` and
+`not-approved` are `suggested`, `failed` and `needs-you` are `needs`, and `closed` is `dropped`. `outside` is only counted. One that is
+`not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
+whose issue no list has is an entry too, so work is there before GitHub answered.
+
+An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
+
+- **A question** in the inbox: the first paragraph, or its first question, is `text`, the rest is `why`. The `- ` lines after a line
+  `Choices:` are the `options`, and the first is `lean`.
+- **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
+  when it plainly says how many passed. `care` is what stands under `## What did not run`, and `""` when that is nothing.
+
 ## The leader
 
 One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
