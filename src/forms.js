@@ -56,6 +56,32 @@ export function questionOf(item) {
   return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null, whole: joined(said), own };
 }
 
+const SAYS_MARKED = /\s*The text with a border [^│]*$/;
+/**
+ * A request of the inbox, which takes a yes or a no: { why, parts, whole, own }. SIA begins with why it asks, and what a yes and a no do,
+ * up to the first empty line. Then it announces each text of an agent's in the line before it: that is a part, { title, text }. `own` is all
+ * that SIA says itself, and `whole` all of the agents' words. `why` is the part that SIA announces as the reason, or else the one that the
+ * first part has in its form, and it is not in the parts again. A request without an agent's words is `why` as it is, and so is one where
+ * SIA did not mark them.
+ */
+export function requestOf({ text, marked }) {
+  const cut = marked ? text.indexOf("\n\n") : -1;
+  if (cut < 0) return { why: text, parts: [], whole: text, own: [] };
+  const own = text.slice(0, cut).split("\n"), body = text.slice(cut + 2), lines = body.split("\n"), found = [], theirs = (k) => k in lines && BORDER.test(lines[k]);
+  lines.forEach((l, k) => {
+    const says = l.replace(SAYS_MARKED, "").trim();
+    if (theirs(k)) { if (!found.length) found.push({ title: null, lines: [] }); found.at(-1).lines.push(l.replace(BORDER, "")); }
+    else if (says && theirs(k + 1)) found.push({ title: says.replace(/[.:]$/, ""), lines: [] });
+    else if (says) own.push(says);
+    else found.at(-1)?.lines.push("");
+  });
+  if (!found.length) return { why: body, parts: [], whole: body, own: text.slice(0, cut).split("\n") };
+  const parts = found.map((x) => ({ title: x.title, text: joined(x.lines) })), whole = parts.map((x) => x.text).join("\n\n");
+  if (/^Why /.test(parts[0].title)) return { why: orNull(parts[0].text), parts: parts.slice(1), whole, own };
+  const { why, rest } = proposalOf(parts[0].text);
+  return { why, parts: [{ ...parts[0], text: rest }, ...parts.slice(1)], whole, own };
+}
+
 /** A text around one of its headings: [the lines before it, the lines under it, the lines after those], or null without it. */
 function around(text, name) {
   const lines = text.split("\n");

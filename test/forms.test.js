@@ -1,7 +1,7 @@
 // The two texts of SIA's agents that have a form (src/forms.js): a question with its choices, and a change note.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findingsOf, noteOf, proposalOf, questionOf } from "../src/forms.js";
+import { findingsOf, noteOf, proposalOf, questionOf, requestOf } from "../src/forms.js";
 import { asSiaAsks } from "./page-state.js";
 
 const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: asSiaAsks(words), ...more });
@@ -49,6 +49,35 @@ test("where SIA did not mark the agent's words, a border proves nothing and all 
   const old = questionOf({ n: 3, kind: "question", marked: false, text: "\nBlue or red?\n│ Choices:\n│ - Pay now" });
   assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null, whole: "Blue or red?\n│ Choices:\n│ - Pay now", own: [] });
   assert.equal(questionOf({ n: 3, marked: true, text: "" }).text, "Item 3");
+});
+
+const HEAD = ["Why you are asked: SIA chose this as its next work in Run 5. Only a person can approve this one.", "If you accept: the Order's text is fixed as it stands here.", "If you reject: the Order is closed and nothing is built."];
+const request = (...parts) => ({ kind: "approval", marked: true, text: [HEAD.join("\n"), ...parts].join("\n\n") });
+const quoted = (words) => words.split("\n").map((l) => `│ ${l}`).join("\n");
+
+test("a request to start an issue: the reason, the rest of what a yes is for, and what SIA says of the answer", () => {
+  const order = "## Why\nNobody finds a name.\n\n## Deliverable\nA sorted list.\n\n## Not included\n- sums", says = "The whole Order. The text with a border was written by AI, not by the Kernel.", rest = "## Deliverable\nA sorted list.\n\n## Not included\n- sums";
+  assert.deepEqual(requestOf(request(`${says}\n${quoted(order)}`)), { why: "Nobody finds a name.", parts: [{ title: "The whole Order", text: rest }], whole: order, own: HEAD });
+  const noted = requestOf(request(`${says}\n${quoted(order)}\n\nSIA's note on that round:\n${quoted("Two others wait.\n\nThey are smaller.")}`));
+  assert.deepEqual([noted.why, noted.parts, noted.own], ["Nobody finds a name.", [{ title: "The whole Order", text: rest }, { title: "SIA's note on that round", text: "Two others wait.\n\nThey are smaller." }], HEAD]);
+  const bare = requestOf(request(`${says}\n${quoted("## Deliverable\nA sorted list.")}`));
+  assert.deepEqual([bare.why, bare.parts[0].text], [null, "## Deliverable\nA sorted list."], "no reason in it");
+});
+
+test("a request to change an Order, and one to start a follow-up: each text under the name that SIA gives it, and SIA's own words apart", () => {
+  const change = requestOf(request(`Why the text should change. The text with a border was written by AI, not by the Kernel.\n${quoted("The page is gone.\nNobody can link to it.")}`, `The whole Order after the change:\n${quoted("A list without the page.")}`));
+  assert.deepEqual(change, { why: "The page is gone.\nNobody can link to it.", parts: [{ title: "The whole Order after the change", text: "A list without the page." }], whole: "The page is gone.\nNobody can link to it.\n\nA list without the page.", own: HEAD });
+  const followUp = requestOf(request(`The text with a border was written by AI, not by the Kernel.\n#5, as the reviewer suggests it:\n${quoted("Small and clear.")}\nKernel note: it names a Kernel file.`, "The Order, with its whole text:", `#5 “Fix the parser”\n${quoted("The body.\nKernel note: it is safe.")}`));
+  assert.deepEqual(followUp, {
+    why: null, parts: [{ title: "#5, as the reviewer suggests it", text: "Small and clear." }, { title: "#5 “Fix the parser”", text: "The body.\nKernel note: it is safe." }],
+    whole: "Small and clear.\n\nThe body.\nKernel note: it is safe.", own: [...HEAD, "Kernel note: it names a Kernel file.", "The Order, with its whole text:"],
+  }, "what an agent writes in SIA's name stays in the agent's text");
+});
+
+test("a request without an agent's words, or where SIA did not mark them, is shown as it is", () => {
+  assert.deepEqual(requestOf(request("What the Kernel recorded:\n#7 did this already.")), { why: "What the Kernel recorded:\n#7 did this already.", parts: [], whole: "What the Kernel recorded:\n#7 did this already.", own: HEAD });
+  const text = "SIA wants to start #2.\n\n│ ## Why\n│ Pay now";
+  for (const item of [{ text, marked: false }, { text: "SIA wants to start #2.", marked: true }]) assert.deepEqual(requestOf(item), { why: item.text, parts: [], whole: item.text, own: [] });
 });
 
 test("an issue that SIA proposes: its reason, and the text without it", () => {

@@ -1,7 +1,7 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { findingsOf, noteOf, proposalOf, questionOf } from "./forms.js";
+import { findingsOf, noteOf, proposalOf, questionOf, requestOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS } from "./work.js";
 
@@ -43,10 +43,16 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
+const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
-/** An open item of the inbox. `whole` is all of its text and `why` keeps every line break: a click answers all of it. What SIA itself says around a question is in `own`. */
+/** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
+function asksIn({ about, order, n }) {
+  const [, asks, named] = /^(.*?\?) (\S*#\d+)(?: “.*”)?$/s.exec(about) ?? [];
+  return asks && named === order ? asks : about || `Item ${n}`;
+}
+
+/** An open item of the inbox. A click answers all of it: `whole` is all of its text but for what SIA itself says around it, which is in `own`. `why` keeps every line break. */
 export function askedBy(item) {
   const takes = takesOf(item);
   const starts = STARTS_WORK.includes(item.approval);
@@ -57,7 +63,8 @@ export function askedBy(item) {
     const asks = questionOf(item);
     return { ...need, ...asks, marked: false, why: paragraphs([asks.why, advice]) };
   }
-  return { ...need, text: starts ? "May SIA start this?" : item.about || `Item ${item.n}`, options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([item.text, advice]) };
+  const asks = requestOf(item);
+  return { ...need, ...asks, marked: item.marked && !asks.own.length, text: starts ? "May SIA start this?" : asksIn(item), options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([asks.why, advice]) };
 }
 
 /** A matter that SIA handed up to the person, or an item that it could not read. There is nothing to answer it with. */

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
 import { COMMANDS } from "../src/buttons.js";
-import { askedBy } from "../src/desk-issue.js";
+import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
@@ -136,9 +136,21 @@ test("an answer stands in a row only when the row shows all that it is about", (
 });
 
 test("an approval that is one long block: its first sentence in the row, and how long it takes to read on its page", () => {
-  const why = `Why you are asked: SIA proposed it. ${"It makes the list faster for everybody who has many entries. ".repeat(120)}`, i = mayStart(2, { ask: why, need: { ...mayStart(2).need, why, whole: why } }), s = stateOf({ issues: [i] });
+  const why = `Why you are asked: SIA proposed it. ${"It makes the list faster for everybody who has many entries. ".repeat(120)}`, i = { ...mayStart(2, { ask: "A list." }), need: { ...mayStart(2).need, why, whole: why } }, s = stateOf({ issues: [i] });
   assert.match(at(s, "#/").says, /May SIA start this\? Why you are asked: SIA proposed it\. Look at It/);
   assert.match(at(s, "#/i/#2").says, /Read All, about \d+ minutes/);
+});
+
+test("what SIA proposes: its reason comes first, then what a yes is for, then the choices, and what SIA says of the answer beside them", () => {
+  const order = "## Why\nNobody finds a name.\n\n## Deliverable\nA sorted list.", from = { ...FROM_SIA, why: "SIA chose it as its next work.", says: "Nobody finds a name." };
+  const start = (why) => ({ ...mayStart(2, { ask: order, from }), need: { ...mayStart(2).need, why, whole: order, parts: [{ title: "The whole Order", text: "## Deliverable\nA sorted list." }, { title: "SIA's note on that round", text: "Two others wait." }], own: ["If you reject: nothing is built."] } }), page = (why, hash) => at(stateOf({ issues: [start(why)] }), hash).says;
+  assert.match(page("Nobody finds a name.", "#/"), /Title 2 May SIA start this\? Nobody finds a name\. Look at It/);
+  assert.match(page("Nobody finds a name.", "#/i/#2"), /May SIA start this\? Nobody finds a name\. What SIA Would Do Deliverable A sorted list\. SIA’s Note on That Round Two others wait\. Start it Do not start it/);
+  assert.equal(page("Nobody finds a name.", "#/i/#2").split("Nobody finds a name.").length, 2, "the reason stands there once");
+  assert.match(page("Nobody finds a name.", "#/i/#2"), /About Your Answer If you reject: nothing is built\./);
+  const silent = { ...start(null), from: { ...from, says: null } }, bare = (hash) => at(stateOf({ issues: [silent] }), hash).says;
+  assert.match(bare("#/"), /May SIA start this\? SIA chose it as its next work\./, "without a reason the page says how SIA came to it");
+  assert.match(bare("#/i/#2"), /May SIA start this\? SIA chose it as its next work\. What SIA Would Do/);
 });
 
 test("nothing waits, and not known what waits, are two things", () => {
