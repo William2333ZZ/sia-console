@@ -404,6 +404,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - In a marked question the agent's lines are the question, so they stand without a block, and once. SIA's own lines around them (why
   it asks, what an answer does, until when it waits) stand beside it under "About Your Answer". SIA's title and the line that
   announces the question are left out, as the page has both.
+- A marked request begins with SIA's own lines, up to the first empty one. They stand beside it too. Then SIA announces each text of
+  an agent's in the line before it. The page shows each as a part under a heading, without a block, and the reason before all: the part
+  that SIA announces with "Why", or what stands under `## Why` in the first one. Without a reason, the page says how SIA came to it.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
@@ -458,7 +461,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
-      "own": ["…"],                     // SIA's own lines around a question: why it asks, and what an answer does
+      "parts": [],                      // of a request: { title, text }, what a yes is for, without the reason, which is in `why`
+      "own": ["…"],                     // SIA's own lines around it: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
                                         // first and the second of the options, and SIA asks for a reason to reject. []: it takes no
                                         // answer. starts: a yes starts the work, and a no ends it

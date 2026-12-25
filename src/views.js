@@ -2,10 +2,11 @@
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, workedSoFar } from "./floor.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md, byHand } from "./parts.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md, byHand } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { proposalOf } from "./forms.js";
+import { labelOf } from "./model.js";
 
 /** A part of a view under a heading of its own. */
 export const sec = (title, inside, { act = "", kind = "", note = "" } = {}) => (title && inside ? `<section class="sec ${kind}" data-key="s${title.replace(/\W/g, "")}"><header><h2 tabindex="-1">${title}</h2>${note ? `<small>${note}</small>` : ""}${act}</header>${inside}</section>` : "");
@@ -42,7 +43,7 @@ function waitRow(s, ui, i) {
   const long = choices.length > 2 || choices.some((a) => a.label.length > 28), open = "Look at It";
   const small = ui.room === "phone", about = isAsked(i), says = about ? i.title : headline(asks(i), here || k === "question" ? 160 : { mac: 150, pad: 110, phone: 70 }[ui.room]);
   const acts = choices.map((a) => moveButton(i, a, { row: true })).join("") || (small ? "" : `<a class="btn" href="${link(i)}" aria-label="${open}: ${esc(i.title)}">${open}</a>`); // on a phone the row itself opens it, so it needs no button for that
-  const reason = headline(plain(q.why), here ? 160 : 0), leans = here && q.lean ? `SIA would take ${choices.length > 2 ? `the ${NTH[choices.findIndex((a) => a.lean)] ?? "one it marks"}` : `“${q.lean}”`}.` : "";
+  const reason = headline(plain(reasonOf(i)), here ? 160 : 0), leans = here && q.lean ? `SIA would take ${choices.length > 2 ? `the ${NTH[choices.findIndex((a) => a.lean)] ?? "one it marks"}` : `“${q.lean}”`}.` : "";
   const under = moveSays(i) || (k === "question" ? [about && asks(i), reason, leans, i.unsure].filter(Boolean).join(" ") : i.unsure || (k === "review" ? evidence(s, i) : ""));
   const since = small ? age(s, i.since) : ago(s, i.since);
   return `<li class="row wait ${k} ${long ? "long" : ""} ${here ? "whole" : ""}" ${attrs(i)}>${icon(k, `k-${k}`)}
@@ -234,11 +235,15 @@ function choices(s, ui, i, says, send, act) {
 const canNow = (s, ui, i) => { const { main } = movesOf(s, i), next = onward(s, ui, i); return `${main ? `You can open ${main.label.endsWith("GitHub") ? "it on GitHub" : "its page"}` : "You can only read it"}${next ? `${main ? ", or" : " and"} go on to the next one` : ""}.`; };
 /** How much of a text stands open above the choices, about twenty lines. A longer one folds, so that they are never pushed out of sight. */
 const OPEN = 1700;
-/** All that an answer depends on stands above the choices. The whole question does where it says more than its first words, the reason and the choices, and with it what of the advice it does not have. */
+/** The parts of a request by the names that SIA gives them. The others are called as SIA calls them. */
+const PARTS = { "The whole Order after the change": "The Order After the Change", "SIA's note on that round": "SIA’s Note on That Round", "The whole spec": "The Whole Spec" };
+/** All that an answer depends on stands above the choices: the reason, and then what a yes is for. The whole question stands there where it says more than its first words, the reason and the choices, and with it what of the advice it does not have. */
 function question(s, ui, i, p, said) {
-  const q = i.need, id = i.key, why = q.why ?? "", starts = q.item?.starts;
-  const whole = saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
-  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : why ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : ""}${starts ? asked(ui, i) : ""}
+  const q = i.need, id = i.key, why = reasonOf(i), starts = q.item?.starts;
+  const whole = !q.parts.length && saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
+  const reason = why && !whole ? fold(ui, `y${id}`, why, "", OPEN, q.marked) : "";
+  const parts = q.parts.map((x, k) => sec(starts && !k ? "What SIA Would Do" : esc(labelOf(PARTS, x.title, x.title ?? "What You Would Accept")), fold(ui, `w${id}.${k}`, x.text, "", OPEN))).join("");
+  return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${reason}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : parts}${starts ? asked(ui, i) : ""}
       ${choices(s, ui, i, "Your answer", "Answer", "answerText")}`,
     side: `${stoodStill(s, i)}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
 }
@@ -263,7 +268,7 @@ function finished(s, ui, i, p) {
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i, p) {
-  const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), reason = i.from.says ?? i.from.why;
+  const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), reason = reasonOf(i);
   const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : s.settings.stopped ? `Work goes on at ${esc(s.settings.stopped.until)}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);
   return { head: `${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };

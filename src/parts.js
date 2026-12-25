@@ -57,8 +57,10 @@ export const halted = (i) => i.state === "suggested" && i.held !== null && i.par
 export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.replace(/^(?:\s|#+\s|[-*]\s|[>│])+/, "").replace(/\n│ ?/g, " ").replace(new RegExp(BOLD, "g"), "$1").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
 /** What a waiting issue says, in one line. SIA does not record it for every one. */
 export const asks = (i) => plain((i.need.kind === "review" && i.result?.says) || i.need.text) || i.title;
-/** Before work begins, a question is about the issue itself. Then its title says more than the question. */
-export const isAsked = (i) => i.need?.kind === "question" && !i.begun && asks(i) !== i.title;
+/** Before work begins, a question is about the issue itself, and so is a request for a yes at any time. Then its title says more than the question. */
+export const isAsked = (i) => i.need?.kind === "question" && (!i.begun || Boolean(i.need.item?.takes.includes("accept"))) && asks(i) !== i.title;
+/** Why this is to be done: the reason that SIA wrote, or else how SIA came to it. "" for what the person asked for. A question about work that goes on has a reason of its own. */
+export const reasonOf = (i) => i.need?.why ?? (i.need && !i.need.item?.starts ? null : i.from.says ?? i.from.why) ?? "";
 /** SIA does not always say why. Then the page says that, and makes nothing up. */
 export const NO_REASON = "SIA gave no reason.";
 
