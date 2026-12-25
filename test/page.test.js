@@ -89,6 +89,30 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
 
+  it("Undo takes back the move that it names, until that one is sent, and never ends a pause", async () => {
+    const p = await open({ hash: "#/i/%232" }), notice = () => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
+    await p.key("x");
+    await p.sees("Dropped #2");
+    await p.key("p");
+    await p.sees("You paused SIA");
+    assert.doesNotMatch(await notice(), /Undo/, "a pause is sent at once");
+    await p.key("Meta+z");
+    await p.sees("Undone: Dropped #2");
+    await p.key("Meta+z");
+    await p.sees("Too late to undo.");
+    assert.match(await p.says(), /You paused SIA/);
+    await p.ran("pause");
+    p.script({ items: [QUESTION], refuse: { order: "SIA is updating itself." } });
+    await p.key("x");
+    await p.hover("#notice .notice");
+    assert.match(await notice(), /Dropped #2 .*Undo/);
+    await p.sees("Your no on #2 did not reach SIA. SIA is updating itself.");
+    assert.doesNotMatch(await notice(), /Undo/, "it is sent, and the notice still stands under the pointer");
+    await p.key("Meta+z");
+    await p.sees("Nothing to undo. It did not reach SIA");
+    assert.deepEqual(p.calls().filter((c) => /pause/.test(c)), ["pause"]);
+  });
+
   it("a server that goes away: since when, and what was clicked meanwhile did not arrive and can be put away", async () => {
     const p = await open();
     await p.sees("Which day starts a week?");

@@ -94,14 +94,14 @@ export function wayBack(s, d) {
 /** The decision that an issue stands on. */
 export const decisionOn = (s, i) => s.decided.find((d) => d.key === i.key && !d.taken) ?? null;
 
-/** What can be done from anywhere. `go` is an address, `act` a name in the table of main.js. */
+/** What can be done from anywhere. `go` is an address, `act` a name in the table of main.js, `about` what its button carries, so that it does what its words said when they were drawn. */
 export const COMMANDS = (s, ui) => {
   const goesOn = s.settings.paused ? "unpause" : "pause", { undo, redo } = ui;
   return [
     ...(mayAny(s, "ask") ? [{ label: "Ask for Something…", act: "ask", key: "N" }] : []), { label: "Find…", act: "find", key: "⌘K" }, { label: "Go Through What Waits", act: "settle", key: "S", off: !needsYou(s).length },
     { label: "Today", go: "#/", key: "G T" }, { label: "All Projects", go: "#/projects", key: "G P" }, { label: "Up Next", go: "#/next", key: "G N" }, { label: "Lines", go: "#/lines", key: "G L" },
-    ...(mayAny(s, goesOn) ? [{ label: s.settings.paused ? "Start New Work Again" : "Pause New Work", act: "pause", key: "P" }] : []),
-    { label: undo ? `Undo “${undo}”` : "Undo", act: "undo", key: "⌘Z", off: !undo }, { label: redo ? `Redo “${redo}”` : "Redo", act: "redo", key: "⇧⌘Z", off: !redo },
+    ...(mayAny(s, goesOn) ? [{ label: s.settings.paused ? "Start New Work Again" : "Pause New Work", act: "pause", key: "P", about: { to: goesOn } }] : []),
+    { label: undo ? `Undo “${undo.said}”` : "Undo", act: "undo", key: "⌘Z", off: !undo, about: undo && { m: undo.id } }, { label: redo ? `Redo “${redo.said}”` : "Redo", act: "redo", key: "⇧⌘Z", off: !redo },
     ...(s.home && !s.home.viewOnly ? [{ label: "Connect a Project…", act: "connect" }] : []), ...(s.home?.command && !s.home.setup && s.settings.running !== false ? [{ label: "Stop SIA…", act: "stopAsk" }] : []),
     ...(ui.room === "phone" ? [] : [{ label: ui.side ? "Hide Sidebar" : "Show Sidebar", act: "side", key: "⌃⌘S" }, { label: "Keyboard Shortcuts", act: "help", key: "?" }]),
   ];

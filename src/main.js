@@ -27,7 +27,7 @@ const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () 
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
   open: new Set(), seen: new Set(), drafts: {}, here: null, dialog: null, pop: null, wrong: null, find: { text: "", at: 0 }, ask: null, stopping: false, undos: [], redos: [],
-  get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast(undoable)?.said; }, get redo() { return this.redos.at(-1)?.said; },
+  get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
 };
 const leader = createLeader({ ask, later, changed: () => { const c = leader.state.cards[0]; if (ui.ask && c && c.id !== ui.ask.from) useCard(c); frame ||= requestAnimationFrame(() => { frame = 0; if (ui.dialog === "ask") drawSheet(); }); } });
 let frame = 0;
@@ -36,6 +36,8 @@ ui.leader = leader.state;
 const words = new Map(); // what the person wrote, by the move that carries it. It comes back when SIA does not get it
 const made = new Map(); // the Order that SIA made of something the person asked for, by the name that it had here until then
 store.on(() => {
+  for (const u of ui.undos) u.phase = s.moves.find((m) => m.id === u.id)?.phase ?? u.phase;
+  if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) {
     if (m.made) made.set(m.key, m.made);
     const w = words.get(m.id);
@@ -194,19 +196,18 @@ addEventListener("focusin", (e) => { tipHide(); const t = e.target.closest?.(TIP
 // ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
 let byMouse = "", noticeTimer = 0;
 const told = new Set(); // keys that the person was told once
-const isPause = (name) => name === "pause" || name === "unpause";
-/** A pause is sent at once, and its undo is the other one. */
-function undoable(u) { return isPause(u.name) || s.moves.some((m) => m.id === u.id && m.phase === "waiting"); }
+/** Only what still waits here can be undone. A pause is sent at once. */
+function isWaiting(id) { return s.moves.some((m) => m.id === id && m.phase === "waiting"); }
 /** Does a move. `said` is what the notice says, `wrote` the person's words, and `at` where it was clicked, with the name of the field there. null: it could not be done, and that is said there. */
 function act(name, args, { said, wrote = "", at = {}, more = "", form = null } = {}) {
   let r;
   ui.wrong = null;
   try { r = store.act(name, args); } catch (e) { sayWrong(at, e.message); return null; }
-  const m = s.moves.at(-1), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name), { stopped, running } = s.settings;
+  const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name), { stopped, running } = s.settings;
   const goesOn = starts && running === false ? "SIA takes it up when it runs." : starts && stopped ? `It goes on at ${stopped.until}.` : more;
   if (wrote || form) words.set(m.id, { key: form ? null : m.key, text: wrote, form });
   ui.undos.push({ id: m.id, name, args, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
-  say(said ?? r.said, { undo: true, about, more: goesOn });
+  say(said ?? r.said, { undo: isWaiting(r.id) ? r.id : null, about, more: goesOn });
   return r;
 }
 /** Says why a click did nothing: beside the field, where there is one, and else at the button. */
@@ -215,11 +216,12 @@ function sayWrong({ el = null, field = null }, text) {
   draw();
   if (!document.querySelector("[data-key=wrong]")) popOpen("wrong", { text, rect: (el?.isConnected ? el : document.querySelector(".toolbar .tools") ?? document.body).getBoundingClientRect() });
 }
-function undoLast() {
-  const u = ui.undos.findLast(undoable);
-  if (!u?.undo()) return say(ui.undos.length ? "Too late to undo. SIA has it already" : "Nothing to undo");
+const TOO_LATE = { failed: "Nothing to undo. It did not reach SIA", sending: "Too late to undo. It is on its way to SIA", unsure: "Too late to undo. Whether SIA has it is not known yet" };
+/** Takes back the move that a button names, or the last one that still waits. */
+function undo(id) {
+  const u = id ? ui.undos.find((x) => x.id === id) : ui.undo ?? ui.undos.at(-1);
+  if (!u?.undo()) return say(u ? TOO_LATE[u.phase] ?? "Too late to undo. SIA has it already" : "Nothing to undo");
   ui.undos.splice(ui.undos.indexOf(u), 1);
-  if (isPause(u.name)) return say(s.settings.paused ? "SIA is paused again" : "SIA starts new work again");
   ui.redos.push(u);
   if (u.wrote) ui.drafts[u.args.key] ||= u.wrote;
   if (u.form) ui.ask = u.form;
@@ -232,7 +234,7 @@ function redoLast() {
   if (act(u.name, u.args, u)) { delete ui.drafts[u.args.key]; if (u.form === ui.ask) ui.ask = null; }
   draw();
 }
-function say(text, { undo = false, more = "", about = [] } = {}) {
+function say(text, { undo = null, more = "", about = [] } = {}) {
   clearTimeout(noticeTimer);
   const learn = undo && byMouse && ui.room !== "phone" && !told.has(byMouse) ? byMouse : "";
   if (learn) told.add(learn);
@@ -242,9 +244,9 @@ function say(text, { undo = false, more = "", about = [] } = {}) {
 }
 /** It floats over the window. Where it stands in the page, only a screen reader hears it from here. */
 const tell = () => { const n = ui.notice; $("notice").innerHTML = !n ? "" : n.inside ? `<p class="sr">${esc(n.text)}</p>` : over.notice(n); };
-/** What is sent cannot be undone any more, so the button goes then in any case. The words stay as long as somebody is at them. */
+/** The words stay as long as somebody is at them. */
 function hush() {
-  if (!$("notice").matches(":hover, :focus-within")) ui.notice = null; else { ui.notice.undo &&= Boolean(ui.undo); noticeTimer = setTimeout(hush, 2000); }
+  if (!$("notice").matches(":hover, :focus-within")) ui.notice = null; else noticeTimer = setTimeout(hush, 2000);
   tell();
   if (document.querySelector("main > .notice")) draw();
 }
@@ -329,7 +331,7 @@ const DO = {
     const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
   settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say(knowsWaits(s) ? "Nothing waits for you" : "Not known what waits for you"); },
   open: (e) => { ui.open.add(e.dataset.open); draw(); }, shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
-  undo: undoLast, redo: redoLast, pause: (e) => { const ends = s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
+  undo: (e) => undo(Number(e.dataset.m)), redo: redoLast, pause: (e) => { const ends = e.dataset.to ? e.dataset.to === "unpause" : s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
   ask: () => { if (!ui.ask) newAsk(); else ui.ask.project ||= meant(); openAsk(); }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
   whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
@@ -347,7 +349,7 @@ function choose(k) {
   const h = over.found(s, ui).flatMap(([, xs]) => xs)[k], here = ui.here && find(s, ui.here);
   if (!h) return;
   shut();
-  h.move ? press(here, h.move) : h.go ? go(h.go) : DO[h.act]({ dataset: {} });
+  h.move ? press(here, h.move) : h.go ? go(h.go) : DO[h.act]({ dataset: h.about ?? {} });
 }
 
 // A click counts only when a person made it. What is on the page can come from anybody who wrote an issue.
@@ -409,7 +411,7 @@ addEventListener("keydown", (e) => {
   if (ui.pop && key === "tab") { const xs = all("#pop button, #pop textarea").filter((x) => x.tabIndex >= 0), end = e.shiftKey ? xs[0] : xs.at(-1); if (t === end || !$("pop").contains(t)) { e.preventDefault(); (e.shiftKey ? xs.at(-1) : xs[0])?.focus(); } return; }
   if (key === "escape" && !ui.dialog) { if (typing) return t.blur(); if (ui.over) return DO.side(); return back(); }
   if (ui.dialog || ui.pop || typing) return;
-  if (cmd && key === "z") { e.preventDefault(); return e.shiftKey ? redoLast() : undoLast(); }
+  if (cmd && key === "z") { e.preventDefault(); return e.shiftKey ? redoLast() : undo(); }
   if (cmd) return;
   const row = t.closest?.("[data-row]"), i = find(s, row?.dataset.issue ?? ui.here ?? "");
   if (e.shiftKey && key === "f10" && row?.dataset.issue) { e.preventDefault(); const b = t.getBoundingClientRect(); return popOpen("context", { id: row.dataset.issue, whole: row.matches(".wait"), point: [b.left + 12, b.bottom] }, { byKey: true }); }
@@ -423,7 +425,7 @@ addEventListener("keydown", (e) => {
   const m = i && allMoves(s, i).find((x) => x.key === key);
   if (m) { e.preventDefault(); return !row || inRow(i, m, row.matches(".wait")) ? press(i, m) : go(link(i)); } // what the row does not show is read first
   const c = COMMANDS(s, ui).find((x) => x.key?.toLowerCase() === key);
-  if (c) { e.preventDefault(); return DO[c.act]({ dataset: {} }); }
+  if (c) { e.preventDefault(); return DO[c.act]({ dataset: c.about ?? {} }); }
   const by = { j: 1, k: -1, ...(row ? { arrowdown: 1, arrowup: -1 } : {}) }[key];
   if (!by) return;
   e.preventDefault();

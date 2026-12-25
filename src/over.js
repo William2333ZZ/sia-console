@@ -59,7 +59,7 @@ export function ask(s, ui) {
 
 export function found(s, ui) {
   const text = ui.find.text.trim(), low = text.toLowerCase(), r = search(s, text), here = ui.here && find(s, ui.here);
-  const verbs = (here ? allMoves(s, here) : []).map((m) => ({ label: inline(m.label), small: "This issue", key: m.key, move: m })), cmds = COMMANDS(s, ui).filter((c) => !c.off && c.act !== "find").map((c) => ({ label: esc(c.label), key: c.key, go: c.go, act: c.act }));
+  const verbs = (here ? allMoves(s, here) : []).map((m) => ({ label: inline(m.label), small: "This issue", key: m.key, move: m })), cmds = COMMANDS(s, ui).filter((c) => !c.off && c.act !== "find").map((c) => ({ label: esc(c.label), key: c.key, go: c.go, act: c.act, about: c.about }));
   const told = (x) => low.split(/\s+/).every((w) => x.label.toLowerCase().includes(w));
   const fits = (p) => low.split(/\s+/).every((w) => p.name.toLowerCase().includes(w)), named = r.projects.some(fits); // who types the name of a project wants the project
   const P = r.projects.sort((a, b) => fits(b) - fits(a)).map((p) => ({ label: esc(p.name), small: "Project", go: `#/p/${p.id}`, sym: icon("projects") }));
@@ -87,6 +87,7 @@ export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><
 
 // ---- Menus. What they hold is fixed when they open, so nothing moves under the pointer.
 const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" class="${x.bad ? "bad" : ""}" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);
+const carries = (about) => Object.entries(about ?? {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
 const menu = (name, items, head = "") => `<div role="menu" aria-label="${esc(name)}" tabindex="-1">${head}${items.map(item).join("")}</div>`;
 const moveItem = (i, keys) => (m) => ({ label: inline(m.label), act: m.act, key: keys && m.key, bad: m.bad, data: `${on(i)} data-text="${esc(m.text ?? "")}" ${m.url ? `data-url="${esc(m.url)}"` : ""}` });
 
@@ -102,7 +103,7 @@ export const POPS = {
   /** The same moves, with a secondary click on a row. */
   context: (s, ui, { id, whole }) => { const i = find(s, id); if (!i) return ""; const m = movesOf(s, i), a = moveItem(i, false), first = [...m.answers.filter((x) => x.act !== "reply"), m.main, ...m.side].filter((x) => x && inRow(i, x, whole)).map(a); return menu(i.title, [{ label: "Open", go: link(i) }, ...(first.length ? ["-", ...first] : []), ...(m.more.length ? ["-", ...m.more.map(a)] : [])]); },
   waits: (s, ui) => menu("Waiting for you", needsYou(s).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), on: ui.here === i.key }))),
-  app: (s, ui) => { const { plan, stopped, paused } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label) }] : []; };
+  app: (s, ui) => { const { plan, stopped, paused } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label), data: carries(x.about) }] : []; };
     const says = stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : "At work";
     return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk")], `<p class="status"><b>${says}</b>${plan ? `<small>${plan.used}% of the ${esc(plan.program)} plan used, renews ${esc(plan.resets)}</small>` : ""}</p>`); },
   why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
@@ -111,7 +112,7 @@ export const POPS = {
   type: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i).main; return m?.act === "type" ? card("In Your Terminal", `<p class="note">${TYPED[m.cmd.split(" ")[0]]}</p>${typed(sia(s, m.cmd))}`) : ""; },
   wrong: (s, ui, { text }) => card("That Did Not Work", `<p class="note">${esc(text)}</p><footer>${button("OK", "popShut")}</footer>`),
 };
-/** What was just done, the issue it was done to as a link, and the way back. */
+/** What was just done, the issue it was done to as a link, and the way back: `undo` is the move that it takes back, null once that is sent. */
 export const notice = ({ text, about = [], more = "", undo, learn }) => { const named = about.map((i) => `<a href="${link(i)}">${inline(i.title)}</a>`).join(", ");
-  return `<div class="notice" data-key="notice"><span><b>${esc(text)}</b>${named ? `<small>${named}</small>` : ""}${more ? `<small>${esc(more)}</small>` : ""}${learn ? `<small class="learn">Next time you can press <kbd>${esc(learn)}</kbd></small>` : ""}</span>${undo ? button("Undo", "undo", { key: "⌘Z", tip: "Undo" }) : ""}</div>`; };
+  return `<div class="notice" data-key="notice"><span><b>${esc(text)}</b>${named ? `<small>${named}</small>` : ""}${more ? `<small>${esc(more)}</small>` : ""}${learn ? `<small class="learn">Next time you can press <kbd>${esc(learn)}</kbd></small>` : ""}</span>${undo ? button("Undo", "undo", { key: "⌘Z", tip: "Undo", data: `data-m="${undo}"` }) : ""}</div>`; };
 export const isMenu = (kind) => ["menu", "context", "waits", "app"].includes(kind);
