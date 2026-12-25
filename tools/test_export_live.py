@@ -327,6 +327,16 @@ class Lines(ExportCase):
         d = self.build(events=ev)
         self.assertEqual([s["station"] for s in d["seats"][0]["segments"]], ["implement", "check", "review"])
 
+    def test_a_stop_ends_the_visit_so_the_station_did_not_work_while_it_lasted(self):
+        event = lambda at, kind, **more: {"time": at, "event": kind, "attempt": "a-0009", **more}
+        begun = [event(T(12, 0), "attempt_started", request="#5 x"), event(T(12, 0), "call_started", role="implementer")]
+        stations = lambda *more: [(s["station"], s["start"], s["end"]) for s in self.build(events=begun + list(more))["runs"][0]["stations"]]
+        again = event(T(12, 40), "call_started", role="implementer")
+        self.assertEqual(stations(event(T(12, 10), "attempt_paused", status="stopped"), event(T(12, 39), "attempt_resumed"), again),
+                         [("implement", T(12, 0), T(12, 10)), ("implement", T(12, 40), None)])
+        self.assertEqual(stations(event(T(12, 40), "candidate_checks_started"), again), [("implement", T(12, 0), None)],
+                         "a step without any length in between ends no visit")
+
     def test_live_segment_ends_now(self):
         segs = self.seat[2]["segments"]
         self.assertEqual(len(segs), 1)

@@ -532,12 +532,13 @@ def line_list(home: Path, cfg, runs, lines, warnings, hide):
 
 
 def run_stations(run_segs):
-    """A Run's stations by start time; a repeat of the same station merges into the previous one. Short steps stay, unlike on
-    the timeline: a check that fails in seconds is what sent the work back. A station still open has end None."""
+    """A Run's stations by start time; a repeat of the same station merges into the previous one, unless the Run was stopped in
+    between. Short steps stay, unlike on the timeline: a check that fails in seconds is what sent the work back. A station still
+    open has end None."""
     out = []
     for s in sorted(run_segs, key=lambda x: x["start"]):
         p = out[-1] if out else None
-        if p and p["station"] == s["station"]:
+        if p and p["station"] == s["station"] and p["end"] == s["start"]:
             p["end"] = s["end"]
             continue
         out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
