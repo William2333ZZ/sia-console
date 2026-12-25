@@ -79,6 +79,8 @@ textarea::placeholder, input::placeholder { color: var(--ink-2); opacity: 1; }
 [data-room=pad] .sidebar nav a { min-height: 2.5rem; }
 .veil { position: fixed; inset: 0; z-index: 5; background: var(--veil); }
 .window { min-height: 100dvh; display: flex; flex-direction: column; }
+[data-room=phone] #app { min-height: 100dvh; display: flex; flex-direction: column; } /* the bar at the end keeps its room */
+[data-room=phone] .window { min-height: 0; flex: 1; }
 .window.beside { margin-left: calc(var(--z-sidebar) + var(--s-sm)); }
 .toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--s-md); height: var(--z-toolbar); flex: none; padding: 0 var(--s-lg); }
 .toolbar::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); border-bottom: 1px solid var(--hairline); }
@@ -119,14 +121,14 @@ main:has(> .banner) { padding-top: 0; }
 .tabs.top a::before { content: ""; position: absolute; inset: -.375rem 0; }
 .tabs.top a[aria-current] { background: var(--knob); font-weight: 500; box-shadow: 0 1px 3px var(--veil); }
 /* A bar that floats over the work grows only a little with the text, or it would cover what it leads to. */
-.low-bar { position: fixed; z-index: 3; inset: auto min(var(--s-lg), 16px) max(var(--s-lg), env(safe-area-inset-bottom)); --z-icon: min(1.25rem, 24px); --t-tiny: 500 min(.8125rem, 14px)/1.35 var(--sans); display: flex; justify-content: space-between; gap: var(--s-sm); }
+.low-bar { position: sticky; z-index: 3; bottom: max(var(--s-lg), env(safe-area-inset-bottom)); margin: 0 min(var(--s-lg), 16px) max(var(--s-lg), env(safe-area-inset-bottom)); --z-icon: min(1.25rem, 24px); --t-tiny: 500 min(.8125rem, 14px)/1.35 var(--sans); display: flex; justify-content: space-between; gap: var(--s-sm); }
 .low-bar > * { background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--r-full); box-shadow: var(--float), inset 0 0 0 1px var(--hairline); }
 .tabs.low { flex: 1; padding: var(--s-xs); }
 .tabs.low a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-xxs); min-height: min(3.125rem, 60px); min-width: 0; border-radius: var(--r-full); font: var(--t-tiny); white-space: nowrap; position: relative; }
 .tabs.low a[aria-current] { color: var(--violet); background: var(--fill); }
 .tabs.low .badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: min(1.125rem, 20px); padding: 1px 5px; }
 .low-bar .search { width: min(3.625rem, 68px); height: min(3.625rem, 68px); flex: none; background: var(--glass); }
-.actions { position: fixed; z-index: 3; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: var(--s-sm); padding: var(--s-md) var(--s-lg) max(var(--s-lg), env(safe-area-inset-bottom)); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); border-top: 1px solid var(--hairline); }
+.actions { position: sticky; z-index: 3; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--s-sm); padding: var(--s-md) var(--s-lg) max(var(--s-lg), env(safe-area-inset-bottom)); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); border-top: 1px solid var(--hairline); }
 .actions .btn { flex: 1 0 auto; max-width: 100%; min-height: min(3rem, 52px); }
 .banner { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-xs) var(--s-sm); padding: var(--s-sm) var(--s-md); margin-bottom: var(--s-sm); border-radius: var(--r-md); background: var(--group); }
 .banner > span:not(.acts) { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }

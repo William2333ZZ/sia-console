@@ -173,6 +173,16 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("on the phone the bar at the end covers nothing: the last thing of a page stands above it", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, size: [375, 600] });
+    for (const [hash, last, bar] of [["#/line/default", ".stations + .btn", ".low-bar"], ["#/", "main > :last-child", ".low-bar"], ["#/i/%236", "main > :last-child", ".actions"], ["#/i/%232", "main > :last-child", ".actions"]]) {
+      await p.evaluate(`location.hash = "${hash}"`);
+      await p.until(`document.querySelector(${JSON.stringify(last)}) && document.querySelector("${bar}")`);
+      await p.evaluate("scrollTo(0, 1e6)");
+      assert.ok(await p.evaluate(`document.querySelector(${JSON.stringify(last)}).getBoundingClientRect().bottom <= document.querySelector("${bar}").getBoundingClientRect().top`), hash);
+    }
+  });
+
   it("with the page's yes switched on: Do It puts it in line, and asking starts at once", async () => {
     const p = await open({ mayApprove: true, hash: "#/i/%234" });
     await p.click("text=Do It");
