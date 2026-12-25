@@ -87,7 +87,7 @@ test("the server serves the page, and refuses other hosts, other origins and any
   const s = await boot();
   const page = await request(s.port);
   assert.equal(page.status, 200);
-  assert.match(page.text, /<title>SIA console<\/title>/);
+  assert.match(page.text, /<title>SIA<\/title>/);
   assert.match(page.headers["content-security-policy"], /frame-ancestors 'none'/);
   assert.equal((await request(s.port, { path: "/src/styles/app.css" })).headers["content-type"], "text/css; charset=utf-8");
   assert.equal((await request(s.port, { path: "/src/chat.js" })).status, 200);

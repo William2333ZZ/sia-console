@@ -18,7 +18,7 @@ function issueOfRun(run, items, serial) {
   const about = items && items.filter((it) => isAbout(it, run.order, run.id));
   const known = about?.length || items?.every((it) => it.run !== null); // an item without a Run may be about this one
   return {
-    order: orNull(run.order), number: orderOf(run.order)?.n ?? null, title: run.title, body: null, whole: null, labels: [], author: null, opened: null, closed: null, url: orNull(run.ref.url), from: null, approved: null,
+    order: orNull(run.order), number: orderOf(run.order)?.n ?? null, title: run.title, body: null, whole: null, labels: [], author: null, opened: null, closed: null, url: orNull(run.url), from: null, approved: null,
     run: { id: run.id, state: run.state },
     stands: standing({ open: true, closedAs: null, labels: [], seen: true, approval: null, held: null, run, items: known ? about : null, serial }),
   };
@@ -66,14 +66,14 @@ export function desk({ issues, live, inbox, trees = {}, home, pause = null, able
   const ofOrder = (order) => shown.find((i) => order && i.label === order) ?? null;
   /** The project of something that SIA wrote down with an Order, a Run, or neither. null: the records do not say. */
   const projectOf = (order, run) => runs.get(run)?.agency || ofOrder(order)?.project || [...runs.values()].find((r) => order && r.order === order)?.agency || orderOf(order)?.queue || (order || run ? null : SIA_ITSELF);
-  const waiting = [
-    ...[...open].map((item) => {
+  const waiting = [ // a damaged record may have no number, and there may be several
+    ...[...open].map((item, k) => {
       const [need, place] = [askedBy(item), placed(projectOf(item.order, item.run))];
-      return waitingAlone({ can: able.answer && need.item.takes.length ? ["answer"] : [], key: `item:${item.n}`, label: item.order ?? "", n: orderOf(item.order)?.n ?? null, title: item.kind === "question" ? need.text.split("\n")[0] : item.about || need.text, since: toMs(facts?.asked?.[item.n]), need, line: lines.forProject(place.project), ...place });
+      return waitingAlone({ can: able.answer && need.item.takes.length ? ["answer"] : [], key: `item:${item.n || `none-${k}`}`, label: item.order ?? "", n: orderOf(item.order)?.n ?? null, title: item.kind === "question" ? need.text.split("\n")[0] : item.about || need.text, since: toMs(facts?.asked?.[item.n]), need, line: lines.forProject(place.project), ...place });
     }),
-    ...list(inbox.handedUp).map((m) => {
+    ...list(inbox.handedUp).map((m, k) => {
       const need = handedUpAs(m);
-      return waitingAlone({ key: `matter:${m.number}:${m.at}`, title: need.text, since: toMs(m.at), need, line: lines.forProject(SIA_ITSELF), project: SIA_ITSELF });
+      return waitingAlone({ key: `matter:${m.number || `none-${k}`}:${m.at}`, title: need.text, since: toMs(m.at), need, line: lines.forProject(SIA_ITSELF), project: SIA_ITSELF });
     }),
   ];
 
@@ -179,10 +179,10 @@ function settingsOf(vm, live, pause, visit) {
   const programs = [...new Set(list(live?.seats).map((s) => s.harness))];
   const resets = ({ harness }) => list(live.capacity).find((c) => c?.harness === harness)?.resets_at ?? "";
   const when = (c) => (resets(c).slice(0, 10) === String(live.generated_at).slice(0, 10) ? formatClock(resets(c)) : formatDateTime(resets(c)));
-  const plans = (vm?.capacities ?? []).filter((c) => programs.includes(c.harness) && !c.old && c.percent !== null).sort((a, b) => b.percent - a.percent);
+  const plans = (vm?.capacities ?? []).filter((c) => programs.includes(c.harness) && !c.old).sort((a, b) => b.percent - a.percent);
   const usedUp = plans.filter((c) => c.percent >= 100).sort((a, b) => toMs(resets(a)) - toMs(resets(b)));
   const known = Boolean(vm?.seatsKnown);
-  const byItself = known ? programs.length > 0 && programs.every((p) => vm.paused.some((x) => x.key === p)) : null; // after failures in a row
+  const byItself = known ? programs.length > 0 && programs.every((p) => vm.paused.includes(p)) : null; // after failures in a row
   return {
     atOnce: known ? list(live.seats).length : null,
     paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },
@@ -199,7 +199,7 @@ function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   const out = [];
   const add = (what, text, since = null, project = null) => text && !out.some((t) => t.text === text) && out.push({ what, project, text, since });
   add("settings", issues.home);
-  if (vm?.age) add("runs", `What SIA does is known as of ${vm.age.asOf}. It should be a few seconds old.`, toMs(live.generated_at));
+  if (vm?.oldSince) add("runs", `What SIA does is known as of ${vm.oldSince}. It should be a few seconds old.`, toMs(live.generated_at));
   for (const { text, raw } of vm?.notices ?? []) if (!raw.some((r) => NOTHING_YET.test(r))) add("runs", text);
   if (!vm?.gap) add("runs", issues.runs);
   if (vm && !vm.gap && !facts) add("decided", "What SIA decided alone, and its notes on finished changes, are not in the data.");

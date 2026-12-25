@@ -68,10 +68,11 @@ export async function chrome() {
         if (Date.now() > end) throw new Error(`Not so after ${ms} ms: ${expression}\n${await evaluate("document.body.innerText.slice(0, 800)")}`);
       }
     }
-    /** The middle of the first thing in sight that `what` names: a selector, or "text=" with how its words begin. */
+    /** Once all stands still, the middle of the first thing in sight that `what` names: a selector, or "text=" with how its words begin. */
     const middle = (what) => until(`(() => { const want = ${JSON.stringify(what)}, seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
       const all = want.startsWith("text=") ? [...document.querySelectorAll("button, a, summary, [role=option]")].filter((e) => e.innerText.trim().replace(/\\s+/g, " ").startsWith(want.slice(5))) : [...document.querySelectorAll(want)];
-      const e = all.find(seen); if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const e = all.find(seen); if (!e || document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity)) return null;
+      e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
     const mouse = (type, p, more) => send("Input.dispatchMouseEvent", { type, ...p, ...more });
     const it = {
       person, faults, evaluate, until, send,

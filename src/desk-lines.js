@@ -1,11 +1,12 @@
 // Pure functions: the Lines of a home and the Runs on them, as desk.js shows them.
-import { buildConsole, stationLabel, toMs } from "./model.js";
-import { FLOW_STATIONS, lineOfRun } from "./runs.js";
+import { buildConsole, lineOfRun, stationLabel, toMs } from "./model.js";
 import { isKernelChange } from "./waiting.js";
 
 export const KERNEL_LINE = "kernel";
 export const NO_LINE = "unknown";
 export const OVER = ["succeeded", "failed", "abandoned"];
+/** The steps of any work, for a Line that the data does not describe. */
+const USUAL_STEPS = ["implement", "review", "check", "land"];
 const ROLES = { agent: "writer", reviewer: "reviewer", kernel: "sia" };
 const NOT_A_STEP = ["wait", "triage", "pick"];
 const USUAL_FROM = 5; // with fewer Runs, how long it usually takes is not known
@@ -49,7 +50,7 @@ export function linesOf(live, vm) {
         name: l.own ? `${l.label}, SIA itself` : l.label,
         what: orNull(l.purpose),
         usual: usualOf(runs.get(id) ?? []),
-        steps: l.cells.filter((c) => c.n !== null).map((c) => step(c.id, c.name, ROLES[c.who] ?? null, c.does)),
+        steps: l.stations.map((c) => step(c.id, c.name, ROLES[c.who] ?? null, c.does)),
         unsure: orNull(l.error),
       })),
       {
@@ -57,7 +58,7 @@ export function linesOf(live, vm) {
         name: "Kernel Line",
         what: "For changes to SIA's own Kernel.",
         usual: usualOf(runs.get(KERNEL_LINE) ?? []),
-        steps: FLOW_STATIONS.map((id) => step(id, stationLabel(id), { implement: "writer", review: "reviewer" }[id] ?? "sia", "")),
+        steps: USUAL_STEPS.map((id) => step(id, stationLabel(id), { implement: "writer", review: "reviewer" }[id] ?? "sia", "")),
         unsure: "SIA's data does not describe this Line. These are the steps of any work.",
       },
       { id: NO_LINE, name: "Line not known", what: null, usual: null, steps: [], unsure: "SIA's data does not say which Line this work is on." },

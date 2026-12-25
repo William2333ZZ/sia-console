@@ -220,7 +220,7 @@ test("the page and the server together: click, undo, click, sent, refused, asked
 
   p.store.act("dismiss", { project: "my-app", n: 4, text: "Not this year" });
   put(join(s.home, "kernel/state/local-queue.json"), { ...FILES["local-queue.json"], issues: { ...FILES["local-queue.json"].issues, 4: issue(4, { body: "Another text" }) } });
-  await p.until((state) => state.moves[0]?.phase === "failed");
+  await p.until((state) => state.moves[0]?.phase === "failed" && p.one(4).ask === "Another text"); // the refusal comes with the next reading, or just before it
   assert.deepEqual([p.one(4).state, p.one(4).ask, p.one(4).move.text, p.one(4).move.why], ["suggested", "Another text", "Not this year", "#4 is not what this page showed. Nothing was sent; read it again."]);
   p.store.act("dismiss", { project: "my-app", n: 4, text: p.one(4).move.text });
   await p.until((state) => !state.moves.length);

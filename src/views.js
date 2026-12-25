@@ -40,7 +40,7 @@ function waitRow(s, ui, i) {
   const small = ui.room === "phone", about = isAsked(i), says = about ? i.title : headline(asks(i), here || k === "question" ? 160 : { mac: 150, pad: 110, phone: 70 }[ui.room]);
   const acts = choices.map((a) => moveButton(i, a, { row: true })).join("") || (small ? "" : `<a class="btn" href="${link(i)}" aria-label="${open}: ${esc(i.title)}">${open}</a>`); // on a phone the row itself opens it, so it needs no button for that
   const reason = headline(plain(q.why), here ? 160 : 0), leans = here && q.lean ? `SIA would take ${choices.length > 2 ? `the ${NTH[choices.findIndex((a) => a.lean)] ?? "one it marks"}` : `“${q.lean}”`}.` : "";
-  const under = moveSays(i) || i.unsure || (k === "question" ? [about && asks(i), leans, reason].filter(Boolean).join(" ") : k === "review" ? evidence(i) : "");
+  const under = moveSays(i) || (k === "question" ? [about && asks(i), leans, reason, i.unsure].filter(Boolean).join(" ") : i.unsure || (k === "review" ? evidence(i) : ""));
   const since = small ? age(s, i.since) : ago(s, i.since);
   return `<li class="row wait ${k} ${long ? "long" : ""} ${here ? "whole" : ""}" ${attrs(i)}>${icon(k, `k-${k}`)}
     <a class="main" href="${link(i)}"><small class="meta"><b class="k-${k}">${wordOf(i)}</b> ${says === i.title || small ? "" : `<em>${inline(i.title)}</em> `}<span>${[esc(project(s, i.project).name), since].filter(Boolean).join(", ")}</span></small><span class="q">${inline(says)}</span>

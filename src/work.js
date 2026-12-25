@@ -5,14 +5,6 @@ export const STATE_WORDS = { suggested: "Suggested", queued: "Up next", working:
 /** Why an issue needs the person. Each has its own evidence and its own answers. */
 export const NEED_WORDS = { question: "Question", review: "Ready to judge", failed: "Did not work" };
 
-/** How far SIA may go alone in a project. Money, accounts and making something public always wait for the person. */
-export const LEVELS = [
-  { id: "ask", name: "Asks first", says: "SIA suggests work. Nothing starts and nothing goes in without your yes.", autopilot: false, merges: "ask" },
-  { id: "start", name: "Starts by itself", says: "SIA starts work that serves your goal. You see each change before it goes in.", autopilot: true, merges: "ask" },
-  { id: "all", name: "Does it all", says: "SIA starts work and puts it in when the tests pass and the reviewer agrees. You can take everything back.", autopilot: true, merges: "sia" },
-];
-export const levelOf = (project) => LEVELS.find((l) => l.autopilot === project.autopilot && l.merges === project.merges) ?? null;
-
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
   label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
@@ -37,9 +29,6 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
 
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${i.title.length > 40 ? `${i.title.slice(0, 40).trim()}…` : i.title}”`;
-
-/** A finished change that nothing speaks against. What is not known speaks against it. */
-export const clear = (i) => i.need?.kind === "review" && !i.touches && Boolean(i.review) && i.result?.care === "" && i.result.tests?.failed === 0;
 
 /** What an agent was at in the last minutes, the oldest first: [{ project, n, step, from, to }], `to` null while it goes on. null: not known. */
 export const workOf = (s, by, minutes = 60) => s.work && s.work.filter((w) => w.by === by && (w.to ?? s.now) > s.now - minutes * MIN).sort((a, b) => a.from - b.from);

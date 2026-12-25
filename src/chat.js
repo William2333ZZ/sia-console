@@ -73,14 +73,6 @@ export function streamingText(raw) {
 /** Where a card is filed: a GitHub repository, or null for the SIA home itself. Cards written before homes had a say hold only `repo`. */
 export const cardTarget = (card) => (card.where === undefined ? card.repo : card.where);
 
-/** The page's chat state after one event of the server's reply stream (owner, delta, done). */
-export function applyChatEvent(state, event) {
-  if (event?.type === "owner") return { ...state, messages: [...state.messages, event.message] };
-  if (event?.type === "delta") return { ...state, pending: { raw: (state.pending?.raw ?? "") + String(event.text ?? "") } };
-  if (event?.type === "done") return { ...state, messages: [...state.messages, event.message], pending: null };
-  return state;
-}
-
 /** Messages with one card replaced by the server's newer copy of it. */
 export function replaceCard(messages, card) {
   return messages.map((m) => (m.proposals?.some((p) => p.id === card.id) ? { ...m, proposals: m.proposals.map((p) => (p.id === card.id ? card : p)) } : m));

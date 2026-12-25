@@ -4,11 +4,10 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { door, keyIn } from "../src/key.js";
-import { documentOf } from "./document.js";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 
@@ -81,7 +80,7 @@ test("an old link locks nothing: neither the tab it is opened in nor the others"
   assert.equal(await good.status(), 200);
   for (const opened of [good, tab(storageOf(kept), s.fetch)]) {
     opened.take("#key=of-an-earlier-start");
-    assert.deepEqual(await Promise.all([opened.status(), opened.status("./api/chat"), opened.status("./api/waiting/list", { body: {} })]), [200, 200, 200]);
+    assert.deepEqual(await Promise.all([opened.status(), opened.status("./api/chat"), opened.status("./api/desk", { body: {} })]), [200, 200, 200]);
     assert.equal(opened.locks, 0);
     assert.equal(kept.get("sia-key"), keyIn(s.hash), "the good key is kept");
   }
@@ -248,74 +247,11 @@ test("a read-only page whose login is over: the tab that logs in again opens the
   assert.equal(await second.status(), 200, "the new login is still there");
   assert.deepEqual([await first.status(), first.locked], [200, null]);
 
-  // The page asks for the inbox and the chat here too. A write is refused to everybody, so that answer says nothing of the key
-  const inbox = (it) => it.status("./api/waiting/list", { body: {} });
+  // The page asks for its state and the chat here too. A write is refused to everybody, so that answer says nothing of the key
+  const desk = (it) => it.status("./api/desk", { body: {} });
   first.take("#key=of-an-earlier-login");
-  assert.deepEqual([await inbox(first), await first.status("./api/chat"), await second.status()], [405, 404, 200]);
+  assert.deepEqual([await desk(first), await first.status("./api/chat"), await second.status()], [405, 404, 200]);
   const stranger = browser().tab(s.port);
-  assert.deepEqual([await stranger.status(), await inbox(stranger)], [401, 405]);
+  assert.deepEqual([await stranger.status(), await desk(stranger)], [401, 405]);
   assert.ok(stranger.locked);
-});
-
-// ---------- the page itself ----------
-
-test("the page shows nothing but how to get in while it is locked, and everything again once it is open", async () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  for (const part of [/<div class="nav-wrap" data-unlocked>/, /data-slot="clock" data-unlocked>/, /<div data-unlocked>\s*<div data-slot="banner" hidden><\/div>\s*<div data-slot="notices" hidden><\/div>\s*<\/div>/]) assert.match(html, part);
-  const document = documentOf(html);
-  const kept = new Map([["sia-key", "good"]]);
-  const on = {};
-  const location = { hash: "#key=of-an-earlier-start" };
-  const server = { key: "good", says: { error: "Use the link." } };
-  const real = globalThis.setTimeout;
-  const made = {
-    document,
-    location,
-    localStorage: storageOf(kept),
-    history: { replaceState: (_state, _title, hash) => (location.hash = hash) },
-    addEventListener: (type, f) => (on[type] = f),
-    scrollTo() {},
-    scrollY: 0,
-    requestAnimationFrame: (f) => setTimeout(f, 0),
-    setTimeout: (f, ms, ...more) => real(f, ms / 100, ...more).unref(), // the page's own waits, sooner
-    fetch: async (url, { headers }) => {
-      if (headers["X-SIA-Key"] !== server.key) return Response.json(server.says, { status: 401 });
-      return url.startsWith(LIVE) ? Response.json({ window: { start: "2026-12-14T09:00:00Z", end: "2026-12-14T10:00:00Z" }, generated_at: "2026-12-14T10:00:00Z", seats: [], runs: [] }) : Response.json({}, { status: 404 });
-    },
-  };
-  for (const [name, value] of Object.entries(made)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-  const until = async (what, ok) => {
-    for (let i = 0; i < 400 && !ok(); i++) await new Promise((done) => real(done, 5));
-    assert.ok(ok(), what);
-  };
-  const pages = () => document.querySelectorAll("[data-page]").filter((el) => !el.hidden).map((el) => el.dataset.page);
-  const slot = (key) => document.querySelector(`[data-slot="${key}"]`);
-  const aging = () => document.querySelectorAll("[data-unlocked]");
-  const logIn = document.getElementById("log-in");
-
-  await import("../src/main.js");
-  assert.equal(location.hash, "#/", "the key leaves the address bar before anything else happens");
-  await until("the data is shown", () => slot("clock").innerHTML.includes("as of") && slot("banner").innerHTML.includes("Stale data"));
-  assert.deepEqual([pages(), document.title, kept.get("sia-key")], [["home"], "Home · SIA console", "good"]);
-  assert.ok(aging().every((el) => !el.hidden));
-
-  server.key = "of the next start";
-  await until("the page is locked", () => pages()[0] === "locked");
-  assert.deepEqual([pages(), document.title, slot("locked").textContent, logIn.hidden], [["locked"], "Locked · SIA console", "Use the link.", true]);
-  assert.ok(aging().every((el) => el.hidden));
-  on.resize(); // which draws the banner again
-  await new Promise((done) => real(done, 20));
-  assert.ok(aging().every((el) => el.hidden));
-
-  server.key = "the-next-one";
-  location.hash = "#key=the-next-one";
-  on.hashchange();
-  assert.equal(location.hash, "#/");
-  await until("the new link opens it", () => pages()[0] === "home");
-  assert.equal(kept.get("sia-key"), "the-next-one");
-  assert.ok(aging().every((el) => !el.hidden));
-
-  Object.assign(server, { key: null, says: { error: "Log in again.", login: true } });
-  await until("the login is over", () => pages()[0] === "locked");
-  assert.deepEqual([slot("locked").textContent, logIn.hidden, logIn.given.href], ["Log in again.", false, "/login"]);
 });

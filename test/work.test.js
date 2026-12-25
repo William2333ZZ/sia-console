@@ -1,7 +1,7 @@
 // What a page asks of the state, and what a move makes of it (src/work.js). The state is what src/desk.js makes; here only the parts asked for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LEVELS, after, agentOf, clear, doingNow, done, draft, find, goalOf, levelOf, nameOf, needsYou, news, progress, queued, search, since, suggested, workOf, working } from "../src/work.js";
+import { after, agentOf, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, progress, queued, search, since, suggested, workOf, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change.", role: "writer" }, { id: "review", does: "Reads it.", role: "reviewer" }, { id: "land", does: null, role: "sia" }] };
@@ -26,13 +26,8 @@ test("an issue is found by its number or its key, and one without a number by it
 });
 
 test("what is not known is never taken for good news", () => {
-  const change = (over = {}) => ({ need: { kind: "review" }, touches: null, review: { by: "a1" }, result: { care: "", tests: { passed: 3, failed: 0 } }, ...over });
-  assert.equal(clear(change()), true);
-  for (const over of [{ review: null }, { result: null }, { touches: "SIA's own Kernel" }, { need: { kind: "failed" } }, { result: { care: null, tests: { failed: 0 } } }, { result: { care: "No phone was tried.", tests: { failed: 0 } } }, { result: { care: "", tests: { failed: null } } }, { result: { care: "", tests: null } }]) assert.equal(clear(change(over)), false, JSON.stringify(over));
   const s = stateOf([issue(1, "done", { doneAt: NOW })]);
-  assert.deepEqual([since(s, null), workOf(s, "a1"), levelOf({ autopilot: null, merges: null }), news(s).finished, doingNow(s, issue(5, "working", { step: 2 }))], [null, null, null, [], null]);
-  assert.equal(levelOf({ autopilot: false, merges: "sia" }), null, "SIA's own Line delivers alone, and none of the three levels says that");
-  assert.equal(levelOf({ autopilot: true, merges: "ask" }), LEVELS[1]);
+  assert.deepEqual([since(s, null), workOf(s, "a1"), news(s).finished, doingNow(s, issue(5, "working", { step: 2 }))], [null, null, [], null]);
 });
 
 test("how long ago, who was at what in the last hour, and what is new since the last look", () => {

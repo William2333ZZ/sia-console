@@ -19,14 +19,13 @@ import { addOrder, runSia, saidOf } from "./sia.js";
 import { readHome, setupNeeded, shellWord } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
-import { ON_ITEM, ON_ORDER, siaCommand, orderRequest, kernelChanges, resumableRuns, unapprovedOrders } from "../src/waiting.js";
+import { ON_ITEM, ON_ORDER, siaCommand, orderRequest } from "../src/waiting.js";
 import { clickProblem, digestOf, readInbox } from "./inbox.js";
 import { MAY_APPROVE, orderMoves } from "./orders.js";
 import { startExporter } from "./exporter.js";
 import { worktreeLooks } from "./worktrees.js";
 import { issueLists } from "./issues.js";
 import { deskReader } from "./desk.js";
-import { SIA_ITSELF } from "../src/projects.js";
 import { orderName } from "../src/issues.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -157,7 +156,6 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
       home: at,
       sia,
       typed: sia ? `${shellWord(sia)} --home ${shellWord(at.dir)}` : null, // what a person types where a text says `sia`
-      program: sia ? shellWord(sia) : null, // the same for a command about no home, or about another one
       goalRepo: config.goalRepo ?? at.goalRepo,
       places: config.orderRepos?.map((repo) => ({ id: repo, name: repo, where: repo, labels: [] })) ?? at.places,
       setup: setupNeeded(at, sia),
@@ -257,34 +255,6 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   /** One command at a time, in the order they came: a page that closes sends all its moves at once. */
   const inTurn = (f) => (last = last.then(f, f));
 
-  async function listWaiting(res) {
-    const { home: at, sia, typed, program, goalRepo, places, setup } = known();
-    const [inbox, issues] = await Promise.all([
-      setup ? null : readInbox({ bin: sia, home, env }).catch((e) => ({ error: e.message })),
-      goalRepo ? fetchOpenIssues(goalRepo, env) : null,
-    ]);
-    const questions = !issues
-      ? null
-      : issues.error
-        ? { repo: goalRepo, error: issues.error }
-        : { repo: goalRepo, list: issues.list.filter((i) => Number.isSafeInteger(i.number) && i.labels.includes("question")).map((i) => ({ number: i.number, title: i.title, url: `https://github.com/${goalRepo}/issues/${i.number}` })) };
-    let runs = [];
-    let orders = [];
-    let kernel = [];
-    let runsError = null;
-    if (!setup) {
-      try {
-        const live = JSON.parse(readFileSync(config.liveJson, "utf8"));
-        runs = resumableRuns(live, inbox.items ?? null);
-        orders = unapprovedOrders(live);
-        kernel = kernelChanges(live);
-      } catch (e) {
-        runsError = e.code === "ENOENT" ? `${config.liveJson} does not exist` : e.message;
-      }
-    }
-    send(res, 200, { setup, home: { dir: at.dir, local: at.local, serial: at.serial, sia: typed, program }, gh: hasProgram("gh", env), inbox, orders, kernel, questions, runs, runsError, places });
-  }
-
   /** Files an Order, and approves it when the person said that work starts. Answers with SIA's name for it, or null when that is not known. */
   async function fileOrder(res, body) {
     const { home: at, places, setup } = known();
@@ -332,7 +302,6 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   }
 
   function commandApi(res, action, body) {
-    if (action === "list") return listWaiting(res);
     if (action === "order") return inTurn(() => fileOrder(res, body));
     const run = async () => {
       const { status, ...said } = await runCommand(action, body);
@@ -350,35 +319,19 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   }
   const state = deskReader({ lists, looks, able });
 
-  async function listWorktrees(res, { project }) {
-    const { home } = known();
-    if (project !== SIA_ITSELF && !home.projects.includes(project)) return send(res, 404, { error: home.error ?? "this SIA home has no such project" });
-    let live = null;
-    try {
-      live = JSON.parse(readFileSync(config.liveJson, "utf8"));
-    } catch {} // the page says itself that the data cannot be read; the person's own folder is still there
-    try {
-      send(res, 200, await looks.look(project, live));
-    } catch (e) {
-      send(res, 502, { error: e.message });
-    }
-  }
-
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { leader: hasProgram("claude", env), messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
     if (path === "/api/export" && req.method === "GET") return send(res, 200, exporter ? { enabled: true, ...exporter.status() } : { enabled: false });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
-    const command = /^\/api\/(?:waiting\/(list|answer|accept|reject|stop|resume|abandon|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
-    const worktrees = path === "/api/worktrees";
+    const command = /^\/api\/(?:waiting\/(answer|accept|reject|stop|resume|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
     const issues = path === "/api/issues";
     const whole = path === "/api/desk";
-    if (path !== "/api/chat" && !card && !command && !worktrees && !issues && !whole) return send(res, 404, { error: "No such endpoint." });
+    if (path !== "/api/chat" && !card && !command && !issues && !whole) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
-    if (worktrees) return listWorktrees(res, Object(body));
     if (issues) return send(res, 200, await lists.list(known()));
     if (whole) return send(res, 200, await state.answer(known(), Object(body)));
     if (!card) return startTurn(res, body);

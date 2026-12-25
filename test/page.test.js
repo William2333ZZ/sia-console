@@ -50,7 +50,7 @@ async function open({ sia = { items: [QUESTION] }, claude = null, mayApprove, ha
 }
 const at = (p, hash) => p.until(`decodeURIComponent(location.hash) === ${JSON.stringify(hash)}`);
 
-test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: true, timeout: 100_000 }, async (t) => {
+test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
   it("the key leaves the address; a click answers, Undo takes it back, a key answers again, and SIA gets it once", async () => {
@@ -224,9 +224,9 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual([p.calls(), p.faults], [["stop"], []]);
   });
 
-  it("a home without a project, and one that is not ready", async () => {
+  it("a home without a project shows the one command that connects one", async () => {
     const p = await open({ issues: [], runs: [], sia: { items: [] }, hash: "#/" });
-    await p.sees("Which project should SIA work on?").catch(async () => p.sees("Connect a Project"));
+    await p.sees("project onboard");
     assert.deepEqual(p.faults, []);
   });
 
