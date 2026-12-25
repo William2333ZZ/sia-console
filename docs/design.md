@@ -406,7 +406,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
   announces the question are left out, as the page has both.
 - A marked request begins with SIA's own lines, up to the first empty one. They stand beside it too. Then SIA announces each text of
   an agent's in the line before it. The page shows each as a part under a heading, without a block, and the reason before all: the part
-  that SIA announces with "Why", or what stands under `## Why` in the first one. Without a reason, the page says how SIA came to it.
+  that SIA announces with "Why", or the `## Why` that the first one begins with. Without a reason, the page says how SIA came to it.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
@@ -469,7 +469,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "pull": null },                   // { name, url } of a pull request left to the person
     "waitsFor": null,                   // why an approved one is not taken yet
     "from": { "who": "sia", "why": "…", "says": null, "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with
-                                      // their name. why: how SIA came to it. says: the reason that SIA wrote into what it chose itself
+                                      // their name. why: how SIA came to it. says: the `## Why` that an issue SIA chose itself begins with
     "line": "default", "step": 1, "stepSince": 0,                   // step: the place in the Line's `steps` of the station that it is at.
                                         // null: the data does not describe the station
     "doing": null,                      // { step: ["…"] } while it stands still without needing anybody

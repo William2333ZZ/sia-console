@@ -81,8 +81,9 @@ test("a request without an agent's words, or where SIA did not mark them, is sho
 });
 
 test("an issue that SIA proposes: its reason, and the text without it", () => {
-  assert.deepEqual(proposalOf("Serves: 3\n\n## Why\nTwo people\nasked for it.\n\n## Deliverable\nA list.\n\n## Not included\n- sums"), { why: "Two people\nasked for it.", rest: "Serves: 3\n\n## Deliverable\nA list.\n\n## Not included\n- sums" });
-  for (const text of ["## Deliverable\nA list.", "## Why\n\n## Deliverable\nA list.", "", null]) assert.deepEqual(proposalOf(text), { why: null, rest: text });
+  assert.deepEqual(proposalOf("## Why\nTwo people\nasked for it.\n\n## Deliverable\nA list.\n\n## Not included\n- sums"), { why: "Two people\nasked for it.", rest: "## Deliverable\nA list.\n\n## Not included\n- sums" });
+  const copied = "## Deliverable\nA list.\n\n## Referenced content (copied in)\n### #4\n## Why\nThe reason of #4.\n\n## Deliverable\nA page.";
+  for (const text of [copied, "## Deliverable\nA list.", "## Why\n\n## Deliverable\nA list.", "", null]) assert.deepEqual(proposalOf(text), { why: null, rest: text });
 });
 
 const NOTE = "## What changed\n\nStaff can now refund an order on its page.\n\n- `orders/refund.js` takes a lock\n\n## What ran\n- 616 tests passed, 4 of them are new\n- `node tools/open.mjs`\n\n## What did not run\n\n- The real payment service\n- Old orders\n\n## Returns\n\n1";

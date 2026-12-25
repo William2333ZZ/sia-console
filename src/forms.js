@@ -122,10 +122,10 @@ export function noteOf(note) {
   return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !NOTHING.test(text)).join("\n\n") : null, note };
 }
 
-/** An issue that SIA proposed: { why, rest }, the reason that it gives and the text without it. `why` is null when it gives none. */
+/** An issue that SIA proposed: { why, rest }, the reason that it begins with and the text without it. `why` is null when it gives none. A "Why" further down is of another issue, which the text copies in. */
 export function proposalOf(text) {
   const [before, why, after] = around(text ?? "", "Why") ?? [[], [], []];
-  return joined(why) ? { why: joined(why), rest: joined([...before, ...after]) } : { why: null, rest: text };
+  return joined(why) && !joined(before) ? { why: joined(why), rest: joined(after) } : { why: null, rest: text };
 }
 
 /**
