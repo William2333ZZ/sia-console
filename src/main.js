@@ -368,7 +368,7 @@ const openAsk = () => { open("ask"); leader.look(); };
 const reading = () => ui.ask.doneWhen ?? draft(s, ui.ask.project, ui.ask.text).doneWhen;
 /** Puts what the leader wrote to the wish that it is for, where the person can change it. A draft that they changed already is set aside. */
 function useCard(a, c) {
-  const p = s.projects.find((x) => x.place?.id === c.repo), { body } = c, title = over.titled(a, c.title, body);
+  const p = s.projects.find((x) => x.place?.id === c.repo), { title, body } = c;
   if (over.isEdited(a.card)) ui.asides.push({ ...a, id: newId(), talks: false });
   Object.assign(a, { own: false }, c.kind === "order" ? { card: { id: c.id, title, body, was: { title, body } }, note: null, project: a.project || p?.id || "" } : { note: c, card: null });
 }

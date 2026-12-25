@@ -641,7 +641,7 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - A Line without `steps` has its issues and no station. An issue with `step: null` stands beside the stations, and the page says so.
 - What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
-  of the Line. Where the home has no place for SIA's own work, the page says so and has no button.
+  of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
 
 **The words.** `agent`, `reviewer` and the names of programs stand in no text of the page. SIA's menu alone says once what SIA runs on.
 What SIA wrote, such as a question or a note, is shown as it is.

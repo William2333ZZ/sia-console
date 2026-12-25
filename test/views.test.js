@@ -314,8 +314,14 @@ test("the sheet for a Line's change names the Line, says what makes the change, 
   const s = floor([], []), a = { text: "Look at the page on a phone too.", project: SIA_ITSELF, line: { id: "website", name: "Website" } }, html = sound(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a } })));
   assert.match(words(html), /Ask for a Change to “Website” .*For SIA itself The change goes over the Line Website, SIA itself, like any other\. .*In short Website: Look at the page on a phone too/);
   assert.doesNotMatch(html, /data-in="askProject"/);
-  assert.equal(over.asking(s, a).title, "Website: Look at the page on a phone too");
-  assert.deepEqual([over.asking(s, { ...a, text: "Website changes need a phone" }).title, over.asking(s, { ...a, title: "Mine" }).title, over.asking(s, { text: a.text, project: "my-app" }).title], ["Website changes need a phone", "Mine", "Look at the page on a phone too"], "named once, and what the person wrote stays");
+  const title = (more) => over.asking(s, { ...a, ...more }).title, card = (title) => ({ card: { id: "c", title, body: "The Website is slow.", was: { title, body: "" } }, asked: a.text });
+  assert.equal(title(), "Website: Look at the page on a phone too");
+  assert.equal(over.asking(s, { text: a.text, project: "my-app" }).title, "Look at the page on a phone too");
+  assert.equal(title({ line: { id: "forms", name: "forms" }, text: "The forms of the office" }), "forms: The forms of the office", "the same word in the wish does not name the Line");
+  assert.equal(title({ text: "Website changes need a phone" }), "Website: Website changes need a phone");
+  assert.deepEqual([title({ title: "Mine" }), title(card("Mine"))], ["Website: Mine", "Website: Mine"], "also in front of what the person or SIA wrote");
+  assert.deepEqual([title({ title: "Website: Mine" }), title(card("Website: Mine"))], ["Website: Mine", "Website: Mine"], "and once");
+  for (const more of [{ title: "Mine" }, { title: "Website: Mine" }, card("Mine"), card("Website: Mine")]) assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a, ...more } }))), /In short Website: Mine (Done when|The issue)/, "what will be sent is in sight");
   assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "b", text: "", project: "" }, asides: [{ id: "a", ...a }] }))), /You did not send “Look at the page on a phone too\.” yet/);
 });
 
