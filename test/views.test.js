@@ -233,6 +233,9 @@ test("not known, none yet and none lately are three things on the floor and on t
     [{ work: null, workWhole: null }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
     [{ trouble: GAP }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
   ]) { const [onFloor, page] = both(more); assert.match(onFloor, row); assert.match(page, record); assert.match(page, hours); }
+  const today = (more) => at(floor([queued(3)], [], { settings: { ...stateOf().settings, lastVisit: min(600) }, ...more }), "#/").says;
+  assert.match(today({}), /Nothing new since .*Nothing is in work .*Nothing in work\. Next is Title 3/);
+  for (const more of [{ work: null, workWhole: null }, { trouble: GAP }]) assert.match(today(more), /Not known what is new since .*Not known what is in work .*Not known what is in work\. Next is Title 3/);
   const unread = floor([working(2, on("website"))], [], { projects: [{ ...PAGES["my-app"], whole: null }, PAGES.other] });
   assert.match(at(unread, "#/lines").html, /aria-label="Not known how many are up next on Website"/);
 });

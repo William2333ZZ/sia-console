@@ -1,7 +1,7 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
-import { wayOf } from "./floor.js";
+import { knowsWork, wayOf } from "./floor.js";
 import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, lineName, stepNow, nowDoing, timing, span, stands, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -26,12 +26,12 @@ export function today(s, ui) {
   const all = needs.length > 1 ? button(`Go Through ${needs.length === 2 ? "Both" : `All ${needs.length}`}`, "settle", { kind: "solid", tip: "Decide one after the other", key: "S" }) : "";
   const from = `Since ${when(s, last)}`, older = needs.length && needs.every((i) => i.since !== null && i.since < last) ? ` ${jump("sWaitingforYou", "What waits for you")} is older.` : "";
   const facts = [n.finished.length && jump("sAlsoNew", `${n.finished.length} finished`), n.failed.length && jump(n.failed[0].key, `${n.failed.length} did not work`), alone && jump("sDecidedbySIAAlone", `${alone} decided by SIA`)].filter(Boolean).join(", ");
-  const sub = n.finished.length || n.failed.length ? `${from}: ${facts}.` : `${alone ? `${from}, SIA ${jump("sDecidedbySIAAlone", `decided ${many(alone, "thing")} alone`)}.` : `Nothing new ${lower(from)}.`}${older}`;
+  const sub = n.finished.length || n.failed.length ? `${from}: ${facts}.` : `${alone ? `${from}, SIA ${jump("sDecidedbySIAAlone", `decided ${many(alone, "thing")} alone`)}.` : `${knowsWork(s) ? "Nothing" : "Not known what is"} new ${lower(from)}.`}${older}`;
   return { title: "Today", sub: last ? sub : "", body: `<div class="cols today"><div class="head">
     ${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", needs.map((i) => waitRow(s, ui, i)), 6)}</ul>`, { kind: "waiting", act: all }) : calm(s, going)}
     ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite">${connectSays(s)}</div>`)}</div>
     <aside>${happened(s, ui, n)}</aside>
-    <div class="tail">${sec(going.length ? "In Work" : "Projects", s.projects.map((p) => standing(s, p)).join(""), { kind: "inwork", note: going.length ? "" : "Nothing is in work" })}</div></div>` };
+    <div class="tail">${sec(going.length ? "In Work" : "Projects", s.projects.map((p) => standing(s, p)).join(""), { kind: "inwork", note: going.length ? "" : knowsWork(s) ? "Nothing is in work" : "Not known what is in work" })}</div></div>` };
 }
 
 const NTH = ["first", "second", "third", "fourth"];
@@ -60,7 +60,7 @@ function standing(s, p) {
   const going = working(s, p.id), next = queued(s, p.id)[0], waits = needsYou(s, p.id).length, ideas = suggested(s, p.id).length;
   const far = [waits && `${waits} ${waits === 1 ? "waits" : "wait"} for you`, ideas && many(ideas, "suggestion")].filter(Boolean).join(", ");
   return `<section class="group" data-key="${esc(p.id)}" data-glide="g${esc(p.id)}"><header><h3><a href="#/p/${esc(p.id)}">${esc(p.name)}</a></h3><p>${goalWords(p)}</p><small class="met">${far}</small></header>
-    ${going.length ? list(going.map((i) => workRow(s, i, { sym: false }))) : next || working(s).length ? `<p class="none">Nothing in work.${next ? ` Next is <a href="${link(next)}">${inline(next.title)}</a>, number ${next.rank} in line.` : ""}</p>` : ""}</section>`;
+    ${going.length ? list(going.map((i) => workRow(s, i, { sym: false }))) : next || working(s).length ? `<p class="none">${knowsWork(s) ? "Nothing in work." : "Not known what is in work."}${next ? ` Next is <a href="${link(next)}">${inline(next.title)}</a>, number ${next.rank} in line.` : ""}</p>` : ""}</section>`;
 }
 
 /** Nothing waits: what comes to an end next, or that one can ask for something. What could not be read is said above, and then nobody knows whether something waits. */
