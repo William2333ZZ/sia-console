@@ -381,11 +381,11 @@ def own_env():
 
 
 def is_agents(path):
-    """Whether it is where agents write: in one of these three folders of a SIA home, this one or another. git starts programs that a
+    """Whether it is where agents write: in one of these folders of a SIA home, this one or another. git starts programs that a
     repository names, so it is not for them to say. What has kernel/config.json is a home, and no agent can make or hide that file."""
     real = Path(os.path.realpath(path))
     # A disk of a Mac takes WORK for work, and realpath keeps the word as it was written
-    return any(p.name.casefold() in ("work", "run", "commands") and os.path.isfile(p.parent / "kernel" / "config.json") for p in (real, *real.parents))
+    return any(p.name.casefold() in ("work", "run", "commands", "mcode-login") and os.path.isfile(p.parent / "kernel" / "config.json") for p in (real, *real.parents))
 
 
 def recorded_folder(home, project):

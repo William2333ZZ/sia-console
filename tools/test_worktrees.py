@@ -423,14 +423,14 @@ class ThePersonsFolder(Case):
 
     def test_git_does_not_go_by_a_repository_that_agents_write(self):
         """A person gets there by a slip: the page has a button that copies the folder of a Run."""
-        for home, folder in ((self.home, "work/a-0001/impl"), (self.home, "run/a-0001/001/tmp/x"), (self.home, "commands/7/x"), (self.tmp / "other home", "work/a-0001/impl")):
+        for home, folder in ((self.home, "work/a-0001/impl"), (self.home, "run/a-0001/001/tmp/x"), (self.home, "commands/7/x"), (self.home, "mcode-login/x"), (self.tmp / "other home", "work/a-0001/impl")):
             put(home, {"kernel/config.json": "{}"})
             shutil.copytree(self.mine, home / folder)
         impl, link, away = self.home / "work/a-0001/impl", self.tmp / "link", self.tmp / "away"
         (impl / "src").mkdir()
         link.symlink_to(impl)
         self.git(impl, "worktree", "add", "-q", str(away))
-        theirs = [impl, impl / "src", link, self.home / "run/a-0001/001/tmp/x", self.home / "commands/7/x", self.tmp / "other home/work/a-0001/impl"]
+        theirs = [impl, impl / "src", link, self.home / "run/a-0001/001/tmp/x", self.home / "commands/7/x", self.home / "mcode-login/x", self.tmp / "other home/work/a-0001/impl"]
         if (self.home / "WORK").exists():
             theirs.append(self.home / "WORK/a-0001/IMPL")
         said = {folder: ("It is where SIA's agents work, not a folder of your own.", []) for folder in theirs}

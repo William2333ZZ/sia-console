@@ -292,7 +292,7 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
 SIA itself it is the clone in `kernel/kernels/current.json`. For a project without one the page says how to name it.
 
 - A folder where agents write is not asked, nor one whose repository is there: git would start what their settings name. That is
-  `work`, `run` and `commands` in a SIA home, this one or another. What has `kernel/config.json` is a home, and no agent can make or
+  `work`, `run`, `commands` and `mcode-login` in a SIA home, this one or another. What has `kernel/config.json` is a home, and no agent can make or
   hide that file. A worktree of the person's that is in such a folder is listed, and its unsaved changes are not known.
 - Elsewhere git runs as the person has set it up, with `GIT_OPTIONAL_LOCKS=0`, so that it does not write the index. Hooks and
   `core.fsmonitor` are switched off, and nothing is fetched.
