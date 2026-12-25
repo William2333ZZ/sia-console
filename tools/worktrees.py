@@ -6,7 +6,9 @@ Usage: worktrees.py <sia-home> <project> [RUN ...]
 
 {"runs": [{"run", "folder", "from": {"branch", "commit"} or {"version"}, "files": {"count", "whole", "list": [["M", path], ...]}, "problem"}],
  "own": null or {"folder", "problem", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "unsaved", "gone"}]}}
-"files" is null when they could not be compared, and "problem" says why. "own" is null when the home does not record the person's folder.
+"from" is null until the project is in the folder; its "commit" is null only when the branch had none. "files" is null when they could not
+be compared, and "problem" says why. "own" is null when the home does not record the person's folder; its "folder" is null when that record
+could not be read. "unsaved" is null when it is not known.
 
 SIA's own copies, <home>/work/<Run>/impl, are written by agents, so nothing in them is trusted. No program runs there and none reads
 their .git: the files are compared with the baseline, the copy that the Kernel kept before any agent began, and no link is followed.
@@ -18,6 +20,7 @@ import errno
 import json
 import os
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -26,6 +29,7 @@ import tempfile
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as NotInTime
 from contextlib import contextmanager
 from fnmatch import fnmatch
 
@@ -33,8 +37,9 @@ LOOK_SECONDS = 8  # for all of SIA's copies together
 COPY_SECONDS = 3  # for one of them
 ENTRIES = 200_000  # files and folders in one copy and its baseline
 DEPTH = 64
-BYTES = 256 << 20  # read to compare the files of one copy that have the same size
-RULES = 1 << 20  # the largest .gitignore
+BYTES = 256 << 20  # read to compare the files of one copy that have the same size, and its paths
+RULES = 1 << 20  # the text of all .gitignore files of one copy together
+PLACES = 4000  # files and folders that they may take in the temporary folder
 NAMES = 200  # file names told; the count goes on
 NAME_LENGTH = 400  # of a path; a longer one loses its middle
 FRESH_SECONDS = 120  # how long the Kernel may take from the baseline to the copy's own .git
@@ -124,27 +129,46 @@ class Rules:
     EXACT = ("-c", "core.excludesFile=/dev/null", "-c", "core.attributesFile=/dev/null", "-c", "core.ignorecase=false", "-c", "core.precomposeUnicode=false")
 
     def __init__(self, tmp, end):
-        self.repo, self.tree, self.end, self.any = os.path.join(tmp, "rules.git"), os.path.join(tmp, "tree"), end, False
+        self.repo, self.tree, self.end = os.path.join(tmp, "rules.git"), os.path.join(tmp, "tree"), end
+        self.text, self.places, self.made = RULES, PLACES, set()
+
+    def take(self, text=0):
+        """Room for one more file or folder, and this much text."""
+        self.places -= 1
+        self.text -= text
+        if self.places < 0 or self.text < 0:
+            raise Over
+
+    def make(self, rel):
+        """The folder `rel` here, with the ones above it."""
+        if rel in self.made:
+            return
+        if rel:
+            self.make(rel.rpartition("/")[0])
+        else:  # what git takes for a repository. `git init` would be a program that still writes when this script is told to end
+            for part in ("objects", "refs"):
+                os.makedirs(os.path.join(self.repo, part))
+            with open(os.path.join(self.repo, "HEAD"), "w") as f:
+                f.write("ref: refs/heads/main\n")
+        self.take()
+        os.makedirs(os.path.join(self.tree, rel), exist_ok=True)  # it is there when the disk takes two names for one
+        self.made.add(rel)
 
     def add(self, rel, folder):
         """The .gitignore in this open folder counts from here on down."""
         with file_at(folder, ".gitignore") as f:
-            text = f.read(RULES + 1)
-        if len(text) > RULES:
-            raise Over
-        if not self.any:
-            run_git(["init", "-q", "--bare", "--template=", self.repo], self.ENV, self.end)
-            self.any = True
-        os.makedirs(os.path.join(self.tree, rel), exist_ok=True)
+            text = f.read(self.text + 1)
+        self.take(len(text))
+        self.make(rel)
         with open(os.path.join(self.tree, rel, ".gitignore"), "wb") as f:
             f.write(text)
 
     def kept(self, names):
         """The ones of `names`, {path: whether it is a folder}, that no rule leaves out."""
-        if not self.any or not names:
+        if not self.made or not names:
             return names
         for path in (p for p, folder in names.items() if folder):
-            os.makedirs(os.path.join(self.tree, path), exist_ok=True)  # a rule can be for folders only, and git looks which it is
+            self.make(path)  # a rule can be for folders only, and git looks which it is
         ask = b"".join(b"./" + os.fsencode(p) + b"\0" for p in names)  # "./": a name with a colon first would be git's own syntax
         said = run_git([*self.EXACT, "-C", self.tree, "--git-dir", self.repo, "--work-tree", self.tree, "check-ignore", "--no-index", "-z", "--stdin"], self.ENV, self.end, ask, ok=(0, 1))
         ignored = {os.fsdecode(p[2:]) for p in said.split(b"\0") if p}
@@ -203,6 +227,7 @@ class Comparison:
             self.rules.add(rel, now)
         for name in sorted(before.keys() | after.keys()):
             was, is_now, path = before.get(name), after.get(name), f"{rel}/{name}" if rel else name
+            self.spend(size=len(path))  # each is kept until the end, and a path can be long
             if is_folder(was):
                 deeper.append((path, True, is_folder(is_now)))
             elif was is not None and (is_now is None or is_folder(is_now)):
@@ -263,13 +288,21 @@ def is_sia_noise(name):
     return is_own(name) or any(fnmatch(name, pattern) for pattern in SIA_NOISE)
 
 
+NO_RECORD = "SIA's record of it could not be read."
+
+
 def read_json(path):
+    """The object in this file; None when there is no such file, which is not the same as one that cannot be read."""
     try:
         with open(path, encoding="utf-8") as f:
             value = json.load(f)
+    except FileNotFoundError:
+        return None
     except (OSError, ValueError):
-        return {}
-    return value if isinstance(value, dict) else {}
+        value = None
+    if not isinstance(value, dict):
+        raise Problem(NO_RECORD)
+    return value
 
 
 def started_from(record):
@@ -278,7 +311,11 @@ def started_from(record):
         version = record.get("base_version")
         return {"version": version} if isinstance(version, int) else None
     commit = p.get("base_commit")
-    return {"branch": shown(p["branch"]) if isinstance(p.get("branch"), str) else None, "commit": commit if isinstance(commit, str) and COMMIT.fullmatch(commit) else None}
+    # The Kernel notes the commit when it puts the project in the folder (checked_out). Only from then on does None say that the branch had none
+    known = p.get("checked_out") is True if commit is None else isinstance(commit, str) and COMMIT.fullmatch(commit)
+    if not known:
+        return None
+    return {"branch": shown(p["branch"]) if isinstance(p.get("branch"), str) else None, "commit": commit}
 
 
 def compare_copy(home, name, skip, tmp, end):
@@ -311,7 +348,12 @@ def compare_copy(home, name, skip, tmp, end):
 
 def look_at_run(home, project, run, end):
     told = {"run": run, "folder": None, "from": None, "files": None, "problem": None}
-    record = read_json(os.path.join(home, "kernel", "state", "attempts", f"{run}.json"))
+    try:
+        record = read_json(os.path.join(home, "kernel", "state", "attempts", f"{run}.json"))
+    except Problem as e:
+        return {**told, "problem": str(e)}
+    if record is None:
+        return {**told, "problem": "SIA has no record of it."}
     p = record.get("project")
     name = os.path.basename(str(record.get("workspace") or ""))
     # A second folder is made when the change is merged with what came to the branch meanwhile
@@ -338,13 +380,21 @@ def own_env():
 
 
 def recorded_folder(home, project, env, end):
-    """The person's folder of this project: for one on the home's own queue the Kernel keeps where its copy started from (sia.source);
-    for SIA itself it is the clone that the home's Kernel came from."""
+    """The person's folder of this project, or None when the home records none. For a project on the home's own queue the Kernel keeps
+    where its copy started from (sia.source); for SIA itself it is the clone that the home's Kernel came from."""
     if project == "sia":
-        folder = read_json(os.path.join(home, "kernel", "kernels", "current.json")).get("repo")
+        folder = (read_json(os.path.join(home, "kernel", "kernels", "current.json")) or {}).get("repo")
     else:
         config = os.path.join(home, "kernel", "state", "projects", project, "local.git", "config")
-        folder = os.path.isfile(config) and os.fsdecode(run_git(["config", "--file", config, "--no-includes", "--get", "sia.source"], env, end, ok=(0, 1))).rstrip("\n")
+        try:
+            with open(config, "rb") as f:
+                if not f.read(1):  # git takes an empty file for settings that say nothing
+                    raise Problem(NO_RECORD)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            raise Problem(NO_RECORD) from None
+        folder = os.fsdecode(run_git(["config", "--file", config, "--no-includes", "--get", "sia.source"], env, end, ok=(0, 1))).removesuffix("\n")
     return folder if isinstance(folder, str) and os.path.isabs(folder) else None
 
 
@@ -369,7 +419,8 @@ def git_dirs(common):
 
 def count_unsaved(git_dir, tree, env, end):
     """How many files `git status` lists there: changed, or new and not ignored. None when it cannot be told.
-    A filter that a repository names is a program that git would start, so each is set to nothing."""
+    A filter that a repository names, as Git LFS is one, is a program that git would start, so each is set to nothing. git then takes
+    a file that has one for changed when only the filter made it different, and nothing but the filter could tell."""
     at = ["--git-dir", git_dir, "--work-tree", tree]
     try:
         names = os.fsdecode(run_git([*at, "config", "-z", "--name-only", "--get-regexp", r"^filter\..*\."], env, end, ok=(0, 1))).split("\0")
@@ -378,7 +429,13 @@ def count_unsaved(git_dir, tree, env, end):
             return None  # it cannot be switched off on the command line
         off = [w for f in sorted(filters) for w in ("-c", f"{f}.clean=", "-c", f"{f}.process=", "-c", f"{f}.required=false")]
         said = run_git([*off, *at, "status", "--porcelain", "-z", "--untracked-files=normal", "--no-renames", "--ignore-submodules=dirty"], env, end)
-        return said.count(b"\0")
+        listed = [entry for entry in said.split(b"\0") if entry]
+        by_content = b"".join(entry[3:] + b"\0" for entry in listed if entry[:2] == b" M")
+        if filters and by_content:
+            has = run_git([*at, "check-attr", "-z", "--stdin", "filter"], env, end, by_content).split(b"\0")[2::3]
+            if any(f"filter.{os.fsdecode(name)}" in filters for name in has):
+                return None
+        return len(listed)
     except (Over, Problem):
         return None
 
@@ -386,59 +443,89 @@ def count_unsaved(git_dir, tree, env, end):
 def look_at_own(home, project):
     """The git worktrees of the person's folder: that folder first, then the ones with the newest commit."""
     env, end = own_env(), time.monotonic() + OWN_SECONDS
+    told = {"folder": None, "problem": None, "trees": [], "more": 0}
     try:
-        folder = recorded_folder(home, project, env, end)
-    except (Problem, Over):
-        folder = None
-    if folder is None:
-        return None
-    told = {"folder": folder, "problem": None, "trees": [], "more": 0}
-    if not os.path.isdir(folder):
-        return {**told, "problem": "This folder is no longer there."}
-    try:
-        listed = os.fsdecode(run_git(["-C", folder, "worktree", "list", "--porcelain"], env, end))
-        common = os.fsdecode(run_git(["-C", folder, "rev-parse", "--git-common-dir"], env, end)).rstrip("\n")
-        facts = [dict(line.partition(" ")[::2] for line in block.split("\n")) for block in listed.strip("\n").split("\n\n")]
-        heads = "".join(f"{f['HEAD']}\n" for f in facts if f.get("HEAD", "").strip("0"))
-        logged = run_git(["-C", folder, "log", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%cI%x00%s", "--ignore-missing", "--stdin"], env, end, heads.encode()) if heads else b""
+        told["folder"] = folder = recorded_folder(home, project, env, end)
+        if folder is None:
+            return None
+        if not os.path.isdir(folder):
+            raise Problem("This folder is no longer there.")
+        return {**told, **own_trees(folder, env, end)}
     except Problem as e:
         return {**told, "problem": str(e)}
     except Over:
-        return {**told, "problem": "git did not answer in time."}
-    common = os.path.realpath(os.path.join(folder, common))
-    commits = {sha: (at, subject) for sha, at, subject in (line.split("\0", 2) for line in logged.decode("utf-8", "replace").split("\n") if line)}
+        return {**told, "problem": NOT_IN_TIME}
+
+
+NOT_IN_TIME = "It did not answer in time."
+
+
+def own_trees(folder, env, end):
+    asked = lambda *args: os.fsdecode(run_git(["-C", folder, *args], env, end))
+    path = lambda *args: asked("rev-parse", *args).removesuffix("\n")
+    facts = [dict(line.partition(" ")[::2] for line in block.split("\n")) for block in asked("worktree", "list", "--porcelain").strip("\n").split("\n\n")]
+    heads = "".join(f"{f['HEAD']}\n" for f in facts if f.get("HEAD", "").strip("0"))
+    logged = run_git(["-C", folder, "log", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%ct%x00%cI%x00%s", "--ignore-missing", "--stdin"], env, end, heads.encode()) if heads else b""
+    commits = {sha: (int(when), at, subject) for sha, when, at, subject in (line.split("\0", 3) for line in logged.decode("utf-8", "replace").split("\n") if line)}
+    common = os.path.realpath(os.path.join(folder, path("--git-common-dir")))
+    here = os.path.realpath(folder)
+    main = facts[0].get("worktree")
+    if "bare" not in facts[0]:
+        # git names the first one after its repository, so it is wrong when that is not the .git in the folder: a submodule, or --separate-git-dir
+        if os.path.realpath(path("--absolute-git-dir")) == common:
+            main = path("--show-toplevel")
+        elif os.path.realpath(main) == common:
+            main = None  # only the folder itself would tell where it is
     admin = git_dirs(common)
-    trees = []
+    trees, unplaced = [], 0
     for i, f in enumerate(facts):
-        if "bare" in f or not f.get("worktree"):
+        at_folder = main if i == 0 else f.get("worktree")
+        if "bare" in f:
             continue
-        at, subject = commits.get(f.get("HEAD"), (None, None))
-        tree = {"folder": f["worktree"], "branch": shown(re.sub("^refs/heads/", "", f["branch"])) if f.get("branch") else None, "commit": f["HEAD"] if at else None, "subject": subject and shown(subject), "at": at}
-        gone = not os.path.isdir(f["worktree"])
-        trees.append(({**tree, "unsaved": None, "gone": gone}, common if i == 0 else admin.get(os.path.realpath(f["worktree"]))))
-    trees.sort(key=lambda t: (os.path.realpath(t[0]["folder"]) == os.path.realpath(folder), t[0]["at"] or ""), reverse=True)
-    more, trees = len(trees) - OWN_TREES, trees[:OWN_TREES]
+        if not at_folder:
+            unplaced += 1
+            continue
+        when, at, subject = commits.get(f.get("HEAD"), (0, None, None))
+        real = os.path.realpath(at_folder)
+        tree = {"folder": folder if real == here else at_folder, "branch": shown(re.sub("^refs/heads/", "", f["branch"])) if f.get("branch") else None, "commit": f["HEAD"] if at else None, "subject": subject and shown(subject), "at": at}
+        trees.append((real == here, when, {**tree, "unsaved": None, "gone": not os.path.isdir(at_folder)}, common if i == 0 else admin.get(real)))
+    trees.sort(key=lambda t: t[:2], reverse=True)
+    more, trees = max(0, len(trees) - OWN_TREES) + unplaced, [t[2:] for t in trees[:OWN_TREES]]
     with ThreadPoolExecutor(4) as pool:
         counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] else count_unsaved(t[1], t[0]["folder"], env, end), trees)
         for (tree, _), count in zip(trees, counts):
             tree["unsaved"] = count
-    return {**told, "trees": [t for t, _ in trees], "more": max(0, more)}
+    return {"trees": [t for t, _ in trees], "more": more}
 
 
 def look(home, project, runs):
-    end = time.monotonic() + LOOK_SECONDS
-    with ThreadPoolExecutor(1) as pool:
-        own = pool.submit(look_at_own, home, project)
-        return {"runs": [look_at_run(home, project, run, end) for run in runs], "own": own.result()}
+    start = time.monotonic()
+    pool = ThreadPoolExecutor(1)
+    own = pool.submit(look_at_own, home, project)
+    told = [look_at_run(home, project, run, start + LOOK_SECONDS) for run in runs]
+    try:
+        mine = own.result(timeout=max(0, start + OWN_SECONDS + 1 - time.monotonic()))
+    except NotInTime:  # a disk that does not answer, such as one of another computer, holds even a program that has a time limit
+        mine = {"folder": None, "problem": NOT_IN_TIME, "trees": [], "more": 0}
+    pool.shutdown(wait=False)
+    return {"runs": told, "own": mine}
 
 
 def main(argv):
     if len(argv) < 3 or not PROJECT.fullmatch(argv[2]) or not all(RUN.fullmatch(run) for run in argv[3:]):
         print(__doc__, file=sys.stderr)
         return 2
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the temporary folder goes too
-    print(json.dumps(look(os.path.abspath(argv[1]), argv[2], argv[3:])))
-    return 0
+    with tempfile.TemporaryDirectory(prefix="sia-worktrees-") as tmp:
+        def leave(*_):
+            """Told to end: nothing is left behind, wherever this script is just now, and no thread is waited for."""
+            shutil.rmtree(tmp, ignore_errors=True)
+            os._exit(1)
+
+        signal.signal(signal.SIGTERM, leave)
+        tempfile.tempdir = tmp
+        told = look(os.path.abspath(argv[1]), argv[2], argv[3:])
+    print(json.dumps(told), flush=True)
+    os._exit(0)  # a thread may still wait for the person's disk
 
 
 if __name__ == "__main__":

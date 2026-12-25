@@ -53,6 +53,21 @@ class Case(unittest.TestCase):
         path.chmod(0o755)
         return path
 
+    def scratch(self):
+        """An empty place for the script's temporary folder."""
+        path = self.tmp / "scratch"
+        path.mkdir(exist_ok=True)
+        return path
+
+    def command(self, first, *runs):
+        """The command as a program of its own, after the statements `first`, which can put something else in a place of it."""
+        code = f"import importlib.util, os, signal, sys, tempfile, time\nspec = importlib.util.spec_from_file_location('w', {str(SCRIPT)!r})\nw = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(w)\n{first}\nw.main(['', {str(self.home)!r}, 'my-app', *{runs!r}])"
+        p = subprocess.Popen([sys.executable, "-B", "-c", code], stdout=subprocess.PIPE, text=True, env={**os.environ, "TMPDIR": str(self.scratch())})
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        return p
+
     def look(self, *runs, project="my-app"):
         return worktrees.look(str(self.home), project, runs)
 
@@ -69,7 +84,7 @@ class SiasCopies(Case):
         put(copy, {".git/HEAD": "ref: refs/heads/main\n", ".sia/note": "x"})
         record = {"id": run, "status": "running", "workspace": str(copy.parent), "base_version": 12}
         if project != "sia":
-            record.update(kind="project", project={"name": project, "repo": "me/my-app", "branch": "main", "base_commit": commit})
+            record.update(kind="project", project={"name": project, "repo": "me/my-app", "branch": "main", "base_commit": commit, "checked_out": True})
         put(self.home, {f"kernel/state/attempts/{run}.json": json.dumps(record)})
         return copy
 
@@ -162,11 +177,31 @@ class SiasCopies(Case):
         put(copy, {"a": "b"})
         with mock.patch.object(worktrees, "BYTES", 0):
             self.assertFalse(self.files()["whole"])
-        put(copy, {".gitignore": "x" * 50})
-        with mock.patch.object(worktrees, "RULES", 40):
-            self.assertFalse(self.files()["whole"])
+        with mock.patch.object(worktrees, "BYTES", 500):
+            self.assertFalse(self.files()["whole"], "250 paths are longer together")
         with mock.patch.object(worktrees, "LOOK_SECONDS", -1):
             self.assertEqual(self.look("a-0001")["runs"][0]["problem"], "There was no time left to compare its files.")
+
+    def test_all_gitignore_files_together_have_a_limit(self):
+        one = "x" * 9 + "\n"
+        copy = self.run_at("a-0001", {"a": "a", ".gitignore": one * 10})
+        for i in range(400):
+            (copy / f"d{i:03}").mkdir()
+            os.link(copy / ".gitignore", copy / f"d{i:03}/.gitignore")  # the text is on the disk once, and would be written 400 times
+        written, compare = [], worktrees.compare_copy
+
+        def measured(home, name, skip, tmp, end):
+            files = compare(home, name, skip, tmp, end)
+            written.append(sum(p.stat().st_size for p in Path(tmp).rglob(".gitignore")))
+            return files
+
+        with mock.patch.object(worktrees, "compare_copy", measured):
+            self.assertEqual([self.files()["whole"], written], [True, [401 * 100]])
+            for limit in ({"RULES": 1000}, {"PLACES": 20}):
+                with mock.patch.multiple(worktrees, **limit):
+                    self.assertFalse(self.files()["whole"], limit)
+                self.assertLessEqual(written[-1], 1000, limit)
+        self.assertLessEqual(worktrees.RULES, 1 << 20)
 
     def test_what_cannot_be_read_is_not_told_as_deleted(self):
         if os.geteuid() == 0:
@@ -198,8 +233,23 @@ class SiasCopies(Case):
         self.run_at("a-0003", {"a": "a"})
         record = self.home / "kernel/state/attempts/a-0003.json"
         record.write_text(record.read_text().replace("work/a-0003", "work/a-0001"))
-        told = self.look("a-0002", "a-0003", "a-0004")["runs"]
-        self.assertEqual([(r["folder"], r["files"], r["problem"]) for r in told], [(None, None, "Its record does not name a folder of this project.")] * 3)
+        told = self.look("a-0002", "a-0003")["runs"]
+        self.assertEqual([(r["folder"], r["files"], r["problem"]) for r in told], [(None, None, "Its record does not name a folder of this project.")] * 2)
+
+    def test_a_record_that_cannot_be_read_is_not_told_as_one_that_says_nothing(self):
+        for half in ("", '{"id": "a-0001", "proj', "[]"):
+            put(self.home, {"kernel/state/attempts/a-0001.json": half})
+            told = self.look("a-0001", "a-0004")["runs"]
+            self.assertEqual([(r["folder"], r["from"], r["files"], r["problem"]) for r in told], [(None, None, None, "SIA's record of it could not be read."), (None, None, None, "SIA has no record of it.")], half)
+
+    def test_where_a_run_starts_is_not_told_before_the_project_is_in_its_folder(self):
+        self.run_at("a-0001", {"a": "a"})
+        record = self.home / "kernel/state/attempts/a-0001.json"
+        project = {"name": "my-app", "repo": "me/my-app", "branch": "main"}  # as project_flow.prepare writes it
+        for said, start in ((project, None), ({**project, "base_commit": None}, None), ({**project, "base_commit": "?", "checked_out": True}, None),
+                            ({**project, "base_commit": None, "checked_out": True}, {"branch": "main", "commit": None}), ({**project, "base_commit": BASE}, {"branch": "main", "commit": BASE})):
+            record.write_text(json.dumps({"workspace": str(self.home / "work/a-0001"), "project": said}))
+            self.assertEqual(self.look("a-0001")["runs"][0]["from"], start, said)
 
     def test_the_folder_where_a_change_is_merged_again(self):
         self.run_at("a-0001", {"a": "a"})
@@ -226,11 +276,42 @@ class SiasCopies(Case):
 
     def test_the_command_prints_one_answer_and_refuses_other_words(self):
         self.run_at("a-0001", {"a": "a"})
-        ask = lambda *args: subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(self.home), *args], capture_output=True, text=True)
+        ask = lambda *args: subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), str(self.home), *args], capture_output=True, text=True, env={**os.environ, "TMPDIR": str(self.scratch())})
         self.assertEqual(json.loads(ask("my-app", "a-0001").stdout)["runs"][0]["files"], {"count": 0, "whole": True, "list": []})
         self.assertEqual(json.loads(ask("my-app").stdout), {"runs": [], "own": None})
+        self.assertEqual(list(self.scratch().iterdir()), [])
         for args in ([], ["../my-app"], ["my-app", "../a-0001"], ["my-app", "--help"]):
             self.assertEqual([ask(*args).returncode, ask(*args).stdout], [2, ""], args)
+
+
+class TheEnd(Case):
+    def test_told_to_end_it_leaves_nothing_even_while_it_cleans_up(self):
+        first = """
+def look(*_):
+    with tempfile.TemporaryDirectory() as tmp:
+        for i in range(5): os.mkdir(f"{tmp}/{i}")
+    return {}
+real = os.rmdir
+def rmdir(*args, **kw):
+    os.rmdir = real
+    os.kill(os.getpid(), signal.SIGTERM)
+    real(*args, **kw)
+w.look, os.rmdir = look, rmdir"""
+        self.assertEqual(self.command(first).wait(10), 1)
+        self.assertEqual(list(self.scratch().iterdir()), [])
+
+    def test_told_to_end_it_does_not_wait_for_a_disk_that_does_not_answer(self):
+        p = self.command("w.look_at_own = lambda *_: (print('there', flush=True), time.sleep(60))")
+        self.assertEqual(p.stdout.readline(), "there\n")
+        p.terminate()
+        self.assertEqual(p.wait(10), 1)
+        self.assertEqual(list(self.scratch().iterdir()), [])
+
+    def test_a_disk_that_does_not_answer_does_not_hold_back_the_rest(self):
+        p = self.command("w.OWN_SECONDS = -0.8\nw.look_at_own = lambda *_: time.sleep(60)", "a-0001")
+        self.assertEqual(p.wait(10), 0)
+        told = json.loads(p.stdout.read())
+        self.assertEqual([[r["run"] for r in told["runs"]], told["own"]], [["a-0001"], {"folder": None, "problem": "It did not answer in time.", "trees": [], "more": 0}])
 
 
 class ThePersonsFolder(Case):
@@ -313,6 +394,24 @@ class ThePersonsFolder(Case):
         self.assertEqual([t["unsaved"] for t in self.look()["own"]["trees"]], [None, None], "a filter that cannot be switched off")
         self.assertFalse(self.ran.exists())
 
+    def test_a_file_that_a_filter_makes_different_is_not_told_as_changed(self):
+        """As with Git LFS: what is in the folder is not what is in the commit, and only the filter knows whether that is all."""
+        self.git(self.mine, "config", "filter.big.clean", "tr A-Z a-z")
+        self.git(self.mine, "config", "filter.big.smudge", "tr a-z A-Z")
+        put(self.mine, {".gitattributes": "*.big filter=big\n*.odd filter=nobody\n", "a.big": "one\n", "b.big": "two\n", "c.odd": "c"})
+        self.commit(self.mine, "Big files", "2026-12-20T11:00:00+08:00")
+        self.project_from(self.mine)
+        side = self.tree("side", "-b", "side")
+        self.assertEqual((side / "a.big").read_text(), "ONE\n")
+        unsaved = lambda: {t["branch"]: t["unsaved"] for t in self.look()["own"]["trees"]}["side"]
+        for name in ("a.big", "b.big"):
+            os.utime(side / name, (1.7e9, 1.7e9))  # the index has another time, so the content decides
+        self.assertIsNone(unsaved())
+        self.assertEqual(self.git(side, "status", "--porcelain"), "")  # git notes the time, so the content does not have to be read any more
+        self.assertEqual(unsaved(), 0)
+        put(side, {"a.py": "a = 2\n", "c.odd": "C", "new.big": "n"})
+        self.assertEqual(unsaved(), 3, "files without a filter, one whose filter is not on this computer, and a new one are sure")
+
     def test_a_worktree_cannot_send_git_to_another_repository(self):
         self.project_from(self.mine)
         side = self.tree("side", "-b", "side")
@@ -330,6 +429,45 @@ class ThePersonsFolder(Case):
         self.assertIsNone(self.look()["own"], "a project on GitHub has no repository of its own here")
         self.project_from(None)
         self.assertIsNone(self.look()["own"], "one from before the Kernel kept it")
+
+    def test_a_record_of_the_folder_that_cannot_be_read_is_not_told_as_none(self):
+        self.project_from(self.mine)
+        config = self.home / "kernel/state/projects/my-app/local.git/config"
+        for half, why in (("", "SIA's record of it could not be read."), ("[core]\n\tbare = true\n[sia", "git said: ")):
+            config.write_text(half)
+            own = self.look()["own"]
+            self.assertEqual([own["folder"], own["trees"], own["problem"][: len(why)]], [None, [], why], half)
+        put(self.home, {"kernel/kernels/current.json": '{"repo": "/'})
+        self.assertEqual(self.look(project="sia")["own"], {"folder": None, "problem": "SIA's record of it could not be read.", "trees": [], "more": 0})
+        self.assertIsNone(self.look(project="other")["own"])
+
+    def test_a_folder_whose_repository_is_elsewhere(self):
+        """The .git of a submodule, and of a repository made with --separate-git-dir, is a file."""
+        whole = self.tmp / "whole"
+        whole.mkdir()
+        self.git(whole, "init", "-q")
+        self.git(whole, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(self.mine), "part")
+        apart = self.tmp / "apart"
+        apart.mkdir()
+        self.git(apart, "init", "-q", f"--separate-git-dir={self.tmp}/apart.git")
+        self.commit(apart, "Start", "2026-12-20T10:00:00+08:00")
+        for name, folder in {"part": whole / "part", "apart": apart}.items():
+            put(folder, {"new": "n"})
+            self.project_from(folder, name)
+            own = self.look(project=name)["own"]
+            self.assertEqual([[(t["folder"], t["unsaved"]) for t in own["trees"]], own["more"], own["problem"]], [[(str(folder), 1)], 0, None])
+        side = self.tmp / "apart-side"
+        self.git(apart, "worktree", "add", "-q", str(side))
+        self.assertEqual([t["folder"] for t in self.look(project="apart")["own"]["trees"]], [str(apart), str(side)])
+        self.project_from(side, "side")
+        own = self.look(project="side")["own"]
+        self.assertEqual([[(t["folder"], t["unsaved"]) for t in own["trees"]], own["more"]], [[(str(side), 0)], 1], "nothing on the disk says where the other one is")
+
+    def test_the_newest_commit_is_first_wherever_it_was_made(self):
+        self.project_from(self.mine)
+        self.tree("early", "-b", "early", message="Early", at="2026-12-21T09:00:00+08:00")  # 01:00 in London
+        self.tree("late", "-b", "late", message="Late", at="2026-12-21T03:00:00+00:00")
+        self.assertEqual([t["branch"] for t in self.look()["own"]["trees"]], ["main", "late", "early"])
 
     def test_a_folder_that_is_gone_or_is_no_repository_any_more(self):
         self.project_from(self.mine)
