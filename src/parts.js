@@ -4,8 +4,12 @@ import { kindOf, movesOf, decidedOn, decisionOn, wayBack } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
+const BOLD = /(?<![\w/*])\*\*(?![\s/*])([^*]+)(?<![\s/])\*\*(?![\w/*])/;
+const CODE = /`([^`]+)`/, MARKS = new RegExp(`${CODE.source}|${BOLD.source}`, "g");
+const coded = (html) => html.replace(new RegExp(CODE, "g"), "<code>$1</code>");
 /** Text of an agent or a person, with `code` in it. */
-export const inline = (x) => esc(x).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+export const inline = (x) => esc(x).replace(MARKS, (all, code, bold) => (code ? coded(all) : `<b>${coded(bold)}</b>`));
 export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export const link = (i) => `#/i/${encodeURIComponent(i.key).replaceAll("%2F", "/")}`;
 export const find = (s, key) => s.issues.find((i) => i.key === key) ?? null;
@@ -41,7 +45,7 @@ export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}
 /** Work that stands part-way because the person stopped it. SIA keeps what was changed so far. */
 export const halted = (i) => i.state === "suggested" && i.held !== null && i.partWay !== null;
 /** The first paragraph of a longer text as one line, without the marks of Markdown. */
-export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.replace(/^[#>│\s*-]+/, "").replace(/\n│ ?/g, " ").replace(/\*\*/g, "").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.replace(/^(?:\s|#+\s|[-*]\s|[>│])+/, "").replace(/\n│ ?/g, " ").replace(new RegExp(BOLD, "g"), "$1").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
 /** What a waiting issue says, in one line. SIA does not record it for every one. */
 export const asks = (i) => plain((i.need.kind === "review" && i.result?.says) || i.need.text) || i.title;
 /** Before work begins, a question is about the issue itself. Then its title says more than the question. */
@@ -135,7 +139,7 @@ export function issueRow(s, i, { under: said = null, name = false } = {}) {
 export const cut = (ui, key, rows, most) => (ui.open.has(key) || rows.length <= most + 1 ? rows.join("") : `${rows.slice(0, most).join("")}<li class="rest" data-key="rest"><button type="button" class="btn plain" data-do="open" data-open="${key}">Show ${rows.length - most} More</button></li>`);
 
 // ---- Longer text.
-/** The part of Markdown that agents use: headings, lists, code, paragraphs. In a text that SIA marked, every line of an agent begins with "│". It becomes a block. */
+/** The part of Markdown that agents use: headings, lists, code, paragraphs. No word of the text is left out, also where its marks are wrong. In a text that SIA marked, every line of an agent begins with "│". It becomes a block. */
 export function md(text, marked = false) {
   if (marked && /^│/m.test(text)) {
     const runs = [];
@@ -144,17 +148,18 @@ export function md(text, marked = false) {
   }
   const out = []; let list = null, code = null, para = null, said = null;
   for (const line of String(text ?? "").split("\n")) {
-    if (line.startsWith("```")) { if (code) { out.push(`<pre data-scroll tabindex="0">${esc(code.join("\n"))}</pre>`); code = null; } else code = []; continue; }
-    if (code) { code.push(line); continue; }
+    const fence = line.match(/^(`{3,})\s*([^`]*)$/);
+    if (code) { if (fence && !fence[2] && fence[1].length >= code.fence.length) code = null; else code.lines.push(line); continue; }
+    if (fence) { list = para = said = null; if (fence[2]) out.push(`<p class="note">${esc(fence[2])}</p>`); out.push((code = { fence: fence[1], lines: [] })); continue; }
     const quote = line.match(/^>\s?(.*)/);
     if (quote) { para = list = null; if (!said) out.push((said = { said: [] })); said.said.push(quote[1]); continue; }
     said = null;
     const item = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)/), head = line.match(/^#+\s+(.*)/);
-    if (item) { para = null; if (!list) out.push((list = { li: [], kind: item[1] ? "ol" : "ul" })); list.li.push(`<li>${inline(item[2])}</li>`); continue; }
+    if (item) { const kind = item[1] ? "ol" : "ul"; para = null; if (list?.kind !== kind) out.push((list = { li: [], kind })); list.li.push(`<li${item[1] ? ` value="${item[1]}"` : ""}>${inline(item[2])}</li>`); continue; }
     list = null;
     if (head) { para = null; out.push(`<h3>${inline(head[1])}</h3>`); } else if (!line.trim()) para = null; else if (para) para.p.push(inline(line)); else out.push((para = { p: [inline(line)] }));
   }
-  return out.map((x) => (x.said ? `<blockquote>${md(x.said.join("\n"))}</blockquote>` : x.li ? `<${x.kind} class="${x.kind === "ol" ? "tried" : "dots"}">${x.li.join("")}</${x.kind}>` : x.p ? `<p>${x.p.join("\n")}</p>` : x)).join("");
+  return out.map((x) => (x.said ? `<blockquote>${md(x.said.join("\n"))}</blockquote>` : x.li ? `<${x.kind} class="${x.kind === "ol" ? "tried" : "dots"}">${x.li.join("")}</${x.kind}>` : x.p ? `<p>${x.p.join("\n")}</p>` : x.lines ? `<pre data-scroll tabindex="0">${esc(x.lines.join("\n"))}</pre>` : x)).join("");
 }
 /** How long a text takes to read, from about two minutes on. Chinese and Japanese are counted by their characters. */
 const lasts = (text) => { const signs = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0, min = Math.round((text.match(/[\p{Script=Latin}\p{Script=Cyrillic}\d'’-]+/gu)?.length ?? 0) / 200 + signs / 400); return min < 2 ? "" : `, about ${min} minutes`; };

@@ -6,6 +6,7 @@ import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
 import { COMMANDS } from "../src/buttons.js";
 import { SIA_ITSELF } from "../src/projects.js";
+import { inline, md, plain } from "../src/parts.js";
 import { NOW, min, stateOf, empty, unread, uiOf, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
@@ -258,6 +259,30 @@ test("very long texts fold or step down, and are never cut where somebody decide
   assert.equal(says.match(/The end\./g).length >= 4, true, "all of each text is on the page, folded or not");
   assert.match(html, /Read All, about \d+ minutes/);
   for (const hash of VIEWS) at(stateOf({ issues: [i, review(3, {}, { title: long, result: { ...review(3).result, says: long, care: long } }), failed(4, { title: long }), working(5, { title: long }), queued(6, { title: long }), suggested(8, { title: long }), done(10, { title: long })], projects: [project("my-app", { goal: { text: long, conditions: [], repo: null } })] }), hash);
+});
+
+// ---------- what SIA wrote ----------
+
+test("a block of code that nobody closed keeps all that comes after it, and the words beside its mark stay", () => {
+  assert.equal(md("Before\n```js\nlet a;\n\nThis deletes the list."), `<p>Before</p><p class="note">js</p><pre data-scroll tabindex="0">let a;\n\nThis deletes the list.</pre>`);
+  assert.equal(md("```\na\n```\nAfter"), `<pre data-scroll tabindex="0">a</pre><p>After</p>`);
+  for (const [text, kept] of [["```\na\n``` and this stays\nb", "and this stays"], ["```delete it all```", "delete it all"], ["````\n```\ninside\n```\n````\nafter", "inside"], ["│ ```sh\n│ rm -r list\nOnly SIA wrote this.", "rm -r list"]]) assert.ok(words(sound(md(text, true))).includes(kept), text);
+  assert.match(md("````\n```\ninside\n```\n````\nafter"), /<\/pre><p>after<\/p>$/);
+});
+
+test("a numbered list keeps its numbers, whatever stands between them", () => {
+  const numbers = (text) => [...md(text).matchAll(/<li value="(\d+)">/g)].map((m) => Number(m[1]));
+  assert.deepEqual(numbers("1. One\n\n2. Two\n\n3. Three"), [1, 2, 3]);
+  assert.deepEqual(numbers("4. Four\nmore of it\n5. Five\n- a dot\n7. Seven"), [4, 5, 7]);
+  assert.match(readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8"), /\.tried li\[value\]::before \{ content: attr\(value\) "\."; \}/, "a browser shows the number of the text");
+});
+
+test("stars in a path are no bold type, and nothing of it gets lost", () => {
+  for (const path of ["src/**/*.js", "**/*.md and **/*.js", "a**b**c", "2 ** 3 ** 4"]) assert.deepEqual([words(inline(path)), plain(path)], [path, path]);
+  assert.equal(plain("**/*.js is what it changes"), "**/*.js is what it changes");
+  assert.equal(inline("**Careful:** it runs `rm **/x` and (**this**)"), "<b>Careful:</b> it runs <code>rm **/x</code> and (<b>this</b>)");
+  assert.equal(inline("**Run `npm test` first**"), "<b>Run <code>npm test</code> first</b>");
+  assert.deepEqual([inline("一**重点**二"), plain("## **Bold** first\nand more"), plain("- > one")], ["一<b>重点</b>二", "Bold first and more", "one"]);
 });
 
 // ---------- what the person did ----------

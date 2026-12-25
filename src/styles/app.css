@@ -380,6 +380,7 @@ details[open] > summary > .icon { rotate: 90deg; }
 .tried { counter-reset: n; }
 .tried li { counter-increment: n; padding: var(--s-xs) 0; }
 .tried li::before { content: counter(n) "."; color: var(--ink-2); margin-right: var(--s-sm); }
+.tried li[value]::before { content: attr(value) "."; } /* the number that the text says */
 .steps li { display: flex; gap: var(--s-md); padding-bottom: var(--s-md); position: relative; }
 .steps li:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--z-icon) / 2 - .5px); top: calc(var(--z-icon) + var(--s-xs)); bottom: var(--s-xxs); width: 1px; background: var(--edge); }
 .steps h2 { font: var(--t-body); color: var(--ink-2); }
