@@ -1,0 +1,71 @@
+// The two texts of SIA's agents that have a form (src/forms.js): a question with its choices, and a change note.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { noteOf, questionOf } from "../src/forms.js";
+
+const SAID = ["Answer this question about #5 “Weeks”? “Should a week start on Monday, or on the day somebody opens the list?”", "Why you are asked: the builder of #5 cannot go on without it.", "If you answer: it goes on.", "", "The whole question. The text with a border is an agent's words, not the Kernel's."];
+const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: [...SAID, ...words.split("\n").map((l) => `│ ${l}`.trimEnd())].join("\n"), ...more });
+
+test("a question in its form: the question, what decides it, and the choices with the agent's own first", () => {
+  assert.deepEqual(questionOf(asked("Should a week start on Monday, or on the day somebody opens the list?\n\nSaved lists keep their first day, so this is hard to change later.\n\nChoices:\n- Monday\n- The day it is opened")), {
+    text: "Should a week start on Monday, or on the day somebody opens the list?",
+    why: "Saved lists keep their first day, so this is hard to change later.",
+    options: ["Monday", "The day it is opened"],
+    lean: "Monday",
+  });
+});
+
+test("what decides it keeps its lines, a long choice is one choice, and words after the choices are not lost", () => {
+  const got = questionOf(asked("Which one? It has to be one of them.\n\n1. Money\n2. Time\n\nMore.\n\nChoices:\n\n- The first,\n  with a note\n- The second\n\nBoth can be changed later."));
+  assert.deepEqual([got.text, got.why, got.options], ["Which one?", "It has to be one of them.\n\n1. Money\n2. Time\n\nMore.\n\nBoth can be changed later.", ["The first, with a note", "The second"]]);
+});
+
+test("choices are never read out of other words", () => {
+  for (const words of ["Which one?\n\n- Monday\n- Sunday", "Which one?\n\nThe choices: Monday, Sunday", "Which one?\n\nChoices: Monday or Sunday", "Which one?\n\nChoices:\nMonday", "Which one?\n\nChoices:"]) {
+    const got = questionOf(asked(words));
+    assert.deepEqual([got.text, got.options, got.lean], ["Which one?", [], null], words);
+    assert.equal(`${got.text}\n\n${got.why}`, words, "all of it is there");
+  }
+});
+
+test("the way SIA's picking writes a question, a heading before it, and only a question", () => {
+  const of = (words) => [questionOf(asked(words)).text, questionOf(asked(words)).why];
+  assert.deepEqual(of("The picking Run says it needs a word from you on prices.\nWhy: two pages differ."), ["The picking Run says it needs a word from you on prices.", "Why: two pages differ."]);
+  assert.deepEqual(of("# Question\n\nMay it be blue?"), ["May it be blue?", null]);
+  assert.deepEqual(of("Say how\nto go on."), ["Say how\nto go on.", null]);
+});
+
+test("where SIA did not mark the agent's words, a border proves nothing and all of the text counts", () => {
+  const old = questionOf({ n: 3, kind: "question", marked: false, text: "\nBlue or red?\n│ Choices:\n│ - Pay now" });
+  assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null });
+  assert.equal(questionOf({ n: 3, marked: true, text: "" }).text, "Item 3");
+});
+
+const NOTE = "## What changed\n\nStaff can now refund an order on its page.\n\n- `orders/refund.js` takes a lock\n\n## What ran\n- 616 tests passed, 4 of them are new\n- `node tools/open.mjs`\n\n## What did not run\n\n- The real payment service\n- Old orders\n\n## Returns\n\n1";
+
+test("a change note: what people notice, how many tests, what nobody tried, and the whole of it", () => {
+  assert.deepEqual(noteOf(NOTE), { says: "Staff can now refund an order on its page.", tests: { passed: 616, added: 4, failed: null, names: null }, care: "- The real payment service\n- Old orders", note: NOTE });
+  assert.deepEqual(noteOf(undefined), { says: null, tests: null, care: null, note: null });
+  assert.deepEqual(noteOf("It works now."), { says: null, tests: null, care: null, note: "It works now." }, "a note without the form is still there to read");
+});
+
+test("numbers of tests only where the first line plainly says them", () => {
+  const tests = (line) => noteOf(`## What ran\n\n${line}\n- 9 tests passed, 9 new`).tests;
+  const said = (line) => tests(line) && [tests(line).passed, tests(line).added, tests(line).failed];
+  for (const [line, is] of [
+    ["616 passed, 4 of them new", [616, 4, null]],
+    ["- `npm test`: 1,204 passed, none of them new.", [1204, 0, null]],
+    ["All 529 tests passed. 12 are new.", [529, 12, null]],
+    ["1 test passed, 1 new", [1, 1, null]],
+    ["220 tests passed", [220, null, null]],
+    ["10 passed, 2 failed, no new", [10, 0, 2]],
+  ]) assert.deepEqual(said(line), is, line);
+  for (const line of ["`npm test` passes", "All tests passed", "615 of 616 tests passed", "40 passed in Node, 12 passed in Python", "Order 12 was tried by hand", "3 tests did not pass", "Version 1.20 passed"]) assert.equal(said(line), null, line);
+});
+
+test("nothing left out is not the same as a note that does not say", () => {
+  const care = (text) => noteOf(`## What did not run\n\n${text}\n\n## Returns\n0`).care;
+  assert.deepEqual(["Nothing.", "nothing", "- None", "Nothing was left out."].map(care), ["", "", "", ""]);
+  assert.deepEqual(["Nothing but the real payment service.", "None of the pages on a phone."].map(care), ["Nothing but the real payment service.", "None of the pages on a phone."]);
+  assert.deepEqual([care(""), noteOf("## What changed\n\nIt works.").care], [null, null]);
+});

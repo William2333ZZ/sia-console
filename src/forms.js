@@ -1,0 +1,82 @@
+// Two texts of SIA's agents that have a form, so that a page can use their parts: a question, and the change note of a review. SIA's
+// sia/kickoff.py asks for both forms. What a text does not say in its form is not known, and is never read out of its other words.
+
+const BORDER = /^│ ?/; // SIA starts each line of an agent's with it, in the inbox
+const HEADING = /^#{1,6}\s+(.*)$/;
+const joined = (lines) => lines.join("\n").trim();
+const orNull = (text) => text || null;
+
+/** The lines of an agent's in an item of the inbox. Only where SIA says that it marked them: an agent can write the border too. */
+const theirWords = (item) => (item.marked ? item.text.split("\n").filter((l) => BORDER.test(l)).map((l) => l.replace(BORDER, "")) : []);
+
+/** The choices: the "- " lines right after `Choices:`, each with the lines set in below it. null without that form. */
+function choicesIn(lines) {
+  const at = lines.findLastIndex((l) => /^Choices:\s*$/.test(l));
+  if (at < 0) return null;
+  const options = [];
+  let end = at + 1;
+  for (; end < lines.length; end++) {
+    const [line, mark] = [lines[end], /^- +(?=\S)/.exec(lines[end])];
+    if (mark) options.push(line.slice(mark[0].length).trim());
+    else if (options.length && /^\s+\S/.test(line)) options.push(`${options.pop()} ${line.trim()}`);
+    else if (line.trim()) break;
+  }
+  return options.length ? { options, before: lines.slice(0, at), after: lines.slice(end) } : null;
+}
+
+/** The question itself, the first paragraph or only its first question, and what stands after it. */
+function split(lines) {
+  let from = lines.findIndex((l) => l.trim() && !HEADING.test(l));
+  if (from < 0) from = 0;
+  const ends = lines.findIndex((l, i) => i > from && (!l.trim() || l.startsWith("Why: "))); // the second is how SIA's picking writes one
+  const first = joined(lines.slice(from, ends < 0 ? undefined : ends));
+  const rest = ends < 0 ? "" : joined(lines.slice(ends));
+  const mark = /\?(?=\s)/.exec(first);
+  return mark ? [first.slice(0, mark.index + 1), joined([first.slice(mark.index + 1).trim(), "", rest])] : [first, rest];
+}
+
+/**
+ * A question of the inbox: { text, why, options, lean }. `lean` is what the agent would take, the first of its choices. Without the
+ * agent's own words in it, the text is SIA's first line. A question that gives no choices has none: options is [].
+ */
+export function questionOf(item) {
+  const said = theirWords(item);
+  const lines = said.some((l) => l.trim()) ? said : item.text.split("\n");
+  const choices = choicesIn(lines);
+  const [text, why] = split(choices?.before ?? lines);
+  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null };
+}
+
+/** The lines under a heading of the note, or null without it. */
+function section(note, name) {
+  const lines = note.split("\n");
+  const at = lines.findIndex((l) => HEADING.exec(l)?.[1].trim().toLowerCase() === name.toLowerCase());
+  if (at < 0) return null;
+  const level = /^#+/.exec(lines[at])[0].length;
+  const end = lines.findIndex((l, i) => i > at && HEADING.test(l) && /^#+/.exec(l)[0].length <= level);
+  return lines.slice(at + 1, end < 0 ? undefined : end);
+}
+const firstLine = (lines) => lines?.map((l) => l.trim()).find((l) => l && !HEADING.test(l))?.replace(/^[-*+] +/, "") ?? null;
+
+const COUNT = "(\\d{1,3}(?:,\\d{3})+|\\d+)";
+const figure = (text) => (/^no/i.test(text) ? 0 : Number(text.replaceAll(",", "")));
+
+/** The numbers of tests in the first line under "What ran": { passed, added, failed, names }, or null when it does not plainly say how many passed. */
+function testsIn(line) {
+  const passed = [...line.matchAll(new RegExp(`(?<![\\d.,])${COUNT} (?:tests? )?(?:have )?pass(?:ed)?\\b`, "g"))];
+  if (passed.length !== 1 || /\b(?:not|of(?: the| all)?) \d|n't\b/.test(line)) return null; // "615 of 616", or two counts: which one is it?
+  const added = [...line.matchAll(new RegExp(`(?<![\\d.,])(${COUNT}|none|no)(?: tests?)?(?: of (?:them|these|which))?(?: (?:is|are|was|were))? new\\b`, "gi"))];
+  const failed = [...line.matchAll(new RegExp(`(?<![\\d.,])${COUNT}(?: tests?)? failed\\b`, "g"))];
+  const one = (found) => (found.length === 1 ? figure(found[0][1]) : null);
+  return { passed: one(passed), added: one(added), failed: one(failed), names: null };
+}
+
+const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: was (?:left out|skipped))?\.?$/i;
+
+/** What a change note says: { says, tests, care, note }. `care` is what did not run; "" when the note says that it is nothing. */
+export function noteOf(note) {
+  if (!note) return { says: null, tests: null, care: null, note: null };
+  const [ran, left] = [firstLine(section(note, "What ran")), section(note, "What did not run")];
+  const care = left && joined(left);
+  return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), care: care && NOTHING.test(care) ? "" : orNull(care), note };
+}
