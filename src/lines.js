@@ -143,7 +143,8 @@ function ticks({ hours, from }, now) {
 }
 
 const TIMES = ["", "", "twice, ", "three times, "];
-const left = { back: "sent back", failed: "did not work" };
+/** How an issue left a station that it did not pass. */
+const notPassed = ({ out, asked }) => (out === "failed" ? "did not work" : asked ? "went back after your answer" : "sent back");
 function stations(c, r) {
   const { s, ui, l, ways } = c, seen = l.steps.map((x, k) => stationOf(ways, r.ended, k)), most = Math.max(...l.steps.map((x) => x.usual ?? 0)), known = l.steps.some((x) => x.usual), caught = seen.some((f) => f.caught.length);
   // The first station has nothing to look at yet and SIA's own ones judge nothing by themselves, so of these only what did not pass is worth its place.
@@ -154,7 +155,7 @@ function stations(c, r) {
     return `<tr data-key="s${k}"><th scope="row"><b>${esc(x.name)}</b>${small([esc(x.does ?? ""), x.own && "Nothing can skip it."].filter(Boolean).join(" "))}</th>
       ${known ? `<td data-label="Usually">${x.usual === null ? small("Not known") : `<span class="took"><i style="width:${Math.max(1.5, (x.usual / most) * 100).toFixed(1)}%"></i></span>${span(x.usual)}${small(more)}`}</td>` : ""}
       ${tries ? `<td data-label="At the first try">${passed[k]}</td>` : ""}
-      ${caught ? `<td data-label="Did not pass lately">${shown.length ? `<ul>${shown.map(({ way, last, times }) => `<li data-key="${esc(way.id)}">${last.why ? `<span>${inline(last.why)}</span>` : ""}<span>${named(s, way)}</span>${small(`${last.asked ? "went back after your answer" : left[last.out]}, ${TIMES[times] ?? `${times} times, `}${ago(s, last.to)}`)}</li>`).join("")}</ul>${f.caught.length > shown.length ? button(`Show ${f.caught.length - shown.length} More`, "open", { kind: "plain small", data: `data-open="${esc(key)}"` }) : ""}` : ""}</td>` : ""}</tr>`;
+      ${caught ? `<td data-label="Did not pass lately">${shown.length ? `<ul>${shown.map(({ way, last, times }) => `<li data-key="${esc(way.id)}">${last.why ? `<span>${inline(last.why)}</span>` : ""}<span>${named(s, way)}</span>${small(`${notPassed(last)}, ${TIMES[times] ?? `${times} times, `}${ago(s, last.to)}`)}</li>`).join("")}</ul>${f.caught.length > shown.length ? button(`Show ${f.caught.length - shown.length} More`, "open", { kind: "plain small", data: `data-open="${esc(key)}"` }) : ""}` : ""}</td>` : ""}</tr>`;
   }).join("");
   const phone = ui.room === "phone", change = askFor(c), says = l.unsure ? `<p class="note">${esc(l.unsure)}</p>` : "", foot = change.button && !phone ? "" : change.button || change.says;
   if (!rows) return sec("Stations", `${says || `<p class="none">The stations of this Line are not known.</p>`}${foot}`, { act: phone ? "" : change.button });

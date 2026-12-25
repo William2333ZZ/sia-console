@@ -284,6 +284,12 @@ test("the record of a Line in words: each group once, and none that nothing is i
   assert.equal(says(way(1, ["0 60 50 nothing"])), "No change came off this Line yet.", "one that needed none is no part of it");
 });
 
+test("what did not pass a station lately: a Run that failed while it waited did not work, and nobody sent it back", () => {
+  const says = (visits) => at(stateOf({ issues: [], work: wayOf(4, visits, { key: null }) }), "#/line/default").says;
+  assert.match(says(["0 30 20 on", "1 20 10 asked", "1w 10 4 failed"]), /Did not pass lately .*Title 4 did not work, 4 min ago/);
+  assert.match(says(["0 30 20 on", "1 20 10 asked", "1w 10 4 back", "0 4 3 on", "1 3 2 on", "2 2 1 on"]), /Did not pass lately .*Title 4 went back after your answer, 4 min ago/);
+});
+
 test("how long an issue is at its station: all of it that was worked, without the wait, and late only by that", () => {
   const steps = STEPS.map((x) => ({ ...x, usual: x.own ? 1 : 10 })), i = working(5, { step: 0, since: min(200), begun: min(200), stepSince: min(3) });
   const page = (visits, hash) => at(stateOf({ issues: [i, queued(6)], lines: [line("default", { steps })], work: wayOf(5, visits) }), hash).says.replaceAll("\u00a0", " ");
