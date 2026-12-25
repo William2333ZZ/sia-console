@@ -51,9 +51,11 @@ function waitRow(s, ui, i) {
       ${small && says !== i.title ? `<small class="under one">${inline(i.title)}</small>` : ""}${under ? `<small class="under">${inline(under)}</small>` : ""}</a>
     ${acts ? `<span class="acts">${acts}</span>` : icon("go", "goto")}</li>`;
 }
+/** How many tests passed. All of them did only where the note says that none failed. */
+const passedSays = (t, all = "all") => `${t.failed === 0 && t.passed > 1 ? `${all} ` : ""}${many(t.passed, "test")} passed`;
 /** What speaks against a finished change and then what speaks for it, in one line. What was not recorded is not claimed. */
 export function evidence(s, i) {
-  const { tests: t = null, care = null } = i.result ?? {}, says = [i.touches && `touches ${i.touches}`, care && "something is left open", t && (t.failed ? `${t.failed} tests failed` : `${t.failed === 0 ? "all " : ""}${t.passed} tests passed`), i.review && `it passed ${reviewOf(s, i)}`].filter(Boolean).join(", ");
+  const { tests: t = null, care = null } = i.result ?? {}, says = [i.touches && `touches ${i.touches}`, care && "something is left open", t && (t.failed ? `${many(t.failed, "test")} failed` : passedSays(t)), i.review && `it passed ${reviewOf(s, i)}`].filter(Boolean).join(", ");
   return [says && `${says.charAt(0).toUpperCase() + says.slice(1)}.`, !t && "No tests on record.", t && care === null && "What is left open is not on record."].filter(Boolean).join(" ");
 }
 
@@ -169,7 +171,7 @@ const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${
 const treeNote = (s, i) => { const w = treeOf(s, i); return w ? verdict("tree", "", "Its worktree", `<p><code>${esc(w.branch ?? w.folder)}</code></p>`) : ""; };
 const nth = (n) => (NTH[n - 1] ? `at the ${NTH[n - 1]} try` : `at try ${n}`);
 const agreed = (s, i) => { const r = i.review; return r ? verdict("done", "ok", `Passed ${esc(reviewOf(s, i))}${r.rounds > 1 ? ` ${nth(r.rounds)}` : ""}`, r.says ? `<p>${inline(r.says)}</p>` : "") : ""; };
-const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.failed ? "failed" : "done", t.failed ? "bad" : "ok", t.failed ? `${t.failed} tests failed, ${t.passed} passed` : `${t.failed === 0 ? "All " : ""}${t.passed} tests passed`, t.added ? `<p>${many(t.added, "test")} ${t.added === 1 ? "is" : "are"} new, for this change.</p>` : ""); };
+const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.failed ? "failed" : "done", t.failed ? "bad" : "ok", t.failed ? `${many(t.failed, "test")} failed, ${t.passed} passed` : passedSays(t, "All"), t.added ? `<p>${many(t.added, "test")} ${t.added === 1 ? "is" : "are"} new, for this change.</p>` : ""); };
 /** Where the change itself is: a pull request, or the version of SIA that it became. */
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
 /** What was asked. Of one that has no number, SIA has only the text that waits, and that stands on the page already. */
