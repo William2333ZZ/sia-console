@@ -11,7 +11,7 @@ export const and = (words) => [words.slice(0, -1).join(", "), words.at(-1)].filt
 
 // ---------- where it stands ----------
 
-const STATES = { "needs-you": "needs", "in-progress": "working", done: "done", closed: "dropped", held: "queued", "up-next": "queued", failed: "needs", unsorted: "suggested", "not-approved": "suggested" };
+const STATES = { "needs-you": "needs", "in-progress": "working", done: "done", closed: "dropped", held: "queued", "up-next": "queued", failed: "needs", unsorted: "suggested", "not-approved": "suggested", "on-hold": "suggested" };
 
 /** Where an issue is shown whose standing is not known, and what is not known. What may wait for the person is shown to them. */
 function guessed({ why }, atWork) {

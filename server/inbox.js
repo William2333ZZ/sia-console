@@ -22,8 +22,8 @@ const INBOX = {
   approved_past_screen: listOf({ order: text, title: text, hits: listOf({ kind: text, text }) }),
 };
 
-/** Stands for everything SIA says about one item. A click carries it back, so that it counts only for what the page showed. */
-const digestOf = (item) => createHash("sha256").update(JSON.stringify(item)).digest("hex");
+/** Stands for what the page showed: everything SIA says about one item, or an Order's [title, text]. A click carries it back, so that it counts only for that. */
+export const digestOf = (shown) => createHash("sha256").update(JSON.stringify(shown)).digest("hex");
 
 /**
  * What waits, newest first: { items: [{ n, kind, approval, run, order, about, text, triage, marked, damaged, digest }], decided, handedUp, pastScreen }.

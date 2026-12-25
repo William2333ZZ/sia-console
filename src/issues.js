@@ -18,7 +18,10 @@ const LABELS_MAX = 100;
 export const OPEN_MAX = 100;
 export const CLOSED_MAX = 30;
 
-/** One issue as every source of them gives it, cut to its limits. `blockedBy` is what has to be closed first: [{ number, repo, closed }], repo: null for this one. */
+/**
+ * One issue as every source of them gives it, cut to its limits. `blockedBy` is what has to be closed first: [{ number, repo, closed }],
+ * repo: null for this one. `digest` stands for the title and the text before they were cut.
+ */
 export function newIssue(raw) {
   const body = text(raw.body);
   return {
@@ -26,6 +29,7 @@ export function newIssue(raw) {
     title: text(raw.title).slice(0, TITLE_MAX),
     body: body.slice(0, BODY_MAX),
     whole: body.length <= BODY_MAX,
+    digest: raw.digest ?? null,
     labels: raw.labels.slice(0, LABELS_MAX).map((l) => text(l).slice(0, LABEL_MAX)),
     author: text(raw.author) || null,
     open: raw.open,
@@ -37,14 +41,15 @@ export function newIssue(raw) {
   };
 }
 
-/** The issues in a file of the home's own queue. Throws when it is not one: such a queue is never an empty one. */
-export function homeIssues(queue) {
+/** The issues in a file of the home's own queue. Throws when it is not one: such a queue is never an empty one. `digestOf` is server/inbox.js's. */
+export function homeIssues(queue, digestOf = () => null) {
   if (!isObj(queue?.issues) || !Object.values(queue.issues).every((i) => isObj(i) && Number.isSafeInteger(i.number))) throw new Error("it does not hold a list of issues");
   const list = (v) => (Array.isArray(v) ? v : []);
   const isOpen = (i) => i?.state !== "closed";
   return Object.values(queue.issues).map((i) =>
     newIssue({
       ...i,
+      digest: digestOf([i.title, i.body]),
       labels: list(i.labels),
       author: null, // SIA writes the same made-up name in all of them
       open: isOpen(i),
@@ -84,13 +89,15 @@ function ofWork(run, items, serial) {
  *   seen      whether SIA takes an issue of its author at all
  *   approval  "approved"; "locked", its text was approved but not the work; "none"; null when it could not be read
  *   held      { why, on } of what keeps an approved one from being taken, or null
+ *   onHold    the person said that SIA leaves it alone until they say so (`sia order hold`)
  *   run       its newest Run: { state, carriesOn, kernelChange, justEnded }; null when it had none, undefined when that is not known
  *   items     the open inbox items about it: [{ n, kind }]; null when it is not known whether there are any
  *   serial    SIA does one Run at a time, and carries on none by itself
  */
-export function standing({ open, closedAs, labels, seen, approval, held, run, items, serial }) {
+export function standing({ open, closedAs, labels, seen, approval, held, onHold, run, items, serial }) {
   if (items?.length) return says("needs-you", items[0].kind, items.map((it) => it.n));
   const work = run ? ofWork(run, items, serial) : null;
+  if (open && onHold && (run?.state === "stopped" || (!work && approval !== "approved"))) return says("on-hold");
   if (work) return work;
   if (!open) return run?.state === "succeeded" && closedAs !== "not_planned" ? says("done") : says("closed", closedAs);
   if (!seen) return says("outside");
@@ -119,7 +126,7 @@ export function runsByOrder(live) {
 
 /** What keeps SIA from taking this approved issue, or null. It does not read whether one in another repository is closed. */
 function whatHolds(issue, approval, queue, live) {
-  const blockers = issue.blockedBy.filter((b) => b.repo !== null || !b.closed).map((b) => `${b.repo ?? prefixOf(queue)}#${b.number}`);
+  const blockers = issue.blockedBy.filter((b) => b.repo !== null || !b.closed).map((b) => (b.repo ? `${b.repo}#${b.number}` : orderName(queue, b.number)));
   if (blockers.length) return { why: "blocked", on: blockers };
   const project = approval.lock.project ?? null;
   if (project !== null && !queue.registered.includes(project)) return { why: "project", on: [project] };
@@ -129,6 +136,7 @@ function whatHolds(issue, approval, queue, live) {
 
 /** SIA writes an Order of its own queue "#4", and one of a project's own queue "my-app#4". */
 const prefixOf = (queue) => (queue.name === SIA_ITSELF ? "" : queue.name);
+export const orderName = (queue, number) => `${prefixOf(queue)}#${number}`;
 
 const PROJECT_LABEL = "project:";
 /** Whose issue this is: an approved one's project is in the approval, any other's in its label. One of a project that is not in this queue is listed with SIA's own. */
@@ -149,7 +157,7 @@ function projectOf(issue, approval, queue) {
  */
 export function projectIssues({ queue, list, approvals, runs, inbox, live, serial }) {
   const describe = (issue) => {
-    const order = `${prefixOf(queue)}#${issue.number}`;
+    const order = orderName(queue, issue.number);
     const approval = approvals.items && Object.hasOwn(approvals.items, issue.number) ? approvals.items[issue.number] : null;
     const record = runs?.get(order);
     const run = runs && (record?.run ?? null);
@@ -160,6 +168,7 @@ export function projectIssues({ queue, list, approvals, runs, inbox, live, seria
       seen: queue.trusted === null || queue.trusted.includes((issue.author ?? "").toLowerCase()),
       approval: approvals.items === null ? null : approved ? "approved" : approval?.lock ? "locked" : "none",
       held: approved ? whatHolds(issue, approval, queue, live) : null,
+      onHold: Boolean(approval?.held),
       run: run && { state: run.state, carriesOn: run.carries_on, kernelChange: isKernelChange(run), justEnded: approvals.closing.includes(issue.number) || ms(list.at) < ms(run.ended) + SETTLE_MS },
       // An item that does not name its Run may be about any of them
       items: about?.length || inbox?.every((it) => it.run !== null) ? about : null,
@@ -177,6 +186,8 @@ export function projectIssues({ queue, list, approvals, runs, inbox, live, seria
         url: queue.repo && `https://github.com/${queue.repo}/issues/${issue.number}`,
         from: text(approval?.source) || null,
         approved: approved ? timeOrNull(approval.lock.locked_at) : null,
+        held: timeOrNull(approval?.held),
+        first: timeOrNull(approval?.first),
         run: run && { id: run.id, state: run.state },
         stands,
       },

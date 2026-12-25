@@ -1,6 +1,7 @@
 // The only place the server talks to GitHub, always through the `gh` program with an argument list (no shell).
 import { execFile } from "node:child_process";
 import { CLOSED_MAX, OPEN_MAX, newIssue } from "../src/issues.js";
+import { digestOf } from "./inbox.js";
 
 const TIMEOUT_MS = 30000;
 const ISSUES_BUFFER = 64 * 1024 * 1024; // the longest texts GitHub takes, in every issue asked for
@@ -72,6 +73,7 @@ export async function fetchIssues(repo, env) {
     issues: [...open.nodes, ...closed.nodes].map((n) =>
       newIssue({
         ...n,
+        digest: digestOf([n.title, n.body]),
         labels: (n.labels?.nodes ?? []).map((l) => l.name),
         author: n.author?.login,
         open: n.state === "OPEN",
@@ -85,6 +87,12 @@ export async function fetchIssues(repo, env) {
     whole: all(open),
     closedSince: all(closed) ? null : closed.nodes.at(-1).updatedAt,
   };
+}
+
+/** The digest of one issue as it is on GitHub now. Throws with the reason. */
+export async function fetchDigest(repo, number, env) {
+  const { title, body } = JSON.parse(await gh(["issue", "view", String(number), `--repo=${repo}`, "--json=title,body"], env, ISSUES_BUFFER));
+  return digestOf([title, body]);
 }
 
 /** Files one issue. Called only when the owner clicks the button on a card. */
