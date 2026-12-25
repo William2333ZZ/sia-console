@@ -465,12 +465,12 @@ NOT_IN_TIME = "It did not answer in time."
 def own_trees(folder, env, end):
     here = os.path.realpath(folder)
     if is_agents(here):
-        raise Problem("It is where SIA's agents work, not a folder of your own.")
+        raise Problem("It is where SIA works, not a folder of your own.")
     asked = lambda *args: os.fsdecode(run_git(["-C", here, *args], env, end))
     path = lambda *args: asked("rev-parse", *args).removesuffix("\n")
     common = os.path.realpath(os.path.join(here, path("--git-common-dir")))
     if is_agents(common):
-        raise Problem("Its repository is where SIA's agents work, not one of your own.")
+        raise Problem("Its repository is where SIA works, not one of your own.")
     facts = [dict(line.partition(" ")[::2] for line in block.split("\n")) for block in asked("worktree", "list", "--porcelain").strip("\n").split("\n\n")]
     heads = "".join(f"{f['HEAD']}\n" for f in facts if f.get("HEAD", "").strip("0"))
     logged = run_git(["-C", here, "log", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%ct%x00%cI%x00%s", "--ignore-missing", "--stdin"], env, end, heads.encode()) if heads else b""
