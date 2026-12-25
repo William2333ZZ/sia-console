@@ -102,7 +102,7 @@ test("a look that fails is said with since when, and what the last good one saw 
   await r.read();
   await r.fail("git is not there");
   const never = await r.read();
-  assert.deepEqual([folders(never), never.trouble.find((t) => t.what === "folders")], [[null], { what: "folders", project: "my-app", text: "The folders of my-app could not be read: git is not there", since: null }]);
+  assert.deepEqual([folders(never), never.trouble.find((t) => t.what === "folders")], [[null], { what: "folders", project: "my-app", text: "The folders of my-app could not be read: git is not there.", since: null }]);
   r.later(100);
   await r.read();
   await r.answer("/me/my-app");
@@ -119,5 +119,5 @@ test("a home that cannot be read has no projects and says why", async () => {
   const home = readHome(tempDir());
   const lists = { read: async () => ({ issues: { home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null } }) };
   const state = await deskReader({ lists, looks: {} }).read({ home, sia: null, places: [], goalRepo: null }, null);
-  assert.deepEqual([state.projects, state.issues, state.trouble], [[], [], [{ what: "settings", project: null, text: home.error, since: null }]]);
+  assert.deepEqual([state.projects, state.issues, state.trouble], [[], [], [{ what: "settings", project: null, text: `${home.error}.`, since: null }]]);
 });

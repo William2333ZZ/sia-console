@@ -107,7 +107,7 @@ test("what the home holds and cannot be read is said, and is no empty list and n
   const queue = { next: 2, prs: {}, issues: { 1: { number: 1, title: "A", body: "", labels: [], state: "open", blocked_by: [] } } };
   const noList = of((await (await boot({ files: { "local-queue.json": "{oops" } })).ask()).json(), "my-app");
   assert.deepEqual([noList.issues, noList.at], [null, null]);
-  assert.match(noList.error, /^The home's own list of issues could not be read: /);
+  assert.match(noList.error, /^SIA's own list of them is damaged or locked \(/);
 
   for (const broken of ["{oops", "[]"]) {
     const sia = of((await (await boot({ files: { "local-queue.json": queue, "items.json": broken } })).ask()).json(), "sia");

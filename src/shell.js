@@ -52,7 +52,7 @@ const one = (sym, text, act = "", key = "") => `<div class="banner" role="status
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, off = running === false && s.projects.length > 0, setup = s.projects.length ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
-  const trouble = s.trouble.filter((t) => s.projects.length || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${t.project && project(s, t.project) ? `${esc(project(s, t.project).name)}: ` : ""}${inline(t.text)}</b> ${t.since ? `What you see is from ${when(s, t.since)}.` : "So the page does not know it."}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
+  const trouble = s.trouble.filter((t) => s.projects.length || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),

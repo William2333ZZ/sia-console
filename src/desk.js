@@ -190,7 +190,10 @@ const NOTHING_YET = /^There is no /;
 /** What could not be read: [{ what, project, text, since }]. `since` is when it last was, in ms, and null when it never was. What the state holds of it is from then. */
 function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   const out = [];
-  const add = (what, text, since = null, project = null) => text && !out.some((t) => t.text === text) && out.push({ what, project, text, since });
+  const add = (what, said, since = null, project = null) => {
+    const text = said && (/[.!?]$/.test(said) ? said : `${said}.`);
+    if (text && !out.some((t) => t.text === text)) out.push({ what, project, text, since });
+  };
   add("settings", issues.home);
   if (vm?.old) add("runs", "No news of SIA's work has come for a while.", toMs(live.generated_at));
   for (const { text, raw } of vm?.notices ?? []) if (!raw.some((r) => NOTHING_YET.test(r))) add("runs", text);
@@ -204,7 +207,7 @@ function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   }
   for (const [id, look] of Object.entries(trees)) {
     if (look.error) add("folders", `The folders of ${projectLabel(id)} could not be read: ${look.error}`, look.at, id);
-    add("folders", look.answer?.own?.problem, null, id);
+    if (look.answer?.own?.problem) add("folders", `${projectLabel(id)}: ${look.answer.own.problem}`, null, id);
   }
   return out;
 }

@@ -570,7 +570,7 @@ test("above every page: the pause, and since when things are not known; many are
   assert.match(at(stateOf({ settings: { ...stateOf().settings, paused: { by: "sia", since: null, why: null } } }), "#/").says, /SIA paused itself\. Its last tries all failed\./);
   const trouble = ["a", "b", "c", "d"].map((x) => ({ what: "issues", project: "my-app", text: `Could not read ${x}.`, since: null }));
   const { says } = at(stateOf({ trouble }), "#/");
-  assert.match(says, /my-app: Could not read a\..*Could not read b\..*Show 2 More Things/);
+  assert.match(says, /Could not read a\. Could not read b\. Show 2 More Things/, "one that never was read says no time");
   assert.doesNotMatch(says, /Could not read c/);
   assert.match(at(stateOf({ trouble }), "#/", { open: new Set(["trouble"]) }).says, /Could not read d/);
 });

@@ -490,11 +490,11 @@ test("what could not be read is said, with since when, and nothing is made up fo
   assert.equal(old.trouble[1].text, "The issues of my-app and SIA itself could not be read: gh does not answer.");
   assert.equal(old.issues.length, 2, "what was read before stays");
   const own = { folder: "/me/my-app", problem: "The folder is not there any more.", more: 0, trees: [] };
-  assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: own.problem, since: null }]);
+  assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: "my-app: The folder is not there any more.", since: null }]);
 
   const without = stateOf({ live: { ...liveOf(), desk: undefined } });
   assert.deepEqual([without.trouble.map((t) => t.what), without.decided], [["decided"], []]);
-  assert.deepEqual(stateOf({ said: { home: "the settings are damaged", projects: [] } }).trouble[0], { what: "settings", project: null, text: "the settings are damaged", since: null });
+  assert.deepEqual(stateOf({ said: { home: "the settings are damaged", projects: [] } }).trouble[0], { what: "settings", project: null, text: "the settings are damaged.", since: null });
 });
 
 test("work goes on being shown while GitHub has not answered yet", () => {

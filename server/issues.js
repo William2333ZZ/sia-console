@@ -46,7 +46,7 @@ function homeList(file, at) {
   try {
     return { issues: homeIssues(ifThere(file, { issues: {} }), digestOf), at, error: null, whole: true, closedSince: null };
   } catch (e) {
-    return { issues: null, at: null, error: `The home's own list of issues could not be read: ${e.message}`, whole: true, closedSince: null };
+    return { issues: null, at: null, error: `SIA's own list of them is damaged or locked (${e.message})`, whole: true, closedSince: null };
   }
 }
 
