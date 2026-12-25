@@ -201,7 +201,7 @@ const canOf = (s) => Object.fromEntries(s.issues.map((i) => [i.n, i.can.join(" "
 test("the moves that SIA can take, by where the Order stands", () => {
   assert.deepEqual(canOf(stateOf({ ...EVERYWHERE, able: ALL })), {
     1: "accept dismiss", 2: "accept dismiss", 3: "accept dismiss", 4: "accept dismiss",
-    5: "drop hold first", 6: "drop hold", 7: "drop hold", 8: "drop",
+    5: "drop hold first", 6: "drop hold", 7: "drop hold", 8: "drop hold",
     9: "retry drop", 10: "answer drop", 11: "retry drop", 12: "", 13: "restore", 14: "",
   });
 });

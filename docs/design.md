@@ -169,7 +169,7 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
     "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
                                         // Kernel's own words on it. The inbox has no item for it
-    "carries_on": null,                 // a stopped Run: whether SIA carries it on by itself, or a person has to
+    "carries_on": null,                 // a stopped Run: whether SIA carries it on, by itself or after `sia resume`, or a person has to
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
@@ -368,7 +368,7 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
 | `needs-you` | `kernel-change`, `stopped`, `resume` | `kernel_waiting`; a stopped Run that SIA does not carry on; one with all its answers, in a home that does one Run at a time |
 | `in-progress` | none, `answered`, `paused` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told |
 | `done` | | Closed, and its last Run succeeded |
-| `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA also closes as completed what the person refused |
+| `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA before `sia order` also closed as completed what the person refused |
 | `outside` | | Its author is neither the owner of the repository nor in `github.trusted_authors`. SIA acts as if it were not there |
 | `not-known` | `runs`, `inbox`, `approvals`: which of them would tell | One of them could not be read, and the state depends on it |
 | `held` | `blocked`: Orders. `source`: a Run. `project`: a name. `spec` | Approved, but an Order before it is open, the Run that filed it is not over, or its project is not registered. A spec is never taken itself, only the Orders split from it |
@@ -521,7 +521,7 @@ command that the server runs for it, with an argument list and never a shell.
 | `retry` | `failed` | the same | the same |
 | `accept`, `retry` | its Run stands part-way | `/api/waiting/resume` `{n}` | `sia resume 315` |
 | `dismiss`, `drop` | anywhere but closed | `/api/order/drop` `{order, digest, reason?}` | `sia order drop 4 "…"` |
-| `hold` | `up-next`, `held`, a Run at work | `/api/order/hold` `{order, digest}` | `sia order hold 4` |
+| `hold` | `up-next`, `held`, `in-progress` | `/api/order/hold` `{order, digest}` | `sia order hold 4` |
 | `first` | `up-next` | `/api/order/first` `{order, digest}` | `sia order first 4` |
 | `restore` | `closed` as `not_planned` | `/api/order/back` `{order, digest}` | `sia order back 4` |
 | `ask` | | `/api/waiting/order`, with `approve: true` where asking starts the work | `sia order add` or `gh issue create`, then `sia approve` |
