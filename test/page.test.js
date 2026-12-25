@@ -302,16 +302,17 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
   });
 
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
-    const p = await open({ lines: LINES, config: TWO, runs: WORK });
+    const p = await open(LONG_NAMES);
     const tooWide = `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
       return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > innerWidth + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);
-      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
+      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/line/long", "#/i/%238", "#/i/%239", "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
         await p.evaluate(`location.hash = "${hash}"`);
         await p.until(`document.querySelector("main h1, .toolbar h1")`);
         assert.deepEqual(await p.evaluate(tooWide), [], `${hash} at ${w} ${look}`);
+        assert.ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${hash} at ${w} scrolls sideways`);
       }
     }
     assert.deepEqual(p.faults, []);

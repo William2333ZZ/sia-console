@@ -459,7 +459,7 @@ a.count:hover { background: var(--violet-soft); }
 [data-room=phone] .bands ol :is(.icon, span:not(.bar)) { display: none; }
 
 /* ---- A Line: its stations */
-.stations { width: 100%; border-collapse: collapse; }
+.stations { width: 100%; border-collapse: collapse; overflow-wrap: anywhere; }
 .stations :is(th, td) { text-align: left; vertical-align: top; padding: var(--s-sm) var(--s-lg) var(--s-sm) 0; border-top: 1px solid var(--hairline); font: var(--t-body); }
 .stations thead th { border: 0; font: var(--t-small); color: var(--ink-2); padding-block: 0 var(--s-xs); }
 .stations th:first-child { width: 36%; }
