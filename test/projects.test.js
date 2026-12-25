@@ -62,7 +62,7 @@ test("the list stays short, and says how many it leaves out", () => {
 test("with no worktree the page says what one is, for somebody who does not know the word, and how to get one", () => {
   const html = page(vmOf());
   assert.match(text(html), /Nothing is being worked on right now\. A worktree is a separate copy of the project\. SIA makes one for each Order it works on, so your own folder stays as it is\. Each is listed here while SIA works in it: .* ask for something on Home and approve the Order\./);
-  assert.doesNotMatch(html, /<ul>|Your own worktrees/);
+  assert.doesNotMatch(html, /<ul>/);
 });
 
 test("not known is never told as none, and a problem is told with the Run it is about", () => {
@@ -108,7 +108,7 @@ test("a look that fails is told also when nothing is in work, and the person's o
   assert.match(reloaded, /could not be read just now: the look at its folders took too long\.<\/p>[\s\S]*Your own worktrees are not known\./);
   const none = page(vmOf(), applyLook(read([], null), failed));
   assert.match(none, /could not be read just now/);
-  assert.doesNotMatch(none, /Your own worktrees/, "this home records no folder, and that is known");
+  assert.match(none, /SIA does not know your own folder of this project\./, "this home records no folder, and that is known");
   assert.doesNotMatch(page(vmOf(), newLook("my-app")), /not known|Your own worktrees/, "the first look is not back yet");
 });
 
@@ -162,7 +162,13 @@ test("the person's own worktrees stand apart, with their branch, last commit and
   assert.match(page(vmOf(), read([], { ...own, more: 3 })), /7 on this computer[\s\S]*3 more are not listed\./);
   assert.match(text(page(vmOf(), read([], { folder: "/u/my-app", problem: "This folder is no longer there.", trees: [], more: 0 }))), /Your own folder could not be read\. This folder is no longer there\. SIA recorded it as \/u\/my-app/);
   assert.equal(unsavedText({ unsaved: 1 }), "1 unsaved change");
-  assert.doesNotMatch(page(vmOf(), read([], null)), /Your own/, "a home that does not record the folder has no such part");
+});
+
+test("without the person's own folder the page says how to name it, but not for SIA itself, which no command names", () => {
+  const html = renderProject(vmOf(), "my-app", read([], null), null, new Set(), { local: false, sia: "/u/sia/bin/sia --home /u/h" });
+  assert.match(text(html), /Your own worktrees SIA does not know your own folder of this project\. Name it in a terminal\. .* sia project folder my-app &lt;your folder&gt; Where this page says sia , type \/u\/sia\/bin\/sia --home \/u\/h/);
+  assert.doesNotMatch(page(vmOf(), read([], null)), /Where this page says/, "nobody has said that sia is another word here");
+  assert.doesNotMatch(renderProject(vmOf([run(1, { agency: "sia" })]), "sia", read([], null)), /Your own worktrees/);
 });
 
 test("a name from an agent, a branch or a folder is text on the page, never markup", () => {
@@ -184,7 +190,7 @@ test("the list of projects: each with what goes on in it, SIA itself only once i
   assert.match(text(html), /my-app ● 1 at work ◐ 1 waiting → Add a project\. In a terminal, .* sia start &lt;your project&#39;s folder&gt; Where this page says sia , type \/u\/sia\/bin\/sia --home \/u\/h/);
   assert.match(renderProjectsFigures(vm), /<b>1<\/b>project<[\s\S]*<b>2<\/b>worktrees in use/);
   const both = renderProjects(vmOf([run(1, { agency: "sia", state: "succeeded", ended: AT })]));
-  assert.match(both, /href="#\/projects\/sia"><span class="prow-name">SIA itself<\/span><span class="prow-now"><span class="stamp dash"><span>No worktree now<\/span>/);
+  assert.match(both, /href="#\/projects\/sia"><span class="prow-name">SIA itself<\/span><span class="prow-now"><span class="stamp dash"><span>Nothing in work<\/span>/);
   assert.match(renderProject(vmOf([run(1, { agency: "sia" })]), "sia", newLook("sia")), /<h1[^>]*>SIA itself<\/h1>[\s\S]*Order 1/);
 });
 

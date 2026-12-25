@@ -262,7 +262,7 @@ const STATE_WORDS = { running: "at work", waiting: "waiting", stopped: "stopped"
 
 function renderProjectRow({ name, label, open }) {
   const states = Object.entries(STATE_WORDS).map(([state, words]) => [open.filter((r) => r.state === state), words]).filter(([runs]) => runs.length);
-  const now = states.length ? states.map(([runs, words]) => runStamp({ state: runs[0].state, stateLabel: `${runs.length} ${words}` })).join("") : stamp("No worktree now", "dash");
+  const now = states.length ? states.map(([runs, words]) => runStamp({ state: runs[0].state, stateLabel: `${runs.length} ${words}` })).join("") : stamp("Nothing in work", "dash");
   return `<li><a class="prow" href="${esc(projectHref(name))}"><span class="prow-name">${esc(label)}</span><span class="prow-now">${now}</span><span class="go" aria-hidden="true">→</span></a></li>`;
 }
 
@@ -341,9 +341,13 @@ function renderOwnTree(tree, folder) {
   return `<li class="tree"><p class="tree-top">${state}<span class="tree-id">${branch}</span></p><div><h3 class="tree-title">${esc(name)}</h3><p class="tree-from">${commit}</p></div><div>${folderPath(tree.folder, name)}</div></li>`;
 }
 
-/** The git worktrees of the person's own folder. "" when this home does not record that folder, or nobody has looked yet. */
-function renderOwn({ own, state }) {
+/** The git worktrees of the person's own folder, or how to name that folder when this home does not record it. "" when nobody has looked yet. */
+function renderOwn({ own, state }, name, home) {
   if (own === undefined && state === "lost") return `<section>${subHead("Your own worktrees")}${empty("Your own worktrees are not known.", "They are listed here, if this home knows your folder, once the folders can be read.")}</section>`;
+  if (own === null && name !== SIA_ITSELF) {
+    const command = `sia project folder ${name} <your folder>`;
+    return `<section>${subHead("Your own worktrees")}${empty("SIA does not know your own folder of this project.", `Name it in a terminal. The git worktrees that you made there are then listed here.<code class="command">${esc(command)}</code>`)}${home?.sia ? `<p class="hint note">${typedSia("this page", home.sia)}</p>` : ""}</section>`;
+  }
   if (!own) return "";
   const { folder, trees, problem, more } = own;
   const head = subHead("Your own worktrees", trees.length ? `${trees.length + more} on this computer` : "");
@@ -352,8 +356,8 @@ function renderOwn({ own, state }) {
   return `<section>${head}<ul>${trees.map((t) => renderOwnTree(t, folder)).join("")}</ul><p class="hint note">These are the git worktrees of the folder you connected.${alone}${more > 0 ? ` ${more} more ${more === 1 ? "is" : "are"} not listed.` : ""} SIA does not work in them.</p></section>`;
 }
 
-/** The page of one project. `look` is the last look at its folders, `panel` the "Waiting on you" list or null, `open` the Runs whose files are all shown. */
-export function renderProject(vm, name, look, panel = null, open = new Set()) {
+/** The page of one project. `look` is the last look at its folders, `panel` the "Waiting on you" list or null, `open` the Runs whose files are all shown, `home` as for renderProjects. */
+export function renderProject(vm, name, look, panel = null, open = new Set(), home = null) {
   const crumb = crumbs("projects", "Projects", name);
   const label = projectLabel(name);
   const head = (more = "") => `<header class="run-head">${headTitle(label, "project-title")}${more}</header>`;
@@ -362,5 +366,5 @@ export function renderProject(vm, name, look, panel = null, open = new Set()) {
   const line = vm.lines?.find((l) => l.agencies.includes(label));
   const newest = runs.reduce((a, b) => ((b.startMs ?? -Infinity) > (a?.startMs ?? -Infinity) ? b : a), runs[0]);
   const facts = `<dl class="facts">${fact("Newest Run", newest && `<a href="${esc(runHref(newest.id))}">${esc(newest.id)}</a> ${runStamp(newest)}`)}${fact("Line", line && `<a href="#/lines">${esc(line.label)}</a>`)}</dl>`;
-  return `${crumb}${head(newest || line ? facts : "")}<section>${renderTrees(vm, name, look, panel, open)}</section>${renderOwn(look)}`;
+  return `${crumb}${head(newest || line ? facts : "")}<section>${renderTrees(vm, name, look, panel, open)}</section>${renderOwn(look, name, home)}`;
 }

@@ -139,7 +139,7 @@ let look = newLook();
 let looking = false;
 const filesOpen = new Set(); // the Runs whose files are all shown
 
-const projectPage = () => (vm && route.project ? renderProject(vm, route.project, look, waiting.lost ? null : waiting.data, filesOpen) : "");
+const projectPage = () => (vm && route.project ? renderProject(vm, route.project, look, waiting.lost ? null : waiting.data, filesOpen, waiting.data?.home ?? null) : "");
 
 async function lookAtProject() {
   const { project } = route;
