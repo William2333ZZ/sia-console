@@ -112,7 +112,7 @@ test("a look that never ends is answered in time, does not start again while it 
     }
   };
   let clock = 0;
-  const { look } = worktreeLooks({ home: "/h", env: process.env, python: bin, now: () => clock, timeoutMs: 700, graceMs: 700 });
+  const { look } = worktreeLooks({ home: "/h", env: process.env, python: bin, now: () => clock, timeoutMs: 3000, graceMs: 300 }); // macOS takes its time to start a new program
   await assert.rejects(look("my-app", null), /took too long/);
   clock = 1_000_000;
   await assert.rejects(look("my-app", null), /took too long/, "the first one does not end at the first word, and there is no second beside it");
