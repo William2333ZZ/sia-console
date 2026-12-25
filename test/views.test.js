@@ -416,6 +416,9 @@ test("a finished change: what speaks against it and what nobody knows stand abov
   assert.match(bare, /No test results.*Not known what is left open/);
   assert.doesNotMatch(bare, /passed/);
   assert.match(at(stateOf({ issues: [review(3, {}, { result: { ...review(3).result, tests: { passed: 5, failed: 2, added: null }, care: "Nothing was tried on a phone." }, touches: "SIA's own Kernel" })] }), "#/i/#3").says, /Left open Nothing was tried on a phone\. Touches SIA's own Kernel .*2 tests failed, 5 passed/);
+  const one = (failed) => at(stateOf({ issues: [review(3, {}, { result: { ...review(3).result, tests: { passed: 1, failed, added: 1 } } })] }), "#/i/#3").says;
+  for (const failed of [null, 0]) assert.match(one(failed), /Passed Review 1 test passed 1 test is new, for this change\./);
+  assert.match(one(1), /1 test failed, 1 passed/);
 });
 
 test("a change to SIA itself is decided in a terminal, and one button shows the command", () => {
