@@ -11,7 +11,7 @@ function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
     execFile("gh", args, { env, timeout: TIMEOUT_MS, maxBuffer }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       if (err.code === "ENOENT") return reject(new Error("the gh program is not on this computer"));
-      if (err.signal && !stderr) return reject(new Error("GitHub did not answer in time"));
+      if (err.signal && !stderr) return reject(Object.assign(new Error("GitHub did not answer in time"), { late: true }));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
       reject(new Error(why.slice(0, 300)));
     });

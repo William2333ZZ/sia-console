@@ -2,8 +2,8 @@
 import { orderRequest, siaCommand } from "./waiting.js";
 import { nameOf } from "./work.js";
 
-export const fail = (why) => {
-  throw new Error(why);
+export const fail = (why, more) => {
+  throw Object.assign(new Error(why), more);
 };
 
 const ofItem = (i, words) => ({ n: i.need.item.n, digest: i.need.item.digest, ...words });

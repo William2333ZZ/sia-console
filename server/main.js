@@ -134,8 +134,23 @@ function readStatus(file) {
 
 const REFUSED = { invalid: "This card is malformed and cannot be filed.", discarded: "This card was discarded.", filing: "Filing now, wait a moment." };
 
-/** `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove` is for tests. */
-export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...config }) {
+const ENDS_KEPT = 500;
+
+/** What became of the commands that a page sent, by the name that it gave each: how it ended, or null while SIA is at it. */
+function endings() {
+  const ends = new Map();
+  return {
+    keep(name, end) {
+      if (typeof name !== "string" || !name || name.length > 80) return;
+      ends.set(name, end);
+      if (ends.size > ENDS_KEPT) ends.delete(ends.keys().next().value);
+    },
+    of: (names) => Object.fromEntries(names.filter((n) => ends.has(n)).map((n) => [n, ends.get(n)])),
+  };
+}
+
+/** `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove` and `waitMs`, how long one of SIA's commands may take, are for tests. */
+export async function startServer({ beside = null, mayApprove = MAY_APPROVE, waitMs, ...config }) {
   const { home, stateDir } = config;
   const leaderDir = join(stateDir, "leader");
   mkdirSync(leaderDir, { recursive: true, mode: 0o700 });
@@ -247,7 +262,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
     if (place.where !== null) return createIssue({ repo: place.where, title, body, labels }, env).finally(() => lists.sooner(place.where));
     const { sia, setup } = known();
     if (setup) throw new Error(`${setup.text} ${setup.command}`);
-    return { said: saidOf(await addOrder({ bin: sia, home, dir: stateDir, place, title, body, env })) };
+    return { said: saidOf(await addOrder({ bin: sia, home, dir: stateDir, place, title, body, env, waitMs })) };
   }
 
   // ---- The owner's commands. Messages are in English, like the page. ----
@@ -255,15 +270,18 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
   /** One command at a time, in the order they came: a page that closes sends all its moves at once. */
   const inTurn = (f) => (last = last.then(f, f));
 
-  /** Files an Order, and approves it when the person said that work starts. Answers with SIA's name for it, or null when that is not known. */
-  async function fileOrder(res, body) {
+  /** What went wrong with a command. One that SIA or GitHub had and did not answer in time is not known to have failed. */
+  const failed = (e) => ({ status: e.late ? 504 : 502, error: e.message, ...(e.late && { unsure: true }) });
+
+  /** Files an Order, and approves it when the person said that work starts: { status, result, order } or { status, error }. `order` is SIA's name for it, or null when that is not known. */
+  async function fileOrder(body) {
     const { home: at, places, setup } = known();
     const asked = orderRequest(body, places);
-    if (asked.error) return send(res, asked.moved ? 409 : 400, { error: asked.error });
+    if (asked.error) return { status: asked.moved ? 409 : 400, error: asked.error };
     const place = places.find((p) => p.id === asked.repo);
     const starts = body.approve === true;
-    if (starts && !mayApprove) return send(res, 409, { error: "This page does not approve Orders. Nothing was filed." });
-    if ((place.where === null || starts) && setup) return send(res, 409, { error: `${setup.text} ${setup.command}` });
+    if (starts && !mayApprove) return { status: 409, error: "This page does not approve Orders. Nothing was filed." };
+    if ((place.where === null || starts) && setup) return { status: 409, error: `${setup.text} ${setup.command}` };
     const digest = digestOf([asked.title, asked.body]);
     let filed;
     let order = null;
@@ -272,14 +290,15 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
       const queue = at.queues.find((q) => q.projects.includes(place.id));
       if (queue) order = filed.number ? orderName(queue, filed.number) : lists.nameOf(queue, digest);
     } catch (e) {
-      if (!filed) return send(res, 502, { error: e.message });
+      if (!filed) return failed(e);
     }
     const { url, number, said } = filed;
     const result = said ?? `Filed ${place.where}#${number}. It is not approved: it has to be approved before work starts.`;
-    if (!starts) return send(res, 200, { result, order, url });
+    if (!starts) return { status: 200, result, order, url };
     const approved = order ? await runCommand("approve", { order, digest }) : { error: "The page could not tell its number." };
-    if (approved.error) return send(res, 502, { error: `It is filed${order ? ` as ${order}` : ""}, and it waits for a yes: SIA did not start it. ${approved.error}`, order, url });
-    send(res, 200, { result: approved.result, order, url });
+    if (approved.unsure) return { ...approved, error: `It is filed as ${order}. ${approved.error}`, order, url };
+    if (approved.error) return { status: 502, error: `It is filed${order ? ` as ${order}` : ""}, and it waits for a yes: SIA did not start it. ${approved.error}`, order, url };
+    return { status: 200, result: approved.result, order, url };
   }
 
   /** Runs one of SIA's commands for a click that still counts: { status, result } or { status, error }. */
@@ -290,24 +309,31 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
     if (setup) return { status: 409, error: `${setup.text} ${setup.command}` };
     if (action === "resume" && at.serial) return { status: 409, error: `This SIA does one Run at a time, so resuming one lasts as long as the Run. Type it in a terminal: ${typed} ${command.args.join(" ")}` };
     const run = { bin: sia, home, env };
+    let sent = false;
     try {
       const problem = ON_ITEM.includes(action) ? clickProblem(await readInbox(run), body) : ON_ORDER.includes(action) ? await orders.problem(action, body, { bin: sia, queues: at.queues }) : null;
       if (problem) return { status: 409, error: problem };
-      return { status: 200, result: saidOf(await runSia({ ...run, args: command.args })) };
+      sent = true;
+      return { status: 200, result: saidOf(await runSia({ ...run, args: command.args, waitMs })) };
     } catch (e) {
-      return { status: 502, error: e.message };
+      return sent ? failed(e) : { status: 502, error: `${e.message.replace(/\.$/, "")}. Nothing was sent.` };
     } finally {
       lists.sooner();
     }
   }
 
-  function commandApi(res, action, body) {
-    if (action === "order") return inTurn(() => fileOrder(res, body));
-    const run = async () => {
-      const { status, ...said } = await runCommand(action, body);
-      send(res, status, said);
-    };
-    return action === "stop" ? run() : inTurn(run); // to stop everything waits for nothing
+  const ends = endings();
+  async function commandApi(res, action, body) {
+    const name = body?.move, run = () => (action === "order" ? fileOrder(body) : runCommand(action, body));
+    ends.keep(name, null);
+    const now = action === "stop"; // to stop everything waits for nothing
+    const end = await (now ? run() : inTurn(run)).catch((e) => {
+      console.error(e);
+      return { status: 500, error: "Server error.", unsure: true };
+    });
+    ends.keep(name, end);
+    const { status, ...said } = end;
+    send(res, status, said);
   }
 
   const looks = worktreeLooks({ home, env });
@@ -333,7 +359,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
     if (issues) return send(res, 200, await lists.list(known()));
-    if (whole) return send(res, 200, await state.answer(known(), Object(body)));
+    if (whole) return send(res, 200, { ...(await state.answer(known(), Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }) });
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }

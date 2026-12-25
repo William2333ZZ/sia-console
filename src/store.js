@@ -1,22 +1,27 @@
 // The page's state and everything that a person does with it. No DOM: the server, the clock and the timer are passed in.
 //
 //   clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, or 60 s)──▶ gone
-//      └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it)──▶ gone, or else failed
+//      └─Undo─▶ gone     ├─no answer came─▶ unsure ──(they show it, or the server says it)──▶ gone, or else failed
 //                        └─refused─▶ failed, until the person tries again or puts it away
 import { fail, isMove, requestOf } from "./moves.js";
-import { after, find, nameOf, shows } from "./work.js";
+import { after, find, issueOf, nameOf, sawOf, shows } from "./work.js";
 
 export const UNDO_MS = 9000;
 const READ_MS = 5000;
 /** How long SIA's records may take to show a move that was sent, and one that SIA may not have. */
 const SHOWN_MS = { sent: 60_000, unsure: 20_000 };
 const isOut = (move) => Object.hasOwn(SHOWN_MS, move.phase);
-const OTHER = { pause: "unpause", unpause: "pause" };
-const isPause = (name) => Object.hasOwn(OTHER, name);
+/** The page that sent it is gone, or its answer never came. Only the server and SIA's records can tell what became of it. */
+const isUnheard = (move) => move.phase === "unsure" || (move.phase === "sending" && move.left);
+const isPause = (name) => name === "pause" || name === "unpause";
+/** Two moves about the same: of these only the later one counts. */
+const isSame = (a, b) => (a.was?.need?.item?.digest ?? a.key) === (b.was?.need?.item?.digest ?? b.key);
 
 const NO_SERVER = "The page's server does not answer.";
 const UNSURE = "The page's server went away while this was sent. Whether SIA has it shows once the server is back.";
-const NOT_SHOWN = "The page's server went away while this was sent, and SIA's records do not show it. Look whether it is there before you do it again.";
+const LEFT = "The page was opened again while this was sent. Whether SIA has it shows in a moment.";
+const LATE = "SIA has not answered yet. This page shows what became of it.";
+const notShown = (why) => `${{ [LATE]: "SIA did not answer in time", [LEFT]: "The page was opened again while this was sent" }[why] ?? "The page's server went away while this was sent"}, and SIA's records do not show it. Look whether it is there before you do it again.`;
 
 const EMPTY = {
   now: 0, projects: [], issues: [], lines: [], work: null, decided: [], found: [], trouble: [],
@@ -25,23 +30,26 @@ const EMPTY = {
 
 /**
  * Returns { state, act, seen, flush, forget, on }. `ask(url, { body, waits, keepalive })` is door().ask of src/key.js, `now()` the time in
- * ms, `later(f, ms)` calls f then and returns what cancels that. `visit()` is when the person looked last, in ms.
+ * ms, `later(f, ms)` calls f then and returns what cancels that. `visit()` is when the person looked last, in ms. `kept` is `state.moves` of
+ * the page before this one, and `arrived(move)` hears of each move that SIA has.
  *
  * `state` is one object for good, and its parts are new after each change: what desk() makes, with the moves on top (after() in
  * src/work.js), and
  *   asOf   when it was read last; null: never, so what is empty in it is not known
  *   moves  what the person did and SIA's records do not show yet, or did not get:
- *          { id, name, key, project, title, text, at, phase, why, said, result, … }, phase: waiting | sending | sent | unsure | failed
+ *          { id, name, key, project, title, text, at, phase, why, said, result, … }, phase: waiting | sending | sent | unsure | failed.
+ *          `was` is the issue as the person saw it, `wrote` their own words and `form` what they asked for, `unknown` a failed one of
+ *          which nobody knows whether SIA has it
  */
-export function createStore({ ask, now, later, visit = () => null }) {
+export function createStore({ ask, now, later, visit = () => null, kept = [], arrived = () => {} }) {
   const state = {};
   const listeners = new Set();
   let base = EMPTY;
   let tag = null;
   let asOf = null;
   let lost = null; // why the last read failed
-  let moves = [];
-  let lastId = 0;
+  let moves = kept.map((m) => (["failed", "sent"].includes(m.phase) ? m : { ...m, phase: "sending", left: true }));
+  let lastId = Math.max(0, ...moves.map((m) => m.id));
   let isSeen = false;
   let sending = false;
   let reading = null;
@@ -63,22 +71,34 @@ export function createStore({ ask, now, later, visit = () => null }) {
   // ---------- reading ----------
 
   async function read() {
-    const heard = await hear("/api/desk", { body: { visit: visit(), have: tag }, waits: true });
+    const unheard = moves.filter(isUnheard).map((m) => m.sentAs);
+    const heard = await hear("/api/desk", { body: { visit: visit(), have: tag, ...(unheard.length && { moves: unheard }) }, waits: true });
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
-    if (heard.said.same) base = { ...base, now: heard.said.now };
-    else ({ tag, ...base } = heard.said);
+    const { became = {}, ...said } = heard.said;
+    if (said.same) base = { ...base, now: said.now };
+    else ({ tag, ...base } = said);
     [asOf, lost] = [now(), null];
+    for (const name of unheard) learn(name, became[name]);
     settle();
+  }
+
+  /** What the server says of a move: how it ended, null while SIA is at it, undefined when it never came there. */
+  function learn(name, ended) {
+    const m = moves.find((x) => x.sentAs === name);
+    if (!m || !isUnheard(m)) return;
+    if (ended === null) change(m.id, { since: undefined });
+    else if (ended && !(ended.unsure && m.phase === "unsure")) conclude(m.id, { ok: ended.status < 400, said: ended });
+    else if (m.left) change(m.id, { phase: "unsure", left: false, why: LEFT });
   }
 
   /** What was sent is over once the records show it, or had the time to. */
   function settle() {
     moves = moves.flatMap((m) => {
       if (!isOut(m)) return m;
-      if (shows(base, m)) return [];
+      if (shows(base, m)) return arrived(m), [];
       const since = m.since ?? now();
       if (now() - since < SHOWN_MS[m.phase]) return { ...m, since };
-      return m.phase === "sent" ? [] : { ...m, phase: "failed", why: NOT_SHOWN };
+      return m.phase === "sent" ? [] : { ...m, phase: "failed", unknown: true, why: notShown(m.why) };
     });
   }
 
@@ -96,7 +116,7 @@ export function createStore({ ask, now, later, visit = () => null }) {
         readAgain = false;
         return look();
       }
-      if (isSeen || moves.some(isOut)) cancelRead = later(look, READ_MS);
+      if (isSeen || moves.some((m) => isOut(m) || isUnheard(m))) cancelRead = later(look, READ_MS);
     });
     return reading;
   }
@@ -109,19 +129,24 @@ export function createStore({ ask, now, later, visit = () => null }) {
 
   // ---------- sending ----------
 
-  async function send({ id, url, body, key }, keepalive = false) {
+  async function send({ id, sentAs, url, body }, keepalive = false) {
     change(id, { phase: "sending" });
     draw();
     const gone = lost !== null;
-    const heard = await hear(url, { body, keepalive });
-    if (!heard) change(id, gone ? { phase: "failed", why: `${NO_SERVER} Nothing was sent.` } : { phase: "unsure", why: UNSURE });
-    else if (!heard.ok) change(id, { phase: "failed", why: heard.said.error, made: heard.said.order ?? null });
-    else {
-      change(id, { phase: "sent", result: heard.said.result, made: heard.said.order ?? null });
-      moves = moves.filter((m) => m.id >= id || m.key !== key); // a pause and its end: the later one counts
-    }
+    const heard = await hear(url, { body: { ...body, move: sentAs }, keepalive });
+    if (heard) conclude(id, heard);
+    else change(id, gone ? { phase: "failed", why: `${NO_SERVER} Nothing was sent.` } : { phase: "unsure", why: UNSURE });
     draw();
     look();
+  }
+
+  /** The server's answer to a move. `unsure`: SIA was asked and did not answer in time. */
+  function conclude(id, { ok, said }) {
+    const m = moves.find((x) => x.id === id), made = said.order ?? null;
+    if (!ok) return change(id, said.unsure ? { phase: "unsure", left: false, why: LATE, made } : { phase: "failed", why: said.error, made });
+    change(id, { phase: "sent", left: false, result: said.result, made });
+    moves = moves.filter((x) => x.id >= id || !isSame(x, m)); // a pause and its end: the later one counts
+    arrived(m);
   }
 
   /** Sends what is due, one after the other. */
@@ -152,7 +177,8 @@ export function createStore({ ask, now, later, visit = () => null }) {
       const project = state.projects.find((p) => p.id === args.project) ?? fail("There is no such project.");
       return { of: project, can: project.can, key: `ask:${lastId + 1}`, project: project.id, title: args.title };
     }
-    const issue = find(state, args) ?? fail("There is no such issue any more.");
+    const { saw } = args, issue = find(state, args) ?? state.issues.find((i) => i.need && sawOf(i) === saw) ?? fail("There is no such issue any more.");
+    if (saw !== undefined && saw !== sawOf(issue)) fail(`${issue.need?.kind === "question" ? "SIA asks something else by now" : `${nameOf(issue)} is not what you saw any more`}. Nothing was sent; read it again.`, { changed: true });
     if (issue.move && issue.move.phase !== "failed") fail(`${nameOf(issue)} is on its way already. Undo that first, or wait a moment.`);
     return { of: issue, can: issue.can, key: issue.key, project: issue.project, title: issue.title, was: issue };
   }
@@ -160,8 +186,10 @@ export function createStore({ ask, now, later, visit = () => null }) {
   /**
    * act("drop", { project, n, text }) and so on, `text` being the person's words, if there are any; an issue is also found by { key }. A no
    * to SIA has its `reason` as well. "ask" takes { project, title, ask, doneWhen, later }, "pause" and "unpause" need nothing.
-   * Returns { said, undo, issue }: undo() takes the move back and returns true, or false when it is too late. The two pauses are sent at
-   * once, and each is the undo of the other. Throws, in words for the person, what cannot be done.
+   * `saw` is sawOf() the issue that the person had before them. When that is another one by now, the error has `changed`. `wrote` and `form`
+   * are for the page: what the person typed for it.
+   * Returns { said, id, issue, undo }: undo() takes the move back and returns true, or false when it is sent. The two pauses are sent at
+   * once. Throws, in words for the person, what cannot be done.
    */
   function act(name, args = {}) {
     const { of, can, ...about } = isMove(name) ? subject(name, args) : fail(`No move is called ${name}.`);
@@ -169,11 +197,12 @@ export function createStore({ ask, now, later, visit = () => null }) {
     const { said, ...request } = requestOf(name, of, args);
     const at = now();
     const id = ++lastId;
-    const move = { id, name, ...about, text: args.text ?? args.ask ?? null, at, due: isPause(name) ? at : at + UNDO_MS, phase: "waiting", why: null, said, made: null, result: null, ...request };
-    moves = [...moves.filter((m) => m.key !== move.key || m.phase !== "failed"), move];
+    const sentAs = `${at.toString(36)}-${Math.random().toString(36).slice(2)}`; // the server keeps by this what became of it
+    const move = { id, sentAs, name, ...about, text: args.text ?? args.ask ?? null, wrote: args.wrote ?? null, form: args.form ?? null, at, due: isPause(name) ? at : at + UNDO_MS, phase: "waiting", why: null, said, made: null, result: null, ...request };
+    moves = [...moves.filter((m) => m.phase !== "failed" || !isSame(m, move)), move];
     draw();
     pump();
-    return { said, issue: find(state, { key: move.key }), undo: () => takeBack(id) || (isPause(name) && Boolean(act(OTHER[name]))) };
+    return { said, id, issue: issueOf(state, move), undo: () => takeBack(id) };
   }
 
   function takeBack(id) {

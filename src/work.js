@@ -30,6 +30,16 @@ export const done = of("done", (a, b) => b.doneAt - a.doneAt);
 /** The issue with this key, or with this number in this project. One without a number is found by its key in both places. */
 export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.key === key : i.project === project && n !== null && (i.n === n || i.key === n))) ?? null;
 
+/**
+ * What of an issue a move is about, as the person saw it: the question that waits, the try that failed or was finished, or else the text of
+ * its Order. When this is another one by now, the move is not for it, whatever the number says.
+ */
+export const sawOf = (i) => i.need?.item?.digest ?? (i.need ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
+/** The issue that a move is about. A question keeps its answer when SIA files it under another name. */
+export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.need?.item?.digest === m.body.digest)) || find(s, m);
+/** Whether the question that a move answers, or the text that it is for, stands there still. */
+export const standsFor = (i, m) => Boolean(i && m.was) && sawOf(i) === sawOf(m.was);
+
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${i.title.length > 40 ? `${i.title.slice(0, 40).trim()}…` : i.title}”`;
 
@@ -141,7 +151,7 @@ export function shows(s, m) {
   if (m.name === "unpause") return s.settings.paused === false;
   if (m.name === "ask") return s.issues.some((i) => (m.made ? i.key === m.made : m.phase !== "waiting" && i.title === m.body.title && i.ask === m.body.body));
   if (m.name === "answer") return !s.trouble.some((t) => t.what === "inbox") && !s.issues.some((i) => EFFECTS.answer[0](i, m));
-  const issue = find(s, m);
+  const issue = issueOf(s, m);
   return issue !== null && !EFFECTS[m.name][0](issue, m);
 }
 
@@ -152,18 +162,20 @@ const asked = (s, m) => ({
 });
 
 function put(s, m) {
-  if (m.phase === "failed") return { ...s, issues: s.issues.map((i) => (i.key === m.key ? { ...i, move: m } : i)) };
+  const about = issueOf(s, m);
+  if (m.phase === "failed") return about?.need && m.was && !standsFor(about, m) ? s : { ...s, issues: s.issues.map((i) => (i === about ? { ...i, move: m } : i)) };
   if (shows(s, m)) return s;
   if (m.name === "pause") return { ...s, settings: { ...s.settings, paused: { by: "you", since: m.at, why: m.text || null } } };
   if (m.name === "unpause") return { ...s, settings: { ...s.settings, paused: false } };
   const moved = (i) => ({ ...i, can: [], move: m });
   if (m.name === "ask") return { ...s, issues: [...s.issues, moved(asked(s, m))] };
-  return { ...s, issues: s.issues.flatMap((i) => (i.key === m.key ? (EFFECTS[m.name][1](i, m) ?? []) : i)).map((i) => (i.key === m.key ? moved(i) : i)) };
+  return { ...s, issues: s.issues.flatMap((i) => { const now = i === about ? EFFECTS[m.name][1](i, m) : i; return !now ? [] : i === about ? moved(now) : now; }) };
 }
 
 /**
  * The state as the person sees it: `base`, what SIA's records say, with the moves on top that they do not show yet. An issue has its move
- * as `move`, and takes no other one while that is under way. The ones that did not reach SIA change nothing, and say why.
+ * as `move`, and takes no other one while that is under way. The ones that did not reach SIA change nothing, and say why. One that answered
+ * a question stays with that question, and not with the next one of the same issue.
  */
 export function after(base, moves) {
   const s = moves.reduce(put, base);

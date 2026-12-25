@@ -27,7 +27,7 @@ const FILES = {
 const LOCAL = { github: { kind: "local" } };
 const GITHUB = { github: { kind: "gh", repo: "me/orders" } };
 
-async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayApprove } = {}) {
+async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayApprove, waitMs } = {}) {
   const root = tempDir();
   const script = (next) => put(join(BIN, "sia-script.json"), next);
   script(sia);
@@ -35,7 +35,7 @@ async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayAppro
   for (const f of ["sia-calls.jsonl", "sia-orders.jsonl", "gh-calls.jsonl"]) rmSync(join(BIN, f), { force: true });
   put(join(root, "live.json"), LIVE);
   for (const [file, content] of Object.entries(files)) put(join(root, "sia-home/kernel/state", file), content);
-  const s = await start({ root, config: { parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app" } }, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN, "sia") }, more: mayApprove === undefined ? {} : { mayApprove } });
+  const s = await start({ root, config: { parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app" } }, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN, "sia") }, more: { ...(mayApprove !== undefined && { mayApprove }), ...(waitMs && { waitMs }) } });
   closing.push(s.close);
   const post = async (path, body = {}) => {
     const r = await request(s.port, { method: "POST", path: `/api/${path}`, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
@@ -208,6 +208,28 @@ async function page(s) {
   return { store, state: store.state, until, one: (n) => find(store.state, { project: "my-app", n }) };
 }
 
+test("the server keeps what became of a move, for a page that did not hear it", async () => {
+  const s = await boot({ sia: { delayMs: { pause: 700 }, refuse: { order: "SIA is updating itself." } } });
+  const became = async (...moves) => (await s.post("desk", { moves })).became;
+  await s.click("drop", 2, { move: "m-drop" });
+  const pause = s.post("pause", { paused: true, move: "m-pause" });
+  await new Promise((ok) => setTimeout(ok, 150));
+  assert.deepEqual(await became("m-drop", "m-pause", "never", "__proto__", 7), { "m-drop": { status: 502, error: "SIA is updating itself." }, "m-pause": null });
+  await pause;
+  assert.deepEqual(await became("m-pause"), { "m-pause": { status: 200, result: "Paused." } });
+  assert.equal((await s.post("desk")).became, undefined, "nobody asked");
+  assert.ok(!s.ran().flat().some((a) => a.includes("m-")), "SIA does not get the name");
+});
+
+test("a command that takes too long is told apart from one that SIA refused", async () => {
+  const s = await boot({ waitMs: 400, sia: { delayMs: { pause: 3000 } } });
+  const { status, unsure, error } = await s.post("pause", { paused: true });
+  assert.deepEqual([status, unsure, error], [504, true, "sia pause did not finish in 0.4 seconds"]);
+  s.script({ delayMs: { order: 3000 } });
+  const filed = await s.post("waiting/order", { repo: "my-app", where: null, title: "Print", body: "On paper" });
+  assert.deepEqual([filed.status, filed.unsure], [504, true]);
+});
+
 test("the page and the server together: click, undo, click, sent, refused, asked for, paused", async () => {
   const s = await boot();
   const p = await page(s);
@@ -233,7 +255,8 @@ test("the page and the server together: click, undo, click, sent, refused, asked
   const { undo } = p.store.act("pause", { text: "Holidays" });
   await p.until((state) => !state.moves.length);
   assert.deepEqual([p.state.settings.paused.by, p.state.settings.paused.why], ["you", "Holidays"]);
-  undo();
+  assert.equal(undo(), false);
+  p.store.act("unpause");
   await p.until((state) => !state.moves.length);
   assert.deepEqual([p.state.settings.paused, s.ran().slice(-2)], [false, [["pause", "Holidays"], ["unpause"]]]);
 });
