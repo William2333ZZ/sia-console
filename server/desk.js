@@ -1,12 +1,17 @@
 // Gathers everything that src/desk.js makes the page's state of, and answers at once. The folders of the projects are looked at beside
 // that, one project after the other, only while a page asks: the state holds what the last look saw.
 import { desk } from "../src/desk.js";
+import { digestOf } from "./inbox.js";
 
 const REST_MS = 30 * 1000;
 
+/** Stands for all that the state says. When it was made and when the lists were read is no news. */
+const tagOf = (state) => digestOf({ ...state, now: null, projects: state.projects.map((p) => ({ ...p, at: null })) });
+
 /**
- * Returns { read }. read(known, visit) is the state, from what the server knows of its home. `lists` and `looks` are those of issues.js and
- * worktrees.js, able(known) says what the console can have this home's SIA do.
+ * Returns { read, answer }. read(known, visit) is the state, from what the server knows of its home. answer(known, { visit, have }) is what
+ * the page gets: the state with its `tag`, or { same: true, now } when `have` is the tag of just this state. `lists` and `looks` are those
+ * of issues.js and worktrees.js, able(known) says what the console can have this home's SIA do.
  */
 export function deskReader({ lists, looks, able = async () => ({}), now = Date.now, restMs = REST_MS }) {
   const trees = new Map(); // project -> { answer, error, at }: the last answer, when it came, and why there is no newer one
@@ -33,5 +38,11 @@ export function deskReader({ lists, looks, able = async () => ({}), now = Date.n
     const seen = projects.filter((id) => trees.has(id)).map((id) => [id, trees.get(id)]);
     return desk({ issues, live, inbox, trees: Object.fromEntries(seen), home: { serial: home.serial, about: home.about, places, goalRepo }, pause, able: can, visit, now: now() });
   }
-  return { read };
+
+  async function answer(known, { visit, have }) {
+    const state = await read(known, Number.isFinite(visit) ? visit : null);
+    const tag = tagOf(state);
+    return tag === have ? { same: true, now: state.now } : { ...state, tag };
+  }
+  return { read, answer };
 }

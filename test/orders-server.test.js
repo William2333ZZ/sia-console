@@ -171,3 +171,16 @@ test("moves that come at once are carried out one after the other, and one that 
   assert.deepEqual(s.ran().map((a) => a[1]), ["first", "hold", "drop"]);
   assert.deepEqual([(await s.one(2)).state, (await s.one(3)).state], ["suggested", "dropped"]);
 });
+
+test("a page that has the newest state hears only that, and the whole of it again when something changed", async () => {
+  const s = await boot();
+  const { tag, ...first } = await s.post("desk", { visit: 5 });
+  assert.match(tag, /^[0-9a-f]{64}$/);
+  const { now, ...same } = await s.post("desk", { visit: 5, have: tag });
+  assert.deepEqual([same, now >= first.now], [{ status: 200, same: true }, true]);
+  for (const have of [undefined, null, "x", ["x"]]) assert.equal((await s.post("desk", { visit: 5, have })).issues.length, 4);
+  assert.equal((await s.post("desk", { visit: 6, have: tag })).settings.lastVisit, 6);
+  await s.click("hold", 2);
+  const next = await s.post("desk", { visit: 5, have: tag });
+  assert.deepEqual([next.issues.find((i) => i.n === 2).state, next.tag === tag], ["suggested", false]);
+});

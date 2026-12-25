@@ -380,7 +380,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, ...
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
     if (worktrees) return listWorktrees(res, Object(body));
     if (issues) return send(res, 200, await lists.list(known()));
-    if (whole) return send(res, 200, await state.read(known(), Number.isFinite(body?.visit) ? body.visit : null));
+    if (whole) return send(res, 200, await state.answer(known(), Object(body)));
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }
