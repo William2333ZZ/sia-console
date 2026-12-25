@@ -1,6 +1,6 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { needsYou, draft } from "./work.js";
+import { needsYou, knowsWaits, draft } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
@@ -327,7 +327,7 @@ const DO = {
   /** From a part of a sentence to the place that it tells of. The place lights up, because often it is in sight already. */
   jump: (e) => { const at = () => all("main [data-key]").find((x) => x.dataset.key === e.dataset.to); if (!at()) { ui.open.add("waits"); draw(); } const to = at(); if (!to) return;
     const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
-  settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say("Nothing waits for you"); },
+  settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say(knowsWaits(s) ? "Nothing waits for you" : "Not known what waits for you"); },
   open: (e) => { ui.open.add(e.dataset.open); draw(); }, shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
   undo: undoLast, redo: redoLast, pause: (e) => { const ends = s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },

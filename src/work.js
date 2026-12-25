@@ -19,6 +19,9 @@ const inProject = (project) => (i) => !project || i.project === project;
 const of = (state, order) => (s, project) => s.issues.filter((i) => i.state === state && inProject(project)(i)).sort(order);
 const KINDS = ["question", "review", "failed"]; // work stands still for an answer; a finished change waits; a failed one holds up nothing
 export const needsYou = of("needs", (a, b) => KINDS.indexOf(a.need.kind) - KINDS.indexOf(b.need.kind) || a.since - b.since);
+const SAYS_WHAT_WAITS = ["server", "settings", "inbox", "runs", "issues", "approvals"];
+/** Whether all that waits for the person is known. Where one of these could not be read, an empty list is not "nothing". */
+export const knowsWaits = (s) => s.asOf !== null && !s.home?.viewOnly && !s.trouble.some((t) => SAYS_WHAT_WAITS.includes(t.what));
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first

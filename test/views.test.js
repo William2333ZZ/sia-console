@@ -144,6 +144,15 @@ test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [], decided: [], trouble: [{ what: "decided", project: null, text: "Not in the data.", since: null }] }), "#/").says, /What SIA decided alone could not be read/);
 });
 
+test("what decides whether something waits could not be read: nothing is said to wait for nobody", () => {
+  for (const what of ["runs", "issues", "approvals", "settings", "server", "inbox"]) {
+    const s = stateOf({ issues: [working(5)], trouble: [{ what, project: null, text: "It could not be read.", since: null }] });
+    assert.match(at(s, "#/").says, /Not Known What Waits for You/, what);
+    for (const hash of ["#/", "#/projects"]) assert.doesNotMatch(at(s, hash).says, /Nothing waits/i, `${what} on ${hash}`);
+  }
+  for (const what of ["folders", "decided"]) assert.match(at(stateOf({ issues: [working(5)], trouble: [{ what, project: null, text: "It could not be read.", since: null }] }), "#/").says, /Nothing Waits for You/, what);
+});
+
 // ---------- a project, the line, the Lines ----------
 
 test("a project's worktrees: whose each is, for which issue, and what not to do in SIA's", () => {

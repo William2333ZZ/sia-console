@@ -1,6 +1,6 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
+import { needsYou, knowsWaits, working, queued, suggested, done, news, progress, stepsOf } from "./work.js";
 import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, goalWords, NO_REASON, lineOf, nowDoing, timing, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, button, moveButton, more, hint, typed, moveSays, workRow, issueRow, cut, fold, headline, dots, md } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -65,8 +65,7 @@ function standing(s, p) {
 function calm(s, going) {
   const first = going[0], ends = first && (project(s, first.project).merges === "sia" && !first.touches ? "SIA puts it in by itself." : "You decide on it when it is finished.");
   const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>. ${ends}` : s.projects.some((p) => may(p, "ask")) ? "Ask for something new, or start something that SIA suggested." : "";
-  const blind = s.home?.viewOnly || s.trouble.some((t) => t.what === "inbox");
-  return `<section class="calm"><h2>${blind ? "Not Known What Waits for You" : "Nothing Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}</section>`;
+  return `<section class="calm"><h2>${knowsWaits(s) ? "Nothing Waits for You" : "Not Known What Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}</section>`;
 }
 
 function happened(s, ui, n) {
@@ -100,7 +99,7 @@ export function projectsPage(s) {
   if (!isRead(s)) return unread(s, "Projects");
   return { title: "Projects", sub: s.projects.length > 1 ? "Your goals, and what happens for each one." : "", body: `<ul class="rows projects">${s.projects.map((p) => {
     const waits = needsYou(s, p.id).length, going = working(s, p.id).length, ideas = suggested(s, p.id).length;
-    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span></a><div class="far"><b ${waits ? `class="k-review"` : ""}>${waits ? `${many(waits, "issue")} ${waits === 1 ? "waits" : "wait"} for you` : "Nothing waits"}</b><small>${[going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion")].filter(Boolean).join(", ")}.${levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>` };
+    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span></a><div class="far"><b ${waits ? `class="k-review"` : ""}>${waits ? `${many(waits, "issue")} ${waits === 1 ? "waits" : "wait"} for you` : knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b><small>${[going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion")].filter(Boolean).join(", ")}.${levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>` };
 }
 
 // ---- A project: its goal, and all of its work.
