@@ -35,6 +35,13 @@ test("the way SIA's picking writes a question, a heading before it, and only a q
   assert.deepEqual(of("Say how\nto go on."), ["Say how\nto go on.", null]);
 });
 
+test("SIA's texts by station and the ones from before are read alike", () => {
+  const SAYS = "│ Which one?\n│\n│ Choices:\n│ - This\n│ - That", item = (why, border) => ({ n: 7, kind: "question", marked: true, text: `Answer this question? Which one?\n\nWhy you are asked: ${why}\n\nThe whole question. ${border}\n${SAYS}` });
+  const [now, before] = [item("Run 5 cannot go on without your answer.", "The text with a border was written by AI, not by the Kernel."), item("An agent in Run 5 cannot go on without your answer.", "The text with a border is an agent's words, not the Kernel's.")].map(questionOf);
+  assert.deepEqual(now, { text: "Which one?", why: null, options: ["This", "That"], lean: "This" });
+  assert.deepEqual(before, now);
+});
+
 test("where SIA did not mark the agent's words, a border proves nothing and all of the text counts", () => {
   const old = questionOf({ n: 3, kind: "question", marked: false, text: "\nBlue or red?\n│ Choices:\n│ - Pay now" });
   assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null });

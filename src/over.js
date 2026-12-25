@@ -46,11 +46,11 @@ export function asking(s, a) {
 /** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
 function leader(ui) {
   const a = ui.ask, { can, busy, raw } = ui.leader, said = a.talks ? ui.leader.said : null, words = a.text.trim();
-  if (can === false) return `<p class="note">Claude Code is not on this computer. With it, SIA can write the issue out for you.</p>`;
+  if (can === false) return `<p class="note">SIA can write an issue out for you, but the program that it needs for that is not on this computer. The README of this page names it.</p>`;
   if (!can) return "";
   if (busy && !a.talks) return `<p class="note">${icon("working")} SIA is still writing out something else that you asked for. After that it can write this one.</p>`;
   if (busy) return `<div class="writes" role="status" data-key="writes"><p class="note">${icon("working")} SIA is writing…</p>${raw ? `<div class="text">${md(streamingText(raw).text)}</div>` : ""}</div>`;
-  const offer = `<div class="send">${button(said ? "Let SIA Write It Again" : "Let SIA Write It", "write", { data: words ? "" : "disabled" })}<small>It makes a full issue of your words. This uses some of your Claude plan.</small></div>`;
+  const offer = `<div class="send">${button(said ? "Let SIA Write It Again" : "Let SIA Write It", "write", { data: words ? "" : "disabled" })}<small>It makes a full issue of your words. This uses some of your plan.</small></div>`;
   if (!said) return offer;
   const again = `<div class="write"><label for="answer">${a.card ? "What should be different?" : "Your answer to SIA"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="writeReply" data-value="${esc(a.reply ?? "")}">${esc(a.reply ?? "")}</textarea>${button("Tell SIA", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
   return `<div class="writes" data-key="writes">${said.error ? `<p class="wrong" role="alert">${icon("failed")}<span>${esc(said.error)}</span></p>` : ""}${said.text ? `<blockquote aria-label="SIA says">${md(said.text)}</blockquote>` : ""}</div>${(said.text && !said.error) || a.reply ? again : offer}`;
@@ -122,11 +122,14 @@ export const POPS = {
   /** The same moves, with a secondary click on a row. */
   context: (s, ui, { id, whole }) => { const i = find(s, id); if (!i) return ""; const m = movesOf(s, i), a = moveItem(i, false), first = [...m.answers.filter((x) => x.act !== "reply"), m.main, ...m.side].filter((x) => x && inRow(i, x, whole)).map(a); return menu(i.title, [{ label: "Open", go: link(i) }, ...(first.length ? ["-", ...first] : []), ...(m.more.length ? ["-", ...m.more.map(a)] : [])]); },
   waits: (s, ui) => menu("Waiting for you", needsYou(s).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), on: ui.here === i.key }))),
-  app: (s, ui) => { const { plan, stopped, paused } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label), data: carries(x.about) }] : []; };
+  app: (s, ui) => { const { stopped, paused } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label), data: carries(x.about) }] : []; };
     const says = stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : "At work";
-    return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk")], `<p class="status"><b>${says}</b>${plan ? `<small>${plan.used}% of the ${esc(plan.program)} plan used, renews ${esc(plan.resets)}</small>` : ""}</p>`); },
+/** The programs that do the work, and how much of the plan is used that is used most. This is the only place that names them. */
+const runsOn = ({ programs, plan }) => { const used = plan && `${plan.used}% of its plan used, renews ${plan.resets}`, all = [...new Set([...(plan ? [plan.program] : []), ...(programs ?? [])])]; return all.map((x) => `Runs on ${x}${x === plan?.program ? `, ${used}` : ""}`); };
+
+    return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk")], `<p class="status"><b>${says}</b>${runsOn(s.settings).map((x) => `<small>${esc(x)}</small>`).join("")}</p>`); },
   why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
-    `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${d.by ? `<small>${esc(d.by)}</small>` : ""}${backButton(s, d)}</div></div>`; },
+    `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${backButton(s, d)}</div></div>`; },
   /** It stays with the question that it was opened for. When SIA asks something else, it is gone, and the words stand above the view. */
   refuse: (s, ui, { id, saw, text }) => { const i = saw === undefined ? find(s, id) : s.issues.find((x) => x.need && sawOf(x) === saw); return i?.need?.kind === "question" ? wordsCard(ui, i, { title: "Why Not?", note: "SIA wants a reason with a no.", act: "refuseText", label: text, text }) : ""; },
   type: (s, ui, { id }) => { const i = find(s, id), m = i && movesOf(s, i).main; return m?.act === "type" ? card("In Your Terminal", `<p class="note">${TYPED[m.cmd.split(" ")[0]]}</p>${typed(sia(s, m.cmd))}`) : ""; },

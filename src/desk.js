@@ -159,7 +159,7 @@ function decisionOf({ at, did, order, of, run, title, why, said, overruled }, { 
     did === "answered" ? `Answered a question${named ? ` about ${named}` : ""}${said ? `: “${said}”` : ""}`
     : did === "duplicate" ? `Closed ${named} as the same as ${nameOf(of)}`
     : did === "resumed" ? `Carried on a stopped Run, ${run}`
-    : did === "unpaused" ? `Let ${title} take new work again`
+    : did === "unpaused" ? "Let a program that had failed take new work again"
     : `${DID[did] ?? did} ${named}`;
   return { at: toMs(at), project: projectOf(order, run), n: orderOf(order)?.n ?? null, key: issue?.key ?? null, text, why: orNull(why), back: null, taken: overruled };
 }
@@ -178,7 +178,7 @@ function settingsOf(vm, live, pause, visit) {
     atOnce: known ? list(live.seats).length : null,
     programs: known ? [...new Set(programs.map(harnessLabel))].filter(Boolean) : null,
     paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },
-    stopped: usedUp.length && usedUp.length === programs.length ? { why: `The plan of ${and(usedUp.map((c) => c.harnessLabel))} is used up.`, until: when(usedUp[0]) } : null,
+    stopped: usedUp.length && usedUp.length === programs.length ? { why: usedUp.length > 1 ? "All plans that SIA works with are used up." : "The plan that SIA works with is used up.", until: when(usedUp[0]) } : null,
     lastVisit: visit,
     plan: plans.length ? { used: plans[0].percent, resets: when(plans[0]), program: plans[0].harnessLabel } : null,
   };

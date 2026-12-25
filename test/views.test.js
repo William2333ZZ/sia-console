@@ -52,7 +52,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const s = stateOf({
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, conditions: [], repo: null }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
-    decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", by: bad, text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
+    decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
   const ui = { drafts: { [sawOf(s.issues[0])]: { text: bad, name: "#1", asks: bad }, gone: { text: bad, name: bad, asks: bad } }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, asides: [{ id: bad, text: bad }], ask: { id: "a", text: bad, project: "my-app", talks: true }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
@@ -186,7 +186,7 @@ test("a project says what it leaves out, and that its issues could not be read",
 test("how far SIA goes alone in a project is said, and also when it is not known", () => {
   const says = (autopilot, merges) => at(stateOf({ projects: [project("my-app", { autopilot, merges })] }), "#/p/my-app").says;
   assert.match(says(false, "ask"), /Nothing starts here without your yes\. You see each change before it goes in\./);
-  assert.match(says(true, "sia"), /SIA starts work here by itself\. It puts a change in when the tests pass/);
+  assert.match(says(true, "sia"), /SIA starts work here by itself\. It puts a change in when that has passed every station/);
   assert.match(says(null, null), /How far SIA goes alone here is not known\./);
 });
 
@@ -299,12 +299,12 @@ test("stars in a path are no bold type, and nothing of it gets lost", () => {
 });
 
 test("everything that a question says stands above its choices", () => {
-  const advice = "What SIA's triage agent, which gives a first opinion, says:\nI would take Text.\n\nJSON cannot be undone.";
+  const advice = "SIA's first opinion:\nI would take Text.\n\nJSON cannot be undone.";
   const whole = "Why you are asked: Run 712 found two ways.\nUntil you answer: Run 712 waits.\n\n│ Which format?\n│ \n│ Both are easy.\n│ \n│ The old files are deleted.\n│ \n│ Choices:\n│ - Text\n│ - JSON";
   const above = (more, i = {}) => { const { html } = at(stateOf({ issues: [question(1, more, i)] }), "#/i/#1"), [head, rest] = html.split('<div class="choices"'); return { head: words(head), folds: /data-do="open" data-open="[wy]#1"/.test(head), rest: words(rest), html: head }; };
   const marked = above({ why: `Both are easy.\n\nThe old files are deleted.\n\n${advice}`, whole, marked: true });
   for (const x of ["Run 712 found two ways", "Until you answer: Run 712 waits", "Both are easy", "The old files are deleted", "I would take Text", "JSON cannot be undone"]) assert.ok(marked.head.includes(x), x);
-  assert.match(marked.html, /<blockquote aria-label="Words of an agent">/);
+  assert.match(marked.html, /<blockquote aria-label="Quoted">/);
   const plainer = above({ why: "Both are easy.\n\nThe old files are deleted.", whole: "Which format?\n\nBoth are easy.\n\nThe old files are deleted.\n\nChoices:\n- Text\n- JSON" });
   assert.match(plainer.head, /Both are easy\. The old files are deleted\./);
   assert.doesNotMatch(plainer.rest, /Both are easy/, "it is not there twice");
@@ -417,7 +417,7 @@ test("where asking starts nothing, the sheet says that it waits for a yes and wi
 test("the leader: offered only where it is there; its draft and its question are in the sheet", () => {
   const s = stateOf(), leader = uiOf().leader, asks = (l, a = {}) => words(sound(over.ask(s, uiOf("#/", { ask: { text: "Sort it", project: "my-app", talks: true, ...a }, leader: { ...leader, ...l } }))));
   assert.doesNotMatch(asks({ can: null }), /Let SIA|Claude Code is not/);
-  assert.match(asks({ can: false }), /Claude Code is not on this computer/);
+  assert.match(asks({ can: false }), /the program that it needs for that is not on this computer/);
   assert.match(asks({ can: true }), /Let SIA Write It/);
   assert.match(asks({ can: true, busy: true, raw: "I look at it" }), /SIA is writing… I look at it/);
   assert.match(asks({ can: true, said: { text: "By which date?", error: null } }), /By which date\? Your answer to SIA/);
@@ -453,7 +453,7 @@ test("what the person and SIA wrote for a wish is all there: words since the dra
 
 test("the SIA menu: how SIA does, the theme as one choice of three, and Stop behind a second click", () => {
   const html = sound(over.POPS.app(stateOf(), uiOf("#/", { theme: "dark" })));
-  assert.match(words(html), /At work 40% of the Cursor plan used, renews 18:00.*Pause New Work.*As the System Light Dark.*Connect a Project….*Stop SIA…/);
+  assert.match(words(html), /At work Runs on Cursor, 40% of its plan used, renews 18:00.*Pause New Work.*As the System Light Dark.*Connect a Project….*Stop SIA…/);
   assert.match(html, /aria-checked="true"[^>]*data-do="theme" +data-theme="dark"/);
   assert.match(html, /data-do="stopAsk"/);
   assert.doesNotMatch(html, /data-do="stop"/);

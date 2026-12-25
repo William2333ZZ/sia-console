@@ -253,6 +253,6 @@ test("when the leader or GitHub fails, the owner sees why", async () => {
   fresh({ claude: { reply: "", exitCode: 1, errorText: "API Error: overloaded" }, gh: { goalError: "HTTP 502" } });
   const s = await boot();
   const msg = (await say(s.port, "在吗")).events.at(-1).message;
-  assert.match(msg.error, /leader did not reply: API Error: overloaded/);
+  assert.match(msg.error, /SIA did not reply: API Error: overloaded/);
   assert.match(flag(leaderCalls()[0].argv, "-p"), /<goal repo="o\/goal" file="GOAL.md" error="cannot read: HTTP 502"\/>/);
 });

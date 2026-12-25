@@ -84,11 +84,11 @@ test("the person's words reach the leader as they are", () => {
 
 test("what goes wrong in the talk is said: refused, no server, broken off, a draft that cannot be used", async () => {
   const says = async (answer) => { const t = talk({ "/api/chat": answer }); await t.write("x"); assert.equal(t.state.busy, false); return t.state.said.error; };
-  assert.equal(await says(Response.json({ error: "leader is still replying." }, { status: 409 })), "leader is still replying.");
+  assert.equal(await says(Response.json({ error: "SIA is still writing." }, { status: 409 })), "SIA is still writing.");
   assert.match(await says(null), /does not answer\. Nothing was sent/);
   assert.match(await says(stream({ type: "delta", text: "Here" })), /broke off/);
   assert.equal(await says(stream({ type: "done", message: reply({ proposals: [{ status: "invalid", reason: "no title" }] }) })), "SIA wrote a draft that cannot be used: no title.");
-  assert.equal(await says(stream({ type: "done", message: reply({ text: "", error: "leader did not finish" }) })), "leader did not finish");
+  assert.equal(await says(stream({ type: "done", message: reply({ text: "", error: "SIA did not finish" }) })), "SIA did not finish");
 });
 
 test("a page that was opened again finds the draft that was not sent, and waits for a reply that is still being written", async () => {

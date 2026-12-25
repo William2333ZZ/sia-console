@@ -421,7 +421,7 @@ test("what SIA decided alone, with the reason it wrote down, and no way back tha
   const { decided } = stateOf({ issues: [issue(1)], live: liveOf({ runs: [run(5, "#5", "running")], desk: { alone } }) });
   assert.deepEqual(decided.map((d) => [d.text, d.project, d.key]), [
     ["Approved #1, T1", "my-app", "#1"], ["Declined #90", null, null], ["Closed #91, Again as the same as #1, T1", null, null],
-    ["Answered a question: “Take A.”", "my-app", null], ["Carried on a stopped Run, a-0005", "my-app", null], ["Let Cursor take new work again", "sia", null], ["Approved my-app#7", "my-app", null],
+    ["Answered a question: “Take A.”", "my-app", null], ["Carried on a stopped Run, a-0005", "my-app", null], ["Let a program that had failed take new work again", "sia", null], ["Approved my-app#7", "my-app", null],
   ]);
   assert.ok(decided.every((d) => !("by" in d)), "SIA decided it, and no part of SIA has a name");
   assert.deepEqual(pick(decided[0], "at", "n", "why", "back", "taken"), { at: ms("9:00"), n: 1, why: "It is small.", back: null, taken: false });
@@ -432,7 +432,7 @@ test("how much of the plan is used, and that everything waits when all of it is"
   const plan = (percent, more = {}) => ({ harness: "cursor", percent, window_days: 7, resets_at: at("18:00"), ...more });
   const settings = (over, visit) => stateOf({ live: liveOf(over), visit }).settings;
   assert.deepEqual(settings({ capacity: [plan(40), plan(90, { harness: "codex" })] }, ms("8:00")), { running: null, atOnce: 2, programs: ["Cursor"], paused: false, stopped: null, lastVisit: ms("8:00"), plan: { used: 40, resets: "18:00", program: "Cursor" } }, "nothing here works with the other one");
-  assert.deepEqual(settings({ capacity: [plan(100, { resets_at: "2026-12-16T18:00:00+08:00" })] }).stopped, { why: "The plan of Cursor is used up.", until: "Dec 16 18:00" });
+  assert.deepEqual(settings({ capacity: [plan(100, { resets_at: "2026-12-16T18:00:00+08:00" })] }).stopped, { why: "The plan that SIA works with is used up.", until: "Dec 16 18:00" });
   assert.equal(settings({ capacity: [plan(100)], seats: [...SEATS, { id: 3, harness: "codex", segments: [] }] }).stopped, null, "the other one can go on");
   assert.deepEqual(pick(settings({ capacity: [] }), "plan", "stopped", "lastVisit"), { plan: null, stopped: null, lastVisit: null });
   assert.deepEqual([true, false, null].map((running) => settings({ running }).running), [true, false, null]);

@@ -210,7 +210,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   function startTurn(res, body) {
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text || text.length > TEXT_MAX) return send(res, 400, { error: `Say something (${TEXT_MAX} characters at most).` });
-    if (turn) return send(res, 409, { error: "leader is still replying. Send when it has finished." });
+    if (turn) return send(res, 409, { error: "SIA is still writing. Send this when it has finished." });
     const owner = { id: `m-${randomUUID()}`, role: "owner", at: localIso(), text };
     update((c) => ({ ...c, messages: [...c.messages, owner] }));
     const current = { partial: "", listeners: new Set([res]) };
@@ -412,7 +412,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const s = await startServer({ ...options, beside: join(ROOT, "../sia") });
     console.log(`SIA console: ${s.link}\nThe link is the key to the page: whoever has it can do there what you can, until the console stops.\nSIA home: ${options.home}\nIts chat is kept in ${options.stateDir}. Ctrl+C stops the console.`);
     if (options.unused) console.log(options.unused);
-    if (options.port) console.log(`Port ${options.port} is the same at every start. If an agent ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.`);
+    if (options.port) console.log(`Port ${options.port} is the same at every start. If a program that SIA ran ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.`);
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
   } catch (e) {
     console.error(`Not started: ${e.message}`);

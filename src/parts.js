@@ -8,7 +8,7 @@ export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.char
 const BOLD = /(?<![\w/*])\*\*(?![\s/*])([^*]+)(?<![\s/])\*\*(?![\w/*])/;
 const CODE = /`([^`]+)`/, MARKS = new RegExp(`${CODE.source}|${BOLD.source}`, "g");
 const coded = (html) => html.replace(new RegExp(CODE, "g"), "<code>$1</code>");
-/** Text of an agent or a person, with `code` in it. */
+/** Text from the records or a person, with `code` in it. */
 export const inline = (x) => esc(x).replace(MARKS, (all, code, bold) => (code ? coded(all) : `<b>${coded(bold)}</b>`));
 export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export const link = (i) => `#/i/${encodeURIComponent(i.key).replaceAll("%2F", "/")}`;
@@ -84,10 +84,10 @@ export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.i
 
 // ---- How far SIA goes alone in a project, by the two things that its records say of that.
 const STARTS = { true: ["Starts by itself", "SIA starts work here by itself."], false: ["Asks first", "Nothing starts here without your yes."] };
-const MERGES = { sia: "SIA puts it in when the tests pass and the reviewer agrees.", ask: "SIA shows it to you before it goes in." };
+const MERGES = { sia: "SIA puts it in when it has passed every station.", ask: "SIA shows it to you before it goes in." };
 export const levelName = (p) => STARTS[p.autopilot]?.[0] ?? "";
 export const mergesSay = (p) => MERGES[p.merges] ?? "";
-export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when the tests pass and the reviewer agrees.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
+export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when that has passed every station.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
 
 // ---- SIA signs what it decided alone. The name says why, and offers the way back.
 export const keyOf = (d) => `${d.key ?? d.project ?? ""}-${d.at}-${d.text.length}`;
@@ -101,7 +101,7 @@ export function toldOf(s, d) {
 }
 export const backButton = (s, d, kind = "") => { const [act, label] = wayBack(s, d) ?? [], i = decidedOn(s, d); return act ? button(label, "back", { kind, data: `data-d="${esc(keyOf(d))}" ${i ? `data-saw="${esc(sawOf(i))}"` : ""}`, name: `${label.replace("…", "")}: ${i?.title ?? d.text}` }) : ""; };
 export function signedItem(s, ui, d, { name = true } = {}) {
-  const key = esc(keyOf(d)), p = project(s, d.project), where = [d.by && esc(d.by), p && name && esc(p.name), ago(s, d.at)].filter(Boolean).join(", ");
+  const key = esc(keyOf(d)), p = project(s, d.project), where = [p && name && esc(p.name), ago(s, d.at)].filter(Boolean).join(", ");
   return `<li class="signed ${d.taken ? "taken" : ""}" data-key="${key}" data-glide="${key}"><p class="what">${toldOf(s, d)}</p>${d.why ? fold(ui, `why${keyOf(d)}`, d.why, "why", 170) : `<p class="why">${NO_REASON}</p>`}
     <div class="foot"><span class="name" aria-label="SIA">SIA</span><small>${where}</small>${d.taken ? `<small class="gone">You took it back</small>` : backButton(s, d, "small")}</div></li>`;
 }
@@ -146,12 +146,12 @@ export function issueRow(s, i, { under: said = null, name = false } = {}) {
 export const cut = (ui, key, rows, most) => (ui.open.has(key) || rows.length <= most + 1 ? rows.join("") : `${rows.slice(0, most).join("")}<li class="rest" data-key="rest"><button type="button" class="btn plain" data-do="open" data-open="${key}">Show ${rows.length - most} More</button></li>`);
 
 // ---- Longer text.
-/** The part of Markdown that agents use: headings, lists, code, paragraphs. No word of the text is left out, also where its marks are wrong. In a text that SIA marked, every line of an agent begins with "│". It becomes a block. */
+/** The part of Markdown that the records use: headings, lists, code, paragraphs. No word of the text is left out, also where its marks are wrong. In a text that SIA marked, every line that it only quotes begins with "│". It becomes a block. */
 export function md(text, marked = false) {
   if (marked && /^│/m.test(text)) {
     const runs = [];
     for (const l of String(text).split("\n")) { const said = l.startsWith("│"); if (runs.at(-1)?.said !== said) runs.push({ said, lines: [] }); runs.at(-1).lines.push(l.replace(/^│ ?/, "")); }
-    return runs.map((r) => (r.said ? `<blockquote aria-label="Words of an agent">${md(r.lines.join("\n"))}</blockquote>` : md(r.lines.join("\n")))).join("");
+    return runs.map((r) => (r.said ? `<blockquote aria-label="Quoted">${md(r.lines.join("\n"))}</blockquote>` : md(r.lines.join("\n")))).join("");
   }
   const out = []; let list = null, code = null, para = null, said = null;
   for (const line of String(text ?? "").split("\n")) {

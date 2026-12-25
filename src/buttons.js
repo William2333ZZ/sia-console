@@ -24,7 +24,7 @@ const MOVES = {
   },
   review: () => ({ more: [drop] }),
   // A Run that stands part-way goes on as it is, and SIA takes no words with that.
-  failed: (i) => ({ answers: i.partWay !== null ? [move("retry", "Go On", "1", { tip: "Go on from where it stopped" })] : [move("retry", "Try Again", "1", { tip: "Let the agents try once more" }), move("reply", "In Your Own Words…", "r", { tip: "Tell the agents what to do instead" })], more: [drop] }),
+  failed: (i) => ({ answers: i.partWay !== null ? [move("retry", "Go On", "1", { tip: "Go on from where it stopped" })] : [move("retry", "Try Again", "1", { tip: "Try it once more" }), move("reply", "In Your Own Words…", "r", { tip: "Say what to do instead" })], more: [drop] }),
   working: () => ({ side: [{ ...later("Stop"), tip: "Stop the work and keep the issue for later" }], more: [{ ...drop, label: "Stop and Drop" }] }),
   queued: (i) => ({ main: i.rank > 1 ? move("first", "Make It First", "f", { tip: "Start this before all others" }) : null, side: [later()], more: [drop] }),
   suggested: (i) => ({ main: i.partWay !== null ? move("accept", "Go On", "a", { tip: "Go on from where it stopped" }) : move("accept", "Do It", "a", { tip: "Put it in line" }), side: [move("dismiss", "Dismiss", "d", { tip: "SIA does not suggest it again" })] }),
