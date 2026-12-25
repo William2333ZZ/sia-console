@@ -36,6 +36,9 @@ const closed = (number, more = {}) => issue(number, { state: "closed", closed_at
 const approve = (...numbers) => Object.fromEntries(numbers.map((n) => [n, { approved: true, lock: { project: "my-app", locked_at: at("8:15") } }]));
 const item = (n, over = {}) => ({ n, kind: "question", approval: null, run: null, order: null, about: "", text: `Question ${n}?`, triage: "", marked: false, damaged: false, digest: `d${n}`, ...over });
 
+/** What the console can have a SIA do that knows no moves on an Order; ALL: one that does, with a page that may approve. */
+const ABLE = { ask: true, answer: true, order: false, approve: false };
+const ALL = { ...ABLE, order: true, approve: true };
 const HOME = { serial: false, places: [{ id: "my-app", name: "my-app", where: null, labels: [] }], about: { "my-app": { goal: "Lists that everybody can use.", branch: "main" } }, goalRepo: null };
 const INBOX = { items: [], handedUp: [], error: null, at: NOW };
 
@@ -45,11 +48,11 @@ function stateOf({ issues = [], approvals = {}, live = liveOf(), inbox = {}, hom
   const all = { ...HOME, ...home };
   const projects = projectIssues({
     queue: { name: "sia", projects: ["my-app", "sia"], registered: ["my-app"], repo: null, trusted: null, ...queue },
-    list: { issues: homeIssues({ issues: Object.fromEntries(issues.map((i) => [i.number, i])) }).map((i) => ({ ...i, author: authors[i.number] ?? null })), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
+    list: { issues: homeIssues({ issues: Object.fromEntries(issues.map((i) => [i.number, i])) }, JSON.stringify).map((i) => ({ ...i, author: authors[i.number] ?? null })), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
     approvals: { items: approvals, closing: [], error: null }, inbox: box.items, serial: all.serial, live, runs: live ? runsByOrder(live) : undefined,
   });
   // The page gets it as JSON
-  return JSON.parse(JSON.stringify(desk({ issues: { at: at("12:00"), home: null, runs: live ? null : "The data is not there yet.", inbox: box.error, projects, ...said }, live, inbox: box, home: all, now: NOW, ...over })));
+  return JSON.parse(JSON.stringify(desk({ issues: { at: at("12:00"), home: null, runs: live ? null : "The data is not there yet.", inbox: box.error, projects, ...said }, live, inbox: box, home: all, able: ABLE, now: NOW, ...over })));
 }
 const by = (state, key) => state.issues.find((i) => i.key === key);
 const pick = (object, ...keys) => Object.fromEntries(keys.map((k) => [k, object[k]]));
@@ -63,7 +66,7 @@ test("each issue is in one state of the page, whatever SIA calls it", () => {
   assert.deepEqual(Object.fromEntries(s.issues.map((i) => [i.key, i.state])), { "#1": "suggested", "#2": "suggested", "#3": "queued", "#4": "queued", "#5": "working", "#6": "needs", "#7": "done", "#8": "dropped", "#9": "dropped" });
   assert.deepEqual(s.trouble, []);
   assert.deepEqual([by(s, "#8").unsure, by(s, "#9").unsure], [null, "It was closed as completed, and no Run of SIA's did it. Who closed it is not recorded."]);
-  assert.deepEqual(s.issues.flatMap((i) => i.can), [], "SIA lets nobody start, sort or stop one of these from a page today");
+  assert.deepEqual(s.issues.flatMap((i) => i.can), [], "a SIA without the moves on an Order lets nobody start, sort or stop one of these from a page");
 });
 
 test("one at work: its step, since when, who does it and what it changed so far", () => {
@@ -114,9 +117,9 @@ test("a question about an issue: the question, why, the choices and what a click
   const one = by(s, "#5");
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
-    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, whole: text, marked: true, run: null, pull: null,
+    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, whole: text, marked: true, pull: null,
     why: "Saved lists keep theirs.\n\nWhat SIA's triage agent, which gives a first opinion, says:\nI would take Monday.",
-    item: { n: 14, digest: "d14", takes: ["answer"] },
+    item: { n: 14, digest: "d14", takes: ["answer"], starts: false },
   });
   assert.deepEqual(one.log.at(-1), { at: ms("11:21"), who: "a1", text: "Which day starts a week?", kind: "question" });
 });
@@ -174,16 +177,63 @@ test("ready to judge: a change to the Kernel, and a pull request that SIA left t
 test("did not work: what the Run said last, what the ones before it said, and the move that is possible", () => {
   const runs = [run(4, "#5", "failed", [], { result: "No answer from the plan." }), run(5, "#5", "failed", ["implement 9:00 9:10"], { result: "The review failed three times." })];
   const failed = (over = {}) => by(stateOf({ issues: [issue(5)], live: liveOf({ runs, ...over }) }), "#5");
-  assert.deepEqual(pick(failed().need, "kind", "text", "tried", "run"), { kind: "failed", text: "The review failed three times.", tried: ["No answer from the plan."], run: 5 });
+  assert.deepEqual(pick(failed().need, "kind", "text", "tried"), { kind: "failed", text: "The review failed three times.", tried: ["No answer from the plan."] });
   assert.deepEqual([failed().since, failed().can, failed().tries], [ms("9:10"), [], 2], "SIA starts it again only after a new approval, in a terminal");
   assert.equal(failed({ desk: { whose: { "a-0003": "#5", "a-0004": "#5", "a-0005": "#5" } } }).need.tried, null, "an older one is not in the data: some of them are not all");
 
   const stopped = (home) => by(stateOf({ issues: [issue(5)], approvals: approve(5), home, live: liveOf({ runs: [run(5, "#5", "stopped", ["implement 9:00 9:10"], { result: "You stopped SIA." })] }) }), "#5");
-  assert.deepEqual([stopped().need.text, stopped().need.run, stopped().need.tried, stopped().can], ["You stopped SIA.", 5, [], ["retry"]]);
+  assert.deepEqual([stopped().need.text, stopped().partWay, stopped().need.tried, stopped().can], ["You stopped SIA.", 5, [], ["retry"]]);
   assert.deepEqual(stopped({ serial: true }).can, [], "resuming lasts as long as the Run there, so the server refuses it");
   const resume = by(stateOf({ issues: [issue(5)], approvals: approve(5), home: { serial: true }, live: liveOf({ runs: [run(5, "#5", "waiting", ["wait 9:00"])] }) }), "#5");
   assert.deepEqual([resume.state, resume.need.kind, resume.can], ["needs", "failed", []]);
   assert.match(resume.need.text, /only when you resume it in a terminal/);
+});
+
+/** One issue in each place where an Order can stand, and what SIA wrote down of it. */
+const EVERYWHERE = {
+  issues: [issue(1), issue(2, { labels: ["project:my-app", "needs-triage"] }), issue(3), issue(4), issue(5), issue(6, { blocked_by: [5] }), issue(7), issue(8), issue(9), issue(10), issue(11), closed(12), closed(13, { state_reason: "not_planned" }), closed(14)],
+  approvals: { ...approve(5, 6, 7, 8, 9, 10), 3: { approved: false, held: at("10:30") }, 4: { approved: false, held: at("10:40") } },
+  live: liveOf({ runs: [run(4, "#4", "stopped", ["implement 9:00 9:10"]), run(7, "#7", "running", ["implement 11:00"]), run(8, "#8", "waiting", ["wait 9:00"]), run(9, "#9", "stopped", ["implement 9:00 9:10"]), run(10, "#10", "waiting", ["implement 9:00 9:10", "wait 9:10"]), run(11, "#11", "failed", ["implement 9:00 9:10"]), run(12, "#12", "succeeded", ["land 9:00 9:10"])] }),
+  inbox: { items: [item(20, { run: "a-0010", order: "#10" })] },
+};
+const canOf = (s) => Object.fromEntries(s.issues.map((i) => [i.n, i.can.join(" ")]));
+
+test("the moves that SIA can take, by where the Order stands", () => {
+  assert.deepEqual(canOf(stateOf({ ...EVERYWHERE, able: ALL })), {
+    1: "accept dismiss", 2: "accept dismiss", 3: "accept dismiss", 4: "accept dismiss",
+    5: "drop hold first", 6: "drop hold", 7: "drop hold", 8: "drop",
+    9: "retry drop", 10: "answer drop", 11: "retry drop", 12: "", 13: "restore", 14: "",
+  });
+});
+
+test("nothing is offered that this home's SIA, this page or this moment does not allow", () => {
+  const can = (over) => canOf(stateOf({ ...EVERYWHERE, ...over }));
+  const shut = can({ able: { ...ALL, approve: false } });
+  assert.deepEqual([shut[1], shut[3], shut[4], shut[9], shut[11]], ["dismiss", "dismiss", "accept dismiss", "retry drop", "drop"], "a page that does not approve still lets a Run go on that stands part-way");
+  const serial = can({ able: ALL, home: { serial: true } });
+  assert.deepEqual([serial[4], serial[9], serial[11]], ["dismiss", "drop", "retry drop"], "resuming lasts as long as the Run there");
+  assert.deepEqual(can({ able: { ...ALL, order: false } }), { 1: "accept", 2: "accept", 3: "accept", 4: "accept", 5: "", 6: "", 7: "", 8: "", 9: "retry", 10: "answer", 11: "retry", 12: "", 13: "", 14: "" }, "a SIA from before the moves on an Order");
+  assert.deepEqual(new Set(Object.values(can({ able: {} }))), new Set([""]), "a page that only shows");
+  const unread = can({ able: ALL, list: { issues: null, at: null } });
+  assert.deepEqual([unread[7], unread[10]], ["", "answer"], "the text of an Order is not known, so the page shows none that a move could count for");
+  assert.deepEqual(by(stateOf({ issues: [closed(6)], able: ALL, live: liveOf({ runs: [run(6, "#6", "succeeded", ["review 9:10 9:20"], { to_merge: { number: 12, url: "https://github.com/me/my-app/pull/12" } })] }) }), "#6").can, [], "it is closed");
+});
+
+test("one that the person holds is a suggestion again, with since when and the Run that would go on", () => {
+  const s = stateOf(EVERYWHERE);
+  assert.deepEqual(["#1", "#3", "#4", "#9"].map((k) => pick(by(s, k), "state", "held", "partWay", "need")), [
+    { state: "suggested", held: null, partWay: null, need: null },
+    { state: "suggested", held: ms("10:30"), partWay: null, need: null },
+    { state: "suggested", held: ms("10:40"), partWay: 4, need: null },
+    { ...pick(by(s, "#9"), "need"), state: "needs", held: null, partWay: 9 },
+  ], "SIA stopped #9 and not the person, so it waits for them");
+  assert.equal(by(s, "#3").since, ms("10:30"));
+});
+
+test("the front of the line: whom the person named last, but nothing before what it waits for", () => {
+  const first = (n, clock) => ({ [n]: { ...approve(n)[n], first: at(clock) } });
+  const s = stateOf({ issues: [issue(1), issue(2), issue(3), issue(4, { blocked_by: [1] }), issue(5)], approvals: { ...approve(1, 2, 3, 4, 5), ...first(3, "9:00"), ...first(5, "9:30"), ...first(4, "9:40") } });
+  assert.deepEqual(s.issues.sort((a, b) => a.rank - b.rank).map((i) => [i.key, i.first]), [["#5", ms("9:30")], ["#3", ms("9:00")], ["#1", null], ["#2", null], ["#4", ms("9:40")]]);
 });
 
 test("whose idea it was: the person's, somebody else's, or SIA's own with the work it came from", () => {
@@ -214,13 +264,15 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   assert.deepEqual(s.projects[0], {
     id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", conditions: [], repo: null },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
-    outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, can: ["ask"],
+    outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, can: ["ask", "unpause"],
   });
-  assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, conditions: [], repo: null }, worktrees: null, can: [] });
+  assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, conditions: [], repo: null }, worktrees: null, can: ["unpause"] });
   const levels = (over) => stateOf({ live: liveOf({ lines: over && [line(over), line({ agencies: ["sia"], delivers: "version", picks: true, kernel_approves: true })] }) }).projects.map((p) => [p.autopilot, p.merges]);
   assert.deepEqual(levels({ delivers: "pr" }), [[false, "ask"], [true, "sia"]]);
   assert.deepEqual(levels({ delivers: "pr", triage_approves: ["my-app"] })[0], [true, "ask"]);
   assert.deepEqual(levels(null), [[null, null], [null, null]], "the settings cannot be read");
+  const can = (able) => stateOf({ able }).projects.map((p) => p.can.join(" "));
+  assert.deepEqual([can(ALL), can({ ...ALL, approve: false }), can({ ask: true }), can({})], [["ask later pause unpause", "pause unpause"], ["ask pause unpause", "pause unpause"], ["ask", ""], ["", ""]], "to keep something for later is a choice only where asking starts it");
 });
 
 test("the Lines with their steps, who does them, and how long one usually takes when enough Runs tell", () => {
@@ -307,8 +359,10 @@ test("how much of the plan is used, and that everything waits when all of it is"
   assert.deepEqual(settings({ capacity: [plan(100, { resets_at: "2026-12-16T18:00:00+08:00" })] }).stopped, { why: "The plan of Cursor is used up.", until: "Dec 16 18:00" });
   assert.equal(settings({ capacity: [plan(100)], seats: [...SEATS, { id: 3, harness: "codex", segments: [] }] }).stopped, null, "another agent can go on");
   assert.deepEqual(pick(settings({ capacity: [] }), "plan", "stopped", "lastVisit"), { plan: null, stopped: null, lastVisit: null });
-  assert.equal(settings({ paused: ["cursor"] }).paused, true);
+  assert.deepEqual(settings({ paused: ["cursor"] }).paused, { by: "sia", since: null, why: null }, "SIA stopped itself after failures in a row");
   assert.deepEqual(pick(stateOf({ live: null }).settings, "atOnce", "paused", "plan"), { atOnce: null, paused: null, plan: null });
+  const mine = { since: at("9:00"), why: "Not today" };
+  for (const live of [liveOf(), liveOf({ paused: ["cursor"] }), null]) assert.deepEqual(stateOf({ pause: mine, live }).settings.paused, { by: "you", since: ms("9:00"), why: "Not today" }, "the person's own pause is known without the data");
 });
 
 test("a new home: nothing yet, which is known and no trouble", () => {

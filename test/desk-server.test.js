@@ -37,8 +37,8 @@ test("one answer has all of it: the issues, what waits for the person, the proje
   const r = await s.ask({ visit: 5 });
   const state = r.json();
   assert.equal(r.status, 200);
-  assert.deepEqual(state.issues.map((i) => [i.key, i.state, i.need.text, i.need.item.n, i.can]), [["#2", "needs", "Which name?", 14, ["answer"]]]);
-  assert.deepEqual(state.projects.map((p) => [p.id, p.goal.text, p.branch, p.can]), [["my-app", "Flags for everybody.", "main", ["ask"]], ["sia", null, null, ["ask"]]]);
+  assert.deepEqual(state.issues.map((i) => [i.key, i.state, i.need.text, i.need.item.n, i.can]), [["#2", "needs", "Which name?", 14, ["answer", "drop"]]]);
+  assert.deepEqual(state.projects.map((p) => [p.id, p.goal.text, p.branch, p.can]), [["my-app", "Flags for everybody.", "main", ["ask", "pause", "unpause"]], ["sia", null, null, ["ask", "pause", "unpause"]]]);
   assert.deepEqual([state.settings.lastVisit, state.settings.atOnce, Math.abs(state.now - Date.now()) < 5000], [5, 1, true]);
   for (const visit of ["5", null, [5], undefined]) assert.equal((await s.ask({ visit })).json().settings.lastVisit, null, JSON.stringify(visit));
   assert.equal((await s.ask("null")).status, 200);

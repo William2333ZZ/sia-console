@@ -3,6 +3,7 @@ import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
 import { noteOf, questionOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf } from "./desk-lines.js";
+import { BLANK, HAS_ANSWERS } from "./work.js";
 
 const orNull = (text) => text || null;
 const paragraphs = (texts) => orNull(texts.filter(Boolean).join("\n\n"));
@@ -40,19 +41,19 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, tried: null, suggest: null, whole: null, marked: false, item: null, run: null, pull: null };
+const NO_NEED = { text: null, options: [], lean: null, why: null, tried: null, suggest: null, whole: null, marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** An open item of the inbox. `whole` is all of its text and `why` keeps every line break: a click answers all of it. */
 export function askedBy(item) {
   const takes = takesOf(item);
-  const need = { ...NO_NEED, kind: "question", whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes } };
+  const starts = STARTS_WORK.includes(item.approval);
+  const need = { ...NO_NEED, kind: "question", whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes, starts } };
   const advice = item.triage && `What SIA's triage agent, which gives a first opinion, says:\n${item.triage}`;
   if (item.kind === "question") {
     const { text, why, options, lean } = questionOf(item);
     return { ...need, text, options, lean, why: paragraphs([why, advice]) };
   }
-  const starts = STARTS_WORK.includes(item.approval);
   return { ...need, text: starts ? "May SIA start this?" : item.about || `Item ${item.n}`, options: !takes.length ? [] : starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([item.text, advice]) };
 }
 
@@ -62,21 +63,37 @@ export function handedUpAs({ text, marked }) {
   return { ...NO_NEED, kind: "question", text: first, why: orNull(rest.join("\n").trim()), whole: text, marked: marked === true };
 }
 
-/** What a Run asks of the person when no item of the inbox does. `run` is its number, as `sia resume` takes it. `tried`: what the ones before it said last, or null. */
+/** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. */
 function askedByRun({ state, why }, run, tried) {
-  const need = { ...NO_NEED, run: Number(/^a-(\d+)$/.exec(run?.id)?.[1] ?? 0) || null };
-  if (state === "not-known") return { ...need, kind: "question" };
-  if (state === "done") return { ...need, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: run.toMerge };
-  if (why === "kernel-change") return { ...need, kind: "review", text: run?.waitsAs ?? null };
-  if (why === "resume") return { ...need, kind: "failed", text: "All its questions are answered. This SIA does one Run at a time, so it goes on only when you resume it in a terminal.", tried: [] };
-  return { ...need, kind: "failed", text: orNull(run?.result), tried };
+  if (state === "not-known") return { ...NO_NEED, kind: "question" };
+  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: run.toMerge };
+  if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
+  if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered. This SIA does one Run at a time, so it goes on only when you resume it in a terminal.", tried: [] };
+  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried };
 }
 
-/** The moves that the console's server carries out today: `sia answer`, `accept` or `reject` on an item, and `sia resume` on a stopped Run. */
-function canDo(need, stands = {}, serial = true) {
-  if (need?.item) return need.item.takes.length ? ["answer"] : [];
-  return need && stands.state === "needs-you" && stands.why === "stopped" && need.run !== null && !serial ? ["retry"] : [];
+/**
+ * What SIA does with an Order, by where it stands: the reason counts before the state. It is the table of `sia approve` and `sia order`
+ * in SIA's operator guide. One that waits for another issue is not taken first, whatever its place, so that is not offered.
+ */
+const MOVES = {
+  unsorted: ["accept", "dismiss"], "not-approved": ["accept", "dismiss"], "on-hold": ["accept", "dismiss"],
+  "up-next": ["drop", "hold", "first"], held: ["drop", "hold"], spec: ["drop"],
+  "in-progress": ["drop", "hold"], answered: ["drop"], paused: ["drop"],
+  "needs-you": ["drop"], stopped: ["retry", "drop"], failed: ["retry", "drop"],
+  not_planned: ["restore"],
+};
+
+/** The moves that this home's SIA can take on it now. Each move on an Order counts only for the text that the page shows, so without a text there is none. */
+function canDo({ stands, digest, closed }, need, partWay, able) {
+  const known = Boolean(digest) && !(closed && stands.state === "needs-you");
+  const starts = partWay === null ? able.approve && known : able.resume;
+  const ok = { accept: starts, retry: starts };
+  return [...(need?.item?.takes.length && able.answer ? ["answer"] : []), ...(MOVES[stands.why] ?? MOVES[stands.state] ?? []).filter((m) => ok[m] ?? (able.order && known))];
 }
+
+/** The number of the Run that stands part-way, as `sia resume` takes it. null: there is none, and only a new approval starts the work. */
+const partWayOf = ({ state, why }, run) => (run?.state === "stopped" && (state === "on-hold" || why === "stopped") ? Number(/^a-(\d+)$/.exec(run.id)?.[1] ?? 0) || null : null);
 
 // ---------- where it comes from, and what came of it ----------
 
@@ -140,13 +157,14 @@ function logOf({ issue, state, from, runs, need, by, line }) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-const STANDS_STILL = { answered: "It has all its answers, and goes on when an agent is free.", paused: "It stopped, and SIA carries it on by itself." };
+const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carries it on by itself." };
 
 /**
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined. Of the whole: `runs` by id,
- * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `serial`, and nameOf(order), an Order with its title.
+ * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`, and
+ * nameOf(order), an Order with its title.
  */
-export function issueView({ project, issue, item, runs, lines, facts, look, serial, nameOf }) {
+export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf }) {
   const { stands } = issue;
   const run = runs.get(issue.run?.id) ?? null;
   const [state, unsure] = stateOf(issue, run, item);
@@ -158,11 +176,12 @@ export function issueView({ project, issue, item, runs, lines, facts, look, seri
   const tried = tries !== null && earlier.length === tries - 1 ? earlier.map((r) => r.result) : null; // a page must not show some of them as all
   const asked = item ? toMs(facts?.asked?.[item.n]) : null;
   const need = state !== "needs" ? null : item ? askedBy(item) : askedByRun(stands, run, tried);
+  const partWay = partWayOf(stands, issue.run);
 
   const from = originOf(issue, facts?.whose, nameOf);
   const wait = run?.visits.findLast((v) => v.station === "wait" && !v.end);
   const doneAt = state === "done" ? run?.endMs ?? toMs(issue.closed) : null;
-  const since = { suggested: toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: toMs(issue.closed) }[state];
+  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: toMs(issue.closed) }[state];
 
   const at = stepOf(run, line);
   const judged = need?.kind === "review";
@@ -178,7 +197,9 @@ export function issueView({ project, issue, item, runs, lines, facts, look, seri
     since: since ?? null,
     begun: run?.startMs ?? null,
     doneAt,
-    can: canDo(need, stands, serial),
+    can: canDo(issue, need, partWay, able),
+    digest: issue.digest ?? null,
+    partWay,
     need,
     waitsFor: item ? null : waitsFor(stands, nameOf),
     unsure,
@@ -194,7 +215,8 @@ export function issueView({ project, issue, item, runs, lines, facts, look, seri
     by: state !== "working" ? null : line.steps[at.step]?.role === "sia" ? "sia" : run?.by ?? null,
     doing: state === "working" && STANDS_STILL[stands.why] ? { [at.step]: [STANDS_STILL[stands.why]] } : null,
     rank: null,
-    held: null,
+    held: toMs(issue.held),
+    first: toMs(issue.first),
     tries,
     ...filesOf(issue, run, look),
     review: run && (state === "done" || judged) ? reviewOf(run, line) : null,
@@ -204,7 +226,4 @@ export function issueView({ project, issue, item, runs, lines, facts, look, seri
 }
 
 /** Something that waits and is no issue of any list: a question of SIA's own, or an item about an Order that no list has. */
-export const waitingAlone = ({ need, ...more }) => ({
-  label: "", n: null, url: null, state: "needs", begun: null, doneAt: null, can: canDo(need), need, waitsFor: null, unsure: null, from: FROM_SIA, ask: need.whole, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
-  step: 0, stepSince: null, by: null, doing: null, rank: null, held: null, tries: null, files: [], filesWhole: true, review: null, result: null, log: [], ...more,
-});
+export const waitingAlone = ({ need, ...more }) => ({ ...BLANK, state: "needs", need, from: FROM_SIA, ask: need.whole, ...more });

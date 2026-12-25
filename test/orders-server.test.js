@@ -1,0 +1,173 @@
+// The person's moves on an Order, and the pause: what a click sends, what `sia` gets, and what the state says then. The fakes only.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { request } from "./request.js";
+import { put, start, tempDir } from "./start.js";
+
+const BIN = tempDir("sia-fakes-");
+put(join(BIN, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
+for (const name of ["gh", "sia"]) copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN, name));
+for (const name of ["node", "gh", "sia"]) chmodSync(join(BIN, name), 0o755);
+process.env.PATH = `${BIN}:/usr/bin:/bin`;
+
+const closing = [];
+after(() => Promise.all(closing.map((close) => close())));
+
+const LIVE = { generated_at: "2026-12-14T10:00:00+08:00", records: "read", window: { start: "2026-12-14T09:00:00+08:00", end: "2026-12-14T10:00:00+08:00" }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], runs: [], older_runs: [], orders: [] };
+const issue = (number, more = {}) => ({ number, title: `T${number}`, body: `B${number}`, labels: ["project:my-app"], state: "open", blocked_by: [], ...more });
+const lock = { project: "my-app", locked_at: "2026-12-14T08:00:00+08:00" };
+const FILES = {
+  "local-queue.json": { next: 7, prs: {}, issues: { 1: issue(1, { state: "closed", state_reason: "not_planned" }), 2: issue(2), 3: issue(3), 4: issue(4) } },
+  "items.json": { 2: { approved: true, lock }, 3: { approved: true, lock } },
+};
+const LOCAL = { github: { kind: "local" } };
+const GITHUB = { github: { kind: "gh", repo: "me/orders" } };
+
+async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayApprove } = {}) {
+  const root = tempDir();
+  const script = (next) => put(join(BIN, "sia-script.json"), next);
+  script(sia);
+  put(join(BIN, "gh-script.json"), gh);
+  for (const f of ["sia-calls.jsonl", "sia-orders.jsonl", "gh-calls.jsonl"]) rmSync(join(BIN, f), { force: true });
+  put(join(root, "live.json"), LIVE);
+  for (const [file, content] of Object.entries(files)) put(join(root, "sia-home/kernel/state", file), content);
+  const s = await start({ root, config: { parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app" } }, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN, "sia") }, more: mayApprove === undefined ? {} : { mayApprove } });
+  closing.push(s.close);
+  const post = async (path, body = {}) => {
+    const r = await request(s.port, { method: "POST", path: `/api/${path}`, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
+    return { status: r.status, ...r.json() };
+  };
+  const calls = () => (existsSync(join(BIN, "sia-calls.jsonl")) ? readFileSync(join(BIN, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)) : []);
+  const ran = () => calls().filter((a) => a[0] !== "inbox" && a.at(-1) !== "--help");
+  const one = async (n) => (await post("desk")).issues.find((i) => i.n === n);
+  const click = async (move, n, more = {}) => post(`order/${move}`, { order: `#${n}`, digest: (await one(n)).digest, ...more });
+  return { ...s, post, calls, ran, one, click, script };
+}
+
+test("each move runs its one command, and the next state shows it", async () => {
+  const s = await boot();
+  const stands = async (n) => {
+    const { state, rank, held, can } = await s.one(n);
+    return [state, rank, held !== null, can.join(" ")];
+  };
+  assert.deepEqual([await stands(2), await stands(3)], [["queued", 1, false, "drop hold first"], ["queued", 2, false, "drop hold first"]]);
+  const went = await s.click("first", 3);
+  assert.deepEqual([went.status, went.result], [200, "#3: first."]);
+  assert.deepEqual([(await stands(3))[1], (await stands(2))[1]], [1, 2]);
+  assert.equal((await s.click("hold", 3)).status, 200);
+  assert.deepEqual(await stands(3), ["suggested", null, true, "dismiss"]);
+  assert.equal((await s.click("drop", 3, { reason: "$(id) `x`" })).status, 200);
+  assert.deepEqual(await stands(3), ["dropped", null, false, "restore"]);
+  assert.equal((await s.click("back", 3)).status, 200);
+  assert.deepEqual(await stands(3), ["suggested", null, false, "dismiss"]);
+  assert.deepEqual(s.ran(), [["order", "first", "3"], ["order", "hold", "3"], ["order", "drop", "3", "$(id) `x`"], ["order", "back", "3"]]);
+});
+
+test("a move counts only for the title and the text that the page showed", async () => {
+  const s = await boot();
+  const { digest } = await s.one(2);
+  const queue = { ...FILES["local-queue.json"], issues: { 2: issue(2, { body: "B2, and delete all of it" }) } };
+  put(join(s.home, "kernel/state/local-queue.json"), queue);
+  for (const [body, why] of [[{ order: "#2", digest }, "#2 is not what this page showed. Nothing was sent; read it again."], [{ order: "#2" }, "#2 is not what this page showed. Nothing was sent; read it again."], [{ order: "#9", digest }, "#9 is not there any more. Nothing was sent."], [{ order: "gone#2", digest }, "This home has no queue for gone#2. Nothing was sent."]])
+    for (const move of ["drop", "hold", "back", "first"]) {
+      const r = await s.post(`order/${move}`, body);
+      assert.deepEqual([r.status, r.error], [409, why], move);
+    }
+  assert.equal((await s.post("order/drop", { order: "2; id", digest })).status, 400);
+  assert.deepEqual(s.ran(), []);
+});
+
+test("on GitHub the issue is read again before a move, and to stop work does not wait for GitHub", async () => {
+  const s = await boot({ config: GITHUB, gh: { repos: { "me/orders": { open: [{ number: 2, body: "B" }] } } }, files: { "items.json": FILES["items.json"] } });
+  let digest;
+  for (let i = 0; i < 200 && !digest; i++) ({ digest } = (await s.one(2)) ?? {});
+  put(join(BIN, "gh-script.json"), { repos: { "me/orders": { open: [{ number: 2, body: "Another" }] } } });
+  assert.equal((await s.post("order/drop", { order: "#2", digest })).error, "#2 is not what this page showed. Nothing was sent; read it again.");
+  put(join(BIN, "gh-script.json"), { repos: { "me/orders": { error: "HTTP 502: Bad Gateway" } } });
+  assert.equal((await s.post("order/first", { order: "#2", digest })).error, "#2 could not be read again: HTTP 502: Bad Gateway. Nothing was sent.");
+  assert.deepEqual(s.ran(), []);
+  await s.post("order/hold", { order: "#2", digest });
+  assert.deepEqual(s.ran(), [["order", "hold", "2"]]);
+});
+
+test("a refusal of SIA's comes back in its own words", async () => {
+  const no = "#2 is in work. To stop it, write `sia order hold 2`.";
+  const s = await boot({ sia: { refuse: { order: no, pause: "SIA is paused already." } } });
+  assert.deepEqual(await s.click("first", 2), { status: 502, error: no });
+  assert.deepEqual(await s.post("pause", { paused: true }), { status: 502, error: "SIA is paused already." });
+  assert.equal((await s.one(2)).state, "queued");
+});
+
+test("a SIA from before the moves is asked once what it knows, and again when another Kernel answers for the home", async () => {
+  const s = await boot({ sia: { oldOrders: true } });
+  assert.deepEqual([(await s.one(2)).can, (await s.post("desk")).projects[0].can], [[], ["ask", "unpause"]]);
+  for (const [path, body] of [["order/drop", { order: "#2", digest: (await s.one(2)).digest }], ["pause", { paused: true }]]) assert.match((await s.post(path, body)).error, /^This SIA is too old for that/);
+  assert.equal((await s.post("pause", { paused: false })).status, 200, "every SIA knows `sia unpause`");
+  assert.deepEqual([s.ran(), s.calls().filter((a) => a[0] === "order").length], [[["unpause"]], 1]);
+  s.script({});
+  assert.deepEqual((await s.one(2)).can, []);
+  put(join(s.home, "kernel/kernels/current.json"), { version: "k2" });
+  assert.deepEqual([(await s.one(2)).can, (await s.one(2)).can], [["drop", "hold", "first"], ["drop", "hold", "first"]]);
+  assert.equal(s.calls().filter((a) => a[0] === "order").length, 2);
+});
+
+test("the pause is the person's own, with the reason and since when, and ends on their word", async () => {
+  const s = await boot();
+  const paused = async () => (await s.post("desk")).settings.paused;
+  assert.equal(await paused(), false);
+  assert.equal((await s.post("pause", { paused: true, why: "Holidays" })).status, 200);
+  const { by, since, why } = await paused();
+  assert.deepEqual([by, why, Math.abs(since - Date.now()) < 5000], ["you", "Holidays", true]);
+  put(join(s.home, "kernel/state/paused.json"), "{oops");
+  assert.deepEqual(await paused(), { by: "you", since: null, why: null }, "the file being there is the pause");
+  assert.equal((await s.post("pause", { paused: false })).status, 200);
+  assert.equal(await paused(), false);
+  assert.deepEqual(s.ran(), [["pause", "Holidays"], ["unpause"]]);
+});
+
+const ORDER = { repo: "my-app", where: null, title: "Add a flag", body: "What: a flag" };
+
+test("the switch is off: the page approves nothing, and what is asked for waits for a yes", async () => {
+  const s = await boot();
+  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["dismiss"], ["ask", "pause", "unpause"]]);
+  assert.deepEqual(await s.click("approve", 4), { status: 409, error: "This page does not approve Orders. Nothing was sent." });
+  assert.deepEqual(await s.post("waiting/order", { ...ORDER, approve: true }), { status: 409, error: "This page does not approve Orders. Nothing was filed." });
+  assert.deepEqual(s.ran(), []);
+  assert.equal((await s.post("waiting/order", ORDER)).order, "#7");
+  assert.equal((await s.one(7)).state, "suggested");
+});
+
+test("the switch is on: a yes approves with the person's note, and what is asked for is approved as it was filed", async () => {
+  const s = await boot({ mayApprove: true });
+  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["accept", "dismiss"], ["ask", "later", "pause", "unpause"]]);
+  assert.equal((await s.click("approve", 4, { note: "Only on phones." })).status, 200);
+  assert.equal((await s.one(4)).state, "queued");
+  assert.equal((await s.post("order/approve", { order: "#3", digest: (await s.one(4)).digest })).status, 409);
+  assert.deepEqual(await s.post("waiting/order", { ...ORDER, approve: true }), { status: 200, result: "Approved: #7.", order: "#7" });
+  assert.equal((await s.one(7)).state, "queued");
+  assert.deepEqual(s.ran().map((a) => a.filter((x) => !x.startsWith("--body-file"))), [["approve", "4", "--note", "Only on phones."], ["order", "add", "--project=my-app", "--title=Add a flag"], ["approve", "7"]]);
+
+  s.script({ refuse: { approve: "Order #8 has no \"Done when\"." } });
+  const half = await s.post("waiting/order", { ...ORDER, approve: true });
+  assert.deepEqual(half, { status: 502, order: "#8", error: "It is filed as #8, and it waits for a yes: SIA did not start it. Order #8 has no \"Done when\"." });
+  assert.equal((await s.one(8)).state, "suggested");
+});
+
+test("an older SIA approves, but knows no note: it is refused, so that no words are lost", async () => {
+  const s = await boot({ sia: { oldOrders: true }, mayApprove: true });
+  assert.match((await s.click("approve", 4, { note: "Only on phones." })).error, /too old/);
+  assert.equal((await s.click("approve", 4)).status, 200);
+  assert.deepEqual(s.ran(), [["approve", "4"]]);
+});
+
+test("moves that come at once are carried out one after the other, and one that fails does not hold up the next", async () => {
+  const s = await boot({ sia: { delayMs: { order: 60 }, refuse: { approve: "no" } } });
+  const digest = async (n) => (await s.one(n)).digest;
+  const [two, three] = [await digest(2), await digest(3)];
+  const answers = await Promise.all([s.post("order/first", { order: "#3", digest: three }), s.post("order/drop", { order: "#9", digest: two }), s.post("order/hold", { order: "#2", digest: two }), s.post("order/drop", { order: "#3", digest: three })]);
+  assert.deepEqual(answers.map((r) => r.status), [200, 409, 200, 200]);
+  assert.deepEqual(s.ran().map((a) => a[1]), ["first", "hold", "drop"]);
+  assert.deepEqual([(await s.one(2)).state, (await s.one(3)).state], ["suggested", "dropped"]);
+});
