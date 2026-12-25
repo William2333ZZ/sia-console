@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHROME } from "./chrome.js";
-import { QUESTION, at, browser, line, open, run } from "./window.js";
+import { QUESTION, at, browser, issue, line, open, run } from "./window.js";
 
 test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
@@ -142,6 +142,43 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
   const TWO = { projects: { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." }, forms: { repo: "me/forms" } } };
   const WORK = [run(5, 5, "waiting", visits(["implement", 50, 21], ["wait", 21])), run(6, 6, "failed", visits(["implement", 90, 80], ["review", 80, 70])), run(2, 2, "running", { ...visits(["implement", 110, 10], ["review", 10, 9.9], ["implement", 9.9, 4], ["review", 4]), ended: null })];
 
+  // Names and titles that a person may well write: a path, one long word, a station with a sentence for a name
+  const PATH = "src/components/workbench/panels/timeline/hours-of-one-line/index.integration.test.js", WORD = "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamtengesellschaft";
+  const NAMES = ["Read the forms", "Accessibility review", "Compare each page with the paper that it came from", "Rechtsschutzversicherungsgesellschaftspruefstelle", "Deliver"];
+  const named = (id, names) => line(id, [id], { stations: names.map((label, k) => ({ id: `s${k}`, station: `s${k}`, label, by: k < names.length - 1 ? "agent" : "kernel", back: null })) });
+  const LONG_NAMES = {
+    lines: [...LINES, named("long", NAMES), named("short", NAMES.filter((x) => x.length < 24)), named("calm", NAMES)],
+    config: { projects: { ...TWO.projects, long: { repo: "me/long" }, short: { repo: "me/short" }, calm: { repo: "me/calm" } } },
+    issues: [2, 3, 4, 5, issue(6, { title: `Move ${PATH} to where the others are` }), ...[[7, "long"], [8, "long"], [9, "long"], [10, "short"], [11, "short"]].map(([n, id]) => issue(n, { labels: [`project:${id}`], title: n % 2 ? `See to ${PATH}` : WORD }))],
+    runs: [...WORK, ...[[7, "long", "failed", ["s0", 170, 120], ["s1", 120, 90], ["s2", 90, 80]], [8, "long", "running", ["s0", 150, 100], ["s1", 100, 70], ["s2", 70, 60], ["s3", 60]], [9, "long", "running", ["s0", 100, 90], ["s1", 90]], [10, "short", "failed", ["s0", 100, 90], ["s1", 90, 60]], [11, "short", "running", ["s0", 70, 60], ["s1", 60]]]
+      .map(([n, id, state, ...way]) => run(n, n, state, { agency: id, line: id, ...visits(...way), ...(state === "running" ? { ended: null } : {}) }))],
+  };
+
+  it("the name of a station is never covered, on the page of its Line and among all Lines, however long it is", async () => {
+    const p = await open(LONG_NAMES);
+    // What is painted over a part of a name, or that it is cut off there. The place for a finger may be larger than what one sees.
+    const covered = `(() => {
+      const texts = (e) => { const all = document.createRange(); all.selectNodeContents(e); return [...all.getClientRects()].filter((r) => r.width > 2); };
+      const paints = (e, x, y) => { const c = getComputedStyle(e), filled = c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; return [...(filled ? e.getClientRects() : []), ...texts(e)].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); };
+      document.querySelectorAll(".count").forEach((e) => (e.textContent = "30+"));
+      return [...document.querySelectorAll(".bands h3, .nows .at, .stop h3, .stations b, .axis i")].filter((e) => e.getClientRects().length).flatMap((e) => {
+        e.scrollIntoView({ block: "center" });
+        const over = texts(e).flatMap((r) => [.02, .25, .5, .75, .98].map((k) => [r.left + k * r.width, r.top + r.height / 2])).flatMap(([x, y]) => {
+          const stack = document.elementsFromPoint(x, y), k = stack.findIndex((o) => o === e || e.contains(o));
+          return k < 0 ? ["is cut off"] : stack.slice(0, k).filter((o) => paints(o, x, y)).map((o) => "is under " + o.outerHTML.slice(0, 90));
+        });
+        return over.length ? [e.innerText + " " + over[0]] : [];
+      });
+    })()`;
+    for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const hash of ["#/lines", "#/line/long", "#/line/short"]) {
+      await p.size(w, h);
+      await p.evaluate(`location.hash = "${hash}"`);
+      await p.until(hash === "#/lines" ? `document.querySelector(".floor")` : `document.querySelector(".hours") && document.querySelector("h1").innerText === "${hash.slice(7)}"`);
+      assert.deepEqual(await p.evaluate(covered), [], `${hash} at ${w}`);
+    }
+    assert.deepEqual(p.faults, []);
+  });
+
   it("the Lines: an issue stands at its station; a click or Enter opens a Line and the issue, Escape goes back; the wish for a Line names it", async () => {
     const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" });
     assert.match(await p.until(`document.querySelector(".stop.busy.lit")?.innerText`), /Implement\s+1 waits for you\s+Order 5\s+Question/);
@@ -169,6 +206,14 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.type("all-offices");
     await p.key("Enter");
     await at(p, `#/line/${LONG}-2`);
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("many that wait at one station: the count on the page of the Line leads to the first of the others, by name", async () => {
+    const p = await open({ lines: LINES, config: TWO, hash: "#/line/default", runs: [4, 5, 6].map((n) => run(n, n, "failed", visits(["implement", 60 + n, 40 + n]))) });
+    await p.click("text=2 more wait for you");
+    assert.match(await p.evaluate("document.activeElement.innerText"), /^Order 5\s+Question, /);
+    assert.equal(await p.evaluate("location.hash"), "#/line/default");
     assert.deepEqual(p.faults, []);
   });
 
@@ -257,16 +302,17 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
   });
 
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
-    const p = await open({ lines: LINES, config: TWO, runs: WORK });
+    const p = await open(LONG_NAMES);
     const tooWide = `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
       return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > innerWidth + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);
-      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
+      for (const hash of ["#/", "#/projects", "#/p/my-app", "#/next", "#/lines", "#/line/default", `#/line/${LONG}-2`, "#/line/long", "#/i/%238", "#/i/%239", "#/i/%232", "#/i/%234", "#/i/%235", "#/i/%236"]) {
         await p.evaluate(`location.hash = "${hash}"`);
         await p.until(`document.querySelector("main h1, .toolbar h1")`);
         assert.deepEqual(await p.evaluate(tooWide), [], `${hash} at ${w} ${look}`);
+        assert.ok(await p.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${hash} at ${w} scrolls sideways`);
       }
     }
     assert.deepEqual(p.faults, []);

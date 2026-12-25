@@ -2,6 +2,7 @@
 import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
 import { kindOf, movesOf, decidedOn, decisionOn, wayBack } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
+import { workedSoFar } from "./floor.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -65,11 +66,10 @@ export const NO_REASON = "SIA gave no reason.";
 export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? `Its goal is kept in <code>${esc(p.goal.repo)}</code>` : p.id === SIA_ITSELF ? "SIA’s work on itself" : p.goal.text === "" ? "No goal yet" : "Its goal is not known here");
 
 // ---- Work on its way.
-const MIN = 60_000;
 /** Minutes in words: "10 s", "13 min", "1 h 40 min", "3 d". They never break over two lines. */
 export const span = (min) => (min * 60 < 1 ? "under 1 s" : min * 60 < 59.5 ? `${Math.round(min * 60)} s` : min < 59.5 ? `${Math.round(min)} min` : min < 2880 ? `${Math.floor(Math.round(min) / 60)} h${Math.round(min) % 60 ? ` ${Math.round(min) % 60} min` : ""}` : `${Math.floor(min / 1440)} d`).replaceAll(" ", "\u00a0");
-/** How many minutes something stands at a station, against what is `usual` there. `slow`: much longer. */
-export const stands = (s, from, usual) => { const took = (s.now - from) / MIN; return { took, usual, slow: Boolean(usual) && took > 2 * usual && took > usual + 2 }; };
+/** Whether a station has worked on something much longer than is usual there, both in minutes. */
+export const isLate = (took, usual) => Boolean(usual) && took > 2 * usual && took > usual + 2;
 /** What a Line is called inside a sentence. Some have the word in their name already. */
 export const lineName = (l) => (/\bline\b/i.test(l.name) ? l.name : `the Line ${l.name}`);
 /** The station that reads the change, by its name when it is the only one of that kind. */
@@ -86,9 +86,9 @@ export function timing(s, i) {
   if (s.settings.stopped) return `Goes on at ${esc(s.settings.stopped.until)}`;
   if (i.since === null) return "";
   const [here, ...next] = stepsOf(s, i).slice(i.step).map((x) => x.usual);
-  if (i.step === null || i.stepSince === null || !here || next.includes(null)) return `For ${age(s, i.since)}`;
-  const { took, slow } = stands(s, i.stepSince, here);
-  return slow ? `<span class="late">Longer than usual</span>` : `About ${span(Math.max(1, Math.max(0, here - took) + next.reduce((a, b) => a + b, 0)))} left`;
+  const took = !here || next.includes(null) ? null : workedSoFar(s, i);
+  if (took === null) return `For ${age(s, i.since)}`;
+  return isLate(took, here) ? `<span class="late">Longer than usual</span>` : `About ${span(Math.max(1, Math.max(0, here - took) + next.reduce((a, b) => a + b, 0)))} left`;
 }
 /** The copy of the project that it is worked on in. null: nobody looked yet, or it has none. */
 export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.issue === i.key) ?? null;

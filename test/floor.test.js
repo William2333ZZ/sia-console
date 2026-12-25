@@ -1,7 +1,8 @@
 // What the records tell of a Line (src/floor.js). The data is made up; what the server makes of SIA's records is in desk.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { floorOf, hoursOf, isShared, knowsNext, knowsWork, linesOf, recordOf, roundsAt, stationOf, wayOf as wayIn, waysOf } from "../src/floor.js";
+import { floorOf, hoursOf, isShared, knowsWork, linesOf, recordOf, stationOf, wayOf as wayIn, waysOf } from "../src/floor.js";
+import { roundsAt } from "../src/desk-lines.js";
 import { NOW, MIN, min, stateOf, empty, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, done, suggested, dropped } from "./page-state.js";
 
 const LINE = line("default"), DAY = 1440;
@@ -48,6 +49,8 @@ test("each time at a station: a question or a stop in the middle is none of its 
   assert.deepEqual(rounds(visits, 0), [[20, 20, "on", false, null], [5, 0, "on", false, 1], [15, 0, "on", false, 1]]);
   assert.deepEqual(rounds(visits, 1), [[10, 0, "back", false, null], [5, 10, "back", true, null], [5, 0, null, false, null]]);
   assert.deepEqual([rounds(visits, 2), rounds(["0 9 8 failed", "0 7 now"], 0).length], [[], 2]);
+  const anew = roundsAt([...wayOf(5, ["0 30 20 stopped"], { run: "a-1" }), ...wayOf(5, ["0 10 now"], { run: "a-2" })], 0, NOW);
+  assert.deepEqual(anew.map((r) => [r.took, r.after?.out ?? null]), [[10, null], [10, "stopped"]], "a Run that was given up is a time of its own, and the next one comes after it");
 });
 
 test("what is on a Line now, and where: what needs the person first, then the work, what comes next, and what came off", () => {
@@ -56,10 +59,10 @@ test("what is on a Line now, and where: what needs the person first, then the wo
     works(wayOf(1, ["0 30 1 asked", "0w 1 now"]), wayOf(5, ["0 30 25 on", "1 25 20 back", "0 20 10 on", "1 10 now"]), straight(10, 10)),
   );
   const f = floorOf(s, LINE);
-  assert.deepEqual(f.here.map((y) => [y.i.key, y.k, short([y.at])[0], y.after]), [["#1", 0, "0w 1-now", null], ["#5", 1, "1 10-now", null]]);
+  assert.deepEqual(f.here.map((y) => [y.i.key, y.k, short([y.at])[0], y.round.after]), [["#1", 0, "0w 1-now", null], ["#5", 1, "1 10-now", null]]);
   assert.deepEqual([f.next, f.asked, f.out].map((xs) => xs.map((i) => i.key)), [["#6"], ["#2"], ["#10"]]);
   const back = floorOf(state([working(5, { since: min(30), begun: min(30) })], wayOf(5, ["0 30 25 on", "1 25 20 back", "0 20 10 asked", "0w 10 5 on", "0 5 now"])), LINE).here[0];
-  assert.equal(back.after.step, 1, "also after a question in the middle");
+  assert.equal(back.round.after.step, 1, "also after a question in the middle");
 });
 
 test("where the station is not known, or the Line has none, the issue is on the Line and at no station", () => {
@@ -75,10 +78,9 @@ test("which Lines are shown, and which one has work of several projects", () => 
   assert.deepEqual([linesOf(empty()), linesOf(stateOf({ lines: [], projects: [project("my-app", { lines: [] })], issues: [] }))], [[], []]);
 });
 
-test("nothing seen, and not known: whether the records of the work and the issues could be read", () => {
+test("nothing seen, and not known: whether the records of the work could be read", () => {
   const gap = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], old = [{ ...gap[0], since: min(3) }];
   assert.deepEqual([empty(), empty({ work: null }), empty({ trouble: gap }), empty({ trouble: old })].map(knowsWork), [true, false, false, true]);
-  assert.deepEqual([true, false, null].map((whole) => knowsNext(stateOf({ projects: [project("my-app", { whole }), project("sia", { lines: ["own"], whole: null })] }), LINE)), [true, true, false]);
   assert.deepEqual([waysOf(empty({ work: null }), LINE), wayIn(state([working(5)], null), working(5))], [[], []]);
 });
 
@@ -89,12 +91,27 @@ test("the way of one issue: its stations, how long it was at each, and nothing f
   assert.deepEqual(wayIn(state([working(5)], wayOf(5, ["? 8 now"]), { lines: [line("default", { steps: [] })] }), working(5)), [], "a Line without its stations has no way to show");
 });
 
-test("the record of a Line: what went straight through, went back or did not work, of the last ones", () => {
-  const s = state([], works(...[1, 2, 3, 4].map((n) => straight(n, n * 100)), wayOf(5, ["0 60 50 on", "1 50 40 back", "0 40 30 on", "1 30 20 on", "2 20 19 on"]), wayOf(6, ["0 95 90 failed", "0 50 45 on", "2 45 44 on"]), wayOf(7, ["0 9 8 failed"]), wayOf(8, ["0 7 6 stopped"])).map((w) => ({ ...w, key: null })));
-  const r = recordOf(LINE, ways(s));
-  assert.deepEqual([r.ended.length, r.straight, r.back.map((w) => w.id), r.failed.map((w) => w.id), r.yes], [7, 4, ["#5", "#6"], ["#7"], null], "one that was taken off is in none of them");
-  assert.deepEqual(recordOf(LINE, ways(s), 2).ended.map((w) => w.id), ["#7", "#5"], "the newest first");
-  assert.deepEqual(recordOf(LINE, []), { ended: [], straight: 0, back: [], failed: [], yes: null });
+const record = (...all) => { const r = recordOf(LINE, ways(state([], works(...all).map((w) => ({ ...w, key: null }))))); return Object.fromEntries(["straight", "again", "asked", "failed"].map((k) => [k, r[k].map((w) => w.id)])); };
+const none = { straight: [], again: [], asked: [], failed: [] };
+
+test("the record of a Line: straight through is one try at each station and no word from the person on the way", () => {
+  const through = ["1 40 30 on", "2 30 29 on"];
+  assert.deepEqual(record(straight(1, 100)), { ...none, straight: ["#1"] });
+  assert.deepEqual(record(wayOf(2, ["0 60 50 on", "1 50 45 back", "0 45 40 on", ...through])), { ...none, again: ["#2"] }, "a station sent it back");
+  assert.deepEqual(record(wayOf(3, ["0 60 50 failed", "0 45 40 on", ...through])), { ...none, again: ["#3"] }, "a Run did not work, and the next one did");
+  assert.deepEqual(record(wayOf(4, ["0 60 50 stopped"], { run: "a-1" }), wayOf(4, ["0 45 40 on", ...through], { run: "a-2" })), { ...none, again: ["#4"] }, "it was stopped, and begun again");
+  assert.deepEqual(record(wayOf(5, ["0 60 50 stopped", "0 45 40 on", ...through])), { ...none, straight: ["#5"] }, "it was stopped, and went on where it was");
+  assert.deepEqual(record(wayOf(6, ["0 60 55 asked", "0w 55 45 on", "0 45 40 on", ...through])), { ...none, asked: ["#6"] }, "it asked in the middle");
+  assert.deepEqual(record(wayOf(7, ["0 50 40 on", "1 40 35 asked", "1w 35 30 on", "2 30 29 on"])), { ...none, straight: ["#7"] }, "the yes at the end is no word on the way");
+  assert.deepEqual(record(wayOf(8, ["0 60 55 asked", "0w 55 50 on", "0 50 48 on", "1 48 45 back", "0 45 40 on", ...through])), { ...none, again: ["#8"] }, "each one is in one group: it asked, and it was sent back");
+  assert.deepEqual(record(wayOf(9, ["0 60 55 asked", "0w 55 50 on", "0 50 48 failed"])), { ...none, failed: ["#9"] });
+});
+
+test("the record of a Line: of the last twenty that came off with a change or did not work, and of no others", () => {
+  assert.deepEqual(record(wayOf(1, ["0 60 50 nothing"]), wayOf(2, ["0 60 50 on", "1 50 40 stopped"]), wayOf(3, ["0 60 50"])), none, "it needed no change, the person took it off, nobody knows how it ended");
+  const s = state([], works(...Array.from({ length: 25 }, (_, k) => straight(k + 1, 10 * (k + 1))), wayOf(30, ["0 9 8 nothing"])).map((w) => ({ ...w, key: null })));
+  assert.deepEqual(recordOf(LINE, ways(s)).ended.map((w) => w.id), Array.from({ length: 20 }, (_, k) => `#${k + 1}`), "the newest first");
+  assert.equal(ends(s)["#30"], "out", "what needed no change is finished all the same");
 });
 
 test("how long issues usually wait for the yes at the end, from five on", () => {
@@ -108,6 +125,8 @@ test("what a station let pass at the first try, what came back to it, and what i
   const s = state([], works(straight(1, 100), straight(2, 200), wayOf(5, ["0 60 50 on", "1 50 45 asked", "1w 45 42 on", "1 42 40 back", "0 40 30 on", "1 30 25 back", "0 25 22 on", "1 22 20 on", "2 20 19 on"]), wayOf(7, ["0 9 8 on", "1 8 7 failed"])));
   const all = ways(s), { ended } = recordOf(LINE, all), at = (k) => { const x = stationOf(all, ended, k); return [x.saw, x.first, x.again, x.caught.map((c) => [c.way.id, c.times, c.last.out, (NOW - c.last.to) / MIN])]; };
   assert.deepEqual([at(0), at(1), at(2)], [[4, 4, 1, []], [4, 2, 0, [["#7", 1, "failed", 7], ["#5", 2, "back", 25]]], [3, 3, 0, []]]);
+  const givenUp = ways(state([], works(wayOf(6, ["0 60 50 on", "1 50 45 stopped"], { run: "a-1" }), wayOf(6, ["0 40 30 on", "1 30 20 on", "2 20 19 on"], { run: "a-2" })).map((w) => ({ ...w, key: null }))));
+  assert.deepEqual([0, 1].map((k) => { const x = stationOf(givenUp, givenUp, k); return [x.saw, x.first, x.again, x.caught.length]; }), [[1, 1, 1, 0], [1, 0, 0, 0]], "what was stopped there and begun again did not pass at the first try, and nothing sent it back");
   assert.deepEqual(stationOf(all, recordOf(LINE, all, 1).ended, 1).caught.map((c) => c.way.id), ["#7"], "what is older than the record is not lately");
   assert.deepEqual(stationOf([], [], 0), { saw: 0, first: 0, again: 0, caught: [] });
 });

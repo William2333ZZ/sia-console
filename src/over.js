@@ -33,18 +33,21 @@ const wroteSince = (a) => (a.asked === undefined || a.text.trim() === a.asked ? 
 /** What the leader wrote that belongs to nothing here: the wish is sent, or it is from an earlier visit. */
 export const offered = (ui) => { const forms = [ui.ask, ...ui.asides].filter(Boolean); return [ui.leader.earlier, ...ui.leader.cards].find((c) => c && !forms.some((f) => (f.waits && ui.leader.busy) || [f.card?.id, f.note?.id].includes(c.id))) ?? null; };
 
-/** The title that SIA gets for a wish. One about a Line names it. */
-export const titled = (a, title, body = "") => (a.line && !`${title}\n${body}`.includes(a.line.name) ? `${a.line.name}: ${title}` : title);
+/** The title of a wish without the name of its Line, which the page writes before it. */
+const unnamed = (a, title) => (a.line && title.startsWith(`${a.line.name}:`) ? title.slice(a.line.name.length + 1).trim() : title);
+/** The title that SIA gets. One about a Line always begins with its name, whoever wrote the rest. */
+const titled = (a, title) => (a.line ? `${a.line.name}: ${unnamed(a, title)}` : title);
+const inShort = (a, name, title) => `<div class="field"><span>In short</span><div>${a.line ? `<b>${esc(a.line.name)}:</b>` : ""}${fits(name, unnamed(a, title), undefined, "In short")}</div></div>`;
 /** What would be sent now: the draft that SIA wrote, or the words as they are with what the page makes of them. null: something is missing still. */
 export function asking(s, a) {
   const p = project(s, a.project);
   if (a.card && !a.own) {
     const title = a.card.title.trim(), body = a.card.body.trim(), since = wroteSince(a);
-    return title && body && p ? { project: p.id, title, ask: since ? `${body}\n\n## In my own words\n\n${since}` : body, doneWhen: [] } : null;
+    return title && body && p ? { project: p.id, title: titled(a, title), ask: since ? `${body}\n\n## In my own words\n\n${since}` : body, doneWhen: [] } : null;
   }
   if (!p || !a.text.trim()) return null;
   const d = draft(s, p.id, a.text);
-  return { project: p.id, title: (a.title ?? "").trim() || titled(a, d.title), ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
+  return { project: p.id, title: titled(a, (a.title ?? "").trim() || d.title), ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
 }
 
 /** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
@@ -69,8 +72,8 @@ export function ask(s, ui) {
   const c = offered(ui), earlier = c ? `<p class="like" data-key="earlier">You did not send what SIA wrote for you earlier, “${inline(c.title)}”. ${button("Open It", "cardUse", { kind: "small", data: `data-c="${esc(c.id)}"` })}${button("Throw It Away", "cardDrop", { kind: "plain small", data: `data-c="${esc(c.id)}"` })}</p>` : "";
   const asides = ui.asides.map((f) => `<p class="like" data-key="f${esc(f.id)}">You did not send “${esc(short(f.card?.title || f.text || f.title || "what you began"))}” yet. ${button("Open It", "asideUse", { kind: "small", data: `data-f="${esc(f.id)}"` })}${button("Throw It Away", "asideDrop", { kind: "plain small", data: `data-f="${esc(f.id)}"` })}</p>`).join("");
   const wrote = a.own && (a.card ?? a.note), since = !a.own && a.card && wroteSince(a), back = wrote ? `<p class="like">SIA wrote “${inline(wrote.title)}” for this. ${button("Use What SIA Wrote", "askOwn", { kind: "small" })}</p>` : "";
-  const reading = a.card && !a.own ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3><div class="field"><span>In short</span>${fits("cardTitle", a.card.title, undefined, "In short")}</div><div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${since ? `<p class="note">You changed your own words after SIA wrote this. They go along, below the issue.</p>` : ""}${mineInstead}</section>`
-    : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3><div class="field"><span>In short</span>${fits("askTitle", a.title ?? now.title, undefined, "In short")}</div><div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
+  const reading = a.card && !a.own ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3>${inShort(a, "cardTitle", a.card.title)}<div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${since ? `<p class="note">You changed your own words after SIA wrote this. They go along, below the issue.</p>` : ""}${mineInstead}</section>`
+    : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3>${inShort(a, "askTitle", a.title ?? now.title)}<div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
   const [title, says, how] = a.line ? [`Ask for a Change to “${esc(a.line.name)}”`, "What should this Line do better?", "What should this Line do better?"] : ["Ask for Something", "What do you want?", "Say it in your own words, as you would to a colleague."], over = p && s.lines.find((l) => l.id === p.lines[0]);
   const place = a.line ? `<div class="field"><span>For</span><p><b>${esc(p?.name ?? "SIA itself")}</b>${over ? ` <small>The change goes over ${esc(lineName(over))}, like any other.</small>` : ""}</p></div>` : `<label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>`;
   return sheet("ask", title, `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="${says}" placeholder="${how}">${esc(a.text)}</textarea>${earlier}${asides}

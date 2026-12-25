@@ -326,7 +326,7 @@ test("the Lines with their stations, which of them SIA runs itself, and how long
   assert.deepEqual(lines.map((l) => [l.id, l.name]), [["default", "Default Line"], ["default-own", "Default Line, SIA itself"]]);
 });
 
-test("how long a station usually takes: the middle one of the visits that it finished, five at least", () => {
+test("how long a station usually takes: the middle one of the times that an issue was there, five at least", () => {
   const past9 = (minutes) => `9:${String(minutes).padStart(2, "0")}`;
   const took = (n, minutes, state = "succeeded") => run(n, `#${n}`, state, [`implement 9:00 ${past9(minutes)}`, ...(state === "succeeded" ? [`review ${past9(minutes)} ${past9(minutes + 1)}`] : [])]);
   const usual = (runs) => stateOf({ live: liveOf({ runs }) }).lines[0].steps.map((s) => s.usual);
@@ -334,7 +334,11 @@ test("how long a station usually takes: the middle one of the visits that it fin
   assert.deepEqual(usual(five), [10, 1, null, null]);
   assert.deepEqual(usual([...five.slice(1), took(6, 1, "failed"), took(7, 1, "stopped"), took(8, 1, "running")])[0], null, "one that failed, was stopped or goes on finished nothing");
   const parts = run(9, "#9", "succeeded", ["implement 9:00 9:20", "triage 9:20 9:21", "wait 9:21 11:00", "implement 11:00 11:02", "review 11:02 11:03", "implement 11:03 11:06", "review 11:06 11:07"]);
-  assert.equal(usual([...five.slice(0, 3), parts])[0], 5, "each visit counts, and the wait for the person does not");
+  assert.equal(usual([...five.slice(0, 3), parts])[0], 9, "23 and 3: what it worked before a question belongs to what it worked after it, and the wait does not");
+  const asked = (n) => run(n, `#${n}`, "succeeded", ["implement 9:00 9:20", "wait 9:20 11:00", "implement 11:00 11:03", "review 11:03 11:04"]);
+  assert.deepEqual(usual([1, 2, 3, 4, 5].map(asked)), [23, 1, null, null], "it worked 20 minutes, asked, and worked 3 more");
+  const straightOn = (n) => run(n, `#${n}`, "succeeded", ["implement 9:00 9:20", "wait 9:20 11:00", "review 11:00 11:04"]);
+  assert.deepEqual(usual([1, 2, 3, 4, 5].map(straightOn)), [20, 4, null, null], "also where the answer was all that was missing");
   const quick = (n) => ({ ...run(n, `#${n}`, "succeeded"), stations: [{ station: "check", start: at("9:00"), end: at("9:00").replace(":00+", ":10+") }] });
   assert.equal(usual([1, 2, 3, 4, 5].map(quick))[2], 0.2);
 });
@@ -354,8 +358,8 @@ test("the way of an issue: an entry for each visit to a station, the oldest firs
   const straight = run(5, "#5", "succeeded", ["implement 9:00 9:10", "review 9:10 9:20", "check 9:20 9:21", "land 9:21 9:21"]);
   const s = stateOf({ issues: [closed(5)], live: liveOf({ runs: [straight] }) });
   assert.deepEqual(told(s), ["Implement 9:00 9:10 on", "Review 9:10 9:20 on", "Check 9:20 9:21 on", "Deliver 9:21 9:21 on"]);
-  assert.deepEqual(s.work[1], { line: "default", way: "#5", key: "#5", project: "my-app", n: 5, title: "T5", step: 1, from: ms("9:10"), to: ms("9:20"), wait: false, out: "on", why: null });
-  assert.deepEqual(way("succeeded", ["implement 9:00 9:10", "review 9:10 9:20"], { no_delivery: "unchanged" }), ["Implement 9:00 9:10 on", "Review 9:10 9:20 on"], "nothing to deliver is no failure");
+  assert.deepEqual(s.work[1], { line: "default", run: "a-0005", way: "#5", key: "#5", project: "my-app", n: 5, title: "T5", step: 1, from: ms("9:10"), to: ms("9:20"), wait: false, out: "on", why: null });
+  assert.deepEqual(way("succeeded", ["implement 9:00 9:10", "review 9:10 9:20"], { no_delivery: "unchanged" }), ["Implement 9:00 9:10 on", "Review 9:10 9:20 nothing"], "it finished, and no change came of it");
 });
 
 test("the way of an issue: a station that sent it back, and only that one", () => {
@@ -384,6 +388,7 @@ test("the way of an issue: where it failed, and where somebody or a limit stoppe
   assert.deepEqual(["failed", "stopped", "abandoned", "cancelled"].map((state) => way(state, to).at(-1)), ["Review 9:10 9:20 failed", "Review 9:10 9:20 stopped", "Review 9:10 9:20 stopped", "Review 9:10 9:20 –"], "an end that the page does not know is not guessed");
   assert.deepEqual(way("abandoned", [...to, "wait 9:20 9:30"]).slice(1), ["Review 9:10 9:20 asked", "Review waits 9:20 9:30 stopped"]);
   assert.deepEqual(way("running", [...to, "review 11:00 11:10", "check 11:10"]).slice(1), ["Review 9:10 9:20 stopped", "Review 11:00 11:10 on", "Check 11:10 now –"], "stopped for a while, and then it went on");
+  assert.deepEqual(way("running", ["implement 9:00 9:10", "review 9:40 9:50", "implement 10:20 10:30", "review 10:30"]).slice(0, 3), ["Implement 9:00 9:10 on", "Review 9:40 9:50 back", "Implement 10:20 10:30 on"], "a stop between two stations hides neither that it passed the first one nor that it went back");
   assert.deepEqual(way("running", to).at(-1), "Review 9:10 9:20 stopped", "it was told to go on, and nothing began yet");
 });
 

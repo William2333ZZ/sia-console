@@ -7,6 +7,7 @@ export const NO_LINE = "unknown";
 export const OVER = ["succeeded", "failed", "abandoned"];
 /** The stations of any work with who is at each, for a Line that the data does not describe. */
 const USUAL_STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "kernel"], ["land", "kernel"]].map(([id, who]) => ({ id, who, name: stationLabel(id), does: "" }));
+const MIN = 60_000;
 const NOT_A_STEP = ["wait", "triage", "pick"];
 const USUAL_FROM = 5; // with fewer, how long it usually takes is not known
 
@@ -33,7 +34,7 @@ export function runsIn(live, vm, pulls = {}) {
 
 /** How a Run of this state left the station that it was at last. */
 const ENDS = { succeeded: "on", failed: "failed", stopped: "stopped", abandoned: "stopped" };
-const endOf = (run) => (run.toMerge?.state === "closed" ? "stopped" : ENDS[run.state]);
+const endOf = (run) => (run.noDelivery ? "nothing" : run.toMerge?.state === "closed" ? "stopped" : ENDS[run.state]);
 
 /**
  * The way of a Run over a Line with these stations: [{ station, step, wait, from, to, out }]. docs/design.md has what `work` says of
@@ -56,8 +57,8 @@ export function visitsOf(run, steps) {
     if (!behind.includes(v.station)) behind.push(v.station);
     if (v.to === null) return;
     if (!next) v.out = endOf(run) ?? (run.state !== "running" ? null : v.wait ? "on" : "stopped");
-    else if (!v.wait && next.from !== v.to) v.out = "stopped"; // only a stop leaves a time between two visits
     else if (next.wait) v.out = "asked";
+    else if (!v.wait && next.station === v.station) v.out = "stopped"; // only a stop divides one time at a station
     else {
       // SIA's own versions are at Deliver twice: in line before their check, and after it. So an earlier station alone is not the way back.
       const onward = next.station === v.station || next.station === "land" || (v.step !== null && next.step > v.step);
@@ -68,6 +69,30 @@ export function visitsOf(run, steps) {
   return way;
 }
 
+/** Whether a station did not let it pass. */
+export const returned = (v) => v.out === "back" || v.out === "failed";
+/** The visit before the one at place `j`, when the work began once more after it: a station did not let it pass, or another Run began. Else null. */
+export const redoneAfter = (visits, j) => { const before = visits[j - 1]; return before && (returned(before) || before.run !== visits[j].run) ? before : null; };
+
+/**
+ * Each time that an issue came to the station at place `k`: { took, waited, out, why, asked, after, to }. In minutes `took` is how long the
+ * station worked and `waited` how long it stood still, both until now while it goes on. `out` is how it left, `asked` that it left so after an
+ * answer of the person, and `after` the visit after which it was here once more, or null. A question or a stop in the middle begins no new time.
+ * This is the only measure of a time at a station: what is usual there comes from it, and so does what an issue shows.
+ */
+export function roundsAt(visits, k, now) {
+  const rounds = [];
+  visits.forEach((v, j) => {
+    if (v.step !== k) return;
+    const before = visits[j - 1], after = redoneAfter(visits, j);
+    if (!before || before.step !== k || after) rounds.push({ took: 0, waited: 0, after });
+    const r = rounds.at(-1);
+    r[v.wait ? "waited" : "took"] += ((v.to ?? now) - v.from) / MIN;
+    Object.assign(r, { out: v.out, why: v.why, asked: v.wait, to: v.to });
+  });
+  return rounds;
+}
+
 const placeOf = (steps, station) => { const k = steps.findIndex((s) => s.id === station); return k < 0 ? null : k; };
 const middle = (xs) => (xs.length < USUAL_FROM ? null : xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]);
 
@@ -75,7 +100,7 @@ const middle = (xs) => (xs.length < USUAL_FROM ? null : xs.sort((a, b) => a - b)
 function usualOf(runs) {
   const worked = runs.filter((r) => r.state === "succeeded" && !r.noDelivery).map((r) => r.stations.filter((s) => s.station !== "wait").map((s) => s.ms));
   const took = middle(worked.filter((ms) => ms.length && !ms.includes(null)).map((ms) => ms.reduce((a, b) => a + b, 0)));
-  return took === null ? null : Math.max(1, Math.round(took / 60_000));
+  return took === null ? null : Math.max(1, Math.round(took / MIN));
 }
 
 /**
@@ -90,9 +115,9 @@ export function linesOf(live, vm, runs) {
   const onLine = Map.groupBy([...runs.values()].filter((r) => !r.picking), forRun);
   const stationsOf = (id) => (id === KERNEL_LINE ? USUAL_STATIONS : known.find((k) => k.id === id)?.l.stations ?? []);
   const lineWith = (line, stations) => {
-    const mine = onLine.get(line.id) ?? [], finished = mine.flatMap((r) => visitsOf(r, stations)).filter((v) => !v.wait && ["on", "back"].includes(v.out));
-    const usual = (id) => { const ms = middle(finished.filter((v) => v.station === id).map((v) => v.to - v.from)); return ms === null ? null : Math.round(ms / 6000) / 10; };
-    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }) => ({ id, name: name.charAt(0).toUpperCase() + name.slice(1), does: orNull(does), usual: usual(id), own: who === "kernel", judges: who === "reviewer" })) };
+    const mine = onLine.get(line.id) ?? [], ways = mine.map((r) => visitsOf(r, stations));
+    const usual = (k) => { const took = middle(ways.flatMap((way) => roundsAt(way, k)).filter((r) => ["on", "back"].includes(r.out)).map((r) => r.took)); return took === null ? null : Math.round(took * 10) / 10; };
+    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }, k) => ({ id, name: name.charAt(0).toUpperCase() + name.slice(1), does: orNull(does), usual: usual(k), own: who === "kernel", judges: who === "reviewer" })) };
   };
   return {
     all: [

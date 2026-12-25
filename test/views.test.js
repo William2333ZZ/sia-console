@@ -219,6 +219,31 @@ test("the floor: each issue at its station, what comes in, what came off, and a 
   for (const [, tag] of html.matchAll(/<li class="piece[^"]*" ([^>]*)>/g)) assert.match(tag, /data-saw="[^"]+"/, "a piece carries what the person saw");
 });
 
+test("the numbers of a Line count what is known: 30+ where there may be more, and ? where nothing is", () => {
+  const GAP = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], LOCKED = [{ what: "approvals", project: null, text: "SIA's approvals could not be read.", since: null }];
+  const [next, out] = [queued(3, on("website")), Array.from({ length: 30 }, (_, k) => done(k + 10, on("website")))], busy = working(2, on("website", { step: 0 }));
+  const both = (issues, mine = {}, more = {}) => {
+    const s = floor([busy, ...issues], [], { projects: [{ ...PAGES["my-app"], ...mine }, PAGES.other], ...more }), line = LINE("website").exec(at(s, "#/lines").html)[0];
+    const [, up] = /<li class="stop in">.*?aria-label="([^"]*)"/s.exec(line), end = /<li class="stop out">.*?<\/li>/s.exec(line)[0];
+    return [words(/<a class="count".*?<\/a>/s.exec(line)[0]), up, words(/<b class="count">.*?<\/b>/s.exec(end)[0])];
+  };
+  assert.deepEqual(both([next, ...out]), ["1", "1 up next on Website", "30"]);
+  assert.deepEqual(both([]), ["0", "0 up next on Website", "0"]);
+  assert.deepEqual(both([next, ...out], { closedSince: min(300) }), ["1", "1 up next on Website", "30+ At least 30"], "of what closed, the list reaches back 5 hours");
+  assert.deepEqual(both([next, ...out], { closedSince: min(1500) }), ["1", "1 up next on Website", "30"], "25 hours are enough");
+  assert.deepEqual(both([next, ...out], { whole: null }), ["1+", "At least 1 up next on Website", "30+ At least 30"], "one project could not be read, and the other has some");
+  assert.deepEqual(both([], { whole: null }), ["?", "Not known how many are up next on Website", "? Not known how many"]);
+  assert.deepEqual(both([], {}, { work: null, workWhole: null }), ["?", "Not known how many are up next on Website", "? Not known how many"], "without the records nobody knows what SIA finished");
+  assert.deepEqual([both([], {}, { trouble: GAP })[2], both([next], {}, { trouble: LOCKED })[1]], ["? Not known how many", "At least 1 up next on Website"]);
+  const quiet = (more) => words(LINE("website").exec(at(floor([next, ...out], [], more), "#/lines").html)[0]);
+  assert.match(quiet({}), /Nothing on it\. 1 up next, 30 finished since yesterday\.$/);
+  const unread = { projects: [{ ...PAGES["my-app"], whole: null }, PAGES.other] };
+  assert.match(quiet(unread), /Nothing on it\. At least 1 up next, at least 30 finished since yesterday\.$/);
+  const page = (issues) => at(floor([busy, ...issues], wayOf(2, ["0 8 now"], on("website")), unread), "#/line/website").says;
+  assert.match(page([next]), /The Last Hour At least 1 up next, 1 on it now/);
+  assert.match(page([]), /The Last Hour Not known how many are up next, 1 on it now/);
+});
+
 test("the floor: more than four at one station are folded, and how many of them wait is said", () => {
   const many = [...Array.from({ length: 5 }, (_, k) => failed(k + 1, on("website", { step: 0 }))), working(7, on("website")), working(8, on("website"))], s = floor(many, []);
   assert.match(at(s, "#/lines").says, /Implement 5 wait for you .*Title 3 Did not work my-app, \d+ min 4 more, 2 for you/);
@@ -229,9 +254,9 @@ test("not known, none yet and none lately are three things on the floor and on t
   const GAP = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], older = { workWhole: false };
   const both = (more) => { const s = floor([], [], more); return [words(LINE("texts").exec(at(s, "#/lines").html)[0]), at(s, "#/line/texts").says]; };
   for (const [more, row, record, hours] of [
-    [{}, /Nothing on it\. Nothing came off it yet\./, /Nothing came off this Line yet\./, /Nothing was on this Line yet\./],
-    [older, /Nothing on it\. Nothing came off it lately\./, /Nothing came off this Line lately\./, /Nothing was on this Line lately\./],
-    [{ work: null, workWhole: null }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
+    [{}, /Nothing on it\. Nothing came off it yet\./, /No change came off this Line yet\./, /Nothing was on this Line yet\./],
+    [older, /Nothing on it\. Nothing came off it lately\./, /No change came off this Line lately\./, /Nothing was on this Line lately\./],
+    [{ work: null, workWhole: null }, /Not known what is on it\. Not known how many are up next\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
     [{ trouble: GAP }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
   ]) { const [onFloor, page] = both(more); assert.match(onFloor, row); assert.match(page, record); assert.match(page, hours); }
   const today = (more) => at(floor([queued(3)], [], { settings: { ...stateOf().settings, lastVisit: min(600) }, ...more }), "#/").says;
@@ -247,13 +272,13 @@ test("a Line whose stations are not known still has its work, and one whose stat
   for (const x of [at(s, "#/lines").says, at(s, "#/lines").phone]) assert.match(x, /This Line's own file cannot be read\. .*On the Line Title 2 my-app, 8 min/);
   assert.match(at(s, "#/line/website").says, /On It Now Title 2 my-app, 8 min Ask for a Change to This Line… Stations|On It Now Title 2 my-app, 8 min Stations Ask for a Change to This Line… This Line's own file cannot be read\./);
   const lost = floor([working(2, on("website", { step: null }))], wayOf(2, ["0 9 8 on", "? 8 now"], on("website")));
-  for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station (this one|one of them) stands is not known[.:] Title 2/, hash);
+  for (const hash of ["#/lines", "#/line/website"]) assert.match(at(lost, hash).says, /At which station this one stands is not known\. Title 2/, hash);
   assert.match(at(lost, "#/i/#2").says, /Implement, passed 1 min Review, to come .*At which station it stands now is not known\./);
 });
 
 test("with one Line in the home, Lines is the page of that Line", () => {
   const { says, html } = at(stateOf(), "#/lines");
-  assert.match(says, /Default Line Any change\. .*Of the last 2, 1 went back and came through, and 1 did not work\. Usually 12 min\. The Last Hour 2 up next, 4 on it now/);
+  assert.match(says, /Default Line Any change\. .*Of the last 2, 1 needed another try, and 1 did not work\. Usually 12 min\. The Last Hour 2 up next, 4 on it now/);
   assert.match(html, /<a href="#\/lines" aria-current="page">/);
   assert.doesNotMatch(html, /data-do="back0"/);
   assert.match(at(floor([], []), "#/line/texts").html, /<a href="#\/lines" aria-current="page">[\s\S]*data-do="back0" data-go="#\/lines"/, "one of several leads back to all");
@@ -269,8 +294,48 @@ test("the page of a Line: how it did, its last hours in words, what each station
   assert.doesNotMatch(says, /Usually Not known|null/);
   const long = Array.from({ length: 8 }, (_, k) => k), asked = works(...long.map((k) => wayOf(k + 20, [`0 ${k + 100} ${k + 90} on`, `1 ${k + 90} ${k + 80} back`, `0 ${k + 80} ${k + 70} on`, `1 ${k + 70} ${k + 60} asked`, `1w ${k + 60} ${k + 20} on`, `2 ${k + 20} ${k + 19} on`], { key: null })));
   const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
-  assert.match(busy, /Of the last 8, 8 went back and came through\. Usually 31 min, and then 40 min until your yes\./);
+  assert.match(busy, /All of the last 8 needed another try\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("every issue that stands on a Line is on its page by name, with what it waits for, whether a station has worked on it or not", () => {
+  const asks = question(1, {}, { since: min(1), begun: min(30) }), begins = failed(4, { since: min(9), step: 0 }), moves = working(5, { step: 1 });
+  const page = (issues, work) => at(stateOf({ projects: [project("my-app")], issues, work }), "#/line/default");
+  const hours = page([asks, begins, moves], wayOf(5, ["0 20 8 on", "1 8 now"])); // no record has a visit of the first two
+  for (const says of [hours.says, hours.phone]) assert.match(says, /3 on it now .*Review Title 5 8 min .*At Implement Title 1 Question, 1 min Title 4 Did not work, 9 min/);
+  assert.match(page([asks, begins, moves], wayOf(5, ["0 8 now"])).says, /Implement Title 5 .*Also at Implement Title 1 Question, 1 min Title 4 Did not work, 9 min/, "beside the one in the hours");
+  assert.match(page([asks, moves], []).says, /On It Now .*Nothing moved in the last 24 hours\. At Implement Title 1 Question, 1 min At Review Title 5/, "where there are no hours to draw");
+
+  const many = Array.from({ length: 20 }, (_, k) => failed(k + 20, { since: min(k + 20), begun: min(k + 40), step: 0 }));
+  const { html, says } = page([...many, begins, moves], works(wayOf(5, ["0 20 8 on", "1 8 now"]), ...many.map((i) => wayOf(i.n, [`0 ${i.n + 20} ${i.n} failed`]))));
+  for (const i of [...many, begins]) assert.match(says, new RegExp(`${i.title} Did not work, `), i.title);
+  const [, to] = /data-do="jump" data-to="([^"]*)"[^>]*>20 more wait for you</.exec(html);
+  assert.ok(html.split(`data-key="${to}"`)[1].includes("Title 4<"), "the count leads to them");
+});
+
+test("the record of a Line in words: each group once, and none that nothing is in", () => {
+  const way = (n, visits, more) => wayOf(n, visits, { key: null, ...more }), end = ["1 40 30 on", "2 30 29 on"], fine = (n) => way(n, ["0 50 40 on", ...end]);
+  const again = (n) => way(n, ["0 60 50 on", "1 50 45 back", "0 45 40 on", ...end]), asked = (n) => way(n, ["0 60 55 asked", "0w 55 45 on", "0 45 40 on", ...end]), bad = (n) => way(n, ["0 50 40 failed"]);
+  const says = (...all) => /(?:Of the|All of the|The) last .*?\.|No change .*?\./.exec(at(stateOf({ issues: [], work: works(...all) }), "#/line/default").says)?.[0];
+  assert.equal(says(...[1, 2, 3, 4].map(fine), again(5), again(6), asked(7), bad(8)), "Of the last 8, 4 went straight through, 2 needed another try, 1 needed your answer, and 1 did not work.");
+  assert.equal(says(fine(1), asked(2)), "Of the last 2, 1 went straight through, and 1 needed your answer.");
+  assert.equal(says(fine(1), fine(2), fine(3)), "All of the last 3 went straight through.");
+  assert.deepEqual([fine(1), again(1), asked(1), bad(1)].map((x) => says(x)), ["The last issue went straight through.", "The last issue needed another try.", "The last issue needed your answer.", "The last issue did not work."]);
+  assert.equal(says(way(1, ["0 60 50 nothing"])), "No change came off this Line yet.", "one that needed none is no part of it");
+});
+
+test("what did not pass a station lately: a Run that failed while it waited did not work, and nobody sent it back", () => {
+  const says = (visits) => at(stateOf({ issues: [], work: wayOf(4, visits, { key: null }) }), "#/line/default").says;
+  assert.match(says(["0 30 20 on", "1 20 10 asked", "1w 10 4 failed"]), /Did not pass lately .*Title 4 did not work, 4 min ago/);
+  assert.match(says(["0 30 20 on", "1 20 10 asked", "1w 10 4 back", "0 4 3 on", "1 3 2 on", "2 2 1 on"]), /Did not pass lately .*Title 4 went back after your answer, 4 min ago/);
+});
+
+test("how long an issue is at its station: all of it that was worked, without the wait, and late only by that", () => {
+  const steps = STEPS.map((x) => ({ ...x, usual: x.own ? 1 : 10 })), i = working(5, { step: 0, since: min(200), begun: min(200), stepSince: min(3) });
+  const page = (visits, hash) => at(stateOf({ issues: [i, queued(6)], lines: [line("default", { steps })], work: wayOf(5, visits) }), hash).says.replaceAll("\u00a0", " ");
+  const asked = ["0 200 180 asked", "0w 180 3 on", "0 3 now"], quick = ["0 200 197 asked", "0w 197 3 on", "0 3 now"];
+  for (const [hash, late] of [["#/line/default", /Title 5 23 min, usually 10 min/], ["#/i/#5", /Implement, now 23 min, usually 10 min/], ["#/", /Title 5 .*Longer than usual/]]) assert.match(page(asked, hash), late, hash);
+  for (const [hash, fine] of [["#/line/default", /Title 5 6 min/], ["#/i/#5", /Implement, now 6 min/], ["#/", /Title 5 .*About 15 min left/]]) { assert.match(page(quick, hash), fine, hash); assert.doesNotMatch(page(quick, hash), /usually 10 min|Longer than usual/, hash); }
 });
 
 test("a change to a Line is asked for as an issue of SIA itself; where the home has no place for that, it says so and offers nothing", () => {
@@ -289,8 +354,14 @@ test("the sheet for a Line's change names the Line, says what makes the change, 
   const s = floor([], []), a = { text: "Look at the page on a phone too.", project: SIA_ITSELF, line: { id: "website", name: "Website" } }, html = sound(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a } })));
   assert.match(words(html), /Ask for a Change to “Website” .*For SIA itself The change goes over the Line Website, SIA itself, like any other\. .*In short Website: Look at the page on a phone too/);
   assert.doesNotMatch(html, /data-in="askProject"/);
-  assert.equal(over.asking(s, a).title, "Website: Look at the page on a phone too");
-  assert.deepEqual([over.asking(s, { ...a, text: "Website changes need a phone" }).title, over.asking(s, { ...a, title: "Mine" }).title, over.asking(s, { text: a.text, project: "my-app" }).title], ["Website changes need a phone", "Mine", "Look at the page on a phone too"], "named once, and what the person wrote stays");
+  const title = (more) => over.asking(s, { ...a, ...more }).title, card = (title) => ({ card: { id: "c", title, body: "The Website is slow.", was: { title, body: "" } }, asked: a.text });
+  assert.equal(title(), "Website: Look at the page on a phone too");
+  assert.equal(over.asking(s, { text: a.text, project: "my-app" }).title, "Look at the page on a phone too");
+  assert.equal(title({ line: { id: "forms", name: "forms" }, text: "The forms of the office" }), "forms: The forms of the office", "the same word in the wish does not name the Line");
+  assert.equal(title({ text: "Website changes need a phone" }), "Website: Website changes need a phone");
+  assert.deepEqual([title({ title: "Mine" }), title(card("Mine"))], ["Website: Mine", "Website: Mine"], "also in front of what the person or SIA wrote");
+  assert.deepEqual([title({ title: "Website: Mine" }), title(card("Website: Mine"))], ["Website: Mine", "Website: Mine"], "and once");
+  for (const more of [{ title: "Mine" }, { title: "Website: Mine" }, card("Mine"), card("Website: Mine")]) assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a, ...more } }))), /In short Website: Mine (Done when|The issue)/, "what will be sent is in sight");
   assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "b", text: "", project: "" }, asides: [{ id: "a", ...a }] }))), /You did not send “Look at the page on a phone too\.” yet/);
 });
 
