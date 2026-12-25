@@ -100,6 +100,13 @@ test("the records that show a move win over it", () => {
   assert.equal(one(after(stateOf([issue(1, "done")]), [move("drop", "#1")]), "#1").state, "done");
 });
 
+test("a yes to go on stays shown until the records of that Run follow", () => {
+  const was = issue(1, "suggested", { held: 5, partWay: 3 });
+  const now = (state, partWay) => pick(one(after(stateOf([issue(1, state, { partWay })]), [move("accept", "#1", { id: 7, phase: "sent", was })]), "#1"), "state", "move");
+  assert.deepEqual([now("needs", 3).state, now("needs", 3).move.id], ["working", 7], "SIA took the yes, and the Run still reads as stopped");
+  assert.deepEqual([now("working", null), now("needs", 4)], [{ state: "working", move: null }, { state: "needs", move: null }]);
+});
+
 test("the line after a move: to the front, out of it, and into it", () => {
   const s = stateOf([issue(1, "queued"), issue(2, "queued", { first: 5 }), issue(3, "queued"), issue(4, "queued", { waitsFor: "Waits for #3" }), issue(5, "suggested")]);
   const line = (...moves) => keys(queued(after(s, moves)));
