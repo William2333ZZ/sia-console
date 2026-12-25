@@ -461,6 +461,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
+      "changes": [],                    // of a request to change an Order: { under, out, put }, what goes out and comes in under a heading
       "parts": [],                      // of a request: { title, text }, what a yes is for, without the reason, which is in `why`
       "own": ["…"],                     // SIA's own lines around it: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the

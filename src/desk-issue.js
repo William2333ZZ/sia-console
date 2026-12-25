@@ -43,7 +43,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, changes: [], parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */

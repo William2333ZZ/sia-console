@@ -153,6 +153,30 @@ test("what SIA proposes: its reason comes first, then what a yes is for, then th
   assert.match(bare("#/i/#2"), /May SIA start this\? SIA chose it as its next work\. What SIA Would Do/);
 });
 
+test("the copy for SIA's programs stands folded under the text, and nobody's reading time counts it", () => {
+  const words = "It makes the list faster. ".repeat(200), order = `## Deliverable\n${words}\n\n## Order draft (original)\n\`\`\`json\n{ "deliverable": "${words.repeat(3)}" }\n\`\`\``;
+  const minutes = (html) => Number(/Read All, about (\d+) minutes/.exec(html)[1]), alone = minutes(at(stateOf({ issues: [suggested(3, { ask: order.split("\n\n## Order")[0] })] }), "#/i/#3").says);
+  const start = { ...mayStart(2, { ask: order }), need: { ...mayStart(2).need, whole: order, parts: [{ title: "The whole Order", text: order }] } };
+  for (const [i, hash] of [[suggested(3, { ask: order }), "#/i/#3"], [start, "#/i/#2"]]) {
+    const { says, html } = at(stateOf({ issues: [i] }), hash);
+    assert.equal(minutes(says), alone);
+    assert.match(html, /<details class="fold" data-key="copy[^"]*" ><summary>.*?Copy for SIA’s Programs.*?<\/summary><pre[^>]*>\{ &#34;deliverable/s);
+  }
+});
+
+test("a change of an Order: what goes out and what comes in stand above the choices, and the whole new text waits closed", () => {
+  const after = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`, changes = [{ under: "Deliverable", out: "Sort <b> by name.", put: "Sort by age." }, { under: "Deliverable", out: "No page.", put: null }, { under: null, out: null, put: "- For two people." }];
+  const page = (more) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${after}`, parts: [{ title: "The whole Order after the change", text: after }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, ...more })] }), "#/i/#1");
+  const { says, html } = page({ changes });
+  assert.match(says, /Change this approved Order\? Names repeat\. What Would Change SIA compared the two texts Deliverable Taken out Sort <b> by name\. Put in Sort by age\. Taken out No page\. Put in For two people\. The Order After the Change about 5 minutes .*Accept Reject/);
+  assert.match(html, /<del><div[^>]*><p>Sort &#60;b&#62; by name\.<\/p><\/div><\/del>.*<ins><div[^>]*><p>Sort by age\.<\/p><\/div><\/ins>/);
+  assert.match(html, /<details class="fold" data-key="all[^"]*" ><summary>.*?The Order After the Change/s);
+  assert.match(page({ changes: [{ under: null, out: null, put: after }, ...Array(7).fill(changes[1])] }).says, /Put in Deliverable It makes .* Read All, about 5 minutes( Deliverable)? Taken out No page\..* Show 2 More The Order After the Change/, "the choices stay in sight");
+  const before = page({});
+  assert.doesNotMatch(before.says, /What Would Change/);
+  assert.match(before.says, /The Order After the Change Deliverable It makes .* Read All, about 5 minutes Accept Reject/, "a SIA that does not compare them");
+});
+
 test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [working(5)] }), "#/").says, /Nothing Waits for You Nearest to its end is Title 5/);
   const blind = at(stateOf({ issues: [], trouble: [{ what: "inbox", project: null, text: "What waits for you could not be read: no", since: null }] }), "#/").says;

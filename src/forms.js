@@ -56,30 +56,44 @@ export function questionOf(item) {
   return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null, whole: joined(said), own };
 }
 
+const SWAP = /^(Taken out|Put in)(?: under “(.*)”)?$/;
+/** What the change of an approved Order takes out and puts in, as SIA compares the two texts itself: { changes: [{ under, out, put }], parts }, the parts without it. */
+function changesIn(all) {
+  const changes = [], parts = [];
+  for (const part of all) {
+    const [, says, under = null] = SWAP.exec(part.title) ?? [], last = changes.at(-1);
+    if (!says) parts.push(part);
+    else if (says === "Put in" && last?.put === null && last.under === under) last.put = part.text;
+    else changes.push({ under, out: null, put: null, [says === "Put in" ? "put" : "out"]: part.text });
+  }
+  return { changes, parts };
+}
+
 const SAYS_MARKED = /\s*The text with a border [^│]*$/;
 /**
- * A request of the inbox, which takes a yes or a no: { why, parts, whole, own }. SIA begins with why it asks, and what a yes and a no do,
- * up to the first empty line. Then it announces each text of an agent's in the line before it: that is a part, { title, text }. `own` is all
- * that SIA says itself, and `whole` all of the agents' words. `why` is the part that SIA announces as the reason, or else the one that the
+ * A request of the inbox, which takes a yes or a no: { why, changes, parts, whole, own }. SIA begins with why it asks, and what a yes and a no do,
+ * up to the first empty line. Then it announces each text of an agent's in the line before it: that is a part, { title, text }. `changes` is
+ * what a change takes out and puts in, for each heading; [] where SIA does not say it. `own` is all that SIA says itself, without its own
+ * headings, and `whole` all of the agents' words. `why` is the part that SIA announces as the reason, or else the one that the
  * first part has in its form, and it is not in the parts again. A request without an agent's words is `why` as it is, and so is one where
  * SIA did not mark them.
  */
 export function requestOf({ text, marked }) {
   const cut = marked ? text.indexOf("\n\n") : -1;
-  if (cut < 0) return { why: text, parts: [], whole: text, own: [] };
+  if (cut < 0) return { why: text, changes: [], parts: [], whole: text, own: [] };
   const own = text.slice(0, cut).split("\n"), body = text.slice(cut + 2), lines = body.split("\n"), found = [], theirs = (k) => k in lines && BORDER.test(lines[k]);
   lines.forEach((l, k) => {
     const says = l.replace(SAYS_MARKED, "").trim();
     if (theirs(k)) { if (!found.length) found.push({ title: null, lines: [] }); found.at(-1).lines.push(l.replace(BORDER, "")); }
     else if (says && theirs(k + 1)) found.push({ title: says.replace(/[.:]$/, ""), lines: [] });
-    else if (says) own.push(says);
+    else if (says && !says.endsWith(":")) own.push(says);
     else found.at(-1)?.lines.push("");
   });
-  if (!found.length) return { why: body, parts: [], whole: body, own: text.slice(0, cut).split("\n") };
-  const parts = found.map((x) => ({ title: x.title, text: joined(x.lines) })), whole = parts.map((x) => x.text).join("\n\n");
-  if (/^Why /.test(parts[0].title)) return { why: orNull(parts[0].text), parts: parts.slice(1), whole, own };
+  if (!found.length) return { why: body, changes: [], parts: [], whole: body, own: text.slice(0, cut).split("\n") };
+  const { changes, parts } = changesIn(found.map((x) => ({ title: x.title, text: joined(x.lines) }))), whole = parts.map((x) => x.text).join("\n\n");
+  if (/^Why /.test(parts[0].title)) return { why: orNull(parts[0].text), changes, parts: parts.slice(1), whole, own };
   const { why, rest } = proposalOf(parts[0].text);
-  return { why, parts: [{ ...parts[0], text: rest }, ...parts.slice(1)], whole, own };
+  return { why, changes, parts: [{ ...parts[0], text: rest }, ...parts.slice(1)], whole, own };
 }
 
 /** A text around one of its headings: [the lines before it, the lines under it, the lines after those], or null without it. */
@@ -126,6 +140,16 @@ export function noteOf(note) {
 export function proposalOf(text) {
   const [before, why, after] = around(text ?? "", "Why") ?? [[], [], []];
   return joined(why) && !joined(before) ? { why: joined(why), rest: joined(after) } : { why: null, rest: text };
+}
+
+const COPY = /^## Order (?:\u8349\u7a3f\u539f\u6587|draft \(original\))\s*$/; // SIA wrote it in Chinese first, and those issues are still there
+/**
+ * SIA ends the text of an issue that it proposed with its own draft, as data for its programs: { text, copy }, the text without it, and the
+ * draft. `copy` is null where there is none. A later change to the text is not in it.
+ */
+export function copyOf(whole) {
+  const lines = (whole ?? "").trimEnd().split("\n"), at = lines.findLastIndex((l) => COPY.test(l));
+  return at < 0 || lines[at + 1] !== "```json" || lines.at(-1) !== "```" ? { text: whole, copy: null } : { text: joined(lines.slice(0, at)), copy: joined(lines.slice(at + 2, -1)) };
 }
 
 /**
