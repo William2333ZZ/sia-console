@@ -15,11 +15,14 @@ const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shap
 const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
 
 const yesOrNo = (v) => typeof v === "boolean", texts = (v) => Array.isArray(v) && v.every(text);
-const oneOf = (...all) => (v) => all.includes(v), how = oneOf("stays", "out", "in");
-/** What a request changes in an approved Order: SIA's comparison with the text that was approved, and with the one that stands there now when that is another one. */
-const compared = listOf({ of: oneOf("approved", "now"), says: texts, whole: yesOrNo, parts: listOf({ under: texts, how, was: (v) => v === null || texts(v), pieces: listOf({ how, text }) }) });
+const oneOf = (...all) => (v) => all.includes(v), some = (is) => (v) => is(v) && v.length > 0;
+/** One line of an Order, by the words in it that stay, go out or come in. One that may fold has only words that stay, and only an empty line has an empty piece. */
+const pieces = some(listOf({ how: oneOf("stays", "out", "in"), text: (v) => text(v) && !/[\r\n]/.test(v) }));
+const line = (v) => fits(v, { far: yesOrNo, pieces }) && (!v.far || v.pieces.every((x) => x.how === "stays")) && (v.pieces.length === 1 || v.pieces.every((x) => x.text));
+/** What a request changes in an approved Order: SIA's comparison with the text that was approved, and with the one that stands there now when that is another one. Without lines it says why. */
+const compared = (v) => fits(v, { of: oneOf("approved", "now"), says: texts, lines: (all) => Array.isArray(all) && all.every(line) }) && v.says.length + v.lines.length > 0;
 const INBOX = {
-  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe(yesOrNo), change: maybe((v) => v === null || (compared(v) && v.length > 0)) }),
+  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe(yesOrNo), change: maybe((v) => v === null || some((all) => Array.isArray(all) && all.every(compared))(v)) }),
   handed_up: listOf({ number, at: text, by: text, text }),
 };
 

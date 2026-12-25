@@ -377,21 +377,24 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.ok(filled > .8, `only ${Math.round(filled * 100)} % of the line`);
   });
 
-  it("a request to change an Order: all that changes is in sight at every width, and the button in a long part opens the rest and keeps the focus", async () => {
-    const far = "word".repeat(120), entries = (from, to) => Array.from({ length: to - from + 1 }, (_, k) => `- Entry ${from + k}.`).join("\n"), piece = (how, text) => ({ how, text });
-    const change = [{ of: "approved", says: [], whole: true, parts: [
-      { under: ["Done when"], how: "stays", was: null, pieces: [piece("stays", `${entries(1, 30)}\n${far} `), piece("out", `${far}out`), piece("in", ` ${far}in\n\t\t\t\t- ${far}`), piece("stays", `\n${entries(31, 60)}`)] },
-      { under: [far, `<b>${far}</b>`], how: "stays", was: [far], pieces: [piece("stays", "It stays.")] }, { under: ["Notes"], how: "out", was: null, pieces: [piece("out", far)] }] }];
+  it("a request to change an Order: each line is in sight at every width, and the button over the lines that stay opens them and keeps the focus", async () => {
+    const far = "word".repeat(120), line = (...pieces) => ({ far: false, pieces: pieces.map(([how, text]) => ({ how, text })) });
+    const change = [{ of: "approved", says: [], lines: [...Array.from({ length: 25 }, (_, k) => ({ ...line(["stays", `- Entry ${k}.`]), far: true })), line(["stays", `## ${far}`]), line(["out", ""]), line(["in", `\t\t\t\t- ${far}`]),
+      line(["stays", `<b>${far}</b> `], ["out", `${far}.`], ["in", "    "], ["stays", far]), line(["stays", ""]), line(["out", `# ${far}`]), line(["out", "\u202e".repeat(200)]), line(["stays", "It stays."])] }];
     const p = await open({ hash: "#/i/%235", sia: { items: [{ number: 14, kind: "approval", approval: "change", run: "a-0005", order: "#5", about: "Change this approved Order?", text: "Why.", triage: "", change }] } });
     await p.sees("What Would Change");
+    const boxes = (which) => p.evaluate(`[...document.querySelectorAll(${JSON.stringify(which)})].map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.width > 20 && r.height > 8 && e.innerText.trim(); })`);
     for (const [w, h, room] of [[1440, 900, "mac"], [1024, 768, "mac"], [768, 1024, "pad"], [375, 812, "phone"]]) for (const look of ["light", "dark"]) {
       await p.size(w, h);
       await p.look(look);
       await p.until(`document.documentElement.dataset.room === "${room}"`);
       assert.deepEqual(await p.evaluate(tooWide(w)), [], `${w} ${look}`);
-      assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".how")].map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.width > 20 && r.height > 8 && e.innerText.trim(); })`), ["Taken out", "Put in", "Put in", "Moved", "Taken out"], `${w} ${look}`);
+      assert.deepEqual(await boxes(".how"), ["Taken out", "Put in", "Taken out", "Put in", "Taken out"], `${w} ${look}`);
+      assert.deepEqual(await boxes("small.sign"), ["empty line", "4 blanks"], `${w} ${look}`);
+      assert.equal((await boxes(".lines :is(p, h3):not(:empty)")).filter(Boolean).length, 7, `${w} ${look}`);
     }
     await p.size(1440, 900);
+    await p.until(`document.documentElement.dataset.room === "mac"`);
     await p.click("text=Show 25 Lines That Stay");
     await p.sees("Entry 17.");
     assert.equal(await p.evaluate("document.activeElement.innerText"), "Show Less");

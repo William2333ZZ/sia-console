@@ -134,7 +134,7 @@ test("may SIA start this: a question with two choices, all of SIA's words, and n
   assert.deepEqual([asks("Change this approved Order? #2 “A list?”"), asks("Approve this Order, split from spec #2? #4 “A list”")], ["Change this approved Order?", "Approve this Order, split from spec #2? #4 “A list”"], "the page names the Order itself, but no other one");
   assert.deepEqual(pick(ask({ approval: "spec", about: "a spec" }).need, "text", "options"), { text: "a spec", options: ["Accept", "Reject"] });
   assert.deepEqual(pick(ask({ approval: null, about: "" }).need, "text", "options"), { text: "Item 15", options: ["Accept", "Reject"] }, "from a SIA that does not say what it is for");
-  const change = [{ of: "approved", says: [], whole: true, parts: [{ under: ["Done when"], how: "stays", was: null, pieces: [{ how: "out", text: "- It prints." }] }] }];
+  const change = [{ of: "approved", says: [], lines: [{ far: false, pieces: [{ how: "out", text: "- It prints." }] }] }];
   assert.deepEqual([ask({ approval: "change", change }).need.change, ask().need.change ?? null], [change, null], "what SIA says of a change goes through as it is");
   const damaged = ask({ damaged: true });
   assert.deepEqual([damaged.can, damaged.need.options, damaged.need.item.takes], [[], [], []], "SIA takes no answer to it");

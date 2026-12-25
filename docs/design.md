@@ -407,9 +407,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - A marked request begins with SIA's own lines, up to the first empty one. They stand beside it too. Then SIA announces each text of
   an agent's in the line before it. The page shows each as a part under a heading, without a block, and the reason before all: the part
   that SIA announces with "Why", or the `## Why` that the first one begins with. Without a reason, the page says how SIA came to it.
-- What a request changes in an approved Order stands in the item's `change`, as SIA compared the texts itself. The page finds no change
-  by itself. It draws each part above the choices as it was written, with what goes out and comes in in its place. That never folds. A
-  long stretch that stays does. While `whole` is false, all of the new text stands open below.
+- What a request changes in an approved Order stands in the item's `change`: both texts in one, line by line, as SIA compared them. The
+  page draws each line above the choices, as it was written. Only a line that SIA calls `far` may fold, and the page never judges one.
+  Without lines, `says` tells why, and all of the new text stands open below.
 - An item without `marked` is from an older SIA. An agent can write a "│ " there itself, so nothing is told apart: the item is
   shown as it is.
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
@@ -464,9 +464,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"], "lean": "…",    // lean: what SIA would take
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
-      "change": null,                   // of a request to change an Order: [{ of, says, whole, parts }], with the text "approved" and the
-                                        // one "now". parts: { under, how, was, pieces: [{ how, text }] }, its headings, whether it
-                                        // "stays", or goes "out" or "in", the headings before. whole: false if it is not enough
+      "change": null,                   // of a request to change an Order: [{ of, says, lines }], with the text "approved" and the one
+                                        // "now". lines: { far, pieces: [{ how, text }] }. how: the words "stays", go "out" or come
+                                        // "in". far: nothing changes in its part of the Order. says: SIA's words on it
       "parts": [],                      // of a request: { title, text }, what a yes is for, without the reason, which is in `why`
       "own": ["…"],                     // SIA's own lines around it: why it asks, and what an answer does
       "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the

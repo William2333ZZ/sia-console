@@ -515,28 +515,26 @@ a.count:hover { background: var(--violet-soft); }
 .folded { max-height: 8.5rem; overflow: hidden; mask-image: linear-gradient(#000 60%, transparent); }
 .why.folded { max-height: 4rem; }
 /* A change of an Order: what comes in has a ground, what goes out a line through it. Both say so in words, in the margin or before the words of a line. */
-.part { --told: 4.75rem; margin: var(--s-md) 0 0 var(--told); }
-.part + .part { margin-top: var(--s-xl); }
-.part + .note { margin-top: var(--s-lg); }
-.part p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.part > p { color: var(--ink-2); }
-.part p:empty { height: .6lh; }
-.part .item { --mark: calc(var(--deep) * .28em + .72em); padding-left: var(--mark); text-indent: calc(-1 * var(--mark)); }
-.part h3 { font: var(--t-strong); overflow-wrap: anywhere; margin-bottom: var(--s-xxs); }
-.part h3 small { display: inline-block; margin-left: var(--s-sm); }
-.part i { color: var(--ink-2); }
-.part h3 .icon, .block p .icon { width: .625rem; height: .625rem; margin-inline: var(--s-xs); color: var(--ink-2); }
-.part :is(del, ins) { color: var(--ink); unicode-bidi: isolate; }
-.part del { text-decoration: line-through var(--ink-2) 1px; }
-.part ins { text-decoration: none; }
-.part ins, .block:not(del) { background: var(--fill-2); border-radius: var(--r-xs); }
+.lines { --told: 4.75rem; margin: var(--s-md) 0 0 var(--told); }
+.lines :is(p, h3) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lines h3 { font: var(--t-strong); }
+.lines > p { color: var(--ink-2); }
+.lines p:empty { height: .6lh; }
+.lines .item { --mark: calc(var(--deep) * .28em + .72em); padding-left: var(--mark); text-indent: calc(-1 * var(--mark)); }
+.lines :is(del, ins) { color: var(--ink); unicode-bidi: isolate; }
+.lines del { text-decoration: line-through var(--ink-2) 1px; }
+.lines ins { text-decoration: none; background: var(--fill-2); border-radius: var(--r-xs); }
+.lines :is(p, h3) > :is(ins, del):not(:first-child) { margin-left: var(--s-xs); }
 .block { display: block; position: relative; margin: var(--s-xxs) calc(-1 * var(--s-sm)); padding: var(--s-xxs) var(--s-sm); }
-.how { display: inline-block; text-indent: 0; white-space: normal; }
-.part p :is(ins, del) + :is(ins, del) { margin-left: var(--s-xs); }
-.part p .how { margin-right: var(--s-xs); padding: 0 var(--s-xs); font: var(--t-tiny); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); } /* no text can draw a frame */
+.how, .sign, .gap { display: inline-block; text-indent: 0; }
+.how { white-space: normal; }
+.lines .sign, .lines :is(p, h3) .how, [data-room=phone] .block > .how { padding: 0 var(--s-xs); font: var(--t-tiny); color: var(--ink-2); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); } /* no text can draw a frame */
+.lines .sign { box-shadow: inset 0 0 0 1px var(--hairline); }
+.lines .unfold { display: block; margin-block: var(--s-xs) var(--s-sm); }
+.lines :is(p, h3) .how { margin-right: var(--s-xs); }
 .block > .how { position: absolute; left: calc(var(--s-sm) - var(--told)); top: calc(var(--s-xxs) + 1px); }
-[data-room=phone] .part { margin-left: 0; }
-[data-room=phone] .block > .how { position: static; margin-bottom: var(--s-xxs); padding: 0 var(--s-xs); font: var(--t-tiny); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); }
+[data-room=phone] .lines { margin-left: 0; }
+[data-room=phone] .block > .how { position: static; margin-bottom: var(--s-xxs); }
 [data-room=phone] .block > :is(h3, p):nth-child(2) { margin-top: 0; }
 .unfold { margin: var(--s-xxs) 0 0 calc(-1 * var(--s-sm)); }
 .issue .lead, .lead.text { font: var(--t-lead); }
