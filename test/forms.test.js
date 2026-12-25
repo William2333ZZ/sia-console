@@ -1,7 +1,7 @@
 // The two texts of SIA's agents that have a form (src/forms.js): a question with its choices, and a change note.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { noteOf, questionOf } from "../src/forms.js";
+import { findingsOf, noteOf, questionOf } from "../src/forms.js";
 
 const SAID = ["Answer this question about #5 “Weeks”? “Should a week start on Monday, or on the day somebody opens the list?”", "Why you are asked: the builder of #5 cannot go on without it.", "If you answer: it goes on.", "", "The whole question. The text with a border is an agent's words, not the Kernel's."];
 const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: [...SAID, ...words.split("\n").map((l) => `│ ${l}`.trimEnd())].join("\n"), ...more });
@@ -78,4 +78,11 @@ test("nothing left out is not the same as a note that does not say", () => {
   assert.deepEqual(["Nothing.", "nothing", "- None", "Nothing was left out."].map(care), ["", "", "", ""]);
   assert.deepEqual(["Nothing but the real payment service.", "None of the pages on a phone."].map(care), ["Nothing but the real payment service.", "None of the pages on a phone."]);
   assert.deepEqual([care(""), noteOf("## What changed\n\nIt works.").care], [null, null]);
+});
+
+test("the findings of a review: each one's first line, whatever lists their texts have", () => {
+  const filed = "1. The list forgets its order\nTo see it:\n1. sort it\n2. close it\n\n2. A test waits two seconds\n\n3. No page for a list without a name\nIt is empty.";
+  assert.deepEqual(findingsOf(filed), ["The list forgets its order", "A test waits two seconds", "No page for a list without a name"]);
+  assert.deepEqual(findingsOf("1. Only one\nand its text."), ["Only one"]);
+  for (const other of ["", "Sort the list.\n\n1. by name\n\n2. by date", "2. The second", "1.5 seconds is too long", "- 1. a list"]) assert.deepEqual(findingsOf(other), [], other);
 });

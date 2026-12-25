@@ -236,6 +236,13 @@ test("the front of the line: whom the person named last, but nothing before what
   assert.deepEqual(s.issues.sort((a, b) => a.rank - b.rank).map((i) => [i.key, i.first]), [["#5", ms("9:30")], ["#3", ms("9:00")], ["#1", null], ["#2", null], ["#4", ms("9:40")]]);
 });
 
+test("what a reviewer found is called by its first finding, and an issue of the person keeps its title", () => {
+  const body = "1. The list forgets its order.\nSeen twice.\n\n2. A test waits two seconds";
+  const found = { approved: false, lock: null, source: "a-0009" };
+  const s = stateOf({ issues: [issue(1, { title: "Follow-ups", body }), issue(2, { title: "Follow-ups", body: "1. Only one" }), issue(3, { title: "No list", body: "It has none." }), issue(4, { title: "Mine", body })], approvals: { 1: found, 2: found, 3: found } });
+  assert.deepEqual(["#1", "#2", "#3", "#4"].map((k) => by(s, k).title), ["The list forgets its order, and 1 more", "Only one", "No list", "Mine"]);
+});
+
 test("whose idea it was: the person's, somebody else's, or SIA's own with the work it came from", () => {
   const picking = run(3, "", "succeeded", [], { category: "picking", agency: "sia" });
   const live = liveOf({ runs: [run(5, "#1", "succeeded"), picking], desk: { whose: { "a-0005": "#1", "a-0003": "picking", "a-0002": "" } } });

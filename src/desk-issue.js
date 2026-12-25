@@ -1,7 +1,7 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { noteOf, questionOf } from "./forms.js";
+import { findingsOf, noteOf, questionOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS } from "./work.js";
 
@@ -115,6 +115,12 @@ function originOf(issue, whose, nameOf) {
   return { ...FROM_SIA, who: "other", why: `${issue.author} filed it on GitHub.`, name: issue.author };
 }
 
+/** The findings of a review are called by the first one: what the reviewer calls them together is often only "Follow-ups". */
+function titleOf({ title, body, from }) {
+  const [first, ...more] = from ? findingsOf(body) : [];
+  return first ? first.replace(/[.\u3002]$/, "") + (more.length ? `, and ${more.length} more` : "") : title;
+}
+
 const KINDS = { A: "new", M: "changed", D: "deleted" };
 /** The files that a Run at work has changed so far, from the last look at its folder. null: nobody looked, or it is over and its folder may be gone. */
 function filesOf(issue, run, look) {
@@ -191,7 +197,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     label: issue.order ?? "",
     n: issue.number,
     project,
-    title: issue.title,
+    title: titleOf(issue),
     url: issue.url,
     state,
     since: since ?? null,
