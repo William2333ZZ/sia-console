@@ -49,6 +49,7 @@ console never writes in a home; `sia` does.
 | Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
 | Which goal repository? | `picking.goal_repo`. Without one, the pages and the leader's prompt have no goal parts. |
+| What is a project's goal, and its branch? | `goal` and `branch` in `projects.<name>`. SIA itself has neither there. |
 | One Run at a time? | `parallel_attempts` is not over 1. `sia resume` then lasts as long as the Run, so the page shows the command and does not run it. |
 
 The home itself is the one of `--home`, else `siaHome` in the settings file, else `SIA_HOME`. Without one, or with a folder
@@ -87,7 +88,7 @@ beside it, the start says where that chat is and which key brings it back.
 ## Exporter
 
 ```bash
-python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--sia-repo owner/name] [--line …] [--pipeline …]
+python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--sia-repo owner/name] [--line …] [--pipeline …] [--desk]
 ```
 
 It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
@@ -102,6 +103,9 @@ the page never sees half a file. A file it cannot read is a line in `warnings`; 
   station by its place in the list, so that they differ without colour; after ten the patterns begin again.
 - `--pipeline <agency>=<file>` shows how that Agency's Line is being built. `pipelines.harmony` in
   `design/live-example.json` has the shape. The name must be the Agency's name.
+- `--desk` adds `desk`, what only the person's own page needs: agents' whole words, and what SIA decided alone. For it the script
+  also reads `kernel/channel/triage.json` and, for each change that a person can judge, its Run's record in `kernel/state/attempts/`.
+  The console's server asks for it. `tools/serve.py`, whose page is for others, never does.
 - A finished step under 15 seconds joins the one before it on the timeline. A Run's own page lists every step.
 - Titles come out whole. The summary of a version is the first sentence of its change note after any heading.
 
@@ -165,6 +169,7 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "state": "succeeded",               // running | waiting | succeeded | failed | stopped | abandoned
     "kernel_waiting": null,             // a waiting Run whose change to the Kernel waits for a step in a terminal: the
                                         // Kernel's own words on it. The inbox has no item for it
+    "carries_on": null,                 // a stopped Run: whether SIA carries it on by itself, or a person has to
     "started": "…", "ended": "…",       // ended: null while it runs
     "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
@@ -175,6 +180,9 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
     "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
+  "orders": [{ "order": "#4", "run": "a-0315", "state": "succeeded",   // every Order that had a Run, with its newest one
+    "opened": "…", "changed": "…" }],   // these two, and the Orders without a Run, only in a home that keeps its Orders itself.
+                                        // null: not recorded
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
                                         // kind: version | pr | merge (into the local home's copy). A pull request that SIA
                                         // left to the person has "left": true. The newest 60: that many are not a total
@@ -185,7 +193,20 @@ Any other missing part shows as empty. An unknown station, harness, state or kin
   "capacity": [{ "harness": "claude-code", "percent": 55, "window_days": 7, "resets_at": "…" }],
                                         // or { "harness", "tokens_today", "tokens_limit" }
   "paused": ["picking"],
-  "warnings": []
+  "warnings": [],
+  "desk": {                             // only with --desk. null: SIA's records cannot be read
+    "asked": { "14": "…" },             // since when each open inbox item waits, by its number
+    "alone": [{ "at": "…",              // what SIA decided without the person, newest first, 60 at most
+      "by": "keeper",                   // keeper | picking | triage
+      "did": "approved",                // approved | declined | duplicate | closed | answered | resumed | unpaused
+      "order": "#4", "of": "", "run": "",           // of: the Order that it is a duplicate of
+      "title": "…", "why": "…", "said": "",         // why: the reason that it wrote down; "" when it wrote none. said: its answer
+      "overruled": false }],            // true: the person decided otherwise later
+    "runs": [],                         // same shape as `runs`: the ones that are in neither list, for the closed issues that the
+                                        // console lists: the newest Run of an Order, the last 30 of each Agency
+    "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
+    "whose": { "a-0315": "#4" }         // the Order of every Run there ever was; "picking", or "" for one without
+  }
 }
 ```
 
@@ -305,6 +326,63 @@ SIA itself it is the clone in `kernel/kernels/current.json`. For a project witho
 - git names the main worktree after the repository. That is wrong when `.git` is a file, as in a submodule, so the script asks the
   connected folder for its own top level.
 
+## Issues
+
+`POST /api/issues` with `{}` tells which issues each project has, SIA itself last, and where each one stands. No page uses it yet.
+
+```jsonc
+{
+  "at": "…", "home": null,              // home: why the settings cannot be read; there are no projects then
+  "runs": null, "inbox": null,          // why SIA's Runs, or what waits for the person, are not known
+  "projects": [{
+    "id": "my-app",
+    "repo": "owner/name",               // null: the home keeps them itself, or its settings name no place
+    "issues": [{                        // null: never read. The last change first, the open ones before the closed ones
+      "order": "#4",                    // the name of an issue. In a project's own queue it is "my-app#4": there the number alone names nothing
+      "number": 4, "title": "…", "body": "…", "whole": true,   // whole: false when the body was cut, at 10,000 characters
+      "labels": [], "author": "…",      // author: null in a home that keeps its Orders itself
+      "opened": "…", "changed": "…", "closed": null,           // null: not recorded, or not closed
+      "url": "…",                       // null when it has none
+      "from": null,                     // the Run that filed it as a follow-up
+      "approved": "…",                  // since when it is approved. null: it is not, or the home does not say when
+      "run": { "id": "a-0315", "state": "running" },           // its newest; null when it had none, or that is not known (`runs`)
+      "stands": { "state": "held", "why": "blocked", "on": ["#3"] }
+    }],
+    "at": "…", "error": null,           // when `issues` were read, and why the last try failed. Both null: not known yet
+    "whole": true,                      // false: only the 100 open ones that changed last are here
+    "closedSince": "…",                 // of the closed ones the last 30 are here, for all projects of a repository together: every one
+                                        // closed after this. null: all there are
+    "approvals": null                   // why SIA's approvals could not be read
+  }]
+}
+```
+
+`standing()` in `src/issues.js` decides where an issue stands. The first row that fits counts.
+
+| `state` | `why`, with what `on` names | From |
+|---|---|---|
+| `needs-you` | `question`, `approval`: the numbers of the inbox items. `kernel-change`, `stopped`, `resume` | An open inbox item names the Order or its Run; `kernel_waiting`; a stopped Run that SIA does not carry on; one with all its answers, in a home that does one Run at a time |
+| `in-progress` | none, `answered`, `paused` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told |
+| `done` | | Closed, and its last Run succeeded |
+| `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA also closes as completed what the person refused |
+| `outside` | | Its author is neither the owner of the repository nor in `github.trusted_authors`. SIA acts as if it were not there |
+| `not-known` | `runs`, `inbox`, `approvals`: which of them would tell | One of them could not be read, and the state depends on it |
+| `held` | `blocked`: Orders. `source`: a Run. `project`: a name. `spec` | Approved, but an Order before it is open, the Run that filed it is not over, or its project is not registered. A spec is never taken itself, only the Orders split from it |
+| `up-next` | | Approved. SIA takes the lowest number first |
+| `failed` | | Not approved, and its last Run failed or it has `sia-failed` |
+| `unsorted` | | Not approved, with `needs-triage` and no other label of triage |
+| `not-approved` | | Not approved |
+
+- An approval is in `items.json` of the queue, not in a label: `ready-for-agent` stays when the approval is gone, and `needs-triage`
+  stays when the issue is sorted. An abandoned Run leaves the approval, so its Order is up next again.
+- For a minute after a Run ended the Run counts and not the list, as SIA closes and labels the issue a moment later. An Order that SIA
+  could not close on GitHub yet (`github-todo.json`) is done too.
+- What the home holds is read again on every ask, and `sia inbox` runs at most every ten seconds. GitHub gets one request for each
+  repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
+  something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
+  needs no request, as it is in the home.
+- The text of an issue is anybody's. It is passed on as it is, cut to its limits, and never put in `live.json`, which others see too.
+
 ## The inbox
 
 `server/inbox.js` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide
@@ -329,6 +407,93 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - What cannot be read is an error, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The panel lists it with `sia kernel-pending`, and no button.
 - `test/fakes/sia.cjs` prints the same shape.
+
+## The whole as one state
+
+`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything a page needs to show projects
+and issues. No page uses it yet. `desk()` in `src/desk.js` makes it of the answers above and is pure; `server/desk.js` gathers them. The
+answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
+most every 30 seconds, and the state has what the last look saw.
+
+All times are in ms. **`null` is not known. `[]` and `""` are none.** What could not be read is in `trouble`.
+
+```jsonc
+{
+  "now": 0,
+  "projects": [{
+    "id": "my-app", "name": "my-app", "what": null,
+    "folder": "…", "branch": "main", "repo": null, "tests": null,   // folder: the person's own; null until the first look, or not recorded
+    "lines": ["default"],
+    "autopilot": false,                 // SIA may start work here that nobody approved
+    "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
+    "goal": { "text": "…", "conditions": [], "repo": null },        // repo: where SIA's own goal is
+    "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
+    "outside": 0,                       // how many issues are left out, as SIA does not trust their author
+    "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
+    "place": { "id": "my-app", "where": null }, "can": ["ask"]      // where an Order for it goes, as `POST /api/waiting/order` takes it
+  }],
+  "issues": [{
+    "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
+    "label": "#4", "n": 4,              // "" and null when it has no number
+    "project": "my-app", "title": "…", "url": null, "ask": "…", "askWhole": true,
+    "state": "needs",                   // suggested | queued | working | needs | done | dropped
+    "unsure": null,                     // what is not known about where it stands, in words
+    "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
+    "can": ["answer"],                  // the moves that SIA can carry out for it now. A page offers no other
+    "need": {                           // only when it needs the person
+      "kind": "question",               // question | review (a finished change) | failed
+      "text": "…", "why": "…",
+      "options": ["…"], "lean": "…",    // lean: what the agent would take
+      "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
+      "whole": "…", "marked": true,     // all of the inbox item, to show before a click counts; marked: as in "The inbox"
+      "item": { "n": 14, "digest": "…", "takes": ["answer"] },      // what a click answers. ["accept", "reject"]: the first and the
+                                        // second of the options, and SIA asks for a reason to reject. []: it takes no answer
+      "run": 315, "pull": null },       // run: for `sia resume`. pull: { name, url } of a pull request left to the person
+    "waitsFor": null,                   // why an approved one is not taken yet
+    "from": { "who": "sia", "why": "…", "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with their name
+    "line": "default", "step": 1, "stepSince": 0, "by": "a1",       // by: an agent, or sia. step: the place in the Line's steps
+    "doing": null,                      // { step: ["…"] } while it stands still without needing anybody
+    "rank": null, "tries": 1,           // rank: the place in the order in which SIA takes them
+    "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
+    "filesWhole": true,                 // files: of one at work, from the last look. null: not known
+    "review": { "by": "a1", "says": null, "rounds": 1 },            // a reviewer passed it. null: no
+    "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
+    "touches": null,                    // what in it always waits for the person
+    "doneWhen": null, "serves": null, "meets": null, "held": null,  // SIA does not record these
+    "log": [{ "at": 0, "who": "a1", "text": "…", "kind": "step" }]  // kind: state | step | review | question
+  }],
+  "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
+    "steps": [{ "id": "review", "name": "Review", "role": "reviewer", "does": "…" }] }], // role: writer | reviewer | sia
+  "agents": [{ "id": "a1", "name": "Agent 1", "role": null, "program": "Cursor" }],      // the Seats. None has a fixed role
+  "work": [{                            // who was at what in the last hour, the oldest first. null: not known
+    "by": "a1", "key": "#4",            // key: of the issue in `issues`. null for a chore, such as picking the next work, and for
+                                        // an issue that is not among them; the title is then the Run's
+    "project": "my-app", "n": 4, "title": "…",      // null: not recorded, or it has no number
+    "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
+    "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
+  "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
+  "settings": { "atOnce": 2, "paused": false, "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
+  "found": [],
+  "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0 }]             // since when it is not known any more. null: it never was
+}
+```
+
+`standing()` still says where an issue stands; the page has fewer names for it. `up-next` and `held` are `queued`, `unsorted` and
+`not-approved` are `suggested`, `failed` and `needs-you` are `needs`, and `closed` is `dropped`. `outside` is only counted. One that is
+`not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
+whose issue no list has is an entry too, so work is there before GitHub answered.
+
+`work` is the `segments` of the Seats, so a step under 15 seconds is part of the one before it. The Kernel's own steps, such as the
+check, are with the agent that has the Run. While a Run waits nobody is at it, and it is left out. When some of SIA's records could not
+be read, an hour without any work is not known and not `[]`.
+
+An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
+
+- **A question** in the inbox: the first paragraph, or its first question, is `text`, the rest is `why`. The `- ` lines after a line
+  `Choices:` are the `options`, and the first is `lean`.
+- **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
+  when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
+  `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
 
 ## The leader
 

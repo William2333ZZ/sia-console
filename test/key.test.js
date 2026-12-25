@@ -47,6 +47,8 @@ const DATA = [
   ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/file", {}],
   ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/discard", {}],
   ["POST", "/api/worktrees", { project: "sia" }],
+  ["POST", "/api/issues", {}],
+  ["POST", "/api/desk", { visit: 0 }],
   ["POST", "/api/waiting/list", {}],
   ["POST", "/api/waiting/accept", { n: 14 }],
   ["POST", "/api/waiting/answer", { n: 14, text: "yes" }],

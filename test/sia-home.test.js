@@ -38,6 +38,25 @@ test("a home with its Orders on GitHub: each goes to the repository SIA reads it
   assert.equal(h.goalRepo, "me/goal");
 });
 
+test("SIA's queues: one shared, and one for each project with its own, each with its issues, its approvals and the accounts that count", () => {
+  const projects = { own: { repo: "Me/Own", queue: "own" }, shared: { repo: "me/shared" } };
+  const queues = (github) => {
+    const dir = homeWith({ github, projects });
+    return readHome(dir).queues.map((q) => ({ ...q, file: q.file?.replace(`${dir}/kernel/state/`, "") ?? null, records: q.records.replace(`${dir}/kernel/`, "") }));
+  };
+  const registered = ["own", "shared"];
+  // The Kernel writes the repository in lower case here, which counts on Linux
+  const [ownRecords, records] = ["state/projects/own/queue/me/own", "state"];
+  assert.deepEqual(queues({ kind: "gh", repo: "Acme/Orders", trusted_authors: ["Jane"] }), [
+    { name: "own", projects: ["own"], registered, repo: "Me/Own", file: null, records: ownRecords, trusted: ["me", "jane"] },
+    { name: "sia", projects: ["shared", "sia"], registered, repo: "Acme/Orders", file: null, records, trusted: ["acme", "jane"] },
+  ]);
+  assert.deepEqual(queues({ kind: "local" }), [
+    { name: "own", projects: ["own"], registered, repo: null, file: "projects/own/local-queue.json", records: ownRecords, trusted: null },
+    { name: "sia", projects: ["shared", "sia"], registered, repo: null, file: "local-queue.json", records, trusted: null },
+  ]);
+});
+
 test("a home whose settings name no usable place offers none, instead of somebody else's repository", () => {
   for (const config of [{}, { github: { kind: "gh" } }, { github: { kind: "gh", repo: "--repo=x/y" } }, { github: { kind: "fake", repo: "a/b" } }, { github: "local" }, { github: { kind: "gh", repo: "a b/c" }, picking: { goal_repo: 5 } }]) {
     const h = readHome(homeWith(config));

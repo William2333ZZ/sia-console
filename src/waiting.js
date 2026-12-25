@@ -97,7 +97,7 @@ function keptPlace(key) {
 }
 
 const runNumber = (r) => (isObj(r) && typeof r.id === "string" ? Number(/^a-(\d{1,9})$/.exec(r.id)?.[1] ?? NaN) : NaN);
-const isKernelChange = (r) => typeof r.kernel_waiting === "string";
+export const isKernelChange = (r) => typeof r.kernel_waiting === "string";
 
 /**
  * Runs whose change to the Kernel waits for a step in a terminal, from the console's data file: [{ n, text }], `text` as the

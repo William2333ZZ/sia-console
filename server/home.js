@@ -9,6 +9,7 @@ const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const obj = (v) => (isObj(v) ? v : {});
 const repoOf = (v) => (typeof v === "string" && REPO.test(v) && !v.startsWith("-") ? v : null);
+const textOr = (v, other) => (typeof v === "string" && v.trim() ? v.trim() : other);
 export const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
 /** A word as a person has to type it in a shell. For the commands the console shows; it runs none through a shell. */
@@ -51,6 +52,32 @@ function orderPlaces(config) {
   return [...places.sort((a, b) => (a.id < b.id ? -1 : 1)), { id: "sia", name: "SIA itself", where: shared, labels: [] }].filter((p) => local || p.where !== null);
 }
 
+/**
+ * SIA's queues, as the Kernel keeps them (its kernel/desks.py): its own, shared by the projects, and one for each project that has its
+ * Orders in its own repository. { name, projects, registered, repo, file, records, trusted }: `projects` are the ones whose issues are in it,
+ * `registered` are all of the home. The issues are in the GitHub repository `repo` or, in a home that keeps them itself, in `file`; when
+ * the settings name neither, both are null. `records` is the folder of SIA's approvals. `trusted` are the accounts whose issues SIA
+ * takes, in lower case; null: everybody's.
+ */
+function issueQueues(dir, config) {
+  const github = obj(config.github);
+  const local = github.kind === "local";
+  const state = join(dir, "kernel/state");
+  const registered = projectsOf(config).map(([id]) => id).sort();
+  const queue = (name, projects, at, folder, records) => {
+    const repo = github.kind === "gh" ? repoOf(at) : null;
+    const others = Array.isArray(github.trusted_authors) ? github.trusted_authors : [];
+    const trusted = repo && [repo.split("/")[0], ...others].map((a) => String(a).toLowerCase());
+    return { name, projects, registered, repo, file: local ? join(folder, "local-queue.json") : null, records, trusted };
+  };
+  const own = projectsOf(config).filter(([, p]) => p.queue === "own");
+  const shared = registered.filter((id) => !own.some(([o]) => o === id));
+  return [
+    ...own.map(([id, p]) => queue(id, [id], p.repo, join(state, "projects", id), join(state, "projects", id, "queue", (repoOf(p.repo) ?? "").toLowerCase()))),
+    queue("sia", [...shared, "sia"], github.repo, state, state),
+  ];
+}
+
 /** Why no `sia` command can run yet, with what to type instead: { text, command }; null when one can. */
 export function setupNeeded(home, sia) {
   if (sia) return null;
@@ -80,7 +107,9 @@ export function readHome(dir, { beside = null } = {}) {
     sia: findSia(dir, beside),
     local: obj(c.github).kind === "local",
     projects: projectsOf(c).map(([id]) => id),
+    about: Object.fromEntries(projectsOf(c).map(([id, p]) => [id, { goal: textOr(p.goal, null), branch: textOr(p.branch, "main") }])), // SIA's own default
     places: orderPlaces(c),
+    queues: issueQueues(dir, c),
     goalRepo: repoOf(obj(c.picking).goal_repo),
     serial: !error && !(c.parallel_attempts > 1),
   };

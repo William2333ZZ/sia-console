@@ -16,7 +16,7 @@ const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shap
 const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
 
 const INBOX = {
-  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, damaged: maybe((v) => typeof v === "boolean") }),
+  items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe((v) => typeof v === "boolean") }),
   decided: listOf({ number, order: textOrNull, run: textOrNull, decision: text, about: text, rule: text }),
   handed_up: listOf({ number, at: text, by: text, text }),
   approved_past_screen: listOf({ order: text, title: text, hits: listOf({ kind: text, text }) }),
@@ -26,7 +26,8 @@ const INBOX = {
 const digestOf = (item) => createHash("sha256").update(JSON.stringify(item)).digest("hex");
 
 /**
- * What waits, newest first: { items: [{ n, kind, run, order, about, text, triage, marked, damaged, digest }], decided, handedUp, pastScreen }.
+ * What waits, newest first: { items: [{ n, kind, approval, run, order, about, text, triage, marked, damaged, digest }], decided, handedUp, pastScreen }.
+ * `approval` is what an approval is for, in SIA's own word: "order", "follow_up" and others; null for a question, and from a SIA that does not say it.
  * `damaged` is a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
  * A SIA that does not say so of its items gives one of them away by the number 0.
  * From a SIA without `--json`: { old: true, printed }, with nothing in it that can be answered from the page.
@@ -46,7 +47,7 @@ export async function readInbox(sia) {
   } catch {}
   if (!fits(inbox, INBOX)) throw new Error("sia inbox --json answered with something this console cannot read. Update the console.");
   return {
-    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
+    items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, approval: it.approval ?? null, run: it.run, order: it.order, about: it.about, text: it.text, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
     decided: inbox.decided,
     handedUp: inbox.handed_up,
     pastScreen: inbox.approved_past_screen,

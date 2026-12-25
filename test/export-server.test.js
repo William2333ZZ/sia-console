@@ -38,6 +38,7 @@ test("the server exports by itself, keeps the last good data when a round fails,
   assert.ok(Date.now() - Date.parse(data.generated_at) < 30000, "the data is from just now");
   assert.equal(data.window.minutes, 30, "exportArgs reach the exporter");
   assert.equal(data.run_stats.total, 1, "it is the exporter's own output for this home");
+  assert.deepEqual(data.desk.alone, [], "with what the person's own page needs");
   assert.deepEqual(await status(s.port).then((v) => [v.enabled, v.error]), [true, null]);
 
   // Refreshed on the interval, with no other command.
