@@ -72,7 +72,7 @@ function track(c) {
   return `<section class="line" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}</header>
     ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lostOnes(c, f.here)}
     <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
-      <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</li>
+      <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a><div>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</div></li>
       ${steps.map((x, k) => station(c, x, k)).join("")}
       <li class="stop out"><h3>Finished <small>since yesterday</small></h3><b class="count">${c.out.sign === c.out.how ? c.out.sign : `<span aria-hidden="true">${c.out.sign}</span><span class="sr">${first(c.out.how)}</span>`}</b>${end(last, last && [whose(c, last.project), ago(s, last.doneAt)].filter(Boolean).join(", "))}</li>
     </ol></section>`;
@@ -119,6 +119,8 @@ function lately(c) {
   const says = !knowsWork(s) ? "What was on this Line is not known." : last ? `Nothing was on this Line. The last one out was ${named(s, last)}, ${ago(s, last.at)}.` : ways.length ? "Nothing was on this Line." : s.workWhole ? "Nothing was on this Line yet." : "Nothing was on this Line lately.";
   return sec("The Last 24 Hours", `<p class="none">${says}</p>`, { note });
 }
+/** The most letters of a station's name that stands beside its row. With a longer one on the Line, each name has a row of its own. */
+const BESIDE = 24;
 /** The last hours, a row for each station. The way of an issue is a stair from the first one to the last, and a step back up where it went back. */
 function hours(c, h, last, note) {
   const { s, ui, l, floor: f } = c, at = (lane, k) => `--l:${lane};--k:${k}`, mine = (way) => `data-of="${esc(way.id)}"`, same = (way) => (ui.trace === way.id ? "same" : ""), firsts = new Set();
@@ -138,21 +140,22 @@ function hours(c, h, last, note) {
   // An issue has a place in the hours when a visit of it goes on there. All others stand below the hours by name, and the count of those that wait leads to them.
   const placed = h.bands.map((b) => b.pieces.filter((p) => p.v.to === null).map((p) => p.way.id)), rest = f.here.filter((y) => !placed.flat().includes(y.i.key));
   const moreAt = (k) => { const n = rest.filter((y) => y.k === k && y.i.state === "needs").length; return `${n} more ${n === 1 ? "waits" : "wait"} for you`; };
-  const now = h.bands.flatMap((b, k) => [...b.pieces.filter((p) => p.v.to === null).map((p) => { const y = f.here.find((x) => x.i.key === p.way.id); return !y ? "" : `<li class="${same(p.way)}" ${mine(p.way)} style="${at(b.top + p.lane, k)}" data-key="${esc(p.way.id)}">${small(esc(b.step.name), "at")}<a href="${link(y.i)}">${inline(y.i.title)}</a> <span class="state-line">${standing(c, y).short}${of(y.i.project)}</span></li>`; }),
-    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<button type="button" class="jump" data-do="jump" data-to="at${k}">${moreAt(k)}</button></li>` : ""]).join("");
+  const now = h.bands.flatMap((b, k) => [...b.pieces.filter((p) => p.v.to === null).map((p) => { const y = f.here.find((x) => x.i.key === p.way.id); return !y ? "" : `<li class="${same(p.way)}" ${mine(p.way)} style="${at(b.top + p.lane, k)}" data-key="${esc(p.way.id)}">${small(esc(b.step.name), "at")}<div><a href="${link(y.i)}">${inline(y.i.title)}</a> <span class="state-line">${standing(c, y).short}${of(y.i.project)}</span></div></li>`; }),
+    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<div><button type="button" class="jump" data-do="jump" data-to="at${k}">${moreAt(k)}</button></div></li>` : ""]).join("");
   const left = h.out[0]?.way ?? last;
-  const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</li>`;
-  return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${ui.trace ? "tracing" : ""} ${s.settings.stopped ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1}">
-    <div class="plot"><div class="axis" aria-hidden="true">${ticks(h, s.now).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>
+  const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}<div>${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</div></li>`;
+  const phone = ui.room === "phone", longest = Math.max(...l.steps.map((x) => x.name.length)), apart = phone || longest > BESIDE;
+  return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${apart ? "apart" : ""} ${ui.trace ? "tracing" : ""} ${s.settings.stopped ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1};--rows:${Math.ceil(longest / (phone ? 40 : 80))}">
+    <div class="plot"><div class="axis" aria-hidden="true">${ticks(h, s.now, phone ? 77 : 90).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>
       <div class="joins" aria-hidden="true">${h.joins.map((j) => { const up = j.a > j.b, [a, ka, b, kb] = up ? [j.b, j.kb, j.a, j.ka] : [j.a, j.ka, j.b, j.kb]; return `<i class="${j.back ? "back" : ""} ${same(j.way)}" ${mine(j.way)} data-key="${esc(`${j.way.id} ${j.j}`)}" style="left:${j.x.toFixed(2)}%;--a:${a};--ka:${ka};--b:${b};--kb:${kb}"></i>`; }).join("")}</div>
       <ol class="bands">${h.bands.map((b, k) => `<li data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${moreAt(k)} here"></span></li>` : ""}</ol></li>`).join("")}
         <li data-key="out" style="${at(h.lanes - 1, l.steps.length)};--n:1"><h3>Finished</h3><ol>${h.out.map(({ way, x }) => `<li class="came ${same(way)}" ${mine(way)} data-key="${esc(way.id)}" style="--l:0;left:${x.toFixed(2)}%"><span class="bar" role="img" aria-label="${esc(`Finished at ${clock(way.at)}: ${way.title ?? "Without a title"}`)}">${icon("check")}</span></li>`).join("")}</ol></li></ol></div>
     <ul class="nows" aria-label="On it now">${now}${end}</ul></div>${byStation(c, rest, (k) => placed[k].length > 0)}`, { note, kind: "past" });
 }
-/** Round times of the clock. They move with the hours. */
-function ticks({ hours, from }, now) {
+/** Round times of the clock. They move with the hours. After `most` percent there is no room for one before "Now". */
+function ticks({ hours, from }, now, most) {
   const by = { 1: 15, 3: 30, 8: 120, 24: 360 }[hours] * MIN, out = [];
-  for (let t = new Date(from).setHours(0, 0, 0, 0); t < now; t += by) { const x = ((t - from) / (now - from)) * 100; if (x >= 0 && x < 93) out.push([x, clock(t)]); }
+  for (let t = new Date(from).setHours(0, 0, 0, 0); t < now; t += by) { const x = ((t - from) / (now - from)) * 100; if (x >= 0 && x < most) out.push([x, clock(t)]); }
   return out;
 }
 
