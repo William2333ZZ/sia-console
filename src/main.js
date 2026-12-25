@@ -26,7 +26,7 @@ let before = 0, since = 0; // when the visit before this one ended, and since wh
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), drafts: {}, here: null, dialog: null, pop: null, wrong: null, find: { text: "", at: 0 }, ask: null, stopping: false, undos: [], redos: [],
+  open: new Set(), seen: new Set(), drafts: {}, here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, ask: null, stopping: false, undos: [], redos: [],
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
 };
 const leader = createLeader({ ask, later, changed: () => { const c = leader.state.cards[0]; if (ui.ask && c && c.id !== ui.ask.from) useCard(c); frame ||= requestAnimationFrame(() => { frame = 0; if (ui.dialog === "ask") drawSheet(); }); } });
@@ -138,10 +138,13 @@ const shut = () => { ui.dialog = null; drawSheet(); };
 
 // ---- Menus and popovers. They stand at the button that opened them. On a phone a popover comes from below as a sheet.
 const anchorOf = (key) => all("[data-anchor]").find((e) => e.dataset.anchor === key && e.getClientRects().length);
+/** Where one stands whose button is not on the page, because a menu opened it: at the row, or at the end of the toolbar. */
+const standIn = (id) => (mains().find((e) => e.closest("[data-row]").dataset.issue === id) ?? document.querySelector(".toolbar .tools") ?? document.body).getBoundingClientRect();
 function popOpen(kind, args = {}, { byKey = false } = {}) {
   if (ui.pop?.kind === kind && ui.pop.anchor === args.anchor && !args.point) return popShut(true);
   ui.pop = { kind, ...args, was: document.activeElement };
   if (over.isMenu(kind)) ui.pop.html = over.POPS[kind](s, ui, ui.pop); // fixed while it is open
+  if (!args.point && !args.rect && !anchorOf(args.anchor)) ui.pop.rect = standIn(args.id);
   drawPop();
   const p = $("pop").querySelector(".pop");
   (p?.querySelector("textarea") ?? (over.isMenu(kind) ? (byKey ? p?.querySelector("[role^=menuitem]:not(:disabled)") : p?.querySelector("[role=menu]")) : p?.querySelector(".foot .btn") ?? p?.querySelector("button")))?.focus({ preventScroll: true });
@@ -338,15 +341,17 @@ const DO = {
   write: () => write(request(ui.ask.text.trim(), ui.ask.project)), writeReply: () => { const text = ui.ask.reply?.trim(); if (!text) return $("answer")?.focus(); ui.ask.reply = ""; write(text); },
   cardUse: () => { useCard(leader.state.earlier); drawSheet(); }, cardDrop: () => { cardGone(ui.ask.card?.id ?? leader.state.earlier?.id); ui.ask.card = null; drawSheet(); },
   fileNote: async (e) => { const { id, where } = ui.ask.note; try { await leader.file(id); } catch (x) { return sayWrong({ el: e, field: "ask" }, x.message); } ui.ask = null; shut(); say(`Filed in ${where}`); },
-  find: () => { ui.find = { text: "", at: 0 }; open("finder"); }, hit: (e) => choose(Number(e.dataset.k)), help: () => open("help"), connect: () => open("connect"), stopAsk: () => open("stop"),
+  find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), connect: () => open("connect"), stopAsk: () => open("stop"),
   stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.seen(true); },
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
 const askBack = (id, title, label) => { newAsk({ text: `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
 const press = (i, m) => DO[m.act]({ dataset: { id: i.key, text: m.text ?? "", url: m.url } });
-function choose(k) {
-  const h = over.found(s, ui).flatMap(([, xs]) => xs)[k], here = ui.here && find(s, ui.here);
+const hits = () => over.found(s, ui).flatMap(([, xs]) => xs);
+const seek = (text) => { ui.find = { text, pick: null }; ui.find.pick = hits()[0]?.id ?? null; };
+function choose(id) {
+  const h = hits().find((x) => x.id === id), here = ui.here && find(s, ui.here);
   if (!h) return;
   shut();
   h.move ? press(here, h.move) : h.go ? go(h.go) : DO[h.act]({ dataset: h.about ?? {} });
@@ -371,7 +376,7 @@ addEventListener("contextmenu", (e) => { const row = e.target.closest?.("[data-r
 addEventListener("input", (e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft) return void (ui.drafts[t.dataset.draft] = t.value);
-  const f = { find: () => (ui.find = { text: t.value, at: 0 }), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value) }[t.dataset.in];
+  const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value) }[t.dataset.in];
   if (f) { f(); drawSheet(); }
 });
 
@@ -400,9 +405,9 @@ addEventListener("keydown", (e) => {
   if (cmd && key === "enter" && ui.dialog === "ask" && !ui.ask.note) { e.preventDefault(); return DO.askSend(); }
   if (ui.dialog === "finder" && ["arrowdown", "arrowup", "enter"].includes(key)) {
     e.preventDefault();
-    if (key === "enter") return choose(ui.find.at);
-    const n = over.found(s, ui).flatMap(([, xs]) => xs).length;
-    ui.find.at = (ui.find.at + (key === "arrowdown" ? 1 : n - 1)) % n || 0;
+    if (key === "enter") return choose(ui.find.pick);
+    const ids = hits().map((h) => h.id), k = ids.indexOf(ui.find.pick), n = ids.length;
+    ui.find.pick = ids[key === "arrowdown" ? (k + 1) % n : (Math.max(k, 0) + n - 1) % n] ?? null;
     drawSheet();
     return document.querySelector("#hits [aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }

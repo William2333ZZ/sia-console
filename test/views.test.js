@@ -51,7 +51,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", by: bad, text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
-  const ui = { drafts: { "#1": bad }, wrong: { at: "#1", text: bad }, find: { text: bad, at: 0 }, ask: { text: bad, project: "my-app" }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
+  const ui = { drafts: { "#1": bad }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, ask: { text: bad, project: "my-app" }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
   const pages = [...VIEWS.map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   for (const html of pages) assert.doesNotMatch(html, /<img|<b data-do/);
@@ -340,6 +340,13 @@ test("a move of which nobody knows whether it arrived keeps the words, and offer
   assert.doesNotMatch(at(s, "#/next").html, /data-do="again"/);
 });
 
+test("in the finder the chosen thing stays chosen, and when it is gone nothing is", () => {
+  const s = stateOf(), hits = (x) => over.found(x, uiOf("#/")).flatMap(([, xs]) => xs), chosen = (x, pick) => /aria-selected="true"[^>]*>.*?<span>(.*?)<\/span>/.exec(over.finder(x, uiOf("#/", { find: { text: "", pick } })))?.[1];
+  const pick = hits(s).find((h) => h.go === "#/i/%234" || /Title 4/.test(h.label)).id, fewer = stateOf({ issues: s.issues.filter((i) => i.key !== "#1") }), without = stateOf({ issues: s.issues.filter((i) => i.key !== "#4") });
+  assert.deepEqual([chosen(s, pick), chosen(fewer, pick), chosen(without, pick)], ["Title 4", "Title 4", undefined]);
+  assert.equal(new Set(hits(s).map((h) => h.id)).size, hits(s).length);
+});
+
 test("what was asked for and not sent opens again", () => {
   const s = stateOf({}, { moves: [move({ name: "ask", key: "ask:1", title: "Sort it", body: { title: "Sort it", body: "x" } })] });
   assert.match(at(s, "#/").says, /What you asked for, “Sort it”, did not reach SIA\. SIA says no\. Open It Again…/);
@@ -418,7 +425,7 @@ test("a menu holds only what can be done now", () => {
 });
 
 test("finding: issues, projects and what can be done, by the words that were typed", () => {
-  const find = (text) => over.found(stateOf(), uiOf("#/", { find: { text, at: 0 } })).map(([name, xs]) => [name, xs.map((x) => words(x.label))]);
+  const find = (text) => over.found(stateOf(), uiOf("#/", { find: { text, pick: null } })).map(([name, xs]) => [name, xs.map((x) => words(x.label))]);
   assert.deepEqual(find("title 1").slice(0, 1), [["Issues", ["Title 1", "Title 10", "Title 11"]]]);
   assert.deepEqual(find("other")[0], ["Projects", ["other"]]);
   assert.ok(find("pause").some(([name, xs]) => name === "Do" && xs.includes("Pause New Work")));
