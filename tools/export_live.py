@@ -324,7 +324,7 @@ def tellers(cfg):
     """(hide, reason): what to do with words that may quote a project's check command. A command may hold a secret, and live.json is shown to
     others too. hide(text) takes out the arguments that may be one, and nothing else; it is for what agents and people wrote, never for
     an Order's title. reason(event) is the Kernel's reason; that a check failed is said in words of our own, without the
-    command and what it printed. `sia status` prints every Run's whole reason."""
+    command and what it printed. `sia status <Run>` prints that one's whole reason."""
     commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
                 for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
     secrets = exact(check_secrets(commands))
@@ -335,11 +335,11 @@ def tellers(cfg):
 
     def reason(e):
         text = str(e.get("reason") or "")
-        run = e.get("attempt") or "this Run"
+        in_a_terminal = f"In a terminal, sia status {e.get('attempt') or '--all'} shows"
         if m := CHECK_FAILED.match(text):
-            return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. In a terminal, sia status shows what it printed: look for {run}."
+            return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. {in_a_terminal} what it printed."
         if e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
-            return f"The reason quotes the project's check command. In a terminal, sia status shows it: look for {run}."
+            return f"The reason quotes the project's check command. {in_a_terminal} it."
         return hide(text)
     return hide, reason
 

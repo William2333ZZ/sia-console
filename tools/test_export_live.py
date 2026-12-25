@@ -1167,7 +1167,7 @@ class HomeLines(ExportCase):
 
     def test_a_failed_check_is_told_without_its_command_and_what_it_printed(self):
         """live.json is shown to others too (tools/serve.py), and either may hold a secret."""
-        said = "The project's check failed with exit code 2. In a terminal, sia status shows what it printed: look for a-0001."
+        said = "The project's check failed with exit code 2. In a terminal, sia status a-0001 shows what it printed."
         for argv, out in ((["psql", "postgres://me:hunterpw@db/x", "-f", "t.sql"], "psql: error: connection to postgres://me:hunterpw@db/x refused"),
                           (["./check.sh", "--password", "correcthorsebatterystaple"], "check.sh: login with correcthorsebatterystaple refused"),
                           (["sh", "-c", "echo `date`) failed"], "x")):
@@ -1178,10 +1178,10 @@ class HomeLines(ExportCase):
                     self.assertEqual(r["result"], said)
                     self.assertNotRegex(json.dumps(self.d, ensure_ascii=False), "hunterpw|correcthorse|date`|psql|older-command")
                 self.assertEqual(self.checked(argv, {"event": "attempt_paused", "status": "waiting", "phase": "kernel_waiting", "reason": reason})["kernel_waiting"], said)
-            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": told[:30]})["result"], "The project's check failed. In a terminal, sia status shows what it printed: look for a-0001.")
+            self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": told[:30]})["result"], "The project's check failed. In a terminal, sia status a-0001 shows what it printed.")
 
     def test_a_reason_in_other_words_that_quotes_the_command_is_not_told(self):
-        argv, said = ["bash", "-c", "make test"], "The reason quotes the project's check command. In a terminal, sia status shows it: look for a-0001."
+        argv, said = ["bash", "-c", "make test"], "The reason quotes the project's check command. In a terminal, sia status a-0001 shows it."
         for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "Now The project's check (`old --pw x`) failed"):
             self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], said, reason)
         for argv, reason in ((["make"], "SIA could not make a copy"), (["npm", "test"], "No npm testing here"), ([], "x"), ([""], "x"), ("make", "It did make a mess"), (None, "x"), ([3], "x")):
