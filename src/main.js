@@ -205,7 +205,8 @@ function act(name, args, { said, wrote = "", at = {}, more = "", form = null } =
   let r;
   ui.wrong = null;
   try { r = store.act(name, args); } catch (e) { sayWrong(at, e.message); return null; }
-  const m = s.moves.at(-1), about = r.issue ? [r.issue] : [], goesOn = s.settings.stopped && ["answer", "accept", "retry"].includes(name) ? `It goes on at ${s.settings.stopped.until}.` : more;
+  const m = s.moves.at(-1), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name), { stopped, running } = s.settings;
+  const goesOn = starts && running === false ? "SIA takes it up when it runs." : starts && stopped ? `It goes on at ${stopped.until}.` : more;
   if (wrote || form) words.set(m.id, { key: form ? null : m.key, text: wrote, form });
   ui.undos.push({ id: m.id, name, args, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
   say(said ?? r.said, { undo: true, about, more: goesOn });

@@ -373,10 +373,11 @@ test("what SIA decided alone, with the reason it wrote down, and no way back tha
 test("how much of the plan is used, and that everything waits when all of it is", () => {
   const plan = (percent, more = {}) => ({ harness: "cursor", percent, window_days: 7, resets_at: at("18:00"), ...more });
   const settings = (over, visit) => stateOf({ live: liveOf(over), visit }).settings;
-  assert.deepEqual(settings({ capacity: [plan(40), plan(90, { harness: "codex" })] }, ms("8:00")), { atOnce: 2, paused: false, stopped: null, lastVisit: ms("8:00"), plan: { used: 40, resets: "18:00", program: "Cursor" } }, "no agent works with the other one");
+  assert.deepEqual(settings({ capacity: [plan(40), plan(90, { harness: "codex" })] }, ms("8:00")), { running: null, atOnce: 2, paused: false, stopped: null, lastVisit: ms("8:00"), plan: { used: 40, resets: "18:00", program: "Cursor" } }, "no agent works with the other one");
   assert.deepEqual(settings({ capacity: [plan(100, { resets_at: "2026-12-16T18:00:00+08:00" })] }).stopped, { why: "The plan of Cursor is used up.", until: "Dec 16 18:00" });
   assert.equal(settings({ capacity: [plan(100)], seats: [...SEATS, { id: 3, harness: "codex", segments: [] }] }).stopped, null, "another agent can go on");
   assert.deepEqual(pick(settings({ capacity: [] }), "plan", "stopped", "lastVisit"), { plan: null, stopped: null, lastVisit: null });
+  assert.deepEqual([true, false, null].map((running) => settings({ running }).running), [true, false, null]);
   assert.deepEqual(settings({ paused: ["cursor"] }).paused, { by: "sia", since: null, why: null }, "SIA stopped itself after failures in a row");
   assert.deepEqual(pick(stateOf({ live: null }).settings, "atOnce", "paused", "plan"), { atOnce: null, paused: null, plan: null });
   const mine = { since: at("9:00"), why: "Not today" };

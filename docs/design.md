@@ -119,6 +119,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
   "records": "read",                    // read | none (a new home) | unreadable; in the last one, no list is whole
   "window": { "start": "…", "end": "…", "minutes": 60 },
   "agencies": ["sia", "my-app"],
+  "running": true,                      // whether `sia serve` runs. null: not known, as of a SIA that does one Run at a time
   "version": { "current": 203, "today": 2 },        // SIA's own versions; a home that never installed one has the
                                         // version it came with
   "run_stats": { "total": 295, "active": 1 },       // total: null = not known
@@ -477,7 +478,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "step": 1, "name": "Review",        // step: the place in its Line's steps, or null. name: the step in words, always there
     "from": 0, "to": null }],           // to: null while it goes on. from: not before the hour, also when the step is older
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "by": "The keeper", "text": "…", "why": "…", "back": null, "taken": false }],
-  "settings": { "atOnce": 2,
+  "settings": { "running": true,        // null: not known
+    "atOnce": 2,
     "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
     "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known

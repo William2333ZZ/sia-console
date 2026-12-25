@@ -104,7 +104,7 @@ export const COMMANDS = (s, ui) => {
     { label: "Today", go: "#/", key: "G T" }, { label: "All Projects", go: "#/projects", key: "G P" }, { label: "Up Next", go: "#/next", key: "G N" }, { label: linesName(ui), go: "#/lines", key: "G L" },
     ...(mayAny(s, goesOn) ? [{ label: s.settings.paused ? "Start New Work Again" : "Pause New Work", act: "pause", key: "P" }] : []),
     { label: undo ? `Undo “${undo}”` : "Undo", act: "undo", key: "⌘Z", off: !undo }, { label: redo ? `Redo “${redo}”` : "Redo", act: "redo", key: "⇧⌘Z", off: !redo },
-    ...(s.home && !s.home.viewOnly ? [{ label: "Connect a Project…", act: "connect" }] : []), ...(s.home?.command && !s.home.setup ? [{ label: "Stop SIA…", act: "stopAsk" }] : []),
+    ...(s.home && !s.home.viewOnly ? [{ label: "Connect a Project…", act: "connect" }] : []), ...(s.home?.command && !s.home.setup && s.settings.running !== false ? [{ label: "Stop SIA…", act: "stopAsk" }] : []),
     ...(ui.room === "phone" ? [] : [{ label: ui.side ? "Hide Sidebar" : "Show Sidebar", act: "side", key: "⌃⌘S" }, { label: "Keyboard Shortcuts", act: "help", key: "?" }]),
   ];
 };

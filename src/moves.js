@@ -34,7 +34,7 @@ function ask(project, args) {
 
 /** Each move: the request it sends, as [endpoint, body], and what to tell the person. `of` is the issue, or the project of an "ask". */
 const MOVES = {
-  answer: [answer, (i) => (i.need.item.takes.includes("answer") ? `Answered. Work on ${nameOf(i)} goes on` : `Answered ${nameOf(i)}`)],
+  answer: [answer, (i) => `Answered ${nameOf(i)}`],
   accept: [start, (i) => startSaid(i, `${nameOf(i)} is up next`)],
   retry: [start, (i) => startSaid(i, `${nameOf(i)} is tried again`)],
   dismiss: [drop, (i) => `Dismissed ${nameOf(i)}`],

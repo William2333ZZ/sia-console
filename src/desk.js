@@ -184,6 +184,7 @@ function settingsOf(vm, live, pause, visit) {
   const known = Boolean(vm?.seatsKnown);
   const byItself = known ? programs.length > 0 && programs.every((p) => vm.paused.includes(p)) : null; // after failures in a row
   return {
+    running: typeof live?.running === "boolean" ? live.running : null,
     atOnce: known ? list(live.seats).length : null,
     paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },
     stopped: usedUp.length && usedUp.length === programs.length ? { why: `The plan of ${and(usedUp.map((c) => c.harnessLabel))} is used up.`, until: when(usedUp[0]) } : null,

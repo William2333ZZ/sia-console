@@ -28,7 +28,7 @@ export const dropped = (n, i = {}) => issue(n, "dropped", { can: ["restore"], ..
 const STEPS = [["implement", "Implement", "writer"], ["review", "Review", "reviewer"], ["land", "Deliver", "sia"]].map(([id, name, role]) => ({ id, name, role, does: `Is at ${name}` }));
 export const EMPTY = {
   now: NOW, projects: [], issues: [], lines: [], agents: [], work: [], decided: [], found: [], trouble: [],
-  settings: { atOnce: 2, paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
+  settings: { running: true, atOnce: 2, paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
 };
 const FULL = {
   ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: null, conditions: [], repo: null }, worktrees: null })],
@@ -42,7 +42,7 @@ const FULL = {
 export const stateOf = (more = {}, { moves = [], asOf = NOW } = {}) => ({ ...after({ ...FULL, ...more }, moves), asOf });
 export const empty = (more = {}) => stateOf({ ...EMPTY, ...more });
 /** Before anything was read: what is empty in it is not known. */
-export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, settings: { atOnce: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
+export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, settings: { running: null, atOnce: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
 
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({

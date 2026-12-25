@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
+import { COMMANDS } from "../src/buttons.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { NOW, min, stateOf, empty, unread, uiOf, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
 
@@ -282,6 +283,14 @@ test("above every page: the pause, and since when things are not known; many are
   assert.match(says, /my-app: Could not read a\..*Could not read b\..*Show 2 More Things/);
   assert.doesNotMatch(says, /Could not read c/);
   assert.match(at(stateOf({ trouble }), "#/", { open: new Set(["trouble"]) }).says, /Could not read d/);
+});
+
+test("a SIA that does not run is said, with the command that starts it; nobody is offered to stop it", () => {
+  const off = (more = {}) => stateOf({ settings: { ...stateOf().settings, running: false, ...more } });
+  assert.match(at(off(), "#/").says, /SIA is not running\. You can decide, ask and sort.*sia --home ~\/sia-home serve Copy/);
+  assert.match(at(off({ paused: { by: "you", since: min(5), why: null } }), "#/").says, /You paused SIA 11:55\. Nothing new starts\./);
+  for (const s of [stateOf(), stateOf({ settings: { ...stateOf().settings, running: null } }), empty({ settings: { ...stateOf().settings, running: false } })]) assert.doesNotMatch(at(s, "#/").says, /not running/);
+  assert.deepEqual([off(), stateOf()].map((s) => COMMANDS(s, { side: true }).some((c) => c.act === "stopAsk")), [false, true]);
 });
 
 // ---------- sheets and menus ----------

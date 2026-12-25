@@ -2,7 +2,7 @@
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf } from "./work.js";
 import { esc, inline, link, find, project, plain, icon, tool, button, typed, many, when } from "./parts.js";
-import { linesName, mayAny } from "./buttons.js";
+import { linesName, mayAny, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
 
@@ -40,16 +40,18 @@ function moveBanner(s, m) {
 const one = (sym, text, act = "", key = "") => `<div class="banner" role="status" ${key ? `data-key="${key}"` : ""}>${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
-  const { stopped, paused } = s.settings, setup = s.projects.length ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again" }) : "";
+  const { stopped, paused, running } = s.settings, off = running === false && s.projects.length > 0, setup = s.projects.length ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again" }) : "";
   const trouble = s.trouble.filter((t) => s.projects.length || !["settings", "server"].includes(t.what)).map((t) => one("failed", `<b>${t.project && project(s, t.project) ? `${esc(project(s, t.project).name)}: ` : ""}${inline(t.text)}</b> ${t.since ? `What you see is from ${when(s, t.since)}.` : "So the page does not know it."}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
+  const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, m)),
     s.home?.viewOnly ? one("lock", `<b>You can only look here.</b> ${esc(s.home.viewOnly)}`) : "",
     setup ? one("failed", `${inline(setup.text)}${typed(setup.command)}`) : "",
+    off ? one("failed", `<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.${s.home?.command ? ` Start it in a terminal, and leave that open:${typed(sia(s, "serve"))}` : ""}`) : "",
     stopped ? one("queued", `<b>${esc(stopped.why)}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
     ...trouble.slice(0, trouble.length > MOST + 1 && !ui.open.has("trouble") ? MOST : undefined),
     trouble.length > MOST + 1 && !ui.open.has("trouble") ? `<p class="rest">${button(`Show ${many(trouble.length - MOST, "More Thing")} That Could Not Be Read`, "open", { kind: "plain", data: `data-open="trouble"` })}</p>` : "",
-    paused && !stopped ? one("queued", paused.by === "sia" ? "<b>SIA paused itself.</b> Its last tries all failed. What is in work goes on, and nothing new starts." : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}What is in work goes on, and nothing new starts.`, goOn) : "",
+    paused && !stopped ? one("queued", paused.by === "sia" ? `<b>SIA paused itself.</b> Its last tries all failed. ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
   ].join("");
 }
 

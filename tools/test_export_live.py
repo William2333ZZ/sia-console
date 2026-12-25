@@ -223,6 +223,22 @@ class OrderRecords(ExportCase):
         gave_up = {"time": T(12, 12), "event": "self_resume_gave_up", "attempt": "a-0001", "cause": "model"}
         self.assertIs(self.carried_on(several, gave_up, stop_kind="model"), False)
 
+    def test_sia_runs_while_it_touches_its_file(self):
+        def says(beat=None, events=[e for e in EVENTS if e.get("attempt") == "a-0001"], parallel=2):
+            home = self.home(events=events, config={"parallel_attempts": parallel})
+            file = home / "kernel/state/dispatcher-heartbeat"
+            if beat is not None:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+                export_live.os.utime(file, (beat, beat))
+            return export_live.build(home, 60, now=NOW)["running"]
+        self.assertIs(says(), False, "the file goes when SIA ends")
+        self.assertIsNone(says(events=EVENTS), "a Run is open, so something may be at work")
+        now = export_live.time.time()
+        self.assertIs(says(now), True)
+        self.assertIsNone(says(now, parallel=1), "one Run at a time: nothing tells it")
+        self.assertIs(says(now - export_live.QUIET_SECONDS - 1), False, "it ended without removing it")
+
     def test_only_a_stopped_run_says_it(self):
         self.assertIsNone(self.carried_on({"parallel_attempts": 2}, {"time": T(12, 12), "event": "attempt_resumed", "attempt": "a-0001"}, stop_kind="crash"))
         self.assertIsNone(self.carried_on({"parallel_attempts": 2}, status="waiting"))
