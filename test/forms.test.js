@@ -1,7 +1,7 @@
 // The two texts of SIA's agents that have a form (src/forms.js): a question with its choices, and a change note.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findingsOf, noteOf, proposalOf, questionOf, requestOf } from "../src/forms.js";
+import { copyOf, findingsOf, noteOf, proposalOf, questionOf, requestOf } from "../src/forms.js";
 import { asSiaAsks } from "./page-state.js";
 
 const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: asSiaAsks(words), ...more });
@@ -84,6 +84,16 @@ test("an issue that SIA proposes: its reason, and the text without it", () => {
   assert.deepEqual(proposalOf("## Why\nTwo people\nasked for it.\n\n## Deliverable\nA list.\n\n## Not included\n- sums"), { why: "Two people\nasked for it.", rest: "## Deliverable\nA list.\n\n## Not included\n- sums" });
   const copied = "## Deliverable\nA list.\n\n## Referenced content (copied in)\n### #4\n## Why\nThe reason of #4.\n\n## Deliverable\nA page.";
   for (const text of [copied, "## Deliverable\nA list.", "## Why\n\n## Deliverable\nA list.", "", null]) assert.deepEqual(proposalOf(text), { why: null, rest: text });
+});
+
+test("an issue that SIA proposed ends with a copy for its programs, and that is no part of the text", () => {
+  const text = "## Deliverable\nA list.\n\n## Not included\n- sums", data = '{\n "deliverable": "A list.",\n "why": "a\\n## Order draft (original)"\n}', end = `\`\`\`json\n${data}\n\`\`\``;
+  for (const heading of ["## Order draft (original)", "## Order \u8349\u7a3f\u539f\u6587"]) {
+    assert.deepEqual(copyOf(`${text}\n\n${heading}\n${end}\n`), { text, copy: data });
+    assert.deepEqual(copyOf(`It quotes one:\n${heading}\n\n${text}\n\n${heading}\n${end}`), { text: `It quotes one:\n${heading}\n\n${text}`, copy: data }, "the last one is SIA's");
+    for (const other of [`${text}\n\n${heading}\n${end}\n\nMore words.`, `${text}\n\n${heading}\nNo data.`, `${text}\n\n${heading}`]) assert.deepEqual(copyOf(other), { text: other, copy: null }, "words of another form stay in the text");
+  }
+  for (const none of [text, "", null]) assert.deepEqual(copyOf(none), { text: none, copy: null });
 });
 
 const NOTE = "## What changed\n\nStaff can now refund an order on its page.\n\n- `orders/refund.js` takes a lock\n\n## What ran\n- 616 tests passed, 4 of them are new\n- `node tools/open.mjs`\n\n## What did not run\n\n- The real payment service\n- Old orders\n\n## Returns\n\n1";

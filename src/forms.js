@@ -128,6 +128,16 @@ export function proposalOf(text) {
   return joined(why) && !joined(before) ? { why: joined(why), rest: joined(after) } : { why: null, rest: text };
 }
 
+const COPY = /^## Order (?:\u8349\u7a3f\u539f\u6587|draft \(original\))\s*$/; // SIA wrote it in Chinese first, and those issues are still there
+/**
+ * SIA ends the text of an issue that it proposed with its own draft, as data for its programs: { text, copy }, the text without it, and the
+ * draft. `copy` is null where there is none. A later change to the text is not in it.
+ */
+export function copyOf(whole) {
+  const lines = (whole ?? "").trimEnd().split("\n"), at = lines.findLastIndex((l) => COPY.test(l));
+  return at < 0 || lines[at + 1] !== "```json" || lines.at(-1) !== "```" ? { text: whole, copy: null } : { text: joined(lines.slice(0, at)), copy: joined(lines.slice(at + 2, -1)) };
+}
+
 /**
  * What a reviewer found beside its Order. SIA files all of it as one issue: "1. ", the finding in one line, its text, an empty line, "2. "
  * and so on. Returns the findings without their texts; [] for a text of another form.
