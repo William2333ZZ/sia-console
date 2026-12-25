@@ -159,7 +159,7 @@ function drawSheet() {
   if (!d || d.open) return;
   d.showModal();
   (d.querySelector("#asktext, #findtext") ?? d.querySelector("h2"))?.focus();
-  d.addEventListener("close", () => { if (ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
+  d.addEventListener("close", () => { if (d.isConnected && ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
   d.addEventListener("mousedown", (e) => e.target === d && d.close());
 }
 const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };

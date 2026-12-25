@@ -206,8 +206,9 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.type("First thing");
     await choose(p);
     await p.click("[data-do=askSend]");
-    await p.sees("saved among the suggestions");
-    await sheet(p);
+    await p.key("n"); // at once: the sheet that closes does not take the new one along
+    await wait(300);
+    assert.equal(await valueOf(p, "#asktext"), "");
     await p.type("Second thing, a long text");
     await shut(p);
     await p.key("Meta+z");
