@@ -650,7 +650,7 @@ class Desk(ExportCase):
         self.assertNotIn("desk", self.build())
 
     def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
-        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
         new = self.home(events=None)
         self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
         (new / "kernel/records").mkdir()
@@ -677,11 +677,25 @@ class Desk(ExportCase):
         })["notes"]
         self.assertEqual(notes, {"a-0001": NOTE, "a-0003": NOTE, "a-0007": "x" * 20000}, "whole, and a Run without one is left out")
 
+    def test_why_the_reviewer_sent_it_back_each_time_in_order(self):
+        def said(verdict, role="reviewer", **more):
+            return {"step": "review", "role": role, "ok": True, "result": {"verdict": verdict, "report": "Long.", **more}}
+        again = [{"event": "call_started", "attempt": "a-0001", "role": role, "time": f"2026-12-05T11:5{n}:00+08:00"} for n, role in enumerate(("implementer", "reviewer") * 2)]
+        history = [said("fail", why=" Two dates\nare refused. "), said("fail"), said("fail", why=7), said("fail", role="implementer", why="No."), said("pass", why="No."), {"role": "reviewer"}, "x"]
+        self.assertEqual(self.desk(*again, attempts={"a-0001": {"history": history}})["sent_back"], {"a-0001": ["Two dates are refused.", None, None]})
+        for nothing in ([said("fail")], None):
+            self.assertEqual(self.desk(*again, attempts={"a-0001": {"history": nothing}})["sent_back"], {})
+        self.assertEqual(self.desk(attempts={"a-0002": {"history": history}})["sent_back"], {}, "it was at no station twice, so nobody reads its record")
+        self.assertEqual(self.desk(*done(3, 9, status="failed"), attempts={"a-0003": {"history": [said("fail", why="Too slow.")]}})["sent_back"], {"a-0003": ["Too slow."]}, "its Line has no way back")
+        long = self.desk(*again, attempts={"a-0001": {"history": [said("fail", why="Long. " * 99)]}})["sent_back"]["a-0001"][0]
+        self.assertEqual((len(long), long[-3:]), (300, "g.…"))
+
     def test_a_note_and_a_reason_go_through_the_filter_for_secrets(self):
         config = {**CONFIG, "projects": {"console": {"check": ["env", "TOKEN=abc123def", "make"]}}}
         desk = self.desk({"time": T(12, 7), "event": "keeper_action", "action": "resume", "outcome": "executed", "target": "a-0003", "reason": "I saw abc123def."},
-                         config=config, attempts={"a-0001": {"change_note": "It ran with TOKEN=abc123def set."}})
-        self.assertEqual((desk["notes"]["a-0001"], desk["alone"][0]["why"]), ("It ran with … set.", "I saw …."))
+                         *done(3, 9, status="failed"), config=config, attempts={"a-0001": {"change_note": "It ran with TOKEN=abc123def set."},
+                                                                                "a-0003": {"history": [{"role": "reviewer", "result": {"verdict": "fail", "why": "abc123def is refused."}}]}})
+        self.assertEqual((desk["notes"]["a-0001"], desk["alone"][0]["why"], desk["sent_back"]), ("It ran with … set.", "I saw ….", {"a-0003": ["… is refused."]}))
 
     def test_the_runs_of_the_issues_that_the_console_lists_are_there_however_many_came_after(self):
         """The newest one of each Order, the last few of each Agency, and none that the data has already."""

@@ -24,7 +24,7 @@ export const viewOf = (live, clock) => live && buildConsole({ ...live, older_run
  */
 export function runsIn(live, vm, pulls = {}) {
   const raw = new Map([...list(live?.desk?.runs), ...list(live?.older_runs), ...list(live?.runs)].map((r) => [r?.id, r]));
-  const more = (r) => ({ visits: list(r.stations), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, kernelChange: isKernelChange(r) });
+  const more = (r) => ({ visits: list(r.stations), whys: list(live?.desk?.sent_back?.[r.id]), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, kernelChange: isKernelChange(r) });
   return new Map((vm?.runs ?? []).map((r) => {
     const facts = more(raw.get(r.id) ?? {}), toMerge = r.toMerge && { ...r.toMerge, state: null, at: null, ...pulls[r.toMerge.url] };
     if (toMerge?.at) facts.visits = [...facts.visits, { station: "wait", start: facts.visits.at(-1)?.end, end: toMerge.at }];
@@ -37,7 +37,7 @@ const ENDS = { succeeded: "on", failed: "failed", stopped: "stopped", abandoned:
 const endOf = (run) => (run.noDelivery ? "nothing" : run.toMerge?.state === "closed" ? "stopped" : ENDS[run.state]);
 
 /**
- * The way of a Run over a Line with these stations: [{ station, step, wait, from, to, out }]. docs/design.md has what `work` says of
+ * The way of a Run over a Line with these stations: [{ station, step, wait, from, to, out, why }]. docs/design.md has what `work` says of
  * each entry. `station` is its id, or null for a wait when the data does not say which one asked.
  */
 export function visitsOf(run, steps) {
@@ -49,7 +49,7 @@ export function visitsOf(run, steps) {
     if (isStep(v)) station = v.station;
     const last = way.at(-1);
     if (last && !last.wait && !wait && last.station === station && last.to === from) last.to = to; // SIA looked for an answer itself, or found it
-    else way.push({ station, step: placeOf(steps, station), wait, from, to, out: null });
+    else way.push({ station, step: placeOf(steps, station), wait, from, to, out: null, why: null });
   }
   let behind = []; // the stations that it came through since it was sent back last
   way.forEach((v, k) => {
@@ -66,6 +66,9 @@ export function visitsOf(run, steps) {
       if (v.out === "back") behind = behind.slice(0, behind.indexOf(next.station));
     }
   });
+  // SIA has the reasons in order, but not at which visit. They belong together only where there are as many, but for a last visit that broke off.
+  const sent = way.filter((v) => returned(v) && !v.wait && steps[v.step]?.judges), whys = run.whys ?? [];
+  if (whys.length === sent.length || (whys.length === sent.length - 1 && sent.at(-1).out === "failed")) whys.forEach((why, k) => { sent[k].why = orNull(why); });
   return way;
 }
 

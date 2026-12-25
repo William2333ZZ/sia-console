@@ -206,6 +206,8 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "runs": [],                         // same shape as `runs`: the ones that are in neither list, for the closed issues that the
                                         // console lists: the newest Run of an Order, the last 30 of each Agency
     "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
+    "sent_back": { "a-0315": ["…", null] },       // what the reviewer said each time that it did not pass the work, in order. null: nothing.
+                                        // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
       "text": "…",                      // the first paragraph of the goal in `GOAL.md`, as SIA read it last. "": there is none
       "groups": [{ "id": "B1", "text": "…" }],
@@ -511,7 +513,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "from": 0, "to": null,              // to: null while it is there now
     "wait": false,                      // true: it did not work there, but waited for the person
     "out": "back",                      // how the visit ended, see below. null: it did not, or that is not known
-    "why": null }],                     // SIA does not record this
+    "why": null }],                     // why it did not pass there, in the reviewer's own sentence. null: not recorded
   "workWhole": true,                    // each Run that SIA has on record is in `work`. false: older ones are not. null: `work` is not known
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
