@@ -7,7 +7,7 @@ import { door } from "./key.js";
 import { fallback } from "./read-only.js";
 import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
-import { esc, link, find, keyOf } from "./parts.js";
+import { esc, link, find, keyOf, short } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -16,15 +16,23 @@ import * as over from "./over.js";
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
 const keep = (name, value) => { document.cookie = cookieOf(name, value); };
 const where = () => location.hash || "#/";
+let acting = false; // while the person does something, what changes is their own doing
+const theirs = (f) => (e) => { acting = true; try { f(e); } finally { queueMicrotask(() => (acting = false)); } }; // the store tells its news in a microtask
 
 // ---- The server. The key comes with the link and leaves the address before anything else happens.
-const { ask, take } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); } });
-const takeKey = () => { if (take(location.hash)) history.replaceState(null, "", "#/"); };
+const { ask, take, home } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); }, onOther });
+const takeKey = () => { if (take(location.hash)) history.replaceState(history.state, "", "#/"); };
+/** Another home of SIA has this address now. This tab becomes a page of that one from the start, and what was not sent stays with the first (`remember`). */
+function onOther(key) {
+  const left = s.moves.length > 0 || forms().some(over.hasWords) || Object.values(ui.drafts).some((d) => d.text.trim());
+  history.replaceState({ other: left ? "What you wrote for the one before was not sent." : "" }, "", `#key=${key}`);
+  location.reload();
+}
 takeKey();
 const later = (f, ms) => { const id = setTimeout(f, ms); return () => clearTimeout(id); };
 
 let before = 0, since = 0; // when the visit before this one ended, and since when something is new
-const kept = unsentIn(() => sessionStorage);
+const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
@@ -39,7 +47,7 @@ const leader = createLeader({ ask, later, busy: forms().some((f) => f.waits), ch
 let frame = 0;
 ui.leader = leader.state;
 
-const remember = () => keepUnsent(() => sessionStorage, { drafts: ui.drafts, asks: forms(), moves: s.moves });
+const remember = () => keepUnsent(() => sessionStorage, home(), { drafts: ui.drafts, asks: forms(), moves: s.moves });
 /** SIA has a move. Words that went with it are no draft any more. What was written since stays. */
 function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.wrote) delete ui.drafts[sawOf(m.was)]; }
 const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
@@ -57,11 +65,14 @@ function follow() {
 }
 const made = new Map(); // the Order that SIA made of something the person asked for, by the name that it had here until then
 store.on(() => {
-  for (const u of ui.undos) u.phase = s.moves.find((m) => m.id === u.id)?.phase ?? u.phase;
+  for (const u of ui.undos) for (const id of u.ids) u.phases[id] = s.moves.find((m) => m.id === id)?.phase ?? u.phases[id];
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
   follow();
-  if (document.visibilityState === "visible") keep("sia-visit", `${before}.${Date.now()}`);
+  if (document.visibilityState === "visible") {
+    keep("sia-visit", `${before}.${Date.now()}`);
+    if (s.asOf && history.state?.other !== undefined) { say("Another SIA home is at this address now", { more: history.state.other }); history.replaceState(null, ""); }
+  }
   draw();
 });
 /** The person looks at the page, or no longer does. Coming back after a while is a new visit. */
@@ -80,7 +91,7 @@ function measure() {
   ui.room = w < 600 ? "phone" : w < 1000 ? "pad" : "mac";
   root.dataset.room = ui.room;
 }
-addEventListener("resize", () => { popShut(); draw(); });
+addEventListener("resize", theirs(() => { popShut(); draw(); }));
 
 // ---- Where we are.
 const trail = [where()]; // the addresses behind us, so that Back finds the old place
@@ -95,7 +106,7 @@ function go(hash, { instead = false } = {}) {
 }
 // The history of the browser and the trail differ after a link that leads back. So each entry knows what stands before it, and only then the browser goes back.
 const back = () => { const to = document.querySelector("[data-do=back0]")?.dataset.go; if (!to) return; if (history.state?.before === to) history.back(); else go(to); };
-addEventListener("hashchange", () => { takeKey(); const h = where(); if (trail.at(-2) === h) { trail.pop(); fresh = false; } else { history.replaceState({ before: trail.at(-1) }, ""); trail.push(h); } popShut(); draw(); });
+addEventListener("hashchange", theirs(() => { takeKey(); const h = where(); if (trail.at(-2) === h) { trail.pop(); fresh = false; } else { history.replaceState({ before: trail.at(-1) }, ""); trail.push(h); } popShut(); draw(); }));
 
 /** What a person looks at stays where it is when something above it changes: the field or the row with the focus, else the first thing below the toolbar that is still there. */
 function hold() {
@@ -108,15 +119,33 @@ function hold() {
   return () => { const [e, was] = on.find(([e]) => e.isConnected) ?? [], by = e ? Math.round(top(e) - was) : 0; if (by) scrollBy(0, by); };
 }
 
-/** Since when the person has each question before them. Another view of it shows more, so there it counts anew. */
+// ---- A click or a key counts only for what the button did half a second ago. What comes sooner was meant for what stood there before.
+const READ_AFTER = 500, isNew = (at) => performance.now() - at < READ_AFTER;
+/** What a person reads before they decide on an issue: where it stands, what it asks, and what SIA would answer. */
+const asks = (i) => `${i.state} ${sawOf(i)} ${i.advice ? shown(i) : ""}`;
+/** Each issue on the page with what it asks, and since when. Another view of a question shows more, so there it counts anew. What is no question counts anew once it changes by itself. */
 let onScreen = new Map();
-const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map(({ dataset: { saw } }) => [saw, onScreen.get(saw) ?? performance.now()])); };
-const READ_AFTER = 500;
+const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map((e) => find(s, e.dataset.issue ?? e.dataset.id)).filter(Boolean).map((i) => { const was = onScreen.get(i.key), now = asks(i); return [i.key, was?.asks === now ? was : { asks: now, at: i.need || (was && !acting) ? performance.now() : -Infinity }]; })); };
 let decidedAt = -Infinity;
-/** Whether they can have read it. A key that comes sooner was meant for what stood there before. */
-const isRead = (i) => performance.now() - Math.max(decidedAt, onScreen.get(sawOf(i)) ?? Infinity) >= READ_AFTER;
-/** When something else came, by itself, to where the focus is. Return on it was meant for what stood there before, too. */
-let changedAt = -Infinity;
+/** When the focus went elsewhere, and when it did so by itself. */
+let changedAt = -Infinity, cameAt = -Infinity;
+const isRead = (i) => { const { at } = onScreen.get(i.key) ?? { at: i.need ? Infinity : -Infinity }; return !isNew(Math.max(at, cameAt, i.need ? decidedAt : -Infinity)); };
+/** Each button that came, moved or does something else since a moment ago, by itself: { at, was }. `was` has where one that does the same stood until then. */
+const changed = new WeakMap();
+const buttons = (root) => all("[data-do], a[href^='#']", root).map((e) => { const { tip, keyhint, ...does } = e.dataset; return { e, does: JSON.stringify([e.getAttribute("href"), does, does.saw && e.textContent]), box: e.getBoundingClientRect() }; });
+/** Looks at the buttons before the page changes. What it gives is called after that. */
+function watch(root) {
+  if (acting) return () => {};
+  const were = Map.groupBy(buttons(root), (b) => b.does);
+  return () => {
+    for (const { e, does, box } of buttons(root)) {
+      const was = (were.get(does) ?? []).map((b) => b.box), before = changed.get(e);
+      if (!was.some((b) => Math.abs(b.x - box.x) <= 1 && Math.abs(b.y - box.y) <= 1)) changed.set(e, { at: performance.now(), was: was.length && before && isNew(before.at) ? before.was : was });
+    }
+  };
+}
+/** Whether a click means this button. Return means what has the focus, wherever that stands by now. */
+const isMeant = (e, { detail, clientX: x, clientY: y }) => { const { at, was } = changed.get(e) ?? { at: -Infinity }; return !isNew(at) || was.some((b) => !detail || (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)); };
 
 const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.checkVisibility();
 /** The issue that an element is a part of, or leads to. */
@@ -129,12 +158,11 @@ const issueAt = (e) => { const row = e.closest("[data-issue]"), a = e.closest("a
 function holdFocus() {
   const a = document.activeElement, inPage = $("app").contains(a);
   const { true: after = [], false: before = [] } = Object.groupBy(all(`#app :is(${STOPS})`), (e) => (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
-  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), { draft: saw, saw: about } = a.dataset, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
+  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), { draft: saw } = a.dataset, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
   return () => {
-    const stays = a === document.activeElement && issueAt(a) === issue;
-    if (stays && a.dataset.saw === about) return;
+    if (a === document.activeElement && issueAt(a) === issue) return;
     changedAt = performance.now();
-    if (stays) return;
+    if (!acting) cameAt = changedAt;
     if (saw !== undefined) {
       const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
       if (field) { field.focus({ preventScroll: true }); return field.setSelectionRange(from, to); }
@@ -161,7 +189,7 @@ function draw() {
   if (ui.here) { ui.seen.add(ui.here); named.set(ui.here, sawOf(find(s, ui.here))); } else if (r.view !== "i") ui.seen.clear(); // what was looked at on the way through what waits
   if (ui.lock) ui.dialog = ui.pop = null;
   const keep = holdFocus();
-  morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold });
+  morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold: () => { const still = hold(), seen = watch($("app")); return () => { still(); seen(); }; } });
   const n = ui.lock ? 0 : needsYou(s).length;
   document.title = `${n ? `(${n}) ` : ""}${document.querySelector("h1")?.textContent ?? "Today"} · SIA`;
   drawSheet(); drawPop();
@@ -209,13 +237,13 @@ const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: o
 function drawSheet() {
   const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
   if (old && old.dataset.key !== ui.dialog) old.close();
-  morph($("sheet"), D ? D(s, ui) : "");
+  morph($("sheet"), D ? D(s, ui) : "", { hold: () => watch($("sheet")) });
   const d = $("sheet").querySelector("dialog");
   if (!d || d.open) return;
   d.showModal();
   (d.querySelector("#asktext, #findtext") ?? d.querySelector("h2"))?.focus();
   d.addEventListener("close", () => { if (d.isConnected && ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
-  d.addEventListener("mousedown", (e) => e.target === d && d.close());
+  d.addEventListener("mousedown", (e) => e.target === d && e.detail < 2 && d.close());
 }
 const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };
 const shut = () => { ui.dialog = null; drawSheet(); };
@@ -247,7 +275,7 @@ function drawPop() {
   if (!p) return morph($("pop"), "");
   if (!html || !(anchor || p.point || p.rect)) { ui.pop = null; if (p.kind === "refuse") say("That question is not open any more. Nothing was sent"); return morph($("pop"), ""); }
   const low = ui.room === "phone" && !over.isMenu(p.kind);
-  morph($("pop"), `<div class="scrim ${low ? "dim" : ""}" data-do="popShut"></div><div class="pop ${low ? "low" : ""}" data-kind="${p.kind}">${html}</div>`);
+  morph($("pop"), `<div class="scrim ${low ? "dim" : ""}" data-do="popShut"></div><div class="pop ${low ? "low" : ""}" data-kind="${p.kind}">${html}</div>`, { hold: () => watch($("pop")) });
   anchor?.setAttribute("aria-expanded", "true");
   place();
 }
@@ -287,19 +315,24 @@ addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.clo
 // ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
 let byMouse = "", noticeTimer = 0;
 const told = new Set(); // keys that the person was told once
-/** Only what still waits here can be undone, and of several moves all or none. A pause is sent at once. */
-function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).every((x) => s.moves.some((m) => m.id === x && m.phase === "waiting")); }
-/** When SIA takes up what the person said yes to, where that is not at once. */
-const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes it up when it runs." : stopped ? `It goes on at ${stopped.until}.` : ""; };
-/** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all of them. */
+/** Only what still waits here can be undone, of several moves those that still do. A pause is sent at once. */
+function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).some((x) => moveOf(x)?.phase === "waiting"); }
+const moveOf = (id) => s.moves.find((m) => m.id === id);
+/** Whether SIA has something to take up after a move. A no goes to the Run that asked. Where none did, it ends the thing. */
+const goesToWork = ({ name, was }, { reason }) => ["accept", "retry"].includes(name) || (name === "answer" && (reason === undefined || (was.begun !== null && !was.need.item.starts)));
+/** When SIA takes that up, where it is not at once. */
+const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes this up when it runs." : stopped ? `SIA goes on at ${stopped.until}.` : ""; };
+/** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all that were not sent yet. */
 function actAll(moves) {
   const did = [], not = [];
+  let toWork = false;
   ui.wrong = null;
-  for (const [name, args] of moves) try { did.push(store.act(name, { ...args, field: wordsTo(args.saw) })); } catch (e) { not.push(e.message); }
-  if (!did.length) return void sayWrong({ field: "follow" }, not[0]);
+  for (const [name, args] of moves) try { const r = store.act(name, { ...args, field: wordsTo(args.saw) }); did.push({ ...r, move: [name, args] }); toWork ||= goesToWork(moveOf(r.id), args); } catch (e) { not.push({ why: e.message, of: e.changed ? null : find(s, args.key) }); }
+  if (!did.length) return void sayWrong({ field: "follow" }, not[0].why);
+  const refused = not.filter((x) => x.of), changed = not.length - refused.length;
   const id = did[0].id, said = `Followed SIA on ${did.length}`;
-  ui.undos.push({ id, ids: did.map((r) => r.id), moves, said, about: [], hash: drawn, undo: () => isWaiting(id) && did.every((r) => r.undo()) });
-  say(said, { undo: id, more: [not.length && `${not.length} changed meanwhile, and nothing was sent for ${not.length === 1 ? "it" : "them"}.`, takenUp()].filter(Boolean).join(" ") });
+  ui.undos.push({ id, ids: did.map((r) => r.id), phases: {}, did, said, about: [], hash: drawn });
+  say(said, { undo: id, more: [changed && `${changed} changed meanwhile, and nothing was sent for ${changed === 1 ? "it" : "them"}.`, ...refused.map((x) => `Nothing was sent for “${short(x.of.title)}”. ${x.why}`), toWork && takenUp()].filter(Boolean).join(" ") });
   return did;
 }
 /** Does a move. `said` is what the notice says, `wrote` the person's words, `form` what they asked for, and `at` where it was clicked, with the name of the field there. null: it could not be done, and that is said there. */
@@ -307,9 +340,9 @@ function act(name, args, { said, wrote = null, at = {}, more = "", form = null }
   let r;
   ui.wrong = null;
   try { r = store.act(name, { ...args, wrote, form, field: wordsTo(args.saw) }); } catch (e) { if (e.changed) showNew(args.key, e.message); else sayWrong(at, e.message); return null; }
-  const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name);
-  const goesOn = (starts && takenUp()) || more;
-  ui.undos.push({ id: m.id, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
+  const m = moveOf(r.id), about = r.issue ? [r.issue] : [];
+  const goesOn = (goesToWork(m, args) && takenUp()) || more;
+  ui.undos.push({ id: m.id, ids: [m.id], phases: {}, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
   say(said ?? r.said, { undo: isWaiting(r.id) ? r.id : null, about, more: goesOn });
   return r;
 }
@@ -336,14 +369,26 @@ function openWords(i, no = null) {
   go(link(i));
 }
 const TOO_LATE = { failed: "Nothing to undo. It did not reach SIA", sending: "Too late to undo. It is on its way to SIA", unsure: "Too late to undo. Whether SIA has it is not known yet" };
+/** What became of those of several moves that Undo came too late for, by how many. */
+const BECAME = { sent: (n) => `SIA has ${n} already.`, sending: (n) => `${n} is on its way to SIA.`, unsure: (n) => `Whether SIA has ${n} is not known yet.`, failed: (n) => `${n} did not reach SIA.` };
+/** Takes back those of several moves that still wait: what the notice says then, or null when it was too late for all of them. */
+function undoSome(u) {
+  const back = u.did.filter((r) => r.undo()), late = Object.groupBy(u.did.filter((r) => !back.includes(r)), (r) => u.phases[r.id]);
+  const more = Object.keys(BECAME).filter((phase) => late[phase]).map((phase) => BECAME[phase](late[phase].length)).join(" ");
+  if (!back.length) return say(late.failed?.length === u.did.length ? "Nothing to undo" : "Too late to undo", { more }), null;
+  const said = more ? `${back.length} of ${u.did.length}` : u.said;
+  Object.assign(u, { moves: back.map((r) => r.move), said: `Followed SIA on ${back.length}` });
+  return { said, more };
+}
 /** Takes back the move that a button names, or the last one that still waits. */
 function undo(id) {
-  const u = id ? ui.undos.find((x) => x.id === id) : ui.undo ?? ui.undos.at(-1);
-  if (!u?.undo()) return say(u ? TOO_LATE[u.phase] ?? "Too late to undo. SIA has it already" : "Nothing to undo");
+  const u = id ? ui.undos.find((x) => x.id === id) : ui.undo ?? ui.undos.at(-1), some = u?.did && undoSome(u);
+  if (some === null) return;
+  if (!some && !u?.undo()) return say(u ? TOO_LATE[u.phases[u.id]] ?? "Too late to undo. SIA has it already" : "Nothing to undo");
   ui.undos.splice(ui.undos.indexOf(u), 1);
   ui.redos.push(u);
   if (u.form) takeUp(structuredClone(u.form));
-  say(`Undone: ${u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : "" });
+  say(`Undone: ${some?.said ?? u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : some?.more });
   goes(u.hash, { instead: !!ui.here && u.hash.startsWith("#/i/") }); // on the way through what waits, Back still leads to where the way began
 }
 function redoLast() {
@@ -366,9 +411,9 @@ function say(text, { undo = null, more = "", about = [] } = {}) {
 }
 /** It floats over the window. Where it stands in the page, only a screen reader hears it from here. */
 const tell = () => { const n = ui.notice; $("notice").innerHTML = !n ? "" : n.inside ? `<p class="sr">${esc(n.text)}</p>` : over.notice(n); };
-/** The words stay as long as somebody is at them. */
+/** The words stay as long as somebody is at them, and as long as their Undo can do something. */
 function hush() {
-  if (!$("notice").matches(":hover, :focus-within")) ui.notice = null; else noticeTimer = setTimeout(hush, 2000);
+  if (!ui.notice?.undo && !$("notice").matches(":hover, :focus-within")) ui.notice = null; else noticeTimer = setTimeout(hush, 2000);
   tell();
   if (document.querySelector("main > .notice")) draw();
 }
@@ -560,28 +605,29 @@ function choose(id) {
 }
 
 // A click counts only when a person made it. What is on the page can come from anybody who wrote an issue.
-addEventListener("click", (e) => {
+addEventListener("click", theirs((e) => {
   if (!e.isTrusted) return;
+  if (e.detail > 1) return e.preventDefault(); // the second click of a double click: the first one changed what is under the pointer
   const el = e.target.closest("[data-do]"), a = e.target.closest("a[href^='#']");
   tipHide();
+  if ((el ?? a) && !isMeant(el ?? a, e)) return e.preventDefault();
   if (el && !el.disabled) {
-    if (e.detail > 1 && el.closest(".tools, .actions, .acts, .choices")) return; // the second click of a double click must not settle the next issue
-    if (e.detail === 0 && el.dataset.saw && performance.now() - changedAt < READ_AFTER) return;
+    if (e.detail === 0 && el.dataset.saw && isNew(changedAt)) return;
     if (el.tagName === "A") e.preventDefault();
     byMouse = e.detail > 0 && el.dataset.keyhint?.length === 1 ? el.dataset.keyhint : "";
     if (el.matches("[role^=menuitem]")) popShut(true); // a chosen menu item always closes its menu
     DO[el.dataset.do](el, e);
     byMouse = "";
   } else if (a) { e.preventDefault(); popShut(); go(a.getAttribute("href")); }
-});
+}));
 addEventListener("contextmenu", (e) => { const row = e.target.closest?.("[data-row][data-issue]"); if (!row || e.target.closest("textarea, input")) return; e.preventDefault(); popOpen("context", { id: row.dataset.issue, whole: row.matches(".wait"), point: [e.clientX, e.clientY] }); });
 
-addEventListener("input", (e) => {
+addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
-});
+}));
 
 // ---- Keys. Each move and each command has one, and the tables in buttons.js say which.
 let chord = 0;
@@ -597,7 +643,7 @@ function menuKey(e, key) {
   if (key === "tab") { e.preventDefault(); return popShut(true); }
   if (to) { e.preventDefault(); to.focus(); }
 }
-addEventListener("keydown", (e) => {
+addEventListener("keydown", theirs((e) => {
   if (!e.isTrusted || ui.lock || e.isComposing || e.keyCode === 229) return; // 229: Return ends a word in an input method, as for Chinese
   const t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName), key = e.key.toLowerCase(), cmd = e.metaKey || e.ctrlKey;
   // A held key repeats. Going through a list may repeat, and typing. A move or a command never does, or one long press would answer what nobody has seen.
@@ -631,7 +677,7 @@ addEventListener("keydown", (e) => {
   }
   if (key === "g") return void (chord = Date.now());
   const m = i && allMoves(s, i).find((x) => x.key === key);
-  if (m && i.need && !isRead(i)) return e.preventDefault();
+  if (m && !isRead(i)) return e.preventDefault();
   if (m) { e.preventDefault(); return !row || inRow(i, m, row.matches(".wait")) ? press(i, m) : go(link(i)); } // what the row does not show is read first
   const c = COMMANDS(s, ui).find((x) => x.key?.toLowerCase() === key);
   if (c) { e.preventDefault(); return DO[c.act]({ dataset: c.about ?? {} }); }
@@ -639,7 +685,7 @@ addEventListener("keydown", (e) => {
   if (!by) return;
   e.preventDefault();
   if (!row && ui.here && needsYou(s).some((x) => x.key === ui.here)) DO.step({ dataset: { by } }); else walk(by);
-});
+}));
 
 draw();
 store.seen(true); // also behind another tab the title says how much waits

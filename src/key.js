@@ -8,16 +8,20 @@ const KEPT = "sia-key";
 
 /** "#key=abc" -> "abc"; null for any other address. */
 export const keyIn = (hash) => /^#key=([\w-]+)$/.exec(String(hash ?? ""))?.[1] ?? null;
+/** All keys of one home begin alike, so a tab knows whose page it is without asking. null: there is no key, or it does not say. */
+const homeOf = (key) => /^([0-9a-f]{12})-/.exec(key ?? "")?.[1] ?? null;
 
 /**
  * One tab's way to the server: `ask` is its only one. `storage()` is this address's localStorage, which every tab shares and a
  * browser may refuse; `pause()` ends when it is time to ask again; `onLock` hears { why, login } when the server does not know the
- * page, and null once it does. `login`: it opens with a login, and not with a link.
+ * page, and null once it does. `login`: it opens with a login, and not with a link. `home()` is the home that the tab belongs to.
+ * `onOther` hears the key of another home that has this address now. Nothing is asked with that one: the tab has to begin anew.
  */
-export function door({ fetch, storage, pause, onLock }) {
+export function door({ fetch, storage, pause, onLock, onOther }) {
   let tried = null; // the key of a link just opened. An old link must not lock the tabs that work, so it is kept only once it has opened something
   let own = null; // the last key that opened something in this tab, for a browser that keeps nothing
   let locked = null;
+  let mine = null;
 
   function current() {
     if (tried) return tried;
@@ -38,6 +42,9 @@ export function door({ fetch, storage, pause, onLock }) {
     }
   }
 
+  const home = () => (mine ??= homeOf(current()));
+  const isOther = (key) => homeOf(key) !== null && homeOf(key) !== home();
+
   function lock(next) {
     if (next?.why === locked?.why) return;
     locked = next;
@@ -48,6 +55,7 @@ export function door({ fetch, storage, pause, onLock }) {
   function take(hash) {
     const key = keyIn(hash);
     tried = key ?? tried;
+    if (isOther(tried)) onOther(tried);
     return key !== null;
   }
 
@@ -58,6 +66,7 @@ export function door({ fetch, storage, pause, onLock }) {
   async function ask(url, { body, waits = body === undefined, keepalive = false } = {}) {
     for (;;) {
       const key = current();
+      if (isOther(key)) return onOther(key), new Promise(() => {}); // it never ends: the tab does
       const headers = key ? { [KEY_HEADER]: key } : {};
       const post = body === undefined ? { headers } : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
       const res = await fetch(url, { cache: "no-store", keepalive, ...post });
@@ -76,5 +85,5 @@ export function door({ fetch, storage, pause, onLock }) {
     }
   }
 
-  return { ask, take };
+  return { ask, take, home };
 }

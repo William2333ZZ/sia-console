@@ -1,6 +1,8 @@
 // Following what SIA advises, in a real browser: from a row, from the page of an issue, and on several things with one click.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { QUESTION, open, run } from "./window.js";
 
@@ -77,6 +79,45 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     assert.deepEqual(p.faults, []);
   });
 
+  it("Undo while they go out one by one takes back what has not gone, says what became of each of the others, and Redo does only what was taken back", async () => {
+    const p = await home({ refuse: { reject: "Item 27 is closed already." }, delayMs: { inbox: 1500 } }), notice = () => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
+    await p.key("y");
+    await p.click("dialog [data-do=followAll]");
+    await p.sees("Your answer on #7 did not reach SIA."); // the first one. The second one is on its way by then
+    assert.match(await notice(), /^Followed SIA on 3 .*Undo$/, "one of them still waits");
+    await p.key("Meta+z");
+    await p.sees("Undone: 1 of 3");
+    assert.equal(await notice(), "Undone: 1 of 3 1 is on its way to SIA. 1 did not reach SIA.");
+    await p.ran("accept 24");
+    await wait(3000);
+    assert.deepEqual(p.calls(), ["reject 27 As SIA advised: Another change did that.", "accept 24"], "the third one stays here");
+    assert.match(await row(p, "#9"), /^SIA would say no\./);
+    await p.key("Meta+z");
+    await p.sees("Nothing to undo");
+    await p.key("Shift+Meta+z");
+    await p.sees("Followed SIA on 1");
+    assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
+    await p.key("Meta+z");
+    await p.sees("Too late to undo");
+    assert.match(await notice(), /^Too late to undo (1 is on its way to SIA|SIA has 1 already)\.$/);
+    assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
+  });
+
+  it("a suggestion that needs the person's own look: a key on its row opens it and sends nothing, and on its page the same key counts", async () => {
+    const p = await home({ items: [], advice: [says("#4", "no", "Another change did that.", { alone: "It changes who may approve." })] }, { hash: "#/next" });
+    await p.sees("Needs your own look. It changes who may approve.");
+    await wait(600);
+    await p.evaluate(`document.querySelector('[data-issue="#4"] .main').focus()`);
+    await p.key("d");
+    await p.sees("What You Asked For");
+    await p.goOn(600);
+    assert.deepEqual([await p.evaluate(`document.querySelector("#notice").innerText.trim()`), p.calls()], ["", []]);
+    await p.key("d");
+    await p.sees("Dismissed");
+    assert.deepEqual(await told(p, 1), ["order drop 4 As SIA advised: Another change did that."]);
+    assert.deepEqual(p.faults, []);
+  });
+
   it("Redo sends nothing for what asks something else by then, and says how many that are", async () => {
     const p = await home();
     await p.key("y");
@@ -90,6 +131,38 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.sees("Followed SIA on 2");
     await p.sees("1 changed meanwhile, and nothing was sent for it.");
     assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+  });
+
+  it("a reason that is too long to send is told as that, with the name of its issue", async () => {
+    const p = await home({ advice: ADVICE.map((a) => (a.item === 27 ? { ...a, why: "word ".repeat(1700) } : a)) });
+    await p.key("y");
+    await p.click("dialog [data-do=followAll]");
+    await p.sees("Followed SIA on 2");
+    const notice = await p.evaluate(`document.querySelector("#notice").innerText`), title = await p.evaluate(`document.querySelector('.wait[data-issue="#7"] [data-do=follow]').getAttribute("aria-label").replace("Say No: ", "")`);
+    assert.ok(notice.includes(`Nothing was sent for “${title}”.`) && /too long/.test(notice), notice);
+    assert.doesNotMatch(notice, /changed meanwhile/);
+    assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+  });
+
+  it("while SIA does not run, the notice says that it takes up a yes later, and a no to a Run, and says nothing like it after a no that ends the thing", async () => {
+    const later = "SIA takes this up when it runs.", notice = (p) => p.evaluate(`document.querySelector("#notice").innerText`);
+    const off = async (p) => { const file = join(p.root, "live.json"); writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), running: false })); await p.sees("SIA is not running."); return p; };
+    const asks = { ...START(24, 4), approval: "delete", run: "a-0004", text: "May I delete the old list?" }, ran = await off(await open({ issues: [4], runs: [run(4, 4, "waiting")], sia: { items: [asks], advice: [says(24, "no", "The list is still used.")] } }));
+    await ran.click(`.wait[data-issue="#4"] [data-do=follow]`);
+    await ran.sees("You said no");
+    assert.ok((await notice(ran)).includes(later), "the Run goes on with the reason");
+    for (const [advice, says] of [[ADVICE.filter((a) => a.answer === "no"), false], [ADVICE, true]]) {
+      const p = await off(await home({ advice }));
+      await p.key("y");
+      await p.click("dialog [data-do=followAll]");
+      await p.sees(says ? "Followed SIA on 3" : "Followed SIA on 2");
+      assert.equal((await notice(p)).includes(later), says);
+      await p.key("Meta+z");
+      await p.sees("Undone");
+      await p.click(`.wait[data-issue="#7"] [data-do=follow]`);
+      await p.sees("You said no");
+      assert.equal((await notice(p)).includes(later), false, "one alone");
+    }
   });
 
   it("when SIA refuses one of them, the others go on, and that one waits again and says why in its row", async () => {
@@ -137,6 +210,94 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.sees("Needs your own look. It changes who may approve.");
     await p.click(".choices [data-do=follow]");
     assert.equal(await p.ran("accept"), "accept 24");
+  });
+
+  /** Where the middle of a button is, and a press there or on what has the focus, without a look at what stands there by now. */
+  const middle = (p, css) => p.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const clickAt = async (p, at, clickCount = 1) => { for (const type of ["mousePressed", "mouseReleased"]) await p.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount }); };
+  const nothingDone = async (p, why) => { await wait(150); assert.deepEqual(await p.evaluate(`[document.querySelector("#notice").innerText, document.querySelector("#pop").innerText, document.querySelectorAll(".trouble").length]`), ["", "", 0], why); };
+  /** The ways to press the button that SIA's advice turns round, each with the clock of the page held: at once it does nothing, and half a second later it does what it says. */
+  for (const [where, hash, button, turned, done] of [
+    ["on the page of an issue", "#/i/%234", ".choices .choice:nth-child(2)", `document.querySelector(".choices .choice:nth-child(2)").dataset.do === "follow"`, "You said no"],
+    ["in its row", "#/", `.wait[data-issue="#4"] [data-do=follow]`, `document.querySelector('.wait[data-issue="#4"] [data-do=follow]').innerText === "Say No"`, "You said no"],
+  ]) for (const way of ["a click", "a key", "Return"]) it(`${where}, ${way} counts only for the advice that stood there for half a second`, async () => {
+    const p = await home({ items: [ITEMS[0]], advice: ADVICE.slice(0, 1) }, { hash });
+    await p.until(`document.querySelector(${JSON.stringify(button)})`);
+    await p.goOn(600);
+    await p.evaluate(`document.querySelector(${JSON.stringify(way === "a click" ? "h1" : button)}).focus()`);
+    await p.holdClock();
+    p.script({ items: [ITEMS[0]], advice: [says(24, "no", "It would break the export.")] });
+    await p.until(turned);
+    const press = async () => (way === "a click" ? clickAt(p, await middle(p, button)) : p.key(way === "a key" ? "2" : "Enter"));
+    await press();
+    await nothingDone(p, "nobody has read why SIA would say no");
+    await p.goOn(600);
+    await press();
+    await p.sees(done);
+    assert.equal(await p.ran("reject"), "reject 24 As SIA advised: It would break the export.");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("a new row that pushes the others down is not answered by a hand that stayed where it was", async () => {
+    const p = await home({ items: [ITEMS[0]], advice: ADVICE }), button = (key) => `.wait[data-issue="${key}"] [data-do=follow]`;
+    await p.until(`document.querySelector('${button("#4")}')`);
+    await p.goOn(600);
+    const hand = await middle(p, button("#4"));
+    await p.holdClock();
+    p.script({ items: ITEMS, advice: ADVICE });
+    await p.until(`document.elementFromPoint(${hand.x}, ${hand.y}).closest('${button("#7")}')`);
+    await clickAt(p, hand);
+    await nothingDone(p, "the hand was at 4");
+    await p.goOn(600);
+    await clickAt(p, hand);
+    await p.sees("You said no");
+    assert.equal(await p.ran("reject"), "reject 27 As SIA advised: Another change did that.");
+  });
+
+  it("a key says nothing to the issue that the focus went to by itself, nor to a suggestion whose advice just came", async () => {
+    const p = await home({ items: [ITEMS[0], ITEMS[1]], advice: ADVICE });
+    await p.sees("Go Through All 4");
+    await p.goOn(600);
+    await p.evaluate(`document.querySelector('.wait[data-issue="#7"] .main').focus()`);
+    await p.holdClock();
+    p.tell.issues([4, 8, 9]);
+    p.script({ items: [ITEMS[0]], advice: ADVICE });
+    await p.until(`document.activeElement.closest("[data-issue]")?.dataset.issue === "#4"`);
+    await p.key("1");
+    await nothingDone(p, "the key was meant for 7");
+    await p.goOn(600);
+    await p.key("1");
+    assert.equal(await p.ran("accept"), "accept 24");
+
+    const q = await home({ items: [], advice: [] }, { issues: [4], runs: [], hash: "#/i/%234" });
+    await q.sees("Dismiss");
+    await q.holdClock();
+    q.script({ items: [], advice: [says("#4", "no", "Another change did that.")] });
+    await q.sees("SIA would say no.");
+    await q.key("d");
+    await nothingDone(q, "the reason went along unread");
+    await q.goOn(600);
+    await q.key("d");
+    assert.equal(await q.ran("order drop"), "order drop 4 As SIA advised: Another change did that.");
+    assert.deepEqual([p.faults, q.faults], [[], []]);
+  });
+
+  for (const [how, size, twice] of [
+    ["double click", [1440, 900], async (p, at) => { await clickAt(p, at); await wait(120); await clickAt(p, at, 2); }],
+    ["double tap", [390, 844], async (p, { x, y }) => { for (let n = 0; n < 2; n++) { await p.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await wait(120); } }],
+  ]) it(`a ${how} on Follow SIA on 6 opens the sheet as it is, and on its button follows once and leaves Undo there`, async () => {
+    const orders = [4, 5, 6, 7, 8, 9], p = await home({ items: orders.map((n) => START(20 + n, n)), advice: orders.map((n) => says(20 + n, n % 2 ? "no" : "yes", `This is reason ${n}, and it says a little more, in one or two short sentences.`)) }, { issues: orders, runs: [], size });
+    await p.until(`document.querySelector("[data-do=followAsk]")`);
+    if (how === "double tap") await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await p.goOn(600);
+    await twice(p, await middle(p, "[data-do=followAsk]"));
+    await wait(300);
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll("dialog [data-do=tick]")].map((e) => e.getAttribute("aria-checked"))`), orders.map(() => "true"));
+    await twice(p, await middle(p, "dialog [data-do=followAll]"));
+    await p.sees("Followed SIA on 6");
+    await wait(300);
+    assert.deepEqual(await p.evaluate(`[location.hash || "#/", !!document.querySelector("dialog"), !!document.querySelector("#notice [data-do=undo]")]`), ["#/", false, true]);
+    assert.deepEqual(p.faults, []);
   });
 
   it("a menu that shows an advice follows no other one: nothing is sent, and the page says that it changed", async () => {

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
-import { QUESTION, at, issue, open } from "./window.js";
+import { start } from "./start.js";
+import { QUESTION, at, browser, issue, open } from "./window.js";
 import { asSiaAsks } from "./page-state.js";
 
 const OLD = { ...QUESTION, number: 15, text: asSiaAsks("Which day may the old calendars be deleted?\n\nThey cannot be brought back.\n\nChoices:\n- Never\n- Monday") };
@@ -38,6 +39,34 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     assert.match(await banner(p), /Your answer on #5 did not reach SIA\. Not now\. It said: “Monday” Put Away/);
     assert.doesNotMatch(await p.says(), /Try Again\n/);
     assert.deepEqual(p.calls(), ["answer 14 Monday"]);
+  });
+
+  it("another home at the address of a tab that stayed open: the tab begins anew and says so, sends nothing that was typed for the first one, and has it again when that one is back", async (t) => {
+    const p = await open(), two = await open({ sia: { items: [OLD] } }), typed = () => p.evaluate(`document.querySelector("#asktext")?.value ?? null`);
+    await p.click("text=Monday");
+    await sheet(p);
+    await p.type("Something that I want in the first home");
+    await p.stop();
+    await two.stop();
+    const again = (it) => start({ root: it.root, argv: ["--port", String(p.port)], settings: { liveJson: join(it.root, "live.json"), exportSeconds: 0, siaBin: join(it.bin, "sia") } });
+    /** The person opens the new link, in a tab of its own. */
+    const opened = async (s) => { t.after(s.close); const tab = await browser.page(p.person); await tab.goto(s.link); await tab.until(`document.querySelector(".wait")`); };
+    const second = await again(two);
+    await opened(second);
+    await p.sees("Another SIA home is at this address now What you wrote for the one before was not sent.");
+    await p.sees("old calendars be deleted?");
+    assert.deepEqual([await p.evaluate(`!!document.querySelector("dialog")`), await banner(p), await p.evaluate("location.hash")], [false, "", "#/"]);
+    await p.key("n");
+    assert.equal(await p.until(`document.activeElement?.id === "asktext" && { is: document.activeElement.value }`).then((x) => x.is), "");
+    await wait(9500);
+    assert.deepEqual([two.calls(), p.calls()], [[], []]);
+    await second.close();
+    await opened(await again(p));
+    await p.sees("Another SIA home is at this address now");
+    await p.sees("Which day starts a week?");
+    await p.key("n");
+    await p.until(`document.querySelector("#asktext")?.value === "Something that I want in the first home"`);
+    assert.deepEqual([await typed(), two.calls(), p.calls()], ["Something that I want in the first home", [], []]);
   });
 
   it("a menu that was opened for one question answers no other one, and the page shows the new one and says why", async () => {

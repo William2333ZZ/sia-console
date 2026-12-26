@@ -29,7 +29,7 @@ function tab(storage, fetch, hash = "") {
     if (++pauses > 2000) throw new Error("The tab asks without end"); // a fault then fails the test and does not hang it
     return new Promise((ok) => setTimeout(ok, 5));
   };
-  const it = { locked: null, locks: 0, ...door({ fetch, storage: typeof storage === "function" ? storage : () => storage, pause, onLock }) };
+  const it = { locked: null, locks: 0, others: [], ...door({ fetch, storage: typeof storage === "function" ? storage : () => storage, pause, onLock, onOther: (key) => it.others.push(key) }) };
   it.status = async (url = LIVE, options = {}) => (await it.ask(url, { ...options, waits: false })).status;
   it.take(hash);
   return it;
@@ -102,6 +102,25 @@ test("after a new start on the same port the new link, opened in one tab, opens 
   assert.equal(await other.status(), 200);
   assert.equal((await waits).status, 200);
   assert.deepEqual([old.locked, other.locked], [null, null]);
+});
+
+test("another home at the same address: a tab of the first one asks it nothing and begins anew with the new key; the same home after a new start opens it again", { timeout: 15000 }, async () => {
+  const one = await boot(), kept = new Map(), old = tab(storageOf(kept), one.fetch, one.hash), port = ["--port", String(one.port)];
+  assert.equal(await old.status(), 200);
+  await one.close();
+  const again = await boot({ root: one.root, argv: port });
+  assert.equal(await tab(storageOf(kept), again.fetch, again.hash).status(), 200);
+  assert.deepEqual([await old.status(), old.others], [200, []], "the same home");
+  await again.close();
+
+  const two = await boot({ argv: port }), sent = [];
+  assert.equal(await tab(storageOf(kept), two.fetch, two.hash).status(), 200);
+  const asks = tab(storageOf(new Map(kept)), async (url, o) => (sent.push(o.headers["X-SIA-Key"]), two.fetch(url, o)), one.hash); // a tab of the first home, with the second one's key kept beside it
+  asks.home();
+  asks.ask("./api/waiting/order", { body: { title: "For the first home" } });
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.deepEqual([sent, asks.others], [[keyIn(one.hash)], [keyIn(two.hash)]], "the old key opens nothing, and with the new one nothing is asked");
+  assert.equal(new Set([one.hash, again.hash, two.hash].map((h) => h.slice(0, 17))).size, 2, "the keys of one home begin alike");
 });
 
 test("a click in a locked tab ends with the server's answer and is not sent again when the tab opens", async () => {

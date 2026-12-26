@@ -173,7 +173,7 @@ test("what SIA would answer goes to the item that waits, or to the Order that wa
     issues: [issue(1), issue(2), issue(3), issue(4), issue(5), closed(6)], approvals: approve(2, 4, 5, 6),
     live: liveOf({ runs: [run(2, "#2", "waiting", ["implement 9:00"], { kernel_waiting: "question" }), run(3, "#3", "failed"), run(5, "#5", "running", ["implement 11:00"]), run(6, "#6", "succeeded")] }),
     inbox: {
-      items: [item(15, { run: "a-0002" }), item(16, { text: "Which plan comes first?" })],
+      items: [item(15, { kind: "approval", run: "a-0002" }), item(16, { text: "Which plan comes first?" })],
       advice: [says(15, { answer: "no", alone: "It changes who may approve." }), says(16, { order: "#5" }), says(98, { order: "#3" }), says("#3"), says("#1", { answer: "no" }), says("#2"), says("#4"), says("#5"), says("#6"), says(99), says("#99")],
     },
   });
@@ -182,7 +182,7 @@ test("what SIA would answer goes to the item that waits, or to the Order that wa
     "#2": { answer: "no", why: "Why 15.", alone: "It changes who may approve.", at: ms("11:00") }, // its item is what waits, so the advice is about that
     "#3": { answer: "yes", why: "Why #3.", alone: "", at: ms("11:00") }, // failed; item 98 about it waits no more
     "#4": null, "#5": null, "#6": null, // up next, in work and done: nobody waits for an answer any more
-    "item:16": { answer: "yes", why: "Why 16.", alone: "", at: ms("11:00") },
+    "item:16": null, // it asks for words, and a yes is no answer to that
   });
   const older = stateOf({ issues: [issue(1)], inbox: { items: [item(16)] } });
   assert.deepEqual(older.issues.map((i) => i.advice), [null, null], "a SIA that gives none");

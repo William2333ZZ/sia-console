@@ -104,7 +104,8 @@ test("through a proxy that forwards to this computer, an agent gets the empty pa
       assert.match(JSON.parse(r.text).error, /^This page opens only with its link\. The link is in the terminal where the page was started\. You can also run the same command again/);
     }
   assert.equal((await ask(s.port, { method: "GET", path: `/data/live.json?key=${key}`, headers })).status, 401);
-  for (const file of ["sia-calls.jsonl", "claude-calls.jsonl", "gh-calls.jsonl"]) assert.ok(!existsSync(join(BIN, file)), `${file}: something ran`);
+  const ran = (file) => (existsSync(join(BIN, file)) ? readFileSync(join(BIN, file), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.join(" ")) : []);
+  assert.deepEqual([...ran("claude-calls.jsonl"), ...ran("gh-calls.jsonl"), ...ran("sia-calls.jsonl").filter((c) => !/^--home \S+ status --json$/.test(c))], [], "something ran, and it is not what the server asks by itself when it starts");
   assert.deepEqual((await request(s.port, { path: "/api/chat" })).json().messages, []);
 });
 
@@ -118,7 +119,7 @@ test("with the key the same requests are answered, so it is the key that was mis
 test("the key is in the link and nowhere else: in no answer and in no file", async () => {
   const s = await boot();
   const key = keyOf(s);
-  assert.match(key, /^[\w-]{43}$/);
+  assert.match(key, /^[0-9a-f]{12}-[\w-]{43}$/);
   for (const [method, path, body] of [["GET", "/"], ["GET", "/src/main.js"], ...DATA]) {
     const r = await request(s.port, { method, path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
     assert.ok(!r.text.includes(key) && !JSON.stringify(r.headers).includes(key), path);
@@ -213,7 +214,7 @@ test("the command prints the link on its first line, and what a fixed port costs
     const p = spawn(process.execPath, [fileURLToPath(new URL("../server/main.js", import.meta.url)), "--home", join(root, "sia-home"), "--state", join(root, "state"), ...more], { stdio: ["ignore", "pipe", "inherit"] });
     let out = "";
     for await (const d of p.stdout) if ((out += d).includes("Ctrl+C") && (!more.length || out.includes("Without --port"))) p.kill("SIGINT");
-    assert.match(out, /^SIA console: http:\/\/127\.0\.0\.1:\d+\/#key=[\w-]{43}\n/);
+    assert.match(out, /^SIA console: http:\/\/127\.0\.0\.1:\d+\/#key=[0-9a-f]{12}-[\w-]{43}\n/);
     assert.equal(/Port \d+ is the same at every start/.test(out), more.length > 0, out);
   }
 });

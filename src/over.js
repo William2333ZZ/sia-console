@@ -2,7 +2,7 @@
 import { needsYou, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
 import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays } from "./parts.js";
-import { kindOf, allMoves, movesOf, may, inRow, sia, advised, together, shown, COMMANDS } from "./buttons.js";
+import { kindOf, allMoves, movesOf, may, inRow, brief, sia, advised, together, shown, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { connectSays, wrong } from "./views.js";
 
@@ -125,7 +125,7 @@ function onSheet(s, { shown: had, off }) {
 export const picked = (s, ui) => { const { here, ticked } = onSheet(s, ui.follow); return here.filter(ticked); };
 export function follow(s, ui) {
   const { here, there, ticked } = onSheet(s, ui.follow), n = here.filter(ticked).length, of = (answer) => here.filter((i) => i.advice.answer === answer);
-  const says = (i) => `<span>${inline(i.advice.why)}${moveSays(i) ? `<small>${inline(moveSays(i))}</small>` : ""}<small>${inline(answersTo(i))}</small></span>`;
+  const says = (i) => `<span>${inline(i.advice.why)}${moveSays(i) ? `<small>${inline(moveSays(i))}</small>` : ""}<small>${inline(answersTo(i))}${brief(i) ? "" : " · more to read"}</small></span>`;
   const tick = (i) => `<button type="button" class="pick" role="checkbox" aria-checked="${ticked(i)}" data-do="tick" data-id="${esc(i.key)}"><i class="mark">${icon("check")}</i><span class="sr">Say ${i.advice.answer}. </span>${says(i)}</button>`, bare = (i) => `<div class="pick">${says(i)}</div>`;
   const part = (title, xs, draw, inside = "") => (xs.length ? `<section class="picks" data-key="${title.replace(/\W/g, "")}"><h3>${title}</h3><ul>${xs.map((i) => `<li data-key="${esc(i.key)}">${draw(i)}</li>`).join("")}</ul>${inside}</section>` : "");
   return sheet("follow", "Follow SIA’s Advice", `${part("SIA Would Say Yes", of("yes"), tick)}${part("SIA Would Say No", of("no"), tick)}

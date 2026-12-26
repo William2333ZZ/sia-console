@@ -49,21 +49,15 @@ test("what goes on right now comes with every answer, also with the short one th
   const at_work = [{ run: "a-0002", station: "Implement", now: { steps: 3, going: [{ does: "runs", about: ["Run the tests"], at: 1798271387.459 }], last: [], since: null, todo: [] } }], stations = [{ station: "implement", start: "2026-12-14T09:00:00+08:00", end: null }];
   const s = await boot({ config: { github: { kind: "local" } }, sia: { items: [], at_work }, live: { ...LIVE, runs: [{ ...LIVE.runs[0], state: "running", stations }] } });
   const first = (await s.ask({ visit: 5 })).json();
-  assert.deepEqual([first.issues[0].state, first.here], ["working", {}], "nobody waits for it");
-  let next = null;
-  for (const end = Date.now() + 10_000; !next?.here["#2"] && Date.now() < end; await new Promise((ok) => setTimeout(ok, 50))) next = (await s.ask({ visit: 5, have: first.tag })).json();
-  assert.deepEqual([Object.keys(next).sort(), next.same], [["here", "now", "same"], true]);
-  assert.deepEqual(next.here, { "#2": { steps: 3, going: [{ does: "runs", about: ["Run the tests"], at: 1798271387459 }], last: [], since: null, todo: [] } });
+  const next = (await s.ask({ visit: 5, have: first.tag })).json();
+  assert.deepEqual([first.issues[0].state, Object.keys(next).sort(), next.same], ["working", ["here", "now", "same"], true]);
+  for (const { here } of [first, next]) assert.deepEqual(here, { "#2": { steps: 3, going: [{ does: "runs", about: ["Run the tests"], at: 1798271387459 }], last: [], since: null, todo: [] } });
 });
 
-test("a project of which SIA takes no issues is told once SIA said it, also while no Run is at work, and that makes the state another one", async () => {
+test("a project of which SIA takes no issues is told with the first answer, also while no Run is at work", async () => {
   const closed_projects = [{ name: "my-app", repo: "me/my-app", since: 1798284401, why: "me/my-app is a public repository.", settled_by: "sia project public my-app yes" }];
-  const s = await boot({ config: { github: { kind: "local" } }, sia: { items: [], closed_projects } });
-  const first = (await s.ask({ visit: 5 })).json(), of = (state) => state.projects.map((p) => [p.id, p.closed]);
-  assert.deepEqual(of(first), [["my-app", null], ["sia", null]], "nobody waits for it");
-  let next = null;
-  for (const end = Date.now() + 10_000; !next?.projects && Date.now() < end; await new Promise((ok) => setTimeout(ok, 50))) next = (await s.ask({ visit: 5, have: first.tag })).json();
-  assert.deepEqual(of(next), [["my-app", { since: 1798284401000, repo: "me/my-app", why: "me/my-app is a public repository.", settledBy: "project public my-app yes" }], ["sia", null]]);
+  const s = await boot({ config: { github: { kind: "local" } }, sia: { items: [], closed_projects, delayMs: { status: 700 } } });
+  assert.deepEqual((await s.ask({ visit: 5 })).json().projects.map((p) => [p.id, p.closed]), [["my-app", { since: 1798284401000, repo: "me/my-app", why: "me/my-app is a public repository.", settledBy: "project public my-app yes" }], ["sia", null]]);
 });
 
 test("only the page itself may ask", async () => {
@@ -100,6 +94,22 @@ function reader({ ids = ["my-app", "sia"] } = {}) {
     read: () => read({ home: { about: {} }, sia: null, places: [], goalRepo: null }, null),
   };
 }
+test("the first answer waits for what goes on, and not longer than it may; what comes after that makes the state another one", async () => {
+  const about = { home: { about: {} }, sia: null, places: [], goalRepo: null }, project = { id: "my-app", repo: null, issues: [], at: "2026-12-14T10:00:00+08:00", error: null, whole: true, closedSince: null, approvals: null };
+  const lists = { read: async () => ({ issues: { home: null, runs: null, projects: [project] }, live: LIVE, inbox: { items: [], handedUp: [], error: null, at: 1 } }) }, looks = { look: () => new Promise(() => {}) };
+  let closed = null;
+  const { start, answer } = deskReader({ lists, looks, firstMs: 60, doing: { start: () => new Promise(() => {}), read: () => ({ at: null, runs: {}, closed }) } });
+  start(about);
+  const times = [performance.now()], first = await answer(about, {});
+  times.push(performance.now());
+  assert.equal(first.projects[0].closed, null);
+  assert.ok((await answer(about, { have: first.tag })).same);
+  times.push(performance.now());
+  assert.ok(times[1] - times[0] >= 55 && times[2] - times[1] < 55, `only the first one waits: ${times}`);
+  closed = [{ name: "my-app", repo: "me/my-app", since: 5, why: "It is public.", settledBy: "" }];
+  assert.deepEqual((await answer(about, { have: first.tag })).projects[0].closed, { since: 5, repo: "me/my-app", why: "It is public.", settledBy: "" });
+});
+
 const folders = (state) => state.projects.map((p) => p.folder);
 
 test("the folders are looked at beside the answer, one project after the other, and not again before the rest is over", async () => {

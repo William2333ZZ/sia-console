@@ -23,7 +23,7 @@ SIA's agents run on this computer, in a sandbox. On macOS two things get out of 
 own addresses carries an agent's requests to the page, and an agent may listen on a port itself. So a request that comes from
 this computer is not yet the person's.
 
-- **The key.** Each start makes 32 random bytes, held in memory. The server answers with the empty page to anybody, and with
+- **The key.** Each start makes 32 random bytes, held in memory and written after what stands for the home. The server answers with the empty page to anybody, and with
   the state, the talk with the leader and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
   says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
   address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
@@ -36,6 +36,10 @@ this computer is not yet the person's.
   start: a tab that stayed open when the page ended works again once the new link is opened. Without a free one, or without
   `--ports`, each start takes a random free port from 49152 to 65535. It is `127.0.0.1` and not `localhost`, because an agent may
   answer on the other address of that name, `::1`.
+- **A tab belongs to the home that it was opened for.** Two homes can have the same address one after the other. So the key begins with
+  twelve signs that stand for the home's folder, and `door()` in `src/key.js` compares them. When the key that is kept for the address is
+  another home's, the tab asks nothing with it. It begins anew as a page of that home and says so. What was typed for the first one is
+  not sent. It stays in the tab under the first home's name, and is there again when that home has the address again.
 - **What a fixed `--port` costs.** The address is then the same at each start. If you ever opened or reloaded it while the
   console was off and an agent was listening there, the agent's page can get the next link and act as you. The start says so.
 - **What stays open** where the port is not from such a range: a page of an agent's that is open in the browser could prepare many
@@ -445,7 +449,8 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - `advice` has what SIA would answer to what waits: `{item, order, answer, why, alone, at}`. With an `item` it is about that item. Without one
   it is about an Order that waits for a yes, such as one that failed: yes is `sia approve`, no is `sia order drop`. `why` is an agent's
   text. `alone` says why the person has to look at this one themselves, or is `""`. It is in no digest, so an answer still counts when SIA
-  changes its mind. An older SIA has no such list, and an entry of another form is an error like any other.
+  changes its mind. An older SIA has no such list. An entry of another form, or one without a reason, counts as
+  none: a question is never hidden because of a hint.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
 - What cannot be read is in `trouble`, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The page shows the command `sia kernel-pending`.
@@ -599,11 +604,11 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 
 ### What goes on now
 
-`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked beside
-the answer to a page, and only while a page asks: at most every ten seconds while a Run is at work, and once a minute while none is. The page reads every
-five seconds, so it has a new step after about 15 at the latest.
+`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked once
+when the server starts, and then beside the answer to a page, only while a page asks: at most every ten seconds while a Run is at work, and once a minute
+while none is. The page reads every five seconds, so it has a new step after about 15 at the latest.
 
-- What was heard more than 30 seconds ago is not shown. A page that is opened after a while has nothing at first, and the news with its next read.
+- What was heard more than 30 seconds ago is not shown. A page that is opened long after the server started has nothing at first, and the news with its next read.
 - What SIA said before the issue came to its station is about the station before, and is left out. So is all of it for an issue that waits or is over.
 - A SIA that does not know the option ends with 2. It is asked again when another Kernel answers for the home. The page then says nothing about it.
 - An answer with another shape is no news. A `does` that the console does not know is `other`.
@@ -622,6 +627,9 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
    "settled_by": "sia project public my-app yes" }]     // what the person types to end it. "": SIA tries again by itself
 ```
 
+- **The page has it before it shows what waits.** The first answer of the server waits for the first word of SIA, three seconds at most
+  (`server/desk.js`). A card that came later would push every row down while a person aims at one. Until SIA said something, which projects they are is not
+  known (`closed` of `server/doing.js` is null), and the page says nothing of it.
 - **It holds until SIA says otherwise.** An answer that did not come changes nothing about it. A SIA without the list says nothing, and the page is as it
   would be without this.
 - **`settledBy` is only shown.** With it the person says that everyone may read what SIA writes there, so no click runs it. It begins with `sia`, or the
@@ -701,9 +709,11 @@ To follow the advice on an issue is one of the moves above, never a move of its 
 - **The reason of a no is SIA's own and says so**: `As SIA advised: …`. For a reason of the person's own, the page of the issue has
   "Say No With Your Own Reason…".
 - **A click counts only for the advice that the button showed** (`data-text`), as well as for the question (`sawOf()`). A menu can stay open while SIA
-  changes its mind.
+  changes its mind. An advice that comes, turns round or goes under the pointer or the focus takes no click for half a second.
 - **`together()` says what can be followed at once**: `here` with a click, and `there` with a command in a terminal, which is a yes that is in no
   `can`. What has `alone` is in neither, nor is a question that wants words. A suggestion is not either, as it does not stand under "Waiting for You".
+- **What has `alone` is answered on its page only.** Its row says why the person has to look at it and opens it, also the row of a suggestion.
+  A key on the row and the row's menu do no more than that (`inRow()`).
 - **The sheet keeps what it showed when it opened** (`toFollow()` in `src/over.js`). A thing that is gone, asks something else or has other advice by
   now drops out of it. A new one does not come in, because nobody has read it.
 
@@ -721,8 +731,9 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 - `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
   have and what the server would refuse for its text. An issue takes one move at a time.
 - "Follow SIA on 4" makes four moves with one click. Each is checked and sent by itself, and when SIA refuses one, the others go on. The notice has one
-  Undo for all of them, until the first one is sent. It takes back all or none. When one of them can no longer be done at the click, it is
-  left out and the notice counts it.
+  Undo for all of them, until the last one is sent. It takes back those that still wait, and the notice counts the others by what became of
+  them: SIA has it, it is on its way, or it did not reach SIA. Redo does again only what was taken back. When one of them can no longer be
+  done at the click, it is left out and the notice counts it.
 - Undo takes back the one move that its notice names, as long as that was not sent, and is `false` after that. Then the notice has no
   Undo any more. `pause` and `unpause` are sent at once, so they have none, and the banner of a pause has Start Again.
 - Moves are sent one after the other. `flush()` is for a page that closes: it sends at once what still waits, in requests that outlive
@@ -816,8 +827,16 @@ number stands first what waits for the person, because work stops there. Then co
 What SIA wrote, such as a question or a note, is shown as it is.
 
 A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
-when `isTrusted`, and a move only when `can` has it at that moment. A key answers only a question that was on the screen for half a
-second, so that pressing it twice does not answer the next one. The finder keeps what is chosen by what it is, not by its place.
+when `isTrusted`, and a move only when `can` has it at that moment. The finder keeps what is chosen by what it is, not by its place.
+
+**Half a second.** The page changes by itself: SIA's advice comes, turns round or goes, and a new row pushes the others down. So a
+click, a key and Return count only for what the button did half a second before, and do nothing when they come sooner. `watch()` in
+`src/main.js` compares all buttons before and after each change that no click or key of the person made: what one does (its `data-*`)
+and where it stands. A click where a button that does the same stood until then still counts. A key answers only a question, and an
+advice beside it (`asks()`), that was on the screen for that long, so that pressing it twice does not answer the next one. When the focus
+goes elsewhere by itself, a key says nothing to what it went to, for as long. What a click changes is the person's own doing, and takes
+the next click at once. Only the second click of a double click, or tap of a double tap, does nothing anywhere: the first one changed
+what is under it.
 
 **The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
@@ -825,11 +844,11 @@ that text, or when the person puts it away. When its question is gone, a banner 
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
 it.
 
-**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). Each start of the server is a new address
+**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
 with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
 as new, and when the person last looked). A look after half an hour is a new visit. All homes on one computer share them. The words that were not sent, the wishes and the moves
-that are not over are in `sessionStorage`: they outlive a reload of the tab, and no other program gets them.
+that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them.
 
 ## The leader
 
