@@ -55,10 +55,10 @@ test("only the page itself may ask", async () => {
   assert.equal((await request(s.port, { path: "/api/desk" })).status, 405);
 });
 
-test("it does not wait for GitHub, and says that its issues are not read yet", async () => {
+test("it does not wait for GitHub, and says that its issues are being read", async () => {
   const s = await boot({ config: { github: { kind: "gh", repo: "me/orders" } }, gh: { repos: { "me/orders": { delayMs: 2000 } } } });
   const state = (await s.ask()).json();
-  assert.deepEqual([state.issues.map((i) => i.key), state.trouble.map((t) => [t.what, t.since])], [["#2"], [["runs", Date.parse(LIVE.generated_at)], ["issues", null]]]);
+  assert.deepEqual([state.issues.map((i) => i.key), state.trouble.map((t) => [t.what, t.since, t.soon])], [["#2"], [["runs", Date.parse(LIVE.generated_at), undefined], ["issues", null, true]]]);
 });
 
 /** The reader with made-up answers. `looks` are asked one by one: answer(value) or fail(message) lets the one that waits go on. */

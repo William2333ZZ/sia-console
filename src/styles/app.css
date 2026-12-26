@@ -231,7 +231,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .group + .group { border-top: 1px solid var(--hairline); }
 .group > header { display: flex; align-items: center; gap: var(--s-md); min-height: var(--z-small-control); }
 .group > header p { flex: 1; min-width: 0; font: var(--t-small); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.met { display: inline-flex; align-items: center; gap: var(--s-sm); flex: none; }
+.met { flex: none; }
 .group .rows > li + li::before { content: none; }
 .group .row { padding-inline: 0; min-height: 1.75rem; padding-block: var(--s-xs); }
 .group .none { padding-bottom: 0; }

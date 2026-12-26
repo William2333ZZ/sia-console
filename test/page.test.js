@@ -8,6 +8,9 @@ import { QUESTION, at, browser, issue, line, open, run } from "./window.js";
 const tooWide = (w) => `(() => { const cut = (e) => { const c = getComputedStyle(e); return c.overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1 && c.textOverflow !== "ellipsis"; };
   return [...document.querySelectorAll("#app *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg, .sr, .sidebar, .skip") && (r.right > ${w} + 1 || cut(e)); }).map((e) => e.outerHTML.slice(0, 120)); })()`;
 
+/** Where a comma or a stop stands apart from its word: in a row with a gap, words and what stands beside them are pieces of their own. */
+const TORN = `[...document.querySelectorAll("#app *")].filter((e) => /flex|grid/.test(getComputedStyle(e).display) && [...e.childNodes].some((n) => n.nodeType === 3 && n !== e.firstChild && /^\\s*[,.;:)]/.test(n.data))).map((e) => e.outerHTML.slice(0, 160))`;
+
 test("the page in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 6, timeout: 100_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
@@ -482,6 +485,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
         await p.until(`document.querySelector("main h1, .toolbar h1")`);
         if (hash === "#/p/sia") await p.evaluate(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
         assert.deepEqual(await p.evaluate(tooWide(w)), [], `${hash} at ${w} ${look}`);
+        assert.deepEqual(await p.evaluate(TORN), [], `${hash} at ${w}`);
         assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= ${w}`), `${hash} at ${w} scrolls sideways`);
       }
     }
