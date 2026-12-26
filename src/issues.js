@@ -99,7 +99,7 @@ function projectOf(issue, approval, queue) {
 
 /**
  * The projects of one queue, each with its issues, the last change first. What it takes:
- *   queue      as readHome gives it
+ *   queue      as server/home.py reads it
  *   list       { issues, at, error, whole, closedSince }: what is known of its issues. issues: null as long as no try worked
  *   approvals  { items, closing, error }: SIA's approvals by number, and the numbers that it still has to close on GitHub
  *   runs       runsByOrder()

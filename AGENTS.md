@@ -91,6 +91,7 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 - Every request also passes `is_own` in `server/web.py`: the Host is this port on this computer, and a POST has this page's Origin and a
   JSON body. Every endpoint that runs a command is a POST. A new one needs its own test without an Origin
   (`ROUTES` in `test/waiting-server.test.js`).
+- What can last long and changes nothing ends with the server: it is started through `Held` (`server/programs.py`).
 - Programs are started with an argument list, never through a shell. Text is one argument, unchanged; empty, over 8000
   characters, with a NUL or starting with `-` is refused.
 

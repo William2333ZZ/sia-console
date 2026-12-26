@@ -68,6 +68,9 @@ also ends by itself, in the same way, after a day without a request that has the
 - **Sleep does not count.** `server/unused.py` counts the ticks of a timer and never reads the clock.
 - **A page that is still there when its server has ended** says to click SIA among the apps again. One that the browser threw away and
   loads again gets no answer, and the browser says so in words of its own.
+- **A try of a project's tests ends with the server.** It can last an hour, and nobody waits for it any more. SIA ends the tests when it is told to end,
+  and the page of the project then says what SIA knew of them before. The server ends no command that changes something, such as
+  the one that connects a project.
 
 ## What a home says
 
@@ -690,7 +693,7 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 - **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. A project that is not in the
   list has no card, and with a SIA that has no such list no project has one.
 - The server knows which tries go on (`trying`). It asks SIA for the list again right after a try, a "Connect" or a project that was taken off
-  (`again()` in `server/doing.js`), so the page has it with the answer.
+  (`anew()` in `server/doing.py`), so the page has it with the answer.
 - Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
   own page.
 
