@@ -56,6 +56,16 @@ test("what goes on right now comes with every answer, also with the short one th
   assert.deepEqual(next.here, { "#2": { steps: 3, going: [{ does: "runs", about: ["Run the tests"], at: 1798271387459 }], last: [], since: null, todo: [] } });
 });
 
+test("a project of which SIA takes no issues is told once SIA said it, also while no Run is at work, and that makes the state another one", async () => {
+  const closed_projects = [{ name: "my-app", repo: "me/my-app", since: 1798284401, why: "me/my-app is a public repository.", settled_by: "sia project public my-app yes" }];
+  const s = await boot({ config: { github: { kind: "local" } }, sia: { items: [], closed_projects } });
+  const first = (await s.ask({ visit: 5 })).json(), of = (state) => state.projects.map((p) => [p.id, p.closed]);
+  assert.deepEqual(of(first), [["my-app", null], ["sia", null]], "nobody waits for it");
+  let next = null;
+  for (const end = Date.now() + 10_000; !next?.projects && Date.now() < end; await new Promise((ok) => setTimeout(ok, 50))) next = (await s.ask({ visit: 5, have: first.tag })).json();
+  assert.deepEqual(of(next), [["my-app", { since: 1798284401000, repo: "me/my-app", why: "me/my-app is a public repository.", settledBy: "project public my-app yes" }], ["sia", null]]);
+});
+
 test("only the page itself may ask", async () => {
   const s = await boot({ config: { github: { kind: "local" } } });
   assert.equal((await s.ask({}, { Origin: null })).status, 403, "a page elsewhere, or a program without an Origin");

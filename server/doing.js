@@ -1,58 +1,72 @@
-// What goes on at the stations right now, from `sia status --json`. SIA takes it out of what its programs print, and that takes a while. So it is
-// asked beside the answer to a page, which gets what was heard last.
+// What goes on at the stations right now, and the projects of which SIA takes no issues, from `sia status --json`. SIA takes the first out of what
+// its programs print, and that takes a while. So it is asked beside the answer to a page, which gets what was heard last.
 import { DOES } from "../src/now.js";
-import { fits, listOf, number, text, texts } from "./shape.js";
+import { fits, listOf, maybe, number, text, texts } from "./shape.js";
 import { UNKNOWN, kernelOf, runSia } from "./sia.js";
 
+/** How long it rests from one question to the next, while a Run is at work and while none is. Each one costs SIA about a second of a processor. */
 const REST_MS = 10 * 1000;
-/** What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. */
+const IDLE_REST_MS = 60 * 1000;
+/** What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. That a project is closed stands until SIA says otherwise. */
 const HOLDS_MS = 30 * 1000;
 const NOTHING = { at: null, runs: {} };
 
 const time = (v) => v === null || Number.isFinite(v);
 const steps = listOf({ does: text, about: texts, at: time });
 const NOW = { steps: number, going: steps, last: steps, since: time, todo: listOf({ text, state: text }) };
-const AT_WORK = { at_work: listOf({ run: text, now: (v) => v === null || fits(v, NOW) }) };
+const command = (v) => v === "" || /^sia \S/.test(v);
+const STATUS = { at_work: listOf({ run: text, now: (v) => v === null || fits(v, NOW) }), closed_projects: maybe(listOf({ name: text, repo: text, since: Number.isFinite, why: text, settled_by: command })) };
 const ms = (seconds) => (seconds === null ? null : Math.round(seconds * 1000));
 const step = ({ does, about, at }) => ({ does: Object.hasOwn(DOES, does) ? does : "other", about, at: ms(at) });
 
-/** By Run: { steps, going, last, since, todo }, as docs/design.md has it. A Run of which nothing is known is not in it. Throws when SIA said something else. */
+/** SIA's reason without the sentence that tells the command, which the page shows by itself, as this home types it. */
+const reason = (why, settledBy) => (settledBy ? why.split(/(?<=\.) /).filter((sentence) => !sentence.includes(settledBy)).join(" ") : why);
+
+/**
+ * { runs, closed }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing is known.
+ * `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. Throws when SIA said something else.
+ */
 function heardFrom(out) {
   const said = JSON.parse(out);
-  if (!fits(said, AT_WORK)) throw new Error("sia status --json answered with something this console cannot read.");
-  return Object.fromEntries(said.at_work.filter((x) => x.now).map(({ run, now: { steps, going, last, since, todo } }) => [run, {
+  if (!fits(said, STATUS)) throw new Error("sia status --json answered with something this console cannot read.");
+  const runs = Object.fromEntries(said.at_work.filter((x) => x.now).map(({ run, now: { steps, going, last, since, todo } }) => [run, {
     steps, going: going.map(step), last: last.map(step), since: ms(since),
     todo: todo.map(({ text, state }) => ({ text, state: ["done", "now"].includes(state) ? state : "later" })),
   }]));
+  const closed = (said.closed_projects ?? []).map(({ name, repo, since, why, settled_by }) => ({ name, repo, since: ms(since), why: reason(why, settled_by), settledBy: settled_by.replace(/^sia /, "") }));
+  return { runs, closed };
 }
 
 /**
- * Returns read(known, live): { at, runs }, what was heard last and when it was asked. It asks again beside that when a Run is at work and it
- * did so ten seconds ago, one at a time. A SIA that does not know the command is not asked again until another Kernel answers for the home.
+ * Returns read(known, live): { at, runs, closed }, what was heard last and when it was asked. Beside that it asks again after its rest, one at a
+ * time. While no Run is at work it asks too, because a closed project can be why none is. A SIA that does not know the command is not asked again
+ * until another Kernel answers for the home.
  */
 export function doingReader({ home, env, now = Date.now, run = runSia }) {
   let heard = NOTHING;
-  let next = -Infinity;
+  let closed = [];
+  let last = -Infinity; // when it asked last; Infinity while it waits for the answer
   let tooOld = null;
 
   async function ask(bin, kernel) {
     const at = now();
     try {
-      heard = { at, runs: heardFrom(await run({ bin, home, env, args: ["status", "--json"] })) };
+      const said = heardFrom(await run({ bin, home, env, args: ["status", "--json"] }));
+      [heard, closed] = [{ at, runs: said.runs }, said.closed];
     } catch (e) {
       heard = NOTHING;
-      if (e.code === UNKNOWN) tooOld = kernel;
+      if (e.code === UNKNOWN) [tooOld, closed] = [kernel, []];
     }
-    next = at + REST_MS;
+    last = at;
   }
 
   return ({ sia, setup }, live) => {
-    const works = !setup && Array.isArray(live?.runs) && live.runs.some((r) => r.state === "running");
-    const kernel = works && now() >= next ? kernelOf({ bin: sia, home }) : null;
+    const works = Array.isArray(live?.runs) && live.runs.some((r) => r.state === "running");
+    const kernel = !setup && now() >= last + (works ? REST_MS : IDLE_REST_MS) ? kernelOf({ bin: sia, home }) : null;
     if (kernel && kernel !== tooOld) {
-      next = Infinity;
+      last = Infinity;
       ask(sia, kernel);
     }
-    return now() - heard.at < HOLDS_MS ? heard : NOTHING;
+    return { ...(now() - heard.at < HOLDS_MS ? heard : NOTHING), closed };
   };
 }

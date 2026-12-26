@@ -51,23 +51,25 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
  *           and `setup`, why no command can run yet
  *   pause   { since, why } while the person's own pause lasts, or null
- *   doing   { at, runs }, what goes on in each Run at work, and when SIA was asked for that (server/doing.js)
+ *   doing   { at, runs, closed }, what goes on in each Run at work, when SIA was asked for that, and the projects of which it takes no
+ *           issues now (server/doing.js)
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {} }, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: [] }, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, list(live?.orders));
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
+  const closedOf = (project) => doing.closed.find((c) => c.name === project) ?? null;
   const open = new Set(inbox.items ?? []);
   const shown = all.map(({ project, issue }) => {
     const item = [...open].find((it) => isAbout(it, issue.order, issue.run?.id));
     open.delete(item);
     const place = placed(project);
-    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf }), ...(place.unsure && { unsure: place.unsure }) };
+    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf, off: closedOf(place.project) !== null }), ...(place.unsure && { unsure: place.unsure }) };
   });
 
   const ofOrder = (order) => shown.find((i) => order && i.label === order) ?? null;
@@ -91,7 +93,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -131,14 +133,14 @@ const hereOf = ({ at, runs }, issueOf) => Object.fromEntries(Object.entries(runs
 /** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */
 const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?.groups ?? null, conditions: goal?.conditions?.map(({ by_a_run, ...c }) => ({ ...c, byRun: by_a_run })) ?? null });
 
-function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able }) {
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
     const line = lines.settings(lines.forProject(id));
     const about = home.about?.[id]; // SIA itself has none: its settings do not name its folder, and its goal is in the goal repository
     const look = trees[id]?.answer;
-    const place = list(home.places).find((p) => p.id === id);
+    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id);
     return {
       id,
       name: projectLabel(id),
@@ -162,7 +164,8 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able }) {
       closedSince: toMs(read?.closedSince),
       at: toMs(read?.at),
       place: place ? { id: place.id, where: place.where } : null,
-      can: [...(place && able.ask ? ["ask", ...(able.approve ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : [])],
+      closed: closed && { since: closed.since, repo: closed.repo, why: closed.why, settledBy: closed.settledBy },
+      can: [...(place && able.ask ? ["ask", ...(able.approve && !closed ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : [])],
     };
   });
 }

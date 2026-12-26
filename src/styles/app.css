@@ -179,7 +179,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .note { font: var(--t-small); color: var(--ink-2); margin-top: var(--s-xs); }
 .rest { padding: var(--s-xs) 0; }
 .box { background: var(--group); border-radius: var(--r-md); padding: var(--s-xs); }
-.waiting .rows, [data-room=phone] .waiting .rows, .piece.lit, .bands .stood.on { background: var(--wait-soft); box-shadow: inset 0 0 0 1px var(--wait-edge); } /* what waits for the person looks the same everywhere */
+.waiting .rows, [data-room=phone] .waiting .rows, .closed.care, .piece.lit, .bands .stood.on { background: var(--wait-soft); box-shadow: inset 0 0 0 1px var(--wait-edge); } /* what waits for the person looks the same everywhere */
 .waiting .rows { border-radius: var(--r-md); }
 .box > li { padding-inline: var(--s-md); border-radius: var(--r-sm); }
 .box > li + li::before { inset-inline: var(--s-md); }
@@ -604,6 +604,9 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .verdict.care > .icon { color: var(--wait); }
 .verdict > div { min-width: 0; flex: 1; }
 .verdict h2 { font: var(--t-strong); }
+.closed { margin-bottom: var(--s-xl); padding: var(--s-md); border-radius: var(--r-md); background: var(--fill); }
+.closed:last-child { margin-bottom: 0; }
+.closed :is(p, .typed) + p { margin-top: var(--s-sm); }
 .verdict :is(p, li) { color: var(--ink-2); }
 .verdict p, .verdict small, .verdict ul { display: block; margin-top: var(--s-xxs); }
 [data-room=phone] .verdict p, [data-room=phone] .verdict li { font: var(--t-small); }

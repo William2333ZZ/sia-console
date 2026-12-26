@@ -80,7 +80,7 @@ export function ask(s, ui) {
     ${place}
     ${leader(ui)}${back}${note ? noteCard(note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${LIKE[like.state]}.</p>` : ""}
-    ${starts || note ? "" : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
+    ${starts || note ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, with its number: <code>${esc(sia(s, "approve 12"))}</code></p>`}${wrong(ui, "ask")}`,
   note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 

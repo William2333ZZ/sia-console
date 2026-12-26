@@ -476,6 +476,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
     "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it
+    "closed": null,                     // { since, repo, why, settledBy }: SIA takes no issues for it ("Projects that SIA takes no issues for"). null:
+                                        // it does, or this SIA does not say
     "can": ["ask", "pause", "unpause"]  // "later" as well where asking starts the work, so that keeping it for later is a choice
   }],
   "issues": [{
@@ -597,9 +599,9 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 
 ### What goes on now
 
-`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes about half a second, so it is asked beside the
-answer to a page: at most every ten seconds, and only while a page asks and a Run is at work. The page reads every five seconds, so it has a new step
-after about 15 at the latest.
+`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked beside
+the answer to a page, and only while a page asks: at most every ten seconds while a Run is at work, and once a minute while none is. The page reads every
+five seconds, so it has a new step after about 15 at the latest.
 
 - What was heard more than 30 seconds ago is not shown. A page that is opened after a while has nothing at first, and the news with its next read.
 - What SIA said before the issue came to its station is about the station before, and is left out. So is all of it for an issue that waits or is over.
@@ -609,6 +611,25 @@ after about 15 at the latest.
 - A search says the words of three letters or more that its pattern has, or which files it is after: `roundsAt\(|usualFor` is "Looking for “roundsAt” and
   “usualFor”", and `**/*.test.js` is "Looking for files like *.test.js". One with nothing to read is "Looking through the files". On the page of the
   issue the pattern follows as it was written, where the words do not say all of it.
+
+### Projects that SIA takes no issues for
+
+SIA writes in a repository only when it is private, or when the person said that everyone may read there. While it cannot find out, it writes nothing. The
+same answer of `sia status --json` lists the projects that it takes no issues for, as `closed_projects`:
+
+```jsonc
+[{ "name": "my-app", "repo": "someone/my-app", "since": 1798284401.17, "why": "…",        // since: in seconds
+   "settled_by": "sia project public my-app yes" }]     // what the person types to end it. "": SIA tries again by itself
+```
+
+- **It holds until SIA says otherwise.** An answer that did not come changes nothing about it. A SIA without the list says nothing, and the page is as it
+  would be without this.
+- **`settledBy` is only shown.** With it the person says that everyone may read what SIA writes there, so no click runs it. It begins with `sia`, or the
+  whole answer is no news. The page writes it as this home types it, and leaves the sentence of `why` out that has the command too.
+- **What SIA refuses there is in no `can`**: `accept`, `retry` and `first`, and in the project's own queue also `drop`, `dismiss` and `restore`, because
+  SIA could not close or open the issue. `later` is not in the project's `can`, so asking files an issue and starts nothing. `closedFor()` in
+  `src/buttons.js` keeps back the commands that would say yes, and the yes to an item that starts work. A no, `hold` and an answer to a Run stay.
+- An approved issue of such a project has the reason as `waitsFor`, so it comes after all that SIA can take.
 
 ### What a finished change holds
 
@@ -652,8 +673,8 @@ command that the server runs for it, with an argument list and never a shell.
 | `ask` | | `/api/waiting/order`, with `approve: true` where asking starts the work | `sia order add` or `gh issue create`, then `sia approve` |
 | `pause`, `unpause` | | `/api/pause` `{paused, why?}` | `sia pause "…"`, `sia unpause` |
 
-- **`can` has exactly what is possible now**: for this Order, by the table in SIA's operator guide; with this SIA, and
-  whether it runs. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
+- **`can` has exactly what is possible now**: for this Order, by the table in SIA's operator guide; for its project, when SIA takes no issues for
+  that; with this SIA, and whether it runs. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
   together. That is asked once, and again when another Kernel answers for the home (`server/orders.js`). An older SIA can still answer,
   approve and resume, and end a pause.
 - **A move counts only for what the page showed.** Every button, key and menu entry carries what its issue was when it was drawn: the
