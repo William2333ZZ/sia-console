@@ -1,0 +1,371 @@
+// What the server does when a person connects a project on the page. `sia`, `gh` and the window for choosing a folder are stand-ins.
+import { test, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import http from "node:http";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { folderChooser } from "../server/chooser.js";
+import { request } from "./request.js";
+import { CHOOSERS, chooser, put, start, tempDir } from "./start.js";
+
+const BIN = tempDir("sia-fakes-");
+for (const name of ["gh", "sia"]) {
+  copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN, name));
+  chmodSync(join(BIN, name), 0o755);
+}
+process.env.PATH = `${BIN}:${process.env.PATH}`;
+
+const calls = (f) => (existsSync(join(BIN, f)) ? readFileSync(join(BIN, f), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv) : []);
+/** What `sia` was asked about projects, without the home, and how often it was only asked whether it can try their tests. */
+const about = () => calls("sia-calls.jsonl").filter((a) => a[2] === "project").map((a) => a.slice(3));
+const asked = () => about().filter((a) => a[1] !== "--help"), probed = () => about().filter((a) => a[1] === "--help").length;
+const sia = (script) => put(join(BIN, "sia-script.json"), script);
+const gh = (script) => put(join(BIN, "gh-script.json"), script);
+beforeEach(() => {
+  for (const f of ["sia-calls.jsonl", "gh-calls.jsonl"]) rmSync(join(BIN, f), { force: true });
+  sia({});
+  gh({});
+  chooser.fresh();
+});
+
+const closing = [];
+after(() => Promise.all(closing.map((close) => close())));
+/** A server on a home of its own. `post("look", …)` is a request to /api/connect/look, `post("", …)` one to /api/connect. */
+async function boot({ config = { github: { kind: "local" }, projects: {} }, settings = {}, more = {} } = {}) {
+  const root = tempDir(), s = await start({ root, config, settings: { siaBin: join(BIN, "sia"), liveJson: join(root, "live.json"), exportSeconds: 0, ...settings }, more });
+  closing.push(s.close);
+  const ask = async (path, body) => {
+    const r = await request(s.port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
+    return { status: r.status, ...r.json() };
+  };
+  return { ...s, post: (what, body = {}) => ask(`/api/connect${what && `/${what}`}`, body), desk: () => ask("/api/desk", {}), projects: () => JSON.parse(readFileSync(join(s.home, "kernel/config.json"), "utf8")).projects };
+}
+const soon = async (is) => { for (const end = Date.now() + 5000; !is(); await new Promise((ok) => setTimeout(ok, 10))) assert.ok(Date.now() < end, "it did not come to that"); };
+
+const FOLDER = "/Users/ann/My App";
+const ON_GITHUB = { github: { kind: "gh", repo: "ann/orders" }, projects: {} };
+const GIVEN = { target: FOLDER, name: "my-app", check: "npm test -- 'a b'", same: false };
+
+test("to look at a project SIA gets the person's words, each as one argument, and changes nothing", async () => {
+  const s = await boot();
+  const { status, said } = await s.post("look", GIVEN);
+  assert.equal(status, 200);
+  assert.deepEqual(asked(), [["onboard", FOLDER, "--name=my-app", "--check=npm test -- 'a b'", "--json", "--dry-run"]]);
+  assert.deepEqual([said.name, said.repo, said.connected, said.needs, said.says], ["my-app", "local/my-app", false, "", ""]);
+  assert.match(said.steps[1].text, /^SIA makes its own copy of the project: branch main, from the last commit of \/Users\/ann\/My App/);
+  assert.deepEqual(said.steps.map((x) => [x.change, x.undo !== "", x.note]), [[false, false, true], [true, true, false], [true, true, false], [false, false, false], [false, false, false], [true, true, false]]);
+  assert.deepEqual(s.projects(), {});
+});
+
+test("what SIA needs first comes back by its name, with SIA's own sentence", async () => {
+  const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/other", check: ["make"] } } } });
+  const needs = async (given, script = {}) => { sia({ onboard: script }); const { said } = await s.post("look", given); assert.deepEqual(said.steps, []); return [said.needs, said.says]; };
+  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: SIA tests each change with one command of yours, in a sandbox/);
+  assert.match((await needs({ target: "/p/my-app", check: "make" })).join(": "), /^name: The project name my-app is already registered for local\/other/);
+  assert.match((await needs({ target: "/p/new", check: "make" }, { parted: true })).join(": "), /^same: SIA already has a project named new/);
+  assert.match((await needs({ target: "/p/new", check: "a; b" })).join(": "), /^check: With ;, a test that fails would not count/);
+  assert.match((await needs({ target: "/p/new", check: "make", name: "sia" })).join(": "), /^name: A project cannot be called sia/);
+  assert.deepEqual(await needs({ target: "/p/new" }, { why: "/p/new has no commit yet" }), ["", "/p/new has no commit yet"]);
+  sia({ onboard: { parted: true } });
+  assert.equal((await s.post("look", { target: "/p/new", check: "make", same: true })).said.steps.length, 6);
+  assert.deepEqual(asked().at(-1), ["onboard", "/p/new", "--check=make", "--same", "--json", "--dry-run"]);
+  sia({ onboard: { public: true } });
+  const { said } = await (await boot({ config: ON_GITHUB })).post("look", { target: "ann/new", check: "make" });
+  assert.match(`${said.needs}: ${said.says}`, /^public: ann\/new is a public repo/);
+});
+
+test("a folder without a commit comes back with the one line that makes it; a SIA that gives none has none", async () => {
+  const s = await boot(), look = async (onboard) => { sia({ onboard }); const { said } = await s.post("look", GIVEN); return [said.needs, said.command]; };
+  assert.deepEqual(await look({ empty: true }), ["commit", `cd '${FOLDER}' && git init && git add -A && git commit --allow-empty -m 'First commit'`]);
+  assert.deepEqual(await look({ answers: [{ needs: "commit", says: "It has no commit.", command: undefined }, 2] }), ["commit", ""]);
+});
+
+test("only a whole path is a target, no word can pose as an option, and nothing else reaches SIA", async () => {
+  const s = await boot();
+  const no = [{}, { target: "" }, { target: 7 }, { target: ["/p"] }, { target: "my-app" }, { target: "ann/my-app" }, { target: "~ann/my-app" }, { target: "./my-app" }, { target: "--help" }, { target: "-x/my-app" }, { target: "a/b/c" }, { target: "a b/c" }, { target: "/p\0q" }, { target: `/${"p".repeat(8000)}` },
+    { target: "/p", name: "-x" }, { target: "/p", name: "My App" }, { target: "/p", name: "a\nb" }, { target: "/p", check: "-x" }, { target: "/p", check: "a\0b" }, { target: "/p", check: "x".repeat(8001) }];
+  for (const body of no) for (const what of ["look", ""]) {
+    const { status, error } = await s.post(what, body);
+    assert.equal(status, 400, JSON.stringify(body).slice(0, 80));
+    assert.ok(error);
+  }
+  assert.match((await s.post("look", { target: "ann/my-app" })).error, /^Write the whole path of the folder\. It begins with \/ or with ~\/\.$/, "a repository is no project of this home");
+  assert.deepEqual(asked(), []);
+});
+
+test("a path that begins with ~/ is in the person's own folder, and SIA gets all of it", async () => {
+  await (await boot()).post("look", { ...GIVEN, target: "~/My App" });
+  assert.equal(asked()[0][1], join(homedir(), "My App"));
+});
+
+test("where the issues are on GitHub only owner/name is a project", async () => {
+  const s = await boot({ config: ON_GITHUB });
+  for (const target of [FOLDER, "~/app", "https://github.com/ann/shop"]) assert.deepEqual(await s.post("look", { target, check: "make" }), { status: 400, error: "Write the repository as owner/name." });
+  assert.deepEqual(asked(), []);
+  assert.equal((await s.post("look", { target: "ann/my-app", check: "make" })).status, 200);
+});
+
+test("Connect does what the page showed: SIA is asked again right before, and then connects the project", async () => {
+  const s = await boot(), { said } = await s.post("look", GIVEN);
+  const { status, ...done } = await s.post("", { ...GIVEN, steps: said.steps });
+  assert.deepEqual([status, done.said.connected, done.error, done.tries], [200, true, undefined, true]);
+  assert.deepEqual(asked().filter((a) => a[0] === "onboard").map((a) => a.slice(4)), [["--json", "--dry-run"], ["--json", "--dry-run"], ["--json"]]);
+  assert.deepEqual(Object.keys(s.projects()), ["my-app"]);
+  assert.ok((await s.desk()).projects.some((p) => p.id === "my-app"), "the page has it at once");
+});
+
+test("when SIA would do something else by now, Connect connects nothing and gives the new steps", async () => {
+  const s = await boot(), { said } = await s.post("look", GIVEN);
+  sia({ onboard: { head: "999999999999" } });
+  const now = await s.post("", { ...GIVEN, steps: said.steps });
+  assert.equal(now.status, 409);
+  assert.match(now.said.steps[1].text, /999999999999/);
+  assert.match(now.error, /Nothing was changed/);
+  for (const steps of [undefined, [], "all", said.steps.slice(1)]) assert.equal((await s.post("", { ...GIVEN, steps })).status, 409);
+  sia({ onboard: { why: "It has no commit any more" } });
+  assert.deepEqual([(await s.post("", { ...GIVEN, steps: [] })).status, (await s.post("", { ...GIVEN, steps: said.steps })).said.says], [409, "It has no commit any more"]);
+  assert.ok(asked().every((a) => a.includes("--dry-run")));
+  assert.deepEqual(s.projects(), {});
+});
+
+test("why it did not work is said in SIA's words, and what is not known is not called a failure", async () => {
+  const s = await boot({ more: { waitMs: 1500 } }), { said } = await s.post("look", GIVEN), go = () => s.post("", { ...GIVEN, steps: said.steps });
+  sia({ onboard: { breaks: "The copy could not be made: no space is left" } });
+  let r = await go();
+  const BROKE = "Not fully connected: The copy could not be made: no space is left. What was done stays, and is not done twice when you connect it again.";
+  assert.deepEqual([r.status, r.error, r.said.says], [502, BROKE, BROKE]);
+  const { steps } = said;
+  for (const [answers, says] of [[[{ steps }, 2], "SIA cannot connect this project, and did not say why."], [[{ steps, says: "All is well." }, 0], ""], [[{ needs: "check", says: "Which?" }, 0], "Which?"]]) {
+    sia({ onboard: { answers } });
+    assert.equal((await s.post("look", GIVEN)).said.says, says, "without a need, what SIA says is why it cannot be done");
+  }
+  sia({ fail: { project: "Traceback\nOSError: broken" } });
+  r = await s.post("look", GIVEN);
+  assert.deepEqual([r.status, r.said, r.error], [502, undefined, "OSError: broken."]);
+  sia({ delayMs: { project: 3000 } });
+  r = await s.post("look", GIVEN);
+  assert.deepEqual([r.status, r.error, r.unsure], [504, "SIA did not answer in time.", undefined], "to look changes nothing, whatever became of it");
+});
+
+test("a SIA that is stopped while it connects, or says nothing that can be read, leaves it unknown", async () => {
+  const s = await boot({ more: { waitMs: 1500 } }), { said } = await s.post("look", GIVEN), go = async (onboard) => { sia({ onboard }); const { status, unsure } = await s.post("", { ...GIVEN, steps: said.steps }); return [status, unsure]; };
+  assert.deepEqual(await go({ takes: 3000 }), [504, true]);
+  assert.deepEqual(await go({ breaks: "No space is left" }), [502, undefined], "here SIA says that it is not connected");
+});
+
+test("a SIA from before --json is too old for it, and the page has its command", async () => {
+  sia({ oldOnboard: true });
+  const { status, said } = await (await boot()).post("look", GIVEN);
+  assert.deepEqual([status, said.needs, said.steps, said.connected], [200, "terminal", [], false]);
+  assert.match(said.says, /too old/);
+});
+
+test("SIA looks at one project at a time, and an answer to a question does not wait for it", async () => {
+  sia({ delayMs: { project: 600 } });
+  const s = await boot(), both = Promise.all([s.post("look", { target: "/p/a", check: "x" }), s.post("look", { target: "/p/b", check: "x" })]);
+  await soon(() => asked().length === 1);
+  const paused = await request(s.port, { method: "POST", path: "/api/pause", body: { paused: true }, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
+  assert.deepEqual([paused.status, asked().map((a) => a[1])], [200, ["/p/a"]]);
+  assert.deepEqual((await both).map((r) => r.said.name), ["a", "b"]);
+});
+
+const CONNECTED = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"], folder: FOLDER } } };
+/** What the page's state says of the tests of my-app, without the time. */
+const testsOf = async (s) => { const { at, ...said } = (await s.desk()).projects.find((p) => p.id === "my-app").tests ?? {}; return said; };
+
+test("the tests of a connected project are tried once, and what came of it is said in SIA's words", async () => {
+  const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), go = async (answer) => { sia({ tries: { make: answer } }); const { status, passed, says, error } = await s.post("try", { name: "my-app" }); return [status, passed, says, error]; };
+  assert.deepEqual(await go({ passed: true }), [200, true, "It printed nothing. If your tests print something when you run them, this command does not run them.", undefined]);
+  assert.deepEqual(asked(), [["try", "my-app", "--json"]]);
+  assert.deepEqual(await go({ passed: false, says: "Exit code 2. Its last lines:\n    no rule" }), [200, false, "Exit code 2. Its last lines:\n    no rule", undefined], "SIA ends with 1 then");
+  assert.deepEqual(await go({ passed: null, says: "The sandbox did not start." }), [200, null, "The sandbox did not start.", undefined]);
+  const [status, passed, says] = await go({ passed: true, takes: 4000 });
+  assert.deepEqual([status, passed, /was stopped after/.test(says)], [200, null, true]);
+  assert.deepEqual(await go("Traceback"), [502, undefined, undefined, "Traceback."]);
+});
+
+test("what SIA found stands in the state for every page, and goes when a try passes", async () => {
+  sia({ tries: { make: { passed: false, says: "It did not pass: exit code 1." } } });
+  const s = await boot({ config: CONNECTED });
+  assert.deepEqual(await testsOf(s), {}, "SIA says nothing of its tests, so neither does the page");
+  await s.post("try", { name: "my-app" });
+  assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "It did not pass: exit code 1.", notes: [] }, "at once, and not at the next round");
+  sia({});
+  await s.post("try", { name: "my-app" });
+  assert.deepEqual(await testsOf(s), {});
+});
+
+test("SIA tries the tests right after it connected a project, whether or not a page still waits for that", async () => {
+  sia({ tries: { make: { passed: false, says: "No rule.", takes: 700 } } });
+  const s = await boot(), given = { ...GIVEN, check: "make" }, { said, tries } = await s.post("look", given);
+  assert.equal(tries, true, "the plan can say so");
+  await s.post("", { ...given, steps: said.steps });
+  assert.deepEqual(await testsOf(s), { trying: true, passed: null, says: "", notes: [] });
+  while ((await testsOf(s)).trying) await new Promise((ok) => setTimeout(ok, 50));
+  assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "No rule.", notes: [] });
+  assert.deepEqual(await s.post("try", { name: "my-app", goesOn: true }), { status: 200, passed: false, says: "No rule.", notes: [] }, "a page that asks what came of it starts no other one");
+  assert.equal(asked().filter((a) => a[0] === "try" && a[2] === "--json").length, 1);
+});
+
+test("two pages that try at once get the answer of one try, and a long one is told as going on", async () => {
+  sia({ tries: { make: { passed: false, says: "No rule.", takes: 900 } } });
+  const s = await boot({ config: CONNECTED, more: { holdMs: 100 } }), first = await Promise.all([s.post("try", { name: "my-app" }), s.post("try", { name: "my-app" })]);
+  assert.deepEqual(first, [{ status: 200, goesOn: true }, { status: 200, goesOn: true }]);
+  let end;
+  do end = await s.post("try", { name: "my-app", goesOn: true }); while (end.goesOn);
+  assert.deepEqual([end, asked()], [{ status: 200, passed: false, says: "No rule.", notes: [] }, [["try", "my-app", "--json"]]]);
+});
+
+test("only a project of the home is tried, and an older SIA is not asked for it", async () => {
+  const s = await boot();
+  for (const name of [undefined, "", "my-app", "sia", "--help", ["my-app"]]) assert.equal((await s.post("try", { name })).status, 409, String(name));
+  assert.deepEqual(asked(), []);
+  sia({ oldTry: true });
+  const { said, tries } = await s.post("look", GIVEN), done = await s.post("", { ...GIVEN, steps: said.steps });
+  assert.deepEqual([tries, done.status, done.said.connected, done.tries], [false, 200, true, false]);
+  assert.deepEqual([probed(), asked().filter((a) => a[0] === "try")], [1, []], "one Kernel is asked once what it can do");
+});
+
+test("a try does not keep the next project waiting", async () => {
+  sia({ tries: { make: { passed: true, takes: 3000 } } });
+  const s = await boot({ config: CONNECTED });
+  let over = false;
+  const trying = s.post("try", { name: "my-app" }).then(() => (over = true));
+  await soon(() => asked().length === 1);
+  assert.deepEqual([(await s.post("look", { ...GIVEN, target: "/p/other", name: "other" })).status, over], [200, false]);
+  await trying;
+});
+
+test("a repaired project is only tried again: SIA takes the newer commits by itself, and says what it took or why it took nothing", async () => {
+  const s = await boot({ config: { ...CONNECTED, projects: { "my-app": { ...CONNECTED.projects["my-app"], folder: FOLDER } } } }), go = async (onboard, answer = { passed: false, says: "No." }) => { sia({ onboard, tries: { make: answer } }); return (await s.post("try", { name: "my-app" })).notes; };
+  await go({ head: "222222222222" });
+  assert.deepEqual(await go({ head: "333333333333" }), [`SIA takes the newer commits of ${FOLDER} into its own copy of the project: it is at 222222222222, and your folder at 333333333333`]);
+  assert.deepEqual(await go({ head: "333333333333" }), []);
+  assert.deepEqual(await go({ head: "333333333333", aside: "idea" }), [`${FOLDER} is on the branch idea now. SIA works on main, and takes only what your main has`]);
+  assert.match((await go({ moved: true }))[0], /that folder is not there any more/);
+  assert.deepEqual(await go({}, JSON.stringify({ passed: false, says: "No." })), [], "an older SIA has none");
+  assert.deepEqual(asked().filter((a) => a[0] === "onboard"), [], "nothing is connected again");
+});
+
+test("the state says what a project was connected from and the command that tests it, as a person types both", async () => {
+  const of = async (project, github) => { const p = (await (await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", ...project } }, ...github } })).desk()).projects.find((x) => x.id === "my-app"); return [p.target, p.check]; };
+  assert.deepEqual(await of({ folder: FOLDER, check: ["npm", "test", "--", "a b"] }), [FOLDER, "npm test -- 'a b'"]);
+  assert.deepEqual(await of({ check: ["sh", "-c", "npm ci && npm test"] }), ["local/my-app", "npm ci && npm test"], "SIA can be asked by the name when it knows no folder");
+  assert.deepEqual(await of({ check: ["sh", "-c", "npm test; true"] }), ["local/my-app", "sh -c 'npm test; true'"], "what hides a failure keeps the shell that was written");
+  assert.deepEqual(await of({ check: ["sh", "-c", "npm test &> log"] }), ["local/my-app", "sh -c 'npm test &> log'"], "so does this, which a plain sh takes for & and >");
+  assert.deepEqual(await of({ repo: "me/my-app" }), [null, null]);
+  assert.deepEqual(await of({ repo: "ann/my-app", check: ["make"], folder: FOLDER }, { github: { kind: "gh", repo: "ann/orders" } }), ["ann/my-app", "make"]);
+});
+
+test("a project is taken off SIA by its name, and SIA's sentence comes back", async () => {
+  const s = await boot({ config: CONNECTED }), { status, result } = await s.post("remove", { name: "my-app" });
+  assert.deepEqual([status, result.split(". ")[0], asked(), s.projects()], [200, "SIA works on my-app no more", [["remove", "my-app"]], {}]);
+  assert.ok(!(await s.desk()).projects.some((p) => p.id === "my-app"));
+  assert.equal((await s.post("remove", { name: "my-app" })).status, 409);
+});
+
+test("why SIA keeps a project is said in its words, an older one is told apart, and what is not known is not called a failure", async () => {
+  const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), records = join(s.home, "kernel/state");
+  put(join(records, "local-queue.json"), { next: 8, prs: {}, issues: { 7: { number: 7, title: "A thing", body: "", labels: ["project:my-app"], state: "open", blocked_by: [] } } });
+  put(join(records, "items.json"), { 7: { approved: true } });
+  const { status, error } = await s.post("remove", { name: "my-app" });
+  assert.deepEqual([status, error], [409, "Nothing changed: SIA is not finished with my-app: approved #7. Wait for it, or take each Order back with `sia order drop <Order>`, then write this again."]);
+  sia({ oldRemove: true });
+  const old = await s.post("remove", { name: "my-app" });
+  assert.deepEqual([old.status, old.error], [409, "This SIA is too old to take a project off from this page. Nothing was changed."]);
+  sia({ fail: { project: "Traceback\nOSError: broken" } });
+  assert.deepEqual(await s.post("remove", { name: "my-app" }), { status: 502, error: "OSError: broken." });
+  sia({ delayMs: { project: 3000 } });
+  const late = await s.post("remove", { name: "my-app" });
+  assert.deepEqual([late.status, late.unsure, Object.keys(s.projects())], [504, true, ["my-app"]]);
+  for (const name of [undefined, "", "sia", "other", "--help", ["my-app"]]) assert.equal((await s.post("remove", { name })).status, 409, String(name));
+});
+
+test("a click opens the computer's own window for a folder, one at a time, and Cancel gives none", async () => {
+  const s = await boot();
+  assert.equal((await s.desk()).home.chooser, true);
+  chooser.does({});
+  const first = s.post("folder");
+  await soon(() => chooser.calls().length === 1);
+  const second = await s.post("folder");
+  assert.deepEqual([second.status, /open already/.test(second.error)], [409, true]);
+  chooser.does({ path: "/Users/ann/My App " });
+  assert.deepEqual(await first, { status: 200, path: "/Users/ann/My App " });
+  chooser.does({ cancel: true });
+  assert.deepEqual(await s.post("folder"), { status: 200, path: null });
+  assert.deepEqual(chooser.calls().map((c) => [c.name, c.argv.slice(0, 3)]), [["osascript", ["-l", "JavaScript", "-e"]], ["osascript", ["-l", "JavaScript", "-e"]]]);
+  assert.deepEqual(asked(), []);
+});
+
+test("the window closes with the page that asked for it, and the next click opens another one", async (t) => {
+  let refused = false;
+  const s = await boot(), running = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  chooser.does({});
+  const page = http.request({ host: "127.0.0.1", port: s.port, method: "POST", path: "/api/connect/folder", headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json", "X-SIA-Key": s.link.split("#key=")[1] } });
+  page.on("error", (e) => (refused ||= e.code === "EPERM")).end("{}");
+  await soon(() => refused || chooser.calls().length === 1);
+  if (refused) return t.skip("no connection is allowed here");
+  page.destroy(); // as when it is loaded again
+  await soon(() => !running(chooser.calls()[0].pid));
+  chooser.does({ path: FOLDER });
+  assert.deepEqual(await s.post("folder"), { status: 200, path: FOLDER });
+});
+
+test("a window that does not open leaves a field for the path, and the page is told", async () => {
+  const s = await boot();
+  chooser.does({ fails: "execution error: no window server" });
+  const { status, error } = await s.post("folder");
+  assert.deepEqual([status, /did not open \(execution error: no window server\).*Write the path/.test(error)], [502, true]);
+  assert.equal((await s.desk()).home.chooser, false);
+});
+
+test("a window that still stands open closes with the server", async () => {
+  const s = await boot(), running = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  chooser.does({});
+  s.post("folder").catch(() => {});
+  await soon(() => chooser.calls().length === 1);
+  const [{ pid }] = chooser.calls();
+  assert.ok(running(pid));
+  await s.close();
+  await soon(() => !running(pid));
+});
+
+test("on Linux the window is the one of zenity, else of kdialog, and there is none without a screen", async () => {
+  const of = (names, screen = { DISPLAY: ":7", SECRET: "x" }) => {
+    const bin = tempDir("sia-linux-");
+    for (const name of names) { copyFileSync(new URL("./fakes/chooser.cjs", import.meta.url), join(bin, name)); chmodSync(join(bin, name), 0o755); }
+    put(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
+    chmodSync(join(bin, "node"), 0o755);
+    const c = folderChooser({ env: { PATH: `${bin}:/bin`, HOME: "/home/ann" }, screen, platform: "linux" });
+    return { ...c, does: (script) => put(join(bin, "chooser-script.json"), script), calls: () => readFileSync(join(bin, "chooser-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) };
+  };
+  assert.deepEqual([of([]).can(), of(CHOOSERS, {}).can(), of(CHOOSERS, { WAYLAND_DISPLAY: "w" }).can()], [false, false, true]);
+  const both = of(["zenity", "kdialog"]), one = of(["kdialog"]);
+  both.does({ path: "/home/ann/app" });
+  assert.deepEqual(await both.choose(), { status: 200, path: "/home/ann/app" });
+  assert.deepEqual(both.calls().map(({ name, argv, display }) => [name, argv, display]), [["zenity", ["--file-selection", "--directory", "--title=Choose the folder of your project"], ":7"]]);
+  one.does({ cancel: true });
+  assert.deepEqual(await one.choose(), { status: 200, path: null });
+  assert.deepEqual([one.calls()[0].name, one.calls()[0].argv.slice(-2), one.can()], ["kdialog", ["--getexistingdirectory", "/home/ann"], true]);
+  one.does({ fails: "cannot open display: :7" });
+  assert.deepEqual([(await one.choose()).status, one.can()], [502, false]);
+});
+
+test("the person's repositories come newest first: one that SIA works on says so, and the one with SIA's own issues is left out", async () => {
+  const s = await boot({ config: { github: { kind: "gh", repo: "ann/orders" }, projects: { shop: { repo: "Ann/Shop" } } } });
+  gh({ mine: [["ann/blank", false, null], ["ann/old", false, "2025-01-01T00:00:00Z"], ["ann/shop", true, "2026-12-20T00:00:00Z"], ["ann/Orders", true, "2026-12-25T00:00:00Z"], ["ann/new", true, "2026-12-24T00:00:00Z"]].map(([nameWithOwner, isPrivate, pushedAt]) => ({ nameWithOwner, isPrivate, pushedAt })) });
+  assert.deepEqual(await s.post("repositories"), { status: 200, repositories: [{ name: "ann/new", private: true, changed: Date.UTC(2026, 11, 24), project: null }, { name: "ann/shop", private: true, changed: Date.UTC(2026, 11, 20), project: "shop" }, { name: "ann/old", private: false, changed: Date.UTC(2025, 0, 1), project: null }, { name: "ann/blank", private: false, changed: null, project: null }] });
+  assert.deepEqual(calls("gh-calls.jsonl").filter((a) => a[0] === "repo"), [["repo", "list", "--no-archived", "--limit=200", "--json=nameWithOwner,isPrivate,pushedAt"]]);
+  gh({ mine: [["ann/Orders", true, null]].map(([nameWithOwner, isPrivate, pushedAt]) => ({ nameWithOwner, isPrivate, pushedAt })) });
+  const own = await boot({ config: { github: { kind: "gh", repo: "ann/orders" }, projects: { orders: { repo: "ann/orders" } } } });
+  assert.deepEqual((await own.post("repositories")).repositories.map((r) => r.project), ["orders"], "a project whose issues are where its files are");
+});
+
+test("who is not signed in to GitHub gets the line that signs in, and any other trouble is said as it is", async () => {
+  const s = await boot({ config: ON_GITHUB });
+  gh({ mineError: "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token." });
+  assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read, because this computer is not signed in to GitHub.", command: "gh auth login" });
+  gh({ mineError: "HTTP 502: Bad gateway" });
+  assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read: HTTP 502: Bad gateway." });
+});

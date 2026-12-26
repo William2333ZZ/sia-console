@@ -11,7 +11,8 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
   Copy `test/fakes/claude.cjs` and `gh.cjs` to a folder as `claude` and `gh`, with the `claude-script.json` and
   `gh-script.json` they answer from, and put it first on `PATH`.
 - Tests use only the fakes in `test/fakes/`, never the real `claude`, `gh` or `sia`, also when the console is cloned beside
-  SIA. A test that needs the server starts it with `test/start.js`, on a temporary home.
+  SIA. A test that needs the server starts it with `test/start.js`, on a temporary home. No test opens a window of the computer:
+  `test/start.js` puts `test/fakes/chooser.cjs` before the programs that a person chooses a folder with.
 - `test/page.test.js` drives the page in a headless Chrome of its own, on the real server. It is skipped where there is no
   Chrome; `CHROME` names one in another place. A change to `src/main.js` is not tested without it.
 - `node tools/pictures.js <folder>` takes the pictures of SIA's README again, light and dark, on a made-up project. Look at each
@@ -55,10 +56,16 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    page said, and only while the home still names that place. "Ask for a Change to This Line…" is the same way, for SIA itself.
 3. **Stop SIA**, in the SIA menu, behind a second click, and **Start SIA**, there and where the page says that it does not run. A start
    approves nothing, and SIA itself refuses it after an emergency stop.
+4. **"Connect a Project…"** ([how](docs/design.md#connecting-a-project)): `onboard()` in `src/waiting.js` has the command, and
+   `server/connect.js` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
+   writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time, and again
+   when the person clicks "Try Again".
+5. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
   on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console
-  never changes the Kernel's config, limits, credentials or a repository's visibility.
+  changes the Kernel's config only by connecting a project that the person named and by taking one off that they clicked on, and
+  by nothing else. It never changes limits, credentials or a repository's visibility.
 - The inbox comes from `sia inbox --json` (`server/inbox.js`); never parse printed text.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
   leader escaped, inside `<context>`.

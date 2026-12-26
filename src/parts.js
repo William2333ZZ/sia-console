@@ -1,6 +1,6 @@
 // The small parts that every view is made of: words, times, symbols, rows.
 import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
-import { kindOf, movesOf, closedFor, decidedOn, decisionOn, wayBack, sia } from "./buttons.js";
+import { kindOf, movesOf, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
@@ -83,7 +83,7 @@ export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { id: nu
 /** The station that it is at. SIA's data does not name the stations of every Line. */
 export const stepNow = (s, i) => (i.step === null ? null : stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)]) ?? { name: "", does: null };
 /** When all that is in work goes on, where all of it stands still: the plan is used up, or SIA does not run. Else "". */
-export const goesOn = ({ settings: { stopped, running } }) => (running === false ? "when SIA runs" : stopped ? `at ${stopped.until}` : "");
+export const goesOn = ({ settings: { stopped, running, loggedOut } }) => (running === false ? "when SIA runs" : stopped ? `at ${stopped.until}` : loggedOut ? "once the login works" : "");
 /** Words that tell what waits for the person, in the colour that this has everywhere. */
 export const waits = (words) => `<b class="waits">${words}</b>`;
 export const waitWords = (n, what = "") => `${what ? many(n, what) : n} ${n === 1 ? "waits" : "wait"} for you`;
@@ -158,8 +158,14 @@ const outside = (i, m, kind, row) => `<a class="btn ${kind}" href="${esc(m.url)}
 export const moveButton = (i, m, { kind = "", row = false } = {}) => m.url ? outside(i, m, kind, row) : button(inline(m.label), m.act, { kind, tip: m.tip, key: m.key, name: row ? `${m.label}: ${i.title}` : "", data: `${on(i)} data-key="${esc(`${m.act} ${m.text ?? ""} ${sawOf(i)}`)}" data-text="${esc(m.text ?? "")}" data-anchor="${m.act}${esc(i.key)}"` });
 export const more = (i, name = "More") => tool("more", "menu", name, { kind: "plain", data: `${on(i)} data-anchor="more${esc(i.key)}" aria-haspopup="menu"` });
 
+/** What SIA said, as a whole sentence. */
+export const sentence = (text) => text.replace(/(?<![.!?…])$/, ".");
 /** A command to type in a terminal, all of it in sight, with Copy. */
 export const typed = (command) => `<div class="typed" data-key="c${esc(command)}"><code>${esc(command)}</code>${button("Copy", "copy", { data: `data-copy="${esc(command)}"`, name: `Copy the command: ${command}` })}</div>`;
+/** What SIA notes beside a result or a plan, each as a whole sentence. A command in it has a line of its own that begins with four spaces, and is read and
+ *  copied as one. One of SIA's own stands as this home types it. */
+export const noted = (s, notes, look = "") => notes.flatMap((text) => (/[.!?:]$|\n/.test(text) ? text : `${text}.`).split(/\n {4}(.+)/).map((x, k) => (
+  k % 2 ? typed(x.startsWith("sia ") ? sia(s, x.slice(4)) : x) : x.trim() && `<p${look}>${inline(x.trim())}</p>`))).join("");
 /** What only a terminal does: what comes of the command, and the command. */
 export const byHand = (s, { cmd, note }) => `<p class="note">${note}</p>${typed(sia(s, cmd))}`;
 
@@ -168,9 +174,30 @@ export const byHand = (s, { cmd, note }) => `<p class="note">${note}</p>${typed(
 export function closedCard(s, p) {
   if (!p.closed) return "";
   const { since: at, repo, why, settledBy } = p.closed;
-  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(why.replace(/(?<![.!?…])$/, "."))}</p>
+  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(sentence(why))}</p>
     ${settledBy ? `<p>Type this in a terminal to say that everyone may read what SIA writes in ${esc(repo)}: its changes with their reasons, the issues it writes, its questions and your answers. Each pull request also names the repository where your issues are.</p>${typed(sia(s, settledBy))}
     <p>Or make the repository private in <a href="https://github.com/${esc(repo)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>. SIA sees that by itself. Either way, the page shows it within a few minutes.</p>` : "<p>SIA tries again by itself. There is nothing for you to do.</p>"}</div></section>`;
+}
+/** What SIA said of a try, as [its sentence, the lines that the tests printed]. These stand as they were printed, and wrap. */
+export function found(says) {
+  const at = says.indexOf("\n");
+  return at < 0 ? [inline(says), ""] : [inline(says.slice(0, at)), `<pre class="printed">${esc(says.slice(at + 1))}</pre>`];
+}
+/** How a repair comes to SIA. */
+export const repairSays = (s) => `SIA tests its own copy of the project, made from ${s.home?.local === false ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
+/**
+ * A project whose tests SIA has not seen pass, so that it merges nothing for it: what it found when it tried them, when, and what the person does about
+ * it. "" when they passed, or SIA does not say. `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
+ */
+export function testsCard(s, p, { short = false, kind = "" } = {}) {
+  if (!p.tests) return "";
+  const { trying, passed, says, notes, at } = p.tests, name = esc(p.name), failed = passed === false, untried = passed === null && !says, [said, lines] = found(says);
+  const act = (label, does, look = "") => button(label, does, { kind: look, data: `data-name="${esc(p.id)}"`, name: short ? `${label.replace("…", "")}: ${p.name}` : "" });
+  const card = (sign, state, inside) => `<section class="verdict closed ${state}" data-key="tests${esc(p.id)}">${icon(sign)}<div><h2>The Tests of ${short ? name : "This Project"}</h2>${inside}</div></section>`;
+  if (trying) return card("working", "", `<p role="status">SIA tries them now, in its own copy of the project. This uses none of your plan, and it can take some minutes.</p>`);
+  const tells = untried ? "Nobody has tried them yet. SIA merges nothing until they pass." : failed ? `They did not pass when SIA tried them ${ago(s, at)}. It merges nothing until they do.` : `SIA tried them ${ago(s, at)}, and it is not known yet whether they pass. It merges nothing until they do.`;
+  const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(s)}</p>`}`;
+  return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
 export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;

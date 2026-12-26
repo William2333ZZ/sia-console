@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { isFile, isHome, shellWord } from "./home.js";
+import { shellWord } from "../src/waiting.js";
+import { isFile, isHome } from "./home.js";
 import { isPort, readSettings, settingsFile, settingsFor } from "./settings.js";
 import { hasMessages } from "./store.js";
 

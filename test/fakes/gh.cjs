@@ -3,7 +3,8 @@
 // `repos` in the script answers the question for a repository's issues (`gh api graphql`), as GitHub does: { "owner/name": { open: [node],
 // closed: [node], error, delayMs, hangs } }. A node needs its number only. A repository that is not there cannot be resolved; for one
 // that `hangs` the program is stopped by a signal, as after its time is over. `pulls` in it, { number: { state, mergedAt, closedAt } },
-// answers the question for pull requests.
+// answers the question for pull requests. `mine` are the person's own repositories, [{ nameWithOwner, isPrivate, pushedAt }], as `gh repo list`
+// gives them after `mineMs`, and `mineError` is why it cannot.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -39,6 +40,10 @@ if (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/contents\/GOAL\.md$/.test(args[1
   if (gone) fail(`gh: Could not resolve to a PullRequest with the number of ${gone[2]}.`);
   if (pulls.length) process.stdout.write(JSON.stringify({ data: { repository: Object.fromEntries(pulls.map(([, key, n]) => [key, repo.pulls[n]])) } }));
   else process.stdout.write(JSON.stringify({ data: { repository: { open: list("open", "OPEN", repo.open ?? []), closed: list("closed", "CLOSED", repo.closed ?? []) } } }));
+} else if (args[0] === "repo" && args[1] === "list") {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.mineMs ?? 0);
+  if (s.mineError) fail(s.mineError);
+  process.stdout.write(JSON.stringify(s.mine ?? []));
 } else if (args[0] === "issue" && args[1] === "list") {
   process.stdout.write(JSON.stringify(s.issues));
 } else if (args[0] === "issue" && args[1] === "view") {

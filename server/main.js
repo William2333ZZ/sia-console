@@ -13,13 +13,13 @@ import { cardTarget, parseReply, replaceCard, PROPOSAL_KINDS } from "../src/chat
 import { KEY_HEADER } from "../src/key.js";
 import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
 import { leaderArgs, runLeader } from "./leader.js";
-import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
+import { fetchGoal, fetchOpenIssues, fetchRepositories, createIssue } from "./github.js";
 import { loadChat, saveChat, step, localIso } from "./store.js";
 import { UNKNOWN, addOrder, runSia, saidOf } from "./sia.js";
-import { readHome, setupNeeded, shellWord } from "./home.js";
+import { readHome, setupNeeded } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
-import { ON_ITEM, ON_ORDER, siaCommand, orderRequest } from "../src/waiting.js";
+import { ON_ITEM, ON_ORDER, siaCommand, orderRequest, shellWord } from "../src/waiting.js";
 import { clickProblem, digestOf, readInbox } from "./inbox.js";
 import { MAY_APPROVE, orderMoves } from "./orders.js";
 import { startExporter } from "./exporter.js";
@@ -28,6 +28,8 @@ import { issueLists } from "./issues.js";
 import { deskReader } from "./desk.js";
 import { doingReader } from "./doing.js";
 import { changesReader, isRun } from "./changes.js";
+import { folderChooser } from "./chooser.js";
+import { connector } from "./connect.js";
 import { orderName } from "../src/issues.js";
 import { whenUnused } from "./unused.js";
 
@@ -153,11 +155,18 @@ function endings() {
   };
 }
 
+/** One after the other, in the order they came. */
+function line() {
+  let last = Promise.resolve();
+  return (f) => (last = last.then(f, f));
+}
+
 /**
  * `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove`, `waitMs`, how long one of
- * SIA's commands may take, and `every`, the timer that `untilUnused` counts by, are for tests. Returns with the server `unused`, a promise: nobody asked for that long.
+ * SIA's commands may take, `holdMs`, how long a request waits for a try of a project's tests, `every`, the timer that `untilUnused` counts by, and
+ * `platform` are for tests. Returns with the server `unused`, a promise: nobody asked for that long.
  */
-export async function startServer({ beside = null, mayApprove = MAY_APPROVE, waitMs, every, ...config }) {
+export async function startServer({ beside = null, mayApprove = MAY_APPROVE, waitMs, holdMs, every, platform, ...config }) {
   const { home, stateDir } = config;
   const leaderDir = join(stateDir, "leader");
   mkdirSync(leaderDir, { recursive: true, mode: 0o700 });
@@ -275,9 +284,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   }
 
   // ---- The owner's commands. Messages are in English, like the page. ----
-  let last = Promise.resolve();
-  /** One command at a time, in the order they came: a page that closes sends all its moves at once. */
-  const inTurn = (f) => (last = last.then(f, f));
+  const inTurn = line(); // a page that closes sends all its moves at once
 
   /** What went wrong with a command. One that SIA or GitHub had and did not answer in time is not known to have failed. */
   const failed = (e) => ({ status: e.late ? 504 : 502, error: e.message, ...(e.late && { unsure: true }) });
@@ -348,14 +355,41 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     send(res, status, said);
   }
 
+  const chooser = folderChooser({ env, platform });
+  const doing = doingReader({ home, env });
+  const projects = connector({ home, env, waitMs, holdMs, changed: doing.again });
+  const atProjects = line(); // beside the commands: an answer to a question does not wait until a project is looked at
+  /** The person's repositories, each with the `project` that SIA has it as, or null. One that only holds SIA's own issues is no project, and is left out. */
+  async function repositories() {
+    const { about, queues } = known().home, projectOf = new Map(Object.entries(about).map(([id, p]) => [p.repo?.toLowerCase(), id])), holdsIssues = new Set(queues.map((q) => q.repo?.toLowerCase()));
+    try {
+      const all = (await fetchRepositories(env)).map((r) => ({ ...r, project: projectOf.get(r.name.toLowerCase()) ?? null }));
+      return { status: 200, repositories: all.filter((r) => r.project || !holdsIssues.has(r.name.toLowerCase())) };
+    } catch (e) {
+      if (e.signedOut) return { status: 502, error: "Your repositories could not be read, because this computer is not signed in to GitHub.", command: "gh auth login" };
+      return { status: 502, error: `Your repositories could not be read: ${e.message.replace(/\.$/, "")}.` };
+    }
+  }
+  const CONNECTS = {
+    folder: (body, res) => {
+      res.on("close", () => res.writableFinished || chooser.stop()); // the page that asked is gone, so nobody would hear what is chosen
+      return chooser.choose();
+    },
+    repositories,
+    look: (body) => atProjects(() => projects.look(known(), body)),
+    connect: (body) => atProjects(() => projects.connect(known(), body)),
+    try: (body) => projects.tryTests(known(), body), // it can take minutes, and the next project does not wait for it
+    remove: (body) => atProjects(() => projects.remove(known(), body)),
+  };
+
   const looks = worktreeLooks({ home, env });
   const lists = issueLists({ liveJson: config.liveJson, env });
   const orders = orderMoves({ home, env, lists, mayApprove });
   /** What the page may offer of what the console can have SIA do. */
   async function able({ sia, setup }) {
-    return setup ? { ask: true } : { ask: true, answer: true, order: await orders.able(sia), approve: mayApprove };
+    return setup ? { ask: true } : { ask: true, answer: true, order: await orders.able(sia), approve: mayApprove, connect: true };
   }
-  const state = deskReader({ lists, looks, doing: doingReader({ home, env }), able });
+  const state = deskReader({ lists, looks, doing, able });
   const changes = changesReader({ home, env });
 
   async function api(req, res, path) {
@@ -366,14 +400,19 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     const issues = path === "/api/issues";
     const whole = path === "/api/desk";
     const change = path === "/api/changes";
-    if (path !== "/api/chat" && !card && !command && !issues && !whole && !change) return send(res, 404, { error: "No such endpoint." });
+    const connects = /^\/api\/(connect)(?:\/(folder|repositories|look|try|remove))?$/.exec(path);
+    if (path !== "/api/chat" && !card && !command && !issues && !whole && !change && !connects) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
+    if (connects) {
+      const { status, ...said } = await CONNECTS[connects[2] ?? connects[1]](body, res);
+      return send(res, status, said);
+    }
     if (issues) return send(res, 200, await lists.list(known()));
-    if (whole) return send(res, 200, { ...(await state.answer(known(), Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }), ...(use && { endsUnused: true }) });
+    if (whole) return send(res, 200, { ...(await state.answer({ ...known(), chooser: chooser.can(), trying: projects.trying() }, Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }), ...(use && { endsUnused: true }) });
     if (change) return isRun(body?.run) ? send(res, 200, await changes(known(), body.run)) : send(res, 400, { error: "Name a Run, such as a-0012." });
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
@@ -418,6 +457,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
       (closing ??= Promise.all([
         use?.stop(),
         exporter?.stop(),
+        chooser.stop(),
         looks.stop(),
         new Promise((ok) => {
           server.close(() => ok());

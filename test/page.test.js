@@ -426,13 +426,6 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
 
-  it("a home without a project shows the one command that connects one", async () => {
-    const p = await open({ issues: [], runs: [], sia: { items: [] }, hash: "#/" });
-    await p.sees("Which project should SIA work on?");
-    assert.match(await p.evaluate("document.querySelector('.typed code').innerText"), /sia --home \S+ start$/);
-    assert.deepEqual(p.faults, []);
-  });
-
   it("on a phone the one line for the title of an issue that waits says as much of a path as there is room for", async () => {
     const p = await open({ issues: [issue(5, { title: `See to ${PATH}` })], size: [375, 812] });
     const filled = await p.until(`(() => { const e = document.querySelector(".wait .one"); if (!e) return; const all = document.createRange(); all.selectNodeContents(e); return all.getClientRects()[0].width / e.clientWidth; })()`);

@@ -2,18 +2,21 @@
 // It is read again on every use, so a project connected later shows up by itself, and it is never written.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-
-export const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
+import { PROJECT, REPO, shellWord } from "../src/waiting.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const obj = (v) => (isObj(v) ? v : {});
-const repoOf = (v) => (typeof v === "string" && REPO.test(v) && !v.startsWith("-") ? v : null);
+const repoOf = (v) => (typeof v === "string" && REPO.test(v) ? v : null);
 const textOr = (v, other) => (typeof v === "string" && v.trim() ? v.trim() : other);
 export const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-/** A word as a person has to type it in a shell. For the commands the console shows; it runs none through a shell. */
-export const shellWord = (text) => (/^[\w./:@%+=~-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+const HIDES_A_FAILURE = /\|\|?|;|\n|(?<![&<>])&>?(?!&)/, QUOTED = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/gs;
+/** The command that tests a project, as a person types it. SIA keeps it in words, and one that needs a shell as what that shell gets (its kernel/project_tree.py). */
+function commandOf(check) {
+  if (!Array.isArray(check) || !check.length || !check.every((word) => typeof word === "string")) return null;
+  const inShell = check.length === 3 && check[0] === "sh" && check[1] === "-c" && !HIDES_A_FAILURE.test(check[2].replace(QUOTED, "x"));
+  return inShell ? check[2] : check.map(shellWord).join(" ");
+}
 
 /** SIA's own test for a home: this file is there. */
 export const isHome = (dir) => isFile(join(dir, "kernel/config.json"));
@@ -107,7 +110,7 @@ export function readHome(dir, { beside = null } = {}) {
     sia: findSia(dir, beside),
     local: obj(c.github).kind === "local",
     projects: projectsOf(c).map(([id]) => id),
-    about: Object.fromEntries(projectsOf(c).map(([id, p]) => [id, { goal: textOr(p.goal, null), branch: textOr(p.branch, "main") }])), // SIA's own default
+    about: Object.fromEntries(projectsOf(c).map(([id, p]) => [id, { goal: textOr(p.goal, null), branch: textOr(p.branch, "main"), repo: repoOf(p.repo), folder: textOr(p.folder, null), check: commandOf(p.check) }])), // SIA's own default
     places: orderPlaces(c),
     queues: issueQueues(dir, c),
     goalRepo: repoOf(obj(c.picking).goal_repo),

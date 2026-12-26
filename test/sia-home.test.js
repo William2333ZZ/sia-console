@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { isHome, readHome, shellWord } from "../server/home.js";
+import { isHome, readHome } from "../server/home.js";
+import { shellWord } from "../src/waiting.js";
 import { startOptions } from "../server/cli.js";
 import { put, tempDir as temp } from "./start.js";
 

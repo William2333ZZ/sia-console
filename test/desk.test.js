@@ -315,8 +315,8 @@ test("where one repository has the issues of several projects, the project befor
 
 test("what the page has to know of the home itself: what to type for it, what it lacks, and where its Orders live", () => {
   const setup = { text: "Set it up first.", command: "sia init" };
-  assert.deepEqual(stateOf({ home: { command: "/opt/sia --home /h", setup, local: true } }).home, { command: "/opt/sia --home /h", setup, local: true, viewOnly: null });
-  assert.deepEqual(stateOf().home, { command: null, setup: null, local: null, viewOnly: null }, "not known");
+  assert.deepEqual(stateOf({ home: { command: "/opt/sia --home /h", setup, local: true, chooser: true } }).home, { command: "/opt/sia --home /h", setup, local: true, chooser: true, viewOnly: null });
+  assert.deepEqual(stateOf().home, { command: null, setup: null, local: null, chooser: false, viewOnly: null }, "not known");
 });
 
 test("whose idea it was: the person's, somebody else's, or SIA's own with the work it came from", () => {
@@ -349,7 +349,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, target: null, check: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
@@ -360,6 +360,15 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   assert.deepEqual(levels(null), [[null, null], [null, null]], "the settings cannot be read");
   const can = (able) => stateOf({ able }).projects.map((p) => p.can.join(" "));
   assert.deepEqual([can(ALL), can({ ...ALL, approve: false }), can({ ask: true }), can({})], [["ask later pause unpause", "pause unpause"], ["ask pause unpause", "pause unpause"], ["ask", ""], ["", ""]], "to keep something for later is a choice only where asking starts it");
+});
+
+test("the tests of a project that did not pass yet, for every page alike, and what SIA is asked with to connect it again", () => {
+  const FOUND = { name: "my-app", passed: false, says: "Exit code 1.", notes: ["SIA took nothing."], at: NOW - 60_000 }, of = (more, tests = [FOUND], home = {}) => stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder: "/me/my-app", check: "npm test" } }, ...home }, doing: { at: NOW, runs: {}, closed: [], tests }, ...more }).projects;
+  assert.deepEqual(of()[0].tests, { trying: false, passed: false, says: "Exit code 1.", notes: ["SIA took nothing."], at: NOW - 60_000 });
+  assert.deepEqual([of({}, [])[0].tests, of({}, null)[0].tests, of()[1].tests], [null, null, null], "they passed, this SIA does not say, and SIA itself is not connected");
+  assert.equal(of({}, [FOUND], { trying: ["my-app"] })[0].tests.trying, true);
+  assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
+  assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
 });
 
 test("SIA's own goal: its words, the list of what is so once it is reached, and the issues that serve one of these", () => {
@@ -531,18 +540,35 @@ test("what SIA decided alone, with the reason it wrote down, and no way back tha
 test("how much of the plan is used, and that everything waits when all of it is", () => {
   const plan = (percent, more = {}) => ({ harness: "cursor", percent, window_days: 7, resets_at: at("18:00"), ...more });
   const settings = (over, visit) => stateOf({ live: liveOf(over), visit }).settings;
-  assert.deepEqual(settings({ capacity: [plan(40), plan(90, { harness: "codex" })] }, ms("8:00")), { running: null, refused: null, atOnce: 2, programs: ["Cursor"], paused: false, stopped: null, lastVisit: ms("8:00"), plan: { used: 40, resets: "18:00", program: "Cursor" } }, "nothing here works with the other one");
+  assert.deepEqual(settings({ capacity: [plan(40), plan(90, { harness: "codex" })] }, ms("8:00")), { running: null, refused: null, atOnce: 2, programs: ["Cursor"], paused: false, stopped: null, loggedOut: false, held: null, lastVisit: ms("8:00"), plan: { used: 40, resets: "18:00", program: "Cursor" } }, "nothing here works with the other one");
   assert.deepEqual(settings({ capacity: [plan(100, { resets_at: "2026-12-16T18:00:00+08:00" })] }).stopped, { why: "The plan that SIA works with is used up.", until: "Dec 16 18:00" });
   assert.equal(settings({ capacity: [plan(100)], seats: [...SEATS, { id: 3, harness: "codex", segments: [] }] }).stopped, null, "the other one can go on");
   assert.deepEqual(pick(settings({ capacity: [] }), "plan", "stopped", "lastVisit"), { plan: null, stopped: null, lastVisit: null });
   assert.deepEqual([true, false, null].map((running) => settings({ running }).running), [true, false, null]);
   assert.deepEqual([[true, "No login."], [false, "No login."], [false, null], [null, "No login."]].map(([running, refused]) => settings({ running, refused }).refused), [null, "No login.", null, null], "only while it does not run");
-  assert.deepEqual(settings({ paused: ["cursor"] }).paused, { by: "sia", since: null, why: null }, "SIA stopped itself after failures in a row");
+  assert.deepEqual(settings({ paused: ["cursor"] }).paused, { by: "sia", since: null, why: null }, "SIA stopped itself after failures in a row, as far as its records tell");
   assert.deepEqual(settings({ seats: ["cursor", "claude-code", "cursor", "newcomer"].map((harness, k) => ({ id: k + 1, harness })) }).programs, ["Cursor", "Claude Code", "newcomer"], "each once, by the name that people know");
   assert.deepEqual([settings({ seats: [] }).programs, settings({ seats: [], warnings: ["config.json is not valid JSON"] }).programs], [[], null], "none, and not known");
   assert.deepEqual(pick(stateOf({ live: null }).settings, "atOnce", "programs", "paused", "plan"), { atOnce: null, programs: null, paused: null, plan: null });
   const mine = { since: at("9:00"), why: "Not today" };
   for (const live of [liveOf(), liveOf({ paused: ["cursor"] }), null]) assert.deepEqual(stateOf({ pause: mine, live }).settings.paused, { by: "you", since: ms("9:00"), why: "Not today" }, "the person's own pause is known without the data");
+});
+
+test("why SIA starts nothing new, as it says itself: its work failed, a login does not work, or a limit is reached", () => {
+  const two = [...SEATS, { id: 3, harness: "codex", segments: [] }], why = (name) => `The reason of ${name}`;
+  const held = (name, kind, until = null) => ({ name, kind, why: why(name), until, settledBy: "" });
+  const settings = (list, more = {}) => pick(stateOf({ live: liveOf({ seats: two, paused: ["cursor", "codex"], ...more }), doing: { at: null, runs: {}, closed: [], tests: null, held: list } }).settings, "paused", "stopped", "loggedOut");
+  const goes = { paused: false, stopped: null, loggedOut: false };
+  assert.deepEqual(settings([]), goes, "SIA's own word stands above what its records tell");
+  for (const kind of ["login", "failures", "quota"]) assert.deepEqual(settings([held("cursor", kind, kind === "quota" ? ms("18:00") : null)]), goes, `${kind}: the other one goes on`);
+  assert.deepEqual(settings([held("cursor", "failures"), held("codex", "login")]), { ...goes, paused: { by: "sia", since: null, why: why("cursor") } }, "one of them can start again");
+  assert.deepEqual(settings([held("cursor", "login"), held("codex", "login")]), { ...goes, loggedOut: true });
+  assert.deepEqual(settings([held("cursor", "login"), held("codex", "quota", ms("18:00"))]), { ...goes, loggedOut: true }, "the one that opens by itself is no reason to wait for it");
+  const late = ms("18:00") + 864e5, { stopped } = settings([held("cursor", "quota", late), held("codex", "quota", ms("18:00"))]);
+  assert.deepEqual(stopped, { why: why("codex"), until: new Date(ms("18:00")).toTimeString().slice(0, 5) }, "the first of them that opens");
+  assert.match(settings([held("cursor", "quota", late), held("codex", "quota", late)]).stopped.until, /^Dec \d+ \d\d:\d\d$/);
+  assert.deepEqual(settings([held("cursor", "failures"), held("codex", "failures")], { warnings: ["config.json is not valid JSON"] }), { ...goes, paused: null }, "which programs there are is not known");
+  assert.deepEqual(settings(null).paused, { by: "sia", since: null, why: null }, "a SIA without the list");
 });
 
 test("a new home: nothing yet, which is known and no trouble", () => {

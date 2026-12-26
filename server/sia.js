@@ -1,5 +1,5 @@
 // The only place the server runs the `sia` command line, with an argument list (no shell).
-// Which arguments are allowed is decided in src/waiting.js (siaCommand) and, for an Order kept in the home, in addOrder.
+// Which arguments are allowed is decided in src/waiting.js (siaCommand, onboard) and, for an Order kept in the home, in addOrder.
 import { execFile } from "node:child_process";
 import { readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";

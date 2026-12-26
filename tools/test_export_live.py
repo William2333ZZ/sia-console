@@ -212,7 +212,7 @@ class OrderRecords(ExportCase):
         return d["runs"][0]["carries_on"]
 
     def test_a_stopped_run_says_whether_sia_carries_it_on_by_itself(self):
-        for cause in ("plan", "seat", "login", "crash", "service", "github", "model"):
+        for cause in ("plan", "seat", "login", "crash", "service", "github", "word", "model"):
             self.assertIs(self.carried_on({}, stop_kind=cause), True, cause)
         for cause in ("person", "guard", "model_gone", "something new", None):
             self.assertIs(self.carried_on({}, stop_kind=cause), False, cause)
@@ -1188,7 +1188,7 @@ class HomeLines(ExportCase):
 
     def test_a_reason_in_other_words_that_quotes_the_command_is_not_told(self):
         argv, said = ["bash", "-c", "make test"], "The reason quotes the project's check command. In a terminal, sia status a-0001 shows it."
-        for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "Now The project's check (`old --pw x`) failed"):
+        for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "It ran `make test`: pw hunter", "Now The project's check (`old --pw x`) failed"):
             self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], said, reason)
         for argv, reason in ((["make"], "SIA could not make a copy"), (["npm", "test"], "No npm testing here"), ([], "x"), ([""], "x"), ("make", "It did make a mess"), (None, "x"), ([3], "x")):
             self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], reason)

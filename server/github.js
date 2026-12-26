@@ -16,7 +16,7 @@ function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
       if (err.signal && !stderr) return reject(Object.assign(new Error("GitHub did not answer in time"), { late: true }));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
       const said = BROKE.test(why) ? `GitHub could not be reached (${why.replace(BROKE, "")})` : why;
-      reject(Object.assign(new Error(said.slice(0, 300)), { passes: BROKE.test(why) || STUMBLED.test(why) }));
+      reject(Object.assign(new Error(said.slice(0, 300)), { passes: BROKE.test(why) || STUMBLED.test(why), signedOut: /gh auth login/.test(stderr) }));
     });
   });
 }
@@ -98,6 +98,13 @@ export async function fetchPulls(repo, numbers, env) {
   const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${each} } }`;
   const { repository } = JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`], env)).data;
   return Object.fromEntries(numbers.map((n) => [n, repository[`p${n}`]]).map(([n, p]) => [n, { state: p.state.toLowerCase(), at: p.mergedAt ?? p.closedAt }]));
+}
+
+const REPOSITORIES_MAX = 200;
+/** The person's own repositories that can still change, the one that changed last first: [{ name, private, changed }], `changed` in ms, or null. Throws with the reason. */
+export async function fetchRepositories(env) {
+  const all = JSON.parse(await gh(["repo", "list", "--no-archived", `--limit=${REPOSITORIES_MAX}`, "--json=nameWithOwner,isPrivate,pushedAt"], env));
+  return all.map((r) => ({ name: r.nameWithOwner, private: r.isPrivate, changed: Date.parse(r.pushedAt) || null })).sort((a, b) => b.changed - a.changed);
 }
 
 /** The digest of one issue as it is on GitHub now. Throws with the reason. */

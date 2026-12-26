@@ -33,7 +33,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.until(`!${sheet}`);
     await p.sees("Followed SIA on 3");
     for (const key of ["#4", "#7", "#9"]) assert.equal(await row(p, key), null, `${key} waits no more`);
-    assert.match(await row(p, "#8"), /^SIA would say yes\. .* Say Yes… Look at It$/, "what goes in a terminal still waits");
+    assert.match(await row(p, "#8"), /^Try it again\? .* SIA would say yes\. .* Say Yes… Look at It$/, "what goes in a terminal still waits");
     assert.deepEqual(p.calls(), [], "it can still be undone");
     assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
     assert.deepEqual(p.faults, []);
@@ -56,7 +56,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.key("Enter");
     await p.sees("Followed SIA on 2");
     assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
-    assert.match(await row(p, "#7"), /^SIA would say no\./);
+    assert.match(await row(p, "#7"), / SIA would say no\./);
     await wait(1500);
     assert.deepEqual([p.calls().length, p.faults], [2, []]);
   });
@@ -68,7 +68,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.sees("Followed SIA on 3");
     await p.click("text=Undo");
     await p.sees("Undone: Followed SIA on 3");
-    for (const key of ["#4", "#7", "#9"]) assert.match(await row(p, key), /^SIA would say/, `${key} waits again`);
+    for (const key of ["#4", "#7", "#9"]) assert.match(await row(p, key), / SIA would say/, `${key} waits again`);
     await wait(9500);
     assert.deepEqual(p.calls(), []);
     await p.key("Shift+Meta+z");
@@ -91,7 +91,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.ran("accept 24");
     await wait(3000);
     assert.deepEqual(p.calls(), ["reject 27 As SIA advised: Another change did that.", "accept 24"], "the third one stays here");
-    assert.match(await row(p, "#9"), /^SIA would say no\./);
+    assert.match(await row(p, "#9"), / SIA would say no\./);
     await p.key("Meta+z");
     await p.sees("Nothing to undo");
     await p.key("Shift+Meta+z");
@@ -171,7 +171,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.click("dialog [data-do=followAll]");
     assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
     await p.until(`document.querySelector('.wait[data-issue="#7"]')?.innerText.includes("Item 27 is closed already.")`);
-    assert.match(await row(p, "#7"), /^SIA would say no\. Another change did that\. This did not reach SIA: Item 27 is closed already\. /);
+    assert.match(await row(p, "#7"), / SIA would say no\. Another change did that\. This did not reach SIA: Item 27 is closed already\. /);
     for (const key of ["#4", "#9"]) assert.equal(await row(p, key), null);
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
@@ -305,7 +305,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.click(`.wait[data-issue="#4"] .main`, { button: "right" });
     await p.until(`document.querySelector("#pop [data-do=follow]")`);
     p.script({ items: ITEMS, advice: [says(24, "no", "It would break the export."), ...ADVICE.slice(1)] });
-    await p.until(`document.querySelector('.wait[data-issue="#4"]').innerText.startsWith("SIA would say no.")`);
+    await p.until(`document.querySelector('.wait[data-issue="#4"]').innerText.includes("SIA would say no.")`);
     await p.click("#pop [data-do=follow]");
     await p.sees("SIA advises something else by now. Nothing was sent; read it again.");
     await wait(9500);

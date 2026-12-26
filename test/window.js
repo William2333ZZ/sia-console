@@ -7,12 +7,13 @@ import { put, start, tempDir } from "./start.js";
 import { asSiaAsks } from "./page-state.js";
 
 /** The programs of one test, in a folder of its own. */
-function fakes({ sia = {}, claude = null }) {
-  const bin = tempDir("sia-fakes-");
+function fakes({ sia = {}, claude = null, gh = null }) {
+  const bin = tempDir("sia-fakes-"), more = [...(claude ? ["claude"] : []), ...(gh ? ["gh"] : [])];
   put(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
-  for (const name of ["sia", ...(claude ? ["claude"] : [])]) copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(bin, name));
-  for (const name of ["node", "sia", ...(claude ? ["claude"] : [])]) chmodSync(join(bin, name), 0o755);
+  for (const name of ["sia", ...more]) copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(bin, name));
+  for (const name of ["node", "sia", ...more]) chmodSync(join(bin, name), 0o755);
   put(join(bin, "sia-script.json"), sia);
+  if (gh) put(join(bin, "gh-script.json"), gh);
   if (claude) put(join(bin, "claude-script.json"), { sessionId: "s", exitCode: 0, ...claude });
   return bin;
 }
@@ -30,18 +31,19 @@ const STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "ker
 /** A Line as the data has it: line("default", ["my-app"]). */
 export const line = (name, agencies, more = {}) => ({ name, copy: null, agencies, delivers: "merge", picks: false, keeper_approves: false, kernel_approves: false, triage_approves: [], purpose: "", stations: STATIONS, ...more });
 
-/** `issues`: numbers, or what issue() gave. A home with Orders 2 and 3 up next, 4 not approved, a question about 5, and 6 that failed; its server; and the page of its link. `goal`: SIA's own, as the data has it. */
-export async function open({ sia = { items: [QUESTION] }, claude = null, mayApprove, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, goal, issues = [2, 3, 4, 5, 6] } = {}) {
-  const root = tempDir(), bin = fakes({ sia, claude }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
+/** `issues`: numbers, or what issue() gave. A home with Orders 2 and 3 up next, 4 not approved, a question about 5, and 6 that failed; its server; and the page of its link. `goal`: SIA's own, as the data has it. `kept`: more of SIA's records, by the name of the file. */
+export async function open({ sia = { items: [QUESTION] }, claude = null, gh = null, mayApprove, waitMs, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, goal, kept = {}, issues = [2, 3, 4, 5, 6] } = {}) {
+  const root = tempDir(), bin = fakes({ sia, claude, gh }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
   /** What SIA's records say now. A test changes them under the open page. */
   const tell = { issues: (all) => put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(all.map((n) => (n.number ? [n.number, n] : [n, issue(n)]))) }),
     runs: (all, running, refused = null) => put(join(root, "live.json"), { generated_at: new Date().toISOString(), running, refused, records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], lines, runs: all, older_runs: [], orders: all.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, goal, whose: Object.fromEntries(all.map((r) => [r.id, r.order])) } }) };
   tell.issues(issues);
   tell.runs(runs);
   put(join(records, "items.json"), Object.fromEntries([2, 3, 5].map((n) => [n, { approved: true, lock }])));
+  for (const [name, data] of Object.entries(kept)) put(join(records, name), data);
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/usr/bin:/bin`; // the server takes it at its start
-  const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: mayApprove === undefined ? {} : { mayApprove } }).finally(() => (process.env.PATH = path));
+  const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: { waitMs, ...(mayApprove !== undefined && { mayApprove }) } }).finally(() => (process.env.PATH = path));
   let up = true;
   s.stop = async () => { if (up) { up = false; await s.close(); } };
   closing.push(s.stop);

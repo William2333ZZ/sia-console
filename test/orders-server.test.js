@@ -115,7 +115,7 @@ test("a refusal of SIA's comes back in its own words", async () => {
 
 test("a SIA from before the moves is asked once what it knows, and again when another Kernel answers for the home", async () => {
   const s = await boot({ sia: { oldOrders: true } });
-  assert.deepEqual([(await s.one(2)).can, (await s.post("desk")).projects[0].can], [[], ["ask", "unpause"]]);
+  assert.deepEqual([(await s.one(2)).can, (await s.post("desk")).projects[0].can], [[], ["ask", "unpause", "connect"]]);
   for (const [path, body] of [["order/drop", { order: "#2", digest: (await s.one(2)).digest }], ["pause", { paused: true }]]) assert.match((await s.post(path, body)).error, /^This SIA is too old for that/);
   assert.equal((await s.post("pause", { paused: false })).status, 200, "every SIA knows `sia unpause`");
   assert.deepEqual([s.ran(), s.calls().filter((a) => a[0] === "order").length], [[["unpause"]], 1]);
@@ -144,7 +144,7 @@ const ORDER = { repo: "my-app", where: null, title: "Add a flag", body: "What: a
 
 test("the switch is off: the page approves nothing, and what is asked for waits for a yes", async () => {
   const s = await boot();
-  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["dismiss"], ["ask", "pause", "unpause"]]);
+  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["dismiss"], ["ask", "pause", "unpause", "connect"]]);
   assert.deepEqual(await s.click("approve", 4), { status: 409, error: "This page does not approve Orders. Nothing was sent." });
   assert.deepEqual(await s.post("waiting/order", { ...ORDER, approve: true }), { status: 409, error: "This page does not approve Orders. Nothing was filed." });
   assert.deepEqual(s.ran(), []);
@@ -154,7 +154,7 @@ test("the switch is off: the page approves nothing, and what is asked for waits 
 
 test("the switch is on: a yes approves with the person's note, and what is asked for is approved as it was filed", async () => {
   const s = await boot({ mayApprove: true });
-  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["accept", "dismiss"], ["ask", "later", "pause", "unpause"]]);
+  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["accept", "dismiss"], ["ask", "later", "pause", "unpause", "connect"]]);
   assert.equal((await s.click("approve", 4, { note: "Only on phones." })).status, 200);
   assert.equal((await s.one(4)).state, "queued");
   assert.equal((await s.post("order/approve", { order: "#3", digest: (await s.one(4)).digest })).status, 409);

@@ -56,6 +56,7 @@ function handedOver(port, { method, path, headers, body }) {
       },
       end(d) {
         if (d !== undefined) parts.push(Buffer.from(d));
+        res.writableFinished = true;
         onClose.forEach((f) => f());
         resolve(answer(status, sent, Buffer.concat(parts).toString("utf8")));
       },

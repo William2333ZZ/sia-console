@@ -181,7 +181,7 @@ def open_orders(home: Path, cfg, warnings):
 # What stopped a Run, when SIA carries it on once that is gone: the first three by waiting, the others a few times only.
 # A stop for any other cause, or for none that the record names, waits for a person.
 WAITED_OUT = ("plan", "seat", "login")
-TRIED_AGAIN = ("crash", "service", "github", "model")
+TRIED_AGAIN = ("crash", "service", "github", "word", "model")
 
 
 def carries_on(cfg, e):
@@ -334,7 +334,7 @@ def tellers(cfg):
     commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
                 for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
     secrets = exact(check_secrets(commands))
-    quotes = exact({q if " " in q else f"`{q}`" for argv in commands for q in (" ".join(argv), shlex.join(argv)) if q.strip()})
+    quotes = exact({q if " " in q else f"`{q}`" for argv in commands for q in (" ".join(argv), shlex.join(argv), *(argv[2:] if argv[1:2] == ["-c"] else ())) if q.strip()})
 
     def hide(text):
         return secrets.sub("…", str(text or ""))

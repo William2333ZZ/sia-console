@@ -60,7 +60,7 @@ test("a home from sia start needs no settings file: its inbox and its projects a
   fresh();
   const s = await boot(LOCAL);
   const v = await desk(s);
-  assert.deepEqual(v.home, { command: `${SIA} --home ${s.home}`, setup: null, local: true, viewOnly: null });
+  assert.deepEqual(v.home, { command: `${SIA} --home ${s.home}`, setup: null, local: true, chooser: true, viewOnly: null });
   assert.deepEqual([v.issues, v.trouble.filter((t) => t.what === "inbox")], [[], []]);
   assert.deepEqual(v.projects.map((p) => [p.id, p.place.where, p.goal.repo]), [["my-app", null, null], ["sia", null, null]]);
   assert.deepEqual(ghCalls(), []);
