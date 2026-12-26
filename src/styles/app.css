@@ -526,6 +526,7 @@ a.count:hover { background: linear-gradient(var(--fill-2) 0 0), var(--canvas); }
 .issue > header { margin-bottom: var(--s-lg); }
 .issue .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--s-sm); margin-bottom: var(--s-xs); }
 .issue h1 { font: var(--t-issue); max-width: 44rem; text-wrap: balance; overflow-wrap: anywhere; }
+h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high as the letters beside it: fixed-width type looks larger */
 .issue h1.long { font: var(--t-lead); text-wrap: pretty; }
 .issue .cols { grid-template-rows: auto 1fr; }
 .issue .head > *, .issue .tail > * { max-width: 44rem; }
