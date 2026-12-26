@@ -1,4 +1,4 @@
-// What the browser keeps for the page from one start to the next. Each start of the server has an address of its own, and only cookies are
+// What the browser keeps for the page from one start to the next. A start of the server can have a new address, and only cookies are
 // the same on all of them. The browser also sends them to every other program on this computer, so nothing secret may be one: these are the
 // look, whether the sidebar is shown, and when the person was here.
 const DAY = 864e5;
@@ -11,14 +11,15 @@ export const cookieOf = (name, value) => `${name}=${value ?? ""}; Path=/; Max-Ag
 /** "light" or "dark" when the person chose one, else "system". theme-init.js has the same rule, for the moment before the first paint. */
 export const themeIn = (cookies) => { const v = cookieIn(cookies, "sia-theme"); return ["light", "dark"].includes(v) ? v : "system"; };
 
-const UNSENT = "sia-unsent";
+/** Each home has its own, because two of them can have the same address one after the other. */
+const unsentOf = (home) => (home === null ? "sia-unsent" : `sia-unsent-${home}`);
 /**
  * What this tab keeps through a reload, and no other program gets to see: the words that were not sent, what was not asked for yet, and the
- * moves that are not over. `storage()` gives the sessionStorage, or throws where the browser has none for this page.
+ * moves that are not over. `storage()` gives the sessionStorage, or throws where the browser has none for this page. `home` is door().home().
  */
-export function unsentIn(storage) {
+export function unsentIn(storage, home) {
   let kept = null;
-  try { kept = JSON.parse(storage().getItem(UNSENT)); } catch { /* then nothing was kept */ }
+  try { kept = JSON.parse(storage().getItem(unsentOf(home))); } catch { /* then nothing was kept */ }
   const { drafts, asks, moves } = Object(kept), list = (x) => (Array.isArray(x) ? x : []);
   // With a fixed port an older page can have kept it. What this one cannot read must not stop it.
   return {
@@ -26,8 +27,8 @@ export function unsentIn(storage) {
     asks: list(asks).filter((a) => typeof a?.id === "string" && typeof a.text === "string"), moves: list(moves).filter((m) => typeof m?.sentAs === "string"),
   };
 }
-export function keepUnsent(storage, { drafts, asks, moves }) {
-  try { storage().setItem(UNSENT, JSON.stringify({ drafts, asks, moves })); } catch { /* the page goes on without it */ }
+export function keepUnsent(storage, home, { drafts, asks, moves }) {
+  try { storage().setItem(unsentOf(home), JSON.stringify({ drafts, asks, moves })); } catch { /* the page goes on without it */ }
 }
 
 /** When the visit before this one ended, in ms, from the cookie `<that>.<when the person looked last>`. 0: this browser was never here. */

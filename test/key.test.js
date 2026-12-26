@@ -119,7 +119,7 @@ test("with the key the same requests are answered, so it is the key that was mis
 test("the key is in the link and nowhere else: in no answer and in no file", async () => {
   const s = await boot();
   const key = keyOf(s);
-  assert.match(key, /^[\w-]{43}$/);
+  assert.match(key, /^[0-9a-f]{12}-[\w-]{43}$/);
   for (const [method, path, body] of [["GET", "/"], ["GET", "/src/main.js"], ...DATA]) {
     const r = await request(s.port, { method, path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
     assert.ok(!r.text.includes(key) && !JSON.stringify(r.headers).includes(key), path);
@@ -214,7 +214,7 @@ test("the command prints the link on its first line, and what a fixed port costs
     const p = spawn(process.execPath, [fileURLToPath(new URL("../server/main.js", import.meta.url)), "--home", join(root, "sia-home"), "--state", join(root, "state"), ...more], { stdio: ["ignore", "pipe", "inherit"] });
     let out = "";
     for await (const d of p.stdout) if ((out += d).includes("Ctrl+C") && (!more.length || out.includes("Without --port"))) p.kill("SIGINT");
-    assert.match(out, /^SIA console: http:\/\/127\.0\.0\.1:\d+\/#key=[\w-]{43}\n/);
+    assert.match(out, /^SIA console: http:\/\/127\.0\.0\.1:\d+\/#key=[0-9a-f]{12}-[\w-]{43}\n/);
     assert.equal(/Port \d+ is the same at every start/.test(out), more.length > 0, out);
   }
 });

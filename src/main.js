@@ -20,13 +20,19 @@ let acting = false; // while the person does something, what changes is their ow
 const theirs = (f) => (e) => { acting = true; try { f(e); } finally { queueMicrotask(() => (acting = false)); } }; // the store tells its news in a microtask
 
 // ---- The server. The key comes with the link and leaves the address before anything else happens.
-const { ask, take } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); } });
-const takeKey = () => { if (take(location.hash)) history.replaceState(null, "", "#/"); };
+const { ask, take, home } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); }, onOther });
+const takeKey = () => { if (take(location.hash)) history.replaceState(history.state, "", "#/"); };
+/** Another home of SIA has this address now. This tab becomes a page of that one from the start, and what was not sent stays with the first (`remember`). */
+function onOther(key) {
+  const left = s.moves.length > 0 || forms().some(over.hasWords) || Object.values(ui.drafts).some((d) => d.text.trim());
+  history.replaceState({ other: left ? "What you wrote for the one before was not sent." : "" }, "", `#key=${key}`);
+  location.reload();
+}
 takeKey();
 const later = (f, ms) => { const id = setTimeout(f, ms); return () => clearTimeout(id); };
 
 let before = 0, since = 0; // when the visit before this one ended, and since when something is new
-const kept = unsentIn(() => sessionStorage);
+const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
@@ -41,7 +47,7 @@ const leader = createLeader({ ask, later, busy: forms().some((f) => f.waits), ch
 let frame = 0;
 ui.leader = leader.state;
 
-const remember = () => keepUnsent(() => sessionStorage, { drafts: ui.drafts, asks: forms(), moves: s.moves });
+const remember = () => keepUnsent(() => sessionStorage, home(), { drafts: ui.drafts, asks: forms(), moves: s.moves });
 /** SIA has a move. Words that went with it are no draft any more. What was written since stays. */
 function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.wrote) delete ui.drafts[sawOf(m.was)]; }
 const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
@@ -63,7 +69,10 @@ store.on(() => {
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
   follow();
-  if (document.visibilityState === "visible") keep("sia-visit", `${before}.${Date.now()}`);
+  if (document.visibilityState === "visible") {
+    keep("sia-visit", `${before}.${Date.now()}`);
+    if (s.asOf && history.state?.other !== undefined) { say("Another SIA home is at this address now", { more: history.state.other }); history.replaceState(null, ""); }
+  }
   draw();
 });
 /** The person looks at the page, or no longer does. Coming back after a while is a new visit. */

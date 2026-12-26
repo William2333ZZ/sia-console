@@ -3,7 +3,7 @@
 // Start: `npm start -- --home <SIA home>` (server/cli.js has the options).
 import http from "node:http";
 import net from "node:net";
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, extname } from "node:path";
 import { homedir } from "node:os";
@@ -166,7 +166,8 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   let chat = loadChat(chatFile);
   saveChat(chatFile, chat);
   let turn = null;
-  const key = randomBytes(32).toString("base64url"); // the server has it in memory only; AGENTS.md says who else keeps it
+  // The server has it in memory only; AGENTS.md says who else keeps it. It begins with what stands for this home (src/key.js)
+  const key = `${digestOf(realpathSync(home)).slice(0, 12)}-${randomBytes(32).toString("base64url")}`;
   let listenPort = 0;
   let exporter = null;
   let use = null; // counts the time without a request that has the key, when the server ends by it

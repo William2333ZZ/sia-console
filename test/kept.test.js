@@ -17,13 +17,13 @@ test("a cookie is found by its whole name, and what is no choice counts as none"
 test("what was not sent comes back in the same tab, and a tab that keeps nothing or something else has none", () => {
   const box = new Map(), storage = () => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }), none = { drafts: {}, asks: [], moves: [] };
   const unsent = { drafts: { d1: { text: "Monday", name: "#5", asks: "Which day?" } }, asks: [{ id: "a", text: "A wish" }], moves: [{ id: 3, sentAs: "m-3", phase: "sending" }] };
-  assert.deepEqual(unsentIn(storage), none);
-  keepUnsent(storage, unsent);
-  assert.deepEqual(unsentIn(storage), unsent);
-  for (const [k] of box) for (const other of ["{", "null", "7", `{"drafts":null,"asks":{},"moves":"x"}`, `{"drafts":{"d1":"Monday"},"asks":[null,{}],"moves":[{"id":1}]}`]) { box.set(k, other); assert.deepEqual(unsentIn(storage), none, other); }
+  assert.deepEqual(unsentIn(storage, "one"), none);
+  keepUnsent(storage, "one", unsent);
+  assert.deepEqual([unsentIn(storage, "one"), unsentIn(storage, "two"), unsentIn(storage, null)], [unsent, none, none], "each home has its own");
+  for (const [k] of box) for (const other of ["{", "null", "7", `{"drafts":null,"asks":{},"moves":"x"}`, `{"drafts":{"d1":"Monday"},"asks":[null,{}],"moves":[{"id":1}]}`]) { box.set(k, other); assert.deepEqual(unsentIn(storage, "one"), none, other); }
   const broken = () => { throw new Error("no storage here"); };
-  keepUnsent(broken, unsent);
-  assert.deepEqual(unsentIn(broken), none);
+  keepUnsent(broken, "one", unsent);
+  assert.deepEqual(unsentIn(broken, "one"), none);
 });
 
 test("what is new counts from the visit before this one, and a look after half an hour is a new visit", () => {

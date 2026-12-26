@@ -23,7 +23,7 @@ SIA's agents run on this computer, in a sandbox. On macOS two things get out of 
 own addresses carries an agent's requests to the page, and an agent may listen on a port itself. So a request that comes from
 this computer is not yet the person's.
 
-- **The key.** Each start makes 32 random bytes, held in memory. The server answers with the empty page to anybody, and with
+- **The key.** Each start makes 32 random bytes, held in memory and written after what stands for the home. The server answers with the empty page to anybody, and with
   the state, the talk with the leader and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
   says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
   address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
@@ -36,6 +36,10 @@ this computer is not yet the person's.
   start: a tab that stayed open when the page ended works again once the new link is opened. Without a free one, or without
   `--ports`, each start takes a random free port from 49152 to 65535. It is `127.0.0.1` and not `localhost`, because an agent may
   answer on the other address of that name, `::1`.
+- **A tab belongs to the home that it was opened for.** Two homes can have the same address one after the other. So the key begins with
+  twelve signs that stand for the home's folder, and `door()` in `src/key.js` compares them. When the key that is kept for the address is
+  another home's, the tab asks nothing with it. It begins anew as a page of that home and says so. What was typed for the first one is
+  not sent. It stays in the tab under the first home's name, and is there again when that home has the address again.
 - **What a fixed `--port` costs.** The address is then the same at each start. If you ever opened or reloaded it while the
   console was off and an agent was listening there, the agent's page can get the next link and act as you. The start says so.
 - **What stays open** where the port is not from such a range: a page of an agent's that is open in the browser could prepare many
@@ -836,11 +840,11 @@ that text, or when the person puts it away. When its question is gone, a banner 
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
 it.
 
-**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). Each start of the server is a new address
+**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
 with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
 as new, and when the person last looked). A look after half an hour is a new visit. All homes on one computer share them. The words that were not sent, the wishes and the moves
-that are not over are in `sessionStorage`: they outlive a reload of the tab, and no other program gets them.
+that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them.
 
 ## The leader
 
