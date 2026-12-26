@@ -85,9 +85,9 @@ const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home.
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
 const keep = (name, what, data) => { fs.mkdirSync(records(path.join("projects", name)), { recursive: true }); store(ofProject(name, what), data); };
-const found = (name, check, passed, says) => (passed ? fs.rmSync(records(ofProject(name, "tests")), { force: true }) : keep(name, "tests", { check, passed, says, at: Date.now() / 1000 }));
+const found = (name, check, passed, says, notes = []) => (passed ? fs.rmSync(records(ofProject(name, "tests")), { force: true }) : keep(name, "tests", { check, passed, says, notes, at: Date.now() / 1000 }));
 /** The projects whose tests did not pass yet, with the command that they have now. */
-const toPass = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "tests"), null); return said && String(said.check) === String(p.check) ? [{ name, passed: said.passed, says: said.says, at: said.at }] : []; });
+const toPass = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "tests"), null); return said && String(said.check) === String(p.check) ? [{ name, passed: said.passed, says: said.says, notes: said.notes, at: said.at }] : []; });
 
 /** What connecting this project would do, or what is missing: the object that SIA prints, with the exit code. */
 function onboard([target, ...options]) {
@@ -148,7 +148,7 @@ function tryOnce(name) {
   if (typeof answer === "string") return [answer, 1];
   const notes = taken(name, p);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.takes ?? 0);
-  found(name, p.check, answer.passed, says);
+  found(name, p.check, answer.passed, says, notes);
   return [JSON.stringify({ passed: answer.passed, says, notes }), answer.passed ? 0 : 1];
 }
 function removeProject(name) {

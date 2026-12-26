@@ -17,7 +17,7 @@ const steps = listOf({ does: text, about: texts, at: time });
 const NOW = { steps: number, going: steps, last: steps, since: time, todo: listOf({ text, state: text }) };
 const command = (v) => v === "" || /^sia \S/.test(v);
 const STATUS = { at_work: listOf({ run: text, now: (v) => v === null || fits(v, NOW) }), closed_projects: maybe(listOf({ name: text, repo: text, since: Number.isFinite, why: text, settled_by: command })),
-  tests_to_pass: maybe(listOf({ name: text, passed: oneOf(true, false, null), says: text, at: Number.isFinite })),
+  tests_to_pass: maybe(listOf({ name: text, passed: oneOf(true, false, null), says: text, notes: texts, at: Number.isFinite })),
   held_programs: maybe(listOf({ name: text, kind: text, why: text, until: time, settled_by: command })) };
 const ms = (seconds) => (seconds === null ? null : Math.round(seconds * 1000));
 const step = ({ does, about, at }) => ({ does: Object.hasOwn(DOES, does) ? does : "other", about, at: ms(at) });
@@ -27,7 +27,7 @@ const reason = (why, settledBy) => (settledBy ? why.split(/(?<=\.) /).filter((se
 
 /**
  * { runs, closed, tests, held }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing is
- * known. `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, at }], and `held`:
+ * known. `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, notes, at }], and `held`:
  * [{ name, kind, why, until, settledBy }], null for a SIA that has no such list. Throws when SIA said something else.
  */
 function heardFrom(out) {
@@ -39,7 +39,7 @@ function heardFrom(out) {
   }]));
   const typed = (settledBy) => settledBy.replace(/^sia /, "");
   const closed = (said.closed_projects ?? []).map(({ name, repo, since, why, settled_by }) => ({ name, repo, since: ms(since), why: reason(why, settled_by), settledBy: typed(settled_by) }));
-  const tests = said.tests_to_pass?.map(({ name, passed, says, at }) => ({ name, passed, says, at: ms(at) })) ?? null;
+  const tests = said.tests_to_pass?.map(({ name, passed, says, notes, at }) => ({ name, passed, says, notes, at: ms(at) })) ?? null;
   const held = said.held_programs?.map(({ name, kind, why, until, settled_by }) => ({ name, kind, why, until: ms(until), settledBy: typed(settled_by) })) ?? null;
   return { runs, closed, tests, held };
 }

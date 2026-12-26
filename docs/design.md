@@ -474,7 +474,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "id": "my-app", "name": "my-app", "what": null,
     "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
-    "tests": null,                      // { trying, passed, says, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
+    "tests": null,                      // { trying, passed, says, notes, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
                                         // this SIA does not say
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
@@ -654,10 +654,14 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 `tests_to_pass`:
 
 ```jsonc
-[{ "name": "my-app", "passed": false, "says": "It did not pass: exit code 1. Its last lines:\n…", "at": 1798305790.4 }]    // at: in seconds
+[{ "name": "my-app", "passed": false, "says": "It did not pass: exit code 1. Its last lines:\n…", "notes": ["…"],
+   "at": 1798305790.4 }]                                  // at: in seconds
 ```
 
 - `passed: false`: they did not pass when SIA tried them. `passed: null`: nobody knows, and `says` has why. With `says: ""` nobody has tried them yet.
+- `notes` is what SIA said beside the result: why a repair in the person's folder did not reach its copy, or what a project on Linux needs before its
+  tests can install packages. A command in a note has a line of its own that begins with four spaces. The page shows it with "Copy", and one of SIA's
+  own as this home types it. No click runs it.
 - **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. A project that is not in the
   list has no card, and with a SIA that has no such list no project has one.
 - The server knows which tries go on (`trying`). It asks SIA for the list again right after a try, a "Connect" or a project that was taken off

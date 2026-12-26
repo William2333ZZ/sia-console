@@ -1,6 +1,6 @@
 // The sheet that connects a project, changes the command that tests it and tries that again, and the one value that says where it stands
 // (docs/design.md, "Connecting a project").
-import { ago, button, esc, found, icon, inline, repairSays, typed } from "./parts.js";
+import { ago, button, esc, found, icon, inline, noted, repairSays, typed } from "./parts.js";
 import { sia } from "./buttons.js";
 import { connectSays, disclose, wrong } from "./views.js";
 import { REPO, isFolder, isOwn, onboard, shellWord } from "./waiting.js";
@@ -102,15 +102,12 @@ function asks(s, ui, c) {
   return c.said.needs === "terminal" ? [inside, ""] : [`${which(c)}${inside}${rewrites(c)}`, `${other(c)}${foot}`];
 }
 
-/** A note of SIA's, as a whole sentence. A command in it has a line of its own that begins with four spaces, and is read and copied as one. */
-const COMMAND = /\n {4}(.+)/;
-const note = (text, look = ` class="note"`) => (/[.!?:]$|\n/.test(text) ? text : `${text}.`).split(COMMAND).map((x, k) => (k % 2 ? typed(x) : x.trim() && `<p${look}>${inline(x.trim())}</p>`)).join("");
 const open = (c, kind = "solid") => button(`Open ${nameOf(c)}`, "connectOpen", { kind });
 function plan(s, ui, c) {
   const { steps } = c.said, dots = (xs) => `<ul class="dots">${xs.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`, texts = (xs) => xs.map((x) => x.text);
   const will = steps.filter((x) => x.change), so = steps.filter((x) => !x.change && !x.note), going = c.at === "connects", done = isDone(c), check = given(c).check || s.projects.find((p) => p.id === c.of)?.check;
   const last = c.tries ? [`Then it runs ${check ? `\`${check}\`` : "its tests"} once in its copy, to see whether that passes`] : [];
-  return [`${which(c)}<section class="will" data-key="plan">${done ? "<p>SIA works on this project already. There is nothing to connect.</p>" : `<h3>What SIA Will Do</h3>${dots([...texts(will), ...last])}${going ? "" : rewrites(c)}`}${steps.filter((x) => x.note).map((x) => note(x.text)).join("")}${done || c.of || going ? "" : `<p class="note">You can take it off SIA again on its own page. Nothing is deleted then.</p>`}</section>
+  return [`${which(c)}<section class="will" data-key="plan">${done ? "<p>SIA works on this project already. There is nothing to connect.</p>" : `<h3>What SIA Will Do</h3>${dots([...texts(will), ...last])}${going ? "" : rewrites(c)}`}${noted(s, steps.filter((x) => x.note).map((x) => x.text), ` class="note"`)}${done || c.of || going ? "" : `<p class="note">You can take it off SIA again on its own page. Nothing is deleted then.</p>`}</section>
     ${so.length ? disclose("connectSo", "What Is So Already", so.length, dots(texts(so))) : ""}${going ? waits(`SIA ${c.of ? "changes" : "connects"} ${nameOf(c)}…`) : ""}`,
   going ? button(c.of ? "Changing…" : "Connecting…", "connectNow", { kind: "solid", data: "disabled" }) : `${other(c)}${done ? open(c) : button(c.of ? "Change It" : "Connect", "connectNow", { kind: "solid" })}`];
 }
@@ -132,7 +129,7 @@ function tries(s, ui, c) {
   if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
   const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && (lost || (!onGitHub(s) && notes.length > 0)); // what SIA notes can be that the folder is gone
   const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(s);
-  return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${notes.map((x) => note(x, "")).join("")}<p>${how}</p></div>`,
+  return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${noted(s, notes)}<p>${how}</p></div>`,
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];
 }
 

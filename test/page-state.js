@@ -12,7 +12,7 @@ export const project = (id, more = {}) => ({
   outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause", "connect"], ...more,
 });
 /** What SIA found when it tried the tests of a project. */
-export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false, passed, says, at: min(12), ...more } });
+export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false, passed, says, notes: [], at: min(12), ...more } });
 export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */

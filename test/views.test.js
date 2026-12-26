@@ -302,6 +302,15 @@ test("a project whose tests did not pass says so on its page, with what SIA foun
   assert.doesNotMatch(of({ ...tests(false, "Exit code 1."), can: [] }).html, /connectTry|connectChange/, "a page that only shows has no button");
 });
 
+test("what SIA noted beside a try stands on the project's page too, and a command of SIA's own as this home types it", () => {
+  const notes = ["SIA took nothing from /home/me/my-app: that folder is not there any more", "If they install packages, let them:\n    sia project packages my-app yes"];
+  const of = (hash) => at(stateOf({ issues: [], projects: [project("my-app", tests(false, "Exit code 1.", { notes }))], home: { ...stateOf().home, command: "python3 /sia --home /h" } }), hash);
+  const { says, html } = of("#/p/my-app");
+  assert.match(says, /Exit code 1\. SIA took nothing from \/home\/me\/my-app: that folder is not there any more\. If they install packages, let them: python3 \/sia --home \/h project packages my-app yes Copy SIA tests its own copy/);
+  assert.match(html, /data-copy="python3 \/sia --home \/h project packages my-app yes"/);
+  assert.doesNotMatch(of("#/").says, /install packages|took nothing/, "Today leads to it");
+});
+
 test("Today and the list of projects name a project whose tests did not pass, and no other", () => {
   const of = (more, hash = "#/") => at(stateOf({ issues: [], projects: [project("my-app", more), project("shop")] }), hash);
   const no = of(tests(false, "Exit code 1."));

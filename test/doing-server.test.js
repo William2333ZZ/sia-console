@@ -13,7 +13,7 @@ const answer = (now = NEWS, more = {}) => JSON.stringify({ at_work: [{ run: "a-0
 const PUBLIC = { name: "my-app", repo: "someone/my-app", since: 1798284401.17, why: "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing. If everyone may read what SIA writes there, say so with `sia project public my-app yes`", settled_by: "sia project public my-app yes" };
 const SILENT = { name: "other", repo: "someone/other", since: 1798284500, why: "Cannot find out whether someone/other is private. It timed out, so SIA writes nothing there for now", settled_by: "" };
 const CLOSED = [{ name: "my-app", repo: "someone/my-app", since: 1798284401170, why: "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing.", settledBy: "project public my-app yes" }];
-const FAILED = { name: "my-app", passed: false, says: "It did not pass: exit code 1.", at: 1798284401.17 };
+const FAILED = { name: "my-app", passed: false, says: "It did not pass: exit code 1.", notes: ["SIA took nothing from /me/my-app: that folder is not there any more"], at: 1798284401.17 };
 const settled = () => new Promise((ok) => setImmediate(ok));
 
 /** The reader with a `sia` that answers when the test says so, and with a time of its own in seconds. */
@@ -160,8 +160,8 @@ test("the projects of which SIA takes no issues: since when, why, and the comman
 test("the projects whose tests did not pass yet: what SIA found and when; one that nobody tried is among them, and a SIA without the list says nothing", async () => {
   const r = reader();
   r.read();
-  await r.says(answer(null, { tests_to_pass: [FAILED, { name: "other", passed: null, says: "", at: 1798284500 }] }));
-  assert.deepEqual(r.read().tests, [{ name: "my-app", passed: false, says: "It did not pass: exit code 1.", at: 1798284401170 }, { name: "other", passed: null, says: "", at: 1798284500000 }]);
+  await r.says(answer(null, { tests_to_pass: [FAILED, { name: "other", passed: null, says: "", notes: [], at: 1798284500 }] }));
+  assert.deepEqual(r.read().tests, [{ name: "my-app", passed: false, says: "It did not pass: exit code 1.", notes: FAILED.notes, at: 1798284401170 }, { name: "other", passed: null, says: "", notes: [], at: 1798284500000 }]);
   r.pass(3600);
   r.read();
   await r.fails(1);

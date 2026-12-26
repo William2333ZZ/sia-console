@@ -155,7 +155,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
       repo: read?.repo ?? null,
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
-      tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, at: tests.at } : null,
+      tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, notes: tests.notes, at: tests.at } : null,
       lines: line ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && (line.delivers === "pr" ? "ask" : "sia"),

@@ -190,7 +190,7 @@ test("what SIA found stands in the state for every page, and goes when a try pas
   const s = await boot({ config: CONNECTED });
   assert.deepEqual(await testsOf(s), {}, "SIA says nothing of its tests, so neither does the page");
   await s.post("try", { name: "my-app" });
-  assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "It did not pass: exit code 1." }, "at once, and not at the next round");
+  assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "It did not pass: exit code 1.", notes: [] }, "at once, and not at the next round");
   sia({});
   await s.post("try", { name: "my-app" });
   assert.deepEqual(await testsOf(s), {});
@@ -201,9 +201,9 @@ test("SIA tries the tests right after it connected a project, whether or not a p
   const s = await boot(), given = { ...GIVEN, check: "make" }, { said, tries } = await s.post("look", given);
   assert.equal(tries, true, "the plan can say so");
   await s.post("", { ...given, steps: said.steps });
-  assert.deepEqual(await testsOf(s), { trying: true, passed: null, says: "" });
+  assert.deepEqual(await testsOf(s), { trying: true, passed: null, says: "", notes: [] });
   while ((await testsOf(s)).trying) await new Promise((ok) => setTimeout(ok, 50));
-  assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "No rule." });
+  assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "No rule.", notes: [] });
   assert.deepEqual(await s.post("try", { name: "my-app", goesOn: true }), { status: 200, passed: false, says: "No rule.", notes: [] }, "a page that asks what came of it starts no other one");
   assert.equal(asked().filter((a) => a[0] === "try" && a[2] === "--json").length, 1);
 });
