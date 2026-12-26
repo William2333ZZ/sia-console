@@ -165,7 +165,7 @@ test("SIA looks at one project at a time, and an answer to a question does not w
   const s = await boot(), both = Promise.all([s.post("look", { target: "/p/a", check: "x" }), s.post("look", { target: "/p/b", check: "x" })]);
   await soon(() => asked().length === 1);
   const paused = await request(s.port, { method: "POST", path: "/api/pause", body: { paused: true }, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
-  assert.deepEqual([paused.status, asked().map((a) => a[1])], [200, ["/p/a"]]);
+  assert.deepEqual([paused.status, asked().length], [200, 1], "either of the two can come first");
   assert.deepEqual((await both).map((r) => r.said.name), ["a", "b"]);
 });
 
