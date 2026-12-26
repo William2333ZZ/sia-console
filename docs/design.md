@@ -40,6 +40,19 @@ this computer is not yet the person's.
 
 `npm start` prints the link on its first line, `SIA console: <link>`, and `sia open` reads it there.
 
+## When the server ends
+
+Ctrl+C or a SIGTERM ends it. A page that a click opened has no terminal, so SIA starts it with `--until-unused 1440`: the server then
+also ends by itself, in the same way, after a day without a request that has the key. Without the option it never ends by itself.
+
+- **A tab counts while it is open.** One that is seen asks every five seconds. One that is not reads nothing, so `/api/desk` tells it
+  with `endsUnused` that its server would end, and it asks for `/api/export` once a minute, which reads no home. A tab that is closed, or
+  that the browser froze or threw away, asks nothing.
+- **A request without the key does not count.** Otherwise an agent could keep the server up.
+- **Sleep does not count.** `server/unused.js` counts the ticks of a timer and never reads the clock.
+- **A page that is still there when its server has ended** says to click SIA among the apps again. One that the browser threw away and
+  loads again gets no answer, and the browser says so in words of its own.
+
 ## What a home says
 
 `server/home.js` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The

@@ -40,6 +40,7 @@ Then open the link that it prints.
 | `--home <folder>` | Always, unless you exported `SIA_HOME` as SIA's own README does. |
 | `--sia <folder>` | Your clone of SIA is not beside the console. |
 | `--port <number>` | You want the same port at each start, for a tunnel perhaps. It costs some safety: see [docs/design.md](docs/design.md#the-key-and-the-address). |
+| `--until-unused <minutes>` | No terminal shows the console, so it has to end by itself: once no tab has had the page open for that long. A tab that the browser put to sleep does not count. |
 
 ## What you see
 
