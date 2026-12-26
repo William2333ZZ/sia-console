@@ -167,6 +167,27 @@ test("what waits and belongs to no issue stands alone, with a name of its own", 
   assert.deepEqual(s.projects.map((p) => p.id), ["my-app", "sia"]);
 });
 
+test("what SIA would answer goes to the item that waits, or to the Order that waits for a yes without one, and to nothing else", () => {
+  const says = (of, over = {}) => ({ item: null, order: null, answer: "yes", why: `Why ${of}.`, alone: "", at: at("11:00"), ...(typeof of === "number" ? { item: of } : { order: of }), ...over });
+  const s = stateOf({
+    issues: [issue(1), issue(2), issue(3), issue(4), issue(5), closed(6)], approvals: approve(2, 4, 5, 6),
+    live: liveOf({ runs: [run(2, "#2", "waiting", ["implement 9:00"], { kernel_waiting: "question" }), run(3, "#3", "failed"), run(5, "#5", "running", ["implement 11:00"]), run(6, "#6", "succeeded")] }),
+    inbox: {
+      items: [item(15, { run: "a-0002" }), item(16, { text: "Which plan comes first?" })],
+      advice: [says(15, { answer: "no", alone: "It changes who may approve." }), says(16, { order: "#5" }), says(98, { order: "#3" }), says("#3"), says("#1", { answer: "no" }), says("#2"), says("#4"), says("#5"), says("#6"), says(99), says("#99")],
+    },
+  });
+  assert.deepEqual(Object.fromEntries(s.issues.map((i) => [i.key, i.advice])), {
+    "#1": { answer: "no", why: "Why #1.", alone: "", at: ms("11:00") }, // a suggestion
+    "#2": { answer: "no", why: "Why 15.", alone: "It changes who may approve.", at: ms("11:00") }, // its item is what waits, so the advice is about that
+    "#3": { answer: "yes", why: "Why #3.", alone: "", at: ms("11:00") }, // failed; item 98 about it waits no more
+    "#4": null, "#5": null, "#6": null, // up next, in work and done: nobody waits for an answer any more
+    "item:16": { answer: "yes", why: "Why 16.", alone: "", at: ms("11:00") },
+  });
+  const older = stateOf({ issues: [issue(1)], inbox: { items: [item(16)] } });
+  assert.deepEqual(older.issues.map((i) => i.advice), [null, null], "a SIA that gives none");
+});
+
 test("a finished change: what came of it from its note, and null for what no note says", () => {
   const note = "## What changed\nA list opens on the day somebody opens it.\n\n## What ran\n12 tests passed, 2 of them new.\n\n## How to try it\nOpen list.html.\n\n## What was not done\nNo phone was tried.";
   const runs = [run(6, "#7", "failed", ["implement 9:00 9:10"], { result: "The tests failed." }), run(7, "#7", "succeeded", ["implement 10:00 10:10", "review 10:10 10:15", "check 10:15 10:16"]), run(8, "#8", "succeeded", ["implement 9:00 9:30"], { no_delivery: "already", result: "It was there already." })];

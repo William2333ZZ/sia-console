@@ -80,7 +80,7 @@ const NO_REPO = { ...NOTHING, error: "The home's settings do not say where these
  * Returns { list, read, digestNow, nameOf, sooner }. `liveJson` is the console's data file.
  *   list({ home, sia })        the answer for the page, from what readHome says and SIA's program; docs/design.md has its shape
  *   read({ home, sia })        that answer with what it was made from: { issues, live, inbox, pause, pulls }, `inbox` being
- *                              { items, handedUp, error, at } with `at` when it was last read, and `pulls` what is known of the pull
+ *                              { items, handedUp, advice, error, at } with `at` when it was last read, and `pulls` what is known of the pull
  *                              requests that SIA left to the person, by their address: { state, at } of fetchPulls()
  *   digestNow(queue, number)   one issue read again: its digest, or null when it is not there
  *   nameOf(queue, digest)      SIA's name for the newest issue with that text in the home's own list, or null
@@ -138,13 +138,13 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
   }
 
   function openItems(bin, home) {
-    const unread = (error) => ({ items: null, handedUp: null, error, at: inbox.at });
+    const unread = (error) => ({ items: null, handedUp: null, advice: [], error, at: inbox.at });
     if (!bin) return unread("The console does not know where SIA's own program is, so it cannot read the inbox.");
     if (now() >= inbox.next) {
       const at = now();
       inbox.next = at + INBOX_REST_MS;
       inbox.answer = askInbox({ bin, home, env })
-        .then(({ items, handedUp = [], old }) => (old ? unread(OLD_SIA) : { items, handedUp, error: null, at: (inbox.at = at) }))
+        .then(({ items, handedUp = [], advice = [], old }) => (old ? unread(OLD_SIA) : { items, handedUp, advice, error: null, at: (inbox.at = at) }))
         .catch((e) => unread(e.message));
     }
     return inbox.answer;
@@ -162,7 +162,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
 
   async function read({ home, sia }) {
     const at = new Date(now()).toISOString();
-    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, error: null, at: null }, pause: null, pulls: {} };
+    if (home.error) return { issues: { at, home: home.error, runs: null, inbox: null, projects: [] }, live: null, inbox: { items: null, handedUp: null, advice: [], error: null, at: null }, pause: null, pulls: {} };
     const asked = await openItems(sia, home.dir);
     const { live, runs, error } = records();
     const projects = home.queues.flatMap((queue) =>
