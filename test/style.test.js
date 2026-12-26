@@ -49,7 +49,7 @@ test("no colour, text size or corner stands in app.css without a name, and every
     if (/^(font|font-size)$/.test(prop)) assert.doesNotMatch(value, /\d(px|rem|em)/, `${prop}: ${value}`);
     if (/^border(-\w+)*-radius$/.test(prop)) assert.doesNotMatch(value, /\d(px|rem|em|%)/, `${prop}: ${value}`);
   }
-  const here = new Set([...app.matchAll(/[{;]\s*--([\w-]+):/g), ...MARKUP.matchAll(/--([\w-]+):\$/g)].map((m) => m[1])); // what one part of the page measures, and what the views set on an element
+  const here = new Set([...app.matchAll(/[{;]\s*--([\w-]+):/g), ...tokens.matchAll(/--(way|pale):/g), ...MARKUP.matchAll(/--([\w-]+):\$/g)].map((m) => m[1])); // what one part of the page measures, what the place of a station gives, and what the views set on an element
   for (const [, name] of app.matchAll(/var\(--([\w-]+)/g)) assert.ok(BASE[name] || here.has(name), `--${name} is not defined`);
   for (const name of here) assert.ok(app.includes(`var(--${name}`), `--${name} is used nowhere`);
   for (const name of Object.keys(BASE)) assert.ok((app + tokens).includes(`var(--${name})`), `--${name} is used nowhere`);
@@ -69,6 +69,10 @@ const over = (hex, under = [1, 1, 1]) => { const [r, g, b, a = 1] = hex.slice(1)
 const light = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
 const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
+const WAY = [1, 2, 3, 4, 5, 6, 7].map((k) => `way-${k}`);
+/** How much of its full colour the pale one of a station has, as tokens.css mixes it: in the light, in the dark */
+const PALE = [.../--pale: light-dark\((.*)\);/.exec(tokens)[1].matchAll(/var\(--way\) (\d+)%, var\(--canvas\)/g)].map((m) => m[1] / 100);
+
 test("text has a contrast of 4.5 or more on every ground it stands on, in both looks", () => {
   assert.equal(Math.round(contrast([0, 0, 0], [1, 1, 1])), 21);
   const grounds = ["canvas", "ground", "group", "raised", "knob"], on = ["fill", "fill-2", "violet-soft"];
@@ -78,11 +82,16 @@ test("text has a contrast of 4.5 or more on every ground it stands on, in both l
     for (const ink of ["ink", "ink-2", "wait", "bad"]) { reads(ink, 4.5, "wait-soft"); reads(ink, 4.5, "fill", "wait-soft"); }
     for (const g of ["canvas", "ground"]) for (const ink of ["ink", "ink-2"]) { reads(ink, 4.5, "fill-2", g); reads(ink, 4.5, "violet-soft", g); }
     for (const f of on) for (const g of ["canvas", "group", "raised"]) assert.ok(contrast(over(c("ink")), over(c(f), over(c(g)))) >= 4.5, `ink on ${f} on ${g}${look}`);
-    for (const ink of ["wait", "violet"]) reads(ink, 4.5, "fill-2", "ground"); // the chosen row of the sidebar
-    for (const g of ["ink", "violet", "ok"]) reads("canvas", 4.5, g);
-    for (const k of [1, 2, 3, 4]) reads("on-way", 4.5, `way-${k}`);
-    for (const g of ["canvas", "ground"]) for (const sign of ["ink", "edge", "lamp", "violet"]) reads(sign, 3, g);
-    for (const sign of ["ink", "lamp", "bad"]) reads(sign, 3, "wait-soft");
+    reads("violet", 4.5, "fill-2", "ground");
+    for (const g of ["ink", "ok", ...WAY]) reads("canvas", 4.5, g);
+    reads(look ? "canvas" : "ink", 4.5, "lamp"); // the number and the sign on what is lit
+    for (const g of ["canvas", "ground"]) for (const sign of ["ink", "edge", "wait-edge", ...WAY]) reads(sign, 3, g);
+    for (const sign of ["ink", "wait-edge", "bad"]) reads(sign, 3, "wait-soft");
+    for (const way of [...WAY, "ink-2"]) { // where work has been: its text, and the edge around it
+      const full = over(c(way)), under = over(c("canvas")), share = PALE[look ? 1 : 0], pale = full.map((v, k) => v * share + under[k] * (1 - share));
+      for (const ink of ["ink", "ink-2"]) assert.ok(contrast(over(c(ink)), pale) >= 4.5, `${ink} on the pale ${way}${look}`);
+      assert.ok(contrast(full, pale) >= 3, `${way} around its pale one${look}`);
+    }
   }
 });
 

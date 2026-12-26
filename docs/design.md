@@ -650,8 +650,8 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   issue stands at the station of its last visit in `work`. With one Line, `#/lines` is the page of that Line.
 - `#/line/<id>` has the record of the Line, and a row for each station with the last 1, 3, 8 or 24 hours. They reach back to where the
   oldest issue in work began, or went on after it stood still. A visit is drawn as a way back when it came after one with `out: "back"`.
-- The colour of a station is its place: `place(k, n)` in `src/parts.js` gives one of four steps from the first station to the last, and the
-  track, the hours, the table of stations and the small track of an issue all take it from there. The 13th of 20 has the third step.
+- The colour of a station is its place: `place(k, n)` in `src/parts.js` gives one of seven steps from the first station to the last, and the
+  lamps, the hours, the table of stations, the small track and the way of an issue all take it from there. The 13th of 20 has the fifth step.
 - The record is of the last 20 issues that came off the Line with a change, or did not work. An issue that needed no change (`nothing`) is
   not in it, nor is one that the person took off. Each one is in the first of these groups that is true of it:
 

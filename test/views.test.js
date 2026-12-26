@@ -543,13 +543,14 @@ test("the page of a Line: how it did, its last hours in words, what each station
 
 test("a station has the colour of its place on the Line, the same everywhere, for any number of stations and any names", () => {
   const steps = (n) => Array.from({ length: n }, (_, k) => ({ ...STEPS[0], id: `s${k}`, name: `Did not work ${k}` })), ways = (html) => [...html.matchAll(/data-way="(\d)"/g)].map((m) => m[1]).join("");
-  for (const [n, want] of [[1, "1"], [2, "14"], [4, "1234"], [6, "122334"], [20, "11112222223333334444"]]) {
+  for (const [n, want] of [[1, "1"], [2, "17"], [4, "1357"], [6, "123567"], [7, "1234567"], [20, "11222333444455566677"]]) {
     const s = stateOf({ issues: [working(5, { step: 0 })], work: works(wayOf(5, ["0 8 now"])), lines: [line("default", { steps: steps(n) }), line("other", { steps: steps(3) })], projects: [project("my-app", { lines: ["default", "other"] })] });
     const [floor, page, today] = ["#/lines", "#/line/default", "#/"].map((hash) => at(s, hash).html);
     assert.equal(ways(floor.split('data-key="other"')[0].split('class="stop out"')[0]), want, `${n} on the floor`);
     assert.equal(ways(/<ol class="bands">.*?<\/section>/s.exec(page)[0].split("<table")[0]), want, `${n} in the hours`);
     assert.equal(ways(page.split("<table")[1]), want, `${n} in the table`);
     assert.equal(ways(/class="track.*?<\/span>/s.exec(today)[0]), want, `${n} in the track`);
+    assert.equal(ways(/<ol class="steps.*?<\/ol>/s.exec(at(s, "#/i/#5").html)[0]), want, `${n} on the page of the issue`);
   }
 });
 

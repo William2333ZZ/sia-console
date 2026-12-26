@@ -69,11 +69,11 @@ function track(c) {
   if (!f.here.length) return `<section class="line quiet" data-key="${esc(l.id)}"><header>${name}</header><ol class="rail" aria-label="Its stations">${l.steps.map((x, k) => `<li class="stop" data-key="s${k}"><h3>${esc(x.name)}</h3></li>`).join("")}</ol><small>${quietSays(c)}</small></section>`;
   const r = recordOf(l, c.ways), steps = l.steps.length ? l.steps : [ON_LINE], next = f.next[0], last = f.out[0];
   const end = (i, says) => (i ? `<a class="end" href="${link(i)}" data-glide="${esc(i.key)}"><span>${inline(i.title)}</span>${small(says)}</a>` : "");
-  return `<section class="line" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}</header>
+  return `<section class="line ${goesOn(s) ? "still" : ""}" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}</header>
     ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lostOnes(c, f.here)}
     <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
       <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a><div>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</div></li>
-      ${steps.map((x, k) => station(c, x, k, place(k, steps.length))).join("")}
+      ${steps.map((x, k) => station(c, x, k, l.steps.length ? place(k, steps.length) : "")).join("")}
       <li class="stop out"><h3>Finished <small>since yesterday</small></h3><b class="count ${c.floor.out.length ? "came" : ""}">${c.out.sign === c.out.how ? c.out.sign : `<span aria-hidden="true">${c.out.sign}</span><span class="sr">${first(c.out.how)}</span>`}</b>${end(last, last && [whose(c, last.project), ago(s, last.doneAt)].filter(Boolean).join(", "))}</li>
     </ol></section>`;
 }
