@@ -1,6 +1,6 @@
 // The small parts that every view is made of: words, times, symbols, rows.
 import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
-import { kindOf, movesOf, decidedOn, decisionOn, wayBack, sia } from "./buttons.js";
+import { kindOf, movesOf, closedFor, decidedOn, decisionOn, wayBack, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
@@ -163,6 +163,18 @@ export const typed = (command) => `<div class="typed" data-key="c${esc(command)}
 /** What only a terminal does: what comes of the command, and the command. */
 export const byHand = (s, { cmd, note }) => `<p class="note">${note}</p>${typed(sia(s, cmd))}`;
 
+/** SIA takes no issues for a project: since when, why, and what the person does about it. The command is their word that everyone may read there, so it is
+ *  only shown. "" when SIA takes them, or does not say. */
+export function closedCard(s, p) {
+  if (!p.closed) return "";
+  const { since: at, repo, why, settledBy } = p.closed;
+  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(why.replace(/(?<![.!?…])$/, "."))}</p>
+    ${settledBy ? `<p>Type this in a terminal to say that everyone may read what SIA writes in ${esc(repo)}: its changes with their reasons, the issues it writes, its questions and your answers. Each pull request also names the repository where your issues are.</p>${typed(sia(s, settledBy))}
+    <p>Or make the repository private in <a href="https://github.com/${esc(repo)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>. SIA sees that by itself. Either way, the page shows it within a few minutes.</p>` : "<p>SIA tries again by itself. There is nothing for you to do.</p>"}</div></section>`;
+}
+/** The same in a few words, where the project is named already. They lead to the rest. */
+export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;
+
 // ---- Rows. An issue looks the same in every list: its shape, its title, what matters in its state, and what can be done.
 /** What became of the person's last move on it, when SIA did not get it, or nobody knows. */
 export const moveSays = (i) => ({ failed: `This did not reach SIA: ${i.move?.why}`, unsure: i.move?.why }[i.move?.phase] ?? "");
@@ -183,7 +195,7 @@ export function issueRow(s, i, { under: said = null, name = false } = {}) {
   const says = [name ? project(s, i.project).name : "", under].filter(Boolean).map((x) => inline(x.replace(/\.$/, ""))).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
   const open = (word) => `<a class="btn" href="${link(i)}" aria-label="${word}: ${esc(i.title)}">${word}</a>`;
   const here = (x, kind = "") => (x && !x.url ? moveButton(i, x, { kind, row: true }) : ""); // the row itself opens the issue, and the way out stands there
-  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => here(m.main) + here(m.side[0], "plain"), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
+  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => (closedFor(s, i) ? open("Why Not Now") : here(m.main)) + here(m.side[0], "plain"), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
   return `<li class="row ${k}" ${attrs(i)}>${said === null ? state(i) : ""}<span class="cell">${main(i, word + says)}${signed(s, i)}</span>${k === "done" ? `<small class="time">${said === null ? "" : "Done "}${ago(s, i.doneAt)}</small>` : ""}${acts ? `<span class="acts">${acts}</span>` : ""}</li>`;
 }
 /** A list that shows its first ones, and the rest when it is asked for. */

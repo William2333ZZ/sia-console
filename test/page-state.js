@@ -9,7 +9,7 @@ const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 export const project = (id, more = {}) => ({
   id, name: id, what: null, folder: `/home/me/${id}`, branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
   worktrees: [{ branch: "main", folder: `/home/me/${id}`, changed: 2, yours: true, issue: null }, { branch: null, folder: `/work/${id}/a-0005`, changed: 1, yours: false, issue: "#5" }],
-  outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, can: ["ask", "pause", "unpause"], ...more,
+  outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause"], ...more,
 });
 export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 

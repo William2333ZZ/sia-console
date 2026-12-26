@@ -568,6 +568,29 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("a project of which SIA takes no issues: the page runs nothing for it, what one asks for is filed, and the card fits every width", async () => {
+    const closed_projects = [{ name: "my-app", repo: `someone/${LONG}`, since: Date.now() / 1000 - 4 * 86400, why: `someone/${LONG} is a public repository, and SIA writes nothing there.`, settled_by: "sia project public my-app yes" }];
+    const p = await open({ sia: { items: [], closed_projects }, hash: "#/i/#4" });
+    await p.sees("SIA takes no issues for my-app");
+    await p.key("a");
+    await p.click(".closed .typed .btn");
+    await p.sees("Copied");
+    await p.key("n");
+    await p.type("Something new");
+    await p.sees("This one waits among the suggestions until it does.");
+    await p.click("text=Send");
+    assert.match(await p.ran("order add"), /--title=Something new/);
+    assert.deepEqual(p.calls().filter((c) => !c.startsWith("order add")), []);
+    for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const hash of ["#/", "#/projects", "#/p/my-app", "#/i/%234", "#/i/%236"]) {
+      await p.size(w, h);
+      await p.evaluate(`location.hash = "${hash}"`);
+      await p.until(`document.querySelector("${hash === "#/projects" ? ".proj" : ".closed"}")`);
+      assert.deepEqual(await p.evaluate(tooWide(w)), [], `${hash} at ${w}`);
+      assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= ${w}`), `${hash} at ${w} scrolls sideways`);
+    }
+    assert.deepEqual(p.faults, []);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open({ ...LONG_NAMES, goal: GOAL, issues: [...LONG_NAMES.issues, OWN(12, "B1.0", `See to ${PATH}`), OWN(13, "B1.1", WORD), OWN(14, "B1.3", WORD)] });
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {

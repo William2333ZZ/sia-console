@@ -41,6 +41,10 @@ const NOT_KNOWN = { files: null, more: 0, why: null };
 const PLAN = [{ text: "Write the failing test", state: "done" }, { text: "Fix the sort", state: "now" }, { text: "Say what changed", state: "later" }];
 /** Something of each kind that SIA would answer, with the page's yes switched off for all but #7. #5 is the person's own to look at, and #6 wants words. */
 const ADVISED = [mayStart(1, advice("yes")), mayStart(2, advice("no")), failed(3, advice("yes")), failed(4, advice("no")), mayStart(5, advice("yes", { alone: "It changes who may approve." })), question(6, {}, advice("yes")), failed(7, { ...advice("yes"), can: ["retry", "drop"] }), suggested(8, advice("no")), review(9)];
+/** Why SIA takes no issues for a project: one that only the person can end, and one that SIA tries again by itself. */
+const PUBLIC = { since: min(4 * 1440), repo: "someone/my-app", why: "someone/my-app is a public repository, and SIA writes nothing there.", settledBy: "project public my-app yes" };
+const SILENT = { since: min(25), repo: "someone/my-app", why: "Cannot find out whether someone/my-app is private", settledBy: "" };
+const shut = (closed, issues) => stateOf({ projects: [project("my-app", { closed }), project("other")], ...(issues && { issues }) });
 /** The view at this address, checked on every width. Returns its words on a Mac. */
 function at(s, hash, more = {}) {
   const drawn = ROOMS.map((room) => sound(shell(s, uiOf(hash, { room, here: hash.startsWith("#/i/") ? hash.slice(4) : null, ...more })), `${hash} on a ${room}`));
@@ -51,7 +55,7 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) for (const has of [CHANGE, null, NOT_KNOWN]) at(s, hash, { changes: new Map(["a-0003", "a-0010"].map((run) => [run, has])), open: new Set(["a-0003.0", "a-0010.0"]) });
 });
 
@@ -70,6 +74,8 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   assert.ok(changes.every((html) => html.includes(`data-key="sWhatChanged"`)));
   const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
+  const closed = { ...s, projects: s.projects.map((p) => ({ ...p, closed: { since: NOW, repo: bad, why: bad, settledBy: bad } })) };
+  pages.push(...[...VIEWS, "#/i/#12"].map((h) => at(closed, h, ui).html), sound(over.ask(closed, uiOf("#/", ui))));
   for (const html of pages) assert.doesNotMatch(html, /<img|<b data-do/);
   assert.ok(words(over.follow(s, uiOf("#/", sheet))).split(inline(bad).replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).slice(0, 20)).length > 6, "each reason stands in the sheet as it was written");
 });
@@ -1060,6 +1066,81 @@ test("while SIA does not run, or waits for its plan, nothing in work looks as if
       if (hash !== "#/i/#6") assert.match(seen.html, /class="(track|steps|hours[^"]*) still"/, hash);
     }
   for (const hash of Object.keys(looks)) for (const running of [true, null]) assert.doesNotMatch(at(and({ running }), hash).says, /Stands still|goes on when/i, `${hash} ${running}`);
+});
+
+// ---------- a project of which SIA takes no issues ----------
+
+const TAKES_NONE = /SIA takes no issues for my-app Since \d+:\d\d, 4 days ago\. someone\/my-app is a public repository, and SIA writes nothing there\. Type this in a terminal to say that everyone may read what SIA writes in someone\/my-app: its changes with their reasons, the issues it writes, its questions and your answers\. Each pull request also names the repository where your issues are\. sia --home ~\/sia-home project public my-app yes Copy Or make the repository private in its settings on GitHub\. SIA sees that by itself\. Either way, the page shows it within a few minutes\./;
+const cardOf = (html) => html.split('<section class="verdict closed')[1]?.split("</section>")[0] ?? "";
+
+test("a project of which SIA takes no issues: since when, why, the command to copy and never to click, and the other way out", () => {
+  const s = shut(PUBLIC, [suggested(8), queued(6), failed(4), mayStart(2), failed(5, { partWay: 315 })]);
+  for (const hash of ["#/", "#/p/my-app", "#/i/#8", "#/i/#6", "#/i/#4", "#/i/#2", "#/i/#5"]) {
+    const { html, phone } = at(s, hash), card = cardOf(html);
+    assert.match(words(`<section class="${card}`), TAKES_NONE, hash);
+    assert.match(phone, TAKES_NONE, `${hash} on a phone`);
+    assert.deepEqual([...card.matchAll(/data-do="([^"]*)"|data-copy="([^"]*)"/g)].map((m) => m[1] ?? m[2]), ["copy", "sia --home ~/sia-home project public my-app yes"], hash);
+    assert.match(card, /<a href="https:\/\/github\.com\/someone\/my-app\/settings" target="_blank" rel="noopener noreferrer">/);
+  }
+  const over = shut(PUBLIC, [done(10), dropped(11), suggested(8, { project: "other" })]);
+  for (const hash of ["#/p/other", "#/i/#10", "#/i/#11", "#/i/#8"]) assert.doesNotMatch(at(over, hash).says, /takes no issues/, `${hash} has nothing to do with it`);
+});
+
+test("nothing of such a project offers what SIA would refuse, and what stood there leads to the reason", () => {
+  const issues = [suggested(8, advice("yes")), failed(4, advice("yes")), failed(5, { ...advice("no"), partWay: 315 }), mayStart(2, advice("yes")), mayStart(3)];
+  /** What each click there does, on the pages, in the menus and in the finder: "answer Start it". */
+  const offers = (s) => { const html = [...["#/", "#/p/my-app", "#/next", ...issues.map((i) => `#/i/${i.key}`)].map((h) => at(s, h).html), ...issues.flatMap((i) => [over.POPS.menu(s, uiOf(), { id: i.key }), over.POPS.context(s, uiOf(), { id: i.key, whole: true }), over.finder(s, uiOf("#/", { here: i.key }))])].join("");
+    return ["Do It…", "Try Again…", "Go On…", "Say Yes", "Say Yes…", "Start it"].filter((label) => html.includes(`>${label}<`) || html.includes(`>${label}</b>`)); };
+  assert.deepEqual(offers(shut(null, issues)), ["Do It…", "Try Again…", "Go On…", "Say Yes", "Say Yes…", "Start it"]);
+  for (const closed of [PUBLIC, SILENT]) {
+    const s = shut(closed, issues), rows = at(s, "#/p/my-app").html;
+    assert.deepEqual(offers(s), []);
+    assert.doesNotMatch(issues.map((i) => at(s, `#/i/${i.key}`).says).join(" "), /approve|resume|takes no answer to this here/);
+    assert.deepEqual([sheetOf(s, over.toFollow(s)).code, over.POPS.type(s, uiOf(), { id: "#8" })], [null, ""], "nor for several at once");
+    assert.match(button(rows, "Why Not Now"), /<a class="btn" href="#\/i\/%238" aria-label="Why Not Now: Title 8">/);
+    assert.match(waitOf(s, "#4").says, /^SIA would say yes\. .* SIA takes no issues for my-app now\. .* Look at It$/);
+    assert.match(at(s, "#/i/#3").says, /Do not start it…/, "a no is taken as ever");
+    assert.match(at(s, "#/i/#8").says, /Dismiss/);
+  }
+});
+
+test("where SIA only has to try again, it says so and offers nothing", () => {
+  const s = shut(SILENT, [suggested(8), working(5)]);
+  for (const hash of ["#/p/my-app", "#/i/#8"]) {
+    const card = cardOf(at(s, hash).html);
+    assert.match(words(`<section class="${card}`), /SIA takes no issues for my-app Since \d+:\d\d( last night| yesterday)?\. Cannot find out whether someone\/my-app is private\. SIA tries again by itself\. There is nothing for you to do\.$/);
+    assert.doesNotMatch(card, /<a |<button|<code|care/);
+  }
+  const today = at(s, "#/");
+  assert.equal(cardOf(today.html), "");
+  assert.match(today.says, /Nothing Waits for You .* my-app .* SIA takes no issues for it now\. See why/);
+  assert.match(at(s, "#/projects").says, /Nothing waits 1 in work, 1 suggestion\. SIA has taken no issues since \d+ \w+\./);
+});
+
+test("Today never says that nothing waits while only the person can end it, and the lists name it", () => {
+  const s = shut(PUBLIC, [queued(6), queued(7, { project: "other" })]), today = at(s, "#/");
+  assert.doesNotMatch(today.says, /Nothing Waits/);
+  assert.match(today.html, /<p class="none">SIA takes no issues for it now\. <a href="#\/p\/my-app">See why<\/a><\/p>/);
+  assert.match(today.says, /other .* Nothing in work\. Next is Title 7/);
+  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA has taken no issues since \d+ \w+\. other .* Nothing waits Nothing in work\. SIA asks first\./);
+  assert.match(at(shut(PUBLIC, [failed(4)]), "#/projects").says, /1 issue waits for you Nothing in work\. SIA has taken no issues/);
+  assert.doesNotMatch(at(s, "#/p/my-app").says, /Nothing starts here without your yes/, "how far SIA goes alone is not what goes on now");
+});
+
+test("what is in work for such a project says that it does not go in yet, and so does a question about it", () => {
+  for (const [hash, issue] of [["#/i/#5", working(5)], ["#/i/#1", question(1)]]) {
+    assert.match(at(shut(PUBLIC, [issue]), hash).says, /At the end SIA takes no issues for my-app now, so this does not go in yet\. See why/);
+    assert.doesNotMatch(at(shut(null, [issue]), hash).says, /takes no issues/);
+  }
+  assert.match(at(shut(PUBLIC, [question(1)]), "#/i/#1").html, /data-do="answer"/, "the answer is taken as ever");
+});
+
+test("asking for something stays: it is filed and waits, and the sheet says why SIA does not start it yet", () => {
+  const says = (closed) => sound(over.ask(shut(closed), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
+  assert.match(words(says(PUBLIC)), /SIA takes no issues for my-app now\. This one waits among the suggestions until it does\. See why .*Send$/);
+  assert.match(says(PUBLIC), /<a href="#\/p\/my-app" data-do="shut">See why<\/a>/);
+  assert.doesNotMatch(says(PUBLIC), /approve| disabled/);
+  assert.doesNotMatch(words(says(null)), /takes no issues/);
 });
 
 // ---------- sheets and menus ----------

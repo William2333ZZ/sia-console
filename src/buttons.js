@@ -8,6 +8,8 @@ import { needsYou } from "./work.js";
 
 export const kindOf = (i) => (i.state === "needs" ? i.need.kind : i.state);
 export const may = (x, move) => x.can.includes(move);
+/** The project of an issue that SIA would not start now, whatever the person says: it takes no issues for that project. null: that is not in the way. */
+export const closedFor = (s, i) => { const p = s.projects.find((p) => p.id === i.project); return p.closed && (["suggested", "queued", "failed"].includes(kindOf(i)) || i.need?.item?.starts) ? p : null; };
 /** Whether the page may do this for any project, such as the pause, which is about all of them. */
 export const mayAny = (s, move) => s.projects.some((p) => may(p, move));
 
@@ -38,7 +40,7 @@ const MOVES = {
   // Some questions take only a yes or a no, and a no wants its reason. The record says so in `takes`.
   question: (i) => {
     const { options, lean, item } = i.need, takes = item?.takes ?? [], no = (k) => k === 1 && takes.includes("reject");
-    const choices = options.map((o, k) => orFollow(i, k ? "no" : "yes", move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, lean: o === lean, no: no(k), tip: o === lean ? "SIA would take this" : "" })));
+    const choices = options.map((o, k) => orFollow(i, k ? "no" : "yes", move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, lean: o === lean, no: no(k), starts: !k && item?.starts, tip: o === lean ? "SIA would take this" : "" })));
     const own = choices[1]?.act === "follow" ? [move("refuse", "Say No With Your Own Reason…", "r", { text: options[1] })] : [];
     return { answers: [...choices, ...(takes.includes("answer") ? [move("reply", options.length ? "In Your Own Words…" : "Answer…", "r", { tip: "Write your own answer" })] : [])], more: [...own, drop] };
   },
@@ -57,7 +59,7 @@ const MOVES = {
 
 // A move that only opens a field is named here by what it leads to. To take a change back is something that one asks for.
 const LEADS = { follow: (i) => following(i)[0], refuse: () => "answer", reply: (i) => (i.need?.kind === "failed" ? "retry" : "answer") };
-const allowed = (s, i) => (m) => (m.act === "takeBack" ? may(s.projects.find((p) => p.id === i.project), "ask") : may(i, LEADS[m.act]?.(i) ?? m.act));
+const allowed = (s, i) => (m) => !(m.starts && closedFor(s, i)) && (m.act === "takeBack" ? may(s.projects.find((p) => p.id === i.project), "ask") : may(i, LEADS[m.act]?.(i) ?? m.act));
 
 /** How a person types `sia` for this home. Where the page does not know the program, the plain word has to do. */
 export const sia = (s, words) => `${s.home?.command ?? "sia"} ${words}`;
@@ -66,7 +68,7 @@ const nameIn = (label) => (label.startsWith("#") ? label.slice(1) : `'${label}'`
 
 /** Where a click cannot do it and a terminal can: the button that shows the command, and what the command does. null: no command would help. */
 function terminal(s, i) {
-  if (i.move && i.move.phase !== "failed") return null;
+  if ((i.move && i.move.phase !== "failed") || closedFor(s, i)) return null;
   const kind = kindOf(i), says = (label, tip, cmd, note) => move("type", label, "a", { tip, cmd, note });
   if (kind === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending", "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no.");
   if (!["suggested", "failed"].includes(kind) || may(i, "accept") || may(i, "retry")) return null;
