@@ -18,7 +18,7 @@ SECONDS = 60
 class Exporter:
     """`written` is called after each good round. `held` are the programs that end with the server."""
 
-    def __init__(self, home, out, every, args, env, held, *, python=sys.executable, log=tell, written=lambda: None):
+    def __init__(self, home, out, every, args, env, held, *, python=sys.executable, log=lambda line: tell(line, sys.stderr), written=lambda: None):
         self._command = [python, "-B", SCRIPT, home, out, "--desk", *args]
         self._every, self._env, self._held, self._log, self._written = every, env, held, log, written
         self._source = Source(self._round)

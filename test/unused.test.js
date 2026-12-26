@@ -1,10 +1,12 @@
 // `--until-unused <minutes>`: a server that no terminal shows ends by itself once no page asks it any more.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { ROOT } from "./python.js";
 import { request } from "./request.js";
-import { put, python, start, tempDir } from "./start.js";
+import { chooser, put, python, start, tempDir } from "./start.js";
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
@@ -55,14 +57,36 @@ test("without the option nothing counts and nothing ends", async () => {
   assert.deepEqual(await (await boot()).awake(1), { counts: false });
 });
 
-test("the program ends as after Ctrl+C, and says why", { timeout: 60_000 }, async () => {
+const soon = async (is) => { for (const end = Date.now() + 5000; !is(); await new Promise((ok) => setTimeout(ok, 10))) assert.ok(Date.now() < end, "it did not come to that"); };
+
+/** The program itself, whose time is short and passes by the clock. `code` is how it ends. */
+function program(errors) {
   const root = tempDir();
   put(join(root, "sia-home/kernel/config.json"), {});
-  const p = python([join(ROOT, "server/main.py"), "--home", join(root, "sia-home"), "--state", join(root, "state"), "--until-unused", "0.03"], { root, stdio: ["ignore", "pipe", "inherit"] });
+  const p = python([join(ROOT, "server/main.py"), "--home", join(root, "sia-home"), "--state", join(root, "state"), "--until-unused", "0.03"], { root, stdio: ["ignore", "pipe", errors] });
   after(() => p.kill());
+  return { p, code: new Promise((ok) => p.once("exit", (...how) => ok(how))) };
+}
+
+test("the program ends as after Ctrl+C, and says why", { timeout: 60_000 }, async () => {
+  const { p, code } = program("inherit");
   let out = "";
-  const code = new Promise((ok) => p.once("exit", (...how) => ok(how)));
   for await (const d of p.stdout) out += d;
   assert.deepEqual(await code, [0, null]);
   assert.match(out, /^SIA console: http[^\n]+\n[\s\S]*\nNobody had the page open for 0\.03 minutes, so the console stopped\.\n$/);
+});
+
+test("it ends in the same way when nobody reads what it prints any more, and what it opened ends with it", { timeout: 60_000 }, async (t) => {
+  const { p, code } = program("pipe");
+  const link = await new Promise((ok) => createInterface({ input: p.stdout }).once("line", (line) => ok(line.replace("SIA console: ", ""))));
+  for (const output of [p.stdout, p.stderr]) output.destroy();
+  chooser.fresh();
+  chooser.does({}); // the window stands open for 20 seconds
+  const { port } = new URL(link), stands = () => chooser.calls().some(({ pid }) => { try { return process.kill(pid, 0); } catch { return false; } });
+  let refused = false;
+  http.request({ host: "127.0.0.1", port, method: "POST", path: "/api/connect/folder", headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json", "X-SIA-Key": link.split("#key=")[1] } }).on("error", (e) => (refused ||= e.code === "EPERM")).end("{}");
+  await soon(() => refused || stands());
+  if (refused) return t.skip("no connection is allowed here");
+  assert.deepEqual(await code, [0, null]);
+  await soon(() => !stands());
 });
