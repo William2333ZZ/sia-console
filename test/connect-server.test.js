@@ -208,9 +208,9 @@ test("on Linux the window is the one of zenity, else of kdialog, and there is no
   assert.deepEqual([(await one.choose()).status, one.can()], [502, false]);
 });
 
-test("the person's repositories come newest first, without the ones that are connected", async () => {
+test("the person's repositories come newest first, without the ones that are connected and the one with SIA's own issues", async () => {
   const s = await boot({ config: { github: { kind: "gh", repo: "ann/orders" }, projects: { shop: { repo: "Ann/Shop" } } } });
-  gh({ mine: [["ann/blank", false, null], ["ann/old", false, "2025-01-01T00:00:00Z"], ["ann/shop", true, "2026-12-20T00:00:00Z"], ["ann/new", true, "2026-12-24T00:00:00Z"]].map(([nameWithOwner, isPrivate, pushedAt]) => ({ nameWithOwner, isPrivate, pushedAt })) });
+  gh({ mine: [["ann/blank", false, null], ["ann/old", false, "2025-01-01T00:00:00Z"], ["ann/shop", true, "2026-12-20T00:00:00Z"], ["ann/Orders", true, "2026-12-25T00:00:00Z"], ["ann/new", true, "2026-12-24T00:00:00Z"]].map(([nameWithOwner, isPrivate, pushedAt]) => ({ nameWithOwner, isPrivate, pushedAt })) });
   assert.deepEqual(await s.post("repositories"), { status: 200, repositories: [{ name: "ann/new", private: true, changed: Date.UTC(2026, 11, 24) }, { name: "ann/old", private: false, changed: Date.UTC(2025, 0, 1) }, { name: "ann/blank", private: false, changed: null }] });
   assert.deepEqual(calls("gh-calls.jsonl").filter((a) => a[0] === "repo"), [["repo", "list", "--no-archived", "--limit=200", "--json=nameWithOwner,isPrivate,pushedAt"]]);
   gh({ mineError: "To get started with GitHub CLI, please run:  gh auth login" });

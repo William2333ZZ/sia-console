@@ -357,11 +357,11 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   const chooser = folderChooser({ env, platform });
   const projects = connector({ home, env, waitMs });
   const atProjects = line(); // beside the commands: an answer to a question does not wait until a project is looked at
-  /** The person's repositories without the ones that are connected. */
+  /** The person's repositories without the ones that are connected, and without the one that holds SIA's own issues. */
   async function repositories() {
-    const connected = new Set(Object.values(known().home.about).map((p) => p.repo?.toLowerCase()));
+    const { about, queues } = known().home, taken = new Set([...Object.values(about), ...queues].map((x) => x.repo?.toLowerCase()));
     try {
-      return { status: 200, repositories: (await fetchRepositories(env)).filter((r) => !connected.has(r.name.toLowerCase())) };
+      return { status: 200, repositories: (await fetchRepositories(env)).filter((r) => !taken.has(r.name.toLowerCase())) };
     } catch (e) {
       return { status: 502, error: `Your repositories could not be read: ${e.message.replace(/\.$/, "")}.` };
     }
