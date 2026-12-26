@@ -51,9 +51,9 @@ function strays(s, ui) {
 /** It has a key, as all that comes and goes above a view: without one, morph.js would build the view anew, and what a person opened in it would close. */
 const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym, `k-${sym}`)}<span>${text}</span>${act}</div>`;
 function notRunning(s, { start }) {
-  const says = "<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.", now = start === STARTS;
+  const why = s.settings.refused, says = `<b>SIA is not running.</b> ${why ? `Its last start was refused: ${inline(why)}` : "You can decide, ask and sort, and it takes that up when it runs."}`, now = start === STARTS;
   if (!runsIt(s)) return [says];
-  return [start && !now ? inline(start) : `${says} Once started, it works in the background, also after this computer starts again, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
+  return [start && !now ? inline(start) : why ? says : `${says} Once started, it works in the background, also after this computer starts again, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
 }
 const MOST = 2;
 export function banners(s, ui) {

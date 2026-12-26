@@ -196,6 +196,7 @@ function settingsOf(vm, live, pause, visit) {
   const byItself = known ? programs.length > 0 && programs.every((p) => vm.paused.includes(p)) : null; // after failures in a row
   return {
     running: typeof live?.running === "boolean" ? live.running : null,
+    refused: live?.running === false ? live.refused || null : null,
     atOnce: known ? list(live.seats).length : null,
     programs: known ? [...new Set(programs.map(harnessLabel))].filter(Boolean) : null,
     paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },

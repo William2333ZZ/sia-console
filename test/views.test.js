@@ -1073,6 +1073,10 @@ test("a SIA that does not run is said, with the button that starts it, or why it
   assert.match(why.says, /SIA did not start: config\.json is wrong\. Start SIA /);
   assert.doesNotMatch(why.says, /SIA is not running/);
   for (const home of [{ viewOnly: "Look only." }, { command: null }]) assert.doesNotMatch(at(off({}, home), "#/").html, /data-do="start"/);
+  const refused = { refused: "No login. Run `sia claude-login`." };
+  assert.match(at(off(refused), "#/").says, /SIA is not running\. Its last start was refused: No login\. Run sia claude-login\. Start SIA /);
+  assert.match(at(off(refused, { viewOnly: "Look only." }), "#/").says, /Its last start was refused: No login\. Run sia claude-login\. (?!Start)/);
+  assert.match(at(off(refused), "#/", { start: "SIA did not start: Bootstrap failed." }).says, /SIA did not start: Bootstrap failed\. Start SIA /);
   assert.match(at(off({ paused: { by: "you", since: min(5), why: null } }), "#/").says, /You paused SIA 11:55\. Nothing new starts\./);
   assert.match(at(off(), "#/next").says, /Nothing starts until SIA runs\./);
   for (const s of [stateOf(), stateOf({ settings: { ...stateOf().settings, running: null } }), empty({ settings: { ...stateOf().settings, running: false } })]) assert.doesNotMatch(at(s, "#/").says, /not running/);

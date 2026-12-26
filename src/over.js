@@ -112,7 +112,7 @@ export function help(s, ui) {
 }
 export const connect = (s) => sheet("connect", "Connect a Project", `<div class="invite">${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p></div>`);
 /** It stops everything, so it takes a second click. */
-export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here.</p></div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
+export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
 
 // ---- Following SIA's advice on several things at once. The sheet keeps to what it showed when it opened: what came since is not in it, and what is another one by now is gone from it.
 const asShown = (i) => `${i.key} ${sawOf(i)} ${shown(i)}`;

@@ -135,7 +135,7 @@ main:has(> .banner) { padding-top: 0; }
 .actions { position: sticky; z-index: 3; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--s-sm); padding: var(--s-md) var(--s-lg) max(var(--s-lg), env(safe-area-inset-bottom)); background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); border-top: 1px solid var(--hairline); }
 .actions .btn { flex: 1 0 auto; max-width: 100%; min-height: min(3rem, 52px); }
 .banner { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-xs) var(--s-sm); padding: var(--s-sm) var(--s-md); margin-bottom: var(--s-sm); border-radius: var(--r-md); background: var(--group); }
-.banner > span:not(.acts) { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.banner > span:not(.acts) { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; } /* SIA's own words keep their lines */
 main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .banner textarea { margin-top: var(--s-snug); }
 .banner > .icon:not([class*=k-]) { color: var(--ink-2); }

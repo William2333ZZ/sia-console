@@ -193,6 +193,12 @@ def carries_on(cfg, e):
     return e.get("stop_kind") in WAITED_OUT or (tries and e.get("stop_kind") in TRIED_AGAIN)
 
 
+def refused(events):
+    """Why SIA's last start was refused, in its own words. None: that start worked, or the records tell of none."""
+    last = next((e for e in reversed(events) if e["event"] == "serve_started" or e["event"] == "start_refused" and e.get("request") == "serve"), {})
+    return str(last["reason"]) if last.get("reason") else None
+
+
 def is_running(home):
     """Whether SIA runs: `sia serve` holds this lock until its process ends, however it ends. `sia status` looks at it in the same way.
     None: the lock cannot be read."""
@@ -1057,7 +1063,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
     seen, older, more = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     orders = open_orders(home, cfg, warnings)
     # None: without the records nobody can say what SIA did alone
-    own = {"desk": desk_facts(home, ev, runs, seen + older, more, inbox, hide, warnings) if records != "unreadable" else None} if desk else {}
+    own = {"desk": desk_facts(home, ev, runs, seen + older, more, inbox, hide, warnings) if records != "unreadable" else None,
+           "refused": hide(refused(ev)) or None} if desk else {}
     return {
         "generated_at": nowi,
         "records": records,

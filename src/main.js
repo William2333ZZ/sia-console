@@ -595,7 +595,7 @@ const DO = {
     const res = await ask("/api/waiting/start", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null);
     await store.seen(true);
     ui.start = res?.ok ? null : said?.error ?? "The page’s server does not answer. Whether SIA started is not known.";
-    if (res?.ok) say("SIA works in the background now");
+    if (res?.ok) say(said.result.split(/\.\s/)[0]); // it works, it worked already, or its start takes longer
     draw();
   },
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },

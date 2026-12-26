@@ -559,6 +559,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "workWhole": true,                    // each Run that SIA has on record is in `work`. false: older ones are not. null: `work` is not known
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
+    "refused": null,                    // while it does not run: why its last start was refused, in SIA's own words. null: it was not
     "atOnce": 2, "programs": ["Cursor"],                            // programs: that do the work, by the names people know, each once
     "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
     "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
@@ -692,8 +693,8 @@ command that the server runs for it, with an argument list and never a shell.
   one. When GitHub does not answer, `drop` and `hold` go through, as they only stop work, and the others are refused.
 - **Commands run one after the other**, in the order in which they came. `sia stop` alone waits for none.
 - **"Start SIA" is `sia service start`** (`POST /api/waiting/start` with `confirm: true`). From then on SIA works in the background, also after
-  the computer starts again. The answer comes when SIA said how its start went, and its own words on why it did not start stand in the place of
-  the banner. An older SIA does not know the command; then the page shows the one to type. The answer to a start or a stop waits for a round
+  the computer starts again. The answer comes when SIA said how its start went, or after half a minute that it is still at it, and its own words on why it did
+  not start stand in the place of the banner. A start that is refused later, or by the system's own next try, stands there too (`refused`). An older SIA does not know the command; then the page shows the one to type. The answer to a start or a stop waits for a round
   of the export that began after it, because that says whether SIA runs.
 - **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
   failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a

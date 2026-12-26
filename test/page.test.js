@@ -409,13 +409,13 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.gone("did not start");
     p.tell.runs([], false);
     await p.sees("SIA is not running");
-    p.script({ items: [QUESTION], delayMs: { service: 1500 } });
+    p.script({ items: [QUESTION], delayMs: { service: 1500 }, startSays: "SIA is starting. It still checks that its programs can log in.\nThe system starts it again after a crash." });
     await p.click(".banner [data-do=start]");
     await p.sees("Starting…");
     await p.sees("SIA is not running");
     p.tell.runs([], true);
-    await p.sees("SIA works in the background now");
-    assert.doesNotMatch(await p.says(), /SIA is not running|did not start|Start SIA/);
+    await p.sees("SIA is starting");
+    assert.doesNotMatch(await p.says(), /SIA is not running|did not start|Start SIA|still checks/);
     assert.deepEqual(p.calls(), ["service start", "service start"]);
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
