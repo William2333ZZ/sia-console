@@ -152,7 +152,7 @@ def token_valid(state, token, now):
 
 
 def page_key(state, token):
-    """What a login gives the page besides its cookie, after "#" in the address, as server/main.js does. A browser sends
+    """What a login gives the page besides its cookie, after "#" in the address, as server/main.py does. A browser sends
     the cookie to every program that listens on this host, whatever the port, so the cookie alone opens no data."""
     return hmac.new(state.secret, token.encode(), hashlib.sha256).hexdigest()
 

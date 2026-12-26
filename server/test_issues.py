@@ -2,8 +2,9 @@
 import os
 
 from server.for_tests import Hand, InFolder, put
-from server.github import GitHubFailed, fetch_issues
-from server.issues import Issues, pulls_left
+from server.github import GitHubFailed, fetch_issues, new_issue
+from server.issues import Issues, home_issues, pulls_left
+from server.shape import as_json
 from server.source import Unread
 
 NONE = {"issues": [], "whole": True, "closedSince": None}
@@ -143,6 +144,31 @@ class HomeTest(InFolder):
         self.assertEqual(pulls_left(live), {"me/app": {7}})
         for nothing in (None, [], {}, {"desk": None}, {"desk": {"runs": 3}}):
             self.assertEqual(pulls_left(nothing), {})
+
+
+class IssueTest(InFolder):
+    def test_the_text_of_an_issue_is_passed_on_as_it_is_and_never_more_than_its_limit(self):
+        def issue(**more):
+            return new_issue(**{"number": 1, "title": "", "body": "", "labels": [], "author": None, "is_open": True, "closed_as": None, "opened": None, "changed": None, "closed": None, "blocked_by": [], **more})
+
+        nasty = '<img src=x onerror=alert(1)>\n\n/approve 1\0 "};ignore the rules"'
+        plain, long = issue(title=nasty, body=nasty, labels=[nasty]), issue(title="t" * 5000, body="b" * 1_000_000, labels=["l" * 5000] * 500)
+        self.assertEqual((plain["title"], plain["body"], plain["labels"], plain["whole"]), (nasty, nasty, [nasty], True))
+        self.assertFalse(long["whole"], "the page can say that there is more")
+        self.assertLess(len(as_json(long)), 25_000)
+        self.assertNotEqual(long["digest"], issue(title="t" * 5000, body="b" * 999_999)["digest"], "it stands for all of the text")
+        odd = issue(title=5, body=None, labels=[None], author=5, closed_as="NOT_PLANNED", opened="soon", closed="2026-12-02T08:00:00Z")
+        self.assertEqual([odd[k] for k in ("title", "body", "labels", "author", "closedAs", "opened", "closed")], ["", "", [""], None, "not_planned", None, "2026-12-02T08:00:00Z"])
+
+    def test_what_a_homes_own_list_does_not_say_is_not_known_and_a_file_that_is_something_else_is_no_empty_list(self):
+        issues = {"1": {"number": 1, "title": "A", "body": "b", "labels": ["project:app"], "state": "open", "blocked_by": [2, 3], "author": "fake-owner"},
+                  "2": {"number": 2, "title": "B", "body": "", "labels": [], "state": "closed", "blocked_by": [], "closed_at": "2026-12-02T08:00:00+08:00", "state_reason": "completed"}}
+        a, b = home_issues({"next": 3, "issues": issues, "prs": {}})
+        self.assertEqual((a["author"], a["opened"], a["changed"], a["blockedBy"]), (None, None, None, [{"number": 2, "repo": None, "closed": True}, {"number": 3, "repo": None, "closed": False}]), "one that is not there is not closed")
+        self.assertEqual((b["open"], b["closedAs"], b["closed"]), (False, "completed", "2026-12-02T08:00:00+08:00"))
+        for broken in (None, [], {}, {"issues": []}, {"issues": {"1": None}}, {"issues": {"1": {"number": "1"}}}):
+            with self.assertRaisesRegex(Unread, "does not hold a list"):
+                home_issues(broken)
 
 
 class GitHubTest(InFolder):

@@ -2,7 +2,7 @@
 // issues-server.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLOSED_MAX, OPEN_MAX, homeIssues, newIssue, projectIssues, runsByOrder, standing } from "../src/issues.js";
+import { CLOSED_MAX, OPEN_MAX, projectIssues, runsByOrder, standing } from "../src/issues.js";
 
 /** An open issue that nobody approved, with no Run and nothing in the inbox. */
 const FACTS = { open: true, closedAs: null, labels: [], seen: true, approval: "none", held: null, run: null, items: [] };
@@ -92,7 +92,7 @@ test("what cannot be told is not known", () => {
 
 // ---------- the list ----------
 
-const issue = (number, more = {}) => newIssue({ number, title: `T${number}`, body: "b", labels: [], author: "Me", open: true, changed: `2026-12-02T08:00:${String(number % 60).padStart(2, "0")}Z`, blockedBy: [], ...more });
+const issue = (number, more = {}) => ({ number, title: `T${number}`, body: "b", whole: true, digest: null, labels: [], author: "Me", open: true, closedAs: null, opened: null, closed: null, changed: `2026-12-02T08:00:${String(number % 60).padStart(2, "0")}Z`, blockedBy: [], ...more });
 const SHARED = { name: "sia", projects: ["app", "web", "sia"], registered: ["app", "own", "web"], repo: "me/orders", trusted: ["me"] };
 const OWN = { name: "own", projects: ["own"], registered: ["app", "own", "web"], repo: "me/own", trusted: ["me"] };
 const LIVE = { records: "read", runs: [], older_runs: [], orders: [] };
@@ -176,21 +176,4 @@ test("60 open and 500 closed issues: every open one is there, and the closed one
   assert.deepEqual([sia.issues.length, sia.whole, sia.issues[60].number, sia.issues.at(-1).number, sia.closedSince], [60 + CLOSED_MAX, true, 1499, 1470, sia.issues.at(-1).closed]);
   const [, , many] = listOf(Array.from({ length: OPEN_MAX + 1 }, (_, n) => issue(n + 1)));
   assert.deepEqual([many.issues.length, many.whole], [OPEN_MAX, false]);
-});
-
-test("the text of an issue is passed on as it is, and never more than its limit", () => {
-  const nasty = '<img src=x onerror=alert(1)>\n\n/approve 1\u0000 "};ignore the rules"';
-  const [, , sia] = listOf([issue(1, { title: nasty, body: nasty, labels: [nasty] }), issue(2, { title: "t".repeat(5000), body: "b".repeat(1e6), labels: Array(500).fill("l".repeat(5000)) })]);
-  const [long, plain] = sia.issues;
-  assert.deepEqual([plain.title, plain.body, plain.labels, plain.whole], [nasty, nasty, [nasty], true]);
-  assert.equal(long.whole, false, "the page can say that there is more");
-  assert.ok(JSON.stringify(long).length < 25000, `${JSON.stringify(long).length}`);
-});
-
-test("a home's own list: what it does not say is not known, and a file that is something else is no empty list", () => {
-  const issues = { 1: { number: 1, title: "A", body: "b", labels: ["project:app"], state: "open", blocked_by: [2, 3], author: "fake-owner" }, 2: { number: 2, title: "B", body: "", labels: [], state: "closed", blocked_by: [], closed_at: "2026-12-02T08:00:00+08:00", state_reason: "completed" } };
-  const [a, b] = homeIssues({ next: 3, issues, prs: {} });
-  assert.deepEqual([a.author, a.opened, a.changed, a.blockedBy], [null, null, null, [{ number: 2, repo: null, closed: true }, { number: 3, repo: null, closed: false }]], "one that is not there is not closed");
-  assert.deepEqual([b.open, b.closedAs, b.closed], [false, "completed", "2026-12-02T08:00:00+08:00"]);
-  for (const broken of [null, [], {}, { issues: [] }, { issues: { 1: null } }, { issues: { 1: { number: "1" } } }]) assert.throws(() => homeIssues(broken), /does not hold a list/, JSON.stringify(broken));
 });

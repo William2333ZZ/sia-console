@@ -1,64 +1,16 @@
 // Pure functions: the issues of each project, and where each one stands. The facts come from three places: the list of the issues
-// (GitHub, or the home itself), SIA's approvals, and what live.json and the inbox say of its Runs. server/issues.js reads them.
+// (GitHub, or the home itself), SIA's approvals, and what live.json and the inbox say of its Runs. server/issues.py reads them.
 import { isKernelChange } from "./waiting.js";
 import { SIA_ITSELF } from "./projects.js";
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const text = (v) => (typeof v === "string" ? v : "");
 const timeOrNull = (v) => (Number.isNaN(Date.parse(text(v))) ? null : v);
 const ms = (v) => Date.parse(v ?? "") || 0;
 const later = (a, b) => (ms(b) > ms(a) ? b : a);
 
-// Anybody may have written an issue, so its size has a limit here, whatever the source allows.
-const TITLE_MAX = 300;
-const BODY_MAX = 10000;
-const LABEL_MAX = 100;
-const LABELS_MAX = 100;
 /** How many issues of one project are listed: the ones that changed last. */
 export const OPEN_MAX = 100;
 export const CLOSED_MAX = 30;
-
-/**
- * One issue as every source of them gives it, cut to its limits. `blockedBy` is what has to be closed first: [{ number, repo, closed }],
- * repo: null for this one. `digest` stands for the title and the text before they were cut.
- */
-export function newIssue(raw) {
-  const body = text(raw.body);
-  return {
-    number: raw.number,
-    title: text(raw.title).slice(0, TITLE_MAX),
-    body: body.slice(0, BODY_MAX),
-    whole: body.length <= BODY_MAX,
-    digest: raw.digest ?? null,
-    labels: raw.labels.slice(0, LABELS_MAX).map((l) => text(l).slice(0, LABEL_MAX)),
-    author: text(raw.author) || null,
-    open: raw.open,
-    closedAs: text(raw.closedAs).toLowerCase() || null,
-    opened: timeOrNull(raw.opened),
-    changed: timeOrNull(raw.changed),
-    closed: timeOrNull(raw.closed),
-    blockedBy: raw.blockedBy,
-  };
-}
-
-/** The issues in a file of the home's own queue. Throws when it is not one: such a queue is never an empty one. `digestOf` is server/inbox.js's. */
-export function homeIssues(queue, digestOf = () => null) {
-  if (!isObj(queue?.issues) || !Object.values(queue.issues).every((i) => isObj(i) && Number.isSafeInteger(i.number))) throw new Error("it does not hold a list of issues");
-  const list = (v) => (Array.isArray(v) ? v : []);
-  const isOpen = (i) => i?.state !== "closed";
-  return Object.values(queue.issues).map((i) =>
-    newIssue({
-      ...i,
-      digest: digestOf([i.title, i.body]),
-      labels: list(i.labels),
-      author: null, // SIA writes the same made-up name in all of them
-      open: isOpen(i),
-      closedAs: i.state_reason,
-      closed: i.closed_at,
-      blockedBy: list(i.blocked_by).map((n) => ({ number: n, repo: null, closed: !isOpen(queue.issues[n]) })),
-    }),
-  );
-}
 
 // ---------- where an issue stands ----------
 

@@ -4,7 +4,6 @@
 export const STATION_LABELS = { implement: "Implement", review: "Review", check: "Check", land: "Deliver", pick: "Pick", wait: "Waiting", triage: "Triage" };
 const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code", fake: "a demo script", "fake-codex": "a demo script", "fake-opencode": "a demo script" };
 const LINE_LABELS = { default: "Default Line", "android-to-harmony": "Android to HarmonyOS" };
-export const PAUSED_LABELS = { picking: STATION_LABELS.pick };
 const RUN_STATE_LABELS = { running: "Running", waiting: STATION_LABELS.wait, succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", abandoned: "Abandoned", ended: "Ended" };
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -16,8 +15,6 @@ const str = (v) => (v === null || v === undefined ? "" : String(v));
 export const labelOf = (table, key, other = str(key)) => (Object.hasOwn(table, str(key)) ? table[str(key)] : other);
 export const harnessLabel = (h) => labelOf(HARNESS_LABELS, h);
 export const stationLabel = (st) => labelOf(STATION_LABELS, st);
-/** "Seat 1 · Claude Code" */
-export const seatLabel = (id, harness) => `Seat ${str(id)}${harness ? ` · ${harnessLabel(harness)}` : ""}`;
 
 // ---------- times ----------
 

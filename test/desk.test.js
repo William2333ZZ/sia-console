@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { desk } from "../src/desk.js";
-import { homeIssues, projectIssues, runsByOrder } from "../src/issues.js";
+import { projectIssues, runsByOrder } from "../src/issues.js";
 
 const NOW = Date.parse("2026-12-14T12:00:00+08:00");
 const DAY = Date.parse("2026-12-14T00:00:00+08:00");
@@ -42,13 +42,19 @@ const ALL = { ...ABLE, order: true, approve: true };
 const HOME = { places: [{ id: "my-app", name: "my-app", where: null, labels: [] }], about: { "my-app": { goal: "Lists that everybody can use.", branch: "main" } }, goalRepo: null };
 const INBOX = { items: [], handedUp: [], error: null, at: NOW };
 
-/** The whole way from the records: the issues are listed by projectIssues(), as in the server. */
+/** The issues as the server gives those that a home keeps. */
+const kept = (issues, authors) => issues.map(({ number, title, body, labels, state, state_reason, blocked_by, opened, changed = null, closed_at }) => ({
+  number, title, body, whole: true, digest: JSON.stringify([title, body]), labels, author: authors[number] ?? null, open: state !== "closed", closedAs: state_reason, opened, changed, closed: closed_at,
+  blockedBy: blocked_by.map((n) => ({ number: n, repo: null, closed: issues.some((i) => i.number === n && i.state === "closed") })),
+}));
+
+/** The whole way from the records: the issues are listed by projectIssues(), as in src/state.js. */
 function stateOf({ issues = [], approvals = {}, live = liveOf(), inbox = {}, home = {}, list = {}, queue = {}, authors = {}, said = {}, ...over } = {}) {
   const box = { ...INBOX, ...inbox };
   const all = { ...HOME, ...home };
   const projects = projectIssues({
     queue: { name: "sia", projects: ["my-app", "sia"], registered: ["my-app"], repo: null, trusted: null, ...queue },
-    list: { issues: homeIssues({ issues: Object.fromEntries(issues.map((i) => [i.number, i])) }, JSON.stringify).map((i) => ({ ...i, author: authors[i.number] ?? null })), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
+    list: { issues: kept(issues, authors), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
     approvals: { items: approvals, closing: [], error: null }, inbox: box.items, live, runs: live ? runsByOrder(live) : undefined,
   });
   // The page gets it as JSON

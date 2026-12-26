@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { PYTHON, ROOT } from "./python.js";
 
 const SCRIPT = new URL("../tools/export_live.py", import.meta.url).pathname;
 
@@ -15,7 +16,7 @@ function exportWith(events) {
     writeFileSync(join(home, "kernel/records/events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n");
     writeFileSync(join(home, "kernel/config.json"), JSON.stringify({ agent: { slots: [{}] }, projects: { console: {} } }));
     const out = join(home, "live.json");
-    const r = spawnSync("python3", ["-B", SCRIPT, home, out], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+    const r = spawnSync(PYTHON, ["-B", SCRIPT, home, out], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(readFileSync(out, "utf8"));
   } finally {
@@ -53,16 +54,12 @@ test("导出：没有任何交付时 deliverables 是空数组", () => {
   assert.deepEqual(exportWith([{ time: iso(5), event: "attempt_started", attempt: "a-0001", request: "#1 x" }]).deliverables, []);
 });
 
-test("导出脚本自己的测试 tools/test_export_live.py（Python unittest，只用标准库）", () => {
-  const r = spawnSync("python3", ["-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"], {
-    cwd: new URL("..", import.meta.url),
-    encoding: "utf8",
-    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-  });
+/** Runs these unittests with the Python that the tests use, and looks that none of its own files is left. */
+const unittests = (folder, ...more) => {
+  const r = spawnSync(PYTHON, ["-B", "-m", "unittest", "discover", "-s", folder, ...more], { cwd: ROOT, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-});
-
-test("导出脚本测试不留 __pycache__", () => {
-  const tools = readdirSync(new URL("../tools/", import.meta.url));
-  assert.ok(!tools.includes("__pycache__"));
-});
+  assert.match(r.stderr, /^Ran [1-9]\d* tests/m);
+  assert.ok(!readdirSync(join(ROOT, folder)).includes("__pycache__"));
+};
+test("the tests of the tools, in Python", () => unittests("tools", "-p", "test_*.py"));
+test("the tests of the page's server, in Python", () => unittests("server", "-t", "."));

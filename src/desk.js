@@ -1,6 +1,6 @@
 // Pure functions: everything that SIA records, as one state for a page: the projects, their issues and where each one stands, the
 // Lines, the work on them, and what SIA decided alone. docs/design.md has its shape. The facts come from the server's own answers, which
-// server/desk.js gathers. null is "not known"; [] and "" are "none". What cannot be read is told in `trouble`.
+// the server gathers (server/desk.py) and src/state.js puts together. null is "not known"; [] and "" are "none". What cannot be read is told in `trouble`.
 import { formatClock, formatDateTime, harnessLabel, toMs } from "./model.js";
 import { SIA_ITSELF, projectLabel } from "./projects.js";
 import { standing } from "./issues.js";
@@ -55,7 +55,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *           projects whose tests SIA tries right now
  *   pause   { since, why } while the person's own pause lasts, or null
  *   doing   { at, runs, closed, tests, held }, what goes on in each Run at work, when SIA was asked for that, the projects of which it takes no
- *           issues now, the ones whose tests did not pass yet, and the programs that get no new work (server/doing.js)
+ *           issues now, the ones whose tests did not pass yet, and the programs that get no new work (server/doing.py)
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve, connect }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
