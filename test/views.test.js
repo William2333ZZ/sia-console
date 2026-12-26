@@ -493,6 +493,15 @@ test("the floor: more than four at one station are folded, and how many of them 
   assert.match(at(s, "#/lines", { open: new Set(["atwebsite/0"]) }).says, /Title 8/);
 });
 
+test("how many wait for the person is said in the colour of what waits, on every page", () => {
+  const texts = wayOf(90, ["0 40 30 on"], on("texts", { key: null })), waiting = Array.from({ length: 5 }, (_, k) => question(20 + k, {}, on("website"))), start = mayStart(1, on("website"));
+  const states = [stateOf(), floor([...waiting, start], texts), floor([...waiting, working(30, on("website")), working(31, on("website"))], texts)];
+  const said = states.flatMap((s) => VIEWS.map((hash) => at(s, hash).html));
+  const coloured = said.flatMap((html) => html.match(/<b class="waits">.*?<\/b>/g) ?? []).map(words);
+  for (const how of ["waits for your yes", "wait for you", "stand still for you", "issues wait for you", "more for you", "for you"]) assert.ok(coloured.some((x) => new RegExp(`^\\d+ ${how}\\.?$`).test(x)), `${how}, among: ${[...new Set(coloured)].join(" | ")}`);
+  for (const html of said) assert.doesNotMatch(words(html.replace(/<b class="waits">.*?<\/b>/g, "")), /\d+ [a-z ]*\bfor (you|your yes)\b/);
+});
+
 test("not known, none yet and none lately are three things on the floor and on the page of a Line", () => {
   const GAP = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], older = { workWhole: false };
   const both = (more) => { const s = floor([], [], more); return [words(LINE("texts").exec(at(s, "#/lines").html)[0]), at(s, "#/line/texts").says]; };
@@ -576,7 +585,7 @@ test("every issue that stands on a Line is on its page by name, with what it wai
   const many = Array.from({ length: 20 }, (_, k) => failed(k + 20, { since: min(k + 20), begun: min(k + 40), step: 0 }));
   const { html, says } = page([...many, begins, moves], works(wayOf(5, ["0 20 8 on", "1 8 now"]), ...many.map((i) => wayOf(i.n, [`0 ${i.n + 20} ${i.n} failed`]))));
   for (const i of [...many, begins]) assert.match(says, new RegExp(`${i.title} Did not work, `), i.title);
-  const [, to] = /data-do="jump" data-to="([^"]*)"[^>]*>20 more wait for you</.exec(html);
+  const [, to] = /data-do="jump" data-to="([^"]*)"[^>]*><b class="waits">20 more wait for you</.exec(html);
   assert.ok(html.split(`data-key="${to}"`)[1].includes("Title 4<"), "the count leads to them");
 });
 
