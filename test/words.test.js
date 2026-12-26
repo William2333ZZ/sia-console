@@ -63,7 +63,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await second.close();
     await opened(await again(p));
     await p.sees("Another SIA home is at this address now");
-    await p.sees("Which day starts a week?");
+    await p.until(`document.body.innerText.includes("Which day starts a week?")`, 40_000); // on a slow machine the answer was on its way when the tab began anew, and then the page takes 20 s to say what became of it
     await p.key("n");
     await p.until(`document.querySelector("#asktext")?.value === "Something that I want in the first home"`);
     assert.deepEqual([await typed(), two.calls(), p.calls()], ["Something that I want in the first home", [], []]);
