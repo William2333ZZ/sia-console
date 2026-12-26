@@ -290,6 +290,11 @@ test("above a change of an Order a long reason is short", () => {
   assert.match(changing(EXAMPLES.usual.change, { why: "One.\n\nTwo.\n\nThree." }).says, /Three\. Read All What/, "many short lines are long too");
 });
 
+test("a first look that is under way is said without a warning, and a look that failed with one", () => {
+  const signs = (more) => at(stateOf({ issues: [working(5)], trouble: [{ what: "issues", project: null, text: "About the issues.", since: null, ...more }] }), "#/").html.match(/k-(?:failed|queued)(?=[^>]*>(?:(?!<\/svg>).)*<\/svg><span><b>About the issues)/gs);
+  assert.deepEqual([signs({ soon: true }), signs({})], [["k-queued"], ["k-failed"]]);
+});
+
 test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [working(5)] }), "#/").says, /Nothing Waits for You Nearest to its end is Title 5/);
   const blind = at(stateOf({ issues: [], trouble: [{ what: "inbox", project: null, text: "What waits for you could not be read: no", since: null }] }), "#/").says;

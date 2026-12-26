@@ -5,6 +5,8 @@ import { digestOf } from "./inbox.js";
 
 const TIMEOUT_MS = 30000;
 const ISSUES_BUFFER = 64 * 1024 * 1024; // the longest texts GitHub takes, in every issue asked for
+const BROKE = /^\w+ "https:\/\/[^"]*": /; // the way to GitHub broke, and `gh` names the address and then why
+const STUMBLED = /\bHTTP 50[0234]\b/; // GitHub's own servers
 
 function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -13,7 +15,8 @@ function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
       if (err.code === "ENOENT") return reject(new Error("the gh program is not on this computer"));
       if (err.signal && !stderr) return reject(Object.assign(new Error("GitHub did not answer in time"), { late: true }));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
-      reject(new Error(why.slice(0, 300)));
+      const said = BROKE.test(why) ? `GitHub could not be reached (${why.replace(BROKE, "")})` : why;
+      reject(Object.assign(new Error(said.slice(0, 300)), { passes: BROKE.test(why) || STUMBLED.test(why) }));
     });
   });
 }

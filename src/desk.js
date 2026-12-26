@@ -190,12 +190,12 @@ function settingsOf(vm, live, pause, visit) {
 
 const NOTHING_YET = /^There is no /;
 
-/** What could not be read: [{ what, project, text, since }]. `since` is when it last was, in ms, and null when it never was. What the state holds of it is from then. */
+/** What could not be read: [{ what, project, text, since, soon }]. `since` is when it last was, in ms, and null when it never was. What the state holds of it is from then. `soon`: nothing failed, the first look is under way. */
 function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   const out = [];
-  const add = (what, said, since = null, project = null) => {
-    const text = said && (/[.!?]$/.test(said) ? said : `${said}.`);
-    if (text && !out.some((t) => t.text === text)) out.push({ what, project, text, since });
+  const add = (what, said, since = null, project = null, soon = false) => {
+    const text = said && (/[.!?…]$/.test(said) ? said : `${said}.`);
+    if (text && !out.some((t) => t.text === text)) out.push({ what, project, text, since, ...(soon && { soon }) });
   };
   add("settings", issues.home);
   if (vm?.old) add("runs", "No news of SIA's work has come for a while.", toMs(live.generated_at));
@@ -206,7 +206,7 @@ function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   for (const p of issues.projects) add("approvals", p.approvals);
   for (const [error, of] of Map.groupBy(issues.projects.filter((p) => p.error || !p.at), (p) => p.error)) {
     const names = and(of.map((p) => projectLabel(p.id)));
-    add("issues", error ? `The issues of ${names} could not be read: ${error}` : `The issues of ${names} are not read yet.`, toMs(of[0].at), of.length === 1 ? of[0].id : null);
+    add("issues", error ? `The issues of ${names} could not be read: ${error}` : `Reading the issues of ${names}…`, toMs(of[0].at), of.length === 1 ? of[0].id : null, !error);
   }
   for (const [id, look] of Object.entries(trees)) {
     if (look.error) add("folders", `The folders of ${projectLabel(id)} could not be read: ${look.error}`, look.at, id);

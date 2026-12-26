@@ -542,5 +542,5 @@ test("work goes on being shown while GitHub has not answered yet", () => {
     { key: "run:a-0007", label: "", project: "my-app", title: "Title ", url: null, state: "needs", ask: null, since: ms("8:30") },
     { key: "#9", label: "#9", project: "my-app", title: "Title #9", url: null, state: "needs", ask: null, since: ms("9:00") },
   ]);
-  assert.deepEqual([s.projects[0].outside, s.projects[0].whole, s.trouble.map((t) => t.text)], [null, null, ["The issues of my-app and SIA itself are not read yet."]]);
+  assert.deepEqual([s.projects[0].outside, s.projects[0].whole, s.trouble.map((t) => [t.text, t.soon])], [null, null, [["Reading the issues of my-app and SIA itself…", true]]]);
 });

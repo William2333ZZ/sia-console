@@ -526,7 +526,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
     "viewOnly": null },                 // on a page that can only show: why
   "found": [],
-  "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0 }]             // since when it is not known any more. null: it never was
+  "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0,               // since when it is not known any more. null: it never was
+    "soon": true }]                     // there only while the first look is under way: nothing failed, and the page says it without a warning
 }
 ```
 

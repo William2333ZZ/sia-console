@@ -3,6 +3,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { fetchIssues } from "../server/github.js";
 import { issueLists } from "../server/issues.js";
 import { readHome } from "../server/home.js";
 import { request } from "./request.js";
@@ -217,8 +218,8 @@ test("what became of a pull request that SIA left to the person is GitHub's word
 
 // ---------- how often, by the clock ----------
 
-/** The lists of a home with two repositories, on a clock and a GitHub of the test's own. */
-function onClock() {
+/** The lists of a home with two repositories, on a clock and a GitHub of the test's own. `more` goes to issueLists as it is. */
+function onClock(more = {}) {
   const home = readHome(join(put(join(tempDir(), "h/kernel/config.json"), GITHUB), "../.."));
   const liveJson = put(join(tempDir(), "live.json"), NO_RUNS);
   const t = { ms: Date.parse("2026-12-25T10:00:00Z"), asked: [], pulls: [], inboxes: 0 };
@@ -228,7 +229,8 @@ function onClock() {
     pulls: (repo, numbers) => new Promise((ok, fail) => t.pulls.push({ repo, numbers, answer: (told) => (told ? ok(told) : fail(new Error("no route"))) })),
     now: () => t.ms,
     inbox: async () => ({ items: (t.inboxes++, []) }),
-    fetch: (repo) => new Promise((ok, fail) => t.asked.push({ repo, answer: (problem) => (problem ? fail(new Error(problem)) : ok({ issues: [], whole: true, closedSince: null })) })),
+    fetch: (repo) => new Promise((ok, fail) => t.asked.push({ repo, answer: (problem, passes = false) => (problem ? fail(Object.assign(new Error(problem), { passes })) : ok({ issues: [], whole: true, closedSince: null })) })),
+    ...more,
   });
   const list = async () => {
     await new Promise((ok) => setImmediate(ok));
@@ -275,6 +277,44 @@ test("when GitHub fails later, the earlier list stays, with the time it is from 
     ["own", [], "2026-12-25T10:00:00.000Z", "no route"],
     ["sia", [], "2026-12-25T10:01:00.000Z", null],
   ]);
+});
+
+test("a way to GitHub that breaks is tried again within seconds, and is news only when it stays broken", async () => {
+  const { t, list } = onClock({ again: [1, 1, 1] });
+  const own = async () => (({ at, error }) => [at, error])((await list()).find((p) => p.id === "own"));
+  /** The nth question about that repository, once it is asked. */
+  const question = async (n) => {
+    for (const end = Date.now() + 5_000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 1))) {
+      const asked = t.asked.filter((a) => a.repo === "Me/Own");
+      if (asked.length === n) return asked[n - 1];
+    }
+    assert.fail(`it was not asked ${n} times`);
+  };
+  await list();
+  for (const n of [1, 2]) {
+    (await question(n)).answer("no route", true);
+    assert.deepEqual(await own(), [null, null], "a hiccup is no news");
+  }
+  (await question(3)).answer();
+  assert.deepEqual(await own(), ["2026-12-25T10:00:00.000Z", null]);
+  t.ms += 60_000;
+  await list();
+  for (const n of [4, 5, 6, 7]) (await question(n)).answer("no route", true);
+  assert.deepEqual(await own(), ["2026-12-25T10:00:00.000Z", "no route"], "four times is news, and the earlier list stays");
+  t.ms += 60_000;
+  await list();
+  (await question(8)).answer("no such repository");
+  assert.deepEqual(await own(), ["2026-12-25T10:00:00.000Z", "no such repository"], "GitHub's own answer is said at once");
+});
+
+test("a broken way to GitHub is named in plain words, and is told apart from an answer of GitHub", async () => {
+  const why = (error) => {
+    put(join(BIN.gh, "gh-script.json"), { repos: { "me/own": { error } } });
+    return fetchIssues("me/own", { PATH: [BIN.gh, BIN.node, "/usr/bin", "/bin"].join(":") }).then(assert.fail, (e) => [e.message, e.passes]);
+  };
+  assert.deepEqual(await why('Post "https://api.github.com/graphql": EOF'), ["GitHub could not be reached (EOF)", true]);
+  assert.deepEqual(await why("HTTP 502: Bad Gateway (https://api.github.com/graphql)"), ["HTTP 502: Bad Gateway (https://api.github.com/graphql)", true]);
+  assert.deepEqual(await why("gh: Could not resolve to a Repository with the name 'me/own'."), ["gh: Could not resolve to a Repository with the name 'me/own'.", false]);
 });
 
 test("a merged pull request is asked about once, an open or closed one again after a minute, and no answer changes nothing", async () => {

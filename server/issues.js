@@ -2,6 +2,7 @@
 // and at most once a minute for each repository. What the home holds is read again on every ask.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as rest } from "node:timers/promises";
 import { homeIssues, orderName, projectIssues, runsByOrder } from "../src/issues.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { OLD_SIA } from "../src/waiting.js";
@@ -9,6 +10,7 @@ import { fetchDigest, fetchIssues, fetchPulls } from "./github.js";
 import { digestOf, readInbox } from "./inbox.js";
 
 const REST_MS = 60 * 1000;
+const AGAIN_MS = [1000, 3000, 6000]; // the waits of SIA's Kernel, before it says that GitHub could not be read
 const INBOX_REST_MS = 10 * 1000;
 const PULLS_MAX = 100; // in one question
 const NEVER = -Infinity;
@@ -84,10 +86,23 @@ const NO_REPO = { ...NOTHING, error: "The home's settings do not say where these
  *   nameOf(queue, digest)      SIA's name for the newest issue with that text in the home's own list, or null
  *   sooner(repo), sooner()     something was just done there, or anywhere, so the next list asks again without the rest
  */
-export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetchDigest, pulls: askPulls = fetchPulls, inbox: askInbox = readInbox, now = Date.now }) {
+export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetchDigest, pulls: askPulls = fetchPulls, inbox: askInbox = readInbox, now = Date.now, again = AGAIN_MS }) {
   const repos = new Map(); // repo -> { list, next: when it may be asked again, asking }
   const left = new Map(); // the same with `known`, what became of its pull requests by their number
   let inbox = { next: NEVER, answer: null, at: null };
+
+  /** Asks GitHub, and once more after each wait while it fails in a way that passes. So a hiccup is no news on the page. */
+  async function patiently(ask) {
+    for (const ms of again) {
+      try {
+        return await ask();
+      } catch (e) {
+        if (!e.passes) throw e;
+        await rest(ms, null, { ref: false });
+      }
+    }
+    return ask();
+  }
 
   function gitHubList(repo) {
     const r = repos.get(repo) ?? { list: NOTHING, next: NEVER, asking: false };
@@ -95,7 +110,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
     if (!r.asking && now() >= r.next) {
       const at = new Date(now()).toISOString();
       Object.assign(r, { asking: true, next: now() + REST_MS });
-      fetch(repo, env)
+      patiently(() => fetch(repo, env))
         .then((read) => (r.list = { ...read, at, error: null }))
         .catch((e) => (r.list = { ...r.list, error: e.message }))
         .finally(() => (r.asking = false));
@@ -112,7 +127,7 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
       const open = [...numbers].filter((n) => r.known[n]?.state !== "merged").sort((a, b) => b - a).slice(0, PULLS_MAX);
       if (open.length && !r.asking && now() >= r.next) {
         Object.assign(r, { asking: true, next: now() + REST_MS });
-        askPulls(repo, open, env)
+        patiently(() => askPulls(repo, open, env))
           .then((told) => Object.assign(r.known, told))
           .catch(() => {}) // the page says that it does not know
           .finally(() => (r.asking = false));
