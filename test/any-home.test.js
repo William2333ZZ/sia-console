@@ -106,6 +106,13 @@ test("the leader on such a home is told where Orders can go, and its card is fil
   assert.match((await say(s, "note this")).proposals[0].reason, /no goal repository/);
 });
 
+test("half an emoji in a card of the leader is “�” in the Order that the home keeps", async () => {
+  fresh({ reply: block({ kind: "order", repo: "my-app", title: "Moods \ud83d", body: "What: moods \ud83d" }) });
+  const s = await boot(LOCAL), [card] = (await say(s, "Add moods")).proposals;
+  assert.equal((await post(s.port, `/api/proposals/${card.id}/file`)).json().proposal.status, "filed");
+  assert.deepEqual(siaOrders().map((o) => [o.title, o.body]), [["Moods \ufffd", "What: moods \ufffd"]]);
+});
+
 test("a home on GitHub: an Order goes to the repository SIA reads, with the project's label; nothing goes to a place the home no longer names", async () => {
   fresh({ reply: block({ kind: "order", repo: "my-app", title: "t", body: "b" }) });
   const s = await boot(GITHUB);
