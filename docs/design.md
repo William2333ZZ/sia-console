@@ -442,6 +442,10 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
   All.
 - An item with `"damaged": true` is a record that SIA could not read. It is shown with SIA's text and nothing to answer it with, and
   the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
+- `advice` has what SIA would answer to what waits: `{item, order, answer, why, alone, at}`. With an `item` it is about that item. Without one
+  it is about an Order that waits for a yes, such as one that failed: yes is `sia approve`, no is `sia order drop`. `why` is an agent's
+  text. `alone` says why the person has to look at this one themselves, or is `""`. It is in no digest, so an answer still counts when SIA
+  changes its mind. An older SIA has no such list, and an entry of another form is an error like any other.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
 - What cannot be read is in `trouble`, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The page shows the command `sia kernel-pending`.
@@ -500,6 +504,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // first and the second of the options, and SIA asks for a reason to reject. []: it takes no
                                         // answer. starts: a yes starts the work, and a no ends it
       "pull": null },                   // { name, url } of a pull request left to the person
+    "advice": null,                     // { answer, why, alone, at }: what SIA would answer, "yes" or "no", as in "The inbox". Only of what waits for
+                                        // the person or is suggested. null: SIA advises nothing
     "waitsFor": null,                   // why an approved one is not taken yet
     "from": { "who": "sia", "why": "…", "says": null, "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with
                                       // their name. why: how SIA came to it. says: the `## Why` that an issue SIA chose itself begins with
@@ -661,6 +667,25 @@ command that the server runs for it, with an argument list and never a shell.
   Run that stands part-way is no approval.
 - `ask` answers with SIA's name for the new Order, as `order`. When it was filed and not approved, the answer is an error that says so.
 
+### Following SIA's advice
+
+To follow the advice on an issue is one of the moves above, never a move of its own. `following()` in `src/buttons.js` says which:
+
+| What waits | SIA would say yes | SIA would say no |
+|---|---|---|
+| An item that takes a verdict | `answer` with the first option | `answer` with the second one and the reason |
+| One that failed | `retry` | `drop` with the reason |
+| A suggestion | `accept` | `dismiss` with the reason |
+
+- **The reason of a no is SIA's own and says so**: `As SIA advised: …`. For a reason of the person's own, the page of the issue has
+  "Say No With Your Own Reason…".
+- **A click counts only for the advice that the button showed** (`data-text`), as well as for the question (`sawOf()`). A menu can stay open while SIA
+  changes its mind.
+- **`together()` says what can be followed at once**: `here` with a click, and `there` with a command in a terminal, which is a yes that is in no
+  `can`. What has `alone` is in neither, nor is a question that wants words. A suggestion is not either, as it does not stand under "Waiting for You".
+- **The sheet keeps what it showed when it opened** (`toFollow()` in `src/over.js`). A thing that is gone, asks something else or has other advice by
+  now drops out of it. A new one does not come in, because nobody has read it.
+
 ### The life of a move
 
 ```
@@ -674,6 +699,9 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 
 - `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
   have and what the server would refuse for its text. An issue takes one move at a time.
+- "Follow SIA on 4" makes four moves with one click. Each is checked and sent by itself, and when SIA refuses one, the others go on. The notice has one
+  Undo for all of them, until the first one is sent. It takes back all or none. When one of them can no longer be done at the click, it is
+  left out and the notice counts it.
 - Undo takes back the one move that its notice names, as long as that was not sent, and is `false` after that. Then the notice has no
   Undo any more. `pause` and `unpause` are sent at once, so they have none, and the banner of a pause has Start Again.
 - Moves are sent one after the other. `flush()` is for a page that closes: it sends at once what still waits, in requests that outlive

@@ -47,7 +47,7 @@ Then open the link that it prints.
 
 | View | What is on it |
 |---|---|
-| Today | What waits for you, with its answers. Then what is in work, what SIA decided alone, and what is new since you were last here. |
+| Today | What waits for you, with what SIA would answer and why. Then what is in work, what SIA decided alone, and what is new since you were last here. |
 | Up Next | What SIA does next, in order, and what it suggests. |
 | Lines | Each Line with its stations: which issue is at which one, what comes next and what came off. |
 | A Line | How its last issues did, the last hours at each station, how long each one usually takes, and what did not pass there. |
@@ -57,6 +57,10 @@ Then open the link that it prints.
 Click, and it is done: a line says what you did, and for nine seconds Undo takes it back. Then it goes to SIA. What SIA does not
 take stays on the page with the reason and your words, until you try again or put it away. What you wrote and did not send stays too,
 also when SIA asks something else by then, or when you load the page again.
+
+**Follow SIA on 4…**, above what waits for you, lists what SIA would answer to each thing and why. Take out the tick where you see it
+differently, and one more click answers the rest. Where SIA wants you to look yourself, it says so and leaves that one out. An older SIA
+advises nothing, and then there is no such button.
 
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you

@@ -1,6 +1,6 @@
 ---
 name: SIA
-description: "A work app for one person who follows several projects. A quiet window: ink with violet in it for what is read and pressed, hairlines and fills made of that same ink, a colour for each station from blue at the start of a Line to magenta at its end, one amber lamp for what waits, and a serif name in violet that SIA puts under what it decided alone."
+description: "A work app for one person who follows several projects. A quiet window: ink with violet in it for what is read and pressed, hairlines and fills made of that same ink, a colour for each station from blue at the start of a Line to magenta at its end, one amber lamp for what waits, and a serif name in violet that SIA puts under what it decided alone and what it advises."
 
 colors:
   canvas: "#ffffff"
@@ -141,6 +141,9 @@ components:
   signature: { textColor: "{colors.violet}", typography: "{typography.signature}" }
   focus: { borderColor: "{colors.ink}" }
   tick: { textColor: "{colors.ok}" }
+  pick: { typography: "{typography.body}", rounded: "{rounded.sm}", height: "{size.control}" }
+  pick-mark: { borderColor: "{colors.edge}", rounded: "{rounded.xs}", size: "{size.icon}" }
+  pick-mark-on: { backgroundColor: "{colors.ink}", textColor: "{colors.canvas}" }
   track: { backgroundColor: "{colors.fill-2}", height: "{spacing.xs}" }
   lamp: { backgroundColor: "{colors.canvas}", borderColor: "{colors.edge}", rounded: "{rounded.full}", size: "{size.icon}" }
   lamp-busy: { backgroundColor: "{colors.way-1}" }
@@ -164,7 +167,7 @@ SIA is opened for three minutes, many times a day. The person decides what waits
 
 SIA is a factory. An issue passes the stations of a Line, one after the other, and comes out as a finished change. A station says what it does and what is on it. It has no face and no temper. SIA itself does the rest: it proposes, starts, puts changes in and asks.
 
-Two things make this window known. A station that stands still for the person has a lit lamp. And under what SIA decided alone stands its name, in its serif, as under a letter.
+Two things make this window known. A station that stands still for the person has a lit lamp. And under what SIA decided alone, and under what it advises, stands its name, in its serif, as under a letter.
 
 ## Colors
 
@@ -172,7 +175,7 @@ Each colour says one thing, and a symbol, a word or a shape beside it says the s
 
 `ink` is for what the person reads and presses. It has violet in it, and hairlines, fills and secondary text are the same ink, thinner. It fills the one likely action of a view and the chosen line of a menu, it is the line of now in the hours, and it goes around what has the focus, 2 px wide. A word that can be clicked inside other text has a thin line under it. In a list the whole row can be clicked, and nothing marks it.
 
-`violet` is SIA itself: its name, the line under what it would put into a text, and `violet-soft` as the ground there and under the answer that sets it to work.
+`violet` is SIA itself: its name, the line under what it would put into a text, and `violet-soft` as the ground there and under the answer that sets it to work. Where SIA advises an answer, that ground is under this one alone.
 
 `way-1` to `way-7` say which station it is. The hue goes from blue over indigo and violet to magenta, step by step from the first station to the last. A station gets its step from its place and never from its name: the first has 1, the last has 7, and those between share out the rest. Up to seven stations each have a colour of their own. On a longer Line neighbours share a step, and the name tells them apart: the 13th of twenty has step 5. The steps stop before red and never come near amber or green, so no station can look like something that waits, failed or is finished. A station has its colour wherever it is shown: the lamp and the card on the floor, the hours, the bars under "Usually", the small track, and the way of an issue. The full colour, with `canvas` as text, is for what runs now. Its pale one, mixed in `tokens.css` as `--pale`, lies under what is past in the hours, with a thin edge in the full colour, and under a card on the floor, whose lamp has the full one. Where the station is not known it is grey.
 
@@ -208,13 +211,15 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 
 ## Components
 
-- **Button.** A quiet fill. One per view is `button-solid`, in ink, and none where SIA knows too little to push towards a yes. While a card asks for words, its own button is the filled one and the one behind it is quiet. `button-plain` has a thin edge and no fill, and is for the least likely action. A key is never written on a button. It stands in the tooltip and in the menu.
+- **Button.** A quiet fill. One per view is `button-solid`, in ink, and none where SIA knows too little to push towards a yes. On Today it is Follow SIA where two or more can be followed together, and else Go Through. While a card asks for words, its own button is the filled one and the one behind it is quiet. `button-plain` has a thin edge and no fill, and is for the least likely action. A key is never written on a button. It stands in the tooltip and in the menu.
 - **Row.** The whole row opens the issue. Its buttons act at once and can be undone. An answer stands in a row only when the row shows all that it depends on. Else the row shows the first sentence and opens the issue, and so do the keys.
-- **Signature.** In a list: what was decided, the reason, the name, the way back. In a row: the name alone, which opens the reason. Taken back, a line goes through the name.
+- **Advice.** What SIA would answer to something that waits, and why: "SIA would say yes." and its reason, one or two sentences in SIA's own words. It is the plainest text there is about the thing, so in a row it leads, whole, and what the row says else is one small line under it. The row then has one button for an answer, the one that follows SIA, and "Look at It". On the page of the issue the advice stands right above the choices with the signature under it, and the choice that follows it says so. Where SIA wants a look of the person's own, the row says why and only opens.
+- **Follow SIA.** The sheet for several at once, first those with a yes, then those with a no. A row is the reason and under it the question, with a tick that can be taken out. All of the row is the control. What only a terminal takes stands apart, without a tick, over one block of commands. The button at the end says how many it sends. What changed since the sheet opened goes from it, and nothing new comes in.
+- **Signature.** In a list: what was decided, the reason, the name, the way back. In a row: the name alone, which opens the reason. Taken back, a line goes through the name. Under advice: the name, and when SIA said it.
 - **Verdict.** A symbol, a few words, one sentence behind them. The proof of a finished change is a column of these: first what is left open and what is not known, then what speaks for it.
-- **Notice.** What was just done, the name of the issue as a link, and Undo until it is sent. It floats at the bottom. On a phone it would cover the proof of the next issue, so there it stands above it in the page until the person goes on. A phone gets no hints about keys.
+- **Notice.** What was just done, the name of the issue as a link, and Undo until it is sent. For several at once it says how many, and one Undo takes back all of them. It floats at the bottom. On a phone it would cover the proof of the next issue, so there it stands above it in the page until the person goes on. A phone gets no hints about keys.
 - **State.** A symbol and a word, never a colour alone.
-- **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. The button that opens it ends with "…".
+- **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. Several commands stand in one block, each on a line of its own. The button that opens it ends with "…".
 - **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. Words to a question that is gone stand there in a field, with Copy. When more than three things could not be read, two are shown and the rest is asked for.
 - **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button. Where nobody asks for the words any more, the banner still has them.
 - **Line on the floor.** One track with a lamp for each station. The track itself has no colour: only a lamp has one, where something is. What is up next stands at its start, and what came off it since yesterday at its end, each with a number and one title. The number at the end is `ok` once something came off. The name of the Line opens its page. A Line with nothing on it is one row, which says when the last issue came off it. A long name takes more rows above the track, and all names of a Line end on the same row, so that the track stays straight.
