@@ -115,10 +115,10 @@ export const connect = (s) => sheet("connect", "Connect a Project", `<div class=
 export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept, and nothing goes on by itself. Work goes on when you start SIA again in a terminal:</p>${typed(sia(s, "serve"))}</div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
 
 // ---- Menus. What they hold is fixed when they open, so nothing moves under the pointer.
-const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" class="${x.bad ? "bad" : ""}" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);
+const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);
 const carries = (about) => Object.entries(about ?? {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
 const menu = (name, items, head = "") => `<div role="menu" aria-label="${esc(name)}" tabindex="-1">${head}${items.map(item).join("")}</div>`;
-const moveItem = (i, keys) => (m) => ({ label: inline(m.label), act: m.act, key: keys && m.key, bad: m.bad, data: `${on(i)} data-text="${esc(m.text ?? "")}" ${m.url ? `data-url="${esc(m.url)}"` : ""}` });
+const moveItem = (i, keys) => (m) => ({ label: inline(m.label), act: m.act, key: keys && m.key, data: `${on(i)} data-text="${esc(m.text ?? "")}" ${m.url ? `data-url="${esc(m.url)}"` : ""}` });
 
 const card = (title, inside, kind = "") => `<div class="card ${kind}" role="dialog" aria-label="${title}"><h2>${title}</h2>${inside}</div>`;
 /** A few words of the person, beside what they are about. */

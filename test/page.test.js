@@ -184,6 +184,13 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("an issue that takes longer than usual says so on its page, and it can be seen there", async () => {
+    const before = [21, 22, 23, 24, 25].map((n) => run(n, n, "succeeded", { ...visits(["implement", 210, 205], ["review", 205, 200], ["check", 200, 199], ["land", 199, 198]), ended: ago(198) }));
+    const p = await open({ lines: LINES, config: TWO, runs: [...before, run(2, 2, "running", { ...visits(["implement", 40]), ended: null })], hash: "#/i/%232" });
+    await p.sees("Longer than usual");
+    assert.ok(await p.evaluate(`[...document.querySelectorAll("main *")].find((e) => !e.children.length && e.textContent === "Longer than usual").checkVisibility({ opacityProperty: true })`));
+  });
+
   it("the Lines: an issue stands at its station; a click or Enter opens a Line and the issue, Escape goes back; the wish for a Line names it", async () => {
     const p = await open({ lines: LINES, config: TWO, runs: WORK, hash: "#/lines" });
     assert.match(await p.until(`document.querySelector(".stop.busy.lit")?.innerText`), /Implement\s+1 waits for you\s+Order 5\s+Question/);

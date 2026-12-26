@@ -49,7 +49,7 @@ function strays(s, ui) {
     return one(`d${saw}`, "question", `<b>What you wrote was not sent.</b> It was for “${inline(d.asks)}”${d.name ? ` on ${inline(d.name)}` : ""}, which does not wait for you any more.${ownField("", saw, d.text, { more: `aria-label="What you wrote"` })}`, `<span class="acts">${button("Copy", "copy", { data, name: "Copy what you wrote" })}${button("Put Away", "wordsGone", { kind: "plain", data })}</span>`); }).join("");
 }
 /** It has a key, as all that comes and goes above a view: without one, morph.js would build the view anew, and what a person opened in it would close. */
-const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym)}<span>${text}</span>${act}</div>`;
+const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym, `k-${sym}`)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
@@ -75,7 +75,7 @@ export function shell(s, ui) {
   const tabs = (kind) => `<nav class="tabs ${kind}" aria-label="Main">${PLACES.map(([hash, label, sym, x]) => `<a href="${hash}" ${isHere(r, x) ? `aria-current="page"` : ""}>${kind === "low" ? icon(sym) : ""}<span>${label}</span>${x === "" ? badge(w, "wait for you") : ""}</a>`).join("")}</nav>`;
   const toggle = has && room !== "phone" ? tool("sidebar", "side", ui.side ? "Hide Sidebar" : "Show Sidebar", { key: "⌃⌘S", kind: "plain" }) : "";
   const [backName, backHash] = (v.back && (ui.behind ?? v.back)) || [], backTo = v.back ? `<button type="button" class="btn tool plain" data-do="back0" data-go="${esc(backHash)}" aria-label="Back to ${esc(backName)}" data-tip="Back to ${esc(backName)}" data-keyhint="Esc">${icon("back")}</button>` : "";
-  const name = !v.own && mac ? `<div class="title"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<small>${v.sub}</small>` : ""}</div>` : v.own || room === "phone" ? `<span class="late" aria-hidden="true">${esc(v.title)}</span>` : "";
+  const name = !v.own && mac ? `<div class="title"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<small>${v.sub}</small>` : ""}</div>` : v.own || room === "phone" ? `<span class="barname" aria-hidden="true">${esc(v.title)}</span>` : "";
   const menu = tool("more", "app", "More", { kind: "plain", data: `data-anchor="app" aria-haspopup="menu"` });
   const reach = !has ? menu : r.view === "i" && !mac ? "" : `${room === "phone" ? "" : tool("find", "find", "Find", { key: "⌘K", kind: "plain" })}${!asks ? "" : mac && r.view !== "i" ? button(`${icon("plus")}Ask for Something…`, "ask", { tip: "Say what you want", key: "N" }) : tool("plus", "ask", "Ask for Something", { key: "N", kind: "plain" })}${room === "phone" ? menu : ""}`;
   return `<a class="skip" href="#main" data-do="skip">To the content</a>

@@ -1,52 +1,64 @@
 ---
 name: SIA
-description: "A work app for one person who follows several projects. A quiet window in one hue: ink with violet in it, hairlines and fills made of that same ink, one violet for what can be done, one lamp for what waits, and a serif name that SIA puts under what it decided alone."
+description: "A work app for one person who follows several projects. A quiet window: ink with violet in it for what is read and pressed, hairlines and fills made of that same ink, a colour for each station from blue at the start of a Line to magenta at its end, one amber lamp for what waits, and a serif name in violet that SIA puts under what it decided alone."
 
 colors:
   canvas: "#ffffff"
-  canvas-dark: "#17151f"
-  ground: "#f3f2f8"
-  ground-dark: "#0f0e15"
-  group: "#f3f2f8"
-  group-dark: "#221f2d"
+  canvas-dark: "#0e0b1c"
+  ground: "#f4f2fe"
+  ground-dark: "#080614"
+  group: "#f4f2fe"
+  group-dark: "#19162d"
   raised: "#ffffff"
-  raised-dark: "#242131"
+  raised-dark: "#211d38"
   knob: "#ffffff"
-  knob-dark: "#3b374c"
-  glass: "#f7f6fbe0"
-  glass-dark: "#1e1b29e0"
-  ink: "#1b1838"
-  ink-dark: "#f3f1fb"
-  ink-2: "#5b5872"
-  ink-2-dark: "#aaa6bd"
-  hairline: "#1b18381f"
-  hairline-dark: "#f3f1fb24"
-  edge: "#1b183880"
-  edge-dark: "#f3f1fb80"
-  fill: "#1b18380f"
-  fill-dark: "#f3f1fb14"
-  fill-2: "#1b18381c"
-  fill-2-dark: "#f3f1fb26"
-  accent: "#5a45f0"
-  accent-dark: "#6a57f2"
-  on-accent: "#ffffff"
-  on-accent-dark: "#ffffff"
-  violet: "#4f3bdc"
-  violet-dark: "#a99dff"
-  violet-soft: "#efecfe"
-  violet-soft-dark: "#2e2850"
-  wait: "#9a4a00"
-  wait-dark: "#ffa757"
-  wait-soft: "#fdf0df"
-  wait-soft-dark: "#3a2a17"
-  bad: "#b8233a"
-  bad-dark: "#ff8f96"
-  ok: "#17724a"
-  ok-dark: "#64cf9a"
-  veil: "#1b18384d"
-  veil-dark: "#00000080"
-  ring: "#5a45f0"
-  ring-dark: "#a99dff"
+  knob-dark: "#343052"
+  glass: "#f7f5fee0"
+  glass-dark: "#151228e0"
+  ink: "#1b0c51"
+  ink-dark: "#ebe9f9"
+  ink-2: "#565473"
+  ink-2-dark: "#b0adcc"
+  hairline: "#3b2b9c24"
+  hairline-dark: "#cfc6ff24"
+  edge: "#3b2b9c96"
+  edge-dark: "#cfc6ff80"
+  fill: "#3b2b9c12"
+  fill-dark: "#cfc6ff14"
+  fill-2: "#3b2b9c1a"
+  fill-2-dark: "#cfc6ff26"
+  violet: "#573bee"
+  violet-dark: "#af9dff"
+  violet-soft: "#e5e3ff"
+  violet-soft-dark: "#2a2252"
+  way-1: "#0073ca"
+  way-1-dark: "#83bbff"
+  way-2: "#3050ff"
+  way-2-dark: "#89a6fe"
+  way-3: "#6333f3"
+  way-3-dark: "#948dfe"
+  way-4: "#800ddc"
+  way-4-dark: "#a76bfe"
+  way-5: "#a002c7"
+  way-5-dark: "#c645f8"
+  way-6: "#bb02aa"
+  way-6-dark: "#d92fd3"
+  way-7: "#d2008b"
+  way-7-dark: "#e70ca9"
+  wait: "#a25101"
+  wait-dark: "#feb344"
+  wait-edge: "#d07105"
+  wait-edge-dark: "#feb344"
+  lamp: "#ffb33b"
+  lamp-dark: "#feb344"
+  wait-soft: "#fff8e7"
+  wait-soft-dark: "#2a1a1e"
+  bad: "#960018"
+  bad-dark: "#fe7680"
+  ok: "#00593d"
+  ok-dark: "#4fe9b4"
+  veil: "#1b0c514d"
+  veil-dark: "#00000090"
 
 typography:
   view: { fontSize: 15px, lineHeight: 20px, fontWeight: 600 }
@@ -110,32 +122,37 @@ size:
 components:
   button: { backgroundColor: "{colors.fill}", textColor: "{colors.ink}", typography: "{typography.strong}", rounded: "{rounded.sm}", height: "{size.control}" }
   button-hover: { backgroundColor: "{colors.fill-2}" }
-  button-solid: { backgroundColor: "{colors.accent}", textColor: "{colors.on-accent}" }
+  button-solid: { backgroundColor: "{colors.ink}", textColor: "{colors.canvas}" }
   button-on-box: { backgroundColor: "{colors.knob}" }
-  button-plain: { textColor: "{colors.violet}" }
+  button-plain: { textColor: "{colors.ink}", borderColor: "{colors.hairline}" }
   row: { typography: "{typography.body}", rounded: "{rounded.sm}" }
-  row-focused: { backgroundColor: "{colors.violet-soft}" }
+  row-focused: { backgroundColor: "{colors.fill}", borderColor: "{colors.ink}" }
+  waiting: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.wait-edge}", rounded: "{rounded.md}" }
+  choice: { backgroundColor: "{colors.violet-soft}", rounded: "{rounded.md}" }
   box: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
+  badge: { backgroundColor: "{colors.lamp}", borderColor: "{colors.wait-edge}", textColor: "{colors.ink}", typography: "{typography.tiny}", rounded: "{rounded.full}" }
+  badge-dark: { textColor: "{colors.canvas}" }
   sidebar: { backgroundColor: "{colors.ground}", rounded: "{rounded.lg}", width: "{size.sidebar}" }
   toolbar: { backgroundColor: "{colors.glass}", height: "{size.toolbar}" }
   menu: { backgroundColor: "{colors.raised}", rounded: "{rounded.md}" }
-  menu-item-hover: { backgroundColor: "{colors.accent}", textColor: "{colors.on-accent}" }
+  menu-item-hover: { backgroundColor: "{colors.ink}", textColor: "{colors.canvas}" }
   sheet: { backgroundColor: "{colors.raised}", rounded: "{rounded.lg}" }
   sheet-phone: { rounded: "{rounded.xl}" }
-  signature: { textColor: "{colors.ink}", typography: "{typography.signature}" }
-  signature-in-row: { textColor: "{colors.violet}" }
-  focus: { borderColor: "{colors.ring}" }
+  signature: { textColor: "{colors.violet}", typography: "{typography.signature}" }
+  focus: { borderColor: "{colors.ink}" }
   tick: { textColor: "{colors.ok}" }
   track: { backgroundColor: "{colors.fill-2}", height: "{spacing.xs}" }
   lamp: { backgroundColor: "{colors.canvas}", borderColor: "{colors.edge}", rounded: "{rounded.full}", size: "{size.icon}" }
-  lamp-busy: { backgroundColor: "{colors.ink-2}" }
-  lamp-lit: { backgroundColor: "{colors.wait}", borderColor: "{colors.wait-soft}" }
-  piece: { backgroundColor: "{colors.fill}", textColor: "{colors.ink}", typography: "{typography.strong}", rounded: "{rounded.sm}" }
-  piece-lit: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.edge}" }
+  lamp-busy: { backgroundColor: "{colors.way-1}" }
+  lamp-lit: { backgroundColor: "{colors.lamp}", borderColor: "{colors.wait-edge}" }
+  piece: { textColor: "{colors.ink}", typography: "{typography.strong}", rounded: "{rounded.sm}" }
+  piece-lit: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.wait-edge}" }
+  piece-still: { backgroundColor: "{colors.fill-2}", borderColor: "{colors.edge}" }
+  piece-failed: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.bad}" }
   hours-row: { height: "{size.control}" }
-  hours-piece: { backgroundColor: "{colors.fill-2}", textColor: "{colors.ink}", typography: "{typography.small}", rounded: "{rounded.xs}" }
-  hours-piece-now: { backgroundColor: "{colors.violet-soft}", textColor: "{colors.violet}", borderColor: "{colors.violet}" }
-  hours-piece-waits: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.edge}" }
+  hours-piece: { borderColor: "{colors.way-1}", textColor: "{colors.ink}", typography: "{typography.small}", rounded: "{rounded.xs}" }
+  hours-piece-now: { backgroundColor: "{colors.way-1}", textColor: "{colors.canvas}" }
+  hours-piece-waits: { backgroundColor: "{colors.wait-soft}", borderColor: "{colors.wait-edge}" }
   quote: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
   command: { backgroundColor: "{colors.fill}", textColor: "{colors.ink}", typography: "{typography.code}", rounded: "{rounded.sm}" }
   banner: { backgroundColor: "{colors.group}", rounded: "{rounded.md}" }
@@ -151,9 +168,15 @@ Two things make this window known. A station that stands still for the person ha
 
 ## Colors
 
-There is one hue. The ink has violet in it, and hairlines, fills and secondary text are the same ink, thinner. `accent` fills the one likely action of a view. `violet` is the same colour for text and symbols. A word in it can always be clicked. A symbol may carry it to say that work goes on, and then the word beside it stays in `ink`. `ring` goes around what has the focus, at full strength and 2 px wide.
+Each colour says one thing, and a symbol, a word or a shape beside it says the same.
 
-Three colours carry a state, always beside a symbol and a word: `wait` for what needs the person, `bad` for what did not work, `ok` for what passed. `wait-soft` lies under an issue that stands still for the person, on the floor and in the hours of a Line, and nowhere else.
+`ink` is for what the person reads and presses. It has violet in it, and hairlines, fills and secondary text are the same ink, thinner. It fills the one likely action of a view and the chosen line of a menu, it is the line of now in the hours, and it goes around what has the focus, 2 px wide. A word that can be clicked inside other text has a thin line under it. In a list the whole row can be clicked, and nothing marks it.
+
+`violet` is SIA itself: its name, the line under what it would put into a text, and `violet-soft` as the ground there and under the answer that sets it to work.
+
+`way-1` to `way-7` say which station it is. The hue goes from blue over indigo and violet to magenta, step by step from the first station to the last. A station gets its step from its place and never from its name: the first has 1, the last has 7, and those between share out the rest. Up to seven stations each have a colour of their own. On a longer Line neighbours share a step, and the name tells them apart: the 13th of twenty has step 5. The steps stop before red and never come near amber or green, so no station can look like something that waits, failed or is finished. A station has its colour wherever it is shown: the lamp and the card on the floor, the hours, the bars under "Usually", the small track, and the way of an issue. The full colour, with `canvas` as text, is for what runs now. Its pale one, mixed in `tokens.css` as `--pale`, lies under what is past in the hours, with a thin edge in the full colour, and under a card on the floor, whose lamp has the full one. Where the station is not known it is grey.
+
+Three colours carry a state. `wait` is the words for what needs the person. `lamp` fills its signs and its numbers, which carry a dark sign on it, `wait-edge` goes around them, and `wait-soft` is the ground under it. Ground and edge are the same wherever something waits: on Today, on the page of a project, on the floor and in the hours. `bad` is for what did not work, and `ok` for what passed or is finished. What stands still has an edge, and what is in work has none and is filled. When all of SIA stands still, no station has its colour.
 
 The page is light or dark as the system is, until the person chooses one of the two in the SIA menu.
 
@@ -185,26 +208,26 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 
 ## Components
 
-- **Button.** A quiet fill. One per view is `button-solid`, and none where SIA knows too little to push towards a yes. While a card asks for words, its own button is the filled one and the one behind it is quiet. `button-plain` has no fill and is for the least likely action. A key is never written on a button. It stands in the tooltip and in the menu.
+- **Button.** A quiet fill. One per view is `button-solid`, in ink, and none where SIA knows too little to push towards a yes. While a card asks for words, its own button is the filled one and the one behind it is quiet. `button-plain` has a thin edge and no fill, and is for the least likely action. A key is never written on a button. It stands in the tooltip and in the menu.
 - **Row.** The whole row opens the issue. Its buttons act at once and can be undone. An answer stands in a row only when the row shows all that it depends on. Else the row shows the first sentence and opens the issue, and so do the keys.
-- **Signature.** In a list: what was decided, the reason, the name, the way back. In a row: the name alone in `violet`, which opens the reason. Taken back, a line goes through the name.
+- **Signature.** In a list: what was decided, the reason, the name, the way back. In a row: the name alone, which opens the reason. Taken back, a line goes through the name.
 - **Verdict.** A symbol, a few words, one sentence behind them. The proof of a finished change is a column of these: first what is left open and what is not known, then what speaks for it.
 - **Notice.** What was just done, the name of the issue as a link, and Undo until it is sent. It floats at the bottom. On a phone it would cover the proof of the next issue, so there it stands above it in the page until the person goes on. A phone gets no hints about keys.
 - **State.** A symbol and a word, never a colour alone.
 - **Command.** What SIA takes only from a terminal: all of the command in fixed-width type on a ground of its own, with Copy beside it. It wraps and is never cut. The button that opens it ends with "…".
 - **Banner.** A word about the whole window, above the view: what could not be read and since when, that SIA is not running, a pause, and what of the person's own did not reach SIA, with Try Again and Put Away. Words to a question that is gone stand there in a field, with Copy. When more than three things could not be read, two are shown and the rest is asked for.
 - **Refusal.** Why a click did nothing stands under the field where the words still are, with the symbol in `bad`. Without a field it stands in a card at the button. Where nobody asks for the words any more, the banner still has them.
-- **Line on the floor.** One track with a lamp for each station. What is up next stands at its start, and what came off it since yesterday at its end, each with a number and one title. The name of the Line opens its page. A Line with nothing on it is one row, which says when the last issue came off it. A long name takes more rows above the track, and all names of a Line end on the same row, so that the track stays straight.
-- **Lamp.** Hollow where nothing is, filled with `ink-2` where something is, `wait` with a glow of `wait-soft` where something stands still for the person. The words beside it say the same.
+- **Line on the floor.** One track with a lamp for each station. The track itself has no colour: only a lamp has one, where something is. What is up next stands at its start, and what came off it since yesterday at its end, each with a number and one title. The number at the end is `ok` once something came off. The name of the Line opens its page. A Line with nothing on it is one row, which says when the last issue came off it. A long name takes more rows above the track, and all names of a Line end on the same row, so that the track stays straight.
+- **Lamp.** Hollow where nothing is, in the colour of the station where something is in work, `lamp` with a ring around it where something stands still for the person. The words beside it say the same.
 - **Piece.** An issue at its station: its title, what happens to it there, its project, and for how long. The project is named only where more than one uses the Line, before the time. When the issue is there once more, the reason stands first: the station that sent it back, or where it failed or was stopped. A time is strong only when it is much longer than usual. More than four at one station are folded.
 - **Record.** One sentence on how the last issues came off a Line: how many went straight through, needed another try, needed an answer, or did not work. Only the first of these is strong. A group with none is left out.
-- **Hours.** The last hour of a Line, or as many as its oldest work needs. A row for each station, a piece as long as the issue was there, and a thin line down to where it went next. The names stand before the rows, in a column as wide as the longest one. When a name has more than 24 letters, and on a phone, each name has a row of its own above its pieces. Nothing lies over a name. The right edge is now, and beside it stands what is on the Line, in the same rows. What went back carries an arrow. Pointing at one shows its whole way. On a phone the pieces carry no words, and what is on the Line follows below as a list. An issue that the hours do not name stands below them as a piece, under its station: "Also at Review". Where many wait at one station, one is named beside it and the count leads to the others.
+- **Hours.** The last hour of a Line, or as many as its oldest work needs. A row for each station, a piece as long as the issue was there, and a thin line down to where it went next. The names stand before the rows, in a column as wide as the longest one. When a name has more than 24 letters, and on a phone, each name has a row of its own above its pieces. Nothing lies over a name. The right edge is now, and beside it stands what is on the Line, in the same rows. A piece has the colour of its station: full while it is in work, pale with a thin edge once it is past. While it stands still for the person it has the ground and the edge of what waits. What went back carries an arrow, and what failed ends with a line in `bad`. Pointing at one shows its whole way. On a phone the pieces carry no words, and what is on the Line follows below as a list. An issue that the hours do not name stands below them as a piece, under its station: "Also at Review". Where many wait at one station, one is named beside it and the count leads to the others.
 - **How far.** For a goal that has conditions: how many of them are met, as one large line under the goal's words, and a sentence on the rest. No bar and no percentage: the conditions differ in weight, so a length would claim a distance that nobody knows. A goal without conditions says nothing here, and a list that cannot be read is "Not Known How Far It Is".
 - **Condition.** What is to be so, two lines of what is in the way (three on a phone), and beside them what can change it: the issue, where that stands and its title as a link, that no issue is for it, or that only real use shows it. The heading above says how these conditions stand, so a row has no sign for that. First what is not met, then what SIA cannot tell. A row opens where it stands, with all that the last check showed and how to check it. What is met is folded, by the parts of the goal.
 - **Way.** The stations of an issue from top to bottom, with the time at each visit, whether it went back and when it passed: "Passed at the second try."
 - **Stations.** A row for each: what it does, its usual time with a bar, how many passed at the first try, and what did not pass lately. A column that has nothing to say is not there.
 - **Ask for a Change to This Line….** A quiet button above the stations, below them on a phone. Its sheet says that the wish is for SIA itself and which Line makes the change. It becomes an issue like any other, and its title names the Line.
-- **Change.** What a yes changes in a text: all of the text, line by line and as it was written, its marks too. What comes in has the ground `fill-2`, what goes out a line through it, and what stays is `ink-2`, its headings `t-strong`. "Put in" or "Taken out" stands in the margin, or in a small frame at the words. An empty line, blanks and a sign that nobody can see have no ink of their own, so a frame says what they are. No text can draw a frame. A button may stand over lines that stay, only where SIA says so, and it says how many it holds. The reason above it folds after four lines.
+- **Change.** What a yes changes in a text: all of the text, line by line and as it was written, its marks too. What comes in has a line in `violet` under it and the ground `violet-soft`, what goes out a line through it, and what stays is `ink-2`, its headings `t-strong`. "Put in" or "Taken out" stands in the margin, or in a small frame at the words. An empty line, blanks and a sign that nobody can see have no ink of their own, so a frame says what they are. No text can draw a frame. A button may stand over lines that stay, only where SIA says so, and it says how many it holds. The reason above it folds after four lines.
 - **Quote.** What SIA only quotes stands on a ground of its own with a line around it, so that it cannot pass for the words of SIA.
 
 ## Do's and Don'ts
