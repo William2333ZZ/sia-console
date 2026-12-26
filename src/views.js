@@ -133,13 +133,14 @@ export function projectPage(s, ui, id) {
   const asked = needsYou(s, id), past = done(s, id), gone = s.issues.filter((i) => i.project === id && i.state === "dropped"), alone = s.decided.filter((d) => d.project === id);
   const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (get, st, most = 99) => list([cut(ui, `${st}${id}`, rows(get(s, id), st), most)].filter(Boolean));
   const facts = asked.length ? `${waits(`${waitWords(asked.length, "issue")}.`)} ` : "", bare = !s.issues.some((i) => i.project === id);
-  const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`));
+  const first = bare && p.whole !== null && !p.closed && may(p, "ask"); // right after it was connected, the next step is to ask for something
+  const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`)), noGoal = goal && `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>`;
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
     body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>
-      ${goal ? `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>` : ""}${howFar(s, p)}<div class="goalmeta"><span>${facts}${p.closed ? "" : levelSays(p)}</span></div></div>
+      ${first ? "" : noGoal}${howFar(s, p)}<div class="goalmeta"><span>${facts}${p.closed ? "" : levelSays(p)}</span></div></div>
     <div class="cols"><div class="head">
       ${closedCard(s, p)}${sec("Waiting for You", of(needsYou, "needs"), { kind: "waiting" })}${conditions(s, ui, p)}${sec("In Work", of(working, "working"))}${sec("Up Next", of(queued, "queued"))}${sec("Suggested", of(suggested, "suggested", 5))}
-      ${!bare ? "" : `<p class="none">${p.whole === null ? "Its issues could not be read." : `Nothing here yet.${may(p, "ask") ? " Ask for something, and it stands here." : ""}`}</p>`}
+      ${first ? `<div class="invite"><p>Nothing here yet. Ask for something, and it stands here.</p>${button("Ask for Something…", "ask", { kind: "solid" })}</div>${noGoal && disclose(`goal${id}`, "Give It a Goal", "", noGoal)}` : !bare ? "" : `<p class="none">${p.whole === null ? "Its issues could not be read." : `Nothing here yet.${may(p, "ask") ? " Ask for something, and it stands here." : ""}`}</p>`}
       ${past.length ? disclose(`done${id}`, "Done", p.closedSince ? `${past.length} since ${day(p.closedSince)}` : past.length, list(rows(past, "done"))) : ""}${gone.length ? disclose(`gone${id}`, "Dropped", gone.length, list(rows(gone, "dropped"))) : ""}
       ${[!bare && p.whole === null && "Only what SIA works on is here. The other issues could not be read.", p.whole === false && "Only the open issues that changed last are here.", p.outside && `${many(p.outside, "issue")} ${p.outside === 1 ? "is" : "are"} left out, because SIA does not trust who wrote ${p.outside === 1 ? "it" : "them"}.`].filter(Boolean).map((x) => `<p class="note">${x}</p>`).join("")}</div>
     <aside>${alone.length ? decided(s, ui, alone, `alone${id}`, false) : ""}${worktrees(s, ui, p)}</aside></div>` };

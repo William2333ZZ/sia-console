@@ -31,7 +31,7 @@ async function begin({ sia = {}, ...more } = {}) {
 test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome here", timeout: 300_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
-  await it("a folder, the one question, the plan, Connect, and the project's own page", async () => {
+  await it("a folder, the one question, the plan, Connect, and the first thing to ask for on the project's own page", async () => {
     const p = await begin();
     await p.choose();
     await p.sees("it needs a check command");
@@ -48,6 +48,9 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual((await p.evaluate("[...titles]")).filter((t) => t !== "my-app" && t !== "Which project should SIA work on?" && t !== "Today"), [], "its page never stands there without the project");
     assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`, `${FOLDER} --check=npm test --json --dry-run`, `${FOLDER} --check=npm test --json --dry-run`, `${FOLDER} --check=npm test --json`]);
     assert.deepEqual(p.projects(), { "my-app": { repo: "local/my-app", branch: "main", check: ["npm", "test"] } });
+    await p.click("main [data-do=ask]");
+    await p.until(`document.activeElement.id === "asktext"`);
+    assert.equal(await p.evaluate(`document.querySelector("[data-in=askProject]").value`), "my-app", "and the first thing can be asked for");
     assert.deepEqual(p.faults, []);
   });
 

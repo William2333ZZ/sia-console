@@ -576,6 +576,18 @@ test("a project: its goal, or the command that gives it one", () => {
   assert.doesNotMatch(itself.html, /project goal/);
 });
 
+test("on the page of a project that has nothing yet the next step is to ask for something, and a goal can wait", () => {
+  const of = (p, issues = [], more = {}) => at(stateOf({ projects: [project("my-app", p)], issues, ...more }), "#/p/my-app"), none = { goal: { text: "", repo: null, groups: [], conditions: [] } };
+  const { html } = of(none), main = html.split("<main")[1];
+  assert.match(button(main, "Ask for Something…"), /class="btn solid" data-do="ask"/);
+  assert.equal(main.split("SIA has no goal for it yet").length, 2, "said once");
+  assert.match(main, /What do you want from my-app\?.*Ask for Something….*<details class="fold" data-key="goalmy-app" ><summary>.*Give It a Goal.*project goal my-app/s);
+  for (const [why, view] of Object.entries({ "it has an issue": of(none, [queued(1)]), "SIA takes none": of({ ...none, closed: PUBLIC }), "it takes no ask": of({ ...none, can: [] }), "its issues could not be read": of({ ...none, whole: null }) })) {
+    assert.equal(button(view.html.split("<main")[1], "Ask for Something…"), null, why);
+    assert.match(view.html, /What do you want from my-app\?.*<div class="invite"><p>SIA has no goal for it yet/s, why);
+  }
+});
+
 test("a project says what it leaves out, and that its issues could not be read", () => {
   const says = (more, issues = [working(5)]) => at(stateOf({ projects: [project("my-app", more)], issues }), "#/p/my-app").says;
   assert.match(says({ outside: 2 }), /2 issues are left out, because SIA does not trust who wrote them/);
