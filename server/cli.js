@@ -23,13 +23,13 @@ function real(path) {
 }
 
 /**
- * What startServer needs: { home, sia, stateDir, port (null: a new one each time), untilUnused (minutes, or null), liveJson, … }, the settings with the command
- * line over them, and `unused`, a line on what in the settings file's folder does not count for this home, or null.
+ * What startServer needs: { home, sia, stateDir, port (null: none named), ports (tried first then, in this order), untilUnused (minutes, or null), liveJson, … },
+ * the settings with the command line over them, and `unused`, a line on what in the settings file's folder does not count for this home, or null.
  * The home is --home, else the settings file's, else SIA_HOME as for `sia` itself. The home the settings file names has its chat
  * and data beside that file; any other gets a folder of its own under homes/.
  */
 export function startOptions(argv, { env, cwd, userHome }) {
-  const { values, positionals } = parseArgs({ args: argv, options: { home: { type: "string" }, sia: { type: "string" }, state: { type: "string" }, port: { type: "string" }, "until-unused": { type: "string" } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args: argv, options: { home: { type: "string" }, sia: { type: "string" }, state: { type: "string" }, port: { type: "string" }, ports: { type: "string" }, "until-unused": { type: "string" } }, allowPositionals: true });
   if (positionals.length) throw new Error(`unexpected "${positionals[0]}". To name a home: npm start -- --home ${shellWord(positionals[0])}`);
   const at = (path) => real(resolve(env.INIT_CWD || cwd, path.replace(/^~(?=\/|$)/, userHome)));
   const base = values.state ? at(values.state) : join(userHome, ".sia-console");
@@ -50,6 +50,7 @@ export function startOptions(argv, { env, cwd, userHome }) {
   }
   const port = values.port === undefined ? null : values.port === "" ? NaN : Number(values.port);
   if (port !== null && !isPort(port)) throw new Error("--port must be a whole number from 0 to 65535");
+  const ports = values.ports === undefined ? [] : keptFor(home, values.ports);
   const untilUnused = values["until-unused"] === undefined ? null : Number(values["until-unused"]);
   if (untilUnused !== null && !(untilUnused > 0 && untilUnused < Infinity)) throw new Error("--until-unused must be a number of minutes, more than 0");
 
@@ -62,10 +63,19 @@ export function startOptions(argv, { env, cwd, userHome }) {
     sia: sia ?? siaBin,
     stateDir,
     port: port ?? settings.port,
+    ports,
     untilUnused,
     liveJson: settings.liveJson ?? join(stateDir, "live.json"),
     unused: unusedLine({ base, home, itsHome, left }),
   };
+}
+
+/** The ports of a range such as "48630-48639", from this home's own place in it on. So a home has the same address at each start, while that is free. */
+function keptFor(home, range) {
+  const [first, last] = (/^(\d{1,5})-(\d{1,5})$/.exec(range) ?? []).slice(1).map(Number), n = last - first + 1;
+  if (!(first > 0 && isPort(last) && n > 0)) throw new Error("--ports must be a range of ports such as 48630-48639");
+  const own = createHash("sha256").update(home).digest().readUInt32BE() % n;
+  return Array.from({ length: n }, (_, k) => first + ((own + k) % n));
 }
 
 /**

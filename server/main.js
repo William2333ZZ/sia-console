@@ -53,6 +53,7 @@ export function allowedRequest({ method, host, origin }, port) {
 }
 
 const NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works.";
+const NEEDS_CLICK = "This page opens only with its link. Click SIA among your apps, and it opens with a link that works."; // no terminal shows the page that a click started
 
 function sameKey(given, key) {
   const [a, b] = [Buffer.from(String(given ?? ""), "latin1"), Buffer.from(key)];
@@ -70,13 +71,13 @@ const answers = (port) =>
   });
 
 /**
- * Listens on `port`, or without one on a random free one, so that each start has an address of its own. A page that an agent put on
- * an earlier address stays there in the browser, and would get the next link. The system's own choice of a free port can be steered
- * by taking many; for the same reason this one gives up after a few tries.
+ * Listens on `port`. Without one it takes the first of `ports` that is free: no agent can listen on those. When none is, it takes a
+ * random free one, so that each start has an address of its own. A page that an agent put on an earlier address stays there in the
+ * browser, and would get the next link. The system's own choice of a free port can be steered by taking many; for the same reason
+ * this one gives up after a few tries.
  */
-async function listen(server, port) {
-  for (let left = port ? 1 : TRIES; left > 0; left--) {
-    const at = port || randomInt(...PORTS);
+async function listen(server, port, ports) {
+  for (const at of port ? [port] : [...ports, ...Array.from({ length: TRIES }, () => randomInt(...PORTS))]) {
     if (await answers(at)) continue;
     const taken = await new Promise((ok, fail) => {
       server.once("error", (e) => (e.code === "EADDRINUSE" ? ok(true) : fail(e)));
@@ -379,7 +380,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (req.headers.host === `localhost:${listenPort}` && path === "/") return res.writeHead(307, { ...HEADERS, Location: `http://127.0.0.1:${listenPort}/` }).end();
     if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "Only requests from this page on this computer are accepted." });
     const page = pageFile(path);
-    if (!page && !sameKey(req.headers[KEY_HEADER.toLowerCase()], key)) return send(res, 401, { error: NEEDS_LINK });
+    if (!page && !sameKey(req.headers[KEY_HEADER.toLowerCase()], key)) return send(res, 401, { error: config.untilUnused ? NEEDS_CLICK : NEEDS_LINK });
     if (!page) use?.used();
     if (path.startsWith("/api/")) return api(req, res, path);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
@@ -397,7 +398,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
       else res.end();
     });
   const server = http.createServer(onRequest);
-  listenPort = await listen(server, config.port);
+  listenPort = await listen(server, config.port, config.ports);
   if (config.exportSeconds > 0) exporter = startExporter({ home, out: config.liveJson, everyMs: config.exportSeconds * 1000, extraArgs: config.exportArgs, env });
   const { promise: unused, resolve: nobodyCame } = Promise.withResolvers();
   if (config.untilUnused) use = whenUnused(config.untilUnused, nobodyCame, every);

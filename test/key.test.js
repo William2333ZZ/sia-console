@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startOptions } from "../server/cli.js";
 import { keyIn } from "../src/key.js";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
@@ -159,6 +160,40 @@ test("each start has an address nobody could name before, and a named port is ke
   const port = portOf(s);
   await s.close();
   assert.equal(portOf(await boot({ argv: ["--port", String(port)] })), port);
+});
+
+test("of the ports that no agent can take, a home has the same one at each start, another while that is taken, and any address when all are", async () => {
+  const root = tempDir();
+  const free = await boot();
+  const from = Math.min(portOf(free), 65533);
+  await free.close();
+  const again = async () => portOf(await boot({ root, argv: ["--ports", `${from}-${from + 2}`] }));
+  const kept = (port) => port >= from && port <= from + 2;
+
+  const its = await boot({ root, argv: ["--ports", `${from}-${from + 2}`] });
+  assert.ok(kept(portOf(its)), `${portOf(its)} is not from ${from} to ${from + 2}`);
+  await its.close();
+  const back = await boot({ root, argv: ["--ports", `${from}-${from + 2}`] });
+  assert.equal(portOf(back), portOf(its));
+  assert.notEqual(keyOf(back), keyOf(its));
+
+  const [second, third, other] = [await again(), await again(), await again()];
+  assert.ok(kept(second) && kept(third), String([second, third]));
+  assert.equal(new Set([portOf(back), second, third]).size, 3);
+  assert.ok(!kept(other) && other >= 49152, String(other));
+});
+
+test("each home has its own place in a range, and a range that is none is refused", () => {
+  const root = tempDir();
+  const places = ["a", "b", "c", "d"].map((name) => {
+    put(join(root, name, "kernel/config.json"), {});
+    const { ports } = startOptions(["--home", join(root, name), "--state", join(root, "state"), "--ports", "1000-1999"], { env: {}, cwd: root, userHome: root });
+    assert.deepEqual([ports.length, Math.min(...ports), Math.max(...ports), new Set(ports).size], [1000, 1000, 1999, 1000]);
+    return ports[0];
+  });
+  assert.ok(new Set(places).size > 1, String(places));
+  for (const no of ["", "5", "9-5", "0-9", "65000-70000", "a-b", "1-2-3"])
+    assert.throws(() => startOptions(["--home", join(root, "a"), "--state", join(root, "state"), "--ports", no], { env: {}, cwd: root, userHome: root }), /--ports must be a range of ports such as 48630-48639/, no);
 });
 
 test("localhost can be another program's address, so it only leads to the one that cannot", async () => {

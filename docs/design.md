@@ -31,12 +31,16 @@ this computer is not yet the person's.
   port of this computer. `sia open` keeps the link in a file that SIA's sandbox hides from the agents, to show it a second
   time. Whoever opens the link for a person must not put it on a command line, which an agent can read.
 - **The address.** A page that an agent once put on an address can stay there in the browser, as a service worker, and would
-  get the next link opened on it. So each start takes a random free port from 49152 to 65535. It is `127.0.0.1` and not
-  `localhost`, because an agent may answer on the other address of that name, `::1`.
+  get the next link opened on it. So a page is where no agent has been. `sia open` names a range of ports that its sandbox keeps
+  from every agent (`--ports`), and each home takes its own place there, or the next free one. Then the address is the same at each
+  start: a tab that stayed open when the page ended works again once the new link is opened. Without a free one, or without
+  `--ports`, each start takes a random free port from 49152 to 65535. It is `127.0.0.1` and not `localhost`, because an agent may
+  answer on the other address of that name, `::1`.
 - **What a fixed `--port` costs.** The address is then the same at each start. If you ever opened or reloaded it while the
   console was off and an agent was listening there, the agent's page can get the next link and act as you. The start says so.
-- **What stays open.** A page of an agent's that is open in the browser could prepare many addresses ahead and hope that the
-  next start takes one of them. A tab whose page has ended shows whatever is on that address now: close it.
+- **What stays open** where the port is not from such a range: a page of an agent's that is open in the browser could prepare many
+  addresses ahead and hope that the next start takes one of them, and a tab whose page has ended shows whatever is on that address
+  now, so close it.
 
 `npm start` prints the link on its first line, `SIA console: <link>`, and `sia open` reads it there.
 

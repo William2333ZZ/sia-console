@@ -86,7 +86,7 @@ const decided = (s, ui, all, key, name = true) => sec("Decided by SIA Alone", `<
 
 // ---- Before there is something to show.
 /** How to get the page back when its server does not answer. `clicked`: it was opened with a click, and not in a terminal. */
-export const again = ({ clicked }) => clicked ? "Click SIA among your apps to open the page again." : "If you closed it, start it again and open the link that it prints. Each start has a link of its own, so this page then stays closed.";
+export const again = ({ clicked }) => clicked ? "Click SIA among your apps to open the page again." : "If you closed it, start it again and open the link that it prints.";
 /** Nothing was read yet. That says nothing about SIA, so the page says only that. */
 export function unread(s, title) {
   const away = s.trouble.find((t) => t.what === "server");
