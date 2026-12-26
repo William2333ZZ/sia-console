@@ -528,6 +528,33 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.faults, []);
   });
 
+  await it("a wrong folder for a project that SIA works on is no dead end, and never becomes a new project", async () => {
+    const p = await begin({ sia: { tries: { make: { passed: false, says: "No." } } } });
+    await p.plan();
+    await p.click("[data-do=connectNow]");
+    await p.sees("its tests did not pass.");
+    p.does({ onboard: { moved: true }, tries: { make: { passed: false, says: "No." } } });
+    await p.click("dialog [data-do=connectAgain]");
+    await p.sees("that folder is not there any more.");
+    p.does({ onboard: { moved: true, strange: "/Users/ann/Garden" }, tries: { make: { passed: true } } });
+    chooser.does({ path: "/Users/ann/Garden" });
+    await p.click("dialog [data-do=connectFolder]");
+    await p.sees("This is not the folder of my-app");
+    assert.doesNotMatch(await p.says(), /[Aa]nother name/);
+    await p.shut();
+    await p.evaluate(`location.hash = "#/p/my-app"`);
+    await p.click("main [data-do=connectChange]");
+    assert.equal(await p.field(), "make", "closing the sheet frees it");
+    p.does({ onboard: { why: `There is no folder ${FOLDER}.` } });
+    await p.key("Enter");
+    await p.sees(`There is no folder ${FOLDER}.`);
+    p.does({ onboard: { moved: true }, tries: { make: { passed: true } } });
+    chooser.does({ path: "/Users/ann/Moved" });
+    await p.click("dialog [data-do=connectFolder]");
+    await p.sees("The tests of my-app pass.");
+    assert.deepEqual([Object.keys(p.projects()), p.projects()["my-app"].folder, p.faults], [["my-app"], "/Users/ann/Moved", []]);
+  });
+
   await it("what SIA found stands on the project's page after a reload and in a second tab, and goes when they pass", async () => {
     const p = await begin({ sia: { tries: { make: { passed: false, says: "It did not pass.\nNo rule to make a target.", takes: 2000 } } } });
     await p.plan();

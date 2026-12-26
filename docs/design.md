@@ -944,6 +944,8 @@ null | {
   refusal "Change the Command" and "Change the Name" lead back to `asks`.
 - For `needs: "commit"` the page shows the line to type, and "Look Again".
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
+- Of a project that SIA works on, `name`, `commit` and `same` all mean that another folder was chosen, or can have been. So they lead back to
+  `choose`: "This is not the folder of my-app, as far as SIA can see." with SIA's reason and "Choose Its Folder…". Nothing there makes a new project.
 - `needs: "public"` has no button that says the word. The page shows the whole command with `--public`, and the person types it. The page
   goes on by itself once SIA takes issues for that repository, and "Look Again" is for one that was made private.
 - Closing the sheet loses nothing. The next project begins anew once SIA works on this one, or only a terminal can go on.

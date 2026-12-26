@@ -17,7 +17,8 @@
 // no project can have it; `onboard.empty`, a first commit; `onboard.parted`, whether it is the same project; `onboard.public`, the word that everyone may
 // read there, which --public gives. `onboard.head` is the last commit of the person's folder: SIA takes it once it is another one than its copy has.
 // `onboard.moved`: the folder that it was connected from is gone, so the one that is named is the person's own from now on. `onboard.branch` is the branch
-// that the folder is on when it is connected, and `onboard.aside` the one that it is on now.
+// that the folder is on when it is connected, and `onboard.aside` the one that it is on now. `onboard.strange` is a folder that has nothing in common with
+// SIA's copy of the project it is named for.
 // `onboard.behind` adds the note that the two parted, `onboard.why` is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is
 // done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
@@ -108,6 +109,7 @@ function onboard([target, ...options]) {
   if (wrong) return no("check", wrong);
   const word = before?.public === repo || options.includes("--public");
   if (said.public && !word) return no("public", `${repo} is a public repo, so everyone could read what SIA writes there: ${WHAT_IT_WRITES}.`);
+  if (before && folder && target === said.strange) return no("name", `There is a project ${name} already, and ${target} shares no commit with SIA's copy of ${name}, so it looks like another project.`);
   if (said.parted && !options.includes("--same") && !(of("name") && !before)) return no("same", `SIA already has a project named ${name}, whose history parted from this folder's: both start from the same commits, and each has some that the other lacks.`);
   const step = (text, change = false, undo = "", note = false) => ({ text, change, undo: undo && `Undo: ${undo}`, note }), copy = `${argv[1]}/kernel/state/projects/${name}/local.git`;
   const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, branch = before?.branch ?? said.branch ?? "main", another = !before || written(before.check) !== written(check), theirs = (!said.moved && before?.folder) || (folder && target);

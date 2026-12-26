@@ -277,7 +277,24 @@ test("the sheet of a project that SIA works on is about its tests, and asks for 
   const gone = connectAt(unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."));
   assert.match(gone.says, /There is no folder \/home\/me\/my-app\. .*Choose Its Folder… Try Again$/);
   assert.deepEqual(gone.solid, ["Try Again"]);
-  assert.match(connectAt(heard({ ...c, keeps: true }, SAID({ needs: "same", says: "Is it the same?" }))).says, /Is it the same\? It Is the Same Project Change the Command$/);
+  const same = connectAt(heard({ ...c, keeps: true }, SAID({ needs: "same", says: "Is it the same?" })));
+  assert.match(same.says, /Is it the same\? It Is the Same Project Change the Command Choose Its Folder… Try Again$/);
+  assert.doesNotMatch(same.html, /role="alert"/, "that is a question");
+});
+
+test("a folder that is not the one of the project says so and asks for its folder again, and nothing there makes a new project", () => {
+  const c = { ...known({ ...project("my-app"), target: "/home/me/garden" }), keeps: true }, LIKE = "/home/me/garden shares no commit with SIA's copy of my-app, so it looks like another project.";
+  for (const [needs, says, why] of [["name", LIKE, /shares no commit with SIA's copy of my-app/], ["commit", "It is no git repository. First name what it should not read.", /SIA’s copy of my-app has commits, and this folder has none\./]]) {
+    const got = connectAt(heard(c, SAID({ needs, says, command: "cd /home/me/garden && git init" })));
+    assert.match(got.says, /This is not the folder of my-app, as far as SIA can see\. .* Choose Its Folder… Try Again$/);
+    assert.match(got.says, why);
+    assert.doesNotMatch(got.says, /[Aa]nother name|git init|Change It|Connect$/);
+    assert.match(got.html, /role="alert"/);
+    const path = connectAt(heard(c, SAID({ needs, says })), stateOf({ home: { ...stateOf().home, chooser: false } }));
+    assert.match(path.says, /This is not the folder of my-app/);
+    assert.match(path.html, /data-in="connectTarget" .*data-value="\/home\/me\/garden"/, "without a window for choosing, the path stands there to be changed");
+  }
+  assert.equal(isOpen(heard(c, SAID({ needs: "name", says: LIKE }))), false, "so the next click on its page begins anew");
 });
 
 test("what a person wrote for a project comes back when they open the sheet again, and what is over does not", () => {

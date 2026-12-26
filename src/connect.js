@@ -16,8 +16,10 @@ export const begin = (target = "") => ({ of: "", target, gave: { name: "", check
 export const known = ({ id, target, repo }, check = "") => ({ ...begin(target ?? ""), of: id, gave: { name: id, check, same: false }, said: { name: id, repo: repo ?? "", connected: true, steps: [], needs: "", says: "", command: "" } });
 /** What the server is asked with. `keeps`: without the command that the person wrote, so SIA keeps the one that it has. */
 export const given = ({ target, gave, keeps }) => ({ target: meant(target), name: gave.name.trim(), check: keeps ? "" : gave.check.trim(), same: gave.same });
+/** What SIA asks for where a folder is another project than the named one, has no commit, or parted from SIA's copy. Of a project that SIA works on, the question is then which folder is its own. */
+const WHICH = ["name", "commit", "same"];
 /** SIA said this: it asks for something, or refuses what it was given for that, or says why not and the person chooses again, or it has a plan. */
-export const heard = (c, said) => ({ ...c, at: said.needs ? (c.gave[said.needs] ? "refuses" : "asks") : said.says ? "choose" : "plan", said });
+export const heard = (c, said) => ({ ...c, at: said.needs && !(c.of && WHICH.includes(said.needs)) ? (c.gave[said.needs] ? "refuses" : "asks") : said.needs || said.says ? "choose" : "plan", said });
 /** SIA said nothing, and this is why. */
 export const unheard = (c, says) => heard(c, { name: "", repo: "", connected: false, steps: [], needs: "", says });
 /** From a plan, a refusal or a try to a field, with what the person wrote in it. */
@@ -45,6 +47,17 @@ const field = (name, value, label, like, { why = "", refused = false, told = fal
 };
 const waits = (text, more = "") => `<div class="writes"><p class="note">${icon("working")} ${text}</p>${more && `<p class="note">${more}</p>`}</div>`;
 const refused = ({ said }) => (said?.says ? `<p class="wrong" id="connectsays" role="alert">${icon("failed")}<span>${inline(said.says)}</span></p>` : "");
+const says = (c) => (c.said.says ? `<p id="connectsays">${inline(c.said.says)}</p>` : "");
+/** Whether it is the same project, which only the person knows. */
+const isSame = ({ of }) => `<div class="choices"><button type="button" class="choice no" data-do="connectSame"><b>It Is the Same Project</b></button>${of ? "" : `<button type="button" class="choice no" data-do="connectAnother"><b>It Is Another Project</b><small>Then it needs a name of its own.</small></button>`}</div>`;
+/** Why SIA does not take this for the folder of a project that it works on. How to make a new project of it is not said here. */
+function notIts(c) {
+  const { of, said } = c;
+  if (!WHICH.includes(said?.needs)) return refused(c);
+  if (said.needs === "same") return `${says(c)}${isSame(c)}`;
+  const why = said.needs === "commit" ? `SIA’s copy of ${of} has commits, and this folder has none.` : said.says;
+  return refused({ said: { says: `This is not the folder of ${of}, as far as SIA can see. ${why}` } });
+}
 /** Which project this is about: its name, and where it is. */
 function which({ of, target, said }) {
   const name = of || said?.name || target.split("/").filter(Boolean).at(-1), at = isFolder(target) ? target : isOwn(target) ? "" : said?.repo || target;
@@ -71,7 +84,7 @@ function repositories(s, ui, { target }) {
 
 /** Which project it is. Of one that SIA works on only its folder can be another one. */
 function choose(s, ui, c) {
-  const { target, said } = c, chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${refused(c)}${said ? rewrites(c) : ""}`;
+  const { target, said } = c, chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${c.of ? notIts(c) : refused(c)}${said ? rewrites(c) : ""}`;
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
   if (onGitHub(s)) return c.of ? [`${which(c)}${no}`, goOn("Try Again")] : [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, goOn("Continue", !REPO.test(meant(target)))];
   if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
@@ -84,7 +97,6 @@ function choose(s, ui, c) {
 const looks = (s, ui, c) => [`${which(c)}${waits("SIA looks at your project…", isFolder(c.target) ? "Your computer may ask whether this folder may be read. Say yes there." : isOwn(c.target) ? "" : "For a repository on GitHub this can take some seconds.")}`, other(c)];
 
 const nameOf = (c) => esc(c.of || c.said.name);
-const says = (c) => (c.said.says ? `<p id="connectsays">${inline(c.said.says)}</p>` : "");
 /** A field below what SIA says: what it asks for, or why what the person gave does not do. */
 const asked = (c, name, value, label, like, why) => `${c.at === "refuses" ? refused(c) : says(c)}${field(name, value, label, like, { why, refused: c.at === "refuses", told: Boolean(c.said.says) })}`;
 /** What such a command has to do. The first time SIA says it itself. */
@@ -92,7 +104,7 @@ const CHECK_SAYS = "SIA runs it in a fresh copy of your project, so it also inst
 const ASKS = {
   check: (s, c) => [asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : CHECK_SAYS), goOn("Continue", !c.gave.check.trim())],
   name: (s, c) => [asked(c, "connectName", c.gave.name, "Another name for this project", "my-app-2"), goOn("Continue", !c.gave.name.trim())],
-  same: (s, c) => [`${says(c)}<div class="choices"><button type="button" class="choice no" data-do="connectSame"><b>It Is the Same Project</b></button>${c.of ? "" : `<button type="button" class="choice no" data-do="connectAnother"><b>It Is Another Project</b><small>Then it needs a name of its own.</small></button>`}</div>`, ""],
+  same: (s, c) => [`${says(c)}${isSame(c)}`, ""],
   commit: (s, c) => [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.
   public: (s, c) => [`<section class="verdict closed care" data-key="public">${icon("question")}<div><h2>Everyone Can Read This Repository</h2><p>${inline(c.said.says)}</p><p>Type this in a terminal to say that they may, and this page goes on by itself:</p>${typed(sia(s, [...onboard(given(c), { local: false }).args, "--public"].map(shellWord).join(" ")))}<p>Or make it private in <a href="https://github.com/${esc(given(c).target)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>, and then look again.</p></div></section>`, goOn("Look Again")],
