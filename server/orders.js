@@ -1,8 +1,6 @@
 // The person's moves on an Order, and what SIA's program for this home knows of them. The commands themselves are built in siaCommand().
-import { readFileSync, realpathSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { orderName } from "../src/issues.js";
-import { runSia } from "./sia.js";
+import { kernelOf, runSia } from "./sia.js";
 
 /** Whether the page may approve an Order. The owner has not said yes to it yet, so an approval is typed in a terminal. */
 export const MAY_APPROVE = false;
@@ -11,14 +9,6 @@ const KNOWS = ["drop", "hold", "back", "first"];
 const AGAIN_MS = 10 * 1000;
 const NO_APPROVAL = "This page does not approve Orders. Nothing was sent.";
 const TOO_OLD = "This SIA is too old for that. Nothing was sent. Switch the home to a newer Kernel first.";
-
-const orElse = (read) => {
-  try {
-    return read();
-  } catch {
-    return null;
-  }
-};
 
 /**
  * Returns { able, problem }.
@@ -30,8 +20,7 @@ export function orderMoves({ home, env, lists, mayApprove, now = Date.now, run =
   let asked = { kernel: null, until: 0, answer: null };
 
   function able(bin) {
-    // bin/sia hands each command to the Kernel that this file names; without one it is the code beside it
-    const kernel = JSON.stringify([bin, orElse(() => readFileSync(join(home, "kernel/kernels/current.json"), "utf8")), orElse(() => statSync(join(realpathSync(bin), "../../kernel/cli.py")).mtimeMs)]);
+    const kernel = kernelOf({ bin, home });
     if (kernel === asked.kernel && now() < asked.until) return asked.answer;
     const mine = (asked = { kernel, until: Infinity, answer: null });
     mine.answer = run({ bin, home, args: ["order", "--help"], env }).then(
