@@ -62,6 +62,10 @@ also when SIA asks something else by then, or when you load the page again.
 differently, and one more click answers the rest. Where SIA wants you to look yourself, it says so and leaves that one out. An older SIA
 advises nothing, and then there is no such button.
 
+**Connect a Project…**, on the empty page and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
+keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
+changes nothing before you click "Connect". An older SIA cannot do that from here. The page then shows the command to type.
+
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
 send it. That uses some of your Claude plan. Nothing else on the page calls a model.
@@ -78,14 +82,16 @@ It can, for a click or a key of yours:
 - answer SIA's questions, and accept or reject what it asks you to approve;
 - put an issue first, keep it for later, drop it, or bring it back;
 - resume a Run that stands still, pause SIA, stop it, and start it again in the background;
+- connect a project that you name;
 - file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
-A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause or start.
+A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause, start or connect.
 
 It cannot:
 
 - approve an Order. The page shows the command, `sia approve <number>`, you type it in a terminal, and nothing runs before;
-- change SIA's configuration, limits or logins;
+- say that everyone may read what SIA writes in a public repository. The page shows the command, and you type it;
+- change SIA's limits or logins, or anything else in its configuration;
 - file to a project or repository that your home does not name;
 - be opened from another computer, or without its link. It listens on 127.0.0.1 only, and refuses requests from other web
   sites and from programs that do not have the link, SIA's own agents among them.
@@ -98,7 +104,8 @@ It works without some programs, and says on the page what is missing:
 | Not on your computer | What you lose |
 |---|---|
 | `claude` | "Let SIA Write It". You can still ask in your own words. |
-| `gh` | Reading and filing issues, and only for a home that uses GitHub. |
+| `gh` | Reading and filing issues and the list of your repositories, and only for a home that uses GitHub. |
+| A window to choose a folder (`zenity` or `kdialog` on Linux) | Choosing the folder of a project. You can write its path. |
 
 ## Troubleshooting
 

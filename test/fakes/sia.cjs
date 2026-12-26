@@ -15,7 +15,7 @@
 // `project onboard … --json` answers as the real one is to: it says what it would do, or what it needs first, and without --dry-run it writes the
 // project into the home's config. What it needs: a check command; another name, when a project of the home has this one; `onboard.parted`, whether
 // it is the same project; `onboard.public`, the word that everyone may read there. `onboard.head` is the commit that its steps name, `onboard.why`
-// a reason why it cannot be done, and `onboard.breaks` one that comes up while it is done. `oldOnboard: true` is a SIA from before --json.
+// a reason why it cannot be done, and `onboard.breaks` one that comes up while it is done. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
@@ -65,8 +65,9 @@ const change = (n, issue, item) => {
 function onboard([target, ...options]) {
   const of = (name) => options.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const file = path.join(argv[1], "kernel/config.json"), config = JSON.parse(fs.readFileSync(file, "utf8")), said = s.onboard ?? {};
-  const folder = target.startsWith("/"), name = of("name") ?? path.basename(target).toLowerCase(), repo = folder ? `local/${name}` : target, before = config.projects?.[name];
+  const folder = target.startsWith("/"), name = of("name") ?? path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-"), repo = folder ? `local/${name}` : target, before = config.projects?.[name];
   const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", ...more }, code];
+  if (said.answers) return answer(...said.answers);
   if (said.why) return answer({ says: said.why }, 2);
   if (before && before.repo !== repo) return answer({ needs: "name", says: `The project name ${name} is already registered for ${before.repo}: give another one with --name` }, 2);
   const check = of("check") ?? before?.check?.join(" ");
@@ -82,7 +83,7 @@ function onboard([target, ...options]) {
     step("Seats: none only for it; it shares the common pool with SIA", false, "", true),
   ];
   if (options.includes("--dry-run")) return answer({ connected: !change, steps }, 0);
-  if (said.breaks) return answer({ says: said.breaks }, 1);
+  if (said.breaks) return answer({ steps, says: said.breaks }, 1);
   fs.writeFileSync(file, JSON.stringify({ ...config, projects: { ...config.projects, [name]: { repo, branch: "main", check: check.split(" ") } } }));
   return answer({ connected: true, steps }, 0);
 }

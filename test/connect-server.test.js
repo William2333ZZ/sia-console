@@ -107,7 +107,12 @@ test("why it did not work is said in SIA's words, and what is not known is not c
   const s = await boot({ more: { waitMs: 1500 } }), { said } = await s.post("look", GIVEN), go = () => s.post("", { ...GIVEN, steps: said.steps });
   sia({ onboard: { breaks: "The copy could not be made: no space is left" } });
   let r = await go();
-  assert.deepEqual([r.status, r.error, r.said.steps], [502, "The copy could not be made: no space is left", []]);
+  assert.deepEqual([r.status, r.error, r.said.says], [502, "The copy could not be made: no space is left", "The copy could not be made: no space is left"]);
+  const { steps } = said;
+  for (const [answers, says] of [[[{ steps }, 2], "SIA cannot connect this project, and did not say why."], [[{ steps, says: "All is well." }, 0], ""], [[{ needs: "check", says: "Which?" }, 0], "Which?"]]) {
+    sia({ onboard: { answers } });
+    assert.equal((await s.post("look", GIVEN)).said.says, says, "without a need, what SIA says is why it cannot be done");
+  }
   sia({ fail: { project: "Traceback\nOSError: broken" } });
   r = await s.post("look", GIVEN);
   assert.deepEqual([r.status, r.said, r.error], [502, undefined, "OSError: broken."]);
@@ -190,8 +195,8 @@ test("on Linux the window is the one of zenity, else of kdialog, and there is no
 
 test("the person's repositories come newest first, without the ones that are connected", async () => {
   const s = await boot({ config: { github: { kind: "gh", repo: "ann/orders" }, projects: { shop: { repo: "Ann/Shop" } } } });
-  gh({ mine: [["ann/old", false, "2025-01-01T00:00:00Z"], ["ann/shop", true, "2026-12-20T00:00:00Z"], ["ann/new", true, "2026-12-24T00:00:00Z"]].map(([nameWithOwner, isPrivate, pushedAt]) => ({ nameWithOwner, isPrivate, pushedAt })) });
-  assert.deepEqual(await s.post("repositories"), { status: 200, repositories: [{ name: "ann/new", private: true, changed: "2026-12-24T00:00:00Z" }, { name: "ann/old", private: false, changed: "2025-01-01T00:00:00Z" }] });
+  gh({ mine: [["ann/blank", false, null], ["ann/old", false, "2025-01-01T00:00:00Z"], ["ann/shop", true, "2026-12-20T00:00:00Z"], ["ann/new", true, "2026-12-24T00:00:00Z"]].map(([nameWithOwner, isPrivate, pushedAt]) => ({ nameWithOwner, isPrivate, pushedAt })) });
+  assert.deepEqual(await s.post("repositories"), { status: 200, repositories: [{ name: "ann/new", private: true, changed: Date.UTC(2026, 11, 24) }, { name: "ann/old", private: false, changed: Date.UTC(2025, 0, 1) }, { name: "ann/blank", private: false, changed: null }] });
   assert.deepEqual(calls("gh-calls.jsonl").filter((a) => a[0] === "repo"), [["repo", "list", "--no-archived", "--limit=200", "--json=nameWithOwner,isPrivate,pushedAt"]]);
   gh({ mineError: "To get started with GitHub CLI, please run:  gh auth login" });
   const { status, error } = await s.post("repositories");

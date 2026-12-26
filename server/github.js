@@ -101,10 +101,10 @@ export async function fetchPulls(repo, numbers, env) {
 }
 
 const REPOSITORIES_MAX = 200;
-/** The person's own repositories that can still change, the one that changed last first: [{ name, private, changed }]. Throws with the reason. */
+/** The person's own repositories that can still change, the one that changed last first: [{ name, private, changed }], `changed` in ms, or null. Throws with the reason. */
 export async function fetchRepositories(env) {
   const all = JSON.parse(await gh(["repo", "list", "--no-archived", `--limit=${REPOSITORIES_MAX}`, "--json=nameWithOwner,isPrivate,pushedAt"], env));
-  return all.map((r) => ({ name: r.nameWithOwner, private: r.isPrivate, changed: r.pushedAt })).sort((a, b) => String(b.changed).localeCompare(String(a.changed)));
+  return all.map((r) => ({ name: r.nameWithOwner, private: r.isPrivate, changed: Date.parse(r.pushedAt) || null })).sort((a, b) => b.changed - a.changed);
 }
 
 /** The digest of one issue as it is on GitHub now. Throws with the reason. */

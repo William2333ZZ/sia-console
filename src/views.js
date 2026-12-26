@@ -35,7 +35,7 @@ export function today(s, ui) {
   const closed = s.projects.filter((p) => p.closed?.settledBy);
   return { title: "Today", sub: last ? sub : "", body: `<div class="cols today"><div class="head">
     ${closed.map((p) => closedCard(s, p)).join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", needs.map((i) => waitRow(s, ui, i)), 8)}</ul>`, { kind: "waiting", act: all + follow }) : closed.length ? "" : calm(s, going)}
-    ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite">${connectSays(s)}</div>`)}</div>
+    ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite"><p>SIA works only on itself here.</p>${button("Connect a Project…", "connect")}</div>`)}</div>
     <aside>${happened(s, ui, n)}</aside>
     <div class="tail">${sec(going.length ? "In Work" : "Projects", s.projects.map((p) => standing(s, p)).join(""), { kind: "inwork", note: going.length ? "" : knowsWork(s) ? "Nothing is in work" : "Not known what is in work" })}</div></div>` };
 }
@@ -107,15 +107,15 @@ export function unread(s, title) {
   const away = s.trouble.find((t) => t.what === "server");
   return { title, body: !away ? `<p class="intro" role="status">Reading what SIA is doing…</p>` : `<section class="calm"><h2>${inline(away.text)}</h2><p>${again(away)}</p></section>` };
 }
-/** The one command that connects a project. Which one it is depends on where the home keeps its Orders. */
+/** The one command that connects a project, for a SIA that a page cannot have it done by. Which one it is depends on where the home keeps its Orders. */
 export const connectSays = (s) => (s.home?.local === false
   ? `<p>In a terminal, name the repository of your project and the command that runs its tests.</p>${typed(sia(s, 'project onboard owner/repository --check "npm test"'))}`
   : `<p>Type this in a terminal. SIA asks for your project’s folder, says what it will change, and starts nothing by itself.</p>${typed(sia(s, "start"))}`);
-/** A home without a project: what SIA is for, and the one command that helps. A home that is not set up says what is missing first. */
+/** A home without a project: what SIA is for, and the one button that helps. A home that is not set up says what is missing first. */
 function firstUse(s) {
   const broken = s.trouble.find((t) => t.what === "settings"), lacks = s.home?.setup ?? broken;
   return { title: "Today", own: true, body: `<div class="welcome"><span class="name" aria-hidden="true">SIA</span><h1 tabindex="-1">${lacks ? "This Home Is Not Ready Yet" : "Which project should SIA work on?"}</h1></div>
-    <div class="invite">${lacks ? `<p>${inline(lacks.text)}</p>${lacks.command ? typed(lacks.command) : ""}` : `<p>SIA is a factory for your projects. What you ask for passes the stations of a Line, one after the other, and a station that needs you stands still and calls you.</p>${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p>`}</div>` };
+    <div class="invite">${lacks ? `<p>${inline(lacks.text)}</p>${lacks.command ? typed(lacks.command) : ""}` : `<p>SIA is a factory for your projects. What you ask for passes the stations of a Line, one after the other, and a station that needs you stands still and calls you.</p>${button("Connect a Project…", "connect", { kind: "solid" })}`}</div>` };
 }
 
 // ---- All projects, by their goals.
@@ -184,7 +184,7 @@ function servesNote(s, i, p) {
   return c ? verdict("projects", "", "Serves the goal", `<p>${{ true: "Met", false: "Not met yet", null: "SIA cannot tell yet" }[c.met]}: <a href="#/p/${esc(p.id)}" data-do="condition" data-to="${esc(c.id)}" data-open="${esc(lacksIn(p, c))}">${inline(c.text)}</a></p>`) : "";
 }
 
-const disclose = (key, title, count, inside, open = false) => `<details class="fold" data-key="${esc(key)}" ${open ? "open" : ""}><summary>${icon("go")}<span>${title}</span> <small>${count}</small></summary>${inside}</details>`;
+export const disclose = (key, title, count, inside, open = false) => `<details class="fold" data-key="${esc(key)}" ${open ? "open" : ""}><summary>${icon("go")}<span>${title}</span> <small>${count}</small></summary>${inside}</details>`;
 /** SIA's records name the issue that a worktree is for. The branch is not known before SIA looked at the folder. */
 function worktrees(s, ui, p) {
   const changed = (n) => (n === null ? "" : n ? `, ${many(n, "file")} changed` : ", no changes");

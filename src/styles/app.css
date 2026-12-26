@@ -726,6 +726,18 @@ dialog::backdrop { background: var(--veil); }
 .writes .note { display: flex; align-items: center; gap: var(--s-snug); }
 .writes .text { margin-top: var(--s-sm); }
 .send { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-sm) var(--s-md); }
+/* Connecting a project: which one, then the one thing that this step is about */
+.connect > * + * { margin-top: var(--s-lg); }
+.connect > .invite { margin-top: 0; }
+.which .icon { color: var(--ink-2); margin-top: 1px; }
+.given { display: grid; gap: var(--s-xs); }
+.given label { font: var(--t-small); color: var(--ink-2); }
+.will h3 { font: var(--t-section); margin-bottom: var(--s-sm); }
+.will li, .connect .fold li { white-space: pre-line; } /* a step can have commands, each on a line of its own */
+.will .note { margin-top: var(--s-sm); }
+.connect .fold + .fold { margin-top: 0; }
+.connect .fold[open] { padding-bottom: var(--s-sm); }
+.connect .fold li { color: var(--ink-2); }
 .welcome { padding: var(--s-xl) 0 var(--s-md); }
 .welcome h1 { font: var(--t-issue); margin-top: var(--s-sm); }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--s-lg) var(--s-xxl); margin-top: var(--s-lg); }

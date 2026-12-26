@@ -4,7 +4,8 @@ import { streamingText } from "./chat.js";
 import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, brief, sia, advised, together, shown, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
-import { connectSays, wrong } from "./views.js";
+import { wrong } from "./views.js";
+import { connecting } from "./connect.js";
 
 const fits = (name, value, k, says, rows = 1) => `<textarea class="fit" rows="${rows}" data-in="${name}" ${k === undefined ? "" : `data-k="${k}"`} data-value="${esc(value)}" aria-label="${says}">${esc(value)}</textarea>`;
 const linesIn = (name, items, says, remove, add, label) => `<div class="lines-in">${items.map(([key, text], k) => `<div data-key="k${key}">${fits(name, text, k, `${says} ${k + 1}`)}${tool("close", remove, `Remove ${says.toLowerCase()} ${k + 1}`, { kind: "plain", data: `data-k="${k}"` })}</div>`).join("")}${button(label, add, { kind: "plain" })}</div>`;
@@ -110,7 +111,7 @@ export function help(s, ui) {
     <section><h3>In a List</h3><dl>${[["J K", "The next one, the one before"], ["↩", "Open"], ["⇧F10", "Everything you can do with it"]].map(row).join("")}</dl>
     <h3>With an Issue</h3><dl>${KEYS.filter(([k]) => k.length > 1 || used.has(k.toLowerCase())).map(row).join("")}</dl></section></div>`, "", "wide");
 }
-export const connect = (s) => sheet("connect", "Connect a Project", `<div class="invite">${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p></div>`);
+export const connect = (s, ui) => sheet("connect", "Connect a Project", ...connecting(s, ui));
 /** It stops everything, so it takes a second click. */
 export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
 

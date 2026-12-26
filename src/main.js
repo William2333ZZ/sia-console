@@ -12,6 +12,8 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
+import { another, begin, given, heard as saidOf, isOver, unheard } from "./connect.js";
+import { onboard } from "./waiting.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
 const keep = (name, value) => { document.cookie = cookieOf(name, value); };
@@ -36,7 +38,7 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, connect: null, repositories: null, undos: [], redos: [],
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
@@ -244,10 +246,12 @@ function drawSheet() {
   const d = $("sheet").querySelector("dialog");
   if (!d || d.open) return;
   d.showModal();
-  (d.querySelector("#asktext, #findtext") ?? d.querySelector("h2"))?.focus();
+  toStart(d);
   d.addEventListener("close", () => { if (d.isConnected && ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
   d.addEventListener("mousedown", (e) => e.target === d && e.detail < 2 && d.close());
 }
+/** Where a sheet begins: at its field, or at its title. */
+const toStart = (d) => (d.querySelector("#asktext, #findtext, #connectfield") ?? d.querySelector("h2"))?.focus();
 const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };
 const shut = () => { ui.dialog = null; drawSheet(); };
 
@@ -589,7 +593,7 @@ const DO = {
     if (a.text.trim() === a.asked && !a.reply?.trim()) { dropForm(a.id); shut(); } else { Object.assign(a, { note: null, talks: false }); drawSheet(); } // what was written since is not in it
     say(`Filed in ${where}`);
   },
-  find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), connect: () => open("connect"), stopAsk: () => open("stop"),
+  find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), stopAsk: () => open("stop"),
   stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.seen(true); },
   start: async () => {
     if (ui.start === STARTS) return;
@@ -600,10 +604,63 @@ const DO = {
     if (res?.ok) say(said.result.split(/\.\s/)[0]); // it works, it worked already, or its start takes longer
     draw();
   },
+  connect: () => { if (!ui.connect || isOver(ui.connect)) ui.connect = begin(); if (s.home?.local === false) readRepositories(); open("connect"); },
+  connectFolder: () => connectFolder(), connectNow: () => connectNow(), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
+  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)),
+  connectOpen: () => { const { name } = ui.connect.said; ui.connect = null; shut(); go(`#/p/${name}`); },
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
 const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
+
+// ---- Connecting a project. `ui.connect` says where that stands. An answer that comes when something else stands there by now is dropped.
+const answerTo = async (url, body = {}) => { const res = await ask(url, { body }).catch(() => null); return (await res?.json().catch(() => null)) ?? { error: "The page’s server does not answer. Whether anything was done is not known." }; };
+/** The sheet goes on to this. What had the focus is gone then, so the sheet begins anew. */
+function connectAt(c, why = "") {
+  ui.connect = c;
+  ui.wrong = why ? { at: "connect", text: why } : null;
+  if (ui.dialog !== "connect") return;
+  drawSheet();
+  toStart($("sheet").querySelector("dialog"));
+}
+async function connectLook(c) {
+  const { error } = onboard(given(c)), of = { ...c, at: "looks", said: null };
+  if (error) return connectAt(c, error);
+  connectAt(of);
+  const { said, error: why } = await answerTo("/api/connect/look", given(of));
+  if (ui.connect === of) connectAt(said ? saidOf(of, said) : unheard(of, why));
+}
+async function connectNow() {
+  const of = { ...ui.connect, at: "connects" }, { name, steps } = of.said;
+  connectAt(of);
+  const { said, error } = await answerTo("/api/connect", { ...given(of), steps });
+  if (error) {
+    connectAt(said ? saidOf(of, said) : { ...of, at: "plan" }, said?.says ? "" : error);
+    if (ui.dialog !== "connect") say(`${name} is not connected`, { more: error });
+    return;
+  }
+  await store.seen(true);
+  ui.connect = null;
+  if (ui.dialog === "connect") { shut(); go(`#/p/${said.name}`); }
+  say(`${said.name} is connected`);
+}
+async function connectFolder() {
+  const of = ui.connect;
+  ui.wrong = null;
+  drawSheet();
+  const { path, error } = await answerTo("/api/connect/folder");
+  if (error) await store.seen(true); // it says whether there is such a window at all
+  if (ui.connect !== of || path === null) return;
+  if (error) return connectAt(of, error);
+  if (!ui.dialog) open("connect"); // the person closed it while they chose
+  connectLook(begin(path));
+}
+async function readRepositories() {
+  const { repositories, error } = await answerTo("/api/connect/repositories");
+  ui.repositories = { all: repositories ?? [], why: error ?? "" };
+  if (ui.dialog === "connect") drawSheet();
+}
+
 /** A move as a button of it would carry it. */
 const asOn = (i, m) => ({ dataset: { id: i.key, saw: sawOf(i), text: m.text ?? "", url: m.url } });
 const press = (i, m) => DO[m.act](asOn(i, m));
@@ -637,7 +694,8 @@ addEventListener("contextmenu", (e) => { const row = e.target.closest?.("[data-r
 addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
-  const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value) }[t.dataset.in];
+  const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
+    connectTarget: () => (ui.connect = begin(t.value)), connectName: () => (ui.connect = { ...ui.connect, gave: { ...ui.connect.gave, name: t.value } }), connectCheck: () => (ui.connect = { ...ui.connect, gave: { ...ui.connect.gave, check: t.value } }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
 
@@ -671,6 +729,11 @@ addEventListener("keydown", theirs((e) => {
     ui.find.pick = ids[key === "arrowdown" ? (k + 1) % n : (Math.max(k, 0) + n - 1) % n] ?? null;
     drawSheet();
     return document.querySelector("#hits [aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }
+  if (key === "enter" && t.dataset.enter) { // the button of this field, or the only one that is left to pick
+    e.preventDefault();
+    const picks = all("#sheet [data-do=connectPick]"), b = [document.querySelector(`#sheet [data-do=${t.dataset.enter}]:not(:disabled)`), picks.length === 1 && picks[0]].find(Boolean);
+    return b && isMeant(b, e) && DO[b.dataset.do](b);
   }
   if (ui.pop && key === "escape") { e.preventDefault(); return popShut(true); }
   if (ui.pop && over.isMenu(ui.pop.kind)) { if (key !== "enter" && key !== " ") menuKey(e, key); return; }

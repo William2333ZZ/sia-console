@@ -12,6 +12,7 @@ const SAID = { name: textOrNull, repo: textOrNull, connected: yesOrNo, steps: li
 /** `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command. */
 const TOO_OLD = { name: "", repo: "", connected: false, steps: [], needs: "terminal", says: "This SIA is too old to connect a project from this page." };
 const OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing was connected; read it again.";
+const NO_REASON = "SIA cannot connect this project, and did not say why.";
 
 /** SIA's answer as docs/design.md has it. null: SIA said something else. */
 function heardFrom(printed) {
@@ -40,9 +41,8 @@ export function connector({ home, env, waitMs, run = runSia }) {
       .then((printed) => ({ printed, message: "SIA answered with something that this page does not know" }), (e) => e);
     const why = String(e.message).replace(/\.$/, "");
     if (e.late) return { status: 504, error: dry ? `${why}.` : `${why}. Whether the project is connected is not known.` };
-    const said = heardFrom(e.printed);
-    if (said && (dry || !e.code)) return { status: 200, said };
-    if (said) return { status: 502, said, error: said.says || `${why}.` };
+    const heard = heardFrom(e.printed), said = heard && { ...heard, says: heard.needs || e.code ? heard.says || NO_REASON : "" }; // so without `needs`, `says` is always why not
+    if (said) return dry || !e.code ? { status: 200, said } : { status: 502, said, error: said.says };
     return e.code === UNKNOWN ? { status: 200, said: TOO_OLD } : { status: 502, error: `${why}.` };
   }
 

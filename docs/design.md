@@ -768,7 +768,7 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
   "connected": false,                   // an Order for the project can be worked on
   "steps": [{ "text": "…", "change": true, "undo": "…", "note": false }],     // what it changes, in SIA's words. []: something is missing
   "needs": "check",                     // check | name | same | public: what SIA has to know first. "": nothing, or nobody can give it
-  "says": "…" }                         // SIA's sentence for that, or for why it cannot be done
+  "says": "…" }                         // SIA's sentence for that, or for why it cannot be done. The server gives "" when it can
 ```
 
 It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboard()` in `src/waiting.js` makes the arguments, and
@@ -778,7 +778,7 @@ It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboar
 | Request | Body | Answer |
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux |
-| `/api/connect/repositories` | | `{ repositories: [{ name, private, changed }] }` from `gh repo list`, the last changed first, without the connected and the archived ones |
+| `/api/connect/repositories` | | `{ repositories: [{ name, private, changed }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the connected and the archived ones |
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said }`, SIA's object. It runs with `--dry-run` and changes nothing |
 | `/api/connect` | the same with `steps` | `{ said }` once the project is connected |
 
@@ -789,6 +789,27 @@ It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboar
   commands of [the moves](#moves) do not wait for either.
 - After a window that did not open, `home.chooser` is false until the server starts again.
 - SIA gets a minute to look and five to connect. When it takes longer, the answer is 504, and whether the project is connected is not known.
+
+The page has one value for where this stands, `ui.connect`, and no flag beside it:
+
+```js
+null | {
+  target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
+  gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
+  at: "plan",                                       // choose | looks | asks | plan | connects
+  said: null | { … } }                              // SIA's object for exactly this target and these answers
+```
+
+`src/connect.js` has the steps from one value to the next and what each one looks like.
+
+- Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
+  comes, the answer is dropped.
+- `home.local` decides between a folder and a repository, and `home.chooser` between the window and a field for the path.
+- When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
+- `needs: "public"` has no button. The page shows the whole command with `--public`, and the person types it.
+- Closing the sheet loses nothing. The next project begins anew once SIA works on this one, or only a terminal can go on.
+- After "Connect" the page reads the home again and opens the project's own page. A person who closed the sheet by then stays where they
+  are, and the notice says what became of it.
 
 ## The page
 
@@ -804,6 +825,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/lines.js` | All Lines, and the page of one |
 | `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
 | `src/over.js` | What lies over a view: sheets, menus, cards |
+| `src/connect.js` | The sheet that connects a project, and where that stands |
 | `src/buttons.js` | Every move and command: its words, its key, where it is offered |
 | `src/change.js` | What changes in an Order |
 | `src/files.js` | [What a finished change holds](#what-a-finished-change-holds): its files and their lines |

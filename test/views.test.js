@@ -7,8 +7,9 @@ import * as over from "../src/over.js";
 import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
-import { inline, md, plain } from "../src/parts.js";
+import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
+import { another, begin, heard, unheard } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
@@ -101,12 +102,11 @@ test("a server that does not answer: since when, what to do, and the old data st
   assert.match(says, /Which format\?/);
 });
 
-test("a home without a project says what SIA is for and shows the one command that connects one", () => {
+test("a home without a project says what SIA is for, and one button connects one", () => {
   const { says, html } = at(empty(), "#/");
   assert.match(says, /Which project should SIA work on\?/);
-  assert.match(html, /<code>sia --home ~\/sia-home start<\/code>/);
-  assert.match(html, /data-do="copy"/);
-  assert.match(at(empty({ home: { command: "sia", setup: null, local: false, viewOnly: null } }), "#/").html, /<code>sia project onboard owner\/repository --check &#34;npm test&#34;<\/code>/);
+  assert.match(button(html, "Connect a Project…"), /class="btn solid" data-do="connect"/);
+  assert.doesNotMatch(html, /<code>/, "nobody has to type a command");
 });
 
 test("a home that is not set up says what is missing, and the command that helps", () => {
@@ -119,8 +119,109 @@ test("a home that is not set up says what is missing, and the command that helps
 
 test("a home where SIA works only on itself offers to connect a project beside the work", () => {
   const { says } = at(stateOf({ projects: [project(SIA_ITSELF, { name: "SIA itself", goal: { text: null, repo: null, groups: [], conditions: [] } })], issues: [question(1, {}, { project: SIA_ITSELF })] }), "#/");
-  assert.match(says, /Connect a Project/);
+  assert.match(says, /Connect a Project SIA works only on itself here\. Connect a Project…/);
   assert.match(says, /Which format\?/);
+});
+
+// ---------- connecting a project ----------
+
+const SAID = (more = {}) => ({ name: "my-app", repo: "local/my-app", connected: false, steps: [], needs: "", says: "", ...more });
+const FOLDER = begin("/Users/ann/My App"), GITHUB = stateOf({ home: { ...stateOf().home, local: false } });
+const WILL = [{ text: "SIA has its own copy of the project", change: true, undo: "Undo: by hand, delete that copy", note: false }, { text: "Its Orders use the default Line", change: false, undo: "", note: false }, { text: "SIA's copy is older. To bring the two together:\n    git pull", change: false, undo: "", note: true }];
+/** The sheet as it stands with this, checked. `solid`: the buttons that stand out, `off` what cannot be clicked. */
+function connectAt(connect, s = stateOf(), more = {}) {
+  const html = sound(over.connect(s, uiOf("#/", { connect, repositories: { all: [], why: "" }, ...more })), connect.at), all = (css) => [...html.matchAll(css)].map((m) => words(m[1]));
+  const solid = all(/<button[^>]*class="btn solid"[^>]*>(.*?)<\/button>/gs), off = all(/<button[^>]*disabled[^>]*>(.*?)<\/button>/gs);
+  assert.ok(solid.length < 2, `${connect.at}: ${solid}`);
+  return { html, says: words(html), solid, off };
+}
+
+test("where the home keeps its own Orders, a click chooses a folder; a computer without a window for that has a field for the path", () => {
+  const { says, solid, html } = connectAt(begin());
+  assert.match(says, /Choose the folder of your project\. SIA says what it will do before it changes anything\./);
+  assert.deepEqual([solid, html.includes("<input")], [["Choose a Folder…"], false]);
+  const bare = stateOf({ home: { ...stateOf().home, chooser: false } }), typed = (target) => connectAt(begin(target), bare);
+  assert.match(typed("").html, /<label for="connectfield">The path of the folder<\/label><input id="connectfield"/);
+  assert.deepEqual([typed("").off, typed("/p").off, typed("/p").solid], [["Continue"], [], ["Continue"]]);
+});
+
+test("where the Orders are on GitHub, the person picks one of their repositories or writes another one", () => {
+  const all = [["ann/shop", true, 90], ["ann/calendar", false, 3000], ["ann/shop-old", false, 90_000]].map(([name, priv, ago]) => ({ name, private: priv, changed: min(ago) })), of = (target, has = { all, why: "" }) => connectAt(begin(target), GITHUB, { repositories: has });
+  assert.match(of("").says, /ann\/shop Private\. Changed 1 h ago ann\/calendar Changed 2 d ago ann\/shop-old Changed 62 d ago/);
+  assert.match(of("").html, /data-do="connectPick" data-repo="ann\/shop"><svg[^>]*><rect/, "a lock too, not the word alone");
+  assert.deepEqual([of("").off, of("shop").off, of("me/other").off], [["Continue"], ["Continue"], []]);
+  assert.ok(!of("SHOP").says.includes("ann/calendar") && of("old shop").says.includes("ann/shop-old") && !of("old shop").says.includes("ann/shop "));
+  assert.match(of("nothing").says, /None of your repositories has that in its name\. For one of somebody else, write owner\/name\./);
+  assert.match(of("me/other").says, /That one is not in your list\. SIA looks for it on GitHub\. Continue$/);
+  assert.match(of("", { all: [], why: "" }).says, /You have no repository that SIA does not know yet/);
+  assert.match(of("", { all: [], why: "Your repositories could not be read: not logged in." }).says, /could not be read: not logged in\. You can still write owner\/name/);
+  assert.match(of("", null).says, /Reading your repositories…/);
+  const many = of("", { all: Array.from({ length: 34 }, (_, k) => ({ name: `ann/r${k}`, private: false, changed: null })), why: "" }).says;
+  assert.ok(many.includes("ann/r29") && !many.includes("ann/r30") && many.includes("4 more. Write a part of its name.") && !many.includes("Changed"));
+});
+
+test("while SIA looks the sheet says so, and what the computer may ask", () => {
+  const { says, solid } = connectAt({ ...FOLDER, at: "looks" });
+  assert.match(says, /My App \/Users\/ann\/My App SIA looks at your project… Your computer may ask whether this folder may be read/);
+  assert.deepEqual(solid, []);
+  assert.match(connectAt({ ...begin("ann/shop"), at: "looks" }, GITHUB).says, /For a repository on GitHub this can take some seconds/);
+});
+
+test("one question at a time, with SIA's own sentence above the field", () => {
+  const asks = (needs, says = `SIA asks for the ${needs}.`, c = FOLDER) => connectAt(heard(c, SAID({ needs, says })));
+  assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests SIA merges nothing until this command passes\. Choose Another Continue$/);
+  assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Choose Another Continue$/);
+  assert.deepEqual([asks("check").off, asks("name").off], [["Continue"], ["Continue"]]);
+  const written = heard({ ...FOLDER, gave: { name: "", check: "make 'all'", same: false } }, SAID({ needs: "check", says: "Again." }));
+  assert.deepEqual([connectAt(written).off, /data-value="make &#39;all&#39;"/.test(connectAt(written).html)], [[], true]);
+  const same = asks("same");
+  assert.match(same.says, /SIA asks for the same\. It Is the Same Project It Is Another Project Then it needs a name of its own\. Choose Another$/);
+  assert.deepEqual([same.solid, connectAt(another(heard(FOLDER, SAID({ needs: "same", says: "Same?" })))).says.includes("Another name for this project")], [[], true]);
+});
+
+test("the word that everyone may read there is only shown as a command, and so is all of it for an older SIA", () => {
+  const c = heard({ ...begin("ann/shop"), gave: { name: "", check: "npm test", same: false } }, SAID({ name: "shop", repo: "ann/shop", needs: "public", says: "ann/shop is a public repo." }));
+  const { html, says, solid } = connectAt(c, GITHUB);
+  assert.match(says, /Everyone Can Read This Repository ann\/shop is a public repo\. Type this in a terminal/);
+  assert.ok(!html.includes(icon("lock")), "a lock says private in this sheet");
+  assert.match(html, /<code>sia --home ~\/sia-home project onboard ann\/shop &#39;--check=npm test&#39; --public<\/code>/);
+  assert.deepEqual([solid, [...html.matchAll(/data-do="(\w+)"/g)].map((m) => m[1])], [[], ["shut", "copy", "connectOther"]]);
+  const old = (s) => connectAt(heard(FOLDER, SAID({ needs: "terminal", says: "This SIA is too old." })), s);
+  assert.match(old().html, /<p>This SIA is too old\.<\/p>.*<code>sia --home ~\/sia-home start<\/code>/s);
+  assert.match(old(GITHUB).html, /<code>sia --home ~\/sia-home project onboard owner\/repository --check &#34;npm test&#34;<\/code>/);
+});
+
+test("the plan says what SIA changes, what is so already and how to take it back, and only its button connects", () => {
+  const c = heard(FOLDER, SAID({ steps: WILL })), { says, solid } = connectAt(c);
+  assert.match(says, /my-app \/Users\/ann\/My App What SIA Will Do SIA has its own copy of the project SIA's copy is older\. To bring the two together: git pull What Is So Already 1 Its Orders use the default Line How to Take It Back by hand, delete that copy Choose Another Connect$/);
+  assert.deepEqual(solid, ["Connect"]);
+  const going = connectAt({ ...c, at: "connects" });
+  assert.deepEqual([going.off, going.says.includes("Choose Another"), going.says.includes("SIA connects my-app…")], [["Connecting…"], false, true]);
+  const is = connectAt(heard(FOLDER, SAID({ connected: true, steps: WILL.slice(1) })));
+  assert.match(is.says, /SIA works on this project already\. There is nothing to connect\./);
+  assert.deepEqual(is.solid, ["Open my-app"]);
+  assert.deepEqual(connectAt(heard(FOLDER, SAID({ connected: true, steps: WILL }))).solid, ["Connect"], "it is connected, and SIA would still change something");
+  assert.equal(heard(FOLDER, SAID({ needs: "same", steps: WILL })).at, "asks", "a question comes before a plan");
+});
+
+test("what cannot be done says why, keeps what was given, and leads to another one", () => {
+  const c = unheard({ ...FOLDER, gave: { name: "x", check: "make", same: true } }, "It has no commit yet"), { says, solid } = connectAt(c);
+  assert.match(says, /My App \/Users\/ann\/My App It has no commit yet Try Again Choose Another…$/);
+  assert.deepEqual([solid, c.gave, begin("/other").gave], [["Choose Another…"], { name: "x", check: "make", same: true }, { name: "", check: "", same: false }]);
+  assert.match(connectAt(unheard(begin("ann/shop"), "It is gone"), GITHUB).html, /data-value="ann\/shop".*It is gone/s);
+  assert.match(connectAt(begin(), stateOf(), { wrong: { at: "connect", text: "The window is open already." } }).says, /The window is open already\./);
+});
+
+test("in the sheet of a project every text of others is text, however long", () => {
+  const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, long = `${bad}${"x".repeat(4000)}`, steps = WILL.map((x) => ({ ...x, text: long, undo: long })), all = [];
+  for (const s of [stateOf(), GITHUB, stateOf({ home: { ...stateOf().home, chooser: false } })]) for (const target of [`/p/${long}`, `ann/${long}`]) {
+    const c = { ...begin(target), gave: { name: long, check: long, same: true } }, more = { repositories: { all: [{ name: long, private: true, changed: NOW }], why: "" }, wrong: { at: "connect", text: long } };
+    all.push(c, { ...c, at: "looks" }, unheard(c, long), heard(c, SAID({ name: long, repo: long, steps })), { ...heard(c, SAID({ name: long, steps })), at: "connects" }, heard(c, SAID({ name: long, connected: true })), { ...heard(begin(), SAID({ says: long })) });
+    for (const needs of ["check", "name", "same", "terminal"]) all.push(heard(c, SAID({ needs, says: long })));
+    all.push(heard(begin("ann/shop"), SAID({ needs: "public", says: long })));
+    for (const x of all.splice(0)) assert.doesNotMatch(connectAt(x, s, more).html, /<img|<b data-do/);
+  }
+  assert.doesNotMatch(connectAt(begin(), GITHUB, { repositories: { all: [], why: long } }).html, /<img|<b data-do/);
 });
 
 test("a page that nobody may open says why, and nothing of the home", () => {
