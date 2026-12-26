@@ -49,6 +49,8 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    possible now, `src/buttons.js` which button, menu entry and key each one has, `src/moves.js` what it sends, and
    `siaCommand()` in `src/waiting.js` the command. A move counts only for the question or the text that the page showed, and can be
    undone until it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
+   Following SIA's advice is the same way, for one issue or for those ticked in its sheet
+   ([how](docs/design.md#following-sias-advice)). Advice alone sends nothing.
 2. **"Ask for Something…"**: the person's own words, or a draft of the leader's that they read and sent. It is filed only where the
    page said, and only while the home still names that place. "Ask for a Change to This Line…" is the same way, for SIA itself.
 3. **Stop SIA**, in the SIA menu, behind a second click.

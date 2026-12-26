@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
-import { COMMANDS } from "../src/buttons.js";
+import { COMMANDS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -39,6 +39,8 @@ const CHANGE = { files: [FILE, { path: "docs/list.md", how: "new", plus: 1, minu
 /** The answer about a SIA that does not know the command. */
 const NOT_KNOWN = { files: null, more: 0, why: null };
 const PLAN = [{ text: "Write the failing test", state: "done" }, { text: "Fix the sort", state: "now" }, { text: "Say what changed", state: "later" }];
+/** Something of each kind that SIA would answer, with the page's yes switched off for all but #7. #5 is the person's own to look at, and #6 wants words. */
+const ADVISED = [mayStart(1, advice("yes")), mayStart(2, advice("no")), failed(3, advice("yes")), failed(4, advice("no")), mayStart(5, advice("yes", { alone: "It changes who may approve." })), question(6, {}, advice("yes")), failed(7, { ...advice("yes"), can: ["retry", "drop"] }), suggested(8, advice("no")), review(9)];
 /** The view at this address, checked on every width. Returns its words on a Mac. */
 function at(s, hash, more = {}) {
   const drawn = ROOMS.map((room) => sound(shell(s, uiOf(hash, { room, here: hash.startsWith("#/i/") ? hash.slice(4) : null, ...more })), `${hash} on a ${room}`));
@@ -49,7 +51,7 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) for (const has of [CHANGE, null, NOT_KNOWN]) at(s, hash, { changes: new Map(["a-0003", "a-0010"].map((run) => [run, has])), open: new Set(["a-0003.0", "a-0010.0"]) });
 });
 
@@ -58,7 +60,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const s = stateOf({
     here: { "#5": news({ going: [step("searches", 2, bad), step("runs", 1, bad)], last: ["reads", "changes", "runs", "waits", "searches"].map((does) => step(does, 3, bad)), todo: [{ text: bad, state: "now" }] }) },
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
-    issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
+    issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, { ...i, ...advice("yes", { why: bad }) }), mayStart(12, { ...i, ...advice("no", { why: bad }) }), mayStart(13, { ...i, ...advice("yes", { why: bad, alone: bad }) }), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, ...advice("yes", { why: bad }), need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, { ...i, ...advice("no", { why: bad }) }), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
@@ -66,9 +68,10 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const lines = { files: [{ path: `${bad}/${bad}`, how: "changed", plus: 1, minus: 1, cut: true, diff: `@@ -1,2 +1,2 @@ ${bad}\n ${bad}\n-${bad}\n+${bad}\n${bad}` }], more: 1, why: null };
   const changes = [lines, { files: [], more: 0, why: bad }].flatMap((has) => ["#/i/#3", "#/i/#10"].map((h) => at(s, h, { ...ui, changes: new Map([[bad, has]]), open: new Set([`${bad}.0`]) }).html));
   assert.ok(changes.every((html) => html.includes(`data-key="sWhatChanged"`)));
-  const pages = [...changes, ...VIEWS.map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
+  const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   for (const html of pages) assert.doesNotMatch(html, /<img|<b data-do/);
+  assert.ok(words(over.follow(s, uiOf("#/", sheet))).split(inline(bad).replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).slice(0, 20)).length > 6, "each reason stands in the sheet as it was written");
 });
 
 // ---------- before there is something to show ----------
@@ -145,6 +148,112 @@ test("an answer stands in a row only when the row shows all that it is about", (
   assert.equal(inRow(question(1, { why: long, whole: `Which format?\n\n${long}` })), false, "a long reason");
   assert.equal(inRow(question(1, { whole: "Which format?\n\nBoth are easy.\n\nOne of them costs money." })), false, "more is said than the row shows");
   assert.equal(inRow(mayStart(2)), false, "a yes starts an issue whose text is not in the row");
+});
+
+/** The row of an issue on Today, its words, and what a click on its buttons does: { does: label }. */
+function waitOf(s, key, room = "mac") {
+  const row = sound(shell(s, uiOf("#/", { room }))).split("<li ").find((x) => x.startsWith("class=\"row wait") && x.includes(`data-issue="${key}"`)).split("</li>")[0].replace(/^[^>]*>/, "");
+  return { html: row, says: words(row), does: Object.fromEntries([...row.matchAll(/<button[^>]*data-do="(\w+)"[^>]*>(.*?)<\/button>/gs)].map((m) => [m[1], words(m[2])])) };
+}
+
+test("what SIA would answer leads the row with its reason, and SIA's own title steps back behind it", () => {
+  const s = stateOf({ issues: ADVISED }), row = (n, room) => waitOf(s, `#${n}`, room);
+  assert.match(row(1).says, /^SIA would say yes\. SIA says yes to this for a plain reason\. Question · my-app, .* ago · May SIA start this\? Title 1 Say Yes Look at It$/);
+  assert.match(row(2).says, /^SIA would say no\. .* Say No Look at It$/);
+  assert.match(row(7).says, /^SIA would say yes\. .* Did not work · .* · Try it again\? Title 7 Say Yes Look at It$/);
+  assert.match(row(1).html, /<button[^>]*data-do="follow" aria-label="Say Yes: Title 1"[^>]*>/);
+  assert.match(row(1).html, /<a class="btn plain" href="#\/i\/%231" aria-label="Look at It: Title 1">/);
+  assert.deepEqual([1, 2, 3, 4, 7].map((n) => row(n).does), [{ follow: "Say Yes" }, { follow: "Say No" }, { type: "Say Yes…" }, { follow: "Say No" }, { follow: "Say Yes" }], "a yes that the page may not give shows its command");
+  assert.deepEqual(row(1, "phone").does, { follow: "Say Yes" }, "on a phone the row itself opens it");
+  assert.match(row(9).says, /^Ready to judge /, "what has no advice is as it was");
+  assert.match(at(s, "#/next").says, /Title 8 SIA would say no\. SIA says no to this for a plain reason Do It… Dismiss/, "a suggestion too");
+});
+
+test("what SIA wants the person to look at, and what wants words, is only opened from its row, and the row says why", () => {
+  const s = stateOf({ issues: ADVISED });
+  assert.deepEqual(["mac", "pad", "phone"].flatMap((room) => [5, 6].map((n) => waitOf(s, `#${n}`, room).does)), Array(6).fill({}));
+  assert.match(waitOf(s, "#5").says, /^SIA would say yes\. .* Needs your own look\. It changes who may approve\. .* Look at It$/);
+  assert.match(waitOf(s, "#6").says, /^SIA would say yes\. .* It takes no yes or no here\. .* Look at It$/);
+  for (const [n, whole] of [[5, true], [1, false]]) assert.doesNotMatch(over.POPS.context(s, uiOf(), { id: `#${n}`, whole }), /data-do="(?:follow|answer|refuse)"/, "nor from the menu of a row that does not show it");
+  assert.match(over.POPS.context(s, uiOf(), { id: "#1", whole: true }), /data-do="follow"/);
+});
+
+test("Follow SIA stands at the head when there are two to follow, and is then the one filled button", () => {
+  const filled = (html) => [...html.matchAll(/<button[^>]*class="btn solid[^"]*"[^>]*>(.*?)<\/button>/gs)].map((m) => words(m[1]));
+  const all = at(stateOf({ issues: ADVISED }), "#/");
+  assert.ok(button(all.html, "Follow SIA on 5…"), "neither #5 and #6, which need a look, nor the suggestion, which does not wait");
+  assert.deepEqual(filled(all.html.split("<main")[1]), ["Follow SIA on 5…"]);
+  for (const [issues, why] of [[[mayStart(1, advice("yes")), mayStart(2)], "one is followed in its row"], [[mayStart(1), mayStart(2)], "a SIA that says nothing"], [[mayStart(1, advice("yes")), ADVISED[4]], "one of two needs a look"]]) {
+    const s = stateOf({ issues }), { html } = at(s, "#/");
+    assert.doesNotMatch(html, /followAsk/, why);
+    assert.deepEqual([filled(html.split("<main")[1]), canFollow(s)], [["Go Through Both"], false], why);
+  }
+  const found = (issues) => over.found(stateOf({ issues }), uiOf("#/", { find: { text: "follow", pick: null } })).some(([, xs]) => xs.some((x) => words(x.label) === "Follow SIA’s Advice…"));
+  assert.deepEqual([found(ADVISED), found([mayStart(1)])], [true, false], "the finder offers it only where there is a sheet for it");
+});
+
+test("a SIA that gives no advice: Today and the page of an issue are as they were", () => {
+  const s = stateOf(), none = stateOf({ issues: stateOf().issues.map(({ advice: _, ...i }) => i) });
+  for (const hash of ["#/", "#/i/#1", "#/i/#2", "#/i/#4", "#/i/#8"]) {
+    assert.doesNotMatch(at(s, hash).says, /SIA would say|Follow SIA/);
+    assert.equal(at(none, hash).html, at(s, hash).html);
+  }
+});
+
+/** The sheet as it stands: { part: [its things] } with the ticks, its commands, and its last button. */
+function sheetOf(s, follow) {
+  const html = sound(over.follow(s, uiOf("#/", { follow })));
+  const parts = html.split("<section").slice(1).map((x) => x.split("</section>")[0]);
+  return { html, says: words(html), code: /<code[^>]*>([\s\S]*?)<\/code>/.exec(html)?.[1] ?? null, last: /<button[^>]*data-do="followAll"[^>]*>/.exec(html)?.[0] ?? null,
+    parts: Object.fromEntries(parts.map((p) => [words(/<h3>.*?<\/h3>/.exec(p)[0]), [...p.matchAll(/<li data-key="([^"]*)">.*?<\/li>/gs)].map((m) => [m[1], /aria-checked="(\w+)"/.exec(m[0])?.[1] ?? null])])) };
+}
+
+test("the sheet lists each thing with its answer, its reason and a tick, and its button counts those that are ticked", () => {
+  const s = stateOf({ issues: ADVISED }), follow = over.toFollow(s), all = sheetOf(s, follow);
+  assert.deepEqual(all.parts, { "SIA Would Say Yes": [["#1", "true"], ["#7", "true"]], "SIA Would Say No": [["#2", "true"], ["#4", "true"]], "SIA Would Say Yes, in Your Terminal": [["#3", null]] });
+  assert.match(all.says, /Say yes\. SIA says yes to this for a plain reason\. May SIA start this\? Title 1 .*Say no\. SIA says no to this for a plain reason\./, "a screen reader hears the answer with each tick");
+  assert.match(all.says, /You can undo all of it for a few seconds\. Cancel Follow SIA on 4$/);
+  assert.equal(all.code, "sia --home ~/sia-home approve 3");
+  follow.off.add("#2");
+  assert.deepEqual([sheetOf(s, follow).parts["SIA Would Say No"], over.picked(s, { follow }).map((i) => i.key).sort()], [[["#2", "false"], ["#4", "true"]], ["#1", "#4", "#7"]]);
+  assert.match(sheetOf(s, follow).says, /Follow SIA on 3$/);
+  for (const n of ["#1", "#4", "#7"]) follow.off.add(n);
+  assert.match(sheetOf(s, follow).last, / disabled/, "with no tick there is nothing to send");
+  assert.doesNotMatch(all.last, / disabled/);
+});
+
+test("a yes that the page may not give stands apart with one block of commands; when it may, it is like the others", () => {
+  const of = (more) => stateOf({ issues: [failed(3, { ...advice("yes"), ...more }), failed(4, { ...advice("yes"), partWay: 315, ...more }), mayStart(1, advice("yes"))] }), sheet = (s) => sheetOf(s, over.toFollow(s));
+  const off = sheet(of({})), on = sheet(of({ can: ["retry", "drop"] }));
+  assert.deepEqual([off.code.split("\n").sort(), off.html.match(/<code/g).length], [["sia --home ~/sia-home approve 3", "sia --home ~/sia-home resume 315"], 1]);
+  assert.deepEqual(Object.values(off.parts).map((p) => p.length), [1, 2]);
+  assert.match(off.says, /Follow SIA on 1$/, "what goes in a terminal is not in the number that a click sends");
+  assert.deepEqual([Object.keys(on.parts), Object.values(on.parts)[0].length, on.code], [["SIA Would Say Yes"], 3, null]);
+});
+
+test("the sheet keeps to what it showed: nothing new comes in with a tick, and what is another one by now is gone from it", () => {
+  const s = stateOf({ issues: ADVISED }), follow = over.toFollow(s), later = (issues) => Object.values(sheetOf(stateOf({ issues }), follow).parts).flat().map(([key]) => key).sort();
+  assert.deepEqual(later([...ADVISED, mayStart(12, advice("yes"))]), ["#1", "#2", "#3", "#4", "#7"]);
+  assert.deepEqual(later([mayStart(1, advice("no")), mayStart(2, advice("no", { why: "Another reason." })), failed(4, advice("no")), question(7, {}, advice("yes"))]), ["#4"], "another answer, another reason, words asked for, or not there");
+  const { need } = ADVISED[0];
+  assert.deepEqual(later([{ ...ADVISED[0], need: { ...need, item: { ...need.item, digest: "another" } } }]), [], "the same advice on another question");
+  assert.match(sheetOf(stateOf({ issues: [] }), follow).says, /None of these waits for you any more\./);
+  assert.equal(sheetOf(stateOf({ issues: [] }), follow).last, null);
+});
+
+test("on its page the advice stands signed right above the choices, and the choice that follows it is marked", () => {
+  const s = stateOf({ issues: ADVISED }), page = (n) => at(s, `#/i/#${n}`);
+  assert.match(page(1).says, /SIA would say yes\. SIA says yes to this for a plain reason\. SIA 3 min ago Start it SIA would take this\. Do not start it…/);
+  assert.match(page(2).says, /SIA would say no\. .* SIA 3 min ago Start it Do not start it SIA would take this, and its reason goes along\./);
+  assert.match(page(3).says, /SIA would say yes\. .* SIA takes this yes only from a terminal\. .* sia --home ~\/sia-home approve 3 Copy/);
+  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Drop SIA would take this, and its reason goes along\. To try it again all the same, type this in a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 4 Copy/, "following a no stands among the choices");
+  assert.match(page(5).says, /SIA would say yes\. .* Needs your own look\. It changes who may approve\. SIA 3 min ago Start it SIA would take this\./, "here the person looks, so here a click follows");
+  assert.doesNotMatch(page(6).html, /data-do="follow"/);
+  assert.match(page(8).says, /SIA would say no\. .* SIA 3 min ago/);
+  assert.deepEqual([1, 2, 4, 5].map((n) => page(n).html.match(/class="choice[^"]*" data-do="follow"/g).length), [1, 1, 1, 1]);
+  const menu = (n) => over.POPS.menu(s, uiOf(`#/i/#${n}`), { id: `#${n}` });
+  assert.match(menu(2), /data-do="refuse"[^>]*>.*Say No With Your Own Reason…/s);
+  assert.doesNotMatch(menu(1), /With Your Own Reason/);
 });
 
 test("an approval that is one long block: its first sentence in the row, and how long it takes to read on its page", () => {

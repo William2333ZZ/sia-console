@@ -45,7 +45,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  * The state of the page. What it takes:
  *   issues  what POST /api/issues answers
  *   live    live.json, or null
- *   inbox   { items, handedUp, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
+ *   inbox   { items, handedUp, advice, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
  *   pulls   by address: { state, at }, what became of the pull requests that SIA left to the person, as far as GitHub said it
  *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
@@ -84,7 +84,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     }),
   ];
 
-  const out = ranked([...shown, ...waiting]);
+  const out = ranked([...shown, ...waiting].map((i) => ({ ...i, advice: adviceOn(i, list(inbox.advice)) })));
   /** The entry for the issue that a Run is about, or null when the state has none. */
   const issueOf = (run) => out.find((i) => i.key === `run:${run}` || (i.label && i.label === runs.get(run)?.order)) ?? null;
   const work = workOf({ live, vm, runs, lines, issueOf });
@@ -103,6 +103,12 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     found: [],
     trouble: troubleOf({ issues, inbox, trees, vm, live, facts }),
   };
+}
+
+/** What SIA would answer to what waits here: of its item, or of an Order that waits for a yes without one. What does not wait any more has none. */
+function adviceOn({ label, state, need }, all) {
+  const a = need?.item ? all.find((x) => x.item === need.item.n) : need || state === "suggested" ? label && all.find((x) => x.item === null && x.order === label) : null;
+  return a ? { answer: a.answer, why: a.why, alone: a.alone, at: toMs(a.at) } : null;
 }
 
 /** The way of every Run over its Line, the oldest visit first. docs/design.md has what each entry says. null: not known. */

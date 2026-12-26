@@ -205,6 +205,19 @@ test("what a request changes goes through as SIA says it, and a change of anothe
   for (const change of [[], CHANGE[0], [old], [CHANGE[0], null], it({ of: "before" }), it({ says: null }), it({ lines: null }), it({ lines: [], says: [] }), it({ lines: [[comes]] }), it({ lines: [{ pieces: [stays] }] }), it({ lines: [{ far: true, pieces: [stays, comes] }] }), line(), line({ how: "moved", text: "x" }), line({ how: "in" }), line({ how: "in", text: "One.\nTwo." }), line(stays, { how: "in", text: "" })]) await assert.rejects(says(change), /this console cannot read/, JSON.stringify(change));
 });
 
+test("what SIA would answer comes with the inbox; a SIA that does not say it is no fault, and an entry of another form is one", async () => {
+  const yes = { item: 14, order: null, answer: "yes", why: "It only adds a legend.", alone: "", at: "2026-12-26T18:00:00+08:00" }, no = { ...yes, item: null, order: "o/console#4", answer: "no", alone: "It changes the locked tickets." };
+  const says = (advice) => { fresh({ sia: { advice } }); return inbox(); };
+  const before = await says(undefined), now = await says([yes, no]);
+  assert.deepEqual([before.advice, now.advice], [[], [yes, no]]);
+  assert.deepEqual(now.items, before.items, "a click on an item counts whatever SIA would answer");
+  const { port } = await boot();
+  const state = await desk(port), spec = itemsOf(state).find((i) => i.need.item.n === 14);
+  assert.deepEqual([spec.advice, state.trouble.filter((t) => t.what === "inbox")], [{ answer: "yes", why: yes.why, alone: "", at: Date.parse(yes.at) }, []]);
+  const { why, ...without } = yes;
+  for (const advice of [null, {}, [null], [without], [{ ...yes, item: "14" }], [{ ...yes, item: null }], [{ ...yes, answer: "maybe" }], [{ ...yes, why: null }], [{ ...yes, alone: true }], [{ ...yes, at: 5 }], [yes, { ...no, order: 4 }]]) await assert.rejects(says(advice), /this console cannot read\. Update the console\./, JSON.stringify(advice));
+});
+
 test("a request that changes a very long Order hides no other", async () => {
   const lines = Array(60_000).fill({ far: false, pieces: [{ how: "stays", text: "" }] }), change = ["approved", "now"].map((of) => ({ of, says: [], lines }));
   fresh({ sia: { items: ITEMS.map((i) => ({ ...i, change })) } });

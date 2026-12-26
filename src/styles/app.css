@@ -58,7 +58,7 @@ textarea::placeholder, input::placeholder { color: var(--ink-2); opacity: 1; }
 
 /* A command to type in a terminal. It wraps and is never cut, because a person types or copies all of it. */
 .typed { display: flex; align-items: flex-start; gap: var(--s-sm); margin-top: var(--s-sm); padding: var(--s-xs) var(--s-xs) var(--s-xs) var(--s-md); border-radius: var(--r-sm); background: var(--fill); color: var(--ink); }
-.typed code { flex: 1; min-width: 0; padding-block: calc((var(--z-control) - 1rem) / 2); overflow-wrap: anywhere; user-select: all; }
+.typed code { white-space: pre-wrap; flex: 1; min-width: 0; padding-block: calc((var(--z-control) - 1rem) / 2); overflow-wrap: anywhere; user-select: all; }
 .typed .btn { flex: none; background: var(--knob); box-shadow: inset 0 0 0 1px var(--hairline); }
 .wrong { display: flex; gap: var(--s-sm); margin-top: var(--s-sm); }
 .wrong .icon { color: var(--bad); margin-top: 1px; }
@@ -144,6 +144,9 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .sec { margin-bottom: var(--s-xl); }
 .sec > header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-xxs) var(--s-sm); min-height: var(--z-control); margin-bottom: var(--s-xs); }
 .sec > header > .btn { margin-left: auto; }
+.sec > header > .btn ~ .btn { margin-left: 0; }
+[data-room=phone] .sec > header:has(.btn ~ .btn) > * { flex: 1 0 auto; }
+[data-room=phone] .sec > header:has(.btn ~ .btn) > h2 { flex-basis: 100%; }
 .cols { display: grid; gap: 0 var(--s-xxl); grid-template-columns: minmax(0, 1fr); }
 .cols > * { min-width: 0; }
 /* What is good to know comes right after what waits. With room for two columns it stands beside both. */
@@ -224,6 +227,28 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .wait .main { flex-basis: 10rem; }
 [data-room=phone] .wait .under:not(.one) { -webkit-line-clamp: 4; }
 [data-room=phone] .wait.long .btn { width: 100%; justify-content: flex-start; text-align: left; border-radius: var(--r-lg); padding: var(--s-sm) var(--s-md); }
+:root:not([data-room=phone]) .wait.advised { flex-wrap: nowrap; }
+.wait.advised .q { display: block; font: var(--t-body); margin: 0; }
+:is(.advice p, .wait.advised .q, .pick > span) { white-space: pre-line; } /* a person decides on it, so it keeps its lines */
+.wait.advised .q b { font-weight: 500; }
+.wait.advised .under { display: block; margin-top: var(--s-xxs); }
+.wait.advised .under.one { display: -webkit-box; word-break: normal; }
+[data-room=phone] .wait.advised .under.one { -webkit-line-clamp: 2; }
+.waiting:has(.advised) .wait:not(.advised) .q { font: var(--t-strong); } /* nothing in the list is louder than what SIA would answer */
+.wait.advised .acts { align-self: flex-start; }
+.advice { margin-top: var(--s-xl); }
+.advice h2 { font: var(--t-ask); }
+.advice:first-child { margin-top: 0; }
+:is(.advice .note, .wait.advised .under) b { font-weight: 500; }
+.picks + .picks { margin-top: var(--s-lg); }
+.pick { display: flex; gap: var(--s-md); width: calc(100% + 2 * var(--s-sm)); margin-inline: calc(-1 * var(--s-sm)); padding: var(--s-snug) var(--s-sm); min-height: var(--z-control); border-radius: var(--r-sm); }
+.pick > span:last-child { flex: 1; min-width: 0; }
+.pick small { display: block; }
+button.pick:hover { background: var(--fill); }
+.pick .mark { flex: none; margin-top: 1px; display: grid; place-items: center; width: var(--z-icon); height: var(--z-icon); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); }
+.pick .mark .icon { width: .75rem; height: .75rem; }
+.pick[aria-checked=true] .mark { background: var(--ink); color: var(--canvas); box-shadow: none; }
+.pick[aria-checked=false] .mark .icon { visibility: hidden; }
 .goto { align-self: center; color: var(--ink-2); width: .75rem; height: .75rem; }
 
 /* What is in work */
@@ -587,7 +612,9 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 [data-room=pad] .proof { margin-top: var(--s-xl); }
 .choices { display: grid; gap: var(--s-sm); }
 .choice { padding: var(--s-md) var(--s-lg); min-height: 2.75rem; border-radius: var(--r-md); background: var(--violet-soft); box-shadow: inset 0 0 0 1px var(--hairline); }
-.choice[data-do=refuse] { background: none; } /* every other answer sets SIA to work */
+.choice.no { background: none; } /* every other answer sets SIA to work */
+.choices:has(> [data-do=follow]) > .choice { background: none; } /* where SIA advises one of them, the ground is under that one */
+.choices > .choice[data-do=follow] { background: var(--violet-soft); }
 .choice:hover { box-shadow: inset 0 0 0 1px var(--edge); }
 .choice b { display: block; font: var(--t-ask); }
 .choice small { display: block; margin-top: var(--s-xxs); }
