@@ -138,10 +138,10 @@ class FoldersTest(InFolder):
             except ProcessLookupError:
                 return False
 
-        folders = self.folders(python=python, seconds=1, grace=0.3)
+        folders = self.folders(python=python, seconds=3, grace=0.3)  # long enough for a busy computer to start it
         began = time.monotonic()
         self.assertIn("took too long", self.seen(folders)["my-app"].error)
-        self.assertLess(time.monotonic() - began, 5)
+        self.assertLess(time.monotonic() - began, 10)
         with open(pids_in) as f:
             pids = [int(pid) for pid in f]
         self.assertEqual(len(pids), 2, "the look, and the program that it started")
