@@ -7,6 +7,7 @@ import { standing } from "./issues.js";
 import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf, visitsOf } from "./desk-lines.js";
 import { and, askedBy, handedUpAs, issueView, waitingAlone } from "./desk-issue.js";
 import { orderOf, ranked } from "./work.js";
+import { isOwn } from "./waiting.js";
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const orNull = (text) => text || null;
@@ -49,14 +50,15 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
  *   pulls   by address: { state, at }, what became of the pull requests that SIA left to the person, as far as GitHub said it
  *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
- *           `setup`, why no command can run yet, and `chooser`, whether this computer has a window for choosing a folder
+ *           `setup`, why no command can run yet, `chooser`, whether this computer has a window for choosing a folder, and `trying`, the
+ *           projects whose tests SIA tries right now
  *   pause   { since, why } while the person's own pause lasts, or null
- *   doing   { at, runs, closed }, what goes on in each Run at work, when SIA was asked for that, and the projects of which it takes no
- *           issues now (server/doing.js)
- *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
+ *   doing   { at, runs, closed, tests }, what goes on in each Run at work, when SIA was asked for that, the projects of which it takes no
+ *           issues now, and the ones whose tests did not pass yet (server/doing.js)
+ *   able    what the console can have this home's SIA do: { ask, answer, order, approve, connect }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null }, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null, tests: null }, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, list(live?.orders));
@@ -93,7 +95,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id) }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -133,14 +135,17 @@ const hereOf = ({ at, runs }, issueOf) => Object.fromEntries(Object.entries(runs
 /** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */
 const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?.groups ?? null, conditions: goal?.conditions?.map(({ by_a_run, ...c }) => ({ ...c, byRun: by_a_run })) ?? null });
 
-function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf }) {
+/** What SIA is asked with to connect a project again: its repository, and in a home that keeps its own issues its folder, or SIA's own name for it. */
+const targetOf = ({ folder, repo }, local) => (local ? folder ?? (isOwn(repo ?? "") ? repo : null) : repo) ?? null;
+
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
     const line = lines.settings(lines.forProject(id));
     const about = home.about?.[id]; // SIA itself has none: its settings do not name its folder, and its goal is in the goal repository
     const look = trees[id]?.answer;
-    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id);
+    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id), tests = testsOf(id);
     return {
       id,
       name: projectLabel(id),
@@ -148,7 +153,9 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
       folder: look?.own?.folder ?? null,
       branch: about?.branch ?? null,
       repo: read?.repo ?? null,
-      tests: null,
+      target: about ? targetOf(about, home.local) : null,
+      check: about?.check ?? null,
+      tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, at: tests.at } : null,
       lines: line ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && (line.delivers === "pr" ? "ask" : "sia"),
@@ -165,7 +172,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
       at: toMs(read?.at),
       place: place ? { id: place.id, where: place.where } : null,
       closed: closed && { since: closed.since, repo: closed.repo, why: closed.why, settledBy: closed.settledBy },
-      can: [...(place && able.ask ? ["ask", ...(able.approve && !closed ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : [])],
+      can: [...(place && able.ask ? ["ask", ...(able.approve && !closed ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : []), ...(about && able.connect ? ["connect"] : [])],
     };
   });
 }

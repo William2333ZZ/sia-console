@@ -349,7 +349,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, target: null, check: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
@@ -360,6 +360,15 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   assert.deepEqual(levels(null), [[null, null], [null, null]], "the settings cannot be read");
   const can = (able) => stateOf({ able }).projects.map((p) => p.can.join(" "));
   assert.deepEqual([can(ALL), can({ ...ALL, approve: false }), can({ ask: true }), can({})], [["ask later pause unpause", "pause unpause"], ["ask pause unpause", "pause unpause"], ["ask", ""], ["", ""]], "to keep something for later is a choice only where asking starts it");
+});
+
+test("the tests of a project that did not pass yet, for every page alike, and what SIA is asked with to connect it again", () => {
+  const FOUND = { name: "my-app", passed: false, says: "Exit code 1.", at: NOW - 60_000 }, of = (more, tests = [FOUND], home = {}) => stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder: "/me/my-app", check: "npm test" } }, ...home }, doing: { at: NOW, runs: {}, closed: [], tests }, ...more }).projects;
+  assert.deepEqual(of()[0].tests, { trying: false, passed: false, says: "Exit code 1.", at: NOW - 60_000 });
+  assert.deepEqual([of({}, [])[0].tests, of({}, null)[0].tests, of()[1].tests], [null, null, null], "they passed, this SIA does not say, and SIA itself is not connected");
+  assert.equal(of({}, [FOUND], { trying: ["my-app"] })[0].tests.trying, true);
+  assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
+  assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
 });
 
 test("SIA's own goal: its words, the list of what is so once it is reached, and the issues that serve one of these", () => {

@@ -16,7 +16,7 @@ function gh(args, env, maxBuffer = 8 * 1024 * 1024) {
       if (err.signal && !stderr) return reject(Object.assign(new Error("GitHub did not answer in time"), { late: true }));
       const why = String(stderr || err.message).trim().split("\n").filter(Boolean).at(-1) ?? "gh failed";
       const said = BROKE.test(why) ? `GitHub could not be reached (${why.replace(BROKE, "")})` : why;
-      reject(Object.assign(new Error(said.slice(0, 300)), { passes: BROKE.test(why) || STUMBLED.test(why) }));
+      reject(Object.assign(new Error(said.slice(0, 300)), { passes: BROKE.test(why) || STUMBLED.test(why), signedOut: /gh auth login/.test(stderr) }));
     });
   });
 }

@@ -1,14 +1,14 @@
-// What goes on at the stations right now, and the projects of which SIA takes no issues, from `sia status --json`. SIA takes the first out of what
-// its programs print, and that takes a while. So it is asked when the server starts, and then beside the answer to a page, which gets what was
-// heard last.
+// What goes on at the stations right now, the projects of which SIA takes no issues, and the ones whose tests did not pass yet, from `sia status
+// --json`. SIA takes the first out of what its programs print, and that takes a while. So it is asked when the server starts, and then beside the
+// answer to a page, which gets what was heard last.
 import { DOES } from "../src/now.js";
-import { fits, listOf, maybe, number, text, texts } from "./shape.js";
+import { fits, listOf, maybe, number, oneOf, text, texts } from "./shape.js";
 import { UNKNOWN, kernelOf, runSia } from "./sia.js";
 
 /** How long it rests from one question to the next, while a Run is at work and while none is. Each one costs SIA about a second of a processor. */
 const REST_MS = 10 * 1000;
 const IDLE_REST_MS = 60 * 1000;
-/** What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. That a project is closed stands until SIA says otherwise. */
+/** What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. What SIA says of a project stands until it says otherwise. */
 const HOLDS_MS = 30 * 1000;
 const NOTHING = { at: null, runs: {} };
 
@@ -16,7 +16,8 @@ const time = (v) => v === null || Number.isFinite(v);
 const steps = listOf({ does: text, about: texts, at: time });
 const NOW = { steps: number, going: steps, last: steps, since: time, todo: listOf({ text, state: text }) };
 const command = (v) => v === "" || /^sia \S/.test(v);
-const STATUS = { at_work: listOf({ run: text, now: (v) => v === null || fits(v, NOW) }), closed_projects: maybe(listOf({ name: text, repo: text, since: Number.isFinite, why: text, settled_by: command })) };
+const STATUS = { at_work: listOf({ run: text, now: (v) => v === null || fits(v, NOW) }), closed_projects: maybe(listOf({ name: text, repo: text, since: Number.isFinite, why: text, settled_by: command })),
+  tests_to_pass: maybe(listOf({ name: text, passed: oneOf(true, false, null), says: text, at: Number.isFinite })) };
 const ms = (seconds) => (seconds === null ? null : Math.round(seconds * 1000));
 const step = ({ does, about, at }) => ({ does: Object.hasOwn(DOES, does) ? does : "other", about, at: ms(at) });
 
@@ -24,8 +25,9 @@ const step = ({ does, about, at }) => ({ does: Object.hasOwn(DOES, does) ? does 
 const reason = (why, settledBy) => (settledBy ? why.split(/(?<=\.) /).filter((sentence) => !sentence.includes(settledBy)).join(" ") : why);
 
 /**
- * { runs, closed }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing is known.
- * `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. Throws when SIA said something else.
+ * { runs, closed, tests }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing is known.
+ * `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, at }], null for a SIA that
+ * has no such list. Throws when SIA said something else.
  */
 function heardFrom(out) {
   const said = JSON.parse(out);
@@ -35,29 +37,32 @@ function heardFrom(out) {
     todo: todo.map(({ text, state }) => ({ text, state: ["done", "now"].includes(state) ? state : "later" })),
   }]));
   const closed = (said.closed_projects ?? []).map(({ name, repo, since, why, settled_by }) => ({ name, repo, since: ms(since), why: reason(why, settled_by), settledBy: settled_by.replace(/^sia /, "") }));
-  return { runs, closed };
+  const tests = said.tests_to_pass?.map(({ name, passed, says, at }) => ({ name, passed, says, at: ms(at) })) ?? null;
+  return { runs, closed, tests };
 }
 
 /**
- * Returns { start, read }. start(known) asks at once, and gives a promise that is over when SIA answered or cannot be asked.
- * read(known, live) is { at, runs, closed }, what was heard last and when it was asked, `closed` being null while that is not known. Beside that
- * it asks again after its rest, one at a time. While no Run is at work it asks too, because a closed project can be why none is. A SIA that does
+ * Returns { start, read, again }. start(known) asks at once, and gives a promise that is over when SIA answered or cannot be asked.
+ * read(known, live) is { at, runs, closed, tests }, what was heard last and when it was asked, `closed` and `tests` being null while that is not
+ * known. again(known) asks without the rest, because something was just done there. Beside a read it asks again after its rest, one at a time. While no Run is at work it asks too, because a closed project can be why none is. A SIA that does
  * not know the command is not asked again until another Kernel answers for the home.
  */
 export function doingReader({ home, env, now = Date.now, run = runSia }) {
   let heard = NOTHING;
   let closed = null;
+  let tests = null;
   let last = -Infinity; // when it asked last; Infinity while it waits for the answer
+  let asking = null; // the question that goes on
   let tooOld = null;
 
   async function ask(bin, kernel) {
     const at = now();
     try {
       const said = heardFrom(await run({ bin, home, env, args: ["status", "--json"] }));
-      [heard, closed] = [{ at, runs: said.runs }, said.closed];
+      [heard, closed, tests] = [{ at, runs: said.runs }, said.closed, said.tests];
     } catch (e) {
       heard = NOTHING;
-      if (e.code === UNKNOWN) [tooOld, closed] = [kernel, []];
+      if (e.code === UNKNOWN) [tooOld, closed, tests] = [kernel, [], null];
     }
     last = at;
   }
@@ -67,14 +72,21 @@ export function doingReader({ home, env, now = Date.now, run = runSia }) {
     const kernel = !setup && now() >= last + (works ? REST_MS : IDLE_REST_MS) ? kernelOf({ bin: sia, home }) : null;
     if (!kernel || kernel === tooOld) return;
     last = Infinity;
-    await ask(sia, kernel);
+    await (asking = ask(sia, kernel));
+  }
+
+  async function again(known) {
+    await asking; // it may have looked before
+    last = -Infinity;
+    await start(known);
   }
 
   return {
     start,
+    again,
     read(known, live) {
       start(known, live);
-      return { ...(now() - heard.at < HOLDS_MS ? heard : NOTHING), closed };
+      return { ...(now() - heard.at < HOLDS_MS ? heard : NOTHING), closed, tests };
     },
   };
 }
