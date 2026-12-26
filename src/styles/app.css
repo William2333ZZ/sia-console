@@ -228,9 +228,10 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .wait .under:not(.one) { -webkit-line-clamp: 4; }
 [data-room=phone] .wait.long .btn { width: 100%; justify-content: flex-start; text-align: left; border-radius: var(--r-lg); padding: var(--s-sm) var(--s-md); }
 :root:not([data-room=phone]) .wait.advised { flex-wrap: nowrap; }
-.wait.advised .q { display: block; font: var(--t-body); margin: 0; }
-:is(.advice p, .wait.advised .q, .pick > span) { white-space: pre-line; } /* a person decides on it, so it keeps its lines */
-.wait.advised .q b { font-weight: 500; }
+.wait.advised .q { font: var(--t-strong); margin: 0; }
+.wait .says { display: block; margin-top: var(--s-xxs); }
+:is(.advice p, .wait .says, .pick > span) { white-space: pre-line; } /* a person decides on it, so it keeps its lines */
+.wait .says b { font-weight: 500; }
 .wait.advised .under { display: block; margin-top: var(--s-xxs); }
 .wait.advised .under.one { display: -webkit-box; word-break: normal; }
 [data-room=phone] .wait.advised .under.one { -webkit-line-clamp: 2; }
@@ -243,7 +244,8 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .picks + .picks { margin-top: var(--s-lg); }
 .pick { display: flex; gap: var(--s-md); width: calc(100% + 2 * var(--s-sm)); margin-inline: calc(-1 * var(--s-sm)); padding: var(--s-snug) var(--s-sm); min-height: var(--z-control); border-radius: var(--r-sm); }
 .pick > span:last-child { flex: 1; min-width: 0; }
-.pick small { display: block; }
+.pick :is(b, small) { display: block; }
+.pick b { font: var(--t-strong); }
 button.pick:hover { background: var(--fill); }
 .pick .mark { flex: none; margin-top: 1px; display: grid; place-items: center; width: var(--z-icon); height: var(--z-icon); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); }
 .pick .mark .icon { width: .75rem; height: .75rem; }

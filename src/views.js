@@ -58,14 +58,14 @@ function waitRow(s, ui, i) {
 }
 /** Why a person has to look at it themselves: SIA says so, or it wants an answer in words. */
 const whyNoButton = ({ alone }) => (alone ? ownLook(alone) : "It takes no yes or no here.");
-/** One thing that waits, with what SIA would answer. That is the plainest text there is about it, so it leads, and the row shows all of it. What is asked can be longer than a row, and then the row says that there is more to read. */
+/** One thing that waits, with what SIA would answer: first what is asked, then the answer, of which the row shows all. A text that is longer than its question stands on the issue, and the row says that there is more to read. */
 function advisedRow(s, ui, i) {
   const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = advice.alone ? null : advised(s, i), away = m?.act === "type", since = small ? age(s, i.since) : ago(s, i.since);
   const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}${away ? "…" : ""}`, tip: away ? m.tip : m.label }, { row: true }) : "";
   const look = small ? "" : `<a class="btn ${say && "plain"}" href="${link(i)}" aria-label="Look at It: ${esc(i.title)}">Look at It</a>`;
   return `<li class="row wait advised" ${attrs(i)}>${icon(k, `k-${k}`)}
-    <a class="main" href="${link(i)}"><span class="q"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(advice)}</small>`}
-      <small class="under one"><b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), since, brief(i) ? "" : "more to read"].filter(Boolean).join(", ")} · ${inline(answersTo(i))}</small></a>
+    <a class="main" href="${link(i)}"><span class="q">${inline(answersTo(i))}</span><span class="says"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(advice)}</small>`}
+      <small class="under one"><b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), since, brief(i) ? "" : "more to read"].filter(Boolean).join(", ")}</small></a>
     ${say || look ? `<span class="acts">${say}${look}</span>` : icon("go", "goto")}</li>`;
 }
 /** How many tests passed. All of them did only where the note says that none failed. */

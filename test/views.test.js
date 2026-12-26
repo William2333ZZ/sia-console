@@ -294,11 +294,11 @@ function waitOf(s, key, room = "mac") {
   return { html: row, says: words(row), does: Object.fromEntries([...row.matchAll(/<button[^>]*data-do="(\w+)"[^>]*>(.*?)<\/button>/gs)].map((m) => [m[1], words(m[2])])) };
 }
 
-test("what SIA would answer leads the row with its reason, and SIA's own title steps back behind it", () => {
+test("a row asks first, and then says what SIA would answer and why", () => {
   const s = stateOf({ issues: ADVISED }), row = (n, room) => waitOf(s, `#${n}`, room);
-  assert.match(row(1).says, /^SIA would say yes\. SIA says yes to this for a plain reason\. Question · my-app, [^,]* ago, more to read · May SIA start this\? Title 1 Say Yes Look at It$/, "the text of the Order is more than its row shows");
-  assert.match(row(2).says, /^SIA would say no\. .* Say No Look at It$/);
-  assert.match(row(7).says, /^SIA would say yes\. .* Did not work · my-app, [^,]* ago · Try it again\? Title 7 Say Yes Look at It$/);
+  assert.match(row(1).says, /^May SIA start this\? Title 1 SIA would say yes\. SIA says yes to this for a plain reason\. Question · my-app, [^,]* ago, more to read Say Yes Look at It$/, "the text of the Order is more than its row shows");
+  assert.match(row(2).says, /^May SIA start this\? Title 2 SIA would say no\. .* Say No Look at It$/);
+  assert.match(row(7).says, /^Try it again\? Title 7 SIA would say yes\. .* Did not work · my-app, [^,]* ago Say Yes Look at It$/);
   assert.match(row(1).html, /<button[^>]*data-do="follow" aria-label="Say Yes: Title 1"[^>]*>/);
   assert.match(row(1).html, /<a class="btn plain" href="#\/i\/%231" aria-label="Look at It: Title 1">/);
   assert.deepEqual([1, 2, 3, 4, 7].map((n) => row(n).does), [{ follow: "Say Yes" }, { follow: "Say No" }, { type: "Say Yes…" }, { follow: "Say No" }, { follow: "Say Yes" }], "a yes that the page may not give shows its command");
@@ -310,8 +310,8 @@ test("what SIA would answer leads the row with its reason, and SIA's own title s
 test("what SIA wants the person to look at, and what is decided elsewhere, is only opened from its row, and the row says why", () => {
   const s = stateOf({ issues: ADVISED });
   assert.deepEqual(["mac", "pad", "phone"].flatMap((room) => [5, 6].map((n) => waitOf(s, `#${n}`, room).does)), Array(6).fill({}));
-  assert.match(waitOf(s, "#5").says, /^SIA would say yes\. .* Needs your own look\. It changes who may approve\. .* Look at It$/);
-  assert.match(waitOf(s, "#6").says, /^SIA would say yes\. .* It takes no yes or no here\. .* Look at It$/);
+  assert.match(waitOf(s, "#5").says, / SIA would say yes\. .* Needs your own look\. It changes who may approve\. .* Look at It$/);
+  assert.match(waitOf(s, "#6").says, / SIA would say yes\. .* It takes no yes or no here\. .* Look at It$/);
   for (const [n, whole] of [[5, true], [1, false]]) assert.doesNotMatch(over.POPS.context(s, uiOf(), { id: `#${n}`, whole }), /data-do="(?:follow|answer|refuse)"/, "nor from the menu of a row that does not show it");
   assert.match(over.POPS.context(s, uiOf(), { id: "#1", whole: true }), /data-do="follow"/);
 });
@@ -367,7 +367,7 @@ function sheetOf(s, follow) {
 test("the sheet lists each thing with its answer, its reason and a tick, and its button counts those that are ticked", () => {
   const s = stateOf({ issues: ADVISED }), follow = over.toFollow(s), all = sheetOf(s, follow);
   assert.deepEqual(all.parts, { "SIA Would Say Yes": [["#1", "true"], ["#7", "true"]], "SIA Would Say No": [["#2", "true"], ["#4", "true"]], "SIA Would Say Yes, in Your Terminal": [["#3", null]] });
-  assert.match(all.says, /Say yes\. SIA says yes to this for a plain reason\. May SIA start this\? Title 1 · more to read .*Say no\. SIA says no to this for a plain reason\. May SIA start this\? Title 2 · more to read .*Say no\. SIA says no to this for a plain reason\. Try it again\? Title 4 /, "a screen reader hears the answer with each tick");
+  assert.match(all.says, /Say yes\. May SIA start this\? Title 1 SIA says yes to this for a plain reason\. More to read .*Say no\. May SIA start this\? Title 2 SIA says no to this for a plain reason\. More to read .*Say no\. Try it again\? Title 4 SIA says no to this for a plain reason\. /, "a screen reader hears the answer with each tick");
   assert.match(all.says, /You can undo all of it for a few seconds\. Cancel Follow SIA on 4$/);
   assert.equal(all.code, "sia --home ~/sia-home approve 3");
   follow.off.add("#2");
@@ -1270,7 +1270,7 @@ test("nothing of such a project offers what SIA would refuse, and what stood the
     assert.doesNotMatch(issues.map((i) => at(s, `#/i/${i.key}`).says).join(" "), /approve|resume|takes no answer to this here/);
     assert.deepEqual([sheetOf(s, over.toFollow(s)).code, over.POPS.type(s, uiOf(), { id: "#8" })], [null, ""], "nor for several at once");
     assert.match(button(rows, "Why Not Now"), /<a class="btn" href="#\/i\/%238" aria-label="Why Not Now: Title 8">/);
-    assert.match(waitOf(s, "#4").says, /^SIA would say yes\. .* SIA takes no issues for my-app now\. .* Look at It$/);
+    assert.match(waitOf(s, "#4").says, / SIA would say yes\. .* SIA takes no issues for my-app now\. .* Look at It$/);
     assert.match(at(s, "#/i/#3").says, /Do not start it…/, "a no is taken as ever");
     assert.match(at(s, "#/i/#8").says, /Dismiss/);
   }
