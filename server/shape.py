@@ -1,7 +1,9 @@
 """JSON as the server reads and writes it, and what a program's answer has to look like before anything trusts it."""
 import hashlib
 import json
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Callable
 
 
@@ -71,3 +73,18 @@ class Maybe:
 def fits(v, shape):
     """Whether an object has all of this: { key: what is true of it }. It may have more."""
     return isinstance(v, dict) and all(so(v[key]) if key in v else isinstance(so, Maybe) for key, so in shape.items())
+
+
+ISO = re.compile(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d)(:\d\d)?(?:\.(\d+))?(Z|[+-]\d\d:\d\d)?)?", re.ASCII)
+
+
+def seconds_of(v):
+    """The time in an ISO text; None when it is none."""
+    parts = ISO.fullmatch(v) if text(v) else None
+    if not parts:
+        return None
+    day, minute, second, fraction, zone = parts.groups()
+    try:
+        return datetime.fromisoformat(f"{day}T{minute or '00:00'}{second or ':00'}.{(fraction or '')[:6]:0<6}{'+00:00' if zone == 'Z' else zone or ''}").timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
