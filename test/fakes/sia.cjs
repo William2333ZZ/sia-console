@@ -12,7 +12,11 @@
 // `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
 // The moves on an Order, the pause and an approval change the home's records as SIA's do, in its shared queue only. `oldOrders: true` is
 // a SIA from before the moves and the pause.
-// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
+// `project onboard … --json` answers as the real one is to: it says what it would do, or what it needs first, and without --dry-run it writes the
+// project into the home's config. What it needs: a check command; another name, when a project of the home has this one; `onboard.parted`, whether
+// it is the same project; `onboard.public`, the word that everyone may read there. `onboard.head` is the commit that its steps name, `onboard.why`
+// a reason why it cannot be done, and `onboard.breaks` one that comes up while it is done. `oldOnboard: true` is a SIA from before --json.
+// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -57,6 +61,31 @@ const change = (n, issue, item) => {
   store("local-queue.json", queue);
   store("items.json", items);
 };
+/** What connecting this project would do, or what is missing: the object that SIA prints, with the exit code. */
+function onboard([target, ...options]) {
+  const of = (name) => options.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+  const file = path.join(argv[1], "kernel/config.json"), config = JSON.parse(fs.readFileSync(file, "utf8")), said = s.onboard ?? {};
+  const folder = target.startsWith("/"), name = of("name") ?? path.basename(target).toLowerCase(), repo = folder ? `local/${name}` : target, before = config.projects?.[name];
+  const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", ...more }, code];
+  if (said.why) return answer({ says: said.why }, 2);
+  if (before && before.repo !== repo) return answer({ needs: "name", says: `The project name ${name} is already registered for ${before.repo}: give another one with --name` }, 2);
+  const check = of("check") ?? before?.check?.join(" ");
+  if (!check) return answer({ needs: "check", says: 'The first time this project is connected it needs a check command: --check "<command>" (the Kernel runs only this one, and merges only when it passes)' }, 2);
+  if (said.public) return answer({ needs: "public", says: `${repo} is a public repo, so everyone could read what SIA writes there: its changes with their reasons, the issues it writes, its questions and your answers. If they may, run the same command with --public. If not, make the repo private first` }, 2);
+  if (said.parted && !options.includes("--same") && !of("name")) return answer({ needs: "same", says: `SIA already has a project named ${name}, whose history parted from this folder's: both start from the same commits, and each has some that the other lacks. If it is the same project, run this again with --same. If it is another project, give it another name with --name` }, 2);
+  const change = JSON.stringify(before?.check) !== JSON.stringify(check.split(" ")), step = (text, change = false, undo = "", note = false) => ({ text, change, undo, note });
+  const steps = [
+    folder ? step(`SIA has its own copy of the project: branch main, at the last commit of ${target} (${said.head ?? "0a1b2c3d4e5f"})`, change, change ? `Undo: by hand, delete that copy, ${argv[1]}/projects/${name}.git` : "") : step(`${repo} can be reached and is a private repo`),
+    step(`Registered: branch main of ${repo}, check command \`${check}\``, change, change ? `Undo: \`sia project remove ${name}\`` : ""),
+    step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`, change),
+    step("Its Orders use the home's default Line: implement, review, check, land"),
+    step("Seats: none only for it; it shares the common pool with SIA", false, "", true),
+  ];
+  if (options.includes("--dry-run")) return answer({ connected: !change, steps }, 0);
+  if (said.breaks) return answer({ says: said.breaks }, 1);
+  fs.writeFileSync(file, JSON.stringify({ ...config, projects: { ...config.projects, [name]: { repo, branch: "main", check: check.split(" ") } } }));
+  return answer({ connected: true, steps }, 0);
+}
 const MOVES = {
   drop: (n) => change(n, { state: "closed", state_reason: "not_planned", closed_at: now }, { approved: false, held: undefined, first: undefined }),
   hold: (n) => change(n, {}, { approved: false, held: now, first: undefined }),
@@ -75,6 +104,11 @@ else if (cmd === "changes" && s.oldChanges) fail("usage: sia [-h] --home HOME ..
 else if (cmd === "changes" && rest.length === 2 && rest[1] === "--json") {
   const has = s.changes?.[rest[0]] ?? { code: 2, run: null, order: null, files: [], more: 0, why: `There is no Run ${rest[0]}.` }, { code = 0, ...said } = has;
   process.stdout.write(`${typeof has === "string" ? has : JSON.stringify(said)}\n`);
+  process.exitCode = code;
+} else if (cmd === "project" && rest[0] === "onboard" && s.oldOnboard && rest.includes("--json")) fail("usage: sia [-h] --home HOME ...\nsia: error: unrecognized arguments: --json", 2);
+else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) {
+  const [said, code] = onboard(rest.slice(1));
+  process.stdout.write(`${JSON.stringify(said)}\n`);
   process.exitCode = code;
 } else if (cmd === "answer" && rest.length === 2) handle("answered");
 else if (cmd === "accept" && (rest.length === 1 || rest.length === 2)) handle("approved");

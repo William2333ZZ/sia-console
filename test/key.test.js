@@ -63,6 +63,10 @@ const DATA = [
   ["POST", "/api/order/back", { order: "#4", digest: "x" }],
   ["POST", "/api/order/first", { order: "#4", digest: "x" }],
   ["POST", "/api/pause", { paused: true }],
+  ["POST", "/api/connect/folder", {}],
+  ["POST", "/api/connect/repositories", {}],
+  ["POST", "/api/connect/look", { target: "/p/planted", check: "true" }],
+  ["POST", "/api/connect", { target: "/p/planted", check: "true", steps: [] }],
 ];
 
 /** The proxy that many people run: it forwards whatever it is asked to, to this computer too. Returns a way to ask through it. */

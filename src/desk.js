@@ -49,7 +49,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
  *   pulls   by address: { state, at }, what became of the pull requests that SIA left to the person, as far as GitHub said it
  *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
- *           and `setup`, why no command can run yet
+ *           `setup`, why no command can run yet, and `chooser`, whether this computer has a window for choosing a folder
  *   pause   { since, why } while the person's own pause lasts, or null
  *   doing   { at, runs, closed }, what goes on in each Run at work, when SIA was asked for that, and the projects of which it takes no
  *           issues now (server/doing.js)
@@ -101,7 +101,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     here: hereOf(doing, issueOf),
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
     settings: settingsOf(vm, live, pause, visit),
-    home: { command: home.command ?? null, setup: home.setup ?? null, local: home.local ?? null, viewOnly: null },
+    home: { command: home.command ?? null, setup: home.setup ?? null, local: home.local ?? null, chooser: home.chooser === true, viewOnly: null },
     found: [],
     trouble: troubleOf({ issues, inbox, trees, vm, live, facts }),
   };

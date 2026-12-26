@@ -82,6 +82,10 @@ const ROUTES = {
   "order/back": { order: "#4", digest: "x" },
   "order/first": { order: "#4", digest: "x" },
   pause: { paused: true },
+  "connect/folder": {},
+  "connect/repositories": {},
+  "connect/look": { target: "/p/my-app", check: "true" },
+  connect: { target: "/p/my-app", check: "true", steps: [] },
 };
 
 for (const [route, body] of Object.entries(ROUTES)) {
@@ -373,10 +377,10 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
 });
 
 test("the server's source never builds a shell command", () => {
-  for (const f of ["main.js", "sia.js", "github.js"]) {
+  for (const f of ["main.js", "sia.js", "github.js", "connect.js", "chooser.js"]) {
     const src = readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /execSync|shell\s*:|spawn/, f);
     const imported = [...src.matchAll(/import \{([^}]*)\} from "node:child_process"/g)].map((m) => m[1].trim());
-    assert.deepEqual(imported, f === "main.js" ? [] : ["execFile"], `${f} may only run programs with execFile`);
+    assert.deepEqual(imported, ["main.js", "connect.js"].includes(f) ? [] : ["execFile"], `${f} may only run programs with execFile`);
   }
 });

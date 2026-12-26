@@ -47,7 +47,7 @@ export const news = (more = {}) => ({ steps: 41, going: [step("runs", 2, "Run th
 export const step = (does, ago, ...about) => ({ does, about, at: ago === null ? null : min(ago) });
 export const EMPTY = {
   now: NOW, projects: [], issues: [], here: {}, lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
-  settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
+  settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, chooser: true, viewOnly: null },
 };
 const FULL = {
   ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", repo: null, groups: [], conditions: [] }, worktrees: null })],

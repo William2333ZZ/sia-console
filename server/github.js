@@ -100,6 +100,13 @@ export async function fetchPulls(repo, numbers, env) {
   return Object.fromEntries(numbers.map((n) => [n, repository[`p${n}`]]).map(([n, p]) => [n, { state: p.state.toLowerCase(), at: p.mergedAt ?? p.closedAt }]));
 }
 
+const REPOSITORIES_MAX = 200;
+/** The person's own repositories that can still change, the one that changed last first: [{ name, private, changed }]. Throws with the reason. */
+export async function fetchRepositories(env) {
+  const all = JSON.parse(await gh(["repo", "list", "--no-archived", `--limit=${REPOSITORIES_MAX}`, "--json=nameWithOwner,isPrivate,pushedAt"], env));
+  return all.map((r) => ({ name: r.nameWithOwner, private: r.isPrivate, changed: r.pushedAt })).sort((a, b) => String(b.changed).localeCompare(String(a.changed)));
+}
+
 /** The digest of one issue as it is on GitHub now. Throws with the reason. */
 export async function fetchDigest(repo, number, env) {
   const { title, body } = JSON.parse(await gh(["issue", "view", String(number), `--repo=${repo}`, "--json=title,body"], env, ISSUES_BUFFER));

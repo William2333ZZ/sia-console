@@ -1,7 +1,7 @@
 // The settings file, config.json in ~/.sia-console: optional, one for all homes, and checked in full at every start.
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { REPO } from "./home.js";
+import { REPO } from "../src/waiting.js";
 
 const DEFAULTS = {
   siaHome: null,

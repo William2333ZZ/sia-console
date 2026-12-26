@@ -14,6 +14,12 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v) => Number.isSafeInteger(v) && v >= 0;
 const isEmpty = (v) => v === undefined || v === null || (typeof v === "string" && !v.trim());
 const ORDER = /^(?:[a-z0-9][a-z0-9-]*)?#[1-9]\d{0,8}$/;
+/** A repository on GitHub, and the name of a project. Neither can pose as an option of a command. */
+export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
+export const PROJECT = /^[a-z0-9][a-z0-9-]*$/;
+
+/** A word as a person has to type it in a shell. For the commands that a page shows; the console runs none through a shell. */
+export const shellWord = (text) => (/^[\w./:@%+=~-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
 
 /** null when the text may be handed to the command as one argument; otherwise why not. */
 function textProblem(text, what) {
@@ -64,6 +70,18 @@ export function siaCommand(action, body) {
     default:
       return { error: "Not a command the console runs." };
   }
+}
+
+/**
+ * What `sia` is asked with to connect a project that the person named: { args } or { error }. `target` is the whole path of its folder, or its
+ * repository on GitHub, and `name`, `check` and `same` are what the person answered. A page shows the same words where they have to be typed.
+ */
+export function onboard(given) {
+  const { target, name, check, same } = isObj(given) ? given : {};
+  if (typeof target !== "string" || !(REPO.test(target) || (target.startsWith("/") && !target.includes("\0") && target.length <= TEXT_MAX))) return { error: "Name the folder by its whole path, or the repository as owner/name." };
+  if (!isEmpty(name) && !PROJECT.test(name)) return { error: "The name of a project has small letters, digits and hyphens, such as my-app." };
+  const problem = isEmpty(check) ? null : textProblem(check, "The command");
+  return problem ? { error: problem } : { args: ["project", "onboard", target, ...(isEmpty(name) ? [] : [`--name=${name}`]), ...(isEmpty(check) ? [] : [`--check=${check}`]), ...(same === true ? ["--same"] : [])] };
 }
 
 const atPlace = (where) => where ?? "this SIA home";

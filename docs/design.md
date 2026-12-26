@@ -64,7 +64,8 @@ also ends by itself, in the same way, after a day without a request that has the
 ## What a home says
 
 `server/home.js` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
-console never writes in a home; `sia` does.
+console never writes in a home; `sia` does, and [connecting a project](#connecting-a-project) is the only thing that the page has it
+change in the config.
 
 | Question | Answer in the home |
 |---|---|
@@ -566,6 +567,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
     "setup": null,                      // { text, command }: why SIA can do nothing here yet, and what helps
     "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
+    "chooser": true,                    // this computer has a window for choosing a folder. Without one the page takes the path
     "viewOnly": null },                 // on a page that can only show: why
   "found": [],
   "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0,               // since when it is not known any more. null: it never was
@@ -754,6 +756,39 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 - The state is read every five seconds while the page is seen, and right after each move. When that fails, the last good one stays, and
   `trouble` has `{ "what": "server", "since": … }`, with `"clicked": true` when a click opened the page. Before the first one `asOf` is
   null, and what is empty is not known.
+
+## Connecting a project
+
+SIA's half is one command that prints one object, whether it was done or not:
+
+```
+sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --json [--dry-run]
+
+{ "name": "my-app", "repo": "local/my-app",
+  "connected": false,                   // an Order for the project can be worked on
+  "steps": [{ "text": "…", "change": true, "undo": "…", "note": false }],     // what it changes, in SIA's words. []: something is missing
+  "needs": "check",                     // check | name | same | public: what SIA has to know first. "": nothing, or nobody can give it
+  "says": "…" }                         // SIA's sentence for that, or for why it cannot be done
+```
+
+It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboard()` in `src/waiting.js` makes the arguments, and
+`server/connect.js` reads the answer. An older SIA ends with 2 and prints no object. For that one the console itself says
+`needs: "terminal"`, and the page shows the command to type.
+
+| Request | Body | Answer |
+|---|---|---|
+| `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux |
+| `/api/connect/repositories` | | `{ repositories: [{ name, private, changed }] }` from `gh repo list`, the last changed first, without the connected and the archived ones |
+| `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said }`, SIA's object. It runs with `--dry-run` and changes nothing |
+| `/api/connect` | the same with `steps` | `{ said }` once the project is connected |
+
+- Each one that did not work has `error`, and `said` too when SIA said something.
+- **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
+  nothing is connected (409), and the page gets the new steps.
+- There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
+  commands of [the moves](#moves) do not wait for either.
+- After a window that did not open, `home.chooser` is false until the server starts again.
+- SIA gets a minute to look and five to connect. When it takes longer, the answer is 504, and whether the project is connected is not known.
 
 ## The page
 

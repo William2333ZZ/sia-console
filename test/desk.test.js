@@ -315,8 +315,8 @@ test("where one repository has the issues of several projects, the project befor
 
 test("what the page has to know of the home itself: what to type for it, what it lacks, and where its Orders live", () => {
   const setup = { text: "Set it up first.", command: "sia init" };
-  assert.deepEqual(stateOf({ home: { command: "/opt/sia --home /h", setup, local: true } }).home, { command: "/opt/sia --home /h", setup, local: true, viewOnly: null });
-  assert.deepEqual(stateOf().home, { command: null, setup: null, local: null, viewOnly: null }, "not known");
+  assert.deepEqual(stateOf({ home: { command: "/opt/sia --home /h", setup, local: true, chooser: true } }).home, { command: "/opt/sia --home /h", setup, local: true, chooser: true, viewOnly: null });
+  assert.deepEqual(stateOf().home, { command: null, setup: null, local: null, chooser: false, viewOnly: null }, "not known");
 });
 
 test("whose idea it was: the person's, somebody else's, or SIA's own with the work it came from", () => {
