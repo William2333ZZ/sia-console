@@ -2,7 +2,7 @@
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand } from "./parts.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -62,8 +62,8 @@ export function evidence(s, i) {
 
 /** How a project stands: its goal, and where its issues are. */
 function standing(s, p) {
-  const going = working(s, p.id), next = queued(s, p.id)[0], waits = needsYou(s, p.id).length, ideas = suggested(s, p.id).length;
-  const far = [waits && `${waits} ${waits === 1 ? "waits" : "wait"} for you`, ideas && many(ideas, "suggestion")].filter(Boolean).join(", ");
+  const going = working(s, p.id), next = queued(s, p.id)[0], asked = needsYou(s, p.id).length, ideas = suggested(s, p.id).length;
+  const far = [asked && waits(waitWords(asked)), ideas && many(ideas, "suggestion")].filter(Boolean).join(", ");
   return `<section class="group" data-key="${esc(p.id)}" data-glide="g${esc(p.id)}"><header><h3><a href="#/p/${esc(p.id)}">${esc(p.name)}</a></h3><p>${goalWords(p)}</p><small class="met">${far}</small></header>
     ${going.length ? list(going.map((i) => workRow(s, i, { sym: false }))) : next || working(s).length ? `<p class="none">${knowsWork(s) ? "Nothing in work." : "Not known what is in work."}${next ? ` Next is <a href="${link(next)}">${inline(next.title)}</a>, number ${next.rank} in line.` : ""}</p>` : ""}</section>`;
 }
@@ -105,17 +105,17 @@ function firstUse(s) {
 export function projectsPage(s) {
   if (!isRead(s)) return unread(s, "Projects");
   return { title: "Projects", sub: s.projects.length > 1 ? "Your goals, and what happens for each one." : "", body: `<ul class="rows projects">${s.projects.map((p) => {
-    const waits = needsYou(s, p.id).length, going = working(s, p.id).length, ideas = suggested(s, p.id).length, { met, total } = goalOf(s, p.id);
-    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span>${total ? `<small>${met} of ${total} met</small>` : ""}</a><div class="far"><b ${waits ? `class="k-review"` : ""}>${waits ? `${many(waits, "issue")} ${waits === 1 ? "waits" : "wait"} for you` : knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b><small>${[going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion")].filter(Boolean).join(", ")}.${levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>` };
+    const asked = needsYou(s, p.id).length, going = working(s, p.id).length, ideas = suggested(s, p.id).length, { met, total } = goalOf(s, p.id);
+    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span>${total ? `<small>${met} of ${total} met</small>` : ""}</a><div class="far">${asked ? waits(waitWords(asked, "issue")) : `<b>${knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b>`}<small>${[going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion")].filter(Boolean).join(", ")}.${levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>` };
 }
 
 // ---- A project: its goal, and all of its work.
 export function projectPage(s, ui, id) {
   const p = project(s, id);
   if (!p) return isRead(s) ? missing() : unread(s, "Projects");
-  const waits = needsYou(s, id), past = done(s, id), gone = s.issues.filter((i) => i.project === id && i.state === "dropped"), alone = s.decided.filter((d) => d.project === id);
+  const asked = needsYou(s, id), past = done(s, id), gone = s.issues.filter((i) => i.project === id && i.state === "dropped"), alone = s.decided.filter((d) => d.project === id);
   const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (get, st, most = 99) => list([cut(ui, `${st}${id}`, rows(get(s, id), st), most)].filter(Boolean));
-  const facts = waits.length ? `${many(waits.length, "issue")} ${waits.length === 1 ? "waits" : "wait"} for you. ` : "", bare = !s.issues.some((i) => i.project === id);
+  const facts = asked.length ? `${waits(`${waitWords(asked.length, "issue")}.`)} ` : "", bare = !s.issues.some((i) => i.project === id);
   const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`));
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
     body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>

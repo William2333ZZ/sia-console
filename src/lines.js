@@ -1,14 +1,13 @@
 // The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
 import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsOut, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
-import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, span, usualFor, isLate, place } from "./parts.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, span, usualFor, isLate, place, waits, waitWords } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
 import { NO_LINE, redoneAfter } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
 import { sec, missing, unread } from "./views.js";
 
 const MIN = 60_000;
-const waitWords = (n) => `${n} ${n === 1 ? "waits" : "wait"} for you`;
 const sentence = (xs) => [...xs.slice(0, -1), `${xs.length > 1 ? "and " : ""}${xs.at(-1)}`].join(", ");
 const first = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const small = (text, kind = "") => (text ? `<small ${kind ? `class="${kind}"` : ""}>${text}</small>` : "");
@@ -53,15 +52,15 @@ export function linesPage(s, ui) {
   if (!s.asOf) return unread(s, "Lines");
   const lines = linesOf(s), until = goesOn(s);
   if (lines.length === 1) return linePage(s, ui, lines[0].id);
-  const all = lines.map((l) => about(s, ui, l)), here = all.flatMap((c) => c.floor.here), waits = here.filter(({ i }) => i.state === "needs").length, going = here.length - waits;
-  const facts = [going && `${going} in work`, waits && `${waits} ${waits === 1 ? "stands" : "stand"} still for you`].filter(Boolean).join(", ");
+  const all = lines.map((l) => about(s, ui, l)), here = all.flatMap((c) => c.floor.here), still = here.filter(({ i }) => i.state === "needs").length, going = here.length - still;
+  const facts = [going && `${going} in work`, still && waits(`${still} ${still === 1 ? "stands" : "stand"} still for you`)].filter(Boolean).join(", ");
   return { title: "Lines", sub: until && going ? `Everything stands still. It goes on ${esc(until)}.` : facts ? `${facts}.` : !lines.length ? "" : knowsWork(s) ? "Nothing is on the Lines." : "Not known what is on the Lines.",
     body: lines.length ? `<div class="floor">${all.map(track).join("")}</div>` : `<p class="none">SIA’s data does not describe its Lines.</p>` };
 }
 /** What of a Line one should know when nothing is on it. */
 function quietSays({ s, l, floor: { asked, out }, ...c }) {
   const before = lastOut(c), came = out.length ? c.out.says : before ? `the last one finished ${ago(s, before.at)}` : !knowsWork(s) ? "" : s.workWhole ? "nothing came off it yet" : "nothing came off it lately";
-  const facts = [!c.next.isNone && c.next.says, asked.length && waitWords(asked.length), came].filter(Boolean).join(", ");
+  const facts = [!c.next.isNone && c.next.says, asked.length && waits(waitWords(asked.length)), came].filter(Boolean).join(", ");
   return [knowsWork(s) ? "Nothing on it." : "Not known what is on it.", facts && `${first(facts)}.`, !l.steps.length && esc(l.unsure)].filter(Boolean).join(" ");
 }
 function track(c) {
@@ -72,7 +71,7 @@ function track(c) {
   return `<section class="line ${goesOn(s) ? "still" : ""}" data-key="${esc(l.id)}"><header>${name}<p>${esc(l.what ?? "")}</p>${r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}</header>
     ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lostOnes(c, f.here)}
     <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
-      <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a><div>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</div></li>
+      <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a><div>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${waits(`${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}`)}</a>`) : ""}</div></li>
       ${steps.map((x, k) => station(c, x, k, l.steps.length ? place(k, steps.length) : "")).join("")}
       <li class="stop out"><h3>Finished <small>since yesterday</small></h3><b class="count ${c.floor.out.length ? "came" : ""}">${c.out.sign === c.out.how ? c.out.sign : `<span aria-hidden="true">${c.out.sign}</span><span class="sr">${first(c.out.how)}</span>`}</b>${end(last, last && [whose(c, last.project), ago(s, last.doneAt)].filter(Boolean).join(", "))}</li>
     </ol></section>`;
@@ -85,10 +84,10 @@ const lostOnes = (c, ys) => { const lost = ys.filter((y) => y.k === null); retur
 const byStation = (c, ys, beside = () => false) => [...c.l.steps.entries()].map(([k, x]) => [k, x, ys.filter((y) => y.k === k)]).filter(([, , at]) => at.length)
   .map(([k, x, at]) => `<div class="standing" data-key="at${k}"><h3>${beside(k) ? "Also at" : "At"} ${esc(x.name)}</h3>${pieces(c, at)}</div>`).join("") + lostOnes(c, ys);
 function station(c, x, k, where) {
-  const here = c.floor.here.filter((y) => y.k === k), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, waits = forYou(here);
+  const here = c.floor.here.filter((y) => y.k === k), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, lit = forYou(here);
   const key = `at${c.l.id}/${k}`, most = x === ON_LINE ? 12 : 4, all = c.ui.open.has(key) || here.length <= most, rest = all ? [] : here.slice(most - 1), more = forYou(rest);
-  const show = rest.length ? `<li class="rest" data-key="rest"><button type="button" class="btn plain small" data-do="open" data-open="${esc(key)}">${rest.length} more${more === rest.length ? " for you" : more ? `, ${more} for you` : ""}</button></li>` : "";
-  return `<li class="stop ${here.length ? "busy" : ""} ${waits ? "lit" : ""}" ${where} data-key="s${k}"><h3>${esc(x.name)}${waits ? ` <b>${waitWords(waits)}</b>` : ""}</h3><i class="lamp"></i>${here.length ? pieces(c, here.slice(0, here.length - rest.length), show) : `<span class="sr">Nothing here</span>`}</li>`;
+  const show = rest.length ? `<li class="rest" data-key="rest"><button type="button" class="btn plain small" data-do="open" data-open="${esc(key)}">${more === rest.length ? waits(`${more} more for you`) : `${rest.length} more${more ? `, ${waits(`${more} for you`)}` : ""}`}</button></li>` : "";
+  return `<li class="stop ${here.length ? "busy" : ""} ${lit ? "lit" : ""}" ${where} data-key="s${k}"><h3>${esc(x.name)}${lit ? ` ${waits(waitWords(lit))}` : ""}</h3><i class="lamp"></i>${here.length ? pieces(c, here.slice(0, here.length - rest.length), show) : `<span class="sr">Nothing here</span>`}</li>`;
 }
 
 // ---- One Line: whether to trust it, where the time goes, and what it should do better.
@@ -141,7 +140,7 @@ function hours(c, h, last, note) {
   const placed = h.bands.map((b) => b.pieces.filter((p) => p.v.to === null).map((p) => p.way.id)), rest = f.here.filter((y) => !placed.flat().includes(y.i.key));
   const moreAt = (k) => { const n = rest.filter((y) => y.k === k && y.i.state === "needs").length; return `${n} more ${n === 1 ? "waits" : "wait"} for you`; };
   const now = h.bands.flatMap((b, k) => [...b.pieces.filter((p) => p.v.to === null).map((p) => { const y = f.here.find((x) => x.i.key === p.way.id); return !y ? "" : `<li class="${same(p.way)}" ${mine(p.way)} style="${at(b.top + p.lane, k)}" data-key="${esc(p.way.id)}">${small(esc(b.step.name), "at")}<div><a href="${link(y.i)}">${inline(y.i.title)}</a> <span class="state-line">${standing(c, y).short}${of(y.i.project)}</span></div></li>`; }),
-    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<div><button type="button" class="jump" data-do="jump" data-to="at${k}">${moreAt(k)}</button></div></li>` : ""]).join("");
+    b.more ? `<li style="${at(b.top + 1, k)}" data-key="more${k}">${small(esc(b.step.name), "at")}<div><button type="button" class="jump" data-do="jump" data-to="at${k}">${waits(moreAt(k))}</button></div></li>` : ""]).join("");
   const left = h.out[0]?.way ?? last;
   const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}<div>${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</div></li>`;
   const phone = ui.room === "phone", longest = Math.max(...l.steps.map((x) => x.name.length)), apart = phone || longest > BESIDE;

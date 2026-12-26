@@ -185,7 +185,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .rows > .rest { padding-block: var(--s-sm); }
 .state { display: inline-flex; align-items: center; gap: var(--s-snug); font: var(--t-small); color: var(--ink-2); }
 .row > .state { flex: none; width: var(--z-state); }
-.k-question, .k-review { color: var(--wait); }
+.k-question, .k-review, .waits { color: var(--wait); }
 .icon:is(.k-question, .k-review), :is(.k-question, .k-review) > .icon { color: light-dark(var(--ink), var(--canvas)); } /* a lit sign, with what stands on it dark in both looks */
 :is(.icon:is(.k-question, .k-review), :is(.k-question, .k-review) > .icon) > :first-child { fill: var(--lamp); stroke: var(--wait-edge); }
 .k-failed { color: var(--bad); }
@@ -349,7 +349,7 @@ details[open] > summary > .icon { rotate: 90deg; }
 .stop { position: relative; padding: 0 0 var(--s-md) var(--s-xl); min-width: 0; }
 .stop h3 { font: var(--t-body); color: var(--ink-2); display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s-snug); overflow-wrap: anywhere; }
 .stop.busy h3 { font: var(--t-strong); color: var(--ink); }
-.stop h3 b { font: var(--t-small); font-weight: 500; color: var(--wait); }
+.stop h3 b { font: var(--t-small); font-weight: 500; }
 .stop h3 small { color: inherit; }
 .stop::before { content: ""; position: absolute; left: .375rem; top: 0; bottom: 0; width: .25rem; background: var(--fill-2); } /* the track */
 .stop.in::before { top: .5rem; }

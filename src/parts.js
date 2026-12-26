@@ -83,6 +83,9 @@ export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { id: nu
 export const stepNow = (s, i) => (i.step === null ? null : stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)]) ?? { name: "", does: null };
 /** When all that is in work goes on, where all of it stands still: the plan is used up, or SIA does not run. Else "". */
 export const goesOn = ({ settings: { stopped, running } }) => (running === false ? "when SIA runs" : stopped ? `at ${stopped.until}` : "");
+/** Words that tell what waits for the person, in the colour that this has everywhere. */
+export const waits = (words) => `<b class="waits">${words}</b>`;
+export const waitWords = (n, what = "") => `${what ? many(n, what) : n} ${n === 1 ? "waits" : "wait"} for you`;
 /** The place of a station on its Line, in seven steps from the first station to the last. It gives the station its colour, whatever its name is and however many there are. */
 export const place = (k, n) => `data-way="${1 + Math.round((6 * k) / Math.max(1, n - 1))}"`;
 export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${goesOn(s) ? "still" : ""}" role="img" aria-label="${i.step === null ? "Station not known" : `Station ${Math.min(i.step + 1, steps.length)} of ${steps.length}`}">${steps.map((x, k) => `<i class="${x.state}" ${place(k, steps.length)}></i>`).join("")}</span>`; };
