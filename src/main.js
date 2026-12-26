@@ -12,7 +12,7 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard } from "./connect.js";
+import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
 import { onboard } from "./waiting.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -38,7 +38,7 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
@@ -83,7 +83,7 @@ store.on(() => {
 /** The person looks at the page, or no longer does. Coming back after a while is a new visit. */
 function looks() {
   const yes = document.visibilityState === "visible";
-  if (yes) { before = visitBefore(cookieIn(document.cookie, "sia-visit"), Date.now()); since = newSince(before, Date.now()); onScreen.clear(); onScreenNow(); }
+  if (yes) { before = visitBefore(cookieIn(document.cookie, "sia-visit"), Date.now()); since = newSince(before, Date.now()); ui.first = !before; onScreen.clear(); onScreenNow(); }
   store.seen(yes);
 }
 document.addEventListener("visibilitychange", looks);
@@ -615,12 +615,12 @@ const DO = {
   connectFolder: (e) => { // on the page of a project it opens the sheet of that one first
     const id = e.dataset.name, c = ui.connects.get(id);
     if (id && isBusy(c)) return connectOf(id, c);
-    if (id) connectOf(id, { ...known(projectOf(id), c?.gave.check), said: null });
+    if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null });
     if (!id || s.home?.chooser) connectFolder();
   }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
-  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite({ ...known(projectOf(id), c?.gave.check || projectOf(id).check || "") }, "check")); },
-  connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), c?.gave.check)); open("connect"); },
+  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite(known(projectOf(id), written(c) || projectOf(id).check || ""), "check")); },
+  connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
   bring: (e) => bring(e.dataset.name),

@@ -9,7 +9,7 @@ import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard } from "../src/connect.js";
+import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
@@ -306,6 +306,8 @@ test("connecting begins anew each time, but for what the person wrote and SIA di
     const typed = kept.at === "asks" ? { ...kept, gave: { ...none, check: "make" } } : kept;
     assert.equal(next(typed), typed, kept.at);
   }
+  const no = heard({ ...c, gave: { ...none, check: "make |" } }, SAID({ needs: "check", says: "No pipe." })), again = { ...no, gave: { ...no.gave, check: "make all" } };
+  assert.deepEqual([next(no), next(again), isOpen(no), isOpen(again), written(no), written(again), written(null)], [begin(), again, false, true, "", "make all", ""], "what was refused goes, and what was written after that stays");
   for (const over of [null, heard(c, SAID({ connected: true })), heard(c, SAID({ needs: "terminal", says: "Too old." })), heard(c, SAID({ needs: "check", says: "There is no ./run-tests.sh." })), heard({ ...c, gave: none }, SAID({ needs: "check", says: "Which?" })),
     heard(c, SAID({ needs: "public", says: "It is public." })), heard(c, SAID({ needs: "commit", says: "It has no commit." })), unheard(c, "No."), heard({ ...c, gave: none }, SAID({ steps: WILL })), { ...c, at: "tries", tried: { passed: false } }]) assert.deepEqual(next(over), begin(), over?.said?.says);
   assert.deepEqual([rewrite(c, "check"), heard(c, SAID({ steps: WILL })), known(project("my-app"))].map(isOpen), [true, true, false]);
@@ -482,7 +484,11 @@ test("the way back stands on the project's page, and its sheet says what stays b
   assert.match(words(sheet()), /^Take my-app off SIA\? .*SIA works on it no more, and it leaves this page\. Nothing is deleted\. \/home\/me\/my-app stays as it is\. .* Cancel Take It Off$/);
   assert.match(sheet({ takeOff: { name: "my-app", going: true, said: "" } }), /disabled[^>]*>Taking It Off…/);
   assert.match(words(sheet({ takeOff: { name: "gone", going: false, said: "SIA works on gone no more. Nothing was deleted." } })), /^gone Is Off SIA .*SIA works on gone no more\. Nothing was deleted\. Done$/);
-  assert.match(words(sheet({ wrong: { at: "takeOff", text: "2 Orders are open. Drop each with sia order drop." } })), /2 Orders are open\. .* You can also drop each of them here, on its own page\./);
+  const busy = words(sheet({ wrong: { at: "takeOff", text: "Nothing changed: SIA is not finished with my.app: approved #7, Run 1 (#8). Wait for it, or take each Order back with `sia order drop <Order>`, then write this again." } }));
+  assert.match(busy, /SIA is not finished with my\.app: approved #7, Run 1 \(#8\)\. Wait until they are finished, or open each one and choose “Drop” in its menu “…”\. Cancel/);
+  assert.doesNotMatch(busy, /sia order|write this again/, "the page speaks of its own buttons");
+  const other = words(sheet({ wrong: { at: "takeOff", text: "Nothing changed: the disk is full. Make room, then write this again." } }));
+  assert.match(other, /the disk is full\. Make room, then write this again\. Cancel/, "what it does not know stands as SIA said it");
 });
 
 test("what cannot be done says why, keeps what was given, and leads to another one", () => {
@@ -1061,6 +1067,11 @@ test("not known, none yet and none lately are three things on the floor and on t
   const today = (more) => at(floor([queued(3)], [], { settings: { ...stateOf().settings, lastVisit: min(600) }, ...more }), "#/").says;
   assert.match(today({}), /Nothing new since .*Nothing is in work .*Nothing in work\. Next is Title 3/);
   for (const more of [{ work: null, workWhole: null }, { trouble: GAP }]) assert.match(today(more), /Not known what is new since .*Not known what is in work .*Not known what is in work\. Next is Title 3/);
+  const first = (more = {}) => at(stateOf({ issues: [queued(3)], decided: [], ...more }), "#/", { first: true }).says;
+  assert.doesNotMatch(first(), /[Nn]ew since|last day|yesterday/, "on the first day nothing is older");
+  assert.match(first({ issues: [done(1, { doneAt: min(5) })] }), /Today In the last day: 1 finished\./);
+  assert.match(first({ decided: [{ at: min(5), project: "my-app", n: 6, key: "#6", text: "Merged it", why: "It passed.", back: null, taken: false }] }), /In the last day, SIA decided 1 thing alone\./);
+  assert.match(first({ work: null, workWhole: null }), /Not known what is new in the last day\./);
   const unread = floor([working(2, on("website"))], [], { projects: [{ ...PAGES["my-app"], whole: null }, PAGES.other] });
   assert.match(at(unread, "#/lines").html, /aria-label="Not known how many are up next on Website"/);
 });

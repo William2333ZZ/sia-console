@@ -950,7 +950,8 @@ null | {
 - Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
   comes, the answer is dropped.
 - `home.local` decides between a folder and a repository, and `home.chooser` between the window and a field for the path.
-- `refuses` is `asks` once more: SIA said why what the person gave does not do, and the field has it still. From the plan and from every
+- `refuses` is `asks` once more: SIA said why what the person gave does not do (`no`), and the field has it still, until the sheet is closed.
+  "Change the Command…" begins with the command that SIA has then. From the plan and from every
   refusal "Change the Command" and "Change the Name" lead back to `asks`.
 - For `needs: "commit"` the page shows the line to type, and "Look Again".
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
@@ -1069,7 +1070,8 @@ it. A wish with words keeps its project while that is connected. An empty one is
 **What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
 with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
-as new, and when the person last looked). A look after half an hour is a new visit. All homes on one computer share them. The words that were not sent, the wishes and the moves
+as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
+then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the wishes and the moves
 that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them.
 
 ## The leader

@@ -658,6 +658,20 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.faults, []);
   });
 
+  await it("a command that SIA refused for a connected project is not taken for the one in force when the sheet opens again", async () => {
+    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }, hash: "#/p/my-app" });
+    await p.shut();
+    await p.click("main [data-do=connectChange]");
+    await p.rewrite("make | tee log");
+    await p.key("Enter");
+    await p.until(`document.querySelector("dialog input")?.getAttribute("aria-invalid") === "true"`);
+    await p.shut();
+    await p.click("main [data-do=connectChange]");
+    assert.equal(await p.field(), "make");
+    assert.equal(await p.evaluate(`document.querySelectorAll("dialog [role=alert]").length`), 0);
+    assert.deepEqual(p.faults, []);
+  });
+
   await it("a folder that is chosen after Try Again was pressed counts", async () => {
     const p = await begin({ sia: { onboard: { why: "The disk was not there." } } });
     await p.choose();
@@ -722,7 +736,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("text=Take It Off SIA…");
     await p.click("dialog [data-do=takeOff]");
     await p.sees("SIA is not finished with my-app: approved #2.");
-    await p.sees("You can also drop each of them here, on its own page.");
+    await p.sees("Wait until they are finished, or open each one and choose “Drop” in its menu “…”.");
     p.tell.issues([]);
     await p.click("dialog [data-do=takeOff]");
     await p.sees("Connecting it again goes on from there, and asks for its test command.");

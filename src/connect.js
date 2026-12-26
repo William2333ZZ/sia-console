@@ -10,8 +10,8 @@ export const onGitHub = (s) => s.home?.local === false;
 /** The project that somebody means with this: a folder as it stands there, and a repository as owner/name, also from its address. */
 const meant = (text, t = text.trim()) => (isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
 
-/** The start with a project, or with none yet. What was answered for another one does not come along. */
-export const begin = (target = "") => ({ of: "", target, gave: { name: "", check: "", same: false }, keeps: false, at: "choose", said: null, tried: null, fresh: false });
+/** The start with a project, or with none yet. `no` is what SIA refused of `gave`. What was answered for another one does not come along. */
+export const begin = (target = "") => ({ of: "", target, gave: { name: "", check: "", same: false }, keeps: false, no: "", at: "choose", said: null, tried: null, fresh: false });
 /** The start with a project that SIA works on, as the state has it. `check` is what the person wrote for it as another command. */
 export const known = ({ id, target, repo }, check = "") => ({ ...begin(target ?? ""), of: id, gave: { name: id, check, same: false }, said: { name: id, repo: repo ?? "", connected: true, steps: [], needs: "", says: "", command: "" } });
 /** What the server is asked with. `keeps`: without the command that the person wrote, so SIA keeps the one that it has. */
@@ -19,7 +19,10 @@ export const given = ({ target, gave, keeps }) => ({ target: meant(target), name
 /** What SIA asks for where a folder is another project than the named one, has no commit, or parted from SIA's copy. Of a project that SIA works on, the question is then which folder is its own. */
 const WHICH = ["name", "commit", "same"];
 /** SIA said this: it asks for something, or refuses what it was given for that, or says why not and the person chooses again, or it has a plan. */
-export const heard = (c, said) => ({ ...c, at: said.needs && !(c.of && WHICH.includes(said.needs)) ? (c.gave[said.needs] ? "refuses" : "asks") : said.needs || said.says ? "choose" : "plan", said });
+export const heard = (c, said) => {
+  const at = said.needs && !(c.of && WHICH.includes(said.needs)) ? (c.gave[said.needs] ? "refuses" : "asks") : said.needs || said.says ? "choose" : "plan";
+  return { ...c, at, said, no: at === "refuses" ? c.gave[said.needs] : c.no };
+};
 /** SIA said nothing, and this is why. */
 export const unheard = (c, says) => heard(c, { name: "", repo: "", connected: false, steps: [], needs: "", says });
 /** From a plan, a refusal or a try to a field, with what the person wrote in it. */
@@ -31,11 +34,13 @@ export const isDone = ({ said }) => Boolean(said?.connected) && !said.steps.some
 /** Whether the page waits for SIA there, and what stands in it is not the person's to change. */
 export const isBusy = (c) => ["looks", "connects"].includes(c?.at) || (c?.at === "tries" && !c.tried);
 /** Whether the person wrote something there that SIA did not refuse: a path or a command that it does not have yet, or what its plan is made with. */
-const wrote = ({ at, target, gave, said }) => Boolean({ choose: !said && target, asks: gave[said?.needs], plan: !isDone({ said }) && (gave.name || gave.check) }[at]);
+const wrote = ({ at, target, gave, said, no }) => Boolean({ choose: !said && target, asks: gave[said?.needs], refuses: gave[said?.needs] !== no, plan: !isDone({ said }) && (gave.name || gave.check) }[at]);
 /** Where connecting a project begins: anew, and where the page waits for SIA or something of the person's stands, there. */
 export const next = (c) => (c && (isBusy(c) || wrote(c)) ? c : begin());
 /** Whether something of the person's stands there: a command that they write, or a question that they answer. */
-export const isOpen = (c) => isBusy(c) || ["asks", "refuses"].includes(c?.at) || (c?.at === "plan" && !isDone(c));
+export const isOpen = (c) => isBusy(c) || c?.at === "asks" || (c?.at === "refuses" && wrote(c)) || (c?.at === "plan" && !isDone(c));
+/** The command that the person wrote for a project and SIA does not have. "" else, also where it refused that one: then the one in force is the start again. */
+export const written = (c) => (!c || c.gave.check === c.no ? "" : c.gave.check);
 /** Whether SIA takes up issues for the repository that this is about. It does not while everyone can read there and nobody said that they may. */
 export const takes = (s, c) => s.projects.some((p) => !p.closed && p.target?.toLowerCase() === given(c).target.toLowerCase());
 

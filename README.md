@@ -61,7 +61,7 @@ also when SIA asks something else by then, or when you load the page again.
 differently, and one more click answers the rest. Where SIA wants you to look yourself, it says so and leaves that one out. An older SIA
 advises nothing, and then there is no such button.
 
-**Connect a Project…**, on the empty page and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
+**Connect a Project…**, on the empty page, under "All Projects" and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
 keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
 changes nothing before you click "Connect". After that it tries your tests once, which uses none of your plan, and says whether they
 pass. When they do not, the page of the project keeps what SIA found. Repair the project, commit it, and click "Try Again". **Take It
