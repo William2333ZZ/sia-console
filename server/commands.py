@@ -35,6 +35,11 @@ def is_project(v):
     return text(v) and PROJECT.fullmatch(v) is not None
 
 
+def is_own(v):
+    """Whether this is what a home that keeps its own issues calls a project of which it knows no folder."""
+    return text(v) and v.startswith("local/") and is_project(v.removeprefix("local/"))
+
+
 def shell_word(word):
     """A word as a person has to type it in a shell. For the commands that a page shows; the server runs none through a shell."""
     return word if PLAIN.fullmatch(word) else "'" + word.replace("'", "'\\''") + "'"
@@ -106,12 +111,12 @@ def sia_command(action, body):
 
 
 def onboard(given, local):
-    """The arguments to connect a project that the person named. `target` is its folder in a home that keeps its own issues (`local`), and else
-    its repository on GitHub. `name`, `check` and `same` are what the person answered."""
+    """The arguments to connect a project that the person named. `target` is its folder in a home that keeps its own issues (`local`), or SIA's own
+    name for one that it has, and else its repository on GitHub. `name`, `check` and `same` are what the person answered."""
     g = given if isinstance(given, dict) else {}
     target, name, check = g.get("target"), g.get("name"), g.get("check")
     folder = text(target) and target.startswith(("/", "~/")) and "\0" not in target and len(target) <= TEXT_MAX
-    if not (folder if local else is_repo(target)):
+    if not (folder or is_own(target) if local else is_repo(target)):
         raise Refused("Write the whole path of the folder. It begins with / or with ~/." if local else "Write the repository as owner/name.")
     if not _empty(name) and not is_project(name):
         raise Refused("The name of a project has small letters, digits and hyphens, such as my-app.")
