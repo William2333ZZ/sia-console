@@ -1046,7 +1046,7 @@ what is under it.
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
 that text, or when the person puts it away. When its question is gone, a banner on every page has the words, with Copy. "Ask for
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
-it.
+it. A wish with words keeps its project while that is connected. An empty one is for the project of the page that it is opened on.
 
 **What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
 with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:

@@ -463,11 +463,11 @@ const withWords = (name, args = (text) => ({ text })) => (e) => {
   if (text) decide(e, name, { ...args(text, e), wrote: text }); else ($("reply") ?? $("own"))?.focus();
 };
 
-/** On the page of a project that project is meant. Elsewhere nobody knows, so the person chooses it, unless there is only one. */
 /** The project that a wish is for, where that is plain: the one on the page, or the only one of the person's own. */
 const meant = () => { const r = ui.route, can = over.takers(s), own = can.filter((p) => p.id !== SIA_ITSELF), few = own.length ? own : can; return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (few.length === 1 ? few[0].id : ""); };
-/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. */
+/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. A form keeps its project for as long as that is connected. */
 function takeUp(form) {
+  if (!form.line && !over.takers(s).some((p) => p.id === form.project)) form.project = meant();
   ui.asides = ui.asides.filter((f) => f.id !== form.id);
   if (ui.ask && ui.ask.id !== form.id && over.hasWords(ui.ask)) ui.asides.push(ui.ask);
   ui.ask = form;
@@ -579,7 +579,7 @@ const DO = {
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
   ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside
     const l = s.lines.find((x) => x.id === e.dataset.line), line = l && { id: l.id, name: l.name };
-    if (!ui.ask || ui.ask.line?.id !== line?.id) newAsk(line && { line, project: SIA_ITSELF }); else ui.ask.project ||= meant();
+    if (ui.ask && ui.ask.line?.id === line?.id && over.hasWords(ui.ask)) takeUp(ui.ask); else newAsk(line && { line, project: SIA_ITSELF });
     openAsk();
   }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
   askOwn: () => { ui.ask.own = !ui.ask.own; drawSheet(); }, asideUse: (e) => { const f = ui.asides.find((x) => x.id === e.dataset.f); if (f) takeUp(f); drawSheet(); }, asideDrop: (e) => { dropForm(e.dataset.f); drawSheet(); },
@@ -623,7 +623,7 @@ const DO = {
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
-const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
+const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: id }); openAsk(); };
 
 // ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
 // of another. An answer that comes when something else stands there by now is dropped.
