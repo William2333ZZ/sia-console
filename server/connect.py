@@ -1,22 +1,29 @@
-"""Connects a project that the person named, with `sia project onboard … --json`. In no other way does the console have SIA change its config."""
+"""Connects a project that the person named, with `sia project onboard … --json`, tries its tests, and takes one off that they named, with `sia project
+remove`. In no other way does the console have SIA change its config."""
 import os
+import threading
 
 from server.commands import Refused, onboard
-from server.shape import Maybe, fits, list_of, one_of, read_json, text, text_or_null, yes_or_no
-from server.sia import SECONDS, UNKNOWN, SiaFailed
+from server.shape import Maybe, fits, list_of, one_of, read_json, text, text_or_null, texts, yes_or_no
+from server.sia import SECONDS, UNKNOWN, SiaFailed, said_of
+from server.source import Source, Unread
 
 # SIA makes its own copy of the project first. One that is stopped half-way leaves more to put right than one that takes long
 CONNECT_SECONDS = 5 * 60
-TRY_SECONDS = 5 * 60
-TAKES_LONG = f"The tests take longer than {TRY_SECONDS // 60} minutes. The first issue will show whether they pass."
+# SIA has its own limit for the tests, and remembers what it found by then. So this one is only for a SIA that does not end
+TRY_SECONDS = 60 * 60
+TRY_STOPPED = "The try was stopped after an hour, and nobody knows whether they would pass."
+HOLD = 20  # seconds that one request waits for the end of a try. Some browsers give up on one that says nothing for a minute
 # What the page can ask the person for. SIA's own words for a thing that it does not know are shown as a reason why not
 NEEDS = {"check", "name", "same", "public", "commit"}
 SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text)}
-TRIED = {"passed": one_of(True, False, None), "says": text}
+TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts)}
 # `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command
 TOO_OLD = {"name": "", "repo": "", "connected": False, "steps": [], "needs": "terminal", "says": "This SIA is too old to connect a project from this page.", "command": ""}
 OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing was changed; read it again."
 NO_REASON = "SIA cannot connect this project, and did not say why."
+NO_REMOVE = "This SIA is too old to take a project off from this page. Nothing was changed."
+NOT_HERE = "SIA has no project of this name."
 NO_ANSWER = "SIA answered with something that this page does not know"
 
 
@@ -55,21 +62,46 @@ def _not_ready(setup):
 
 
 class Connector:
-    """Each takes what the server knows of its home and what the page sent. look() and connect() get what the person gave, { target, name, check, same },
-    and give { status, said }, { status, error } or all three. `said` is SIA's answer. look() changes nothing. connect() takes the `steps` that the page
-    showed too, and connects only when SIA would still do just these. With `unsure` nobody knows whether it did. With `tries` SIA has a command that
-    tries the tests. try_tests() runs it for the project `name` and gives { status, passed, says } or { status, error }. `passed` is None when nobody
-    knows. `seconds`, how long each of SIA's commands may take, is for tests."""
+    """The first four take what the server knows of its home and what the page sent.
+      look, connect  get what the person gave, { target, name, check, same }, and give { status, said, tries }, { status, error } or all of it. `said`
+                     is SIA's answer. look() changes nothing. connect() takes the `steps` that the page showed too, and connects only when SIA would
+                     still do just these. With `unsure` nobody knows whether it did. `tries`: SIA can try the tests, and right after connecting it does
+      try_tests      tries the tests of the project `name` and gives { status, passed, says, notes } or { status, error }. `passed` is None when nobody
+                     knows, and `notes` is what SIA took from the person's folder first, or why it took nothing. There is one try at a time for a
+                     project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
+                     then asks with `goesOn` gets the end of it, and never begins another
+      remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
+      trying         the names of the projects whose tests are tried now
+    look(), connect() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 
-    def __init__(self, user_home, seconds=None):
-        self._user_home, self._seconds = user_home, seconds
+    `held` are the programs that end with the server: a try is one of them, and connecting is not. `changed(sia)` is called when SIA has something new
+    to say of its projects, and only then the page gets its answer. `seconds`, how long each of SIA's commands may take, and `hold` are for tests."""
 
-    def _answer(self, sia, args, seconds):
+    def __init__(self, user_home, held, changed, *, seconds=None, hold=HOLD):
+        self._user_home, self._held, self._changed, self._seconds, self._hold = user_home, held, changed, seconds, hold
+        self._lock = threading.Lock()
+        self._tries = {}  # by project a Source, which asks for the end of a try. Changed only by who holds the lock
+        self._asked = None, False  # which Kernel, and whether it can try the tests
+
+    def _answer(self, sia, args, seconds, held=None):
         """What SIA printed, and how it failed when it did."""
         try:
-            return sia.run(*args, seconds=self._seconds or seconds), SiaFailed(NO_ANSWER)
+            return sia.run(*args, seconds=self._seconds or seconds, held=held), SiaFailed(NO_ANSWER)
         except SiaFailed as e:
             return e.printed, e
+
+    def _can_try(self, sia):
+        """Whether SIA can try the tests. One Kernel is asked that once."""
+        kernel = sia.kernel()
+        if kernel != self._asked[0]:
+            try:
+                sia.run("project", "try", "--help")
+                self._asked = kernel, True
+            except SiaFailed as e:
+                self._asked = kernel if e.code == UNKNOWN else None, False
+        return self._asked[1]
+
+    # ---------- connecting ----------
 
     def _ask(self, known, given, dry):
         if known.setup:
@@ -86,7 +118,9 @@ class Connector:
         if said is None:
             return {"status": 200, "said": TOO_OLD} if e.code == UNKNOWN else {"status": 502, **failed}
         said["says"] = said["says"] or NO_REASON if said["needs"] or e.code else ""  # so without `needs`, `says` is always why not
-        return {"status": 200, "said": said} if dry or not e.code else {"status": 502, "said": said, "error": said["says"]}
+        if e.code and not dry:
+            return {"status": 502, "said": said, "error": said["says"]}
+        return {"status": 200, "said": said, "tries": bool(said["steps"]) and self._can_try(known.sia)}
 
     def look(self, known, given):
         return self._ask(known, given, dry=True)
@@ -101,20 +135,73 @@ class Connector:
         done = self._ask(known, given, dry=False)
         if "error" in done:
             return done
-        try:
-            known.sia.run("project", "try", "--help")
-        except SiaFailed:
-            return {**done, "tries": False}
-        return {**done, "tries": True}
+        if done.get("tries"):
+            self._begin(known.sia, done["said"]["name"])  # now, so that it does not matter whether the page is still there
+        self._changed(known.sia)
+        return done
 
-    def try_tests(self, known, given):
+    # ---------- a connected project ----------
+
+    def _begin(self, sia, name):
+        """The try that goes on for this project, or else a new one, as a Source."""
+        with self._lock:
+            tries = self._tries.setdefault(name, Source())
+            tries.look(lambda: self._try(sia, name))
+            return tries
+
+    def _try(self, sia, name):
+        """What came of one try. SIA is asked what it says of its projects before anybody hears of it, so the page has both at once."""
+        try:
+            printed, e = self._answer(sia, ["project", "try", name, "--json"], TRY_SECONDS, self._held)
+            if e.late:
+                return {"passed": None, "says": TRY_STOPPED, "notes": []}
+            said = _object_in(printed, TRIED)
+            if said is None:
+                raise Unread(_why(e))
+            return {"passed": said["passed"], "says": said["says"], "notes": said.get("notes", [])}
+        finally:
+            self._changed(sia)
+
+    def trying(self):
+        with self._lock:
+            return [name for name, tries in self._tries.items() if tries.asks]
+
+    def _refused(self, known, given):
+        """Why nothing can be done with the project that the page named, or None."""
         if known.setup:
             return _not_ready(known.setup)
         name = given.get("name") if isinstance(given, dict) else None
-        if not text(name) or name not in known.home["about"]:
-            return {"status": 409, "error": "SIA has no project of this name."}
-        printed, e = self._answer(known.sia, ["project", "try", name, "--json"], TRY_SECONDS)
-        if e.late:
-            return {"status": 200, "passed": None, "says": TAKES_LONG}
-        said = _object_in(printed, TRIED)
-        return {"status": 200, "passed": said["passed"], "says": said["says"]} if said else {"status": 502, "error": _why(e)}
+        return None if text(name) and name in known.home["about"] else {"status": 409, "error": NOT_HERE}
+
+    def try_tests(self, known, given):
+        refused = self._refused(known, given)
+        if refused:
+            return refused
+        name = given["name"]
+        with self._lock:
+            tries = self._tries.get(name) if given.get("goesOn") else None
+        tries = tries or self._begin(known.sia, name)
+        tries.wait(self._hold)
+        if tries.asks:
+            return {"status": 200, "goesOn": True}
+        heard = tries.heard  # and not what wait() gave: the end can have come right after that
+        return {"status": 502, "error": heard.error} if heard.error else {"status": 200, **heard.value}
+
+    def remove(self, known, given):
+        refused = self._refused(known, given)
+        if refused:
+            return refused
+        name = given["name"]
+        try:
+            printed = known.sia.run("project", "remove", name, seconds=self._seconds or SECONDS)
+        except SiaFailed as e:
+            if e.late:
+                return {"status": 504, "error": _why(e), "unsure": True}
+            if e.code == UNKNOWN:
+                return {"status": 409, "error": e.printed.strip() or NO_REMOVE}  # an older SIA prints nothing here, only on its error output
+            return {"status": 502, "error": _why(e)}
+        with self._lock:
+            if name in self._tries and not self._tries[name].asks:
+                del self._tries[name]
+        self._changed(known.sia)
+        return {"status": 200, "result": said_of(printed)}

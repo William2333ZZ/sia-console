@@ -92,6 +92,12 @@ class Source:
         """What is known, without asking."""
         return self._heard
 
+    @property
+    def asks(self):
+        """Whether a question is under way."""
+        with self._lock:
+            return self._begun != self._over
+
     def wait(self, seconds=None):
         """What is known once the question under way is answered, or after so many seconds."""
         with self._lock:

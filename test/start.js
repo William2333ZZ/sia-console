@@ -43,14 +43,14 @@ export function python(args, { root, stdio }) {
 
 /**
  * `settings` is the settings file, about this home unless it says otherwise; null writes none, and the home is named with --home.
- * `config` is the home's own kernel/config.json. `more` is what only a test may say: { mayApprove, waitMs, platform }. Returns
+ * `config` is the home's own kernel/config.json. `more` is what only a test may say: { mayApprove, waitMs, holdMs, platform }. Returns
  * { port, link, home, state, root, close, tell }, `state` being the folder of its chat and data, and tell() one line for test/launch.py.
  */
-export async function start({ root = tempDir(), config = { parallel_attempts: 2 }, settings = null, argv = [], more: { mayApprove, waitMs, platform = "darwin" } = {} } = {}) {
+export async function start({ root = tempDir(), config = { parallel_attempts: 2 }, settings = null, argv = [], more: { mayApprove, waitMs, holdMs, platform = "darwin" } = {} } = {}) {
   const home = join(root, "sia-home");
   if (!existsSync(join(home, "kernel/config.json"))) put(join(home, "kernel/config.json"), config);
   if (settings) put(join(root, "state/config.json"), { siaHome: home, ...settings });
-  const only = { beside: null, platform, ...(mayApprove !== undefined && { may_approve: mayApprove }), ...(waitMs && { seconds: waitMs / 1000 }) };
+  const only = { beside: null, platform, ...(mayApprove !== undefined && { may_approve: mayApprove }), ...(waitMs && { seconds: waitMs / 1000 }), ...(holdMs && { hold: holdMs / 1000 }) };
   const p = python([join(ROOT, "test/launch.py"), JSON.stringify(only), "--state", join(root, "state"), ...(settings ? [] : ["--home", home]), ...argv], { root, stdio: ["pipe", "pipe", "pipe"] });
   const ended = new Promise((ok) => p.once("close", ok));
   const close = () => (p.kill("SIGTERM"), ended);

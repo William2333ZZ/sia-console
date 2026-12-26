@@ -14,7 +14,7 @@ from server import chat as chats
 from server.changes import Changes, is_run
 from server.chooser import Chooser
 from server.commands import ON_ITEM, ON_ORDER, Refused, order_request, shell_word, sia_command
-from server.connect import Connector
+from server.connect import HOLD, Connector
 from server.context import status_text, system_prompt, turn_prompt
 from server.desk import Desk, told
 from server.doing import Doing
@@ -48,7 +48,7 @@ REFUSED = {"invalid": "This card is malformed and cannot be filed.", "discarded"
 PAGE_FILE = re.compile(r"/src/(?:styles/)?[a-z0-9-]+\.(?:js|css)")
 CARD = re.compile(r"/api/proposals/(p-[0-9a-f-]{36})/(file|discard)")
 COMMAND = re.compile(r"/api/(?:waiting/(answer|accept|reject|stop|start|resume|order)|order/(approve|drop|hold|back|first)|(pause))")
-CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|try))?")
+CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|try|remove))?")
 JSON_TYPE = re.compile(r"application/json\b")
 
 
@@ -141,9 +141,10 @@ def _failed(e):
 
 class App:
     """`options` are what start_options() gives. `beside`: where a clone of SIA may be (see read_home). `may_approve`, `seconds`, how long one of SIA's
-    commands may take, and `platform` are for tests. `ends` is called when nobody asked for as long as `untilUnused` says."""
+    commands may take, `hold`, how long a request waits for a try of a project's tests, and `platform` are for tests. `ends` is called when nobody
+    asked for as long as `untilUnused` says."""
 
-    def __init__(self, options, *, env, beside=None, may_approve=MAY_APPROVE, seconds=None, platform=sys.platform, ends=lambda: None):
+    def __init__(self, options, *, env, beside=None, may_approve=MAY_APPROVE, seconds=None, hold=HOLD, platform=sys.platform, ends=lambda: None):
         self._options, self._beside, self._may_approve, self._seconds = options, beside, may_approve, seconds or SECONDS
         self._home, self._state = options["home"], options["stateDir"]
         self._env = child_env(env, options["proxy"])
@@ -157,10 +158,11 @@ class App:
         self._records = Records(options["liveJson"])
         self._issues = Issues(self._env)
         self._orders = Orders(self._issues, may_approve)
-        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=Folders(self._home, self._env, self._held), doing=Doing(), may_approve=may_approve)
+        doing = Doing(self._held)
+        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=Folders(self._home, self._env, self._held), doing=doing, may_approve=may_approve)
         self._changes = Changes()
         self._chooser = Chooser(self._env, self._held, screen=env, platform=platform)
-        self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), seconds)
+        self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), self._held, doing.anew, seconds=seconds, hold=hold)
         self._in_turn = Line()  # a page that closes sends all its moves at once
         self._at_projects = Line()  # beside the commands: an answer to a question does not wait until a project is looked at
         self._ends = Ends()
@@ -258,7 +260,7 @@ class App:
         have, moves = asked.get("have", {}), asked.get("moves")
         if not isinstance(have, dict):  # how a page from before this server asks
             return say(409, {"error": LOAD_AGAIN})
-        parts = self._desk.parts(self._known(), chooser=self._chooser.can(), trying=[])
+        parts = self._desk.parts(self._known(), chooser=self._chooser.can(), trying=self._connector.trying())
         return say(200, {
             "now": round(time.time() * 1000), "parts": told(parts, have),
             **({"became": self._ends.of(moves)} if isinstance(moves, list) else {}), **({"endsUnused": True} if self.unused else {}),
@@ -478,7 +480,7 @@ class App:
         elif what == "try":
             said = self._connector.try_tests(self._known(), body)  # it can take minutes, and the next project does not wait for it
         else:
-            do = self._connector.look if what == "look" else self._connector.connect
+            do = {"look": self._connector.look, "connect": self._connector.connect, "remove": self._connector.remove}[what]
             said = self._at_projects.run(lambda: do(self._known(), body))
         return say(said["status"], {k: v for k, v in said.items() if k != "status"})
 
