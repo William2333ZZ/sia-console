@@ -73,7 +73,7 @@ store.on(() => {
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
   follow();
-  for (const c of [...ui.connects.values()]) if (c.said?.needs === "public" && !c.took && takes(s, c)) connectLook(c); // the person said in a terminal that everyone may read there
+  for (const c of [...ui.connects.values()]) if (c.said?.needs === "public" && !c.took && takes(s, c)) connectLook(c, true); // the person said in a terminal that everyone may read there
   if (document.visibilityState === "visible") {
     keep("sia-visit", `${before}.${Date.now()}`);
     if (s.asOf && history.state?.other !== undefined) { say("Another SIA home is at this address now", { more: history.state.other }); history.replaceState(null, ""); }
@@ -650,14 +650,18 @@ function connected(c, next) {
   ui.connects.set(now.of, now);
   return now;
 }
-/** Asks SIA what it would do. For a project that it works on already nothing is left to ask the person, so it does that, and tries the tests. */
-async function connectLook(c) {
-  const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null, tried: null }, goesOn = c.of || c.said?.needs === "public";
+/**
+ * Asks SIA what it would do. For a project that it works on already nothing is left to ask the person, so it does that, and tries the tests. `alone`:
+ * no click asked for this, so SIA changes nothing by it, and what it would change waits for "Connect".
+ */
+async function connectLook(c, alone = false) {
+  const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null, tried: null };
   if (error) return connectAt(c, error);
   connectAt(of);
   const { said, tries, error: why } = await answerTo("/api/connect/look", now);
   if (!isThere(of)) return;
   const is = { ...(said ? saidOf(of, said) : unheard(of, why)), tries };
+  const goesOn = isDone(is) ? c.of || c.said?.needs === "public" : c.of && !alone;
   if (is.at !== "plan" || !said.connected || !goesOn || !tries) return connectAt({ ...is, took: takes(s, is) });
   const mine = connected(of, { ...is, fresh: c.fresh || !c.of });
   if (isDone(mine)) connectTry(mine); else connectNow(mine);
