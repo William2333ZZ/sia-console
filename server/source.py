@@ -129,8 +129,8 @@ class Source:
             self._lock.notify_all()
 
     def _begin(self, ask):
+        self._start(lambda: self._answer(ask))  # this can fail; the answer needs the lock, so it is counted after the next line
         self._begun += 1
-        self._start(lambda: self._answer(ask))
 
     def _answer(self, ask):
         began = self._clock()

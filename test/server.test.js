@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmdirSync, rmSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -229,4 +229,53 @@ test("when the leader or GitHub fails, the owner sees why", async () => {
   const msg = (await say(s.port, "在吗")).events.at(-1).message;
   assert.match(msg.error, /SIA did not reply: API Error: overloaded/);
   assert.match(flag(leaderCalls()[0].argv, "-p"), /<goal repo="o\/goal" file="GOAL.md" error="cannot read: HTTP 502"\/>/);
+});
+
+/** From now on the disk does not take the chat, also from an administrator, until the function that this gives is called. */
+function fullDisk({ state }) {
+  const file = join(state, "chat.json"), aside = join(state, "aside.json");
+  renameSync(file, aside);
+  mkdirSync(file);
+  return () => (rmdirSync(file), renameSync(aside, file));
+}
+const onDisk = ({ state }) => JSON.parse(readFileSync(join(state, "chat.json"), "utf8")).messages;
+
+test("a message that the disk does not take is refused, and the next one is answered", async () => {
+  fresh();
+  const s = await boot(), room = fullDisk(s);
+  for (let k = 0; k < 2; k++) assert.equal((await post(s.port, "/api/chat", { text: "一" })).status, 500, "and not 409: SIA does not write");
+  assert.deepEqual([(await view(s.port)).busy, (await view(s.port)).messages, leaderCalls()], [false, [], []]);
+  room();
+  assert.equal((await say(s.port, "二")).events.at(-1).message.text, "好的。");
+  assert.deepEqual(onDisk(s).map((m) => m.text), ["二", "好的。"]);
+});
+
+test("a reply that the disk does not take is shown all the same, and is written with the next message", async () => {
+  fresh({ claude: { reply: "慢慢说。".repeat(8), delayMs: 100 } });
+  const s = await boot(), first = say(s.port, "一");
+  await waitFor(() => leaderCalls().length === 1);
+  const room = fullDisk(s), { type, message } = (await first).events.at(-1);
+  assert.deepEqual([type, message.text, message.error], ["done", "慢慢说。".repeat(8), undefined]);
+  assert.deepEqual([(await view(s.port)).busy, (await view(s.port)).messages.length], [false, 2]);
+  room();
+  claudeScript({ reply: "第二句。" });
+  await say(s.port, "二");
+  assert.equal(flag(leaderCalls()[1].argv, "--resume"), SID1, "it is the same talk");
+  assert.deepEqual(onDisk(s).map((m) => m.text), ["一", "慢慢说。".repeat(8), "二", "第二句。"]);
+});
+
+test("what became of a card stays known when the disk does not take it: it is filed once, or can be filed again", async () => {
+  for (const [gh, status, stands] of [[{}, 200, "filed"], [{ createError: "HTTP 502: Bad Gateway" }, 502, "open"]]) {
+    fresh({ claude: { reply: block({ kind: "note", title: "t", body: "b" }) }, gh: { createMs: 300, ...gh } });
+    const s = await boot(), [card] = (await say(s.port, "x")).events.at(-1).message.proposals;
+    const filing = post(s.port, `/api/proposals/${card.id}/file`, {});
+    await waitFor(() => creates().length === 1);
+    const room = fullDisk(s), r = await filing;
+    assert.deepEqual([r.status, r.json().proposal.status, r.json().proposal.error], [status, stands, gh.createError]);
+    assert.equal((await view(s.port)).messages[1].proposals[0].status, stands);
+    room();
+    ghScript();
+    assert.equal((await post(s.port, `/api/proposals/${card.id}/file`, {})).json().proposal.status, "filed");
+    assert.equal(creates().length, stands === "filed" ? 1 : 2);
+  }
 });

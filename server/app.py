@@ -104,21 +104,34 @@ class Chat:
     def now(self):
         return self._chat
 
-    def add(self, message, **more):
-        with self._lock:
-            self._set({**self._chat, **more, "messages": [*self._chat["messages"], message]})
-
-    def _set(self, chat):
-        chats.save_chat(self._file, chat)
+    def _set(self, chat, *, done=False):
+        """Nothing begins that the disk does not take. What is `done` by then is known all the same, and is written with the next change."""
+        try:
+            chats.save_chat(self._file, chat)
+        except OSError:
+            if not done:
+                raise
+            log_fault()
         self._chat = chat
 
-    def begin(self):
-        """A turn of the leader, or None while it still writes."""
+    def _with(self, message):
+        return {**self._chat, "messages": [*self._chat["messages"], message]}
+
+    def begin(self, message, answer):
+        """Whether a turn of the leader began: `answer(turn)` goes on beside this, to its end(). False while it still writes."""
         with self._lock:
             if self.turn:
-                return None
-            self.turn = Turn()
-            return self.turn
+                return False
+            turn = Turn()
+            self._set(self._with(message))
+            in_background(lambda: answer(turn))
+            self.turn = turn
+            return True
+
+    def end(self, message, session_id):
+        with self._lock:
+            self._set({**self._with(message), "sessionId": session_id or self._chat["sessionId"]}, done=True)
+            self.turn = None
 
     def card(self, id):
         return next((p for m in self._chat["messages"] for p in m.get("proposals") or [] if p.get("id") == id), None)
@@ -129,7 +142,7 @@ class Chat:
             card = self.card(id)
             after = card and chats.step(card, event, **patch)
             if after:
-                self._set({**self._chat, "messages": [{**m, "proposals": [after if p is card else p for p in m["proposals"]]} if card in (m.get("proposals") or []) else m for m in self._chat["messages"]]})
+                self._set({**self._chat, "messages": [{**m, "proposals": [after if p is card else p for p in m["proposals"]]} if card in (m.get("proposals") or []) else m for m in self._chat["messages"]]}, done=event in ("filed", "failed"))
             return card, after
 
 
@@ -273,26 +286,21 @@ class App:
         words = body["text"].strip() if isinstance(body, dict) and text(body.get("text")) else ""
         if not words or len(words) > TEXT_MAX:
             return say(400, {"error": f"Say something ({TEXT_MAX} characters at most)."})
-        turn = self._chat.begin()
-        if turn is None:
-            return say(409, {"error": "SIA is still writing. Send this when it has finished."})
         events = queue.SimpleQueue()
         owner = {"id": chats.new_id("m"), "role": "owner", "at": chats.local_iso(), "text": words}
-        self._chat.add(owner)
         events.put({"type": "owner", "message": owner})
 
-        def heard(piece):
-            turn.partial += piece
-            events.put({"type": "delta", "text": piece})
+        def answer(turn):  # to its end, whether or not somebody still listens
+            def heard(piece):
+                turn.partial += piece
+                events.put({"type": "delta", "text": piece})
 
-        def run():  # to its end, whether or not somebody still listens
             try:
-                message = self._reply(words, heard)
+                message, session_id = self._reply(words, heard)
             except Exception:
                 log_fault()
-                message = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}
-                self._chat.add(message)
-            self._chat.turn = None
+                message, session_id = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, None
+            self._chat.end(message, session_id)
             events.put({"type": "done", "message": message})
 
         def pieces():
@@ -302,10 +310,12 @@ class App:
                 if event["type"] == "done":
                     return
 
-        in_background(run)
+        if not self._chat.begin(owner, answer):
+            return say(409, {"error": "SIA is still writing. Send this when it has finished."})
         return Answer(200, pieces(), {"Content-Type": TYPES[".ndjson"]})
 
     def _reply(self, words, heard):
+        """The leader's message, and the name of its talk, if it said one."""
         known = self._known()
         repo = known.goal_repo
         goal, issues = self._both(lambda: {"text": fetch_goal(repo, self._env)}, lambda: {"list": fetch_open_issues(repo, self._env)}) if repo else (None, None)
@@ -313,9 +323,7 @@ class App:
                            session_id=self._chat.now["sessionId"], model=self._options["model"], read_dirs=self._options["readDirs"])
         said = run_leader(args, cwd=self._leader_dir, env=self._env, seconds=TURN_SECONDS, heard=heard)
         shown, cards = chats.parse_reply(said["text"], repo, known.places)
-        message = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}
-        self._chat.add(message, sessionId=said["session_id"] or self._chat.now["sessionId"])
-        return message
+        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, said["session_id"]
 
     @staticmethod
     def _both(*reads):

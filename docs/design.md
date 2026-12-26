@@ -1087,6 +1087,9 @@ CLAUDE.md. It resumes the same session. The server builds the context of a turn:
 a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `server/chat.py` parses it
 and refuses a place the home does not name. A turn is stopped after 10 minutes.
 
+The talk is in `chat.json`, which is written after each change. When the disk does not take it, a message is refused and no turn begins. A
+reply, and what became of a card, is there by then: the page gets it, and it is written with the next change.
+
 If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
 
 ## A read-only page for others

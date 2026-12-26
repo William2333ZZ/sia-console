@@ -4,7 +4,7 @@
 // closed: [node], error, delayMs, hangs } }. A node needs its number only. A repository that is not there cannot be resolved; for one
 // that `hangs` the program is stopped by a signal, as after its time is over. `pulls` in it, { number: { state, mergedAt, closedAt } },
 // answers the question for pull requests. `mine` are the person's own repositories, [{ nameWithOwner, isPrivate, pushedAt }], as `gh repo list`
-// gives them after `mineMs`, and `mineError` is why it cannot.
+// gives them after `mineMs`, and `mineError` is why it cannot. To file an issue takes `createMs`, and `createError` is why it cannot.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -53,6 +53,7 @@ if (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/contents\/GOAL\.md$/.test(args[1
   if (!found) fail(`GraphQL: Could not resolve to an issue or pull request with the number of ${args[2]}.`);
   process.stdout.write(JSON.stringify({ title: `Issue ${found.number}`, body: "", ...found, labels: undefined }));
 } else if (args[0] === "issue" && args[1] === "create") {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.createMs ?? 0);
   if (s.createError) fail(s.createError);
   const repo = args.find((a) => a.startsWith("--repo=")).slice("--repo=".length);
   process.stdout.write(`https://github.com/${repo}/issues/42\n`);

@@ -92,6 +92,22 @@ class SourceTest(unittest.TestCase):
         t.answer("good")
         self.assertEqual(t.look().value, "good")
 
+    def test_a_question_that_could_not_begin_is_not_under_way_so_the_next_look_asks_it(self):
+        asked = []
+
+        def start(question):
+            asked.append(question)
+            if len(asked) == 1:
+                raise RuntimeError("can't start new thread")
+
+        source = Source(lambda: "good", start=start)
+        with self.assertRaises(RuntimeError):
+            source.look()
+        self.assertFalse(source.asks)
+        source.look()
+        asked[1]()
+        self.assertEqual(source.heard.value, "good")
+
     def test_after_something_was_done_there_it_asks_without_the_rest_also_when_a_question_is_under_way(self):
         t = ByHand(rest=60)
         t.look()
