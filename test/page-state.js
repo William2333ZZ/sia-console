@@ -40,8 +40,11 @@ export const wayOf = (n, visits, more = {}) => visits.map((v) => {
 });
 /** The ways of several issues in one list, the oldest visit first. */
 export const works = (...ways) => ways.flat().sort((a, b) => a.from - b.from);
+/** What goes on at a station: `going` and `last` hold steps, `todo` its own list. */
+export const news = (more = {}) => ({ steps: 41, going: [step("runs", 2, "Run the tests")], last: [step("reads", 7, "src/app.js", "src/list.js"), step("changes", 4, "src/list.js")], since: min(2), todo: [], ...more });
+export const step = (does, ago, ...about) => ({ does, about, at: ago === null ? null : min(ago) });
 export const EMPTY = {
-  now: NOW, projects: [], issues: [], lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
+  now: NOW, projects: [], issues: [], here: {}, lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
   settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, viewOnly: null },
 };
 const FULL = {

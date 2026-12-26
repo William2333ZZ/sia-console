@@ -42,7 +42,7 @@ async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayAppro
     return { status: r.status, ...r.json() };
   };
   const calls = () => (existsSync(join(BIN, "sia-calls.jsonl")) ? readFileSync(join(BIN, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)) : []);
-  const ran = () => calls().filter((a) => a[0] !== "inbox" && a.at(-1) !== "--help");
+  const ran = () => calls().filter((a) => !["inbox", "status"].includes(a[0]) && a.at(-1) !== "--help");
   const one = async (n) => (await post("desk")).issues.find((i) => i.n === n);
   const click = async (move, n, more = {}) => post(`order/${move}`, { order: `#${n}`, digest: (await one(n)).digest, ...more });
   return { ...s, post, calls, ran, one, click, script };
@@ -190,7 +190,7 @@ test("a page that has the newest state hears only that, and the whole of it agai
   const { tag, ...first } = await s.post("desk", { visit: 5 });
   assert.match(tag, /^[0-9a-f]{64}$/);
   const { now, ...same } = await s.post("desk", { visit: 5, have: tag });
-  assert.deepEqual([same, now >= first.now], [{ status: 200, same: true }, true]);
+  assert.deepEqual([same, now >= first.now], [{ status: 200, same: true, here: {} }, true]);
   for (const have of [undefined, null, "x", ["x"]]) assert.equal((await s.post("desk", { visit: 5, have })).issues.length, 4);
   assert.equal((await s.post("desk", { visit: 6, have: tag })).settings.lastVisit, 6);
   await s.click("hold", 2);

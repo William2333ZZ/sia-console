@@ -20,11 +20,11 @@ after(() => Promise.all(closing.map((close) => close())));
 const RUN = { id: "a-0002", order: "#2", title: "Add a flag", agency: "my-app", category: "line", line: "default", line_copy: null, seat: 1, state: "waiting", started: "2026-12-14T09:00:00+08:00", ended: null, stations: [{ station: "wait", start: "2026-12-14T09:30:00+08:00", end: null }] };
 const LIVE = { generated_at: "2026-12-14T10:00:00+08:00", records: "read", window: { start: "2026-12-14T09:00:00+08:00", end: "2026-12-14T10:00:00+08:00" }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "busy", segments: [] }], runs: [RUN], older_runs: [], orders: [{ order: "#2", run: "a-0002", state: "waiting", ended: null }], desk: { asked: {}, alone: [], runs: [], notes: {}, whose: { "a-0002": "#2" } } };
 
-async function boot({ config, gh = {} }) {
+async function boot({ config, gh = {}, sia = {}, live = LIVE }) {
   const root = tempDir();
   put(join(BIN, "gh-script.json"), gh);
-  put(join(BIN, "sia-script.json"), { items: [{ number: 14, kind: "question", run: "a-0002", order: "#2", about: "", text: "Which name?", triage: "" }] });
-  put(join(root, "live.json"), LIVE);
+  put(join(BIN, "sia-script.json"), { items: [{ number: 14, kind: "question", run: "a-0002", order: "#2", about: "", text: "Which name?", triage: "" }], ...sia });
+  put(join(root, "live.json"), live);
   put(join(root, "sia-home/kernel/state/local-queue.json"), { next: 4, prs: {}, issues: { 2: { number: 2, title: "Add a flag", body: "B", labels: ["project:my-app"], state: "open", blocked_by: [] } } });
   const s = await start({ root, config: { parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app", goal: "Flags for everybody." } }, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN, "sia") } });
   closing.push(s.close);
@@ -43,6 +43,17 @@ test("one answer has all of it: the issues, what waits for the person, the proje
   assert.deepEqual([state.home.command.endsWith(` --home ${s.home}`), state.home.setup, state.home.local, state.home.viewOnly], [true, null, true, null]);
   for (const visit of ["5", null, [5], undefined]) assert.equal((await s.ask({ visit })).json().settings.lastVisit, null, JSON.stringify(visit));
   assert.equal((await s.ask("null")).status, 200);
+});
+
+test("what goes on right now comes with every answer, also with the short one that says that all the rest is the same", async () => {
+  const at_work = [{ run: "a-0002", station: "Implement", now: { steps: 3, going: [{ does: "runs", about: ["Run the tests"], at: 1798271387.459 }], last: [], since: null, todo: [] } }], stations = [{ station: "implement", start: "2026-12-14T09:00:00+08:00", end: null }];
+  const s = await boot({ config: { github: { kind: "local" } }, sia: { items: [], at_work }, live: { ...LIVE, runs: [{ ...LIVE.runs[0], state: "running", stations }] } });
+  const first = (await s.ask({ visit: 5 })).json();
+  assert.deepEqual([first.issues[0].state, first.here], ["working", {}], "nobody waits for it");
+  let next = null;
+  for (const end = Date.now() + 10_000; !next?.here["#2"] && Date.now() < end; await new Promise((ok) => setTimeout(ok, 50))) next = (await s.ask({ visit: 5, have: first.tag })).json();
+  assert.deepEqual([Object.keys(next).sort(), next.same], [["here", "now", "same"], true]);
+  assert.deepEqual(next.here, { "#2": { steps: 3, going: [{ does: "runs", about: ["Run the tests"], at: 1798271387459 }], last: [], since: null, todo: [] } });
 });
 
 test("only the page itself may ask", async () => {

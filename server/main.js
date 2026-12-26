@@ -26,6 +26,7 @@ import { startExporter } from "./exporter.js";
 import { worktreeLooks } from "./worktrees.js";
 import { issueLists } from "./issues.js";
 import { deskReader } from "./desk.js";
+import { doingReader } from "./doing.js";
 import { orderName } from "../src/issues.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -343,7 +344,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   async function able({ sia, setup }) {
     return setup ? { ask: true } : { ask: true, answer: true, order: await orders.able(sia), approve: mayApprove };
   }
-  const state = deskReader({ lists, looks, able });
+  const state = deskReader({ lists, looks, doing: doingReader({ home, env }), able });
 
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { leader: hasProgram("claude", env), messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
