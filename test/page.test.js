@@ -85,7 +85,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.sees("Which day starts a week?");
     await p.click("text=Put Away");
     await p.gone("did not reach SIA");
-    assert.deepEqual(p.faults.filter((f) => !/ERR_CONNECTION_REFUSED/.test(f)), []);
+    assert.deepEqual(p.faults.filter((f) => !/ERR_CONNECTION_REFUSED|ERR_EMPTY_RESPONSE/.test(f)), []); // the second: it went away while a request was under way
   });
 
   it("the keyboard alone: through the rows, into an issue, back, to the views, the menus, the finder and the sheet", async () => {
