@@ -1,6 +1,7 @@
 """HTTP on this computer's own address, and nothing about SIA: who may ask, how much, and how an answer goes out. An answer is made without a socket,
 so a test needs none."""
 import hmac
+import json
 import re
 import secrets
 import select
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from typing import Callable
 
-from server.shape import as_json, read_json
+from server.shape import as_json, read_json, whole
 from tools.serve import BASE_HEADERS, CONTENT_TYPES
 
 HOST = "127.0.0.1"
@@ -33,9 +34,10 @@ class Asked:
     gone: Callable = lambda: False  # whether who asked is not there any more
 
     def json(self):
-        """The JSON in the body. ValueError when there is none."""
+        """The JSON in the body, with whole characters. ValueError when there is none."""
         try:
-            return read_json((self.body or b"").decode("utf-8", "replace"))
+            said = read_json((self.body or b"").decode("utf-8", "replace"))
+            return read_json(whole(json.dumps(said, ensure_ascii=False)))
         except RecursionError:
             raise ValueError("too deep") from None
 

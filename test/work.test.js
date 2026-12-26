@@ -1,6 +1,7 @@
 // What a page asks of the state, and what a move makes of it (src/work.js). The state is what src/desk.js makes; here only the parts asked for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { short } from "../src/parts.js";
 import { after, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, progress, queued, search, since, suggested, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
@@ -60,6 +61,13 @@ test("words find projects and issues, and what somebody typed becomes an issue t
   assert.equal(draft(stateOf(), "app", "x").serves, null, "a goal without conditions");
   const unknown = stateOf([], { projects: [{ ...s.projects[0], goal: { text: "Lists.", conditions: null } }] });
   assert.deepEqual([goalOf(unknown, "app"), draft(unknown, "app", "x").serves], [{ text: "Lists.", met: null, total: null, conditions: null }, null], "not known is not none");
+});
+
+test("a long text is cut between two characters, and never through the middle of an emoji", () => {
+  const asks = "Please add a small picture to the calendar so that each day shows the mood of i😀 and more of it";
+  assert.equal(draft(stateOf(), "app", asks).title, "Please add a small picture to the calendar so that each day shows the mood of i😀");
+  const name = (title) => nameOf(issue(null, "needs", { label: "", title }));
+  assert.deepEqual([name(`${"x".repeat(39)}😀 and more`), name("😀".repeat(40)), short(`${"x".repeat(79)}😀 and more`)], [`“${"x".repeat(39)}😀…”`, `“${"😀".repeat(40)}”`, `${"x".repeat(79)}😀…`]);
 });
 
 // ---------- after() ----------

@@ -24,6 +24,13 @@ class Programs(InFolder):
         said = "$(id) `id`; rm -rf ~ | \"x\" 'y'\n* é"
         self.assertEqual(run([sys.executable, "-I", "-c", "import sys; sys.stdout.write(sys.argv[1])", said], env=ENV, seconds=20).out, said)
 
+    def test_what_no_argument_can_hold_is_a_sign_of_its_own_and_a_path_that_is_no_text_stays_the_path(self):
+        def heard(said):
+            return bytes.fromhex(run([sys.executable, "-I", "-c", "import os, sys; print(os.fsencode(sys.argv[1]).hex())", said], env=ENV, seconds=20).out)
+
+        self.assertEqual(heard("é \ud83d and \0 😀"), "é \ufffd and \ufffd 😀".encode())
+        self.assertEqual(heard("/home/jos\udce9"), b"/home/jos\xe9", "how Python writes a byte that is no UTF-8")
+
     def test_one_that_takes_too_long_or_prints_too_much_is_ended_also_when_it_does_not_want_to(self):
         started = time.monotonic()
         stubborn = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('begun', flush=True); time.sleep(60)"

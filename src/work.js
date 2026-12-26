@@ -40,8 +40,11 @@ export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.
 /** Whether the question that a move answers, or the text that it is for, stands there still. */
 export const standsFor = (i, m) => Boolean(i && m.was) && sawOf(i) === sawOf(m.was);
 
+const upTo = (n, text) => [...text].slice(0, n).join(""); // String.slice() can leave half an emoji at the end
+/** The first `n` characters, with a sign that there are more. */
+export const startOf = (text, n) => { const start = upTo(n, text); return start === text ? text : `${start.trim()}…`; };
 /** What a person calls it: its number, or its first words. */
-export const nameOf = (i) => i.label || `“${i.title.length > 40 ? `${i.title.slice(0, 40).trim()}…` : i.title}”`;
+export const nameOf = (i) => i.label || `“${startOf(i.title, 40)}”`;
 
 export const stepsOf = (s, i) => s.lines.find((l) => l.id === i.line)?.steps ?? [];
 
@@ -85,10 +88,10 @@ export function search(s, text) {
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
   const said = text.trim().replace(/\s+/g, " ");
-  const line = said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, "");
+  const line = upTo(80, said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
   const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
-  return { project, title: line.charAt(0).toUpperCase() + line.slice(1, 80), ask: text.trim(), doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
+  return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
 }
 
 /** "4 min", "3 h", "2 d" since then; "now" under a minute. null: not known. */

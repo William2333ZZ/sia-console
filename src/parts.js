@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, sawOf, startOf, stepsOf, progress, doingNow, since } from "./work.js";
 import { kindOf, movesOf, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
@@ -25,7 +25,7 @@ export const on = (i) => `data-id="${esc(i.key)}" data-saw="${esc(sawOf(i))}"`;
 /** The person's own words to it that were not sent yet. They belong to this question or this failed try, whatever comes after it. */
 export const wroteTo = (ui, i) => ui.drafts[sawOf(i)]?.text ?? "";
 /** The start of a text, to name it by. */
-export const short = (t) => { const one = plain(t).trim().replace(/\s+/g, " "); return one.length > 80 ? `${one.slice(0, 80).trim()}…` : one; };
+export const short = (t) => startOf(plain(t).trim().replace(/\s+/g, " "), 80);
 /** The field for them. It holds the same words wherever it stands. */
 export const ownField = (id, saw, text, { rows = 2, more = "" } = {}) => `<textarea class="fit" rows="${rows}" ${id ? `id="${id}"` : ""} data-draft="${esc(saw)}" data-value="${esc(text)}" ${more}>${esc(text)}</textarea>`;
 /** An age never breaks over two lines. "" when nobody knows since when. */

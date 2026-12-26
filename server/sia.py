@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from server.files import write_private
 from server.programs import MB, last_line, run
+from server.shape import whole
 from server.source import Unread
 
 SECONDS = 60
@@ -67,7 +68,7 @@ class Sia:
     def add_order(self, folder, place, title, body, seconds=SECONDS):
         """Files an Order in a home that keeps its own. `sia` reads the text from a file: a private one in `folder`, gone afterwards."""
         file = os.path.join(folder, f"order-{uuid.uuid4()}.md")
-        write_private(file, body.encode("utf-8", "replace"))
+        write_private(file, whole(body).encode())
         try:
             project = [] if place["id"] == "sia" else [f"--project={place['id']}"]
             return self.run("order", "add", *project, f"--title={title}", f"--body-file={file}", seconds=seconds)

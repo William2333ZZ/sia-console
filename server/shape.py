@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
 
+HALF = re.compile("[\ud800-\udfff]")
+
 
 def _no_number(name):
     raise ValueError(f"{name} is no number in JSON")
@@ -19,6 +21,12 @@ def read_json(text):
 def as_json(value):
     """The value as JSON, in bytes. Half a character, which JSON can hold and UTF-8 cannot, stays as it is written there."""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8", "backslashreplace")
+
+
+def whole(words):
+    """The text with the sign for a broken character (U+FFFD) in the place of each half one, such as half an emoji. JSON can hold a half, and what
+    a program or a file gets cannot."""
+    return HALF.sub("\ufffd", words)
 
 
 def digest_of(shown):

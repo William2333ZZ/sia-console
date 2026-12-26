@@ -8,6 +8,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from server.shape import whole
+
 GRACE = 2  # seconds for a program to clean up when it is told to end
 HOLDS = 0.2  # a program is over once it has ended and nothing more came for so long: something that it left behind can hold its output
 MB = 1024 * 1024
@@ -22,13 +24,22 @@ class Ended:
     long: bool = False  # it was stopped because it printed too much
 
 
+def _argument(words):
+    """As the system takes it. A path that is no text stays that path: Python writes each byte that is no UTF-8 as half a character."""
+    words = words.replace("\0", "\ufffd")
+    try:
+        return os.fsencode(words)
+    except UnicodeEncodeError:
+        return whole(words).encode()
+
+
 class Program:
     """A program that runs. One thread reads it to its end; any other may stop() it. Raises OSError when it does not start."""
 
     def __init__(self, args, *, env, cwd=None, group=False):
         """With a `group` of its own, what it started ends with it."""
         self._group = group
-        self._child = subprocess.Popen(args, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=group)
+        self._child = subprocess.Popen([_argument(a) for a in args], env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=group)
 
     def _signal(self, which):
         try:

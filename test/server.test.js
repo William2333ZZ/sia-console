@@ -231,6 +231,16 @@ test("when the leader or GitHub fails, the owner sees why", async () => {
   assert.match(flag(leaderCalls()[0].argv, "-p"), /<goal repo="o\/goal" file="GOAL.md" error="cannot read: HTTP 502"\/>/);
 });
 
+test("half an emoji, in what the leader reads or writes, stops neither the talk nor a card", async () => {
+  fresh({ claude: { reply: block({ kind: "note", title: "Smile \ud83d", body: "b \ud83d" }) }, gh: { issues: [{ ...ISSUE, title: "Moods \ud83d" }] } });
+  const s = await boot(), { proposals: [card], error } = (await say(s.port, "Cut \ud83d")).events.at(-1).message;
+  assert.equal(error, undefined);
+  const prompt = flag(leaderCalls()[0].argv, "-p");
+  assert.ok(prompt.includes("<title>Moods \ufffd</title>") && prompt.includes("<owner-message>\nCut \ufffd\n</owner-message>"), prompt);
+  assert.equal((await post(s.port, `/api/proposals/${card.id}/file`, {})).json().proposal.status, "filed");
+  assert.deepEqual(creates()[0].slice(3, 5), ["--title=Smile \ufffd", "--body=b \ufffd"]);
+});
+
 /** From now on the disk does not take the chat, also from an administrator, until the function that this gives is called. */
 function fullDisk({ state }) {
   const file = join(state, "chat.json"), aside = join(state, "aside.json");

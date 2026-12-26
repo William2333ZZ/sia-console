@@ -144,6 +144,16 @@ test("the pause is the person's own, with the reason and since when, and ends on
 
 const ORDER = { repo: "my-app", where: null, title: "Add a flag", body: "What: a flag" };
 
+test("half an emoji in what a person wrote reaches SIA as “�”, and all the rest of it as it is", async () => {
+  const s = await boot(), halves = "a \ud83d b \ude00 c \udc80 😀", whole = "a \ufffd b \ufffd c \ufffd 😀";
+  assert.equal((await s.post("pause", { paused: true, why: halves })).status, 200);
+  assert.equal((await s.click("drop", 2, { reason: halves })).status, 200);
+  assert.equal((await s.post("waiting/order", { ...ORDER, title: halves, body: halves })).order, "#7", "SIA's list has it with the same words");
+  assert.deepEqual(s.ran().slice(0, 2), [["pause", whole], ["order", "drop", "2", whole]]);
+  const { title, body } = JSON.parse(readFileSync(join(BIN, "sia-orders.jsonl"), "utf8"));
+  assert.deepEqual([title, body], [whole, whole]);
+});
+
 test("the switch is off: the page approves nothing, and what is asked for waits for a yes", async () => {
   const s = await boot();
   assert.deepEqual([(await s.one(4)).can, (await s.desk()).projects[0].can], [["dismiss"], ["ask", "pause", "unpause", "connect"]]);
