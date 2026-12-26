@@ -253,7 +253,8 @@ class OrderRecords(ExportCase):
         def result(**pause):
             return self.build(events=[{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 One"},
                                       {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x", **pause}])["runs"][0]["result"]
-        self.assertEqual(result(stop_kind="person"), "You stopped it. What was changed so far is kept.")
+        for kind in ("person", "guard"):
+            self.assertEqual(result(stop_kind=kind), "You stopped it. What was changed so far is kept.")
         self.assertEqual(result(stop_kind="crash"), "Stopped: x")
 
     def test_a_stopped_run_that_was_told_to_go_on_waits_for_no_person(self):

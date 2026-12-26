@@ -3,7 +3,7 @@
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, roundNow } from "./floor.js";
 import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand, wouldSay, answersTo } from "./parts.js";
-import { kindOf, movesOf, closedFor, advised, together, canFollow, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
+import { kindOf, movesOf, closedFor, advised, together, canFollow, may, brief, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
@@ -329,8 +329,9 @@ const adviceCard = (s, { advice: a }) => (a ? `<section class="advice signed" da
 function choices(s, ui, i, says, send, act) {
   const { main, answers: all } = movesOf(s, i), xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length, saw = esc(sawOf(i));
   return `${adviceCard(s, i)}${xs.length ? `<div class="choices" data-key="c${saw}">${xs.map((a) => `<button type="button" class="choice ${a.no ? "no" : ""}" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this${a.act === "follow" && a.no ? ", and its reason goes along" : ""}.</small>` : ""}</button>`).join("")}</div>` : ""}
-    ${closedFor(s, i) ? closedCard(s, closedFor(s, i)) : !own ? (main?.act === "type" ? byHand(s, main) : xs.length ? "" : `<p class="note">SIA takes no answer to this here. ${canNow(s, ui, i)}</p>`) : `<div class="write" data-key="w${saw}"><label for="own">${xs.length ? "Or in your own words" : says}</label>${ownField("own", sawOf(i), wroteTo(ui, i), { more: `data-id="${esc(i.key)}" data-send="${act}"` })}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
+    ${closedFor(s, i) ? closedCard(s, closedFor(s, i)) : !own ? (main?.act === "type" ? byHand(s, main) : xs.length ? "" : `<p class="note">${waitsForStart(s, i) ? START_FIRST : `SIA takes no answer to this here. ${canNow(s, ui, i)}`}</p>`) : `<div class="write" data-key="w${saw}"><label for="own">${xs.length ? "Or in your own words" : says}</label>${ownField("own", sawOf(i), wroteTo(ui, i), { more: `data-id="${esc(i.key)}" data-send="${act}"` })}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
 }
+const START_FIRST = "Start SIA first. Then it can go on with this here.";
 /** What a person can do now with something that waits and cannot be decided here. */
 const canNow = (s, ui, i) => { const { main } = movesOf(s, i), next = onward(s, ui, i); return `${main ? `You can open ${main.label.endsWith("GitHub") ? "it on GitHub" : "its page"}` : "You can only read it"}${next ? `${main ? ", or" : " and"} go on to the next one` : ""}.`; };
 /** How much of a text stands open above the choices, about twenty lines. A longer one folds, so that they are never pushed out of sight. */
@@ -381,7 +382,7 @@ function finished(s, ui, i, p) {
 function waitingIdea(s, ui, i, p) {
   const yes = movesOf(s, i).main, typedYes = yes?.act === "type" ? verdict("question", "closed care", "It waits for your yes", byHand(s, yes)) : ""; // as soon as it has a number
   const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), reason = reasonOf(i);
-  const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
+  const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.${waitsForStart(s, i) ? ` ${START_FIRST}` : ""}`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : goesOn(s) ? `Work goes on ${esc(goesOn(s))}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);
   return { head: `${adviceCard(s, i)}${closedFor(s, i) ? closedCard(s, p) : ""}${typedYes}${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
 }

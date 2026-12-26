@@ -1301,6 +1301,17 @@ test("a Run that stands part-way is stopped, and goes on without words or by its
   assert.match(at(stateOf({ issues: [not] }), "#/i/#4").says, /SIA goes on with this from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home resume 315 Copy/);
 });
 
+test("while SIA does not run, a Run that stands part-way asks for the start, and for no command", () => {
+  const still = (issue, home = {}) => { const s = stateOf(); return stateOf({ issues: [issue], settings: { ...s.settings, running: false }, home: { ...s.home, ...home } }); };
+  const failing = failed(4, { can: ["drop"], partWay: 315 }), held = suggested(4, { can: ["drop"], partWay: 315, held: stateOf().now - 5000 });
+  for (const i of [failing, held]) {
+    const { says } = at(still(i), "#/i/#4");
+    assert.match(says, /Start SIA first\. Then it can go on with this here\./);
+    assert.doesNotMatch(says, /terminal|resume 315|Go On/);
+    assert.match(at(still(i, { viewOnly: "It belongs to somebody else." }), "#/i/#4").says, /resume 315/, "here nothing starts it");
+  }
+});
+
 test("what is just so says so, and never asks to wait a moment", () => {
   const s = stateOf({ issues: [question(1, { options: [], item: null }, { can: [], since: stateOf().now - 5000 })] });
   assert.match(at(s, "#/i/#1").says, /waits for under a minute/);
