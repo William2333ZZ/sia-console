@@ -12,7 +12,7 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isDone, isOver, onGitHub, rewrite, unheard } from "./connect.js";
+import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard } from "./connect.js";
 import { onboard } from "./waiting.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -38,11 +38,12 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, connect: null, failing: new Map(), repositories: null, undos: [], redos: [],
-  // `failing`: where the sheet stands for a connected project whose tests did not pass, by its name
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, repositories: null, takeOff: null, undos: [], redos: [],
+  connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
+  get connect() { return this.connects.get(this.which) ?? null; },
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
 };
 const forms = () => [ui.ask, ...ui.asides].filter(Boolean);
@@ -72,6 +73,7 @@ store.on(() => {
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
   follow();
+  for (const c of [...ui.connects.values()]) if (c.said?.needs === "public" && !c.took && takes(s, c)) connectLook(c); // the person said in a terminal that everyone may read there
   if (document.visibilityState === "visible") {
     keep("sia-visit", `${before}.${Date.now()}`);
     if (s.asOf && history.state?.other !== undefined) { say("Another SIA home is at this address now", { more: history.state.other }); history.replaceState(null, ""); }
@@ -239,7 +241,7 @@ function arrive(hash) {
 }
 
 // ---- Sheets.
-const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, stop: over.stop, follow: over.follow };
+const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, takeOff: over.takeOff, stop: over.stop, follow: over.follow };
 function drawSheet() {
   const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
   if (old && old.dataset.key !== ui.dialog) old.close();
@@ -252,7 +254,10 @@ function drawSheet() {
   d.addEventListener("mousedown", (e) => e.target === d && e.detail < 2 && d.close());
 }
 /** Where a sheet begins: at its field, or at its title. */
-const toStart = (d) => (d.querySelector("#asktext, #findtext, #connectfield") ?? d.querySelector("h2"))?.focus();
+function toStart(d) {
+  d.querySelector(".inside")?.scrollTo(0, 0);
+  (d.querySelector("#asktext, #findtext, #connectfield") ?? d.querySelector("h2"))?.focus({ preventScroll: true }); // in large text what stands above a field is read first
+}
 const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };
 const shut = () => { ui.dialog = null; drawSheet(); };
 
@@ -605,76 +610,128 @@ const DO = {
     if (res?.ok) say(said.result.split(/\.\s/)[0]); // it works, it worked already, or its start takes longer
     draw();
   },
-  connect: () => { if (!ui.connect || isOver(ui.connect)) ui.connect = begin(); if (onGitHub(s)) readRepositories(); open("connect"); },
-  connectFolder: () => connectFolder(), connectNow: () => connectNow(), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
+  connect: () => { ui.which = ""; ui.connects.set("", next(ui.connect)); if (onGitHub(s)) readRepositories(); open("connect"); },
+  connectRepositories: () => { ui.repositories = null; readRepositories(); drawSheet(); toStart($("sheet").querySelector("dialog")); },
+  connectFolder: () => connectFolder(), connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
-  connectChange: (e) => { const { name } = e.dataset, c = ui.connect; if (!(c?.tried && c.said?.name === name)) ui.connect = ui.failing.get(name); open("connect"); },
-  connectOpen: () => { const { name } = ui.connect.said; ui.connect = null; shut(); go(`#/p/${name}`); },
+  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite({ ...known(projectOf(id), c?.gave.check || projectOf(id).check || "") }, "check")); },
+  connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectLook(tryAgain(known(projectOf(id), c?.gave.check))); open("connect"); },
+  connectAgain: () => connectLook(tryAgain(ui.connect)),
+  connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
+  takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
 const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
 
-// ---- Connecting a project. `ui.connect` says where that stands. An answer that comes when something else stands there by now is dropped.
+// ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
+// of another. An answer that comes when something else stands there by now is dropped.
 const answerTo = async (url, body = {}) => { const res = await ask(url, { body }).catch(() => null); return (await res?.json().catch(() => null)) ?? { error: "The page’s server does not answer.", unsure: true }; };
+const projectOf = (id) => s.projects.find((p) => p.id === id) ?? { id, target: null, repo: null, check: null };
+const isThere = (c) => ui.connects.get(c.of) === c, isShown = (c) => isThere(c) && ui.which === c.of && ui.dialog === "connect";
+/** With the command that SIA has. What the person wrote as another one stays for later. */
+const tryAgain = (c) => ({ ...c, again: true, fresh: false });
 /** The sheet goes on to this. What had the focus is gone then, so the sheet begins anew. */
 function connectAt(c, why = "") {
-  ui.connect = c;
+  ui.connects.set(c.of, c);
+  if (!isShown(c)) return;
   ui.wrong = why ? { at: "connect", text: why } : null;
-  if (ui.dialog !== "connect") return;
   drawSheet();
   toStart($("sheet").querySelector("dialog"));
 }
+/** Shows the sheet of this project, wherever it stands. */
+function connectOf(id, c) {
+  ui.which = id;
+  ui.connects.set(id, c);
+  if (ui.dialog === "connect") connectAt(c); else open("connect");
+}
+/** What stood there as `c` goes on as `next`, for a project that SIA works on. So it belongs to its name from now on, and the next one begins anew. */
+function connected(c, next) {
+  const { name } = next.said, now = { ...next, of: name, gave: { ...next.gave, name } };
+  if (isThere(c)) { ui.connects.delete(c.of); if (ui.which === c.of) ui.which = now.of; }
+  ui.connects.set(now.of, now);
+  return now;
+}
+/** Asks SIA what it would do. For a project that it works on already nothing is left to ask the person: it takes their newer commits, and tries the tests. */
 async function connectLook(c) {
-  const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null };
+  if (c.of && !c.target) return connectTry(c);
+  const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null, tried: null }, goesOn = c.of || c.said?.needs === "public";
   if (error) return connectAt(c, error);
   connectAt(of);
-  const { said, error: why } = await answerTo("/api/connect/look", now);
-  if (ui.connect === of) connectAt(said ? saidOf(of, said) : unheard(of, why));
+  const { said, tries, error: why } = await answerTo("/api/connect/look", now);
+  if (!isThere(of)) return;
+  const is = { ...(said ? saidOf(of, said) : unheard(of, why)), tries };
+  if (is.at !== "plan" || !said.connected || !goesOn || !tries) return connectAt({ ...is, took: takes(s, is) });
+  const mine = connected(of, { ...is, fresh: !c.of });
+  if (isDone(mine)) connectTry(mine); else connectNow(mine);
 }
-async function connectNow() {
-  const of = { ...ui.connect, at: "connects" }, { name, steps } = of.said, is = of.tried ? "changed" : "connected";
+async function connectNow(c) {
+  const of = { ...c, at: "connects" }, { name, steps } = of.said, is = of.of ? "changed" : "connected";
   connectAt(of);
   const { said, error, unsure, tries } = await answerTo("/api/connect", { ...given(of), steps });
-  const next = said ? saidOf(of, said) : { ...of, at: "plan" }, there = isDone(next); // another page was faster
-  if (!error) { ui.failing.delete(name); await store.seen(true); }
-  const mine = ui.connect === of, shown = mine && ui.dialog === "connect";
   if (error) {
-    if (mine) connectAt(next, there || said?.says ? "" : unsure ? `${error} Whether the project is ${is} is not known.` : error);
+    const then = said ? saidOf(of, said) : { ...of, at: "plan" }, there = isDone(then), shown = isShown(of); // `there`: another page was faster
+    if (isThere(of)) connectAt(then, there || said?.says ? "" : unsure ? `${error} Whether the project is ${is} is not known.` : error);
     if (!shown) say(there ? `SIA works on ${name} already` : unsure ? `Whether ${name} is ${is} is not known` : `${name} is not ${is}`, { more: there ? "" : error });
     return;
   }
-  const now = tries ? { ...of, at: "tries", said, tried: null } : null;
-  if (mine && now) connectAt(now); else if (mine) ui.connect = null;
-  if (shown && !now) { shut(); go(`#/p/${name}`); }
-  if (!shown || !now) say(`${name} is ${is}`);
-  if (now) connectTry(now);
+  await store.seen(true);
+  const shown = isShown(of), gave = { check: of.again ? of.gave.check : "", same: false }; // SIA has the command now, and only another one is still the person's
+  const now = connected(of, { ...of, gave, said, at: "tries", tried: null, fresh: of.fresh || !of.of });
+  if (tries) {
+    if (!shown) say(`${name} is ${is}`);
+    return connectTry(now, true);
+  }
+  ui.connects.delete(name);
+  if (shown) { shut(); go(`#/p/${name}`); }
+  say(`${name} is ${is}`);
 }
-/** SIA tries the tests of a project that it works on since just now. Where the sheet does not show that any more, a notice says what came of it. */
-async function connectTry(of) {
-  const { name } = of.said, { passed = null, says, error } = await answerTo("/api/connect/try", { name }), next = { ...of, tried: { check: given(of).check, passed, says: says ?? error } };
-  const shown = ui.connect === of && ui.dialog === "connect", no = passed === false;
-  if (no) ui.failing.set(name, next);
-  if (shown) ui.connect = next;
-  else say(passed ? `The tests of ${name} pass` : no ? `The tests of ${name} did not pass` : `Not known yet whether the tests of ${name} pass`, { more: no ? "SIA merges nothing until they do. You can change the command on the page of the project." : says ?? error });
-  draw();
-  if (shown && no) toStart($("sheet").querySelector("dialog"));
+/** SIA tries the tests of a project that it works on, unless that `goesOn` already. Where the sheet does not show it any more, a notice says what came of it. */
+async function connectTry(c, goesOn = false) {
+  const of = { ...c, at: "tries", tried: null }, name = of.of;
+  connectAt(of);
+  let end = { goesOn };
+  do end = await answerTo("/api/connect/try", { name, goesOn: end.goesOn }); while (end.goesOn);
+  const { passed = null, says, error } = end, now = { ...of, tried: { passed, says: says ?? error } }, shown = isShown(of);
+  if (isThere(of)) ui.connects.set(name, now);
+  await store.seen(true); // its page knows it too
+  if (!shown) say(passed ? `The tests of ${name} pass` : passed === false ? `The tests of ${name} did not pass` : `Not known yet whether the tests of ${name} pass`, { more: passed ? "" : passed === false ? "What SIA found stands on the page of the project." : says ?? error });
+  else if (isShown(now)) { drawSheet(); const d = $("sheet").querySelector("dialog"); if (!d.contains(document.activeElement) || document.activeElement === d) toStart(d); }
 }
+/** The window for choosing one is the last thing that a person does, so what they choose there counts, whatever they did here meanwhile. */
 async function connectFolder() {
-  const of = ui.connect;
+  const id = ui.which, of = ui.connect;
   ui.wrong = null;
   drawSheet();
   const { path, error } = await answerTo("/api/connect/folder");
   if (error) await store.seen(true); // it says whether there is such a window at all
-  if (ui.connect !== of || path === null) return;
-  if (error) return connectAt(of, error);
+  if (path === null) return;
+  if (error) return isThere(of) && connectAt(of, error);
+  if (!ui.dialog || ui.dialog === "connect") ui.which = id;
+  const c = id ? { ...(ui.connects.get(id) ?? known(projectOf(id))), target: path } : path === ui.connect?.target ? ui.connect : begin(path);
+  ui.connects.set(id, c);
   if (!ui.dialog) open("connect"); // the person closed it while they chose
-  connectLook(begin(path));
+  connectLook(id ? tryAgain(c) : c);
 }
 async function readRepositories() {
-  const { repositories, error } = await answerTo("/api/connect/repositories");
-  ui.repositories = { all: repositories ?? [], why: error ?? "" };
+  const { repositories, error, command } = await answerTo("/api/connect/repositories");
+  ui.repositories = { all: repositories ?? [], why: error ?? "", command: command ?? "" };
   if (ui.dialog === "connect") drawSheet();
+}
+/** Takes a project off SIA. Its page is gone then, so the person comes to the list of the others. */
+async function takeOff() {
+  const { name } = ui.takeOff;
+  ui.takeOff.going = true; ui.wrong = null;
+  drawSheet();
+  const { result, error, unsure } = await answerTo("/api/connect/remove", { name });
+  ui.takeOff.going = false;
+  if (error) return sayWrong({ field: "takeOff" }, unsure ? `${error} Whether SIA still works on ${name} is not known.` : error);
+  ui.connects.delete(name);
+  if (ui.dialog === "takeOff") shut();
+  if (ui.route.view === "p" && ui.route.a === name) go("#/projects");
+  await store.seen(true);
+  const [did, ...more] = result.split(/(?<=\.)\s/);
+  say(did.replace(/\.$/, ""), { more: more.join(" ") });
 }
 
 /** A move as a button of it would carry it. */
@@ -707,11 +764,13 @@ addEventListener("click", theirs((e) => {
 }));
 addEventListener("contextmenu", (e) => { const row = e.target.closest?.("[data-row][data-issue]"); if (!row || e.target.closest("textarea, input")) return; e.preventDefault(); popOpen("context", { id: row.dataset.issue, whole: row.matches(".wait"), point: [e.clientX, e.clientY] }); });
 
+/** What the person wrote in the sheet of a project. */
+const gives = (more) => ui.connects.set(ui.which, { ...ui.connect, gave: { ...ui.connect.gave, ...more } });
 addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
-    connectTarget: () => (ui.connect = begin(t.value)), connectName: () => (ui.connect = { ...ui.connect, gave: { ...ui.connect.gave, name: t.value } }), connectCheck: () => (ui.connect = { ...ui.connect, gave: { ...ui.connect.gave, check: t.value } }) }[t.dataset.in];
+    connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
 
@@ -748,7 +807,7 @@ addEventListener("keydown", theirs((e) => {
   }
   if (key === "enter" && t.dataset.enter) { // the only one that is left to pick, or the button of this field
     e.preventDefault();
-    const picks = all("#sheet [data-do=connectPick]"), b = picks.length === 1 ? picks[0] : document.querySelector(`#sheet [data-do=${t.dataset.enter}]:not(:disabled)`);
+    const picks = all("#sheet .picks .pick"), b = picks.length === 1 ? picks[0] : document.querySelector(`#sheet [data-do=${t.dataset.enter}]:not(:disabled)`);
     return b && isMeant(b, e) && DO[b.dataset.do](b);
   }
   if (ui.pop && key === "escape") { e.preventDefault(); return popShut(true); }

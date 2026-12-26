@@ -9,8 +9,8 @@ import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { another, begin, given, heard, rewrite, unheard } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
+import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard } from "../src/connect.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -73,7 +73,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const lines = { files: [{ path: `${bad}/${bad}`, how: "changed", plus: 1, minus: 1, cut: true, diff: `@@ -1,2 +1,2 @@ ${bad}\n ${bad}\n-${bad}\n+${bad}\n${bad}` }], more: 1, why: null };
   const changes = [lines, { files: [], more: 0, why: bad }].flatMap((has) => ["#/i/#3", "#/i/#10"].map((h) => at(s, h, { ...ui, changes: new Map([[bad, has]]), open: new Set([`${bad}.0`]) }).html));
   assert.ok(changes.every((html) => html.includes(`data-key="sWhatChanged"`)));
-  const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
+  const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "takeOff", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   const closed = { ...s, projects: s.projects.map((p) => ({ ...p, closed: { since: NOW, repo: bad, why: bad, settledBy: bad } })) };
   pages.push(...[...VIEWS, "#/i/#12"].map((h) => at(closed, h, ui).html), sound(over.ask(closed, uiOf("#/", ui))));
@@ -155,8 +155,14 @@ test("where the Orders are on GitHub, the person picks one of their repositories
   assert.ok(!of("SHOP").says.includes("ann/calendar") && of("old shop").says.includes("ann/shop-old") && !of("old shop").says.includes("ann/shop "));
   assert.match(of("nothing").says, /None of your repositories has that in its name\. For one of somebody else, write owner\/name\./);
   assert.match(of("me/other").says, /That one is not in your list\. SIA looks for it on GitHub\. Continue$/);
-  assert.match(of("", { all: [], why: "" }).says, /You have no repository that SIA does not know yet/);
+  assert.match(of("", { all: [], why: "" }).says, /You have no repository on GitHub yet/);
   assert.match(of("", { all: [], why: "Your repositories could not be read: not logged in." }).says, /could not be read: not logged in\. You can still write owner\/name/);
+  const out = of("", { all: [], why: "This computer is not signed in to GitHub.", command: "gh auth login" });
+  assert.match(out.says, /not signed in to GitHub\. You can still write owner\/name\. Type this in a terminal, and then try again: gh auth login Copy Try Again/);
+  assert.match(button(out.html, "Try Again"), /data-do="connectRepositories"/);
+  const here = of("", { all: [{ name: "ann/shop", private: true, changed: NOW, project: "shop" }], why: "" });
+  assert.match(here.html, /<a class="pick" href="#\/p\/shop" data-do="shut">/);
+  assert.match(here.says, /ann\/shop SIA works on it already/);
   assert.match(of("", null).says, /Reading your repositories…/);
   const many = of("", { all: Array.from({ length: 34 }, (_, k) => ({ name: `ann/r${k}`, private: false, changed: null })), why: "" }).says;
   assert.ok(many.includes("ann/r29") && !many.includes("ann/r30") && many.includes("4 more. Write a part of its name.") && !many.includes("Changed"));
@@ -171,7 +177,8 @@ test("while SIA looks the sheet says so, and what the computer may ask", () => {
 
 test("one question at a time, with SIA's own sentence above the field", () => {
   const asks = (needs, says = `SIA asks for the ${needs}.`, c = FOLDER) => connectAt(heard(c, SAID({ needs, says })));
-  assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests SIA merges nothing until this command passes\. Choose Another Continue$/);
+  assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests SIA runs it in a fresh copy of your project, so it also installs what the tests need\. SIA merges nothing until it passes\. Choose Another Continue$/);
+  assert.match(asks("check").html, /<p id="connectsays">SIA asks for the check\.<\/p>.*aria-describedby="connectsays connectwhy".*placeholder="npm ci &amp;&amp; npm test".*<p class="note" id="connectwhy">/s, "what the command is for is read with its field");
   assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Choose Another Continue$/);
   assert.deepEqual([asks("check").off, asks("name").off], [["Continue"], ["Continue"]]);
   const written = heard({ ...FOLDER, gave: { name: "", check: "make 'all'", same: false } }, SAID({ needs: "check", says: "Again." }));
@@ -193,16 +200,23 @@ test("the word that everyone may read there is only shown as a command, and so i
   assert.match(says, /Everyone Can Read This Repository ann\/shop is a public repo\. Type this in a terminal/);
   assert.ok(!html.includes(icon("lock")), "a lock says private in this sheet");
   assert.match(html, /<code>sia --home ~\/sia-home project onboard ann\/shop &#39;--check=npm test&#39; --public<\/code>/);
-  assert.deepEqual([solid, [...html.matchAll(/data-do="(\w+)"/g)].map((m) => m[1])], [[], ["shut", "copy", "connectOther"]]);
+  assert.deepEqual([solid, [...html.matchAll(/data-do="(\w+)"/g)].map((m) => m[1])], [["Look Again"], ["shut", "copy", "connectRewrite", "connectOther", "connectLook"]], "no button says the word");
+  assert.match(says, /this page goes on by itself: .* Or make it private in its settings on GitHub, and then look again\. Change the Command Choose Another Look Again$/);
+  assert.match(html, /href="https:\/\/github\.com\/ann\/shop\/settings"/);
+  const shop = (more) => stateOf({ home: GITHUB.home, projects: [project("shop", { target: "Ann/shop", ...more })] });
+  assert.deepEqual([takes(shop(), c), takes(shop({ closed: { since: NOW, repo: "ann/shop", why: "", settledBy: "x" } }), c), takes(GITHUB, c)], [true, false, false], "it goes on once SIA takes issues for it");
   const old = (s) => connectAt(heard(FOLDER, SAID({ needs: "terminal", says: "This SIA is too old." })), s);
-  assert.match(old().html, /<p>This SIA is too old\.<\/p>.*<code>sia --home ~\/sia-home start<\/code>/s);
+  assert.match(old().html, /<p id="connectsays">This SIA is too old\.<\/p>.*<code>sia --home ~\/sia-home start<\/code>/s);
   assert.match(old(GITHUB).html, /<code>sia --home ~\/sia-home project onboard owner\/repository --check &#34;npm test&#34;<\/code>/);
 });
 
-test("the plan says what SIA changes, what is so already and how to take it back, and only its button connects", () => {
+test("the plan says what SIA changes, what is so already and where to take it back, and only its button connects", () => {
   const c = heard(FOLDER, SAID({ steps: WILL })), { says, solid } = connectAt(c);
-  assert.match(says, /my-app \/Users\/ann\/My App What SIA Will Do SIA has its own copy of the project SIA's copy is older\. To bring the two together: git pull Copy What Is So Already 1 Its Orders use the default Line How to Take It Back by hand, delete that copy Choose Another Connect$/);
+  assert.match(says, /my-app \/Users\/ann\/My App What SIA Will Do SIA has its own copy of the project SIA's copy is older\. To bring the two together: git pull Copy You can take it off SIA again on its own page\. Nothing is deleted then\. What Is So Already 1 Its Orders use the default Line Choose Another Connect$/);
   assert.deepEqual(solid, ["Connect"]);
+  assert.match(connectAt({ ...c, gave: { ...c.gave, check: "npm ci && npm test" }, tries: true }).says, /own copy of the project Then it runs npm ci && npm test once in its copy, to see whether that passes Change/, "the plan is whole");
+  assert.doesNotMatch(says, /Then it runs/, "this SIA cannot try them");
+  assert.match(connectAt(c).html, /<p class="sr" role="status" data-key="tells">SIA has a plan\. Nothing was changed yet\./);
   const typo = connectAt({ ...c, gave: { name: "app-2", check: "npm tset", same: false } });
   assert.match(typo.says, /own copy of the project Change the Command Change the Name SIA's copy is older/);
   const going = connectAt({ ...c, at: "connects" });
@@ -215,29 +229,92 @@ test("the plan says what SIA changes, what is so already and how to take it back
 });
 
 test("while SIA tries the tests, and after that, the sheet says that the project is connected and what is known of its tests", () => {
-  const c = { ...heard({ ...FOLDER, gave: { name: "", check: "npm test", same: false } }, SAID({ connected: true, steps: WILL })), at: "tries" }, then = (tried, check = "npm test") => connectAt({ ...c, gave: { ...c.gave, check }, tried: { check: "npm test", says: "", ...tried } });
+  const c = { ...heard({ ...FOLDER, gave: { name: "", check: "npm test", same: false } }, SAID({ connected: true, steps: WILL.slice(0, 2) })), of: "my-app", fresh: true, at: "tries" }, then = (passed, says = "", more = {}) => connectAt({ ...c, tried: { passed, says }, ...more });
   assert.match(connectAt(c).says, /my-app is connected\. SIA now tries npm test once on its copy\. This uses none of your plan\. You do not have to wait for it\. Open my-app$/);
-  assert.match(connectAt({ ...c, gave: { ...c.gave, check: "" } }).says, /SIA now tries its tests once on its copy\./, "SIA knew the command, and the page did not");
-  assert.match(then({ passed: true }).says, /my-app is connected, and its tests pass\. Open my-app$/);
-  const unknown = then({ passed: null, says: "They take longer." });
-  assert.match(unknown.says, /my-app is connected\. Not known yet whether its tests pass\. They take longer\. Open my-app$/);
+  assert.match(connectAt({ ...c, gave: { ...c.gave, check: "" } }, stateOf({ projects: [project("my-app", { check: null })] })).says, /SIA now tries its tests once on its copy\./, "SIA knew the command, and the page did not");
+  const yes = then(true, "It passed.\nran 0 tests <b>");
+  assert.match(yes.says, /my-app is connected, and its tests pass\. It passed\. ran 0 tests <b> A command that finds no tests can pass too\. When these are not your tests, change the command\. Change the Command… Open my-app$/);
+  assert.doesNotMatch(yes.html, /role="alert"/);
+  const unknown = then(null, "They take longer.");
+  assert.match(unknown.says, /my-app is connected\. Not known yet whether its tests pass\. They take longer\./);
   assert.doesNotMatch(unknown.html, /role="alert"/, "nothing went wrong");
-  const no = then({ passed: false, says: "Exit code 1." });
-  assert.match(no.html, /but its tests did not pass\..*role="alert".*Exit code 1\..*<input[^>]* value="npm test"/s);
-  assert.deepEqual([no.off, then({ passed: false }, " npm test ").off, then({ passed: false }, "").off, then({ passed: false }, "make").off], [["Continue"], ["Continue"], ["Continue"], []]);
-  const change = (at) => connectAt({ ...c, at, tried: { check: "npm tset", passed: false, says: "" } });
+  const no = then(false, "Exit code 1. The last lines:\nnot ok 3\n  at list.js");
+  assert.match(no.html, /but its tests did not pass\..*role="alert".*Exit code 1\. The last lines:.*<pre class="printed">not ok 3\n  at list\.js<\/pre>/s);
+  assert.match(no.says, /SIA tests its own copy of the project, made from your last commit\. When you have repaired something, commit it, and then try again\. Change the Command… Open my-app Try Again$/);
+  assert.deepEqual([no.solid, no.html.includes("<input")], [["Try Again"], false], "the same command can be tried again");
+  assert.match(connectAt({ ...c, tried: { passed: false, says: "x" } }, GITHUB).says, /made from what is on GitHub\. When you have repaired something, commit it and push it, and then try again\./);
+  const change = (at) => connectAt({ ...c, at });
   assert.deepEqual([change("plan").solid, change("connects").off, change("connects").says.includes("SIA changes my-app…")], [["Change It"], ["Changing…"], true]);
 });
 
-test("the page of a project whose tests did not pass leads to its command, and that of another one does not", () => {
-  const s = stateOf({ projects: [project("my-app"), project("shop")] }), of = (id) => at(s, `#/p/${id}`, { failing: new Map([["my-app", {}]]) }).html;
-  assert.match(of("my-app"), /data-do="connectChange"[^>]* data-name="my-app"/);
-  assert.doesNotMatch(of("shop"), /connectChange/);
+test("a repair that cannot reach SIA's copy: the page says how it does", () => {
+  const c = (more, steps = []) => ({ ...known(project("my-app", more)), at: "tries", said: SAID({ connected: true, steps }), tried: { passed: false, says: "Exit code 1." } });
+  const lost = connectAt(c({ target: "local/my-app" }));
+  assert.match(lost.says, /SIA does not know your folder of it, so a repair there does not reach its copy\. Choose the folder, and it does\. Change the Command… Choose Its Folder… /);
+  assert.doesNotMatch(lost.says, /local\/my-app/, "SIA's own name for it is no place");
+  const parted = connectAt(c({}, WILL));
+  assert.match(parted.says, /SIA's copy is older\. To bring the two together: git pull Copy/);
+  assert.doesNotMatch(parted.says, /made from your last commit/);
+});
+
+test("the sheet of a project that SIA works on is about its tests, and asks for no other project", () => {
+  const c = known(project("my-app"), "npm test"), asks = connectAt(rewrite(c, "check"));
+  assert.match(asks.says, /^The Tests of my-app .*my-app \/home\/me\/my-app The command that runs its tests .* Continue$/);
+  assert.doesNotMatch(asks.says, /Choose Another|Connect a Project/);
+  assert.match(asks.html, /data-value="npm test"/);
+  assert.deepEqual(given({ ...c, again: true }), { target: "/home/me/my-app", name: "my-app", check: "", same: false }, "to try again SIA is given no command, so it keeps its own");
+  const gone = connectAt(unheard({ ...c, again: true }, "There is no folder /home/me/my-app."));
+  assert.match(gone.says, /There is no folder \/home\/me\/my-app\. .*Choose Its Folder… Try Again$/);
+  assert.deepEqual(gone.solid, ["Try Again"]);
+  assert.match(connectAt(heard({ ...c, again: true }, SAID({ needs: "same", says: "Is it the same?" }))).says, /Is it the same\? It Is the Same Project Change the Command$/);
+});
+
+test("what a person wrote for a project comes back when they open the sheet again, and what is over does not", () => {
+  const c = { ...FOLDER, gave: { name: "x", check: "make", same: false } };
+  for (const kept of [c, heard(c, SAID({ needs: "check", says: "Which?" })), heard(c, SAID({ steps: WILL })), heard(c, SAID({ needs: "public", says: "It is public." })), unheard(c, "No.")]) assert.equal(next(kept), kept);
+  assert.deepEqual([next(null), next(heard(c, SAID({ connected: true }))), next(heard(c, SAID({ needs: "terminal", says: "Too old." }))).target], [begin(), begin(), c.target]);
+  assert.deepEqual([rewrite(c, "check"), heard(c, SAID({ steps: WILL })), known(project("my-app"))].map(isOpen), [true, true, false]);
+});
+
+test("a project whose tests did not pass says so on its page, with what SIA found, when, and what to do", () => {
+  const of = (more, hash = "#/p/my-app") => at(stateOf({ issues: [], projects: [project("my-app", more), project("shop")] }), hash);
+  const no = of(tests(false, "Exit code 1. The last lines:\nnot ok 3 <b>"));
+  assert.match(no.says, /The Tests of This Project They did not pass when SIA tried them 12 min ago\. It merges nothing until they do\. Exit code 1\. The last lines: not ok 3 <b> SIA tests its own copy of the project, made from your last commit\. .* Try Again Change the Command…/);
+  assert.match(button(no.html, "Try Again"), /class="btn solid" data-do="connectTry" +data-name="my-app"/);
+  assert.match(button(no.html, "Change the Command…"), /data-do="connectChange" +data-name="my-app"/);
+  assert.match(of(tests(null)).says, /The Tests of This Project Nobody has tried them yet\. SIA merges nothing until they pass\. Try Them Change the Command…/);
+  assert.match(of(tests(null, "They took longer than 10 minutes.")).says, /SIA tried them 12 min ago, and it is not known yet whether they pass\. .* They took longer than 10 minutes\. .* Try Again/);
+  const now = of(tests(false, "Exit code 1.", { trying: true }));
+  assert.match(now.says, /SIA tries them now, in its own copy of the project/);
+  assert.doesNotMatch(now.says, /Try Again|Exit code 1/, "it is being found out anew");
+  assert.doesNotMatch(of({}).says, /The Tests of/, "they passed, or an older SIA does not say");
+  assert.doesNotMatch(of({ ...tests(false, "Exit code 1."), can: [] }).html, /connectTry|connectChange/, "a page that only shows has no button");
+});
+
+test("Today and the list of projects name a project whose tests did not pass, and no other", () => {
+  const of = (more, hash = "#/") => at(stateOf({ issues: [], projects: [project("my-app", more), project("shop")] }), hash);
+  const no = of(tests(false, "Exit code 1."));
+  assert.match(no.says, /The Tests of my-app They did not pass when SIA tried them 12 min ago\. It merges nothing until they do\. See what SIA found Try Again/);
+  assert.match(no.html, /href="#\/p\/my-app">See what SIA found/);
+  assert.doesNotMatch(no.says, /Exit code 1|The Tests of shop/);
+  for (const quiet of [{}, tests(null), tests(false, "x", { trying: true })]) assert.doesNotMatch(of(quiet).html, /data-do="connectTry"/);
+  assert.match(of(tests(false, "x"), "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Nothing waits/);
+});
+
+test("the way back stands on the project's page, and its sheet says what stays before it does anything", () => {
+  const of = (more) => at(stateOf({ projects: [project("my-app", more)] }), "#/p/my-app");
+  assert.match(of({}).says, /Connected to SIA SIA works on its own copy of \/home\/me\/my-app, and tests each change with npm test\. Change the Command… Take It Off SIA…/);
+  assert.match(of({ target: null, check: null }).says, /Connected to SIA SIA works on its own copy of my-app\. Take It Off SIA…/, "what is not known is not said");
+  assert.doesNotMatch(of({ can: ["ask"] }).says, /Take It Off/);
+  const sheet = (more = {}) => sound(over.takeOff(stateOf(), uiOf("#/p/my-app", more)));
+  assert.match(words(sheet()), /^Take my-app off SIA\? .*SIA works on it no more, and it leaves this page\. Nothing is deleted\. \/home\/me\/my-app stays as it is\. .* Cancel Take It Off$/);
+  assert.match(sheet({ takeOff: { name: "my-app", going: true } }), /disabled[^>]*>Taking It Off…/);
+  assert.match(words(sheet({ wrong: { at: "takeOff", text: "2 Orders are open. Drop each with sia order drop." } })), /2 Orders are open\. .* You can also drop each of them here, on its own page\./);
 });
 
 test("what cannot be done says why, keeps what was given, and leads to another one", () => {
   const c = unheard({ ...FOLDER, gave: { name: "x", check: "make", same: true } }, "It has no commit yet"), { says, solid } = connectAt(c);
-  assert.match(says, /My App \/Users\/ann\/My App It has no commit yet Try Again Choose Another…$/);
+  assert.match(says, /My App \/Users\/ann\/My App It has no commit yet Change the Command Change the Name Try Again Choose Another…$/);
   assert.deepEqual([solid, c.gave, begin("/other").gave], [["Choose Another…"], { name: "x", check: "make", same: true }, { name: "", check: "", same: false }]);
   assert.match(connectAt(unheard(begin("ann/shop"), "It is gone"), GITHUB).html, /data-value="ann\/shop".*It is gone/s);
   assert.match(connectAt(begin(), stateOf(), { wrong: { at: "connect", text: "The window is open already." } }).says, /The window is open already\./);
@@ -246,13 +323,16 @@ test("what cannot be done says why, keeps what was given, and leads to another o
 test("in the sheet of a project every text of others is text, however long", () => {
   const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, long = `${bad}${"x".repeat(4000)}`, steps = WILL.map((x) => ({ ...x, text: long, undo: long })), all = [];
   for (const s of [stateOf(), GITHUB, stateOf({ home: { ...stateOf().home, chooser: false } })]) for (const target of [`/p/${long}`, `ann/${long}`]) {
-    const c = { ...begin(target), gave: { name: long, check: long, same: true } }, more = { repositories: { all: [{ name: long, private: true, changed: NOW }], why: "" }, wrong: { at: "connect", text: long } };
+    const c = { ...begin(target), gave: { name: long, check: long, same: true } }, more = { repositories: { all: [{ name: long, private: true, changed: NOW, project: null }, { name: `${long}2`, private: true, changed: NOW, project: long }], why: "" }, wrong: { at: "connect", text: long } };
+    for (const passed of [true, false, null]) all.push({ ...known({ id: long, target, repo: long }, long), at: "tries", said: SAID({ steps }), tried: { passed, says: `${long}\n${long}` } });
     all.push(c, { ...c, at: "looks" }, unheard(c, long), heard(c, SAID({ name: long, repo: long, steps })), { ...heard(c, SAID({ name: long, steps })), at: "connects" }, heard(c, SAID({ name: long, connected: true })), { ...heard(begin(), SAID({ says: long })) });
     for (const needs of ["check", "name", "same", "terminal", "commit"]) all.push(heard(c, SAID({ needs, says: long, command: long })), heard(begin(target), SAID({ needs, says: long })));
     all.push(heard(begin("ann/shop"), SAID({ needs: "public", says: long })));
     for (const x of all.splice(0)) assert.doesNotMatch(connectAt(x, s, more).html, /<img|<b data-do/);
   }
-  assert.doesNotMatch(connectAt(begin(), GITHUB, { repositories: { all: [], why: long } }).html, /<img|<b data-do/);
+  assert.doesNotMatch(connectAt(begin(), GITHUB, { repositories: { all: [], why: long, command: long } }).html, /<img|<b data-do/);
+  const s = stateOf({ issues: [], projects: [project("my-app", { name: long, target: `/p/${long}`, check: long, ...tests(false, `${long}\n${long}`) })] }), ui = { wrong: { at: "takeOff", text: long } };
+  for (const html of [at(s, "#/p/my-app").html, at(s, "#/").html, sound(over.takeOff(s, uiOf("#/", ui)))]) assert.doesNotMatch(html, /<img|<b data-do/);
 });
 
 test("a page that nobody may open says why, and nothing of the home", () => {
@@ -949,7 +1029,7 @@ test("no agent, no reviewer and no program stands in a text, but the programs on
   const names = /\b(agents?|reviewers?|keeper|Cursor|Claude|Codex|OpenCode)\b/i;
   const busy = stateOf({ here: { "#5": news({ going: [step("other", 1, "Agent")], last: [step("guide", 2, "claude-code"), step("other", 3, "Codex")] }) } });
   for (const s of [stateOf(), busy, floor([working(2, on("website"))], []), empty()]) for (const hash of VIEWS) assert.doesNotMatch(at(s, hash).says, names, hash);
-  for (const sheet of ["ask", "finder", "help", "connect", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
+  for (const sheet of ["ask", "finder", "help", "connect", "takeOff", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
   const menu = words(over.POPS.app(stateOf(), uiOf()));
   assert.match(menu, /Runs on Cursor, 40% of its plan used, renews 18:00 Runs on Claude Code/);
   assert.deepEqual([menu.match(/Cursor/g).length, menu.match(/Claude Code/g).length], [1, 1]);

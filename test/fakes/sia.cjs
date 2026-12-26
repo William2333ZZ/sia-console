@@ -16,6 +16,7 @@
 // project into the home's config. What it needs: a check command, and one whose failure counts; another name, when a project of the home has this one or
 // no project can have it; `onboard.empty`, a first commit; `onboard.parted`, whether it is the same project; `onboard.public`, the word that everyone may
 // read there, which --public gives. `onboard.head` is the last commit of the person's folder: SIA takes it once it is another one than its copy has.
+// `onboard.moved`: the folder that it was connected from is gone, so the one that is named is the person's own from now on.
 // `onboard.behind` adds the note that the two parted, `onboard.why` is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is
 // done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
@@ -106,7 +107,7 @@ function onboard([target, ...options]) {
   if (said.public && !word) return no("public", `${repo} is a public repo, so everyone could read what SIA writes there: ${WHAT_IT_WRITES}.`);
   if (said.parted && !options.includes("--same") && !(of("name") && !before)) return no("same", `SIA already has a project named ${name}, whose history parted from this folder's: both start from the same commits, and each has some that the other lacks.`);
   const step = (text, change = false, undo = "", note = false) => ({ text, change, undo: undo && `Undo: ${undo}`, note }), copy = `${argv[1]}/kernel/state/projects/${name}/local.git`;
-  const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, another = !before || written(before.check) !== written(check), theirs = before?.folder ?? (folder && target);
+  const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, another = !before || written(before.check) !== written(check), theirs = (!said.moved && before?.folder) || (folder && target);
   const steps = [
     ...(before ? [] : [step(WHAT_IT_DOES, false, "", true)]),
     ...(folder || own ? [] : [step(`${repo} can be reached and is a ${said.public ? "public" : "private"} repo`)]),
@@ -119,7 +120,7 @@ function onboard([target, ...options]) {
     ...(folder || own ? [] : [step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`), step(`SIA's repo has the label project:${name} (add it when you file an Order, and the Order belongs to ${name})`, !before)]),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),
-    ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it, so that its page lists your git worktrees`, !before?.folder, `\`sia project folder ${name}${before?.folder ? ` '${theirs}'` : ""}\``)] : []),
+    ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it, so that its page lists your git worktrees`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
   ];
   if (options.includes("--dry-run")) return answer({ connected: !another, steps }, 0);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, said.takes ?? 0);

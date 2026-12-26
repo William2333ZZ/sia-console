@@ -7,10 +7,12 @@ const YOU = { who: "you", why: null, run: null, issue: null, name: null };
 const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 
 export const project = (id, more = {}) => ({
-  id, name: id, what: null, folder: `/home/me/${id}`, branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+  id, name: id, what: null, folder: `/home/me/${id}`, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", tests: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
   worktrees: [{ branch: "main", folder: `/home/me/${id}`, changed: 2, yours: true, issue: null }, { branch: null, folder: `/work/${id}/a-0005`, changed: 1, yours: false, issue: "#5" }],
-  outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause"], ...more,
+  outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause", "connect"], ...more,
 });
+/** What SIA found when it tried the tests of a project. */
+export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false, passed, says, at: min(12), ...more } });
 export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
@@ -67,5 +69,5 @@ export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, wor
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({
   route: { view: hash.split("/")[1] ?? "", a: hash.split("/").slice(2).join("/") }, room: "mac", side: true, theme: "system", lock: null, open: new Set(), seen: new Set(), changes: new Map(), drafts: {}, here: null, behind: null, dialog: null, pop: null, wrong: null,
-  find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "", talks: true }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, stopping: false, connect: null, failing: new Map(), repositories: null, notice: null, undo: null, redo: null, ...more,
+  find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "", talks: true }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, stopping: false, connect: null, takeOff: { name: "my-app", going: false }, repositories: null, notice: null, undo: null, redo: null, ...more,
 });

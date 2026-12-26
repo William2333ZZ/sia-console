@@ -32,13 +32,13 @@ kbd { font: var(--t-tiny); color: var(--ink-2); }
 
 /* ---- Controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-xs); min-height: var(--z-control); padding: var(--s-xxs) var(--s-md); border-radius: var(--r-sm); background: var(--fill); font: var(--t-strong); text-align: center; position: relative; user-select: none; }
-.btn:hover { background: var(--fill-2); }
+.btn:not(:disabled):hover { background: var(--fill-2); }
 .btn:active { opacity: .7; }
-.btn.solid, .btn.solid:hover { background: var(--ink); color: var(--canvas); }
-.btn.solid:hover { opacity: .85; }
+.btn.solid:not(:disabled) { background: var(--ink); color: var(--canvas); }
+.btn.solid:not(:disabled):hover { opacity: .85; }
 .btn.plain { background: none; }
 .btn.plain:not(.tool, :has(.icon)) { box-shadow: inset 0 0 0 1px var(--hairline); }
-.btn.plain:hover { background: var(--fill); }
+.btn.plain:not(:disabled):hover { background: var(--fill); }
 .btn.small { min-height: var(--z-small-control); padding-inline: var(--s-sm); font: var(--t-small); }
 .btn:disabled { color: var(--ink-2); background: var(--fill); opacity: .6; }
 .btn.tool { width: var(--z-control); padding: 0; flex: none; }
@@ -246,7 +246,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .pick > span:last-child { flex: 1; min-width: 0; }
 .pick :is(b, small) { display: block; }
 .pick b { font: var(--t-strong); }
-button.pick:hover { background: var(--fill); }
+:is(button, a).pick:hover { background: var(--fill); }
 .pick .mark { flex: none; margin-top: 1px; display: grid; place-items: center; width: var(--z-icon); height: var(--z-icon); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); }
 .pick .mark .icon { width: .75rem; height: .75rem; }
 .pick[aria-checked=true] .mark { background: var(--ink); color: var(--canvas); box-shadow: none; }
@@ -608,7 +608,9 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .verdict h2 { font: var(--t-strong); }
 .closed { margin-bottom: var(--s-xl); padding: var(--s-md); border-radius: var(--r-md); background: var(--fill); }
 .closed:last-child { margin-bottom: 0; }
-.closed :is(p, .typed) + p { margin-top: var(--s-sm); }
+.closed :is(p, .typed, .printed) + p { margin-top: var(--s-sm); }
+.closed .acts { margin-top: var(--s-md); }
+.connection .acts { margin-top: var(--s-md); }
 .verdict :is(p, li) { color: var(--ink-2); }
 .verdict p, .verdict small, .verdict ul { display: block; margin-top: var(--s-xxs); }
 [data-room=phone] .verdict p, [data-room=phone] .verdict li { font: var(--t-small); }
@@ -690,6 +692,8 @@ button.file:hover { background: linear-gradient(var(--fill) 0 0), var(--canvas);
 [data-room=phone] .file .counts { grid-column: 3; text-align: left; }
 blockquote { margin: var(--s-snug) 0; padding: var(--s-sm) var(--s-md); border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--group); }
 [data-room=phone] blockquote { background: var(--fill); }
+/* What a program printed. It wraps, so that nobody has to look for the end of a line. */
+.printed { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
 pre { font: var(--t-code); overflow: auto; padding: var(--s-md); margin-top: var(--s-snug); border-radius: var(--r-md); background: var(--group); }
 
 /* ---- Sheets */

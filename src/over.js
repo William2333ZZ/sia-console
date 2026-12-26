@@ -5,7 +5,8 @@ import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName
 import { kindOf, allMoves, movesOf, may, inRow, brief, sia, advised, together, shown, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { wrong } from "./views.js";
-import { connecting } from "./connect.js";
+import { connecting, titleOf } from "./connect.js";
+import { isOwn } from "./waiting.js";
 
 const fits = (name, value, k, says, rows = 1) => `<textarea class="fit" rows="${rows}" data-in="${name}" ${k === undefined ? "" : `data-k="${k}"`} data-value="${esc(value)}" aria-label="${says}">${esc(value)}</textarea>`;
 const linesIn = (name, items, says, remove, add, label) => `<div class="lines-in">${items.map(([key, text], k) => `<div data-key="k${key}">${fits(name, text, k, `${says} ${k + 1}`)}${tool("close", remove, `Remove ${says.toLowerCase()} ${k + 1}`, { kind: "plain", data: `data-k="${k}"` })}</div>`).join("")}${button(label, add, { kind: "plain" })}</div>`;
@@ -111,7 +112,13 @@ export function help(s, ui) {
     <section><h3>In a List</h3><dl>${[["J K", "The next one, the one before"], ["↩", "Open"], ["⇧F10", "Everything you can do with it"]].map(row).join("")}</dl>
     <h3>With an Issue</h3><dl>${KEYS.filter(([k]) => k.length > 1 || used.has(k.toLowerCase())).map(row).join("")}</dl></section></div>`, "", "wide");
 }
-export const connect = (s, ui) => sheet("connect", "Connect a Project", ...connecting(s, ui));
+export const connect = (s, ui) => sheet("connect", titleOf(ui.connect), ...connecting(s, ui));
+/** The way back. It is said before the click what stays, because that is all a person fears here. */
+export function takeOff(s, ui) {
+  const { name, going } = ui.takeOff, p = s.projects.find((x) => x.id === name), mine = p?.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code> stays as it is. ` : "";
+  return sheet("takeOff", `Take ${esc(name)} off SIA?`, `<div class="invite"><p>SIA works on it no more, and it leaves this page.</p><p>Nothing is deleted. ${mine}SIA keeps its own copy, the issues and all that it made. When you connect the project again, it goes on from there.</p></div>${wrong(ui, "takeOff")}${ui.wrong?.at === "takeOff" && ui.wrong.text.includes("sia order drop") ? `<p class="note">You can also drop each of them here, on its own page.</p>` : ""}`,
+    `${button("Cancel", "shut")}${button(going ? "Taking It Off…" : "Take It Off", "takeOff", { kind: "solid", data: going ? "disabled" : "" })}`);
+}
 /** It stops everything, so it takes a second click. */
 export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
 
