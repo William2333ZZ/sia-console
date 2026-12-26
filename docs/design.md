@@ -511,8 +511,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
     "tests": null,                      // { trying, passed, says, notes, at }: whether SIA has seen them pass, and when ("The tests of a project").
                                         // null: nobody tried them, or this SIA does not say
-    "bring": null,                      // { changes: [{ key, title }], clash, command }: what is finished and only in SIA's copy ("Work that is not in the
-                                        // person's folder yet"). changes: null when SIA cannot tell. null: nothing, or this SIA does not say, or nothing here goes into a folder
+    "bring": null,                      // { changes: [{ key, title }], stuck: [{ key, title, run, files, command }], command }: what is finished and only in
+                                        // SIA's copy ("Work that is not in the person's folder yet"). changes: null when SIA cannot tell. null: nothing, or this
+                                        // SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
     "merges": "sia",                    // sia; ask: SIA leaves the pull request to the person; copy: SIA puts it into its own copy, and the person
@@ -717,21 +718,26 @@ In a home that keeps its own issues SIA works on its own copy of a project, and 
 that copy at first. The same answer of `sia status --json` lists what is, as `to_bring_in`:
 
 ```jsonc
-[{ "name": "my-app", "runs": ["a-0001", "a-0003"],         // whose change is not in the folder yet, the oldest first
-   "clash": [],                                           // the files where both changed the same lines
-   "command": "sia project bring my-app" }]                // what a person types. With a clash it is the command of git that does it by hand
+[{ "name": "my-app", "runs": ["a-0001", "a-0003"],         // whose change is not in the folder yet and fits it, the oldest first
+   "command": "sia project bring my-app",                  // what a person types
+   "stuck": [{ "run": "a-0004", "files": ["src/list.js"],  // whose change does not fit the folder any more, and where. Without files it was made on top
+               "command": "sia project bring my-app --without 4" }],   // of such a one. What leaves it out
+   "left_out": ["a-0002"] }]                               // whose change SIA offers no more: the person left it out, or changed or removed it there since
 ```
 
 - **One button brings in all of it.** It stands in one card on the page of the project, and in the same card on the page of each of these issues, which
   says what else comes along. It is `/api/connect/bring`, and that is `sia project bring <name> --json`, which answers
-  `{ "brought": true, "says": "…", "runs": ["a-0001"] }` and ends with 0 when the folder has everything now. When it does not, SIA's words stand in the
-  card with their command. `ui.brought` has them, for as long as that is about what stands there and the person stays on that page.
-- **With a clash there is no button**, because only the person can say what stays. The card names the files and has the command.
+  `{ "brought": true, "says": "…", "runs": ["a-0001"], "stuck": [] }` and ends with 0 when nothing waits any more that fits. When something does, SIA's
+  words stand in the card with their command. `ui.brought` has them, for as long as that is about what stands there and the person stays on that page.
+- **What does not fit the folder any more stands in a card of its own**, because SIA cannot bring it in, and goes on from the person's files. The card names
+  the files and has "Leave It Out" for each. That is the same request with `without`, the Run: SIA brings in what else fits, and offers this one no more. It
+  asks nothing first, because the change stays to be read here. The page tells no command of git: none of them looks first whether it overwrites a file that
+  git ignores.
 - **It waits for no answer**, so it is not among what needs the person. The lists of finished issues say "Not brought in", and Today and the list of
   projects say how many there are.
 - **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended
-  (`heard`, in ms). So after a Run ended SIA is asked with the shorter rest. A project on GitHub and SIA itself have none of this, and a SIA without the
-  list says nothing.
+  (`heard`, in ms). So after a Run ended SIA is asked with the shorter rest. One that was left out is not there as SIA made it (`leftOut`), and its page
+  says so. A project on GitHub and SIA itself have none of this, and a SIA without the list says nothing.
 - **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it. Then no issue is said to be in the folder or
   not in it, and the page of the project has a card with "Choose Its Folder…".
 

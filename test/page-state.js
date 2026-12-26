@@ -16,7 +16,9 @@ export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false
 export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
 /** A project that is a folder of the person's, with these finished issues that are not in it yet. */
-export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), clash: [], command: "sia project bring my-app", ...more } });
+export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), stuck: [], command: "sia project bring my-app", ...more } });
+/** One of those that do not fit that folder any more. Without files it was made on top of such a one. */
+export const stuck = (n, ...files) => ({ key: `#${n}`, title: `Title ${n}`, run: `a-000${n}`, files, command: `sia project bring my-app --without ${n}` });
 
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
 export const asSiaAsks = (words, run = "Run 5", about = "#5") => [`Answer this question about ${about}? “${words.split("\n")[0]}”`, `Why you are asked: ${run} cannot go on without your answer.`, `If you answer: ${run} goes on with your words.`,

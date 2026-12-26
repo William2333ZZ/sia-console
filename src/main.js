@@ -624,7 +624,7 @@ const DO = {
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
-  bring: (e) => bring(e.dataset.name),
+  bring: (e) => bring(e.dataset.name), leaveOut: (e) => bring(e.dataset.name, e.dataset.run),
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
@@ -726,14 +726,15 @@ async function readRepositories() {
   ui.repositories = { all: repositories ?? [], why: error ?? "", command: command ?? "" };
   if (ui.dialog === "connect") drawSheet();
 }
-/** Brings all that is finished into the person's folder. What SIA says of it stands in the card that has the button, and a notice says it to whoever went on to another page. */
-async function bring(name) {
-  const of = ui.brought = { name, going: true };
+/** Brings all that is finished and fits into the person's folder, but for the change of this Run, which SIA then offers no more. What SIA says of it stands in the card that has the
+ *  button, and a notice says it to whoever went on to another page. */
+async function bring(name, left = "") {
+  const of = ui.brought = { name, left, going: true };
   draw();
-  const { all = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name });
+  const { all = false, brought = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name, ...(left && { without: left }) });
   await store.seen(true);
-  if (ui.brought !== of) return say(all ? `What was finished for ${name} is in your folder` : `What was finished for ${name} is not in your folder`, { more: all ? "" : says ? "Why stands on its page once you try again." : error });
-  ui.brought = { name, going: false, all, says, error: unsure ? `${error} Whether it is in your folder now is not known.` : error, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring) };
+  if (ui.brought !== of) return say(`${left ? `A change of ${name}` : `What was finished for ${name}`} is ${all ? "" : "not "}${left ? "left out" : "in your folder"}`, { more: all ? "" : says ? "Why stands on its page once you try again." : error });
+  ui.brought = { name, left, going: false, all, brought, says, error: unsure ? `${error} Whether it is ${left ? "left out" : "in your folder now"} is not known.` : error, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring) };
   draw();
 }
 /** Takes a project off SIA. Its page is gone then, so the list of the others stands behind what SIA said. */

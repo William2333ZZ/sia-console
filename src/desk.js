@@ -75,11 +75,13 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? (isConnected(project) === false ? NOT_CONNECTED : null);
   const toBring = (id) => doing.bring?.find((b) => b.name === id);
   /** Where a change of this project goes when it is not GitHub and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
-   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. null: it goes elsewhere. */
+   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. `out`: those whose change is not there as SIA
+   *  made it, and SIA offers it no more. null: it goes elsewhere. */
   const copyOf = (id) => {
     const about = home.about?.[id];
     if (!home.local || id === SIA_ITSELF) return null;
-    return { heard: doing.heard, left: doing.bring && about && isFolder(targetOf(about, true) ?? "") ? (toBring(id) ?? { runs: [] }).runs : null };
+    const { runs, stuck, leftOut } = toBring(id) ?? { runs: [], stuck: [], leftOut: [] }, known = doing.bring && about && runs && isFolder(targetOf(about, true) ?? "");
+    return { heard: doing.heard, left: known ? [...runs, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
   };
   const open = new Set(inbox.items ?? []);
   const shown = all.map(({ project, issue }) => {
@@ -180,7 +182,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isC
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
       tests: tests || trying ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
-      bring: bring ? { changes: bring.runs && changesOf(bring.runs, out, issueOf), clash: bring.clash, command: bring.command } : null,
+      bring: bring ? { changes: bring.runs && changesOf(bring.runs, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x })), command: bring.command } : null,
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),

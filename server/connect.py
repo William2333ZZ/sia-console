@@ -1,6 +1,7 @@
 """Connects a project that the person named, with `sia project onboard … --json`, tries its tests, brings finished work into the person's folder of it, and
 takes one off that they named, with `sia project remove`. In no other way does the console have SIA change its config, or the person's folder."""
 import os
+import re
 import threading
 
 from server.commands import Refused, onboard
@@ -17,6 +18,7 @@ HOLD = 20  # seconds that one request waits for the end of a try. Some browsers 
 # What the page can ask the person for. SIA's own words for a thing that it does not know are shown as a reason why not
 NEEDS = {"check", "name", "same", "public", "commit"}
 SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text)}
+RUN = re.compile(r"a-\d{4,9}", re.ASCII)
 BROUGHT = {"brought": yes_or_no, "says": text, "runs": texts}
 TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts)}
 # `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command
@@ -73,8 +75,9 @@ class Connector:
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
                      then asks with `goesOn` gets the end of it, and never begins another
       remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
-      bring          has SIA bring all that is finished for the project `name` into the person's folder, and gives { status, all, says } or { status, error }.
-                     `all`: the folder has everything now. Else `says` is why not. With `unsure` nobody knows whether something was changed there
+      bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it, but for the Run `without`, which it offers no
+                     more. Gives { status, all, brought, says } or { status, error }. `all`: nothing waits any more that fits. Else `says` is why not. With
+                     `unsure` nobody knows whether something was changed there
       trying         the names of the projects whose tests are tried now
     look(), connect(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 
@@ -195,12 +198,15 @@ class Connector:
         refused = self._refused(known, given)
         if refused:
             return refused
-        printed, e = self._answer(known.sia, ["project", "bring", given["name"], "--json"], SECONDS)
+        left = given.get("without")
+        if left is not None and not (text(left) and RUN.fullmatch(left)):
+            return {"status": 400, "error": "SIA has no change of this name."}
+        printed, e = self._answer(known.sia, ["project", "bring", given["name"], *(["--without", left] if left else []), "--json"], SECONDS)
         said = None if e.late else _object_in(printed, BROUGHT)
         if said is None and e.code == UNKNOWN:
             return {"status": 409, "error": NO_BRING}
         self._changed(known.sia)
-        return {"status": 200, "all": e.code is None, "says": said["says"]} if said else {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
+        return {"status": 200, "all": e.code is None, "brought": said["brought"], "says": said["says"]} if said else {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
 
     def remove(self, known, given):
         refused = self._refused(known, given)

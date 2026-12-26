@@ -10,7 +10,7 @@ import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
 import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -56,7 +56,7 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), toBring: stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: true })], projects: [project("my-app", toBring([1, 10])), project("other", toBring([2], { changes: [{ key: null, title: null }], clash: ["a.js"] }))] }), unknownFolder: stateOf({ projects: [project("my-app", toBring([], { changes: null })), project("other")] }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), toBring: stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: true })], projects: [project("my-app", toBring([1, 10])), project("other", toBring([2], { changes: [{ key: null, title: null }], stuck: [stuck(2, "a.js"), { ...stuck(3), key: null, title: null }] }))] }), unknownFolder: stateOf({ projects: [project("my-app", toBring([], { changes: null })), project("other")] }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) for (const has of [CHANGE, null, NOT_KNOWN]) at(s, hash, { changes: new Map(["a-0003", "a-0010"].map((run) => [run, has])), open: new Set(["a-0003.0", "a-0010.0"]) });
 });
 
@@ -364,7 +364,7 @@ test("Today and the list of projects name a project whose tests did not pass, an
 });
 
 /** What this window knows of bringing finished work in, for the state that stands there now. */
-const broughtIn = (s, more) => ({ brought: { name: "my-app", going: false, all: false, says: "", error: "", saw: JSON.stringify(s.projects[0].bring), ...more } });
+const broughtIn = (s, more) => ({ brought: { name: "my-app", left: "", going: false, all: false, brought: false, says: "", error: "", saw: JSON.stringify(s.projects[0].bring), ...more } });
 
 test("where the folder of a project is gone, its page says so with the button to choose it, and every other page has both in one line", () => {
   const gone = (more) => stateOf({ projects: [project("my-app", { folderGone: true, ...more }), project("other")], trouble: [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }] });
@@ -376,7 +376,7 @@ test("where the folder of a project is gone, its page says so with the button to
     assert.match(at(gone(), hash).says, /my-app: This folder is no longer there\. Choose Its Folder…/);
     assert.equal(count(at(gone(), hash).html), 1);
   }
-  assert.match(at(gone({ bring: { changes: null, clash: [], command: "" } }), "#/p/my-app").says, /no longer there .*So nobody can tell which finished work is there\./);
+  assert.match(at(gone({ bring: { changes: null, stuck: [], command: "" } }), "#/p/my-app").says, /no longer there .*So nobody can tell which finished work is there\./);
   assert.equal(count(at(gone({ can: [] }), "#/p/my-app").html) + count(at(gone({ can: [] }), "#/").html), 0, "with a SIA that cannot connect one");
   assert.equal(count(at(stateOf(), "#/p/my-app").html), 0, "only then");
 });
@@ -437,13 +437,40 @@ test("work that is not in the folder waits for no answer, and every list of fini
   assert.match(page.says, /Done 2 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
 });
 
-test("where both changed the same lines there is no button: the page names the files and has the command", () => {
-  const s = stateOf({ issues: [done(1, { inFolder: false })], projects: [project("my-app", toBring([1], { clash: ["src/list.js", "README.md"], command: "git -C '/home/me/my-app' pull /copy main" }))] });
+test("work that does not fit the person's folder any more stands apart, with where and a button that leaves it out, and what fits still comes with one click", () => {
+  const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2)], ...more }), ...can })] });
+  const own = at(of(), "#/p/my-app");
+  assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more You changed or removed the same lines since, and SIA goes on from your files\. Take over by hand what you still want of them, then leave them out\. You can still read them here\. With that click SIA also brings in what else fits\. Title 1 In src\/list\.js and README\.md Leave It Out Title 2 Made on top of such a change Leave It Out/);
+  assert.match(button(own.html, "Leave It Out"), /aria-label="Leave out: Title 1" .*data-do="leaveOut"|data-do="leaveOut" aria-label="Leave out: Title 1".* data-name="my-app" data-run="a-0001"/);
+  const first = at(of(), "#/i/#1"), top = at(of(), "#/i/#2"), fits = at(of(), "#/i/#3");
+  assert.match(first.says, /It does not fit your folder any more You changed or removed the same lines in src\/list\.js and README\.md since, and SIA goes on from your files\. Take over by hand what you still want of it, then leave it out\. You can still read it here\. With that click .* Leave It Out/);
+  assert.match(top.says, /It was made on top of another change that does not fit there any more, Title 1\. Settle that one first, because this one may fit then\. Leave It Out/);
+  for (const { html, says } of [first, top]) { assert.doesNotMatch(html, /data-do="bring"/); assert.doesNotMatch(says, /yet/); }
+  assert.match(fits.says, /Not in your folder yet .* Bring It In/);
+  assert.doesNotMatch(fits.says, /not fit/);
+  assert.match(at(of(), "#/projects").says, /1 finished change to bring in, 2 more that do not fit/);
+  const alone = of({ changes: [], stuck: [stuck(1, "a.js")] });
+  assert.match(at(alone, "#/projects").says, /1 finished change that does not fit/);
+  assert.match(at(alone, "#/p/my-app").says, /1 finished change does not fit your folder any more .* leave it out\. You can still read it here\. Title 1 In a\.js Leave It Out/);
+  assert.match(at(of({ changes: [], stuck: [stuck(1, "a.js")] }, { can: [] }), "#/i/#1").says, /still read it here\. sia --home ~\/sia-home project bring my-app --without 1 Copy/, "a page that can only show has the command");
+  assert.match(at(of({ stuck: [{ ...stuck(1, "a.js"), key: null, title: null }] }), "#/p/my-app").says, /An older change In a\.js Leave It Out/);
+});
+
+test("while SIA leaves a change out its button says so, a refusal stands at it, and what was left out is not said to be in the folder", () => {
+  const s = stateOf({ issues: [1, 2].map((n) => done(n, { inFolder: false })), projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js"), stuck(2, "b.js")] }))] }), left = "a-0001";
   for (const hash of ["#/p/my-app", "#/i/#1"]) {
-    const { says, html } = at(s, hash);
-    assert.match(says, /[Nn]ot in your folder yet .* You and SIA both changed the same lines in src\/list\.js and README\.md, so nobody but you can say what stays\. Type this in a terminal\. Then keep in each file what you want, and commit it\. git -C '\/home\/me\/my-app' pull \/copy main Copy/);
-    assert.doesNotMatch(html, /data-do="bring"/);
+    const going = at(s, hash, broughtIn(s, { left, going: true })), no = at(s, hash, broughtIn(s, { left, error: "SIA did not answer in time. Whether it is left out is not known." }));
+    assert.match(button(going.html, "Leaving It Out…"), /disabled/);
+    assert.equal(going.html.match(/data-do="leaveOut"[^>]*disabled/g).length, hash === "#/i/#1" ? 1 : 2, "one after the other");
+    assert.match(no.says, /not known\. Leave It Out/);
+    assert.equal(no.html.match(/role="alert"/g).length, 1);
   }
+  const over = stateOf({ issues: [done(1, { leftOut: true }), done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] });
+  assert.match(at(over, "#/i/#1", broughtIn(over, { left, all: true, says: "#1 is left out." })).says, /Left out #1 is left out\./);
+  assert.match(at(over, "#/i/#1").says, /Not in your folder as SIA made it You left it out, or you changed or removed it there since\. SIA offers it no more\./);
+  assert.doesNotMatch(at(over, "#/i/#1").says + at(over, "#/").says, /In your folder|rought in/);
+  for (const [hash, title] of [["#/p/my-app", "In your folder"], ["#/i/#1", "Left out"]]) assert.match(at(over, hash, broughtIn(over, { left, all: true, brought: true, says: "#2 is in /home/me/my-app now.\n#1 is left out." })).says, new RegExp(`${title} #2 is in /home/me/my-app now\\. #1 is left out\\.`));
+  assert.match(at(over, "#/p/my-app", broughtIn(over, { all: true, says: "There is nothing to bring in." })).says, /Nothing to bring in There is nothing to bring in\./);
 });
 
 test("while SIA brings it in the button says so, a refusal stands there in SIA's words with its command, and what came in is said once", () => {
@@ -457,7 +484,7 @@ test("while SIA brings it in the button says so, a refusal stands there in SIA's
     assert.doesNotMatch(at(s, hash, broughtIn(s, { ...no, saw: "" })).says, /Commit them first/, "it was said of something else than what is there now");
     assert.doesNotMatch(at(s, hash, broughtIn(s, { ...no, name: "other" })).says, /Commit them first/);
   }
-  const over = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] }), said = { all: true, says: "1 change of SIA is in /home/me/my-app now." };
+  const over = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] }), said = { all: true, brought: true, says: "1 change of SIA is in /home/me/my-app now." };
   for (const hash of ["#/p/my-app", "#/i/#1"]) assert.match(at(over, hash, broughtIn(over, said)).says, /In your folder 1 change of SIA is in \/home\/me\/my-app now\./);
   assert.equal(at(over, "#/i/#1", broughtIn(over, said)).says.match(/In your folder/g).length, 1);
 });
@@ -510,7 +537,7 @@ test("in the sheet of a project every text of others is text, however long", () 
     for (const x of all.splice(0)) assert.doesNotMatch(connectAt(x, s, more).html, /<img|<b data-do/);
   }
   assert.doesNotMatch(connectAt(begin(), GITHUB, { repositories: { all: [], why: long, command: long } }).html, /<img|<b data-do/);
-  const s = stateOf({ issues: [done(1, { inFolder: false, title: long })], projects: [project("my-app", { name: long, target: `/p/${long}`, check: long, ...tests(false, `${long}\n${long}`), ...toBring([1], { changes: [{ key: "#1", title: long }], clash: [long, long], command: long }) })] }), ui = { wrong: { at: "takeOff", text: long } };
+  const s = stateOf({ issues: [done(1, { inFolder: false, title: long })], projects: [project("my-app", { name: long, target: `/p/${long}`, check: long, ...tests(false, `${long}\n${long}`), ...toBring([1], { changes: [{ key: "#1", title: long }], stuck: [{ ...stuck(1, long, long), title: long }], command: long }) })] }), ui = { wrong: { at: "takeOff", text: long } };
   for (const html of [at(s, "#/p/my-app").html, at(s, "#/").html, sound(over.takeOff(s, uiOf("#/", ui)))]) assert.doesNotMatch(html, /<img|<b data-do/);
 });
 

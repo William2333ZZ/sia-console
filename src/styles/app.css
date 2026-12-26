@@ -601,8 +601,12 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .dots li { position: relative; padding-left: var(--s-lg); }
 .dots li + li { margin-top: var(--s-xs); }
 .dots li::before { content: ""; position: absolute; left: var(--s-xs); top: .5em; width: .25rem; height: .25rem; border-radius: var(--r-full); background: var(--ink-2); }
+.each li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-md); }
+.each li + li { margin-top: var(--s-sm); }
+.each li > div { flex: 1 1 14rem; min-width: 0; }
+.each .btn { color: var(--ink); } /* not the quiet one of the text around it */
 .verdict { display: flex; gap: var(--s-sm); padding: var(--s-sm) 0; }
-.verdict + .verdict, .signeds + .verdict { border-top: 1px solid var(--hairline); }
+.verdict + .verdict:not(.closed), .signeds + .verdict { border-top: 1px solid var(--hairline); }
 .verdict > .icon { color: var(--ink-2); margin-top: 1px; }
 .verdict.ok > .icon { color: var(--ok); }
 .verdict.care > .icon { color: var(--wait); }

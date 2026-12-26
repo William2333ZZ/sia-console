@@ -188,7 +188,7 @@ const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carri
 /**
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined. Of the whole: `runs` by id,
  * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`,
- * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left } of desk(), or null.
+ * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, out } of desk(), or null.
  */
 export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf, off, copy }) {
   const { stands } = issue;
@@ -210,6 +210,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
   const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
   const changedBy = need?.pull || (state === "done" && !run?.noDelivery) ? issue.run?.id ?? null : null, whose = [changedBy, ...mine.map((r) => r?.id)];
+  const isIn = (ids) => whose.some((id) => ids.includes(id)), leftOut = state === "done" && Boolean(changedBy) && isIn(copy?.out ?? []);
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
@@ -246,7 +247,8 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     tries,
     ...filesOf(issue, run, look),
     changedBy,
-    inFolder: !copy?.left || state !== "done" || !changedBy ? null : whose.some((id) => copy.left.includes(id)) ? false : (run?.endMs ?? 0) <= copy.heard || null,
+    inFolder: !copy?.left || state !== "done" || !changedBy || leftOut ? null : isIn(copy.left) ? false : (run?.endMs ?? 0) <= copy.heard || null,
+    leftOut,
     review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
     log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews, copy }),

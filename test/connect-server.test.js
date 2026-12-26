@@ -276,9 +276,19 @@ test("finished work comes into the person's folder with one request, and the sta
   sia({ bring: { "my-app": { runs: ["a-0001", "a-0003"] } } });
   const s = await boot({ config: CONNECTED }), left = async () => (await s.desk()).projects.find((p) => p.id === "my-app").bring?.changes.length ?? 0;
   assert.equal(await left(), 2);
-  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, says: `2 changes of SIA are in ${FOLDER} now.` });
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: true, says: `2 changes of SIA are in ${FOLDER} now.` });
   assert.deepEqual([asked(), await left()], [[["bring", "my-app", "--json"]], 0]);
-  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, says: `${FOLDER} has everything already.` });
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: false, says: `There is nothing to bring in: no finished work waits for ${FOLDER}.` });
+});
+
+test("one change is left out with one request, and what was made on top of it comes in then", async () => {
+  sia({ bring: { "my-app": { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }, { run: "a-0003", files: [] }] } } });
+  const s = await boot({ config: CONNECTED }), stands = async () => { const { changes, stuck } = (await s.desk()).projects.find((p) => p.id === "my-app").bring; return [changes.length, stuck.map((x) => [x.run, x.files])]; };
+  assert.deepEqual(await stands(), [0, [["a-0001", ["src/list.js"]], ["a-0003", []]]]);
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: false, brought: false, says: "Nothing changed in your folder." });
+  for (const without of ["", "1", "#1", "--json", "a-0001 a-0003", ["a-0001"], 1]) assert.deepEqual(await s.post("bring", { name: "my-app", without }), { status: 400, error: "SIA has no change of this name." }, String(without));
+  assert.deepEqual(await s.post("bring", { name: "my-app", without: "a-0001" }), { status: 200, all: true, brought: true, says: `1 change of SIA is in ${FOLDER} now.\n#1 is left out.` });
+  assert.deepEqual([asked().slice(1), await stands()], [[["bring", "my-app", "--without", "a-0001", "--json"]], [0, []]]);
 });
 
 test("after a request about a project the page's server looks at the folders again at once, and not after their rest", async () => {
@@ -294,7 +304,7 @@ test("why it cannot come in is said in SIA's words, an older SIA is told apart, 
   const no = "Your folder has changes that you did not commit. Commit them first:\n    git -C '/Users/ann/My App' commit -a";
   sia({ bring: { "my-app": { runs: ["a-0001"], no } } });
   const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), bring = () => s.post("bring", { name: "my-app" });
-  assert.deepEqual(await bring(), { status: 200, all: false, says: no });
+  assert.deepEqual(await bring(), { status: 200, all: false, brought: false, says: no });
   sia({ oldBring: true });
   assert.deepEqual(await bring(), { status: 409, error: "This SIA is too old to bring finished work into your folder from this page. Nothing was changed." });
   sia({ fail: { project: "Traceback\nOSError: broken" } });

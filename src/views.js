@@ -136,7 +136,7 @@ export function projectPage(s, ui, id) {
   const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (get, st, most = 99) => list([cut(ui, `${st}${id}`, rows(get(s, id), st), most)].filter(Boolean));
   const facts = asked.length ? `${waits(`${waitWords(asked.length, "issue")}.`)} ` : "", bare = !s.issues.some((i) => i.project === id);
   const first = bare && p.whole !== null && !p.closed && may(p, "ask"); // right after it was connected, the next step is to ask for something
-  const brings = p.bring?.changes && !p.bring.clash.length;
+  const brings = p.bring?.changes?.length > 0;
   const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`)), noGoal = goal && `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>`;
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
     body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>
@@ -241,6 +241,7 @@ const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
 /** Where a finished change is, by what is known of the person's folder. One that is not there yet has a card of its own. */
 const whereNote = (ui, i, p) => (i.inFolder && !ui.brought?.all ? verdict("done", "ok", "In your folder", `<p><code>${esc(p.target)}</code></p>`)
+  : i.leftOut && !ui.brought?.all ? verdict("dropped", "", "Not in your folder as SIA made it", "<p>You left it out, or you changed or removed it there since. SIA offers it no more.</p>")
   : i.changedBy && p.bring && !p.bring.changes ? verdict("question", "", "In SIA’s own copy", `<p>Whether it is in your folder too is not known. <a href="#/p/${esc(p.id)}">See why</a></p>`) : outNote(i));
 /** The text of an issue. With a title it stands closed under that. The copy that SIA adds for its programs stands by itself under it: nobody has to read that, and everybody can. */
 function textOf(ui, key, whole, most, title = "") {

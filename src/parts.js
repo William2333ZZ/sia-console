@@ -213,25 +213,39 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
 /** How much is finished and only in SIA's copy of a project, in a few words. "" when nothing is. */
-export const toBring = (p) => (p.bring?.changes ? `${many(p.bring.changes.length, "finished change")} to bring in` : "");
+export function toBring({ bring }) {
+  const n = bring?.changes?.length ?? 0, stuck = bring?.stuck.length ?? 0;
+  return [n && `${many(n, "finished change")} to bring in`, stuck && `${n ? `${stuck} more` : many(stuck, "finished change")} that ${stuck === 1 ? "does" : "do"} not fit`].filter(Boolean).join(", ");
+}
 /**
- * What is finished and only in SIA's copy of a project: which it is, and the one button that brings all of it into the person's folder. Where both changed
- * the same lines a click cannot do that, so the files and the command stand there. What SIA said to the last click stands above the button, for as long as
- * that is about what stands here. `i`: on the page of this issue. "" when there is nothing to say.
+ * What is finished and only in SIA's copy of a project: a card with the one button that brings all of it into the person's folder, and another one with what does not
+ * fit there any more, where each can be left out. What SIA said to the last click stands above the button that was clicked, or in a card of its own when it went well, for as
+ * long as that is about what stands here. `i`: on the page of this issue, which has only the card that it is in. "" when there is nothing to say.
  */
 export function bringCard(s, ui, p, i = null) {
-  const b = p.bring, { going, all, says, error } = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(b)) ? ui.brought : {}, folder = `<code>${esc(p.target)}</code>`;
-  const card = (sign, state, title, inside) => `<section class="verdict closed ${state}" data-key="bring${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
-  if (all) return card("done", "ok", "In your folder", `<div role="status">${noted(s, [says])}</div>`);
-  if (!b?.changes) return "";
-  const n = b.changes.length, one = n === 1, them = one ? "it" : "them", others = b.changes.filter((c) => !i || c.key !== i.key), named = others.filter((c) => c.key), more = others.length - named.length, clash = b.clash.length > 0, clicks = !clash && may(p, "connect");
-  const hands = `<p>You and SIA both changed the same lines in ${and(b.clash.map((f) => `<code>${esc(f)}</code>`))}, so nobody but you can say what stays. Type this in a terminal. Then keep in each file what you want, and commit it.</p>`;
-  const how = clash ? "" : `${clicks ? "One click" : "This command"} brings ${i ? "it" : them} into ${folder}${i && !one ? `, and with it ${others.length} more that ${others.length === 1 ? "is" : "are"} finished:` : "."}`;
-  const list = clash && i ? "" : [...named.map((c) => `<li data-key="${esc(c.key)}"><a href="${link(c)}">${inline(c.title)}</a></li>`), more ? `<li data-key="more">${many(more, "older one")}</li>` : ""].filter(Boolean);
-  const no = says || error ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${says ? noted(s, [says]) : `<p>${inline(error)}</p>`}</div></div>` : "";
-  const label = going ? `Bringing ${one ? "It" : "Them"} In…` : one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`;
-  return card("bring", "", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${no || (clash ? hands : "")}
-    ${clicks ? `<div class="acts">${button(label, "bring", { kind: "solid", data: `data-name="${esc(p.id)}" ${going ? "disabled" : ""}` })}</div>` : clash && no ? "" : typed(b.command.startsWith("sia ") ? sia(s, b.command.slice(4)) : b.command)}`);
+  const { changes, stuck, command } = p.bring ?? {}, last = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {}, clicks = may(p, "connect");
+  const card = (key, sign, title, inside) => `<section class="verdict closed ${key === "came" ? "ok" : ""}" data-key="${key}${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
+  const no = (at) => (!last.all && at === last.left && (last.says || last.error) ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? noted(s, [last.says]) : `<p>${inline(last.error)}</p>`}</div></div>` : "");
+  const does = (label, act, more = "", look = {}) => button(label, act, { ...look, data: `data-name="${esc(p.id)}" ${more} ${last.going ? "disabled" : ""}` });
+  const has = (list) => (list ?? []).filter((c) => !i || c.key === i.key).length > 0, titled = (c) => `<a href="${link(c)}">${inline(c.title)}</a>`;
+
+  function fits() {
+    const n = changes.length, one = n === 1, them = one ? "it" : "them", others = changes.filter((c) => !i || c.key !== i.key), named = others.filter((c) => c.key), more = others.length - named.length;
+    const list = [...named.map((c) => `<li data-key="${esc(c.key)}">${titled(c)}</li>`), more ? `<li data-key="more">${many(more, "older one")}</li>` : ""].filter(Boolean);
+    const how = `${clicks ? "One click" : "This command"} brings ${i ? "it" : them} into <code>${esc(p.target)}</code>${i && !one ? `, and with it ${others.length} more that ${others.length === 1 ? "is" : "are"} finished:` : "."}`;
+    const label = last.going && !last.left ? `Bringing ${one ? "It" : "Them"} In…` : one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`;
+    return card("bring", "bring", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${no("")}
+      ${clicks ? `<div class="acts">${does(label, "bring", "", { kind: "solid" })}</div>` : typed(sia(s, command.slice(4)))}`);
+  }
+  function stands() {
+    const those = stuck.filter((c) => !i || c.key === i.key), one = those.length === 1, them = one ? "it" : "them", under = stuck.find((c) => c.files.length && c.key), files = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`));
+    const out = (c) => (clicks ? does(last.going && last.left === c.run ? "Leaving It Out…" : "Leave It Out", "leaveOut", `data-run="${esc(c.run)}"`, i ? {} : { name: `Leave out: ${c.title ?? "an older change"}` }) : typed(sia(s, c.command.slice(4))));
+    const settle = `Take over by hand what you still want of ${them}, then leave ${them} out. You can still read ${them} here.${changes.length || stuck.length > 1 ? " With that click SIA also brings in what else fits." : ""}`;
+    if (i) return card("stuck", "failed", "It does not fit your folder any more", `<p>${those[0].files.length ? `You changed or removed the same lines in ${files(those[0])} since, and SIA goes on from your files. ${settle}` : `It was made on top of another change that does not fit there any more${under ? `, ${titled(under)}` : ""}. Settle that one first, because this one may fit then.`}</p>${no(those[0].run)}<div class="acts">${out(those[0])}</div>`);
+    const list = those.map((c) => `<li data-key="${esc(c.run)}"><div>${c.key ? titled(c) : "An older change"}<small>${c.files.length ? `In ${files(c)}` : "Made on top of such a change"}</small>${no(c.run)}</div>${out(c)}</li>`);
+    return card("stuck", "failed", `${many(those.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `<p>You changed or removed the same lines since, and SIA goes on from your files. ${settle}</p><ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
+  }
+  return [last.all && card("came", "done", last.brought && !(i && last.left) ? "In your folder" : last.left ? "Left out" : "Nothing to bring in", `<div role="status">${noted(s, [last.says])}</div>`), has(changes) && fits(), has(stuck) && stands()].filter(Boolean).join("");
 }
 /** Chooses the folder of a project that SIA works on. "" with a SIA that cannot connect one. */
 export const chooseFolder = (p) => (may(p, "connect") ? button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` }) : "");

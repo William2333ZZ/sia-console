@@ -56,15 +56,34 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.doesNotMatch(await p.says(), /Commit them first/);
   });
 
-  await it("where both changed the same lines the files and the command stand there, and no button", async () => {
-    const p = await begin({ bring: { runs: ["a-0001"], clash: ["src/list.js"], command: "git -C '/Users/ann/My App' pull /copy main" } });
-    await p.sees("You and SIA both changed the same lines in src/list.js");
-    assert.deepEqual([await p.evaluate(`document.querySelector("main .typed code").innerText`), await p.evaluate(`document.querySelectorAll("[data-do=bring]").length`)], ["git -C '/Users/ann/My App' pull /copy main", 0]);
+  await it("a change that does not fit any more is left out with one click, and what was made on top of it comes in then", async () => {
+    const p = await begin({ bring: { runs: [], takes: 600, stuck: [{ run: "a-0001", files: ["src/list.js"] }, { run: "a-0002", files: [] }] } });
+    await p.sees("2 finished changes do not fit your folder any more");
+    await p.sees("In src/list.js");
+    await p.click("[data-run=a-0001]");
+    await p.sees("Leaving It Out…");
+    await p.sees(`1 change of SIA is in ${FOLDER} now.`);
+    await p.sees("#1 is left out.");
+    assert.doesNotMatch(await p.says(), /not fit|not in your folder/);
+    await p.evaluate(`location.hash = "#/i/%231"`);
+    await p.sees("Not in your folder as SIA made it");
+    await p.evaluate(`location.hash = "#/i/%232"`);
+    await p.sees("In your folder");
+    assert.deepEqual([brought(p), p.faults], [["project bring my-app --without a-0001 --json"], []]);
+  });
+
+  await it("on the page of the change itself the button leaves out that one alone", async () => {
+    const p = await begin({ hash: "#/i/%231", bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }, { run: "a-0002", files: ["README.md"] }] } });
+    await p.sees("You changed or removed the same lines in src/list.js since");
+    await p.click("text=Leave It Out");
+    await p.sees("#1 is left out.");
+    await p.evaluate(`location.hash = "#/p/my-app"`);
+    await p.sees("1 finished change does not fit your folder any more");
   });
 
   await it("what the person settled in a terminal is gone when they come back to the page, and not a minute later", async () => {
-    const p = await begin({ bring: { runs: ["a-0001"], clash: ["src/list.js"], command: "git -C '/Users/ann/My App' pull /copy main" } });
-    await p.sees("You and SIA both changed the same lines in src/list.js");
+    const p = await begin({ bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }] } });
+    await p.sees("In src/list.js");
     p.script({ items: [], bring: { "my-app": { runs: [] } } });
     await p.evaluate(`dispatchEvent(new Event("focus"))`);
     await p.until(`!document.body.innerText.includes("src/list.js")`, 4000);
