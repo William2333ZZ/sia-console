@@ -227,6 +227,7 @@ class OrderRecords(ExportCase):
             return export_live.build(self.home(events=list(events)), 60, now=NOW, desk=desk).get("refused", "absent")
         no, yes = ({"time": T(11, 0), "event": "start_refused", "request": "serve", "reason": "No login."}, {"time": T(12, 0), "event": "serve_started"})
         self.assertEqual([said(no), said(yes, no), said(no, yes), said(), said(no, desk=False)], ["No login.", "No login.", None, None, "absent"])
+        self.assertEqual(said({**no, "reason": "SIA did not start: the config is wrong."}), "the config is wrong.", "the page says the rest itself")
         self.assertIsNone(said({**no, "request": "run"}), "another command was refused, and not the start of SIA")
 
     def test_sia_runs_while_it_holds_its_lock(self):

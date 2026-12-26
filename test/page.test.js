@@ -405,6 +405,12 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.click(".banner [data-do=start]");
     await p.sees("SIA did not start: no login.");
     assert.doesNotMatch(await p.says(), /SIA is not running/);
+    p.tell.runs([], false, "no login."); // now it is on record too
+    await new Promise((ok) => setTimeout(ok, 6000)); // the page reads it within five seconds
+    await p.sees("SIA did not start: no login.");
+    p.tell.runs([], false, "the config is wrong."); // the login is repaired, and the system tried again
+    await p.sees("Its last start was refused: the config is wrong.");
+    assert.doesNotMatch(await p.says(), /no login/);
     p.tell.runs([], true); // the person started it in a terminal
     await p.gone("did not start");
     p.tell.runs([], false);

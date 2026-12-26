@@ -196,7 +196,7 @@ def carries_on(cfg, e):
 def refused(events):
     """Why SIA's last start was refused, in its own words. None: that start worked, or the records tell of none."""
     last = next((e for e in reversed(events) if e["event"] == "serve_started" or e["event"] == "start_refused" and e.get("request") == "serve"), {})
-    return str(last["reason"]) if last.get("reason") else None
+    return str(last["reason"]).removeprefix("SIA did not start: ") if last.get("reason") else None
 
 
 def is_running(home):

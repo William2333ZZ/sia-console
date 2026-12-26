@@ -179,7 +179,9 @@ let arriving = null; // what to do once the view that go() leads to is there
 let drawn = null;
 function draw() {
   measure();
-  if (s.settings.running && ui.start !== STARTS) ui.start = null; // why it did not start is of no use once it runs
+  // Why it did not start is of no use once it runs, or once a later try, of the person or of the system, was refused for another reason.
+  const { running, refused } = s.settings;
+  if (ui.start && ui.start !== STARTS && (running || (refused && refused !== ui.refusedThen && !ui.start.includes(refused)))) ui.start = null;
   const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
   if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
   if (moved) ui.wrong = null;
@@ -591,7 +593,7 @@ const DO = {
   stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.seen(true); },
   start: async () => {
     if (ui.start === STARTS) return;
-    ui.start = STARTS; draw();
+    Object.assign(ui, { start: STARTS, refusedThen: s.settings.refused }); draw();
     const res = await ask("/api/waiting/start", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null);
     await store.seen(true);
     ui.start = res?.ok ? null : said?.error ?? "The page’s server does not answer. Whether SIA started is not known.";

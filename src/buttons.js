@@ -136,7 +136,7 @@ export function wayBack(s, d) {
 export const decisionOn = (s, i) => s.decided.find((d) => d.key === i.key && !d.taken) ?? null;
 
 /** What can be done from anywhere. `go` is an address, `act` a name in the table of main.js, `about` what its button carries, so that it does what its words said when they were drawn. */
-/** `ui.start` while SIA starts. Else it is null, or SIA's words on why it did not. */
+/** `ui.start` while SIA starts. Else it is null, or SIA's words on why it did not. `ui.refusedThen`: the last refusal that was on record at the click. */
 export const STARTS = Symbol("starts");
 /** Whether a click can start and stop SIA here. */
 export const runsIt = (s) => Boolean(s.home?.command) && !s.home.viewOnly && !s.home.setup;
