@@ -75,7 +75,7 @@ addEventListener("pagehide", () => { store.flush(); remember(); });
 // ---- How much room there is, measured in the person's own text size. So larger text gets the form for less room.
 const PAD = 1.15;
 function measure() {
-  const text = parseFloat(getComputedStyle(root).fontSize) / (root.dataset.room === "pad" ? PAD : 1), w = innerWidth / (text / 16);
+  const text = parseFloat(getComputedStyle(root).fontSize) / (root.dataset.room === "pad" ? PAD : 1), w = root.clientWidth / (text / 16); // not innerWidth: a phone makes that as wide as the widest thing on the page
   ui.room = w < 600 ? "phone" : w < 1000 ? "pad" : "mac";
   root.dataset.room = ui.room;
 }
