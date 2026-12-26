@@ -701,7 +701,7 @@ To follow the advice on an issue is one of the moves above, never a move of its 
 - **The reason of a no is SIA's own and says so**: `As SIA advised: …`. For a reason of the person's own, the page of the issue has
   "Say No With Your Own Reason…".
 - **A click counts only for the advice that the button showed** (`data-text`), as well as for the question (`sawOf()`). A menu can stay open while SIA
-  changes its mind.
+  changes its mind. An advice that comes, turns round or goes under the pointer or the focus takes no click for half a second.
 - **`together()` says what can be followed at once**: `here` with a click, and `there` with a command in a terminal, which is a yes that is in no
   `can`. What has `alone` is in neither, nor is a question that wants words. A suggestion is not either, as it does not stand under "Waiting for You".
 - **The sheet keeps what it showed when it opened** (`toFollow()` in `src/over.js`). A thing that is gone, asks something else or has other advice by
@@ -816,8 +816,14 @@ number stands first what waits for the person, because work stops there. Then co
 What SIA wrote, such as a question or a note, is shown as it is.
 
 A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
-when `isTrusted`, and a move only when `can` has it at that moment. A key answers only a question that was on the screen for half a
-second, so that pressing it twice does not answer the next one. The finder keeps what is chosen by what it is, not by its place.
+when `isTrusted`, and a move only when `can` has it at that moment. The finder keeps what is chosen by what it is, not by its place.
+
+**Half a second.** The page changes by itself: SIA's advice comes, turns round or goes, and a new row pushes the others down. So a
+click, a key and Return count only for what the button did half a second before, and do nothing when they come sooner. `watch()` in
+`src/main.js` compares all buttons before and after each change that no click or key of the person made: what one does (its `data-*`)
+and where it stands. A click where a button that does the same stood until then still counts. A key answers only a question, and an
+advice beside it (`asks()`), that was on the screen for that long, so that pressing it twice does not answer the next one. When the focus
+goes elsewhere by itself, a key says nothing to what it went to, for as long.
 
 **The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly

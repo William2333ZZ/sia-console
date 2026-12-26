@@ -16,6 +16,8 @@ import * as over from "./over.js";
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
 const keep = (name, value) => { document.cookie = cookieOf(name, value); };
 const where = () => location.hash || "#/";
+let acting = false; // while the person does something, what changes is their own doing
+const theirs = (f) => (e) => { acting = true; try { f(e); } finally { queueMicrotask(() => (acting = false)); } }; // the store tells its news in a microtask
 
 // ---- The server. The key comes with the link and leaves the address before anything else happens.
 const { ask, take } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); } });
@@ -80,7 +82,7 @@ function measure() {
   ui.room = w < 600 ? "phone" : w < 1000 ? "pad" : "mac";
   root.dataset.room = ui.room;
 }
-addEventListener("resize", () => { popShut(); draw(); });
+addEventListener("resize", theirs(() => { popShut(); draw(); }));
 
 // ---- Where we are.
 const trail = [where()]; // the addresses behind us, so that Back finds the old place
@@ -95,7 +97,7 @@ function go(hash, { instead = false } = {}) {
 }
 // The history of the browser and the trail differ after a link that leads back. So each entry knows what stands before it, and only then the browser goes back.
 const back = () => { const to = document.querySelector("[data-do=back0]")?.dataset.go; if (!to) return; if (history.state?.before === to) history.back(); else go(to); };
-addEventListener("hashchange", () => { takeKey(); const h = where(); if (trail.at(-2) === h) { trail.pop(); fresh = false; } else { history.replaceState({ before: trail.at(-1) }, ""); trail.push(h); } popShut(); draw(); });
+addEventListener("hashchange", theirs(() => { takeKey(); const h = where(); if (trail.at(-2) === h) { trail.pop(); fresh = false; } else { history.replaceState({ before: trail.at(-1) }, ""); trail.push(h); } popShut(); draw(); }));
 
 /** What a person looks at stays where it is when something above it changes: the field or the row with the focus, else the first thing below the toolbar that is still there. */
 function hold() {
@@ -108,15 +110,33 @@ function hold() {
   return () => { const [e, was] = on.find(([e]) => e.isConnected) ?? [], by = e ? Math.round(top(e) - was) : 0; if (by) scrollBy(0, by); };
 }
 
-/** Since when the person has each question before them. Another view of it shows more, so there it counts anew. */
+// ---- A click or a key counts only for what the button did half a second ago. What comes sooner was meant for what stood there before.
+const READ_AFTER = 500, isNew = (at) => performance.now() - at < READ_AFTER;
+/** What a person reads before they decide on an issue: where it stands, what it asks, and what SIA would answer. */
+const asks = (i) => `${i.state} ${sawOf(i)} ${i.advice ? shown(i) : ""}`;
+/** Each issue on the page with what it asks, and since when. Another view of a question shows more, so there it counts anew. What is no question counts anew once it changes by itself. */
 let onScreen = new Map();
-const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map(({ dataset: { saw } }) => [saw, onScreen.get(saw) ?? performance.now()])); };
-const READ_AFTER = 500;
+const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map((e) => find(s, e.dataset.issue ?? e.dataset.id)).filter(Boolean).map((i) => { const was = onScreen.get(i.key), now = asks(i); return [i.key, was?.asks === now ? was : { asks: now, at: i.need || (was && !acting) ? performance.now() : -Infinity }]; })); };
 let decidedAt = -Infinity;
-/** Whether they can have read it. A key that comes sooner was meant for what stood there before. */
-const isRead = (i) => performance.now() - Math.max(decidedAt, onScreen.get(sawOf(i)) ?? Infinity) >= READ_AFTER;
-/** When something else came, by itself, to where the focus is. Return on it was meant for what stood there before, too. */
-let changedAt = -Infinity;
+/** When the focus went elsewhere, and when it did so by itself. */
+let changedAt = -Infinity, cameAt = -Infinity;
+const isRead = (i) => { const { at } = onScreen.get(i.key) ?? { at: i.need ? Infinity : -Infinity }; return !isNew(Math.max(at, cameAt, i.need ? decidedAt : -Infinity)); };
+/** Each button that came, moved or does something else since a moment ago, by itself: { at, was }. `was` has where one that does the same stood until then. */
+const changed = new WeakMap();
+const buttons = (root) => all("[data-do], a[href^='#']", root).map((e) => { const { tip, keyhint, ...does } = e.dataset; return { e, does: JSON.stringify([e.getAttribute("href"), does, does.saw && e.textContent]), box: e.getBoundingClientRect() }; });
+/** Looks at the buttons before the page changes. What it gives is called after that. */
+function watch(root) {
+  if (acting) return () => {};
+  const were = Map.groupBy(buttons(root), (b) => b.does);
+  return () => {
+    for (const { e, does, box } of buttons(root)) {
+      const was = (were.get(does) ?? []).map((b) => b.box), before = changed.get(e);
+      if (!was.some((b) => Math.abs(b.x - box.x) <= 1 && Math.abs(b.y - box.y) <= 1)) changed.set(e, { at: performance.now(), was: was.length && before && isNew(before.at) ? before.was : was });
+    }
+  };
+}
+/** Whether a click means this button. Return means what has the focus, wherever that stands by now. */
+const isMeant = (e, { detail, clientX: x, clientY: y }) => { const { at, was } = changed.get(e) ?? { at: -Infinity }; return !isNew(at) || was.some((b) => !detail || (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)); };
 
 const STOPS = "a[href], button, summary, input, textarea, select", seen = (e) => e.isConnected && e.tabIndex >= 0 && e.checkVisibility();
 /** The issue that an element is a part of, or leads to. */
@@ -129,12 +149,11 @@ const issueAt = (e) => { const row = e.closest("[data-issue]"), a = e.closest("a
 function holdFocus() {
   const a = document.activeElement, inPage = $("app").contains(a);
   const { true: after = [], false: before = [] } = Object.groupBy(all(`#app :is(${STOPS})`), (e) => (a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
-  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), { draft: saw, saw: about } = a.dataset, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
+  const issue = issueAt(a), list = a.closest("ul, ol, table, section"), { draft: saw } = a.dataset, [from, to] = [a.selectionStart, a.selectionEnd], focusVisible = a.matches(":focus-visible");
   return () => {
-    const stays = a === document.activeElement && issueAt(a) === issue;
-    if (stays && a.dataset.saw === about) return;
+    if (a === document.activeElement && issueAt(a) === issue) return;
     changedAt = performance.now();
-    if (stays) return;
+    if (!acting) cameAt = changedAt;
     if (saw !== undefined) {
       const field = all("[data-draft]").find((e) => e.dataset.draft === (followed.get(saw) ?? saw));
       if (field) { field.focus({ preventScroll: true }); return field.setSelectionRange(from, to); }
@@ -161,7 +180,7 @@ function draw() {
   if (ui.here) { ui.seen.add(ui.here); named.set(ui.here, sawOf(find(s, ui.here))); } else if (r.view !== "i") ui.seen.clear(); // what was looked at on the way through what waits
   if (ui.lock) ui.dialog = ui.pop = null;
   const keep = holdFocus();
-  morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold });
+  morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold: () => { const still = hold(), seen = watch($("app")); return () => { still(); seen(); }; } });
   const n = ui.lock ? 0 : needsYou(s).length;
   document.title = `${n ? `(${n}) ` : ""}${document.querySelector("h1")?.textContent ?? "Today"} · SIA`;
   drawSheet(); drawPop();
@@ -209,7 +228,7 @@ const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: o
 function drawSheet() {
   const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
   if (old && old.dataset.key !== ui.dialog) old.close();
-  morph($("sheet"), D ? D(s, ui) : "");
+  morph($("sheet"), D ? D(s, ui) : "", { hold: () => watch($("sheet")) });
   const d = $("sheet").querySelector("dialog");
   if (!d || d.open) return;
   d.showModal();
@@ -247,7 +266,7 @@ function drawPop() {
   if (!p) return morph($("pop"), "");
   if (!html || !(anchor || p.point || p.rect)) { ui.pop = null; if (p.kind === "refuse") say("That question is not open any more. Nothing was sent"); return morph($("pop"), ""); }
   const low = ui.room === "phone" && !over.isMenu(p.kind);
-  morph($("pop"), `<div class="scrim ${low ? "dim" : ""}" data-do="popShut"></div><div class="pop ${low ? "low" : ""}" data-kind="${p.kind}">${html}</div>`);
+  morph($("pop"), `<div class="scrim ${low ? "dim" : ""}" data-do="popShut"></div><div class="pop ${low ? "low" : ""}" data-kind="${p.kind}">${html}</div>`, { hold: () => watch($("pop")) });
   anchor?.setAttribute("aria-expanded", "true");
   place();
 }
@@ -560,28 +579,29 @@ function choose(id) {
 }
 
 // A click counts only when a person made it. What is on the page can come from anybody who wrote an issue.
-addEventListener("click", (e) => {
+addEventListener("click", theirs((e) => {
   if (!e.isTrusted) return;
   const el = e.target.closest("[data-do]"), a = e.target.closest("a[href^='#']");
   tipHide();
+  if ((el ?? a) && !isMeant(el ?? a, e)) return e.preventDefault();
   if (el && !el.disabled) {
     if (e.detail > 1 && el.closest(".tools, .actions, .acts, .choices")) return; // the second click of a double click must not settle the next issue
-    if (e.detail === 0 && el.dataset.saw && performance.now() - changedAt < READ_AFTER) return;
+    if (e.detail === 0 && el.dataset.saw && isNew(changedAt)) return;
     if (el.tagName === "A") e.preventDefault();
     byMouse = e.detail > 0 && el.dataset.keyhint?.length === 1 ? el.dataset.keyhint : "";
     if (el.matches("[role^=menuitem]")) popShut(true); // a chosen menu item always closes its menu
     DO[el.dataset.do](el, e);
     byMouse = "";
   } else if (a) { e.preventDefault(); popShut(); go(a.getAttribute("href")); }
-});
+}));
 addEventListener("contextmenu", (e) => { const row = e.target.closest?.("[data-row][data-issue]"); if (!row || e.target.closest("textarea, input")) return; e.preventDefault(); popOpen("context", { id: row.dataset.issue, whole: row.matches(".wait"), point: [e.clientX, e.clientY] }); });
 
-addEventListener("input", (e) => {
+addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
-});
+}));
 
 // ---- Keys. Each move and each command has one, and the tables in buttons.js say which.
 let chord = 0;
@@ -597,7 +617,7 @@ function menuKey(e, key) {
   if (key === "tab") { e.preventDefault(); return popShut(true); }
   if (to) { e.preventDefault(); to.focus(); }
 }
-addEventListener("keydown", (e) => {
+addEventListener("keydown", theirs((e) => {
   if (!e.isTrusted || ui.lock || e.isComposing || e.keyCode === 229) return; // 229: Return ends a word in an input method, as for Chinese
   const t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName), key = e.key.toLowerCase(), cmd = e.metaKey || e.ctrlKey;
   // A held key repeats. Going through a list may repeat, and typing. A move or a command never does, or one long press would answer what nobody has seen.
@@ -631,7 +651,7 @@ addEventListener("keydown", (e) => {
   }
   if (key === "g") return void (chord = Date.now());
   const m = i && allMoves(s, i).find((x) => x.key === key);
-  if (m && i.need && !isRead(i)) return e.preventDefault();
+  if (m && !isRead(i)) return e.preventDefault();
   if (m) { e.preventDefault(); return !row || inRow(i, m, row.matches(".wait")) ? press(i, m) : go(link(i)); } // what the row does not show is read first
   const c = COMMANDS(s, ui).find((x) => x.key?.toLowerCase() === key);
   if (c) { e.preventDefault(); return DO[c.act]({ dataset: c.about ?? {} }); }
@@ -639,7 +659,7 @@ addEventListener("keydown", (e) => {
   if (!by) return;
   e.preventDefault();
   if (!row && ui.here && needsYou(s).some((x) => x.key === ui.here)) DO.step({ dataset: { by } }); else walk(by);
-});
+}));
 
 draw();
 store.seen(true); // also behind another tab the title says how much waits

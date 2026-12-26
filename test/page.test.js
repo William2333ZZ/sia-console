@@ -91,6 +91,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
   it("the keyboard alone: through the rows, into an issue, back, to the views, the menus, the finder and the sheet", async () => {
     const p = await open(), focus = () => p.evaluate("document.activeElement.innerText || document.activeElement.id");
     await p.sees("Which day starts a week?");
+    await p.goOn(600);
     for (const key of ["j", "j"]) await p.key(key);
     assert.match(await focus(), /did not|failed/i);
     await p.key("Enter");
@@ -259,6 +260,20 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.key("Enter");
     assert.equal(await p.ran("answer"), "answer 15 January");
     assert.deepEqual([p.calls(), p.faults], [["answer 15 January"], []]);
+  });
+
+  it("an issue that starts by itself: what was meant to keep it for later does not stop its work", async () => {
+    const p = await open({ hash: "#/i/%233" }), button = `document.querySelector(".toolbar [data-do=hold]")`;
+    await p.until(`${button}?.innerText === "Keep for Later"`);
+    await p.evaluate(`${button}.focus()`);
+    await p.holdClock();
+    p.tell.runs([run(3, 3, "running")]);
+    await p.until(`${button}?.innerText === "Stop"`);
+    for (const key of ["l", "Enter"]) await p.key(key);
+    assert.equal(await p.evaluate(`document.querySelector("#notice").innerText`), "");
+    await p.goOn(600);
+    await p.key("l");
+    await p.sees("Stopped. What was changed so far is kept");
   });
 
   it("where an issue goes from under the focus, its neighbour's title has it, and no button of the neighbour", async () => {
@@ -507,6 +522,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await other.until(`document.querySelector("main h1, .toolbar h1")`);
     for (const x of [p, other]) await x.evaluate(`location.hash = "#/i/%232"`);
     for (const x of [p, other]) await x.until(`${fileAt(1)} && document.querySelector('[data-key=sWhatChanged]').innerText.replace(/\\s+/g, " ").startsWith("What Changed 3 files, 3 lines added and 3 removed")`);
+    await p.goOn(600);
     await p.evaluate(`${fileAt(1)}.focus()`);
     await p.key("Enter");
     assert.match(await p.until(linesOf(1)), /old[^]*line 0\n[^]*line 59/);

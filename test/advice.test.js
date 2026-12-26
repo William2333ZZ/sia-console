@@ -139,6 +139,76 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     assert.equal(await p.ran("accept"), "accept 24");
   });
 
+  /** Where the middle of a button is, and a press there or on what has the focus, without a look at what stands there by now. */
+  const middle = (p, css) => p.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const clickAt = async (p, at, clickCount = 1) => { for (const type of ["mousePressed", "mouseReleased"]) await p.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount }); };
+  const nothingDone = async (p, why) => { await wait(150); assert.deepEqual(await p.evaluate(`[document.querySelector("#notice").innerText, document.querySelector("#pop").innerText, document.querySelectorAll(".trouble").length]`), ["", "", 0], why); };
+  /** The ways to press the button that SIA's advice turns round, each with the clock of the page held: at once it does nothing, and half a second later it does what it says. */
+  for (const [where, hash, button, turned, done] of [
+    ["on the page of an issue", "#/i/%234", ".choices .choice:nth-child(2)", `document.querySelector(".choices .choice:nth-child(2)").dataset.do === "follow"`, "You said no"],
+    ["in its row", "#/", `.wait[data-issue="#4"] [data-do=follow]`, `document.querySelector('.wait[data-issue="#4"] [data-do=follow]').innerText === "Say No"`, "You said no"],
+  ]) for (const way of ["a click", "a key", "Return"]) it(`${where}, ${way} counts only for the advice that stood there for half a second`, async () => {
+    const p = await home({ items: [ITEMS[0]], advice: ADVICE.slice(0, 1) }, { hash });
+    await p.until(`document.querySelector(${JSON.stringify(button)})`);
+    await p.goOn(600);
+    await p.evaluate(`document.querySelector(${JSON.stringify(way === "a click" ? "h1" : button)}).focus()`);
+    await p.holdClock();
+    p.script({ items: [ITEMS[0]], advice: [says(24, "no", "It would break the export.")] });
+    await p.until(turned);
+    const press = async () => (way === "a click" ? clickAt(p, await middle(p, button)) : p.key(way === "a key" ? "2" : "Enter"));
+    await press();
+    await nothingDone(p, "nobody has read why SIA would say no");
+    await p.goOn(600);
+    await press();
+    await p.sees(done);
+    assert.equal(await p.ran("reject"), "reject 24 As SIA advised: It would break the export.");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("a new row that pushes the others down is not answered by a hand that stayed where it was", async () => {
+    const p = await home({ items: [ITEMS[0]], advice: ADVICE }), button = (key) => `.wait[data-issue="${key}"] [data-do=follow]`;
+    await p.until(`document.querySelector('${button("#4")}')`);
+    await p.goOn(600);
+    const hand = await middle(p, button("#4"));
+    await p.holdClock();
+    p.script({ items: ITEMS, advice: ADVICE });
+    await p.until(`document.elementFromPoint(${hand.x}, ${hand.y}).closest('${button("#7")}')`);
+    await clickAt(p, hand);
+    await nothingDone(p, "the hand was at 4");
+    await p.goOn(600);
+    await clickAt(p, hand);
+    await p.sees("You said no");
+    assert.equal(await p.ran("reject"), "reject 27 As SIA advised: Another change did that.");
+  });
+
+  it("a key says nothing to the issue that the focus went to by itself, nor to a suggestion whose advice just came", async () => {
+    const p = await home({ items: [ITEMS[0], ITEMS[1]], advice: ADVICE });
+    await p.sees("Go Through All 4");
+    await p.goOn(600);
+    await p.evaluate(`document.querySelector('.wait[data-issue="#7"] .main').focus()`);
+    await p.holdClock();
+    p.tell.issues([4, 8, 9]);
+    p.script({ items: [ITEMS[0]], advice: ADVICE });
+    await p.until(`document.activeElement.closest("[data-issue]")?.dataset.issue === "#4"`);
+    await p.key("1");
+    await nothingDone(p, "the key was meant for 7");
+    await p.goOn(600);
+    await p.key("1");
+    assert.equal(await p.ran("accept"), "accept 24");
+
+    const q = await home({ items: [], advice: [] }, { issues: [4], runs: [], hash: "#/i/%234" });
+    await q.sees("Dismiss");
+    await q.holdClock();
+    q.script({ items: [], advice: [says("#4", "no", "Another change did that.")] });
+    await q.sees("SIA would say no.");
+    await q.key("d");
+    await nothingDone(q, "the reason went along unread");
+    await q.goOn(600);
+    await q.key("d");
+    assert.equal(await q.ran("order drop"), "order drop 4 As SIA advised: Another change did that.");
+    assert.deepEqual([p.faults, q.faults], [[], []]);
+  });
+
   it("a menu that shows an advice follows no other one: nothing is sent, and the page says that it changed", async () => {
     const p = await home();
     await p.click(`.wait[data-issue="#4"] .main`, { button: "right" });

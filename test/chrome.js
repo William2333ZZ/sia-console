@@ -13,6 +13,9 @@ export const CHROME = PLACES.find((p) => p && existsSync(p)) ?? null;
 const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, F10: 121, " ": 32 };
 const HELD = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
+/** A clock of the page that tests can hold and move. What has stood there for less than half a second takes no click, and so no test waits for that or depends on how fast this computer is. */
+const CLOCK = `{ const now = performance.now.bind(performance); let held = null, more = 0; performance.now = () => (held ?? now()) + more; window.holdClock = () => void (held = now()); window.goOn = (ms) => void (more += ms); }`;
+
 async function connect(url, onEvent = () => {}) {
   const socket = new WebSocket(url), waiting = new Map();
   let id = 0;
@@ -28,7 +31,8 @@ async function connect(url, onEvent = () => {}) {
 }
 
 /**
- * Starts Chrome and returns { page, close }. `page()` opens a page: { goto, size, look, click, hover, type, key, evaluate, until, shot, faults }.
+ * Starts Chrome and returns { page, close }. `page()` opens a page: { goto, size, look, click, hover, type, key, evaluate, until, shot, faults, holdClock, goOn }.
+ * click() is a click of somebody who saw what they click on. After holdClock(), the page's own clock stands, and goOn(600) lets half a second pass there.
  * `faults` are the errors that the page wrote to the console, and the files that were not there.
  */
 export async function chrome() {
@@ -55,6 +59,7 @@ export async function chrome() {
     });
     for (const d of ["Page", "Runtime", "Log"]) await send(`${d}.enable`);
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
     const evaluate = async (expression) => {
       const { result, exceptionDetails: e } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (e) throw new Error(e.exception?.description ?? e.text);
@@ -73,9 +78,10 @@ export async function chrome() {
       const all = want.startsWith("text=") ? [...document.querySelectorAll("button, a, summary, [role=option]")].filter((e) => e.innerText.trim().replace(/\\s+/g, " ").startsWith(want.slice(5))) : [...document.querySelectorAll(want)];
       const e = all.find(seen); if (!e || document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity)) return null;
       e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
+    const goOn = (ms) => evaluate(`window.goOn?.(${ms})`);
     const mouse = (type, p, more) => send("Input.dispatchMouseEvent", { type, ...p, ...more });
     const it = {
-      person, faults, evaluate, until, send,
+      person, faults, evaluate, until, send, goOn, holdClock: () => evaluate("holdClock()"),
       goto: (url) => send("Page.navigate", { url }),
       size: (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }),
       look: (scheme) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }),
@@ -83,6 +89,7 @@ export async function chrome() {
       async click(what, { button = "left" } = {}) {
         const p = await middle(what);
         await mouse("mouseMoved", p);
+        await goOn(600);
         for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, p, { button, clickCount: 1 });
       },
       type: (text) => send("Input.insertText", { text }),
