@@ -129,7 +129,7 @@ export function connector({ home, env, waitMs, holdMs = HOLD_MS, changed = async
     if (!known.home.projects.includes(given?.name)) return { status: 409, error: NOT_HERE };
     const e = await answerOf(known.sia, ["project", "remove", given.name], waitMs);
     if (e.late) return { status: 504, error: why(e), unsure: true };
-    if (e.code === UNKNOWN) return { status: 409, error: e.printed.trim() || NO_REMOVE }; // SIA prints its reason, and an older one says on the error output that it does not know the command
+    if (e.code === UNKNOWN) return { status: 409, error: e.printed.trim() || NO_REMOVE }; // an older SIA prints nothing here, only on its error output
     if (e.code !== undefined) return { status: 502, error: why(e) };
     tried.delete(given.name);
     await changed(known);

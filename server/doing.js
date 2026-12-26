@@ -44,8 +44,9 @@ function heardFrom(out) {
 /**
  * Returns { start, read, again }. start(known) asks at once, and gives a promise that is over when SIA answered or cannot be asked.
  * read(known, live) is { at, runs, closed, tests }, what was heard last and when it was asked, `closed` and `tests` being null while that is not
- * known. again(known) asks without the rest, because something was just done there. Beside a read it asks again after its rest, one at a time. While no Run is at work it asks too, because a closed project can be why none is. A SIA that does
- * not know the command is not asked again until another Kernel answers for the home.
+ * known. Beside that it asks again after its rest, one at a time. While no Run is at work it asks too, because a closed project can be why none is.
+ * again(known) asks without the rest, because something was just done there. A SIA that does not know the command is not asked again until another
+ * Kernel answers for the home.
  */
 export function doingReader({ home, env, now = Date.now, run = runSia }) {
   let heard = NOTHING;
