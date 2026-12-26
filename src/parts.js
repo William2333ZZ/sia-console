@@ -83,7 +83,7 @@ export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { id: nu
 /** The station that it is at. SIA's data does not name the stations of every Line. */
 export const stepNow = (s, i) => (i.step === null ? null : stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)]) ?? { name: "", does: null };
 /** When all that is in work goes on, where all of it stands still: the plan is used up, or SIA does not run. Else "". */
-export const goesOn = ({ settings: { stopped, running } }) => (running === false ? "when SIA runs" : stopped ? `at ${stopped.until}` : "");
+export const goesOn = ({ settings: { stopped, running, loggedOut } }) => (running === false ? "when SIA runs" : stopped ? `at ${stopped.until}` : loggedOut ? "once the login works" : "");
 /** Words that tell what waits for the person, in the colour that this has everywhere. */
 export const waits = (words) => `<b class="waits">${words}</b>`;
 export const waitWords = (n, what = "") => `${what ? many(n, what) : n} ${n === 1 ? "waits" : "wait"} for you`;
@@ -158,6 +158,8 @@ const outside = (i, m, kind, row) => `<a class="btn ${kind}" href="${esc(m.url)}
 export const moveButton = (i, m, { kind = "", row = false } = {}) => m.url ? outside(i, m, kind, row) : button(inline(m.label), m.act, { kind, tip: m.tip, key: m.key, name: row ? `${m.label}: ${i.title}` : "", data: `${on(i)} data-key="${esc(`${m.act} ${m.text ?? ""} ${sawOf(i)}`)}" data-text="${esc(m.text ?? "")}" data-anchor="${m.act}${esc(i.key)}"` });
 export const more = (i, name = "More") => tool("more", "menu", name, { kind: "plain", data: `${on(i)} data-anchor="more${esc(i.key)}" aria-haspopup="menu"` });
 
+/** What SIA said, as a whole sentence. */
+export const sentence = (text) => text.replace(/(?<![.!?…])$/, ".");
 /** A command to type in a terminal, all of it in sight, with Copy. */
 export const typed = (command) => `<div class="typed" data-key="c${esc(command)}"><code>${esc(command)}</code>${button("Copy", "copy", { data: `data-copy="${esc(command)}"`, name: `Copy the command: ${command}` })}</div>`;
 /** What only a terminal does: what comes of the command, and the command. */
@@ -168,7 +170,7 @@ export const byHand = (s, { cmd, note }) => `<p class="note">${note}</p>${typed(
 export function closedCard(s, p) {
   if (!p.closed) return "";
   const { since: at, repo, why, settledBy } = p.closed;
-  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(why.replace(/(?<![.!?…])$/, "."))}</p>
+  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(sentence(why))}</p>
     ${settledBy ? `<p>Type this in a terminal to say that everyone may read what SIA writes in ${esc(repo)}: its changes with their reasons, the issues it writes, its questions and your answers. Each pull request also names the repository where your issues are.</p>${typed(sia(s, settledBy))}
     <p>Or make the repository private in <a href="https://github.com/${esc(repo)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>. SIA sees that by itself. Either way, the page shows it within a few minutes.</p>` : "<p>SIA tries again by itself. There is nothing for you to do.</p>"}</div></section>`;
 }

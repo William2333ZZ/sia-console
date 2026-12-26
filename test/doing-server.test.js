@@ -37,9 +37,9 @@ function reader() {
 
 test("it waits for nobody: what was heard last is there at once, and the next answer is there for the next read", async () => {
   const r = reader();
-  assert.deepEqual(r.read(), { at: null, runs: {}, closed: null, tests: null }, "which projects are closed is not known, and that is not none");
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: null, tests: null, held: null }, "which projects are closed is not known, and that is not none");
   await r.says(answer());
-  assert.deepEqual(r.read(), { at: 100_000, runs: { "a-0001": { steps: 3, going: [{ does: "reads", about: ["src/app.js"], at: 1_000_250 }], last: [], since: null, todo: [] } }, closed: [], tests: null });
+  assert.deepEqual(r.read(), { at: 100_000, runs: { "a-0001": { steps: 3, going: [{ does: "reads", about: ["src/app.js"], at: 1_000_250 }], last: [], since: null, todo: [] } }, closed: [], tests: null, held: null });
   assert.deepEqual(r.asked, ["status --json"]);
 });
 
@@ -114,7 +114,7 @@ test("a SIA that does not know the command is asked once, and again when another
   r.read();
   await r.fails(2);
   r.pass(3600);
-  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [], tests: null });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [], tests: null, held: null });
   assert.equal(r.asked.length, 1);
   r.anotherKernel();
   r.read();
@@ -129,7 +129,7 @@ test("what went wrong once is asked again after the rest, and nothing old is sho
   r.pass(10);
   r.read();
   await r.fails(1);
-  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [], tests: null });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [], tests: null, held: null });
   r.pass(10);
   r.read();
   await r.says(answer());
@@ -177,6 +177,29 @@ test("the projects whose tests did not pass yet: what SIA found and when; one th
   assert.equal(r.read().tests, null);
 });
 
+test("the programs that get no new work: why, until when, and the command that changes it; that holds as the other two do", async () => {
+  const LOGIN = { name: "cursor", label: "Cursor", kind: "login", why: "The login of Cursor does not work", until: null, settled_by: "sia cursor-login" };
+  const r = reader();
+  r.read();
+  await r.says(answer(null, { held_programs: [LOGIN, { ...LOGIN, name: "codex", kind: "quota", until: 1798284500.5, settled_by: "" }] }));
+  const HELD = [{ name: "cursor", kind: "login", why: "The login of Cursor does not work", until: null, settledBy: "cursor-login" }, { name: "codex", kind: "quota", why: "The login of Cursor does not work", until: 1798284500500, settledBy: "" }];
+  assert.deepEqual(r.read().held, HELD);
+  r.pass(3600);
+  r.read();
+  await r.fails(1);
+  assert.deepEqual(r.read().held, HELD, "that holds until SIA says otherwise");
+  r.pass(10);
+  r.read();
+  await r.says(answer(null));
+  assert.equal(r.read().held, null, "a SIA without the list says nothing");
+  for (const wrong of [{ until: "18:00" }, { why: null }, { settled_by: "rm -r ~" }, { settled_by: undefined }]) {
+    r.pass(60);
+    r.read();
+    await r.says(answer(null, { held_programs: [{ ...LOGIN, ...wrong }] }));
+    assert.equal(r.read().held, null, JSON.stringify(wrong));
+  }
+});
+
 test("after something was done it asks at once, and not a second time beside a question that goes on", async () => {
   const r = reader();
   r.read();
@@ -200,7 +223,7 @@ test("that a project is closed holds until SIA says otherwise: not for a while a
   r.read();
   await r.says(answer(null, { closed_projects: [PUBLIC] }));
   r.pass(3600);
-  assert.deepEqual(r.read(), { at: null, runs: {}, closed: CLOSED, tests: null });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: CLOSED, tests: null, held: null });
   await r.fails(1);
   assert.deepEqual(r.read().closed, CLOSED);
   r.pass(10);
@@ -228,6 +251,6 @@ test("an answer that it cannot read is no news", async () => {
     const r = reader();
     r.read();
     await r.says(out);
-    assert.deepEqual(r.read(), { at: null, runs: {}, closed: null, tests: null }, out);
+    assert.deepEqual(r.read(), { at: null, runs: {}, closed: null, tests: null, held: null }, out);
   }
 });

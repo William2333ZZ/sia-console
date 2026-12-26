@@ -53,12 +53,12 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *           `setup`, why no command can run yet, `chooser`, whether this computer has a window for choosing a folder, and `trying`, the
  *           projects whose tests SIA tries right now
  *   pause   { since, why } while the person's own pause lasts, or null
- *   doing   { at, runs, closed, tests }, what goes on in each Run at work, when SIA was asked for that, the projects of which it takes no
- *           issues now, and the ones whose tests did not pass yet (server/doing.js)
+ *   doing   { at, runs, closed, tests, held }, what goes on in each Run at work, when SIA was asked for that, the projects of which it takes no
+ *           issues now, the ones whose tests did not pass yet, and the programs that get no new work (server/doing.js)
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve, connect }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null, tests: null }, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null, tests: null, held: null }, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, list(live?.orders));
@@ -102,7 +102,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     issues: out,
     here: hereOf(doing, issueOf),
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
-    settings: settingsOf(vm, live, pause, visit),
+    settings: settingsOf(vm, live, pause, visit, doing.held ?? null),
     home: { command: home.command ?? null, setup: home.setup ?? null, local: home.local ?? null, chooser: home.chooser === true, viewOnly: null },
     found: [],
     trouble: troubleOf({ issues, inbox, trees, vm, live, facts }),
@@ -192,24 +192,35 @@ function decisionOf({ at, did, order, of, run, title, why, said, overruled }, { 
   return { at: toMs(at), project: projectOf(order, run), n: orderOf(order)?.n ?? null, key: issue?.key ?? null, text, why: orNull(why), back: null, taken: overruled };
 }
 
-/** What the page says of all of SIA. A plan's use counts only while it is known now, for a program that does work here. */
-function settingsOf(vm, live, pause, visit) {
+/** A time in ms as SIA writes its own: the hour of this place. */
+const isoHere = (at) => new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString();
+
+/**
+ * What the page says of all of SIA. A plan's use counts only while it is known now, for a program that does work here. `held` is what SIA says of its
+ * programs that get no new work. Without it the records still tell which they are, and as a rule it is because their Runs failed in a row.
+ */
+function settingsOf(vm, live, pause, visit, held) {
   const programs = [...new Set(list(live?.seats).map((s) => s.harness))];
   const resets = ({ harness }) => list(live.capacity).find((c) => c?.harness === harness)?.resets_at ?? "";
-  const when = (c) => (resets(c).slice(0, 10) === String(live.generated_at).slice(0, 10) ? formatClock(resets(c)) : formatDateTime(resets(c)));
+  const when = (time) => (time.slice(0, 10) === String(live.generated_at).slice(0, 10) ? formatClock(time) : formatDateTime(time));
   const plans = (vm?.capacities ?? []).filter((c) => programs.includes(c.harness) && !c.old).sort((a, b) => b.percent - a.percent);
   const usedUp = plans.filter((c) => c.percent >= 100).sort((a, b) => toMs(resets(a)) - toMs(resets(b)));
   const known = Boolean(vm?.seatsKnown);
-  const byItself = known ? programs.length > 0 && programs.every((p) => vm.paused.includes(p)) : null; // after failures in a row
+  const holds = (p) => (held ? held.find((h) => h.name === p) : vm.paused.includes(p) && { kind: "failures", why: null, until: null });
+  const back = known ? programs.map(holds) : [], all = back.every(Boolean); // whether none of them gets new work
+  const failed = all && back.find((h) => h.kind === "failures"), limit = all && back.every((h) => h.until !== null) && back.toSorted((a, b) => a.until - b.until)[0];
   return {
     running: typeof live?.running === "boolean" ? live.running : null,
     refused: live?.running === false ? live.refused || null : null,
     atOnce: known ? list(live.seats).length : null,
     programs: known ? [...new Set(programs.map(harnessLabel))].filter(Boolean) : null,
-    paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : byItself && { by: "sia", since: null, why: null },
-    stopped: usedUp.length && usedUp.length === programs.length ? { why: usedUp.length > 1 ? "All plans that SIA works with are used up." : "The plan that SIA works with is used up.", until: when(usedUp[0]) } : null,
+    paused: pause ? { by: "you", since: toMs(pause.since), why: pause.why } : !known ? null : failed ? { by: "sia", since: null, why: failed.why } : false,
+    stopped: usedUp.length && usedUp.length === programs.length ? { why: usedUp.length > 1 ? "All plans that SIA works with are used up." : "The plan that SIA works with is used up.", until: when(resets(usedUp[0])) }
+      : limit ? { why: limit.why, until: when(isoHere(limit.until)) } : null,
+    loggedOut: all && !failed && back.some((h) => h.kind === "login"),
+    held,
     lastVisit: visit,
-    plan: plans.length ? { used: plans[0].percent, resets: when(plans[0]), program: plans[0].harnessLabel } : null,
+    plan: plans.length ? { used: plans[0].percent, resets: when(resets(plans[0])), program: plans[0].harnessLabel } : null,
   };
 }
 

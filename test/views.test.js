@@ -1291,9 +1291,27 @@ test("what was asked for and not sent opens again", () => {
   assert.match(at(s, "#/").says, /What you asked for, “Sort it”, did not reach SIA\. SIA says no\. Open It Again…/);
 });
 
+test("above every page: a login that does not work, with the command of this home, and work that SIA paused for one program of several", () => {
+  const LOGIN = { name: "cursor", kind: "login", why: "The login of Cursor does not work: \"the key was refused\" (12:05)", until: null, settledBy: "cursor-login" };
+  const FAILED = { name: "codex", kind: "failures", why: "The last 5 Runs with Codex all failed", until: null, settledBy: "unpause" };
+  const and = (more) => stateOf({ settings: { ...stateOf().settings, ...more } });
+  for (const hash of ["#/", "#/next", "#/lines", "#/p/my-app"]) {
+    const { says, html } = at(and({ held: [LOGIN, FAILED] }), hash);
+    assert.match(says, /The login of Cursor does not work: "the key was refused" \(12:05\)\. Type this in a terminal\. Once the login works, what waits for it goes on by itself\. ?sia --home ~\/sia-home cursor-login Copy/, hash);
+    assert.match(says, /SIA paused a part of its work\. The last 5 Runs with Codex all failed\. The rest goes on\. Start Again/, hash);
+    assert.equal(html.match(/data-to="unpause"/g).length, 1, "a login is not repaired by starting again");
+    assert.doesNotMatch(says, /SIA paused itself/);
+  }
+  const all = at(and({ held: [LOGIN, FAILED], paused: { by: "sia", since: null, why: FAILED.why } }), "#/").says;
+  assert.match(all, /The login of Cursor does not work.*SIA paused itself\. The last 5 Runs with Codex all failed\. What is in work goes on, and nothing new starts\. Start Again/);
+  assert.doesNotMatch(all, /a part of its work/, "it is said once");
+  assert.doesNotMatch(at(and({ held: [{ ...LOGIN, kind: "quota", settledBy: "" }] }), "#/").says, /The login of Cursor/, "what opens by itself is said only when everything waits for it");
+});
+
 test("above every page: the pause, and since when things are not known; many are folded", () => {
   assert.match(at(stateOf({ settings: { ...stateOf().settings, paused: { by: "you", since: min(5), why: "Holidays" } } }), "#/next").says, /You paused SIA 11:55\. “Holidays” What is in work goes on.*Start Again/);
   assert.match(at(stateOf({ settings: { ...stateOf().settings, paused: { by: "sia", since: null, why: null } } }), "#/").says, /SIA paused itself\. Its last tries all failed\./);
+  assert.match(at(stateOf({ settings: { ...stateOf().settings, paused: { by: "sia", since: null, why: "The model m-1 is not there" } } }), "#/").says, /SIA paused itself\. The model m-1 is not there\. What is in work goes on/);
   const trouble = ["a", "b", "c", "d"].map((x) => ({ what: "issues", project: "my-app", text: `Could not read ${x}.`, since: null }));
   const { says } = at(stateOf({ trouble }), "#/");
   assert.match(says, /Could not read a\. Could not read b\. Show 2 More Things/, "one that never was read says no time");
@@ -1323,7 +1341,7 @@ test("a SIA that does not run is said, with the button that starts it, or why it
 test("while SIA does not run, or waits for its plan, nothing in work looks as if it moved, and the page says when it goes on", () => {
   const and = (more) => stateOf({ settings: { ...stateOf().settings, ...more } }), quota = { why: "The plan is used up.", until: "18:00" };
   const looks = { "#/": /Title 5 .*Stands still Goes on @/, "#/i/#5": /Stands still.*Goes on @ Started/, "#/i/#6": /Work goes on @\./, "#/lines": /Stands still/ };
-  for (const [settings, goes] of [[{ running: false }, "when SIA runs"], [{ stopped: quota }, "at 18:00"], [{ running: false, stopped: quota }, "when SIA runs"]])
+  for (const [settings, goes] of [[{ running: false }, "when SIA runs"], [{ stopped: quota }, "at 18:00"], [{ running: false, stopped: quota }, "when SIA runs"], [{ loggedOut: true }, "once the login works"]])
     for (const [hash, says] of Object.entries(looks)) {
       const seen = at(and(settings), hash);
       assert.match(seen.says, new RegExp(says.source.replace("@", goes)), `${hash} ${goes}`);

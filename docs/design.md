@@ -565,8 +565,11 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "settings": { "running": true,        // null: not known
     "refused": null,                    // while it does not run: why its last start was refused, in SIA's own words. null: it was not
     "atOnce": 2, "programs": ["Cursor"],                            // programs: that do the work, by the names people know, each once
-    "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as every program failed several times
-    "stopped": null, "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
+    "paused": false,                    // { by, since, why }. by: you, as you paused SIA; or sia, as no program gets new work and one of them failed several times
+    "stopped": null,                    // { why, until }: every plan is used up, or every limit reached, and it goes on by itself then
+    "loggedOut": false,                 // no program gets new work, and that ends only when a person repairs a login
+    "held": null,                       // [{ name, kind, why, until, settledBy }]: the programs that get no new work, below. null: SIA does not say
+    "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
     "setup": null,                      // { text, command }: why SIA can do nothing here yet, and what helps
     "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
@@ -661,6 +664,24 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
   (`again()` in `server/doing.js`), so the page has it with the answer.
 - Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
   own page.
+
+### The programs that get no new work
+
+SIA stops giving work to a program that failed several times in a row, that reached the limit of its plan, or whose login does not work. The same answer
+of `sia status --json` lists them, as `held_programs`:
+
+```jsonc
+[{ "name": "cursor", "label": "Cursor", "kind": "login", "why": "The login of Cursor does not work: …",        // kind: login, failures or quota
+   "until": null, "settled_by": "sia cursor-login" }]     // until: in seconds, when it opens by itself. settled_by: what a person types to open it, or ""
+```
+
+- **A login that does not work stands above every page**, also while other programs go on, because only the person can repair it. The page shows the
+  command and runs nothing: such a command asks for a password or a key, or opens a browser. `sia doctor` stands there for a program whose login SIA
+  has no command for, and says what is wrong.
+- After failures there is "Start Again", which is `sia unpause`. While other programs go on, the page says that a part of the work is paused.
+- A limit is said only when every program waits for one. Then all stands still, and the page says until when.
+- `why` is SIA's own sentence, and it names the program. The page's own words do not.
+- A SIA without the list is read as before: its records tell which programs it stopped, and the page takes it that their work failed.
 
 ### What a finished change holds
 

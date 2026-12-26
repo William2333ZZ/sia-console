@@ -1,8 +1,8 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
-import { esc, inline, link, find, project, plain, icon, tool, button, typed, ownField, many, when } from "./parts.js";
-import { STARTS, mayAny, movesOf, runsIt } from "./buttons.js";
+import { esc, inline, link, find, project, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
+import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
 import { linePage, linesPage } from "./lines.js";
@@ -55,6 +55,12 @@ function notRunning(s, { start }) {
   if (!runsIt(s)) return [says];
   return [start && !now ? inline(start) : why ? says : `${says} Once started, it works in the background, and is back when you log in after a restart, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
 }
+/** The programs that get no new work until the person does something: one whose login does not work, and one of several whose work failed again and again.
+ *  SIA says why in its own words, which name the program. */
+function heldBack(s, goOn) {
+  return (s.settings.held ?? []).map((h, k) => h.kind === "login" ? one(`login${k}`, "failed", `<b>${inline(sentence(h.why))}</b> Type this in a terminal. Once the login works, what waits for it goes on by itself.${typed(sia(s, h.settledBy))}`)
+    : h.kind === "failures" && !s.settings.paused ? one(`part${k}`, "queued", `<b>SIA paused a part of its work.</b> ${inline(sentence(h.why))} The rest goes on.`, goOn) : "").join("");
+}
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
@@ -68,10 +74,11 @@ export function banners(s, ui) {
     s.home?.viewOnly ? one("only", "lock", `<b>You can only look here.</b> ${esc(s.home.viewOnly)}`) : "",
     setup ? one("setup", "failed", `${inline(setup.text)}${typed(setup.command)}`) : "",
     off ? one("off", "failed", ...notRunning(s, ui)) : "",
-    stopped ? one("stopped", "queued", `<b>${esc(stopped.why)}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
+    heldBack(s, goOn),
+    stopped ? one("stopped", "queued", `<b>${inline(sentence(stopped.why))}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
     ...trouble.slice(0, trouble.length > MOST + 1 && !ui.open.has("trouble") ? MOST : undefined),
     trouble.length > MOST + 1 && !ui.open.has("trouble") ? `<p class="rest" data-key="trouble">${button(`Show ${many(trouble.length - MOST, "More Thing")} That Could Not Be Read`, "open", { kind: "plain", data: `data-open="trouble"` })}</p>` : "",
-    paused && !stopped ? one("paused", "queued", paused.by === "sia" ? `<b>SIA paused itself.</b> Its last tries all failed. ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
+    paused && !stopped ? one("paused", "queued", paused.by === "sia" ? `<b>SIA paused itself.</b> ${paused.why ? inline(sentence(paused.why)) : "Its last tries all failed."} ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
   ].join("");
 }
 

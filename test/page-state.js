@@ -49,7 +49,7 @@ export const news = (more = {}) => ({ steps: 41, going: [step("runs", 2, "Run th
 export const step = (does, ago, ...about) => ({ does, about, at: ago === null ? null : min(ago) });
 export const EMPTY = {
   now: NOW, projects: [], issues: [], here: {}, lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
-  settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, chooser: true, viewOnly: null },
+  settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, loggedOut: false, held: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, chooser: true, viewOnly: null },
 };
 const FULL = {
   ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", repo: null, groups: [], conditions: [] }, worktrees: null })],
@@ -64,7 +64,7 @@ const FULL = {
 export const stateOf = (more = {}, { moves = [], asOf = NOW } = {}) => ({ ...after({ ...FULL, ...more }, moves), asOf });
 export const empty = (more = {}) => stateOf({ ...EMPTY, ...more });
 /** Before anything was read: what is empty in it is not known. */
-export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
+export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, loggedOut: false, held: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
 
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({

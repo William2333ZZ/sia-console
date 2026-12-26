@@ -212,7 +212,7 @@ class OrderRecords(ExportCase):
         return d["runs"][0]["carries_on"]
 
     def test_a_stopped_run_says_whether_sia_carries_it_on_by_itself(self):
-        for cause in ("plan", "seat", "login", "crash", "service", "github", "model"):
+        for cause in ("plan", "seat", "login", "crash", "service", "github", "word", "model"):
             self.assertIs(self.carried_on({}, stop_kind=cause), True, cause)
         for cause in ("person", "guard", "model_gone", "something new", None):
             self.assertIs(self.carried_on({}, stop_kind=cause), False, cause)

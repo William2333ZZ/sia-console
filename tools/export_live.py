@@ -181,7 +181,7 @@ def open_orders(home: Path, cfg, warnings):
 # What stopped a Run, when SIA carries it on once that is gone: the first three by waiting, the others a few times only.
 # A stop for any other cause, or for none that the record names, waits for a person.
 WAITED_OUT = ("plan", "seat", "login")
-TRIED_AGAIN = ("crash", "service", "github", "model")
+TRIED_AGAIN = ("crash", "service", "github", "word", "model")
 
 
 def carries_on(cfg, e):
