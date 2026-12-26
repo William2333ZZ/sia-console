@@ -1,4 +1,6 @@
 """What goes on at the stations: when SIA is asked for it, and what is taken from its answer. With the fake `sia` it is in test/desk-server.test.js."""
+import threading
+
 from server.doing import Doing
 from server.for_tests import Hand, InFolder, SaysSia
 from server.sia import SiaFailed
@@ -10,8 +12,8 @@ PUBLIC = {"name": "my-app", "repo": "someone/my-app", "since": 1798284401.17, "s
           "why": "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing. If everyone may read what SIA writes there, say so with `sia project public my-app yes`"}
 SILENT = {"name": "other", "repo": "someone/other", "since": 1798284500, "why": "Cannot find out whether someone/other is private. It timed out, so SIA writes nothing there for now", "settled_by": ""}
 CLOSED = [{"name": "my-app", "repo": "someone/my-app", "since": 1798284401170, "why": "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing.", "settledBy": "project public my-app yes"}]
-
-
+FAILED = {"name": "my-app", "passed": False, "says": "It did not pass: exit code 1.", "notes": ["SIA took nothing from /me/my-app: that folder is not there any more"], "at": 1798284401.17}
+LOGIN = {"name": "cursor", "label": "Cursor", "kind": "login", "why": "The login of Cursor does not work", "until": None, "settled_by": "sia cursor-login"}
 NOTHING = {"at": None, "runs": {}, "closed": None, "tests": None, "held": None}
 
 
@@ -123,6 +125,38 @@ class DoingTest(InFolder):
         self.says(answer(None, closed_projects=[]))
         self.assertEqual(self.read()["closed"], [])
 
+    def hears(self, said, after=60):
+        """What it says once SIA answered this, so many seconds later."""
+        self.now += after
+        self.read()
+        self.says(said)
+        return self.read()
+
+    def test_the_projects_whose_tests_did_not_pass_yet_with_what_sia_found_and_when_also_one_that_nobody_tried(self):
+        tests = [{**FAILED, "at": 1798284401170}, {"name": "other", "passed": None, "says": "", "notes": [], "at": 1798284500000}]
+        self.assertEqual(self.hears(answer(None, tests_to_pass=[FAILED, {"name": "other", "passed": None, "says": "", "notes": [], "at": 1798284500}]))["tests"], tests)
+        self.assertEqual(self.hears(SiaFailed("it failed", code=1), after=3600)["tests"], tests, "that holds until SIA says otherwise")
+        self.assertEqual(self.hears(answer(None, tests_to_pass=[]))["tests"], [])
+        self.sia.another_kernel()
+        self.assertIsNone(self.hears(answer(None))["tests"], "a SIA without the list says nothing")
+
+    def test_the_programs_that_get_no_new_work_with_why_until_when_and_the_command_that_changes_it(self):
+        held = [{"name": "cursor", "kind": "login", "why": LOGIN["why"], "until": None, "settledBy": "cursor-login"}, {"name": "codex", "kind": "quota", "why": LOGIN["why"], "until": 1798284500500, "settledBy": ""}]
+        self.assertEqual(self.hears(answer(None, held_programs=[LOGIN, {**LOGIN, "name": "codex", "kind": "quota", "until": 1798284500.5, "settled_by": ""}]))["held"], held)
+        self.assertEqual(self.hears(SiaFailed("it failed", code=1), after=3600)["held"], held, "that holds until SIA says otherwise")
+        self.assertIsNone(self.hears(answer(None))["held"], "a SIA without the list says nothing")
+
+    def test_after_something_was_done_it_asks_at_once_and_who_did_it_waits_for_the_answer(self):
+        self.hears(answer(None, tests_to_pass=[FAILED]))
+        over = threading.Event()
+        threading.Thread(target=lambda: (self.doing.anew(self.sia), over.set()), daemon=True).start()
+        self.until(lambda: len(self.asked) == 2, "the question without a rest")
+        self.assertFalse(over.is_set())
+        self.says(answer(None, tests_to_pass=[]))
+        self.assertTrue(over.wait(20))
+        self.assertEqual(self.read()["tests"], [])
+        self.doing.anew(None)  # nobody can be asked, so nobody waits
+
     def test_that_a_project_is_closed_holds_until_sia_says_otherwise_not_for_a_while_alone_and_not_when_it_cannot_answer_once(self):
         self.read()
         self.says(answer(None, closed_projects=[PUBLIC]))
@@ -146,12 +180,22 @@ class DoingTest(InFolder):
         self.assertEqual((news["since"], [x["state"] for x in news["todo"]]), (7000, ["done", "now", "later"]))
 
     def test_an_answer_that_it_cannot_read_is_no_news(self):
+        def one(of, entry, **wrong):
+            return answer(None, **{of: [{k: v for k, v in {**entry, **wrong}.items() if v != "left out"}]})
+
         def closed(**wrong):
-            return answer(None, closed_projects=[{k: v for k, v in {**PUBLIC, **wrong}.items() if v != "left out"}])
+            return one("closed_projects", PUBLIC, **wrong)
+
+        def tests(**wrong):
+            return one("tests_to_pass", FAILED, **wrong)
+
+        def held(**wrong):
+            return one("held_programs", LOGIN, **wrong)
 
         without = {k: v for k, v in NEWS.items() if k != "going"}
         for said in ["", "a-0001 implement", "null", "[]", "{}", "NaN", "[" * 100_000, {"at_work": [{"run": 1, "now": None}]}, answer(without), answer({**NEWS, "going": [{**STEP, "about": "src/app.js"}]}), answer({**NEWS, "since": "10:00"}), answer({**NEWS, "since": True}),
-                     closed(since=None), closed(since="4 days"), closed(why="left out"), closed(settled_by="left out"), closed(settled_by=None), closed(settled_by="rm -r ~"), answer(None, closed_projects=None)]:
+                     closed(since=None), closed(since="4 days"), closed(why="left out"), closed(settled_by="left out"), closed(settled_by=None), closed(settled_by="rm -r ~"), answer(None, closed_projects=None),
+                     tests(passed="no"), tests(passed=0), tests(says=None), tests(notes="none"), tests(notes="left out"), tests(at=None), tests(name="left out"), held(until="18:00"), held(why=None), held(settled_by="rm -r ~"), held(settled_by="left out")]:
             self.again()
             self.read()
             self.says(said)

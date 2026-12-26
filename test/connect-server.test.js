@@ -216,6 +216,21 @@ test("two pages that try at once get the answer of one try, and a long one is to
   assert.deepEqual([end, asked()], [{ status: 200, passed: false, says: "No rule.", notes: [] }, [["try", "my-app", "--json"]]]);
 });
 
+test("a server that is told to end does so in the middle of a try, and leaves no program behind that would go on for an hour", async () => {
+  const dir = tempDir(), bin = put(join(dir, "sia"), `#!/bin/sh\necho "$4 $$" >> "${dir}/began"\nexec "${join(BIN, "sia")}" "$@"\n`), running = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  chmodSync(bin, 0o755);
+  const tried = () => (existsSync(join(dir, "began")) ? readFileSync(join(dir, "began"), "utf8").trim().split("\n").map((l) => l.split(" ")).filter(([what]) => what === "try").map(([, pid]) => Number(pid)) : []);
+  sia({ tries: { make: { passed: true, takes: 60_000 } } });
+  const s = await boot({ config: CONNECTED, settings: { siaBin: bin } });
+  s.post("try", { name: "my-app" }).catch(() => {});
+  await soon(() => asked().length === 1);
+  const [pid] = tried(), at = Date.now();
+  assert.ok(running(pid));
+  await s.close();
+  assert.deepEqual([tried(), running(pid)], [[pid], false]);
+  assert.ok(Date.now() - at < 5000, "`sia open` ends it for good after so long");
+});
+
 test("only a project of the home is tried, and an older SIA is not asked for it", async () => {
   const s = await boot();
   for (const name of [undefined, "", "my-app", "sia", "--help", ["my-app"]]) assert.equal((await s.post("try", { name })).status, 409, String(name));

@@ -58,6 +58,13 @@ test("a project of which SIA takes no issues is told with the first answer, also
   assert.deepEqual((await s.state()).projects.map((p) => [p.id, p.closed]), [["my-app", { since: 1798284401000, repo: "me/my-app", why: "me/my-app is a public repository.", settledBy: "project public my-app yes" }], ["sia", null]]);
 });
 
+test("a program whose login does not work, and what repairs it, is told with the first answer", async () => {
+  const held_programs = [{ name: "cursor", label: "Cursor", kind: "login", why: "The login of Cursor does not work", until: null, settled_by: "sia cursor-login" }];
+  const s = await boot({ config: { github: { kind: "local" } }, sia: { items: [], held_programs } });
+  const { settings } = await s.state();
+  assert.deepEqual([settings.loggedOut, settings.paused, settings.held], [true, false, [{ name: "cursor", kind: "login", why: "The login of Cursor does not work", until: null, settledBy: "cursor-login" }]]);
+});
+
 test("only the page itself may ask", async () => {
   const s = await boot({ config: { github: { kind: "local" } } });
   assert.equal((await s.ask({}, { Origin: null })).status, 403, "a page elsewhere, or a program without an Origin");
