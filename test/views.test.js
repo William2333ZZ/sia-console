@@ -860,13 +860,6 @@ test("a SIA that does not run is said, with the command that starts it; nobody i
   assert.deepEqual([off(), stateOf()].map((s) => COMMANDS(s, { side: true }).some((c) => c.act === "stopAsk")), [false, true]);
 });
 
-test("a SIA that does one Run at a time ends when nothing is left to do, and that is said only when something waits for it", () => {
-  const one = (issues) => stateOf({ settings: { ...stateOf().settings, running: false, atOnce: 1 }, issues }), all = stateOf().issues;
-  assert.ok(all.some((i) => i.state === "queued"));
-  assert.match(at(one(all), "#/").says, /SIA is not running\..*sia --home ~\/sia-home serve Copy/);
-  assert.doesNotMatch(at(one(all.filter((i) => i.state !== "queued")), "#/").says, /not running/);
-});
-
 // ---------- sheets and menus ----------
 
 test("asking: words first, then the project; what would be sent is in sight before it is", () => {

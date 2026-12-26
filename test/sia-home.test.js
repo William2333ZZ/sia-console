@@ -76,12 +76,6 @@ test("a folder that is no home, or a home whose settings cannot be read, says so
   assert.deepEqual(readHome(dir).places, []);
 });
 
-test("one Run at a time is known from the home, because resuming one then takes as long as the Run", () => {
-  assert.equal(readHome(homeWith({})).serial, true);
-  assert.equal(readHome(homeWith({ parallel_attempts: 1 })).serial, true);
-  assert.equal(readHome(homeWith({ parallel_attempts: 3 })).serial, false);
-});
-
 test("SIA's own program: what the home recorded, then the copy in its Kernel store, then the clone the start names, else none", () => {
   const root = temp();
   const beside = join(root, "sia");

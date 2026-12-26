@@ -52,8 +52,8 @@ function strays(s, ui) {
 const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
-  const { stopped, paused, running, atOnce } = s.settings, has = s.projects.length > 0;
-  const off = running === false && has && (atOnce !== 1 || queued(s).length > 0); // with one Run at a time SIA ends when nothing is left to do
+  const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
+  const off = running === false && has;
   const setup = has ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
   const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t, k) => one(`trouble${k}`, "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";

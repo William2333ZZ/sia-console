@@ -145,17 +145,6 @@ test("settings that name no repository get none by default", async () => {
   assert.doesNotMatch(JSON.stringify(v), /William2333ZZ/);
 });
 
-test("resuming a Run on a home that does one at a time is left to a terminal: it lasts as long as the Run", async () => {
-  fresh();
-  const s = await boot(LOCAL);
-  const r = await post(s.port, "/api/waiting/resume", { n: 3 });
-  assert.equal(r.status, 409);
-  assert.ok(r.json().error.includes(`${SIA} --home ${s.home} resume 3`), r.json().error);
-  assert.deepEqual(siaCalls(), []);
-  s.set({ ...LOCAL, parallel_attempts: 2 });
-  assert.equal((await post(s.port, "/api/waiting/resume", { n: 3 })).status, 200);
-});
-
 test("without SIA's own program the console says how to name it, and runs nothing", async () => {
   fresh();
   const s = await boot(LOCAL, { sia: null });

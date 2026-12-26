@@ -51,7 +51,6 @@ console never writes in a home; `sia` does.
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
 | Which goal repository? | `picking.goal_repo`. Without one, the page and the leader's prompt have no goal of SIA's own. |
 | What is a project's goal, and its branch? | `goal` and `branch` in `projects.<name>`. SIA itself has neither there. |
-| One Run at a time? | `parallel_attempts` is not over 1. `sia resume` then lasts as long as the Run, so the page shows the command and does not run it. |
 
 The home itself is the one of `--home`, else `siaHome` in the settings file, else `SIA_HOME`. Without one, or with a folder
 that is none, the console does not start and says what to run.
@@ -371,7 +370,7 @@ of it. The page itself does not ask for it; it is there to look at by hand.
 |---|---|---|
 | `needs-you` | `question`, `approval`: the numbers of the inbox items | An open inbox item names the Order or its Run |
 | `on-hold` | | The person holds it (`held`), and its Run is stopped, or it is not approved and no Run is at work |
-| `needs-you` | `kernel-change`, `stopped`, `resume` | `kernel_waiting`; a stopped Run that SIA does not carry on; one with all its answers, in a home that does one Run at a time |
+| `needs-you` | `kernel-change`, `stopped` | `kernel_waiting`; a stopped Run that SIA does not carry on |
 | `in-progress` | none, `answered`, `paused` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told |
 | `done` | | Closed, and its last Run succeeded |
 | `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA before `sia order` also closed as completed what the person refused |
@@ -571,7 +570,7 @@ command that the server runs for it, with an argument list and never a shell.
 | `answer` | `needs-you` with an item | `/api/waiting/answer`, `accept` or `reject`, as the item takes it | `sia answer`, `accept`, `reject` |
 | `accept` | `not-approved`, `unsorted`, `on-hold` | `/api/order/approve` `{order, digest, note?}` | `sia approve 4 --note "…"` |
 | `retry` | `failed` | the same | the same |
-| `accept`, `retry` | its Run stands part-way | `/api/waiting/resume` `{n}` | `sia resume 315` |
+| `accept`, `retry` | its Run stands part-way, and SIA is not known to stand still | `/api/waiting/resume` `{n}` | `sia resume 315` |
 | `dismiss`, `drop` | anywhere but closed | `/api/order/drop` `{order, digest, reason?}` | `sia order drop 4 "…"` |
 | `hold` | `up-next`, `held`, `in-progress` | `/api/order/hold` `{order, digest}` | `sia order hold 4` |
 | `first` | `up-next` | `/api/order/first` `{order, digest}` | `sia order first 4` |
@@ -579,8 +578,8 @@ command that the server runs for it, with an argument list and never a shell.
 | `ask` | | `/api/waiting/order`, with `approve: true` where asking starts the work | `sia order add` or `gh issue create`, then `sia approve` |
 | `pause`, `unpause` | | `/api/pause` `{paused, why?}` | `sia pause "…"`, `sia unpause` |
 
-- **`can` has exactly what is possible now**: for this Order, by the table in SIA's operator guide; in this home, which does one Run at a
-  time or more; with this SIA. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
+- **`can` has exactly what is possible now**: for this Order, by the table in SIA's operator guide; with this SIA, and
+  whether it runs. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
   together. That is asked once, and again when another Kernel answers for the home (`server/orders.js`). An older SIA can still answer,
   approve and resume, and end a pause.
 - **A move counts only for what the page showed.** Every button, key and menu entry carries what its issue was when it was drawn: the

@@ -156,7 +156,6 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
         list: queue.file ? homeList(queue.file, at) : queue.repo ? gitHubList(queue.repo) : NO_REPO,
         approvals: approvalsOf(queue.records),
         inbox: asked.items,
-        serial: home.serial,
         live,
         runs,
       }),
@@ -183,5 +182,8 @@ export function issueLists({ liveJson, env, fetch = fetchIssues, fetchOne = fetc
     for (const [name, r] of [...repos, ...left]) if (repo === undefined || name === repo) r.next = NEVER;
   }
 
-  return { list, read, digestNow, nameOf, sooner };
+  /** Whether SIA runs, as its records say it; null when they do not. */
+  const running = () => records().live?.running ?? null;
+
+  return { list, read, running, digestNow, nameOf, sooner };
 }

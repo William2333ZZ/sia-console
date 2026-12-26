@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { CLOSED_MAX, OPEN_MAX, homeIssues, newIssue, projectIssues, runsByOrder, standing } from "../src/issues.js";
 
 /** An open issue that nobody approved, with no Run and nothing in the inbox. */
-const FACTS = { open: true, closedAs: null, labels: [], seen: true, approval: "none", held: null, run: null, items: [], serial: false };
+const FACTS = { open: true, closedAs: null, labels: [], seen: true, approval: "none", held: null, run: null, items: [] };
 const stands = (over) => {
   const { state, why, on } = standing({ ...FACTS, ...over });
   return [state, why, ...on].filter((x) => x !== null).join(" ");
@@ -20,7 +20,6 @@ test("needs you: a question, an approval, a change to the Kernel, and a Run that
   assert.equal(stands({ approval: "approved", run: running, items: [{ n: 14, kind: "question" }] }), "needs-you question 14", "the inbox knows it first");
   assert.equal(stands({ approval: "approved", run: { ...waiting, kernelChange: true } }), "needs-you kernel-change", "the inbox has no item for it");
   assert.equal(stands({ approval: "approved", run: { state: "stopped", carriesOn: false } }), "needs-you stopped");
-  assert.equal(stands({ approval: "approved", run: waiting, serial: true }), "needs-you resume", "all is answered, and this SIA carries on nothing by itself");
 });
 
 test("in progress: at work, and standing still for a while without needing anybody", () => {
@@ -105,7 +104,6 @@ const listOf = (issues, { queue = SHARED, items = {}, closing = [], live = LIVE,
     runs: runsByOrder(live),
     inbox,
     live,
-    serial: false,
   });
 const flat = (projects) => Object.fromEntries(projects.flatMap((p) => p.issues.map((i) => [i.order, `${p.id}: ${[i.stands.state, i.stands.why, ...i.stands.on].filter(Boolean).join(" ")}`])));
 const approved = (project, more = {}) => ({ approved: true, lock: { version: 1, title: "t", body: "b", ...(project ? { project } : {}) }, ...more });

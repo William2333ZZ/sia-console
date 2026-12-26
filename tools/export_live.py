@@ -185,10 +185,10 @@ TRIED_AGAIN = ("crash", "service", "github", "model")
 
 
 def carries_on(cfg, e):
-    """Whether SIA carries on the Run that this attempt_paused stopped, without a person. Only a SIA that has several Runs at a time does."""
-    parallel, by_itself = cfg.get("parallel_attempts"), cfg.get("self_resume")
-    if e.get("status") != "stopped" or not isinstance(parallel, int) or parallel < 2:
+    """Whether SIA carries on the Run that this attempt_paused stopped, without a person."""
+    if e.get("status") != "stopped":
         return False
+    by_itself = cfg.get("self_resume")
     tries = by_itself is None or (isinstance(by_itself, dict) and by_itself.get("enabled", True) is True)
     return e.get("stop_kind") in WAITED_OUT or (tries and e.get("stop_kind") in TRIED_AGAIN)
 
