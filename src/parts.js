@@ -2,7 +2,7 @@
 import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } from "./work.js";
 import { kindOf, movesOf, decidedOn, decisionOn, wayBack, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
-import { workedSoFar } from "./floor.js";
+import { roundNow } from "./floor.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -70,8 +70,10 @@ export const goalWords = (p) => (p.goal.text ? esc(p.goal.text) : p.goal.repo ? 
 // ---- Work on its way.
 /** Minutes in words: "10 s", "13 min", "1 h 40 min", "3 d". They never break over two lines. */
 export const span = (min) => (min * 60 < 1 ? "under 1 s" : min * 60 < 59.5 ? `${Math.round(min * 60)} s` : min < 59.5 ? `${Math.round(min)} min` : min < 2880 ? `${Math.floor(Math.round(min) / 60)} h${Math.round(min) % 60 ? ` ${Math.round(min) % 60} min` : ""}` : `${Math.floor(min / 1440)} d`).replaceAll(" ", "\u00a0");
-/** Whether a station has worked on something much longer than is usual there, both in minutes. */
-export const isLate = (took, usual) => Boolean(usual) && took > 2 * usual && took > usual + 2;
+/** What is usual for this time at a station. What came back is there for a repair mostly, and that is shorter. */
+export const usualFor = (step, round) => (round.after && step.again) || step;
+/** Whether it is there for longer than nine in ten were lately. Up to two minutes more than usual are not worth a word. */
+export const isLate = (step, round) => { const { usual, long } = usualFor(step, round); return long !== null && round.took > Math.max(long, usual + 2); };
 /** What a Line is called inside a sentence. Some have the word in their name already. */
 export const lineName = (l) => (/\bline\b/i.test(l.name) ? l.name : `the Line ${l.name}`);
 /** The station that reads the change, by its name when it is the only one of that kind. */
@@ -83,14 +85,19 @@ export const track = (s, i) => { const steps = progress(s, i); return !steps.len
 export const nowDoing = (s, i) => (s.settings.stopped ? "Stands still" : doingNow(s, i));
 /** Where the station is named already, only what is said of this very issue is worth its place. */
 export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
-/** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. */
+/** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. Once it is here for
+ *  longer than usual, how long that still goes on is not known, and only those after it are left to count. */
 export function timing(s, i) {
   if (s.settings.stopped) return `Goes on at ${esc(s.settings.stopped.until)}`;
   if (i.since === null) return "";
-  const [here, ...next] = stepsOf(s, i).slice(i.step).map((x) => x.usual);
-  const took = !here || next.includes(null) ? null : workedSoFar(s, i);
-  if (took === null) return `For ${age(s, i.since)}`;
-  return isLate(took, here) ? `<span class="late">Longer than usual</span>` : `About ${span(Math.max(1, Math.max(0, here - took) + next.reduce((a, b) => a + b, 0)))} left`;
+  const [here, ...next] = stepsOf(s, i).slice(i.step), round = roundNow(s, i);
+  if (round && [here, ...next].every((x) => x.usual !== null)) {
+    if (isLate(here, round)) return `<span class="late">Longer than usual</span>`;
+    const left = usualFor(here, round).usual - round.took, later = next.reduce((sum, x) => sum + x.usual, 0);
+    if (left > 0) return `About ${span(Math.max(1, left + later))} left`;
+    if (later >= 1) return `At least ${span(later)} left`;
+  }
+  return `For ${age(s, i.since)}`;
 }
 /** The copy of the project that it is worked on in. null: nobody looked yet, or it has none. */
 export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.issue === i.key) ?? null;

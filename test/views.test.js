@@ -536,7 +536,7 @@ test("the page of a Line: how it did, its last hours in words, what each station
   assert.match(says, /Stations Station At the first try Did not pass lately Implement Is at Implement Review Is at Review 0 of 2 passed Title 4 did not work, 4 min ago Title 10 sent back, 12 min ago Deliver Is at Deliver Nothing can skip it\./);
   assert.doesNotMatch(says, /Usually Not known|null/);
   const long = Array.from({ length: 8 }, (_, k) => k), asked = works(...long.map((k) => wayOf(k + 20, [`0 ${k + 100} ${k + 90} on`, `1 ${k + 90} ${k + 80} back`, `0 ${k + 80} ${k + 70} on`, `1 ${k + 70} ${k + 60} asked`, `1w ${k + 60} ${k + 20} on`, `2 ${k + 20} ${k + 19} on`], { key: null })));
-  const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10 })) })] }), "#/line/default").says;
+  const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10, long: x.own ? 0.1 : 20 })) })] }), "#/line/default").says;
   assert.match(busy, /All of the last 8 needed another try\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
 });
@@ -585,11 +585,14 @@ test("what did not pass a station lately: a Run that failed while it waited did 
 });
 
 test("how long an issue is at its station: all of it that was worked, without the wait, and late only by that", () => {
-  const steps = STEPS.map((x) => ({ ...x, usual: x.own ? 1 : 10 })), i = working(5, { step: 0, since: min(200), begun: min(200), stepSince: min(3) });
+  const steps = STEPS.map((x) => ({ ...x, usual: x.own ? 1 : 10, long: x.own ? 2 : 20, again: { usual: 2, long: 5 } })), i = working(5, { step: 0, since: min(200), begun: min(200), stepSince: min(3) });
   const page = (visits, hash) => at(stateOf({ issues: [i, queued(6)], lines: [line("default", { steps })], work: wayOf(5, visits) }), hash).says.replaceAll("\u00a0", " ");
   const asked = ["0 200 180 asked", "0w 180 3 on", "0 3 now"], quick = ["0 200 197 asked", "0w 197 3 on", "0 3 now"];
   for (const [hash, late] of [["#/line/default", /Title 5 23 min, usually 10 min/], ["#/i/#5", /Implement, now 23 min, usually 10 min/], ["#/", /Title 5 .*Longer than usual/]]) assert.match(page(asked, hash), late, hash);
-  for (const [hash, fine] of [["#/line/default", /Title 5 6 min/], ["#/i/#5", /Implement, now 6 min/], ["#/", /Title 5 .*About 15 min left/]]) { assert.match(page(quick, hash), fine, hash); assert.doesNotMatch(page(quick, hash), /usually 10 min|Longer than usual/, hash); }
+  for (const [hash, fine] of [["#/line/default", /Title 5 6 min/], ["#/i/#5", /Implement, now 6 min/], ["#/", /Title 5 .*About 15 min left/]]) { assert.match(page(quick, hash), fine, hash); assert.doesNotMatch(page(quick, hash), /usually|Longer than usual/, hash); }
+  const over = ["0 12 now"], back = ["0 90 80 on", "1 80 70 back", "0 6 now"];
+  for (const [hash, fine] of [["#/line/default", /Title 5 12 min/], ["#/i/#5", /Implement, now 12 min/], ["#/", /Title 5 .*At least 11 min left/]]) { assert.match(page(over, hash), fine, hash); assert.doesNotMatch(page(over, hash), /usually|Longer than usual/, `more than usual is not long yet: ${hash}`); }
+  for (const [hash, late] of [["#/line/default", /Title 5 .*Sent back by Review.*6 min, usually 2 min/], ["#/i/#5", /Implement, now 6 min, usually 2 min/], ["#/", /Title 5 .*Longer than usual/]]) assert.match(page(back, hash), late, `a repair is measured by repairs: ${hash}`);
 });
 
 test("a change to a Line is asked for as an issue of SIA itself; where the home has no place for that, it says so and offers nothing", () => {

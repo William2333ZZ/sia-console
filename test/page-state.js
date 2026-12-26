@@ -28,7 +28,7 @@ export const suggested = (n, i = {}) => issue(n, "suggested", { can: ["dismiss"]
 export const done = (n, i = {}) => issue(n, "done", { step: 3, doneAt: min(n), begun: min(n + 20), result: review(n).result, review: { says: null, rounds: 1 }, ...i });
 export const dropped = (n, i = {}) => issue(n, "dropped", { can: ["restore"], ...i });
 
-export const STEPS = [["implement", "Implement", false], ["review", "Review", false], ["land", "Deliver", true]].map(([id, name, own]) => ({ id, name, does: `Is at ${name}`, usual: null, own, judges: id === "review" }));
+export const STEPS = [["implement", "Implement", false], ["review", "Review", false], ["land", "Deliver", true]].map(([id, name, own]) => ({ id, name, does: `Is at ${name}`, usual: null, long: null, again: null, own, judges: id === "review" }));
 export const line = (id, more = {}) => ({ id, name: `${id} Line`, what: null, usual: null, unsure: null, steps: STEPS, ...more });
 /**
  * The way of an issue as `work` has it: "0 60 50 on" stood at the first station from 60 to 50 minutes ago and went on, "1w 50 now" waits at

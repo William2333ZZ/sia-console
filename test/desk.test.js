@@ -347,7 +347,7 @@ test("the Lines with their stations, which of them SIA runs itself, and how long
   assert.deepEqual(lines.map((l) => [l.id, l.name]), [["default", "Default Line"], ["default-own", "Default Line, SIA itself"]]);
 });
 
-test("how long a station usually takes: the middle one of the times that an issue was there, five at least", () => {
+test("how long a station usually takes: the middle one of the last times that an issue came there, five at least", () => {
   const past9 = (minutes) => `9:${String(minutes).padStart(2, "0")}`;
   const took = (n, minutes, state = "succeeded") => run(n, `#${n}`, state, [`implement 9:00 ${past9(minutes)}`, ...(state === "succeeded" ? [`review ${past9(minutes)} ${past9(minutes + 1)}`] : [])]);
   const usual = (runs) => stateOf({ live: liveOf({ runs }) }).lines[0].steps.map((s) => s.usual);
@@ -355,13 +355,23 @@ test("how long a station usually takes: the middle one of the times that an issu
   assert.deepEqual(usual(five), [10, 1, null, null]);
   assert.deepEqual(usual([...five.slice(1), took(6, 1, "failed"), took(7, 1, "stopped"), took(8, 1, "running")])[0], null, "one that failed, was stopped or goes on finished nothing");
   const parts = run(9, "#9", "succeeded", ["implement 9:00 9:20", "triage 9:20 9:21", "wait 9:21 11:00", "implement 11:00 11:02", "review 11:02 11:03", "implement 11:03 11:06", "review 11:06 11:07"]);
-  assert.equal(usual([...five.slice(0, 3), parts])[0], 9, "23 and 3: what it worked before a question belongs to what it worked after it, and the wait does not");
+  assert.equal(usual([...five, parts])[0], 11, "5, 9, 10, 11, 23, 29: what it worked before a question belongs to what it worked after it, and the wait does not");
   const asked = (n) => run(n, `#${n}`, "succeeded", ["implement 9:00 9:20", "wait 9:20 11:00", "implement 11:00 11:03", "review 11:03 11:04"]);
   assert.deepEqual(usual([1, 2, 3, 4, 5].map(asked)), [23, 1, null, null], "it worked 20 minutes, asked, and worked 3 more");
   const straightOn = (n) => run(n, `#${n}`, "succeeded", ["implement 9:00 9:20", "wait 9:20 11:00", "review 11:00 11:04"]);
   assert.deepEqual(usual([1, 2, 3, 4, 5].map(straightOn)), [20, 4, null, null], "also where the answer was all that was missing");
   const quick = (n) => ({ ...run(n, `#${n}`, "succeeded"), stations: [{ station: "check", start: at("9:00"), end: at("9:00").replace(":00+", ":10+") }] });
   assert.equal(usual([1, 2, 3, 4, 5].map(quick))[2], 0.2);
+});
+
+test("what is usual comes from the last 20 times, and what came back is measured apart: a repair is shorter", () => {
+  const clock = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`, usual = (runs) => { const [l] = stateOf({ live: liveOf({ runs }) }).lines; return { line: l.usual, ...pick(l.steps[0], "usual", "long", "again") }; };
+  const took = (minutes) => minutes.map((m, k) => run(k + 1, `#${k + 1}`, "succeeded", [`implement ${clock(k * 25)} ${clock(k * 25 + m)}`])), upTo = (n) => Array.from({ length: n }, (_, k) => k + 1);
+  assert.deepEqual(usual(took(upTo(20))), { line: 11, usual: 11, long: 18, again: null }, "nine in ten of 1 to 20 minutes did not go over 18");
+  assert.deepEqual(usual(took([24, 24, 24, 24, 24, ...upTo(20)])), { line: 11, usual: 11, long: 18, again: null }, "the five before them do not count");
+  assert.deepEqual(usual(took(upTo(20)).reverse()), usual(took(upTo(20))), "whatever the order in the data");
+  const repaired = (n) => run(n, `#${n}`, "succeeded", [`implement 9:00 9:${20 + n}`, `review 9:${20 + n} 9:30`, `implement 9:30 9:3${n}`, `review 9:3${n} 9:40`]);
+  assert.deepEqual(usual(upTo(5).map(repaired)), { line: 40, usual: 23, long: 25, again: { usual: 3, long: 5 } });
 });
 
 test("every issue has a Line that is in the state, also where its own is not known", () => {

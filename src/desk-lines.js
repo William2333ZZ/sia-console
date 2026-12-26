@@ -10,6 +10,7 @@ const USUAL_STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check"
 const MIN = 60_000;
 const NOT_A_STEP = ["wait", "triage", "pick"];
 const USUAL_FROM = 5; // with fewer, how long it usually takes is not known
+const LATELY = 20; // older times do not tell how long the work of today takes
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const orNull = (text) => text || null;
@@ -97,13 +98,24 @@ export function roundsAt(visits, k, now) {
 }
 
 const placeOf = (steps, station) => { const k = steps.findIndex((s) => s.id === station); return k < 0 ? null : k; };
-const middle = (xs) => (xs.length < USUAL_FROM ? null : xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]);
+/** How long the last ones of these took, by when they were over: the times in order, and null with too few. */
+function lately(all, took, over) {
+  const last = all.sort((a, b) => over(a) - over(b)).slice(-LATELY).map(took).sort((a, b) => a - b);
+  return last.length < USUAL_FROM ? null : last;
+}
+const middle = (xs) => xs[Math.floor(xs.length / 2)];
 
-/** How long the Runs of a Line worked, in minutes and without the waits: the middle one of those that delivered. */
+/** How long the Runs of a Line worked, in minutes and without the waits: the middle one of the last that delivered. */
 function usualOf(runs) {
-  const worked = runs.filter((r) => r.state === "succeeded" && !r.noDelivery).map((r) => r.stations.filter((s) => s.station !== "wait").map((s) => s.ms));
-  const took = middle(worked.filter((ms) => ms.length && !ms.includes(null)).map((ms) => ms.reduce((a, b) => a + b, 0)));
-  return took === null ? null : Math.max(1, Math.round(took / MIN));
+  const worked = runs.filter((r) => r.state === "succeeded" && !r.noDelivery).map((r) => ({ end: r.endMs, ms: r.stations.filter((s) => s.station !== "wait").map((s) => s.ms) }));
+  const took = lately(worked.filter(({ ms }) => ms.length && !ms.includes(null)), ({ ms }) => ms.reduce((a, b) => a + b, 0), ({ end }) => end);
+  return took && Math.max(1, Math.round(middle(took) / MIN));
+}
+
+/** What these times at a station tell: { usual, long }, in minutes. `usual` is the middle one, and nine in ten were not longer than `long`. */
+function tells(rounds) {
+  const took = lately(rounds.filter((r) => ["on", "back"].includes(r.out)), (r) => r.took, (r) => r.to), tenth = (min) => Math.round(min * 10) / 10;
+  return took && { usual: tenth(middle(took)), long: tenth(took[Math.ceil(took.length * 0.9) - 1]) };
 }
 
 /**
@@ -119,8 +131,8 @@ export function linesOf(live, vm, runs) {
   const stationsOf = (id) => (id === KERNEL_LINE ? USUAL_STATIONS : known.find((k) => k.id === id)?.l.stations ?? []);
   const lineWith = (line, stations) => {
     const mine = onLine.get(line.id) ?? [], ways = mine.map((r) => visitsOf(r, stations));
-    const usual = (k) => { const took = middle(ways.flatMap((way) => roundsAt(way, k)).filter((r) => ["on", "back"].includes(r.out)).map((r) => r.took)); return took === null ? null : Math.round(took * 10) / 10; };
-    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }, k) => ({ id, name: name.charAt(0).toUpperCase() + name.slice(1), does: orNull(does), usual: usual(k), own: who === "kernel", judges: who === "reviewer" })) };
+    const usual = (k) => { const { first = [], again = [] } = Object.groupBy(ways.flatMap((way) => roundsAt(way, k)), (r) => (r.after ? "again" : "first")); return { usual: null, long: null, ...tells(first), again: tells(again) }; };
+    return { ...line, usual: usualOf(mine), steps: stations.map(({ id, name, does, who }, k) => ({ id, name: name.charAt(0).toUpperCase() + name.slice(1), does: orNull(does), ...usual(k), own: who === "kernel", judges: who === "reviewer" })) };
   };
   return {
     all: [
