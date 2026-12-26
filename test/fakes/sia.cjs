@@ -4,13 +4,14 @@
 // `inbox --json` prints one object as SIA does (its docs/operator-guide.md): { items, decided, handed_up, approved_past_screen }, and what it advises as
 // `advice` when the script has that. A SIA from before that has none.
 // With `old: true` it is a SIA from before that: `inbox --json` is refused as argparse refuses it, and `inbox` prints `printed`.
-// `status --json` prints what goes on in the Runs at work: `at_work`, or `status` verbatim. `oldStatus: true` is a SIA from before it.
+// `status --json` prints what goes on in the Runs at work: `at_work`, and `closed_projects` when the script has that, or `status` verbatim.
+// `oldStatus: true` is a SIA from before it.
 // `changes <Run> --json` prints what `changes` has for this Run: an object, with the exit code that it ends with as `code`, or a text verbatim. It
 // has no other Run. `oldChanges: true` is a SIA from before it.
 // `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
 // The moves on an Order, the pause and an approval change the home's records as SIA's do, in its shared queue only. `oldOrders: true` is
 // a SIA from before the moves and the pause.
-// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, status, oldStatus, changes: { <Run>: answer }, oldChanges, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
+// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -68,7 +69,7 @@ else if (cmd === "inbox" && rest.join() === "--json") {
   const { items = [], decided = [], handed_up = [], approved_past_screen = [], advice } = s;
   process.stdout.write(s.json ?? JSON.stringify({ items: items.filter((it) => !done.includes(it.number)), decided, handed_up, approved_past_screen, advice }) + "\n");
 } else if (cmd === "status" && s.oldStatus) fail(`usage: sia [-h] --home HOME ...\nsia: error: unrecognized arguments: ${rest.join(" ")}`, 2);
-else if (cmd === "status" && rest.join() === "--json") process.stdout.write((s.status ?? JSON.stringify({ at_work: s.at_work ?? [] })) + "\n");
+else if (cmd === "status" && rest.join() === "--json") process.stdout.write((s.status ?? JSON.stringify({ at_work: s.at_work ?? [], closed_projects: s.closed_projects })) + "\n");
 else if (cmd === "changes" && s.oldChanges) fail("usage: sia [-h] --home HOME ...\nsia: error: argument command: invalid choice: 'changes' (choose from 'init', 'serve')", 2);
 else if (cmd === "changes" && rest.length === 2 && rest[1] === "--json") {
   const has = s.changes?.[rest[0]] ?? { code: 2, run: null, order: null, files: [], more: 0, why: `There is no Run ${rest[0]}.` }, { code = 0, ...said } = has;

@@ -36,7 +36,7 @@ export function deskReader({ lists, looks, doing = () => undefined, able = async
       lookAround(projects, live).finally(() => (next = now() + restMs));
     }
     const seen = projects.filter((id) => trees.has(id)).map((id) => [id, trees.get(id)]);
-    return desk({ issues, live, inbox, trees: Object.fromEntries(seen), pulls, home: { local: home.local, about: home.about, places, goalRepo, command: known.typed, setup: known.setup }, pause, able: can, doing: doing(known, live), visit, now: now() });
+    return desk({ issues, live, inbox, trees: Object.fromEntries(seen), pulls, home: { local: home.local, about: home.about, places, goalRepo, command: known.typed, setup: known.setup }, pause, able: can, doing: doing(known), visit, now: now() });
   }
 
   async function answer(known, { visit, have }) {

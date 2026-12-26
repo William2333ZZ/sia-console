@@ -3,7 +3,7 @@ import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
 import { findingsOf, noteOf, proposalOf, questionOf, requestOf, servesOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
-import { BLANK, HAS_ANSWERS } from "./work.js";
+import { BLANK, HAS_ANSWERS, orderOf } from "./work.js";
 import { SIA_ITSELF } from "./projects.js";
 
 const orNull = (text) => text || null;
@@ -94,12 +94,15 @@ const MOVES = {
   not_planned: ["restore"],
 };
 
+/** Of these, what SIA does not do while it takes no issues for the project. In the project's own queue it then closes and opens none either. */
+const notNow = (order) => ["accept", "retry", "first", ...(orderOf(order)?.queue ? ["drop", "dismiss", "restore"] : [])];
+
 /** The moves that this home's SIA can take on it now. Each move on an Order counts only for the text that the page shows, so without a text there is none. */
-function canDo({ stands, digest, closed }, need, partWay, able) {
+function canDo({ order, stands, digest, closed }, need, partWay, able, off) {
   const known = Boolean(digest) && !(closed && stands.state === "needs-you");
   const starts = partWay === null ? able.approve && known : able.resume;
   const ok = { accept: starts, retry: starts };
-  return [...(need?.item?.takes.length && able.answer ? ["answer"] : []), ...(MOVES[stands.why] ?? MOVES[stands.state] ?? []).filter((m) => ok[m] ?? (able.order && known))];
+  return [...(need?.item?.takes.length && able.answer ? ["answer"] : []), ...(MOVES[stands.why] ?? MOVES[stands.state] ?? []).filter((m) => (ok[m] ?? (able.order && known)) && !(off && notNow(order).includes(m)))];
 }
 
 /** The number of the Run that stands part-way, as `sia resume` takes it. null: there is none, and only a new approval starts the work. */
@@ -184,10 +187,10 @@ const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carri
 
 /**
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined. Of the whole: `runs` by id,
- * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`, and
- * nameOf(order), an Order with its title.
+ * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`,
+ * nameOf(order), an Order with its title, and `off`: SIA takes no issues for the project now.
  */
-export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf }) {
+export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf, off }) {
   const { stands } = issue;
   const run = runs.get(issue.run?.id) ?? null;
   const [state, unsure] = stateOf(issue, run, item);
@@ -220,11 +223,11 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     since: since ?? null,
     begun: run?.startMs ?? null,
     doneAt,
-    can: canDo(issue, need, partWay, able),
+    can: canDo(issue, need, partWay, able, off),
     digest: issue.digest ?? null,
     partWay,
     need,
-    waitsFor: item ? null : waitsFor(stands, nameOf),
+    waitsFor: item ? null : off && state === "queued" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
     unsure,
     from,
     ask: issue.body,

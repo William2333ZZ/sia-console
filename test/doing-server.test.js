@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { doingReader } from "../server/doing.js";
 import { put, tempDir } from "./start.js";
 
-const LIVE = { runs: [{ id: "a-0001", state: "running" }] };
 const STEP = { does: "reads", about: ["src/app.js"], at: 1000.25 };
 const NEWS = { steps: 3, going: [STEP], last: [], since: null, todo: [] };
-const answer = (now = NEWS) => JSON.stringify({ at_work: [{ run: "a-0001", station: "Implement", now }] });
+const answer = (now = NEWS, more = {}) => JSON.stringify({ at_work: [{ run: "a-0001", station: "Implement", now }], ...more });
+const PUBLIC = { name: "my-app", repo: "someone/my-app", since: 1798284401.17, why: "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing. If everyone may read what SIA writes there, say so with `sia project public my-app yes`", settled_by: "sia project public my-app yes" };
+const SILENT = { name: "other", repo: "someone/other", since: 1798284500, why: "Cannot find out whether someone/other is private. It timed out, so SIA writes nothing there for now", settled_by: "" };
+const CLOSED = [{ name: "my-app", repo: "someone/my-app", since: 1798284401170, why: "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing.", settledBy: "project public my-app yes" }];
 const settled = () => new Promise((ok) => setImmediate(ok));
 
 /** The reader with a `sia` that answers when the test says so, and with a time of its own in seconds. */
@@ -21,7 +23,7 @@ function reader() {
   const read = doingReader({ home: root, env: {}, now: () => clock * 1000, run: ({ args }) => new Promise((ok, fail) => { asked.push(args.join(" ")); release = { ok, fail }; }) });
   return {
     asked,
-    read: ({ live = LIVE, setup = null } = {}) => read({ sia: bin, setup }, live),
+    read: ({ setup = null } = {}) => read({ sia: bin, setup }),
     says: (out) => (release.ok(out), settled()),
     fails: (code) => (release.fail(Object.assign(new Error("it failed"), { code })), settled()),
     pass: (seconds) => (clock += seconds),
@@ -31,9 +33,9 @@ function reader() {
 
 test("it waits for nobody: what was heard last is there at once, and the next answer is there for the next read", async () => {
   const r = reader();
-  assert.deepEqual(r.read(), { at: null, runs: {} });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [] });
   await r.says(answer());
-  assert.deepEqual(r.read(), { at: 100_000, runs: { "a-0001": { steps: 3, going: [{ does: "reads", about: ["src/app.js"], at: 1_000_250 }], last: [], since: null, todo: [] } } });
+  assert.deepEqual(r.read(), { at: 100_000, runs: { "a-0001": { steps: 3, going: [{ does: "reads", about: ["src/app.js"], at: 1_000_250 }], last: [], since: null, todo: [] } }, closed: [] });
   assert.deepEqual(r.asked, ["status --json"]);
 });
 
@@ -52,9 +54,8 @@ test("it asks at most every ten seconds, and never twice at once", async () => {
   assert.equal(r.asked.length, 2, "the second one still runs");
 });
 
-test("it asks nothing while no Run is at work, nothing is known of the Runs, or the home is not set up", () => {
+test("it asks nothing while the home is not set up", () => {
   const r = reader();
-  for (const live of [null, {}, { runs: [] }, { runs: [{ id: "a-0001", state: "waiting" }, { id: "a-0002", state: "succeeded" }] }]) r.read({ live });
   r.read({ setup: { text: "It lacks a folder." } });
   assert.deepEqual(r.asked, []);
 });
@@ -64,7 +65,7 @@ test("a SIA that does not know the command is asked once, and again when another
   r.read();
   await r.fails(2);
   r.pass(3600);
-  assert.deepEqual(r.read(), { at: null, runs: {} });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [] });
   assert.equal(r.asked.length, 1);
   r.anotherKernel();
   r.read();
@@ -79,7 +80,7 @@ test("what went wrong once is asked again after the rest, and nothing old is sho
   r.pass(10);
   r.read();
   await r.fails(1);
-  assert.deepEqual(r.read(), { at: null, runs: {} });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [] });
   r.pass(10);
   r.read();
   await r.says(answer());
@@ -91,9 +92,34 @@ test("what was heard longer than half a minute ago is not what goes on now", asy
   r.read();
   await r.says(answer());
   r.pass(29);
-  assert.equal(r.read({ live: null }).at, 100_000);
+  assert.equal(r.read().at, 100_000);
   r.pass(1);
   assert.equal(r.read().at, null);
+});
+
+test("the projects of which SIA takes no issues: since when, why, and the command that ends it, which the reason does not tell a second time", async () => {
+  const r = reader();
+  r.read();
+  await r.says(answer(null, { closed_projects: [PUBLIC, SILENT] }));
+  assert.deepEqual(r.read().closed, [...CLOSED, { name: "other", repo: "someone/other", since: 1798284500000, why: SILENT.why, settledBy: "" }]);
+  r.pass(10);
+  r.read();
+  await r.says(answer(null, { closed_projects: [] }));
+  assert.deepEqual(r.read().closed, []);
+});
+
+test("that a project is closed holds until SIA says otherwise: not for a while alone, and not when it cannot answer once", async () => {
+  const r = reader();
+  r.read();
+  await r.says(answer(null, { closed_projects: [PUBLIC] }));
+  r.pass(3600);
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: CLOSED });
+  await r.fails(1);
+  assert.deepEqual(r.read().closed, CLOSED);
+  r.pass(10);
+  r.read();
+  await r.fails(2);
+  assert.deepEqual(r.read().closed, [], "a SIA that does not know the command says nothing of it");
 });
 
 test("a Run of which nothing is known is left out, a new word stands for something else, and a list without its state is for later", async () => {
@@ -110,10 +136,11 @@ test("a Run of which nothing is known is left out, a new word stands for somethi
 
 test("an answer that it cannot read is no news", async () => {
   const { going, ...without } = NEWS;
-  for (const out of ["", "a-0001 implement", "null", "[]", "{}", JSON.stringify({ at_work: [{ run: 1, now: null }] }), answer(without), answer({ ...NEWS, going: [{ ...STEP, about: "src/app.js" }] }), answer({ ...NEWS, since: "10:00" })]) {
+  for (const out of ["", "a-0001 implement", "null", "[]", "{}", JSON.stringify({ at_work: [{ run: 1, now: null }] }), answer(without), answer({ ...NEWS, going: [{ ...STEP, about: "src/app.js" }] }), answer({ ...NEWS, since: "10:00" }),
+    ...[{ since: null }, { since: "4 days" }, { why: undefined }, { settled_by: undefined }, { settled_by: null }, { settled_by: "rm -r ~" }].map((wrong) => answer(null, { closed_projects: [{ ...PUBLIC, ...wrong }] })), answer(null, { closed_projects: null })]) {
     const r = reader();
     r.read();
     await r.says(out);
-    assert.deepEqual(r.read(), { at: null, runs: {} }, out);
+    assert.deepEqual(r.read(), { at: null, runs: {}, closed: [] }, out);
   }
 });

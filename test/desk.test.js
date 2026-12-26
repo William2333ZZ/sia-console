@@ -84,9 +84,9 @@ test("one at work: its station, since when, and what it changed so far", () => {
 test("what goes on now stands under the key of its issue, and only for one that is in work and was at this station when SIA was asked", () => {
   const live = liveOf({ runs: [run(1, "#1", "running", ["implement 11:00 11:40", "review 11:40"]), run(2, "#2", "waiting", ["implement 11:00 11:10", "wait 11:10"]), run(3, "#3", "running", ["implement 11:20"]), run(4, "#4", "succeeded", ["implement 9:00 9:10"])] });
   const news = (steps) => ({ steps, going: [], last: [], since: null, todo: [] }), runs = { "a-0001": news(1), "a-0002": news(2), "a-0003": news(3), "a-0004": news(4), "a-0009": news(9) };
-  const here = (doing) => stateOf({ issues: [issue(1), issue(2), issue(3), issue(4)], approvals: approve(1, 2, 3, 4), live, inbox: { items: [item(14, { run: "a-0002", order: "#2" })] }, doing }).here;
-  assert.deepEqual(here({ at: ms("11:59"), runs }), { "#1": news(1), "#3": news(3) });
-  assert.deepEqual(here({ at: ms("11:30"), runs }), { "#3": news(3) }, "#1 was at the station before then");
+  const here = (at) => stateOf({ issues: [issue(1), issue(2), issue(3), issue(4)], approvals: approve(1, 2, 3, 4), live, inbox: { items: [item(14, { run: "a-0002", order: "#2" })] }, doing: at && { at, runs, closed: [] } }).here;
+  assert.deepEqual(here(ms("11:59")), { "#1": news(1), "#3": news(3) });
+  assert.deepEqual(here(ms("11:30")), { "#3": news(3) }, "#1 was at the station before then");
   assert.deepEqual(here(undefined), {});
 });
 
@@ -351,7 +351,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   assert.deepEqual(s.projects[0], {
     id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
-    outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, can: ["ask", "unpause"],
+    outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
   assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, repo: null, groups: null, conditions: null }, worktrees: null, can: ["unpause"] });
   const levels = (over) => stateOf({ live: liveOf({ lines: over && [line(over), line({ agencies: ["sia"], delivers: "version", picks: true, kernel_approves: true })] }) }).projects.map((p) => [p.autopilot, p.merges]);
@@ -584,4 +584,29 @@ test("work goes on being shown while GitHub has not answered yet", () => {
     { key: "#9", label: "#9", project: "my-app", title: "Title #9", url: null, state: "needs", ask: null, since: ms("9:00") },
   ]);
   assert.deepEqual([s.projects[0].outside, s.projects[0].whole, s.trouble.map((t) => [t.text, t.soon])], [null, null, [["Reading the issues of my-app and SIA itself…", true]]]);
+});
+
+const CLOSED = { name: "my-app", repo: "someone/my-app", since: ms("9:00"), why: "Everyone could read it.", settledBy: "project public my-app yes" };
+/** What can be done while SIA takes no issues for my-app, or takes them. One approved, two suggested, one in work, one that failed, one that stopped, one dropped. */
+const moves = (name, closed) => {
+  const own = name === "my-app", label = (n) => `${own ? "my-app" : ""}#${n}`, runs = [run(4, label(4), "running", ["implement 11:50"]), run(5, label(5), "failed", ["implement 11:00 11:20"]), run(6, label(6), "stopped", ["implement 11:00 11:20"])];
+  const s = stateOf({ able: ALL, queue: { name, projects: own ? ["my-app"] : ["my-app", "sia"] }, live: liveOf({ runs }), issues: [issue(1), issue(2), issue(3), issue(4), issue(5), issue(6), issue(7, { state: "closed", closed_at: at("9:00"), state_reason: "not_planned" })], approvals: approve(1, 2, 4, 6), doing: { at: NOW, runs: {}, closed: closed ? [CLOSED] : [] } });
+  return { s, can: Object.fromEntries(s.issues.map((i) => [i.key.replace("my-app", ""), i.can.join(" ")])), waits: s.issues.filter((i) => i.waitsFor).map((i) => i.waitsFor) };
+};
+
+test("a project of which SIA takes no issues says so, and what SIA would refuse there is in no can", () => {
+  const { s } = moves("sia", true);
+  assert.deepEqual(s.projects.map((p) => [p.id, p.closed, p.can.includes("ask"), p.can.includes("later")]), [["my-app", { since: ms("9:00"), repo: "someone/my-app", why: "Everyone could read it.", settledBy: "project public my-app yes" }, true, false], ["sia", null, false, false]]);
+  assert.equal(moves("sia", false).s.projects[0].closed, null);
+  const open = { "#1": "drop hold first", "#2": "drop hold first", "#3": "accept dismiss", "#4": "drop hold", "#5": "retry drop", "#6": "retry drop", "#7": "restore" };
+  assert.deepEqual(moves("sia", false).can, open);
+  assert.deepEqual(moves("sia", true).can, { "#1": "drop hold", "#2": "drop hold", "#3": "dismiss", "#4": "drop hold", "#5": "drop", "#6": "drop", "#7": "restore" });
+  assert.deepEqual(moves("my-app", false).can, open);
+  assert.deepEqual(moves("my-app", true).can, { "#1": "hold", "#2": "hold", "#3": "", "#4": "hold", "#5": "", "#6": "", "#7": "" }, "SIA closes and opens nothing in the project's own queue then");
+  assert.deepEqual([moves("sia", false).waits, moves("sia", true).waits], [[], Array(2).fill("Waits until SIA takes issues for my-app again")]);
+});
+
+test("an approved issue of a closed project comes after all that SIA can take, also when it waited for another one already", () => {
+  const s = stateOf({ issues: [issue(1), issue(2, { labels: [] }), issue(3, { blocked_by: [2] })], approvals: { ...approve(1, 3), 2: { approved: true, lock: { locked_at: at("8:15") } } }, doing: { at: NOW, runs: {}, closed: [CLOSED] } });
+  assert.deepEqual(["#1", "#2", "#3"].map((k) => [by(s, k).project, by(s, k).rank, by(s, k).waitsFor]), [["my-app", 2, "Waits until SIA takes issues for my-app again"], ["sia", 1, null], ["my-app", 3, "Waits until SIA takes issues for my-app again"]]);
 });
