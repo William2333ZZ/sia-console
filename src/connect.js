@@ -102,9 +102,9 @@ function asks(s, ui, c) {
   return c.said.needs === "terminal" ? [inside, ""] : [`${which(c)}${inside}${rewrites(c)}`, `${other(c)}${foot}`];
 }
 
-/** A note of SIA's. A command in it has a line of its own that begins with four spaces, and is read and copied as one. */
+/** A note of SIA's, as a whole sentence. A command in it has a line of its own that begins with four spaces, and is read and copied as one. */
 const COMMAND = /\n {4}(.+)/;
-const note = (text, look = ` class="note"`) => text.split(COMMAND).map((x, k) => (k % 2 ? typed(x) : x.trim() && `<p${look}>${inline(x.trim())}</p>`)).join("");
+const note = (text, look = ` class="note"`) => (/[.!?:]$|\n/.test(text) ? text : `${text}.`).split(COMMAND).map((x, k) => (k % 2 ? typed(x) : x.trim() && `<p${look}>${inline(x.trim())}</p>`)).join("");
 const open = (c, kind = "solid") => button(`Open ${nameOf(c)}`, "connectOpen", { kind });
 function plan(s, ui, c) {
   const { steps } = c.said, dots = (xs) => `<ul class="dots">${xs.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>`, texts = (xs) => xs.map((x) => x.text);
@@ -132,7 +132,7 @@ function tries(s, ui, c) {
   if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
   const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && (lost || (!onGitHub(s) && notes.length > 0)); // what SIA notes can be that the folder is gone
   const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(s);
-  return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${notes.map((x) => note(/[.!?:]$|\n/.test(x) ? x : `${x}.`, "")).join("")}<p>${how}</p></div>`,
+  return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${notes.map((x) => note(x, "")).join("")}<p>${how}</p></div>`,
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];
 }
 

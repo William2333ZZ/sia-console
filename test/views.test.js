@@ -218,6 +218,8 @@ test("the plan says what SIA changes, what is so already and where to take it ba
   assert.deepEqual(solid, ["Connect"]);
   assert.match(connectAt({ ...c, gave: { ...c.gave, check: "npm ci && npm test" }, tries: true }).says, /own copy of the project Then it runs npm ci && npm test once in its copy, to see whether that passes Change/, "the plan is whole");
   assert.doesNotMatch(says, /Then it runs/, "this SIA cannot try them");
+  const aside = { ...WILL[1], text: "SIA works on main, and takes only what your main has", note: true };
+  assert.match(connectAt(heard(FOLDER, SAID({ steps: [...WILL, aside] }))).says, /git pull Copy SIA works on main, and takes only what your main has\. You can take/, "SIA writes a note without its full stop");
   assert.match(connectAt(c).html, /<p class="sr" role="status" data-key="tells">SIA has a plan\. Nothing was changed yet\./);
   const typo = connectAt({ ...c, gave: { name: "app-2", check: "npm tset", same: false } });
   assert.match(typo.says, /own copy of the project Change the Command Change the Name SIA's copy is older/);

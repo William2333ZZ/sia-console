@@ -253,6 +253,7 @@ test("the state says what a project was connected from and the command that test
   assert.deepEqual(await of({ folder: FOLDER, check: ["npm", "test", "--", "a b"] }), [FOLDER, "npm test -- 'a b'"]);
   assert.deepEqual(await of({ check: ["sh", "-c", "npm ci && npm test"] }), ["local/my-app", "npm ci && npm test"], "SIA can be asked by the name when it knows no folder");
   assert.deepEqual(await of({ check: ["sh", "-c", "npm test; true"] }), ["local/my-app", "sh -c 'npm test; true'"], "what hides a failure keeps the shell that was written");
+  assert.deepEqual(await of({ check: ["sh", "-c", "npm test &> log"] }), ["local/my-app", "sh -c 'npm test &> log'"], "so does this, which a plain sh takes for & and >");
   assert.deepEqual(await of({ repo: "me/my-app" }), [null, null]);
   assert.deepEqual(await of({ repo: "ann/my-app", check: ["make"], folder: FOLDER }, { github: { kind: "gh", repo: "ann/orders" } }), ["ann/my-app", "make"]);
 });

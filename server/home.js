@@ -10,7 +10,7 @@ const repoOf = (v) => (typeof v === "string" && REPO.test(v) ? v : null);
 const textOr = (v, other) => (typeof v === "string" && v.trim() ? v.trim() : other);
 export const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-const HIDES_A_FAILURE = /\|\|?|;|\n|(?<![&<>])&(?![&>])/, QUOTED = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/gs;
+const HIDES_A_FAILURE = /\|\|?|;|\n|(?<![&<>])&>?(?!&)/, QUOTED = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/gs;
 /** The command that tests a project, as a person types it. SIA keeps it in words, and one that needs a shell as what that shell gets (its kernel/project_tree.py). */
 function commandOf(check) {
   if (!Array.isArray(check) || !check.length || !check.every((word) => typeof word === "string")) return null;
