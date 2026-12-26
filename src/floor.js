@@ -74,10 +74,10 @@ export function wayOf(s, i) {
   return !visits.length ? [] : progress(s, i).map((x, k) => { const rounds = roundsAt(visits, k, s.now); return { ...x, state: i.step === null && rounds.at(-1)?.out === "on" ? "done" : x.state, rounds }; });
 }
 
-/** How many minutes the station that an issue is at has worked on it so far. null: it stands still there, or nothing of it is on record. */
-export function workedSoFar(s, i) {
+/** The time that goes on at the station that an issue is at, as roundsAt() gives it. null: it stands still there, or nothing of it is on record. */
+export function roundNow(s, i) {
   const now = wayOf(s, i)[i.step]?.rounds.at(-1);
-  return now && now.to === null && !now.asked ? now.took : null;
+  return now && now.to === null && !now.asked ? now : null;
 }
 
 const ENOUGH = 5; // fewer do not tell what is usual

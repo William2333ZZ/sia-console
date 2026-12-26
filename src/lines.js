@@ -1,7 +1,7 @@
 // The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
 import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsOut, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
-import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, isLate } from "./parts.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, usualFor, isLate } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
 import { NO_LINE, redoneAfter } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -39,8 +39,8 @@ function standing(c, { i, at, k, round }) {
     const time = age(s, i.since), word = (t) => small(`${icon(kindOf(i))}<span><b>${wordOf(i)}</b>${t ? `, ${t}` : ""}</span>`, `lamp-word k-${kindOf(i)}`);
     return { says: who ? word("") + last(time) : word(time), short: word(time) };
   }
-  const { took, after } = round ?? {}, usual = l.steps[k]?.usual, slow = isLate(took, usual), by = after ? esc(cameBack(l, after)) : "", doing = inline(reports(s, i));
-  const time = !at || at.idle ? "" : took < 1 ? "just arrived" : slow ? `<b>${span(took)}, usually ${span(usual)}</b>` : span(took);
+  const { took, after } = round ?? {}, step = l.steps[k], slow = Boolean(round && step) && isLate(step, round), by = after ? esc(cameBack(l, after)) : "", doing = inline(reports(s, i));
+  const time = !at || at.idle ? "" : took < 1 ? "just arrived" : slow ? `<b>${span(took)}, usually ${span(usualFor(step, round).usual)}</b>` : span(took);
   const sent = by && small(`${icon("sent")}<span><b>${by}</b>${after.why ? `: ${inline(after.why)}` : ""}</span>`, "sent");
   return {
     says: sent + (who ? small(doing) + last(time) : small([doing, time].filter(Boolean).join(", "))),
