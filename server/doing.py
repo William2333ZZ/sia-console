@@ -1,6 +1,6 @@
-"""What goes on at the stations right now, the projects of which SIA takes no issues, the ones whose tests did not pass yet, the finished work that is not
-in the person's folder yet, and the programs that get no new work, from `sia status --json`. SIA takes the first out of what its programs print, and that takes a while. So it is asked when the server
-starts, and then beside the answer to a page, which gets what was heard last."""
+"""What goes on at the stations right now, the projects of which SIA takes no issues, what came of the tests of the others, the finished work that is not
+in the person's folder yet, and the programs that get no new work, from `sia status --json`. SIA takes the first out of what its programs print, and that
+takes a while. So it is asked when the server starts, and then beside the answer to a page, which gets what was heard last."""
 import math
 import re
 import time

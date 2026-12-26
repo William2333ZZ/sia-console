@@ -1,7 +1,7 @@
 // What the server does when a person connects a project on the page. `sia`, `gh` and the window for choosing a folder are stand-ins.
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
 import { request, stateOn } from "./request.js";
@@ -281,6 +281,15 @@ test("finished work comes into the person's folder with one request, and the sta
   assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, says: `${FOLDER} has everything already.` });
 });
 
+test("after a request about a project the page's server looks at the folders again at once, and not after their rest", async () => {
+  const folder = join(tempDir(), "app"), s = await boot({ config: { ...CONNECTED, projects: { "my-app": { ...CONNECTED.projects["my-app"], folder } } } });
+  const says = async (gone) => { for (const end = Date.now() + 8000; (await s.desk()).projects.find((p) => p.id === "my-app").folderGone !== gone; await new Promise((ok) => setTimeout(ok, 100))) assert.ok(Date.now() < end, `not ${gone}`); };
+  await says(true);
+  mkdirSync(folder);
+  await s.post("try", { name: "my-app" });
+  await says(false);
+});
+
 test("why it cannot come in is said in SIA's words, an older SIA is told apart, and what is not known is not called a failure", async () => {
   const no = "Your folder has changes that you did not commit. Commit them first:\n    git -C '/Users/ann/My App' commit -a";
   sia({ bring: { "my-app": { runs: ["a-0001"], no } } });
@@ -292,6 +301,8 @@ test("why it cannot come in is said in SIA's words, an older SIA is told apart, 
   assert.deepEqual(await bring(), { status: 502, error: "OSError: broken.", unsure: true });
   sia({ delayMs: { project: 3000 } });
   assert.deepEqual(await bring(), { status: 504, error: "SIA did not answer in time.", unsure: true });
+  sia({ bring: { "my-app": { runs: ["a-0001"], no } }, stays: 3000 });
+  assert.deepEqual(await bring(), { status: 504, error: "SIA did not answer in time.", unsure: true }, "also when it said something and did not end");
   const before = asked().length;
   for (const name of [undefined, "", "sia", "other", "--help", ["my-app"]]) assert.equal((await s.post("bring", { name })).status, 409, String(name));
   assert.equal(asked().length, before);

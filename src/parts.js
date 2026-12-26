@@ -243,7 +243,7 @@ export function folderCard(p) {
   return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>${unknown ? "So nobody can tell which finished work is there. " : ""}${more}</p>${actsOf(chooseFolder(p))}</div></section>`;
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
-export const closedNote = (p, words = p.connected === false ? "It is not connected any more." : "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;
+export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;
 
 // ---- Rows. An issue looks the same in every list: its shape, its title, what matters in its state, and what can be done.
 /** What became of the person's last move on it, when SIA did not get it, or nobody knows. */

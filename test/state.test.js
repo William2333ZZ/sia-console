@@ -26,6 +26,13 @@ test("the parts of a home make its whole state", () => {
   assert.deepEqual(state.home, { command: "sia --home /h", setup: null, local: true, chooser: true, viewOnly: null });
 });
 
+test("a project that was taken off stands after the ones that SIA works on, with what is left of it", () => {
+  const { queues: [queue], ...home } = PARTS.home.value, off = { ...home, about: {}, queues: [{ ...queue, projects: ["sia"], registered: [] }] };
+  const state = of({ home: part(off), live: part({ ...PARTS.live.value, runs: [], orders: [] }), "approvals:sia": part({ items: {}, closing: [] }), doing: part({ runs: {}, closed: [], bring: [] }) });
+  assert.deepEqual(state.projects.map((p) => [p.id, p.connected, p.bring]), [["sia", true, null], ["my-app", false, null]]);
+  assert.deepEqual(state.issues.map((i) => [i.key, i.project, i.inFolder]), [["#2", "my-app", null]]);
+});
+
 test("what could not be read is said with since when, and what was known of it before stays, except for the inbox", () => {
   const tree = { runs: [], own: { folder: "/me/my-app", problem: null, more: 0, trees: [] } }, error = "git is not there";
   const never = of({ "folders:my-app": part(null, { at: null, error }) }), again = of({ "folders:my-app": part(tree, { at: NOW - 5000, error }) });

@@ -27,6 +27,7 @@
 // `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, clash, command, no, takes }, and it is gone from
 // `to_bring_in` of `status --json` then. With `clash`, or with `no`, SIA's words on why it cannot, nothing changes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA from before both, and from
 // before `tests_passed`, the projects whose last try passed, with when.
+// `stays: <ms>` keeps `try`, `bring` and `remove` from ending so long after what they print.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
@@ -209,6 +210,7 @@ else if (cmd === "project" && ((["try", "bring"].includes(rest[0]) && rest.lengt
   const [said, code] = { try: tryOnce, bring: bringIn, remove: removeProject }[rest[0]](rest[1]);
   process.stdout.write(`${said}\n`);
   process.exitCode = code;
+  if (s.stays) setTimeout(() => {}, s.stays);
 } else if (cmd === "answer" && rest.length === 2) handle("answered");
 else if (cmd === "accept" && (rest.length === 1 || rest.length === 2)) handle("approved");
 else if (cmd === "reject" && rest.length === 2) handle("not approved");
