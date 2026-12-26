@@ -65,7 +65,9 @@ advises nothing, and then there is no such button.
 **Connect a Project…**, on the empty page and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
 keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
 changes nothing before you click "Connect". After that it tries your tests once, which uses none of your plan, and says whether they
-pass. An older SIA cannot connect a project from here. The page then shows the command to type.
+pass. When they do not, the page of the project keeps what SIA found. Repair the project, commit it, and click "Try Again". **Take It
+Off SIA…**, on the same page, is the way back, and deletes nothing. An older SIA cannot connect a project from here. The page then
+shows the command to type.
 
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
@@ -83,7 +85,7 @@ It can, for a click or a key of yours:
 - answer SIA's questions, and accept or reject what it asks you to approve;
 - put an issue first, keep it for later, drop it, or bring it back;
 - resume a Run that stands still, pause SIA, stop it, and start it again in the background;
-- connect a project that you name;
+- connect a project that you name, try its tests, and take it off again;
 - file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
 A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause, start or connect.

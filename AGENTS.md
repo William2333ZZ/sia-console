@@ -58,12 +58,14 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    approves nothing, and SIA itself refuses it after an emergency stop.
 4. **"Connect a Project…"** ([how](docs/design.md#connecting-a-project)): `onboard()` in `src/waiting.js` has the command, and
    `server/connect.js` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
-   writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time.
+   writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time, and again
+   when the person clicks "Try Again".
+5. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
   on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console
-  changes the Kernel's config only by connecting a project that the person named, and by nothing else. It never changes limits,
-  credentials or a repository's visibility.
+  changes the Kernel's config only by connecting a project that the person named and by taking one off that they clicked on, and
+  by nothing else. It never changes limits, credentials or a repository's visibility.
 - The inbox comes from `sia inbox --json` (`server/inbox.js`); never parse printed text.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
   leader escaped, inside `<context>`.

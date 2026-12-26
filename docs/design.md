@@ -64,8 +64,8 @@ also ends by itself, in the same way, after a day without a request that has the
 ## What a home says
 
 `server/home.js` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
-console never writes in a home; `sia` does, and [connecting a project](#connecting-a-project) is the only thing that the page has it
-change in the config.
+console never writes in a home; `sia` does, and [connecting a project and taking one off](#connecting-a-project) is the only thing
+that the page has it change in the config.
 
 | Question | Answer in the home |
 |---|---|
@@ -472,7 +472,10 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "now": 0,
   "projects": [{
     "id": "my-app", "name": "my-app", "what": null,
-    "folder": "…", "branch": "main", "repo": null, "tests": null,   // folder: the person's own; null until the first look, or not recorded
+    "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
+    "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
+    "tests": null,                      // { trying, passed, says, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
+                                        // this SIA does not say
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
     "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
@@ -484,7 +487,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it
     "closed": null,                     // { since, repo, why, settledBy }: SIA takes no issues for it ("Projects that SIA takes no issues for"). null:
                                         // it does, or this SIA does not say
-    "can": ["ask", "pause", "unpause"]  // "later" as well where asking starts the work, so that keeping it for later is a choice
+    "can": ["ask", "pause", "unpause", "connect"]   // "later" as well where asking starts the work, so that keeping it for later is a choice
   }],
   "issues": [{
     "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
@@ -642,6 +645,23 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
   `src/buttons.js` keeps back the commands that would say yes, and the yes to an item that starts work. A no, `hold` and an answer to a Run stay.
 - An approved issue of such a project has the reason as `waitsFor`, so it comes after all that SIA can take.
 
+### The tests of a project
+
+SIA merges nothing for a project until it has seen its tests pass. The same answer of `sia status --json` lists the projects where it has not, as
+`tests_to_pass`:
+
+```jsonc
+[{ "name": "my-app", "passed": false, "says": "It did not pass: exit code 1. Its last lines:\n…", "at": 1798305790.4 }]    // at: in seconds
+```
+
+- `passed: false`: they did not pass when SIA tried them. `passed: null`: nobody knows, and `says` has why. With `says: ""` nobody has tried them yet.
+- **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. A project that is not in the
+  list has no card, and with a SIA that has no such list no project has one.
+- The server knows which tries go on (`trying`). It asks SIA for the list again right after a try, a "Connect" or a project that was taken off
+  (`again()` in `server/doing.js`), so the page has it with the answer.
+- Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
+  own page.
+
 ### What a finished change holds
 
 The state names the Run (`changedBy`), and `POST /api/changes` with `{"run": "a-0034"}` tells what it changed. `server/changes.js` asks
@@ -782,18 +802,24 @@ Once a project is connected, SIA can try its tests once, on its own copy and wit
 sia project try <name> --json
 
 { "passed": true,                       // null: nobody knows
-  "says": "…" }                         // why not, in SIA's words, or ""
+  "says": "…",                          // what they printed last, or why nobody knows
+  "notes": ["…"] }                      // what SIA took from the person's folder first, or why it took nothing. An older SIA has none
 ```
 
-An older SIA does not know that command. The server sees it by `sia project try --help`, and the page then says nothing about tests.
+It takes the newest commits by itself, so after a repair nothing is connected again. An older SIA does not know that command. The server sees it by
+`sia project try --help`, and the page then says nothing about tests.
+
+`sia project remove <name>` takes a project off. It deletes nothing. It ends with 0 and says what stays, and with 2 and the reason while an Order of the
+project is approved or at work. An older SIA ends with 2 too, and says on its error output that it does not know the command.
 
 | Request | Body | Answer |
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
-| `/api/connect/repositories` | | `{ repositories: [{ name, private, changed }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the connected and the archived ones and the one that holds SIA's own issues |
-| `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said }`, SIA's object. It runs with `--dry-run` and changes nothing |
-| `/api/connect` | the same with `steps` | `{ said, tries }` once the project is connected. `tries`: SIA can try its tests |
-| `/api/connect/try` | `{ name }` | `{ passed, says }`. Only for a project of the home. After five minutes the server ends it, and `passed` is null |
+| `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
+| `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
+| `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
+| `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
+| `/api/connect/remove` | `{ name }` | `{ result }`, what SIA says once it took the project off |
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
   is connected: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
@@ -802,19 +828,29 @@ An older SIA does not know that command. The server sees it by `sia project try 
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
   nothing is connected (409), and the page gets the new steps.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
-  commands of [the moves](#moves) do not wait for either, and nothing waits for a try.
+  commands of [the moves](#moves) do not wait for either, and nothing waits for a try. Taking one off waits like a look.
+- **A try belongs to the server and not to the page that asked.** Right after connecting the server begins it by itself, so a page that is
+  loaded again loses nothing. There is one for a project at a time, and whoever asks meanwhile gets the end of that one. No request waits
+  longer than 20 seconds, because some browsers give up on one that says nothing. The page then asks again with `goesOn`, which never
+  begins another try. SIA has its own limit for the tests; the server stops only one that has no end after an hour.
 - After a window that did not open, `home.chooser` is false until the server starts again.
 - SIA gets a minute to look and five to connect. When it takes longer, the answer is 504, and whether the project is connected is not known.
 
-The page has one value for where this stands, `ui.connect`, and no flag beside it. Nothing of it is kept on disk:
+The page has one value for each project for where this stands, in `ui.connects`: under `""` for the next one, and under its name for one that SIA
+works on. So what somebody wrote for one project never takes the place of what they wrote for another. `ui.which` is the one that the sheet
+shows, and `ui.connect` its value. There is no flag beside it, and nothing of it is kept on disk:
 
 ```js
 null | {
+  of: "",                                           // the project's name once SIA works on it
   target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
   gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
+  keeps: false,                                     // SIA keeps the command that it has: only its folder is another one
   at: "plan",                                       // choose | looks | asks | refuses | plan | connects | tries
   said: null | { … },                               // SIA's object for exactly this target and these answers
-  tried: null | { check, passed, says } }           // what came of the tests with this command, once SIA tried them
+  tries: true,                                      // SIA can try its tests, so the plan names that too
+  tried: null | { passed, says, notes },            // what came of the tests, once SIA tried them
+  fresh: false }                                    // it was connected just now, and the sheet says so
 ```
 
 `src/connect.js` has the steps from one value to the next and what each one looks like.
@@ -822,17 +858,20 @@ null | {
 - Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
   comes, the answer is dropped.
 - `home.local` decides between a folder and a repository, and `home.chooser` between the window and a field for the path.
-- `refuses` is `asks` once more: SIA said why what the person gave does not do, and the field has it still. From the plan "Change the
-  Command" and "Change the Name" lead back to `asks`.
+- `refuses` is `asks` once more: SIA said why what the person gave does not do, and the field has it still. From the plan and from every
+  refusal "Change the Command" and "Change the Name" lead back to `asks`.
 - For `needs: "commit"` the page shows the line to type, and "Look Again".
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
-- `needs: "public"` has no button. The page shows the whole command with `--public`, and the person types it.
+- `needs: "public"` has no button that says the word. The page shows the whole command with `--public`, and the person types it. The page
+  goes on by itself once SIA takes issues for that repository, and "Look Again" is for one that was made private.
 - Closing the sheet loses nothing. The next project begins anew once SIA works on this one, or only a terminal can go on.
 - After "Connect" the page reads the home again and stands at `tries`: `tried` is null while SIA tries the tests. "Open my-app" is there at
   once. Whoever left the sheet hears by a notice what became of it. With a SIA that cannot try them the project's own page opens instead.
-- When the tests did not pass, the field with the command stands there. A changed one goes the same way, by `looks` and `plan`, keeps
-  `tried` until it is changed, and is tried again. Its button is "Change It". `ui.failing` keeps the last such value for each project, so its
-  own page leads back there with "Change the Command…". A new load of the page forgets it.
+- When the tests did not pass, "Try Again" tries once more and asks nothing. `notes` stand there too, because one of them can be why a
+  repair did not arrive. "Change the Command…" goes by `asks`, `looks` and `plan`, and its button is "Change It". "Choose Its Folder…" asks
+  SIA with the new folder, and since the project is connected already, nothing is left to ask: SIA does what it has to, and tries.
+- The card on the page of the project has the same buttons, and leads to the same sheet.
+- "Take It Off SIA…" is a sheet of its own (`ui.takeOff`). What SIA says of it stands there until the person closes it.
 
 ## The page
 

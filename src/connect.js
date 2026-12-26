@@ -129,7 +129,7 @@ function tries(s, ui, c) {
   const here = ui.route.view === "p" && ui.route.a === c.of, change = button("Change the Command…", "connectChange"), top = `${which(c)}<p>${triesSay(c)}</p>`;
   if (!c.tried) return [`${top}${waits(`SIA now tries ${what} once on its copy.`, "This uses none of your plan. You do not have to wait for it.")}`, here ? "" : open(c)];
   const { passed, says, notes = [] } = c.tried, [said, lines] = found(says);
-  if (passed) return [`${top}<div class="note">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
+  if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
   const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && (lost || (!onGitHub(s) && notes.length > 0)); // what SIA notes can be that the folder is gone
   const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(s);
   return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${notes.map((x) => note(/[.!?:]$|\n/.test(x) ? x : `${x}.`, "")).join("")}<p>${how}</p></div>`,
