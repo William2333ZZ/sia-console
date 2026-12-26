@@ -427,6 +427,8 @@ made of it.
   repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
   something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
   needs no request, as it is in the home.
+- Who comes back to the page's window was in a terminal perhaps, and did what the page named. So the page says `back` with its next
+  request. The server then asks what this computer knows without a rest, and waits up to three seconds for what `sia status --json` says.
 - What became of the pull requests that SIA left to the person is asked in the same way, with one request for each repository that has
   some. A merged one is not asked about again. While it is open, its issue waits for the person. Merged, the issue is done; closed
   without a merge, it is dropped. As long as GitHub has not said it, the issue waits and says that this is not known.

@@ -17,6 +17,12 @@ INBOX = {"items": [], "handed_up": []}
 
 
 class NoFolders:
+    def __init__(self):
+        self.hurried = 0
+
+    def sooner(self):
+        self.hurried += 1
+
     def look(self, projects, live):
         return {"my-app": Heard({"runs": [], "own": None}, 5.5)}
 
@@ -25,13 +31,16 @@ class Doing:
     """What goes on, which is never heard."""
 
     def __init__(self):
-        self.waited = []
+        self.waited, self.hurried = [], 0
 
     def look(self, sia, live=None):
         return Heard({"runs": {}, "closed": None})
 
     def wait(self, seconds):
         self.waited.append(seconds)
+
+    def sooner(self):
+        self.hurried += 1
 
 
 class Orders:
@@ -46,11 +55,14 @@ class DeskTest(InFolder):
         self.live = put(os.path.join(self.root, "live.json"), LIVE)
         self.sia = SaysSia(self.home)
         self.sia.says = INBOX
-        self.doing = Doing()
-        self.desk = Desk(records=Records(self.live), issues=Issues({}), orders=Orders(), folders=NoFolders(), doing=self.doing, may_approve=False)
+        self.doing, self.folders = Doing(), NoFolders()
+        self.desk = Desk(records=Records(self.live), issues=Issues({}), orders=Orders(), folders=self.folders, doing=self.doing, may_approve=False)
+
+    def known(self, sia="there"):
+        return Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."})
 
     def parts(self, sia="there"):
-        return self.desk.parts(Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."}), chooser=False, trying=[])
+        return self.desk.parts(self.known(sia), chooser=False, trying=[])
 
     def test_each_part_is_there_as_it_was_read_and_a_page_gets_only_the_ones_that_it_does_not_have(self):
         parts = self.parts()
@@ -104,6 +116,16 @@ class DeskTest(InFolder):
         for _ in range(3):
             self.parts()
         self.assertEqual(self.doing.waited, [3])
+
+    def test_who_comes_back_to_the_page_gets_what_this_computer_says_now(self):
+        self.parts()
+        self.parts()
+        self.sia.says = {"items": [], "handed_up": [{"number": 1, "at": "", "by": "kernel", "text": "New."}]}
+        self.desk.back(self.known())
+        self.assertEqual((self.doing.hurried, self.folders.hurried), (1, 1))
+        self.assertEqual(self.parts()["inbox"].value["handedUp"][0]["text"], "New.")
+        self.parts()
+        self.assertEqual(self.doing.waited, [3, 3], "the first answer after that waits too")
 
     def test_without_sia_the_inbox_says_why_and_a_home_that_cannot_be_read_has_nothing_but_that(self):
         parts = self.parts(sia=None)

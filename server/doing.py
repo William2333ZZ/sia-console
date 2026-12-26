@@ -118,5 +118,9 @@ class Doing:
         if sia and self._can.knows(sia):
             self._source.anew(lambda: self._ask(sia))
 
+    def sooner(self):
+        """The person can have done something that SIA says otherwise by now, so the next look() asks without the rest."""
+        self._source.sooner()
+
     def wait(self, seconds):
         self._source.wait(seconds)

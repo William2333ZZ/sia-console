@@ -87,6 +87,7 @@ function looks() {
   store.seen(yes);
 }
 document.addEventListener("visibilitychange", looks);
+addEventListener("focus", () => store.back());
 addEventListener("pagehide", () => { store.flush(); remember(); });
 
 // ---- How much room there is, measured in the person's own text size. So larger text gets the form for less room.

@@ -275,7 +275,10 @@ class App:
         have, moves = asked.get("have", {}), asked.get("moves")
         if not isinstance(have, dict):  # how a page from before this server asks
             return say(409, {"error": LOAD_AGAIN})
-        parts = self._desk.parts(self._known(), chooser=self._chooser.can(), trying=self._connector.trying())
+        known = self._known()
+        if asked.get("back") is True:
+            self._desk.back(known)
+        parts = self._desk.parts(known, chooser=self._chooser.can(), trying=self._connector.trying())
         return say(200, {
             "now": round(time.time() * 1000), "parts": told(parts, have),
             **({"became": self._ends.of(moves)} if isinstance(moves, list) else {}), **({"endsUnused": True} if self.unused else {}),

@@ -48,6 +48,14 @@ class Desk:
         self._inbox.sooner()
         self._issues.sooner()
 
+    def back(self, known):
+        """The person comes back to the page, from a terminal perhaps, where they did what it named. So the next answer waits for what this computer
+        says now. GitHub keeps its rest: people come back often, and it counts the questions."""
+        for source in (self._inbox, self._doing, self._folders):
+            source.sooner()
+        self._doing.look(known.sia)
+        self._waited = False
+
     def _able(self, known):
         return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "approve": self._may_approve, "connect": True} if known.sia else {"ask": True}
 

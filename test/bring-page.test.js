@@ -62,6 +62,14 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.deepEqual([await p.evaluate(`document.querySelector("main .typed code").innerText`), await p.evaluate(`document.querySelectorAll("[data-do=bring]").length`)], ["git -C '/Users/ann/My App' pull /copy main", 0]);
   });
 
+  await it("what the person settled in a terminal is gone when they come back to the page, and not a minute later", async () => {
+    const p = await begin({ bring: { runs: ["a-0001"], clash: ["src/list.js"], command: "git -C '/Users/ann/My App' pull /copy main" } });
+    await p.sees("You and SIA both changed the same lines in src/list.js");
+    p.script({ items: [], bring: { "my-app": { runs: [] } } });
+    await p.evaluate(`dispatchEvent(new Event("focus"))`);
+    await p.until(`!document.body.innerText.includes("src/list.js")`, 4000);
+  });
+
   await it("who goes on to another page while SIA brings it in hears by a notice what came of it", async () => {
     const p = await begin({ bring: { runs: ["a-0001"], takes: 1500 } });
     await p.click("text=Bring It In");
