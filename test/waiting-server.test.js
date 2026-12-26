@@ -4,10 +4,10 @@ import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, exis
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { request } from "./request.js";
+import { inPython } from "./python.js";
+import { request, stateOn } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 import { uiOf } from "./page-state.js";
-import { readInbox } from "../server/inbox.js";
 import { shell } from "../src/shell.js";
 import { after as drawn } from "../src/work.js";
 
@@ -57,12 +57,13 @@ async function boot(settings = {}) {
 
 const post = (port, action, body = {}, headers = {}) => request(port, { method: "POST", path: `/api/waiting/${action}`, body, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json", ...headers } });
 /** The state of the page, and the open items as it shows them: what waits, each with { n, digest, takes }. */
-const desk = async (port) => (await request(port, { method: "POST", path: "/api/desk", body: {}, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" } })).json();
+const desk = (port) => stateOn(port);
 /** The page of that state at an address, with every long text read out. */
 const page = (state, hash = "#/", key = "") => shell({ ...drawn(state, []), asOf: state.now }, uiOf(hash, { open: new Set(["w", "q", "y", "k"].map((x) => x + key)) }));
 const pageOf = (state, { key }) => page(state, `#/i/${key}`, key);
 const itemsOf = (state) => state.issues.filter((i) => i.need?.item);
-const inbox = () => readInbox({ bin: join(BIN, "sia"), home: HOME, env: process.env });
+/** What the server reads of SIA's inbox. */
+const inbox = async () => inPython("import os; from server.inbox import read_inbox; from server.sia import Sia\nprint(json.dumps(read_inbox(Sia(given['bin'], given['home'], dict(os.environ)))))", { bin: join(BIN, "sia"), home: HOME });
 /** A click on an item as the page sends it: with the digest of what the page shows for it. */
 const click = async (port, action, body) => post(port, action, { ...body, digest: (await inbox()).items.find((i) => i.n === body.n)?.digest });
 
@@ -366,7 +367,7 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
   assert.equal((await inbox()).items.length, 3);
 
   fresh({ sia: { fail: { inbox: "error: the inbox is locked" } } });
-  await assert.rejects(inbox(), /^Error: error: the inbox is locked$/);
+  await assert.rejects(inbox(), /SiaFailed: error: the inbox is locked$/m);
 
   const refusal = `${HELD_UP}\n${"One more line, for whoever repairs it. ".repeat(20)}`.trim();
   fresh({ sia: { refuse: { answer: refusal } } });
@@ -376,13 +377,4 @@ test("when sia fails, the owner is told why, and the item stays", async () => {
 
   const gone = await boot({ siaBin: join(BIN, "no-such-sia") });
   assert.match((await desk(gone.port)).trouble.find((t) => t.what === "inbox").text, /cannot run .*no-such-sia \(no such program\)/);
-});
-
-test("the server's source never builds a shell command", () => {
-  for (const f of ["main.js", "sia.js", "github.js", "connect.js", "chooser.js"]) {
-    const src = readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8");
-    assert.doesNotMatch(src, /execSync|shell\s*:|spawn/, f);
-    const imported = [...src.matchAll(/import \{([^}]*)\} from "node:child_process"/g)].map((m) => m[1].trim());
-    assert.deepEqual(imported, ["main.js", "connect.js"].includes(f) ? [] : ["execFile"], `${f} may only run programs with execFile`);
-  }
 });

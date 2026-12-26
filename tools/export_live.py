@@ -45,7 +45,7 @@ RECORDS_UNREADABLE = "Cannot read events.jsonl"
 
 
 def ts(s):
-    return datetime.fromisoformat(s)
+    return datetime.fromisoformat(re.sub("Z$", "+00:00", s))  # Python 3.10 does not know the Z
 
 
 def short(s, n):

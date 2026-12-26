@@ -4,14 +4,12 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
-import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { startOptions } from "../server/cli.js";
 import { keyIn } from "../src/key.js";
+import { ROOT } from "./python.js";
 import { request } from "./request.js";
-import { put, start, tempDir } from "./start.js";
+import { put, python, start, tempDir } from "./start.js";
 
 const BIN = tempDir("sia-fakes-");
 for (const name of ["claude", "gh", "sia"]) {
@@ -47,7 +45,6 @@ const DATA = [
   ["POST", "/api/chat", { text: "hello" }],
   ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/file", {}],
   ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/discard", {}],
-  ["POST", "/api/issues", {}],
   ["POST", "/api/desk", { visit: 0 }],
   ["POST", "/api/changes", { run: "a-0316" }],
   ["POST", "/api/waiting/accept", { n: 14 }],
@@ -191,19 +188,6 @@ test("of the ports that no agent can take, a home has the same one at each start
   assert.ok(!kept(other) && other >= 49152, String(other));
 });
 
-test("each home has its own place in a range, and a range that is none is refused", () => {
-  const root = tempDir();
-  const places = ["a", "b", "c", "d"].map((name) => {
-    put(join(root, name, "kernel/config.json"), {});
-    const { ports } = startOptions(["--home", join(root, name), "--state", join(root, "state"), "--ports", "1000-1999"], { env: {}, cwd: root, userHome: root });
-    assert.deepEqual([ports.length, Math.min(...ports), Math.max(...ports), new Set(ports).size], [1000, 1000, 1999, 1000]);
-    return ports[0];
-  });
-  assert.ok(new Set(places).size > 1, String(places));
-  for (const no of ["", "5", "9-5", "0-9", "65000-70000", "a-b", "1-2-3"])
-    assert.throws(() => startOptions(["--home", join(root, "a"), "--state", join(root, "state"), "--ports", no], { env: {}, cwd: root, userHome: root }), /--ports must be a range of ports such as 48630-48639/, no);
-});
-
 test("localhost can be another program's address, so it only leads to the one that cannot", async () => {
   const s = await boot();
   const r = await request(s.port, { headers: { Host: `localhost:${s.port}` } });
@@ -218,7 +202,7 @@ test("the command prints the link on its first line, and what a fixed port costs
   const port = portOf(free);
   await free.close();
   for (const more of [[], ["--port", String(port)]]) {
-    const p = spawn(process.execPath, [fileURLToPath(new URL("../server/main.js", import.meta.url)), "--home", join(root, "sia-home"), "--state", join(root, "state"), ...more], { stdio: ["ignore", "pipe", "inherit"] });
+    const p = python([join(ROOT, "server/main.py"), "--home", join(root, "sia-home"), "--state", join(root, "state"), ...more], { root, stdio: ["ignore", "pipe", "inherit"] });
     let out = "";
     for await (const d of p.stdout) if ((out += d).includes("Ctrl+C") && (!more.length || out.includes("Without --port"))) p.kill("SIGINT");
     assert.match(out, /^SIA console: http:\/\/127\.0\.0\.1:\d+\/#key=[0-9a-f]{12}-[\w-]{43}\n/);

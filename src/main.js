@@ -4,7 +4,7 @@ import { needsYou, knowsWaits, draft, sawOf, issueOf, standsFor } from "./work.j
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
-import { fallback } from "./read-only.js";
+import { stateFrom } from "./state.js";
 import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short } from "./parts.js";
@@ -35,7 +35,7 @@ const later = (f, ms) => { const id = setTimeout(f, ms); return () => clearTimeo
 
 let before = 0, since = 0; // when the visit before this one ended, and since when something is new
 const kept = unsentIn(() => sessionStorage, home());
-const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
+const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
   open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, repositories: null, takeOff: null, undos: [], redos: [],

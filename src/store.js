@@ -46,7 +46,6 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   const state = {};
   const listeners = new Set();
   let base = EMPTY;
-  let tag = null;
   let asOf = null;
   let lost = null; // why the last read failed
   let moves = kept.map((m) => (["failed", "sent"].includes(m.phase) ? m : { ...m, phase: "sending", left: true }));
@@ -75,12 +74,10 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
 
   async function read() {
     const unheard = moves.filter(isUnheard).map((m) => m.sentAs);
-    const heard = await hear("/api/desk", { body: { visit: visit(), have: tag, ...(unheard.length && { moves: unheard }) }, waits: true });
+    const heard = await hear("/api/desk", { body: { visit: visit(), ...(unheard.length && { moves: unheard }) }, waits: true });
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
     const { became = {}, endsUnused: ends = false, ...said } = heard.said;
-    endsUnused = ends;
-    if (said.same) base = { ...base, now: said.now, here: said.here };
-    else ({ tag, ...base } = said);
+    [base, endsUnused] = [said, ends];
     [asOf, lost] = [now(), null];
     for (const name of unheard) learn(name, became[name]);
     settle();

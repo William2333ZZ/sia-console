@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { chooser } from "./start.js";
@@ -97,7 +96,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Enter");
     await p.sees("SIA tests each change with one command of yours");
     assert.doesNotMatch(await p.says(), /Write the whole path/);
-    assert.deepEqual([p.looked(), /My App ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${homedir()}/My App --json --dry-run`], true]);
+    assert.deepEqual([p.looked(), /My App ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${p.root}/My App --json --dry-run`], true]);
   });
 
   await it("a page that is loaded again while the window for choosing is open: the next click opens another one, and the first is gone", async () => {

@@ -73,7 +73,7 @@ class Chooser:
         closed = threading.Event()
 
         def watch():
-            while not closed.wait(0.5):
+            while not closed.wait(0.02):
                 if gone():
                     return window.stop()
 

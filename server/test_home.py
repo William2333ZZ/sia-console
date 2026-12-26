@@ -1,6 +1,5 @@
 """What a home says about itself, and what the command line and the settings file make of it."""
 import os
-import unittest
 
 from server.commands import shell_word
 from server.for_tests import InFolder, put

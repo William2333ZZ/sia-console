@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { request } from "./request.js";
+import { request, stateOn } from "./request.js";
 import { start } from "./start.js";
 
 const NODE_DIR = realpathSync(mkdtempSync(join(tmpdir(), "sia-node-")));
@@ -53,7 +53,7 @@ async function boot(config, { path = pathWith(BIN), sia = SIA, settings = null }
   }
 }
 const post = (port, path, body = {}) => request(port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" } });
-const desk = async (s) => (await post(s.port, "/api/desk")).json();
+const desk = (s) => stateOn(s.port);
 const say = async (s, text) => JSON.parse((await post(s.port, "/api/chat", { text })).text.trim().split("\n").at(-1)).message;
 
 test("a home from sia start needs no settings file: its inbox and its projects are there, and GitHub is never asked", async () => {
@@ -151,7 +151,7 @@ test("without SIA's own program the console says how to name it, and runs nothin
   const s = await boot(LOCAL, { sia: null });
   const { setup, command } = (await desk(s)).home;
   assert.match(setup.text, /where SIA's own program is/);
-  assert.deepEqual([setup.command, command], [`npm start -- --home ${s.home} --sia ~/sia`, null]);
+  assert.deepEqual([setup.command, command], [`python3 server/main.py --home ${s.home} --sia ~/sia`, null]);
   for (const [action, body] of [["answer", { n: 1, text: "x" }], ["order", { repo: "my-app", where: null, title: "t", body: "b" }]]) {
     const r = await post(s.port, `/api/waiting/${action}`, body);
     assert.equal(r.status, 409, action);

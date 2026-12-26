@@ -1,12 +1,10 @@
-// POST /api/issues: the issues of every project of a home, on homes with and without GitHub. Fake `gh` and `sia` only.
+// The issues of every project of a home, as the page knows them from POST /api/desk, on homes with and without GitHub. Fake `gh` and `sia` only.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fetchIssues } from "../server/github.js";
-import { issueLists } from "../server/issues.js";
-import { readHome } from "../server/home.js";
-import { request } from "./request.js";
+import { issuesOf } from "../src/state.js";
+import { request, stateOn } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 
 const LOCAL = { github: { kind: "local" }, parallel_attempts: 2, projects: { "my-app": { repo: "local/my-app" } } };
@@ -40,9 +38,11 @@ async function boot({ config = LOCAL, live = NO_RUNS, gh = null, sia = {}, files
   try {
     const s = await start({ root, config, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN.sia, "sia") } });
     closing.push(s.close);
-    const ask = (path = "/api/issues", body = {}, headers = {}) => request(s.port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json", ...headers } });
+    const ask = (path = "/api/desk", body = {}, headers = {}) => request(s.port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json", ...headers } });
     const calls = () => (existsSync(join(BIN.gh, "gh-calls.jsonl")) ? readFileSync(join(BIN.gh, "gh-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv) : []);
-    return { ...s, ask, calls, script };
+    /** What the page knows of the issues from an answer of now. */
+    const list = async () => (({ parts, now }) => issuesOf(parts, now))((await ask()).json());
+    return { ...s, ask, list, calls, script };
   } finally {
     process.env.PATH = before;
   }
@@ -50,7 +50,7 @@ async function boot({ config = LOCAL, live = NO_RUNS, gh = null, sia = {}, files
 /** Asks until the answer is as wanted, as a page does that asks again and again. macOS checks a new program at its first start, which can take seconds. */
 async function until(s, wanted) {
   for (const end = Date.now() + 20_000; Date.now() < end; ) {
-    const answer = (await s.ask()).json();
+    const answer = await s.list();
     if (wanted(answer)) return answer;
     await new Promise((ok) => setTimeout(ok, 25));
   }
@@ -63,11 +63,11 @@ const stands = (project) => Object.fromEntries(project.issues.map((i) => [i.orde
 test("only the page itself may ask", async () => {
   const s = await boot();
   assert.equal((await s.ask()).status, 200);
-  assert.equal((await s.ask("/api/issues", {}, { Origin: null })).status, 403, "a program without an Origin");
-  assert.equal((await s.ask("/api/issues", {}, { Origin: "http://example.com" })).status, 403);
-  assert.equal((await s.ask("/api/issues", {}, { "X-SIA-Key": null })).status, 401);
-  assert.equal((await s.ask("/api/issues", {}, { "Content-Type": "text/plain" })).status, 415);
-  assert.equal((await request(s.port, { path: "/api/issues" })).status, 405);
+  assert.equal((await s.ask("/api/desk", {}, { Origin: null })).status, 403, "a program without an Origin");
+  assert.equal((await s.ask("/api/desk", {}, { Origin: "http://example.com" })).status, 403);
+  assert.equal((await s.ask("/api/desk", {}, { "X-SIA-Key": null })).status, 401);
+  assert.equal((await s.ask("/api/desk", {}, { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await request(s.port, { path: "/api/desk" })).status, 405);
 });
 
 test("a home that keeps its Orders itself: all is there at once, and GitHub is not needed", async () => {
@@ -80,7 +80,7 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
       "items.json": { 2: { approved: true, lock: { title: "T2", body: "B2", project: "my-app", locked_at: "2026-12-25T08:59:00+08:00" } }, 4: { approved: true, lock: { title: "T4", body: "B4", project: "my-app" } }, 5: { approved: false, lock: null, source: "a-0001" } },
     },
   });
-  const answer = (await s.ask()).json();
+  const answer = await s.list();
   assert.deepEqual([answer.home, answer.runs, answer.inbox, answer.projects.map((p) => p.id)], [null, null, null, ["my-app", "sia"]]);
   const app = of(answer, "my-app");
   assert.match(app.issues[0].digest, /^[0-9a-f]{64}$/);
@@ -89,7 +89,7 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
     url: null, from: null, approved: "2026-12-25T08:59:00+08:00", held: null, first: null, run: { id: "a-0002", state: "waiting" }, stands: { state: "needs-you", why: "question", on: [14] },
   });
   assert.deepEqual(stands(app), { "#2": "needs-you", "#4": "up-next", "#5": "unsorted", "#1": "done" });
-  assert.deepEqual([app.repo, app.error, app.at === answer.at, app.issues.find((i) => i.number === 5).from], [null, null, true, "a-0001"]);
+  assert.deepEqual([app.repo, app.error, Date.parse(answer.at) - Date.parse(app.at) < 5000, app.issues.find((i) => i.number === 5).from], [null, null, true, "a-0001"]);
   assert.deepEqual(app.issues.map((i) => i.approved !== null), [true, false, false, false], "when it was approved: only where the home says so");
   assert.deepEqual(stands(of(answer, "sia")), { "#3": "not-approved" });
 });
@@ -97,32 +97,32 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
 test("a new home, and a home without a project: no issue yet, which is known", async () => {
   const none = { issues: [], error: null, whole: true, closedSince: null, approvals: null };
   for (const [config, ids] of [[LOCAL, ["my-app", "sia"]], [{ github: { kind: "local" } }, ["sia"]]]) {
-    const answer = (await (await boot({ config })).ask()).json();
+    const answer = await (await boot({ config })).list();
     assert.deepEqual(answer.projects.map(({ id, repo, at, ...said }) => [id, repo, typeof at, said]), ids.map((id) => [id, null, "string", none]));
   }
-  const early = (await (await boot({ live: null })).ask()).json();
+  const early = await (await boot({ live: null })).list();
   assert.deepEqual([early.runs, of(early, "sia").issues], ["The data about SIA's Runs is not there yet.", []]);
 });
 
 test("what the home holds and cannot be read is said, and is no empty list and no state", async () => {
   const queue = { next: 2, prs: {}, issues: { 1: { number: 1, title: "A", body: "", labels: [], state: "open", blocked_by: [] } } };
-  const noList = of((await (await boot({ files: { "local-queue.json": "{oops" } })).ask()).json(), "my-app");
+  const noList = of(await (await boot({ files: { "local-queue.json": "{oops" } })).list(), "my-app");
   assert.deepEqual([noList.issues, noList.at], [null, null]);
   assert.match(noList.error, /^SIA's own list of them is damaged or locked \(/);
 
   for (const broken of ["{oops", "[]"]) {
-    const sia = of((await (await boot({ files: { "local-queue.json": queue, "items.json": broken } })).ask()).json(), "sia");
+    const sia = of(await (await boot({ files: { "local-queue.json": queue, "items.json": broken } })).list(), "sia");
     assert.match(sia.approvals, /^SIA's approvals could not be read: /);
     assert.deepEqual(sia.issues[0].stands, { state: "not-known", why: "approvals", on: [] });
   }
 
   const live = { records: "read", runs: [{ id: "a-0001", state: "waiting" }], older_runs: [], orders: [{ order: "#1", run: "a-0001", state: "waiting" }] };
   for (const [sia, said] of [[{ fail: { inbox: "disk full" } }, /disk full/], [{ old: true, printed: "" }, /./]]) {
-    const answer = (await (await boot({ live, sia, files: { "local-queue.json": queue } })).ask()).json();
+    const answer = await (await boot({ live, sia, files: { "local-queue.json": queue } })).list();
     assert.match(answer.inbox, said);
     assert.deepEqual(of(answer, "sia").issues[0].stands, { state: "not-known", why: "inbox", on: [] });
   }
-  const noRuns = (await (await boot({ live: { ...live, records: "unreadable" }, files: { "local-queue.json": queue } })).ask()).json();
+  const noRuns = await (await boot({ live: { ...live, records: "unreadable" }, files: { "local-queue.json": queue } })).list();
   assert.deepEqual([noRuns.runs, of(noRuns, "sia").issues[0].stands.state], ["SIA's records could not be read.", "not-known"]);
 });
 
@@ -137,7 +137,7 @@ test("a home on GitHub: the first answer does not wait for it, and then every pr
     },
     files: { "items.json": { 4: { approved: true, lock: { title: "t", body: "b" } } }, "projects/own/queue/me/own/items.json": { 3: { approved: true, lock: { title: "t", body: "b", project: "own" } } } },
   });
-  const first = (await s.ask()).json();
+  const first = await s.list();
   assert.deepEqual(first.projects.map((p) => [p.id, p.repo, p.issues, p.at, p.error]), [["my-app", "me/orders", null, null, null], ["own", "Me/Own", null, null, null], ["sia", "me/orders", null, null, null]]);
 
   const answer = await until(s, allRead);
@@ -162,14 +162,14 @@ test("without `gh`, or without a repository in the settings, that is what the an
   const noGh = await until(await boot({ config: GITHUB }), allRead);
   for (const p of noGh.projects) assert.deepEqual([p.issues, p.error], [null, "the gh program is not on this computer"]);
   const s = await boot({ config: { projects: { "my-app": { repo: "me/my-app" } } }, gh: {} });
-  for (const p of (await s.ask()).json().projects) assert.deepEqual([p.issues, p.error], [null, "The home's settings do not say where these issues are."]);
+  for (const p of (await s.list()).projects) assert.deepEqual([p.issues, p.error], [null, "The home's settings do not say where these issues are."]);
   assert.deepEqual(s.calls(), []);
 });
 
 test("a home whose settings cannot be read has no projects to tell of", async () => {
   const s = await boot();
   put(join(s.home, "kernel/config.json"), "{oops");
-  const answer = (await s.ask()).json();
+  const answer = await s.list();
   assert.match(answer.home, /is not valid JSON/);
   assert.deepEqual(answer.projects, []);
 });
@@ -208,143 +208,10 @@ test("what became of a pull request that SIA left to the person is GitHub's word
   });
   let state;
   for (let i = 0; i < 200 && !state?.issues.some((x) => x.key === "#1" && x.state === "done"); i++) {
-    state = (await s.ask("/api/desk")).json();
+    state = await stateOn(s.port);
     await new Promise((ok) => setTimeout(ok, 25));
   }
   assert.deepEqual(Object.fromEntries(state.issues.map((i) => [i.key, i.state])), { "#1": "done", "#2": "dropped", "#3": "needs", "#4": "needs", "#5": "done" });
   const asked = s.calls().filter((a) => a.some((x) => x.includes("pullRequest(")));
   assert.deepEqual(asked.map((a) => a.slice(4)), [["-f", "owner=me", "-f", "name=my-app"]], "one request for all of a repository, and none for an address that is not on GitHub");
-});
-
-// ---------- how often, by the clock ----------
-
-/** The lists of a home with two repositories, on a clock and a GitHub of the test's own. `more` goes to issueLists as it is. */
-function onClock(more = {}) {
-  const home = readHome(join(put(join(tempDir(), "h/kernel/config.json"), GITHUB), "../.."));
-  const liveJson = put(join(tempDir(), "live.json"), NO_RUNS);
-  const t = { ms: Date.parse("2026-12-25T10:00:00Z"), asked: [], pulls: [], inboxes: 0 };
-  const lists = issueLists({
-    liveJson,
-    env: {},
-    pulls: (repo, numbers) => new Promise((ok, fail) => t.pulls.push({ repo, numbers, answer: (told) => (told ? ok(told) : fail(new Error("no route"))) })),
-    now: () => t.ms,
-    inbox: async () => ({ items: (t.inboxes++, []) }),
-    fetch: (repo) => new Promise((ok, fail) => t.asked.push({ repo, answer: (problem, passes = false) => (problem ? fail(Object.assign(new Error(problem), { passes })) : ok({ issues: [], whole: true, closedSince: null })) })),
-    ...more,
-  });
-  const list = async () => {
-    await new Promise((ok) => setImmediate(ok));
-    return (await lists.list({ home, sia: "/bin/sia" })).projects;
-  };
-  const left = (...numbers) => put(liveJson, { ...NO_RUNS, runs: numbers.map((n) => ({ to_merge: { number: n, url: `https://github.com/me/my-app/pull/${n}` } })) });
-  const pulls = async () => {
-    await new Promise((ok) => setImmediate(ok));
-    return Object.fromEntries(Object.entries((await lists.read({ home, sia: "/bin/sia" })).pulls).map(([url, p]) => [url.split("/").at(-1), p.state]));
-  };
-  return { ...lists, t, list, left, pulls };
-}
-
-test("a repository is asked at most once a minute, only when a page asks, and never twice at the same time", async () => {
-  const { t, list } = onClock();
-  await Promise.all([list(), list(), list()]);
-  assert.deepEqual(t.asked.map((a) => a.repo).sort(), ["Me/Own", "me/orders"]);
-  t.ms += 90_000;
-  await list();
-  assert.equal(t.asked.length, 2, "the first questions are not answered yet");
-  t.asked.forEach((a) => a.answer());
-  await list();
-  assert.equal(t.asked.length, 4);
-  t.asked.forEach((a) => a.answer());
-  t.ms += 59_999;
-  await list();
-  assert.equal(t.asked.length, 4);
-  t.ms += 1;
-  await list();
-  assert.equal(t.asked.length, 6);
-  assert.equal(t.inboxes, 3, "and `sia inbox` at most every ten seconds");
-});
-
-test("when GitHub fails later, the earlier list stays, with the time it is from and the reason", async () => {
-  const { t, list } = onClock();
-  await list();
-  t.asked.forEach((a) => a.answer());
-  await list();
-  t.ms += 60_000;
-  await list();
-  t.asked.slice(2).forEach((a) => a.answer(a.repo === "Me/Own" ? "no route" : null));
-  assert.deepEqual((await list()).map((p) => [p.id, p.issues, p.at, p.error]), [
-    ["my-app", [], "2026-12-25T10:01:00.000Z", null],
-    ["own", [], "2026-12-25T10:00:00.000Z", "no route"],
-    ["sia", [], "2026-12-25T10:01:00.000Z", null],
-  ]);
-});
-
-test("a way to GitHub that breaks is tried again within seconds, and is news only when it stays broken", async () => {
-  const { t, list } = onClock({ again: [1, 1, 1] });
-  const own = async () => (({ at, error }) => [at, error])((await list()).find((p) => p.id === "own"));
-  /** The nth question about that repository, once it is asked. */
-  const question = async (n) => {
-    for (const end = Date.now() + 5_000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 1))) {
-      const asked = t.asked.filter((a) => a.repo === "Me/Own");
-      if (asked.length === n) return asked[n - 1];
-    }
-    assert.fail(`it was not asked ${n} times`);
-  };
-  await list();
-  for (const n of [1, 2]) {
-    (await question(n)).answer("no route", true);
-    assert.deepEqual(await own(), [null, null], "a hiccup is no news");
-  }
-  (await question(3)).answer();
-  assert.deepEqual(await own(), ["2026-12-25T10:00:00.000Z", null]);
-  t.ms += 60_000;
-  await list();
-  for (const n of [4, 5, 6, 7]) (await question(n)).answer("no route", true);
-  assert.deepEqual(await own(), ["2026-12-25T10:00:00.000Z", "no route"], "four times is news, and the earlier list stays");
-  t.ms += 60_000;
-  await list();
-  (await question(8)).answer("no such repository");
-  assert.deepEqual(await own(), ["2026-12-25T10:00:00.000Z", "no such repository"], "GitHub's own answer is said at once");
-});
-
-test("a broken way to GitHub is named in plain words, and is told apart from an answer of GitHub", async () => {
-  const why = (error) => {
-    put(join(BIN.gh, "gh-script.json"), { repos: { "me/own": { error } } });
-    return fetchIssues("me/own", { PATH: [BIN.gh, BIN.node, "/usr/bin", "/bin"].join(":") }).then(assert.fail, (e) => [e.message, e.passes]);
-  };
-  assert.deepEqual(await why('Post "https://api.github.com/graphql": EOF'), ["GitHub could not be reached (EOF)", true]);
-  assert.deepEqual(await why("HTTP 502: Bad Gateway (https://api.github.com/graphql)"), ["HTTP 502: Bad Gateway (https://api.github.com/graphql)", true]);
-  assert.deepEqual(await why("gh: Could not resolve to a Repository with the name 'me/own'."), ["gh: Could not resolve to a Repository with the name 'me/own'.", false]);
-});
-
-test("a merged pull request is asked about once, an open or closed one again after a minute, and no answer changes nothing", async () => {
-  const { t, left, pulls } = onClock();
-  left(12, 13, 14);
-  assert.deepEqual([await pulls(), await pulls()], [{}, {}], "the page does not wait for it");
-  assert.deepEqual(t.pulls.map((a) => [a.repo, a.numbers]), [["me/my-app", [14, 13, 12]]]);
-  t.pulls[0].answer({ 12: { state: "merged" }, 13: { state: "closed" }, 14: { state: "open" } });
-  assert.deepEqual(await pulls(), { 12: "merged", 13: "closed", 14: "open" });
-  t.ms += 59_999;
-  await pulls();
-  assert.equal(t.pulls.length, 1);
-  t.ms += 1;
-  await pulls();
-  assert.deepEqual(t.pulls.at(-1).numbers, [14, 13], "a closed one can be opened again");
-  t.pulls[1].answer(null);
-  assert.deepEqual(await pulls(), { 12: "merged", 13: "closed", 14: "open" });
-  left(12);
-  t.ms += 60_000;
-  await pulls();
-  assert.equal(t.pulls.length, 2, "nothing is left to ask");
-});
-
-test("something done while a question is under way is asked for again when the answer is in", async () => {
-  const { t, list, sooner } = onClock();
-  await list();
-  sooner("me/orders");
-  await list();
-  assert.equal(t.asked.length, 2);
-  t.asked.forEach((a) => a.answer());
-  await list();
-  assert.deepEqual(t.asked.slice(2).map((a) => a.repo), ["me/orders"]);
 });

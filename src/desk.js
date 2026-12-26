@@ -6,6 +6,7 @@ import { SIA_ITSELF, projectLabel } from "./projects.js";
 import { standing } from "./issues.js";
 import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf, visitsOf } from "./desk-lines.js";
 import { and, askedBy, handedUpAs, issueView, waitingAlone } from "./desk-issue.js";
+import { DOES } from "./now.js";
 import { orderOf, ranked } from "./work.js";
 import { isOwn } from "./waiting.js";
 
@@ -126,10 +127,11 @@ function workOf({ live, vm, runs, lines, issueOf }) {
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
 
-/** What goes on now, by the key of the issue. What SIA said before the issue came to its station is about the one before. */
+/** What goes on now, by the key of the issue. What SIA said before the issue came to its station is about the one before. A newer SIA can have a
+ *  word for a step that the page does not know. */
 const hereOf = ({ at, runs }, issueOf) => Object.fromEntries(Object.entries(runs).flatMap(([run, news]) => {
-  const issue = issueOf(run);
-  return issue?.state === "working" && at >= issue.stepSince ? [[issue.key, news]] : [];
+  const issue = issueOf(run), known = (steps) => steps.map((x) => (Object.hasOwn(DOES, x.does) ? x : { ...x, does: "other" }));
+  return issue?.state === "working" && at >= issue.stepSince ? [[issue.key, { ...news, going: known(news.going), last: known(news.last) }]] : [];
 }));
 
 /** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */

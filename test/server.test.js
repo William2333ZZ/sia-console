@@ -4,7 +4,6 @@ import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, exis
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allowedRequest } from "../server/main.js";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 
@@ -57,31 +56,6 @@ async function waitFor(check) {
   assert.ok(check(), "timed out");
 }
 
-test("only this machine's own page may call the server", () => {
-  const P = 8790;
-  for (const ok of [
-    { method: "GET", host: "127.0.0.1:8790" },
-    { method: "POST", host: "127.0.0.1:8790", origin: "http://127.0.0.1:8790" },
-  ])
-    assert.equal(allowedRequest(ok, P), null, JSON.stringify(ok));
-  for (const bad of [
-    { method: "GET" },
-    { method: "GET", host: "evil.com" },
-    { method: "GET", host: "127.0.0.1" },
-    { method: "GET", host: "localhost:8790" }, // an agent may answer on the IPv6 address of that name
-    { method: "POST", host: "localhost:8790", origin: "http://localhost:8790" },
-    { method: "POST", host: "127.0.0.1:8790", origin: "http://localhost:8790" },
-    { method: "GET", host: "127.0.0.1:9999" },
-    { method: "GET", host: "127.0.0.1:8790", origin: "http://evil.com" },
-    { method: "POST", host: "127.0.0.1:8790" },
-    { method: "POST", host: "127.0.0.1:8790", origin: "null" },
-    { method: "POST", host: "127.0.0.1:8790", origin: "http://127.0.0.1:8790.evil.com" },
-    { method: "POST", host: "127.0.0.1:8790", origin: "https://127.0.0.1:8790" },
-    { method: "POST", host: "evil.com", origin: "http://evil.com" },
-  ])
-    assert.notEqual(allowedRequest(bad, P), null, JSON.stringify(bad));
-});
-
 test("the server serves the page, and refuses other hosts, other origins and anything outside the page", async () => {
   fresh();
   const s = await boot();
@@ -92,7 +66,7 @@ test("the server serves the page, and refuses other hosts, other origins and any
   assert.equal((await request(s.port, { path: "/src/styles/app.css" })).headers["content-type"], "text/css; charset=utf-8");
   assert.equal((await request(s.port, { path: "/src/chat.js" })).status, 200);
   assert.equal((await request(s.port, { path: "/data/live.json?t=1" })).json().version.current, 228);
-  for (const p of ["/server/main.js", "/src/../server/main.js", "/src/%2e%2e/server/main.js", "/package.json", "/.git/config", "/data/../README.md", "/test/fakes/gh.cjs"]) {
+  for (const p of ["/server/main.py", "/src/../server/main.py", "/src/%2e%2e/server/main.py", "/package.json", "/.git/config", "/data/../README.md", "/test/fakes/gh.cjs"]) {
     assert.equal((await request(s.port, { path: p })).status, 404, p);
   }
   assert.equal((await request(s.port, { headers: { Host: "evil.com" } })).status, 403);

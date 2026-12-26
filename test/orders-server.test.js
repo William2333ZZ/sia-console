@@ -3,8 +3,9 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { request } from "./request.js";
+import { request, stateOn } from "./request.js";
 import { put, start, tempDir } from "./start.js";
+import { stateFrom } from "../src/state.js";
 import { createStore } from "../src/store.js";
 import { find } from "../src/work.js";
 
@@ -43,9 +44,10 @@ async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayAppro
   };
   const calls = () => (existsSync(join(BIN, "sia-calls.jsonl")) ? readFileSync(join(BIN, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)) : []);
   const ran = () => calls().filter((a) => !["inbox", "status"].includes(a[0]) && a.at(-1) !== "--help");
-  const one = async (n) => (await post("desk")).issues.find((i) => i.n === n);
+  const state = (more) => stateOn(s.port, more);
+  const one = async (n) => (await state()).issues.find((i) => i.n === n);
   const click = async (move, n, more = {}) => post(`order/${move}`, { order: `#${n}`, digest: (await one(n)).digest, ...more });
-  return { ...s, post, calls, ran, one, click, script };
+  return { ...s, post, desk: state, calls, ran, one, click, script };
 }
 
 test("each move runs its one command, and the next state shows it", async () => {
@@ -115,7 +117,7 @@ test("a refusal of SIA's comes back in its own words", async () => {
 
 test("a SIA from before the moves is asked once what it knows, and again when another Kernel answers for the home", async () => {
   const s = await boot({ sia: { oldOrders: true } });
-  assert.deepEqual([(await s.one(2)).can, (await s.post("desk")).projects[0].can], [[], ["ask", "unpause", "connect"]]);
+  assert.deepEqual([(await s.one(2)).can, (await s.desk()).projects[0].can], [[], ["ask", "unpause", "connect"]]);
   for (const [path, body] of [["order/drop", { order: "#2", digest: (await s.one(2)).digest }], ["pause", { paused: true }]]) assert.match((await s.post(path, body)).error, /^This SIA is too old for that/);
   assert.equal((await s.post("pause", { paused: false })).status, 200, "every SIA knows `sia unpause`");
   assert.deepEqual([s.ran(), s.calls().filter((a) => a[0] === "order").length], [[["unpause"]], 1]);
@@ -128,7 +130,7 @@ test("a SIA from before the moves is asked once what it knows, and again when an
 
 test("the pause is the person's own, with the reason and since when, and ends on their word", async () => {
   const s = await boot();
-  const paused = async () => (await s.post("desk")).settings.paused;
+  const paused = async () => (await s.desk()).settings.paused;
   assert.equal(await paused(), false);
   assert.equal((await s.post("pause", { paused: true, why: "Holidays" })).status, 200);
   const { by, since, why } = await paused();
@@ -144,7 +146,7 @@ const ORDER = { repo: "my-app", where: null, title: "Add a flag", body: "What: a
 
 test("the switch is off: the page approves nothing, and what is asked for waits for a yes", async () => {
   const s = await boot();
-  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["dismiss"], ["ask", "pause", "unpause", "connect"]]);
+  assert.deepEqual([(await s.one(4)).can, (await s.desk()).projects[0].can], [["dismiss"], ["ask", "pause", "unpause", "connect"]]);
   assert.deepEqual(await s.click("approve", 4), { status: 409, error: "This page does not approve Orders. Nothing was sent." });
   assert.deepEqual(await s.post("waiting/order", { ...ORDER, approve: true }), { status: 409, error: "This page does not approve Orders. Nothing was filed." });
   assert.deepEqual(s.ran(), []);
@@ -154,7 +156,7 @@ test("the switch is off: the page approves nothing, and what is asked for waits 
 
 test("the switch is on: a yes approves with the person's note, and what is asked for is approved as it was filed", async () => {
   const s = await boot({ mayApprove: true });
-  assert.deepEqual([(await s.one(4)).can, (await s.post("desk")).projects[0].can], [["accept", "dismiss"], ["ask", "later", "pause", "unpause", "connect"]]);
+  assert.deepEqual([(await s.one(4)).can, (await s.desk()).projects[0].can], [["accept", "dismiss"], ["ask", "later", "pause", "unpause", "connect"]]);
   assert.equal((await s.click("approve", 4, { note: "Only on phones." })).status, 200);
   assert.equal((await s.one(4)).state, "queued");
   assert.equal((await s.post("order/approve", { order: "#3", digest: (await s.one(4)).digest })).status, 409);
@@ -185,17 +187,15 @@ test("moves that come at once are carried out one after the other, and one that 
   assert.deepEqual([(await s.one(2)).state, (await s.one(3)).state], ["suggested", "dropped"]);
 });
 
-test("a page that has the newest state hears only that, and the whole of it again when something changed", async () => {
-  const s = await boot();
-  const { tag, ...first } = await s.post("desk", { visit: 5 });
-  assert.match(tag, /^[0-9a-f]{64}$/);
-  const { now, ...same } = await s.post("desk", { visit: 5, have: tag });
-  assert.deepEqual([same, now >= first.now], [{ status: 200, same: true, here: {} }, true]);
-  for (const have of [undefined, null, "x", ["x"]]) assert.equal((await s.post("desk", { visit: 5, have })).issues.length, 4);
-  assert.equal((await s.post("desk", { visit: 6, have: tag })).settings.lastVisit, 6);
+test("a page gets only the parts that are not what it has, and a page from before this server is told to load again", async () => {
+  const s = await boot(), ask = async (have) => { const { status, parts, error } = await s.post("desk", { have }); return parts ? Object.entries(parts) : [status, error]; };
+  const first = await ask({}), have = Object.fromEntries(first.map(([name, { tag }]) => [name, tag]));
+  assert.ok(first.every(([, part]) => /^[0-9a-f]{64}$/.test(part.tag) && "value" in part && "error" in part));
+  const news = async () => (await ask(have)).filter(([name, part]) => "value" in part && !name.startsWith("folders:")).map(([name]) => name); // a look at the folders ends when it ends
+  assert.deepEqual(await news(), []);
   await s.click("hold", 2);
-  const next = await s.post("desk", { visit: 5, have: tag });
-  assert.deepEqual([next.issues.find((i) => i.n === 2).state, next.tag === tag], ["suggested", false]);
+  assert.deepEqual(await news(), ["approvals:sia"]);
+  for (const before of [null, "x", ["x"]]) assert.deepEqual(await ask(before), [409, "SIA's page was updated. Load it again to go on; what you wrote stays."]);
 });
 
 /** The store of a page on this server. Its time goes fifty times as fast, so that an Undo lasts 180 ms. */
@@ -209,7 +209,7 @@ async function page(s) {
     const timer = setTimeout(f, ms / 50);
     return () => clearTimeout(timer);
   };
-  const store = createStore({ ask, later, now: () => t0 + (Date.now() - t0) * 50 });
+  const store = createStore({ ask: stateFrom(ask), later, now: () => t0 + (Date.now() - t0) * 50 });
   closing.unshift(() => store.seen(false));
   await store.seen(true);
   const until = async (wanted) => {
@@ -221,14 +221,14 @@ async function page(s) {
 
 test("the server keeps what became of a move, for a page that did not hear it", async () => {
   const s = await boot({ sia: { delayMs: { pause: 700 }, refuse: { order: "SIA is updating itself." } } });
-  const became = async (...moves) => (await s.post("desk", { moves })).became;
+  const became = async (...moves) => (await s.desk({ moves })).became;
   await s.click("drop", 2, { move: "m-drop" });
   const pause = s.post("pause", { paused: true, move: "m-pause" });
   await new Promise((ok) => setTimeout(ok, 150));
   assert.deepEqual(await became("m-drop", "m-pause", "never", "__proto__", 7), { "m-drop": { status: 502, error: "SIA is updating itself." }, "m-pause": null });
   await pause;
   assert.deepEqual(await became("m-pause"), { "m-pause": { status: 200, result: "Paused." } });
-  assert.equal((await s.post("desk")).became, undefined, "nobody asked");
+  assert.equal((await s.desk()).became, undefined, "nobody asked");
   assert.ok(!s.ran().flat().some((a) => a.includes("m-")), "SIA does not get the name");
 });
 

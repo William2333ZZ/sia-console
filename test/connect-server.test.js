@@ -3,11 +3,9 @@ import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
-import { homedir } from "node:os";
 import { join } from "node:path";
-import { folderChooser } from "../server/chooser.js";
-import { request } from "./request.js";
-import { CHOOSERS, chooser, put, start, tempDir } from "./start.js";
+import { request, stateOn } from "./request.js";
+import { chooser, put, start, tempDir } from "./start.js";
 
 const BIN = tempDir("sia-fakes-");
 for (const name of ["gh", "sia"]) {
@@ -39,7 +37,7 @@ async function boot({ config = { github: { kind: "local" }, projects: {} }, sett
     const r = await request(s.port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
     return { status: r.status, ...r.json() };
   };
-  return { ...s, post: (what, body = {}) => ask(`/api/connect${what && `/${what}`}`, body), desk: () => ask("/api/desk", {}), projects: () => JSON.parse(readFileSync(join(s.home, "kernel/config.json"), "utf8")).projects };
+  return { ...s, post: (what, body = {}) => ask(`/api/connect${what && `/${what}`}`, body), desk: () => stateOn(s.port), projects: () => JSON.parse(readFileSync(join(s.home, "kernel/config.json"), "utf8")).projects };
 }
 const soon = async (is) => { for (const end = Date.now() + 5000; !is(); await new Promise((ok) => setTimeout(ok, 10))) assert.ok(Date.now() < end, "it did not come to that"); };
 
@@ -95,8 +93,9 @@ test("only a whole path is a target, no word can pose as an option, and nothing 
 });
 
 test("a path that begins with ~/ is in the person's own folder, and SIA gets all of it", async () => {
-  await (await boot()).post("look", { ...GIVEN, target: "~/My App" });
-  assert.equal(asked()[0][1], join(homedir(), "My App"));
+  const s = await boot();
+  await s.post("look", { ...GIVEN, target: "~/My App" });
+  assert.equal(asked()[0][1], join(s.root, "My App"));
 });
 
 test("where the issues are on GitHub only owner/name is a project", async () => {
@@ -329,27 +328,6 @@ test("a window that still stands open closes with the server", async () => {
   assert.ok(running(pid));
   await s.close();
   await soon(() => !running(pid));
-});
-
-test("on Linux the window is the one of zenity, else of kdialog, and there is none without a screen", async () => {
-  const of = (names, screen = { DISPLAY: ":7", SECRET: "x" }) => {
-    const bin = tempDir("sia-linux-");
-    for (const name of names) { copyFileSync(new URL("./fakes/chooser.cjs", import.meta.url), join(bin, name)); chmodSync(join(bin, name), 0o755); }
-    put(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
-    chmodSync(join(bin, "node"), 0o755);
-    const c = folderChooser({ env: { PATH: `${bin}:/bin`, HOME: "/home/ann" }, screen, platform: "linux" });
-    return { ...c, does: (script) => put(join(bin, "chooser-script.json"), script), calls: () => readFileSync(join(bin, "chooser-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) };
-  };
-  assert.deepEqual([of([]).can(), of(CHOOSERS, {}).can(), of(CHOOSERS, { WAYLAND_DISPLAY: "w" }).can()], [false, false, true]);
-  const both = of(["zenity", "kdialog"]), one = of(["kdialog"]);
-  both.does({ path: "/home/ann/app" });
-  assert.deepEqual(await both.choose(), { status: 200, path: "/home/ann/app" });
-  assert.deepEqual(both.calls().map(({ name, argv, display }) => [name, argv, display]), [["zenity", ["--file-selection", "--directory", "--title=Choose the folder of your project"], ":7"]]);
-  one.does({ cancel: true });
-  assert.deepEqual(await one.choose(), { status: 200, path: null });
-  assert.deepEqual([one.calls()[0].name, one.calls()[0].argv.slice(-2), one.can()], ["kdialog", ["--getexistingdirectory", "/home/ann"], true]);
-  one.does({ fails: "cannot open display: :7" });
-  assert.deepEqual([(await one.choose()).status, one.can()], [502, false]);
 });
 
 test("the person's repositories come newest first: one that SIA works on says so, and the one with SIA's own issues is left out", async () => {
