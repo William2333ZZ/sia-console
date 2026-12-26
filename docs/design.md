@@ -691,6 +691,10 @@ command that the server runs for it, with an argument list and never a shell.
   reads the item, or that one Order, again, from the home or from GitHub, and refuses (409) when it is gone or its digest is another
   one. When GitHub does not answer, `drop` and `hold` go through, as they only stop work, and the others are refused.
 - **Commands run one after the other**, in the order in which they came. `sia stop` alone waits for none.
+- **"Start SIA" is `sia service start`** (`POST /api/waiting/start` with `confirm: true`). From then on SIA works in the background, also after
+  the computer starts again. The answer comes when SIA said how its start went, and its own words on why it did not start stand in the place of
+  the banner. An older SIA does not know the command; then the page shows the one to type. The answer to a start or a stop waits for a round
+  of the export that began after it, because that says whether SIA runs.
 - **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
   failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a
   Run that stands part-way is no approval.

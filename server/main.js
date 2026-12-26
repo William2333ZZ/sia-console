@@ -15,7 +15,7 @@ import { buildTurnPrompt, summarizeStatus, systemPrompt } from "./context.js";
 import { leaderArgs, runLeader } from "./leader.js";
 import { fetchGoal, fetchOpenIssues, createIssue } from "./github.js";
 import { loadChat, saveChat, step, localIso } from "./store.js";
-import { addOrder, runSia, saidOf } from "./sia.js";
+import { UNKNOWN, addOrder, runSia, saidOf } from "./sia.js";
 import { readHome, setupNeeded, shellWord } from "./home.js";
 import { hasProgram } from "./programs.js";
 import { startOptions } from "./cli.js";
@@ -323,8 +323,11 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
       const problem = ON_ITEM.includes(action) ? clickProblem(await readInbox(run), body) : ON_ORDER.includes(action) ? await orders.problem(action, body, { bin: sia, queues: at.queues }) : null;
       if (problem) return { status: 409, error: problem };
       sent = true;
-      return { status: 200, result: saidOf(await runSia({ ...run, args: command.args, waitMs })) };
+      const result = saidOf(await runSia({ ...run, args: command.args, waitMs }));
+      if (["start", "stop"].includes(action)) await exporter?.anew(); // whether SIA runs stands in the export
+      return { status: 200, result };
     } catch (e) {
+      if (action === "start" && e.code === UNKNOWN) return { status: 502, error: `SIA cannot be started from here. Start it in a terminal, and leave that open: \`${typed} serve\`` };
       return sent ? failed(e) : { status: 502, error: `${e.message.replace(/\.$/, "")}. Nothing was sent.` };
     } finally {
       lists.sooner();
@@ -359,7 +362,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { leader: hasProgram("claude", env), messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
     if (path === "/api/export" && req.method === "GET") return send(res, 200, exporter ? { enabled: true, ...exporter.status() } : { enabled: false });
     const card = /^\/api\/proposals\/(p-[0-9a-f-]{36})\/(file|discard)$/.exec(path);
-    const command = /^\/api\/(?:waiting\/(answer|accept|reject|stop|resume|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
+    const command = /^\/api\/(?:waiting\/(answer|accept|reject|stop|start|resume|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
     const issues = path === "/api/issues";
     const whole = path === "/api/desk";
     const change = path === "/api/changes";

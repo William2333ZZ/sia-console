@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, existsSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
@@ -65,6 +65,18 @@ test("the server exports by itself, keeps the last good data when a round fails,
   assert.equal(statSync(s.live).mtimeMs, stopped, "no export runs after close");
   assert.equal(existsSync(`${s.live}.tmp`), false, "no half-written file is left behind");
   JSON.parse(readFileSync(s.live, "utf8"));
+});
+
+test("a click that starts or stops SIA is answered once a round that began after it is over", async () => {
+  const bin = tempDir("sia-bin-"), sia = put(join(bin, "sia"), "#!/bin/sh\necho done\n");
+  chmodSync(sia, 0o755);
+  const s = await boot({ exportSeconds: 3600, siaBin: sia });
+  for (const action of ["stop", "start"]) {
+    const at = Date.now();
+    const r = await request(s.port, { method: "POST", path: `/api/waiting/${action}`, body: { confirm: true }, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
+    assert.equal(r.status, 200, r.text);
+    assert.ok(statSync(s.live).mtimeMs >= at, action);
+  }
 });
 
 test("exportSeconds 0 turns the export off", async () => {

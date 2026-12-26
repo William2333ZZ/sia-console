@@ -8,7 +8,7 @@ import { fallback } from "./read-only.js";
 import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short } from "./parts.js";
-import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward, following, shown } from "./buttons.js";
+import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
@@ -36,7 +36,7 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, undos: [], redos: [],
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
@@ -179,6 +179,7 @@ let arriving = null; // what to do once the view that go() leads to is there
 let drawn = null;
 function draw() {
   measure();
+  if (s.settings.running && ui.start !== STARTS) ui.start = null; // why it did not start is of no use once it runs
   const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
   if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
   if (moved) ui.wrong = null;
@@ -588,6 +589,15 @@ const DO = {
   },
   find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), connect: () => open("connect"), stopAsk: () => open("stop"),
   stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.seen(true); },
+  start: async () => {
+    if (ui.start === STARTS) return;
+    ui.start = STARTS; draw();
+    const res = await ask("/api/waiting/start", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null);
+    await store.seen(true);
+    ui.start = res?.ok ? null : said?.error ?? "The page’s server does not answer. Whether SIA started is not known.";
+    if (res?.ok) say("SIA works in the background now");
+    draw();
+  },
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };

@@ -2,7 +2,7 @@
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
 import { esc, inline, link, find, project, plain, icon, tool, button, typed, ownField, many, when } from "./parts.js";
-import { mayAny, movesOf, sia } from "./buttons.js";
+import { STARTS, mayAny, movesOf, runsIt } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
 import { linePage, linesPage } from "./lines.js";
@@ -50,6 +50,11 @@ function strays(s, ui) {
 }
 /** It has a key, as all that comes and goes above a view: without one, morph.js would build the view anew, and what a person opened in it would close. */
 const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym, `k-${sym}`)}<span>${text}</span>${act}</div>`;
+function notRunning(s, { start }) {
+  const says = "<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.", now = start === STARTS;
+  if (!runsIt(s)) return [says];
+  return [start && !now ? inline(start) : `${says} Once started, it works in the background, also after this computer starts again, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
+}
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
@@ -62,7 +67,7 @@ export function banners(s, ui) {
     strays(s, ui),
     s.home?.viewOnly ? one("only", "lock", `<b>You can only look here.</b> ${esc(s.home.viewOnly)}`) : "",
     setup ? one("setup", "failed", `${inline(setup.text)}${typed(setup.command)}`) : "",
-    off ? one("off", "failed", `<b>SIA is not running.</b> You can decide, ask and sort, and it takes that up when it runs.${s.home?.command ? ` Start it in a terminal, and leave that open:${typed(sia(s, "serve"))}` : ""}`) : "",
+    off ? one("off", "failed", ...notRunning(s, ui)) : "",
     stopped ? one("stopped", "queued", `<b>${esc(stopped.why)}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
     ...trouble.slice(0, trouble.length > MOST + 1 && !ui.open.has("trouble") ? MOST : undefined),
     trouble.length > MOST + 1 && !ui.open.has("trouble") ? `<p class="rest" data-key="trouble">${button(`Show ${many(trouble.length - MOST, "More Thing")} That Could Not Be Read`, "open", { kind: "plain", data: `data-open="trouble"` })}</p>` : "",

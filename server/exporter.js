@@ -9,13 +9,17 @@ const STDERR_MAX = 4000;
 
 const lastLine = (text) => text.trim().split("\n").at(-1).trim();
 
-/** Starts the rounds. `status()` is what the last rounds did; `stop()` ends the loop and the running round. */
+/**
+ * Starts the rounds. `status()` is what the last rounds did; `stop()` ends the loop and the running round. `anew()` ends after a round
+ * that began since it was called, for what has just changed.
+ */
 export function startExporter({ home, out, everyMs, extraArgs = [], env, python = "python3", log = console.error }) {
   const state = { lastOkAt: null, error: null, failedAt: null };
   let child = null;
   let timer = null;
   let stopped = false;
   let running = Promise.resolve();
+  let next = null;
 
   function settle(error) {
     if (stopped) return;
@@ -54,6 +58,12 @@ export function startExporter({ home, out, everyMs, extraArgs = [], env, python 
   round();
   return {
     status: () => ({ ...state }),
+    anew: () => (next ??= running.then(() => {
+      next = null;
+      clearTimeout(timer);
+      if (!stopped) round();
+      return running;
+    })),
     stop() {
       stopped = true;
       clearTimeout(timer);

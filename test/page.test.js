@@ -397,6 +397,29 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual([p.calls(), p.faults], [["stop"], []]);
   });
 
+  it("SIA starts again with one click where the page says that it does not run; when it does not start, its own words stand there", async () => {
+    const p = await open({ sia: { items: [QUESTION], refuse: { service: "SIA did not start: no login." } } });
+    await p.sees("Which day starts a week?");
+    p.tell.runs([], false);
+    await p.sees("SIA is not running");
+    await p.click(".banner [data-do=start]");
+    await p.sees("SIA did not start: no login.");
+    assert.doesNotMatch(await p.says(), /SIA is not running/);
+    p.tell.runs([], true); // the person started it in a terminal
+    await p.gone("did not start");
+    p.tell.runs([], false);
+    await p.sees("SIA is not running");
+    p.script({ items: [QUESTION], delayMs: { service: 1500 } });
+    await p.click(".banner [data-do=start]");
+    await p.sees("Starting…");
+    await p.sees("SIA is not running");
+    p.tell.runs([], true);
+    await p.sees("SIA works in the background now");
+    assert.doesNotMatch(await p.says(), /SIA is not running|did not start|Start SIA/);
+    assert.deepEqual(p.calls(), ["service start", "service start"]);
+    assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
+  });
+
   it("a home without a project shows the one command that connects one", async () => {
     const p = await open({ issues: [], runs: [], sia: { items: [] }, hash: "#/" });
     await p.sees("Which project should SIA work on?");
