@@ -209,6 +209,24 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     assert.deepEqual([p.faults, q.faults], [[], []]);
   });
 
+  for (const [how, size, twice] of [
+    ["double click", [1440, 900], async (p, at) => { await clickAt(p, at); await wait(120); await clickAt(p, at, 2); }],
+    ["double tap", [390, 844], async (p, { x, y }) => { for (let n = 0; n < 2; n++) { await p.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await wait(120); } }],
+  ]) it(`a ${how} on Follow SIA on 6 opens the sheet as it is, and on its button follows once and leaves Undo there`, async () => {
+    const orders = [4, 5, 6, 7, 8, 9], p = await home({ items: orders.map((n) => START(20 + n, n)), advice: orders.map((n) => says(20 + n, n % 2 ? "no" : "yes", `This is reason ${n}, and it says a little more, in one or two short sentences.`)) }, { issues: orders, runs: [], size });
+    await p.until(`document.querySelector("[data-do=followAsk]")`);
+    if (how === "double tap") await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await p.goOn(600);
+    await twice(p, await middle(p, "[data-do=followAsk]"));
+    await wait(300);
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll("dialog [data-do=tick]")].map((e) => e.getAttribute("aria-checked"))`), orders.map(() => "true"));
+    await twice(p, await middle(p, "dialog [data-do=followAll]"));
+    await p.sees("Followed SIA on 6");
+    await wait(300);
+    assert.deepEqual(await p.evaluate(`[location.hash || "#/", !!document.querySelector("dialog"), !!document.querySelector("#notice [data-do=undo]")]`), ["#/", false, true]);
+    assert.deepEqual(p.faults, []);
+  });
+
   it("a menu that shows an advice follows no other one: nothing is sent, and the page says that it changed", async () => {
     const p = await home();
     await p.click(`.wait[data-issue="#4"] .main`, { button: "right" });

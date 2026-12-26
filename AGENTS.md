@@ -87,8 +87,9 @@ Only by a real click or key (`isTrusted`), and only in these ways:
   never colour alone, and new motion stops under `prefers-reduced-motion`.
 - Everything can be done with the keyboard alone. A key does the same as its button, a held key does nothing twice, and the
   focus is kept or handed on when a click removes what had it (`src/morph.js`).
-- A click or a key counts only for what the button did half a second ago. What changes by itself is watched in `src/main.js`. In a
-  test, `click()` is a click of somebody who saw the button, and `holdClock()` and `goOn()` are for the half second.
+- A click or a key counts only for what the button did half a second ago, and the second click of a double click for nothing.
+  What changes by itself is watched in `src/main.js`. In a test, `click()` is a click of somebody who saw the button, and
+  `holdClock()` and `goOn()` are for the half second.
 - Nothing goes over the edge at 1440, 1024, 768 and 375 px.
 - English throughout, short, in the person's words: issue, project, Line, station, "up next", "needs you". SIA's own words, such
   as Order, Run, Seat and Kernel, stay in the code and in texts that SIA wrote. A test checks that there is no Chinese.

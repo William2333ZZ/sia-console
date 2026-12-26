@@ -234,7 +234,7 @@ function drawSheet() {
   d.showModal();
   (d.querySelector("#asktext, #findtext") ?? d.querySelector("h2"))?.focus();
   d.addEventListener("close", () => { if (d.isConnected && ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
-  d.addEventListener("mousedown", (e) => e.target === d && d.close());
+  d.addEventListener("mousedown", (e) => e.target === d && e.detail < 2 && d.close());
 }
 const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };
 const shut = () => { ui.dialog = null; drawSheet(); };
@@ -581,11 +581,11 @@ function choose(id) {
 // A click counts only when a person made it. What is on the page can come from anybody who wrote an issue.
 addEventListener("click", theirs((e) => {
   if (!e.isTrusted) return;
+  if (e.detail > 1) return e.preventDefault(); // the second click of a double click: the first one changed what is under the pointer
   const el = e.target.closest("[data-do]"), a = e.target.closest("a[href^='#']");
   tipHide();
   if ((el ?? a) && !isMeant(el ?? a, e)) return e.preventDefault();
   if (el && !el.disabled) {
-    if (e.detail > 1 && el.closest(".tools, .actions, .acts, .choices")) return; // the second click of a double click must not settle the next issue
     if (e.detail === 0 && el.dataset.saw && isNew(changedAt)) return;
     if (el.tagName === "A") e.preventDefault();
     byMouse = e.detail > 0 && el.dataset.keyhint?.length === 1 ? el.dataset.keyhint : "";

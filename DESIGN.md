@@ -248,7 +248,7 @@ Depth comes from steps of the surface: `ground` under the canvas, `group` on it,
 - Do leave out a usual time where fewer than five came off a Line, and the usual wait for a yes where most of them had none.
 - Do say which it is: not known, none yet, or none lately.
 - Do keep the line breaks of a text that somebody decides on, and never cut it on the page of its issue.
-- Don't let a held key do a move twice, or a click or a key answer what nobody can have read yet: what the page changed by itself takes none for half a second.
+- Don't let a held key do a move twice, or a double click two things, or a click or a key answer what nobody can have read yet: what the page changed by itself takes none for half a second.
 - Don't let a word go that somebody wrote, unless exactly that text was sent.
 - Don't fill a second button in one view.
 - Don't put a colour on a surface to decorate it.

@@ -823,7 +823,9 @@ click, a key and Return count only for what the button did half a second before,
 `src/main.js` compares all buttons before and after each change that no click or key of the person made: what one does (its `data-*`)
 and where it stands. A click where a button that does the same stood until then still counts. A key answers only a question, and an
 advice beside it (`asks()`), that was on the screen for that long, so that pressing it twice does not answer the next one. When the focus
-goes elsewhere by itself, a key says nothing to what it went to, for as long.
+goes elsewhere by itself, a key says nothing to what it went to, for as long. What a click changes is the person's own doing, and takes
+the next click at once. Only the second click of a double click, or tap of a double tap, does nothing anywhere: the first one changed
+what is under it.
 
 **The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
