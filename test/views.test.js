@@ -320,8 +320,8 @@ test("a project whose tests did not pass says so on its page, with what SIA foun
   assert.doesNotMatch(now.says, /Try Again|Exit code 1/, "it is being found out anew");
   assert.doesNotMatch(of({}).says, /[Tt]ests of|passed/, "nobody tried them, or an older SIA does not say");
   const passed = of(tests(true));
-  assert.match(passed.says, /The tests of this project passed when SIA tried them 12 min ago\./);
-  assert.doesNotMatch(passed.html, /data-key="testsmy-app"[^>]*class="verdict|The Tests of This Project/, "one quiet line");
+  assert.match(passed.says, /The tests of this project pass SIA tried them 12 min ago\./);
+  assert.doesNotMatch(passed.html, /class="verdict closed[^>]*data-key="testsmy-app"|The Tests of This Project/, "no card, and no button");
   assert.match(passed.html, /class="btn solid" data-do="ask"/, "nothing is in the way of the next step");
   assert.doesNotMatch(of(tests(true), "#/").says, /tests of/);
   assert.match(of(tests(true, "", { trying: true })).says, /SIA tries them now/);
@@ -1232,6 +1232,9 @@ test("with the page's yes switched off the command stands there; with it on, the
   const off = stateOf({ issues: [suggested(8), failed(4)] }), on = stateOf({ issues: [suggested(8, { can: ["accept", "dismiss"] }), failed(4, { can: ["retry", "drop"] })] });
   assert.ok(button(at(off, "#/i/#8").html, "Do It…"));
   assert.match(over.POPS.type(off, uiOf(), { id: "#8" }), /<code>sia --home ~\/sia-home approve 8<\/code>/);
+  assert.match(at(off, "#/i/#8").says, /It waits for your yes SIA takes this yes only from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 8 Copy/, "all of it, on its own page");
+  assert.doesNotMatch(at(on, "#/i/#8").says, /your yes|terminal/);
+  assert.doesNotMatch(at(stateOf({ issues: [suggested(8, { move: { phase: "sending" } })] }), "#/i/#8").says, /your yes/, "SIA does not have it yet");
   assert.match(at(off, "#/i/#4").says, /SIA takes this yes only from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 4 Copy/, "in sight, not behind a button");
   assert.match(button(at(on, "#/i/#8").html, "Do It"), /data-do="accept"/);
   assert.match(at(on, "#/i/#4").says, /Try Again Or in your own words Try This/);
@@ -1582,9 +1585,10 @@ test("asking: words first, then the project; what would be sent is in sight befo
   assert.match(words(over.ask(s, uiOf("#/", { ask: { text: "", project: "" } }))), /Choose a project/);
 });
 
-test("where asking starts nothing, the sheet says that it waits for a yes and with which command", () => {
+test("where asking starts nothing, the sheet says that it waits for a yes and where the command for it stands", () => {
   const says = (can) => words(over.ask(stateOf({ projects: [project("my-app", { can })] }), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
-  assert.match(says(["ask"]), /Nothing starts yet: it waits among the suggestions for your yes\. You say yes in a terminal, with its number: sia --home ~\/sia-home approve 12 .*Send$/);
+  assert.match(says(["ask"]), /Nothing starts yet: it waits among the suggestions for your yes\. You say yes in a terminal, and its own page has the command for that\. .*Send$/);
+  assert.doesNotMatch(says(["ask"]), /approve/, "its number is not known before it is sent, and a wrong one is a yes to something else");
   assert.match(says(["ask", "later"]), /Keep for Later Start$/);
   assert.doesNotMatch(says(["ask", "later"]), /terminal/);
 });

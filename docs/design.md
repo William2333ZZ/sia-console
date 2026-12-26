@@ -702,8 +702,8 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 - `notes` is what SIA said beside the result: why a repair in the person's folder did not reach its copy, or what a project on Linux needs before its
   tests can install packages. A command in a note has a line of its own that begins with four spaces. The page shows it with "Copy", and one of SIA's
   own as this home types it. No click runs it.
-- **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. When they passed, one
-  quiet line says so and when. A project that is in neither list has no card, and with a SIA that has no such list no project has one.
+- **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. When they passed,
+  the page says so quietly, and when. A project that is in neither list has no card, and with a SIA that has no such list no project has one.
 - The server knows which tries go on (`trying`), and the page says that for each of them. It asks SIA for the list again right after a try, a "Connect", work that was brought in or a project that was taken off
   (`anew()` in `server/doing.py`), so the page has it with the answer.
 - Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
@@ -826,6 +826,8 @@ To follow the advice on an issue is one of the moves above, never a move of its 
   "Say No With Your Own Reason…".
 - **A click counts only for the advice that the button showed** (`data-text`), as well as for the question (`sawOf()`). A menu can stay open while SIA
   changes its mind. An advice that comes, turns round or goes under the pointer or the focus takes no click for half a second.
+- **A yes that only a terminal takes stands on the issue's own page as the whole command**, as soon as the issue has its number. The sheet for asking
+  names no command: what it would show then is the number of something else.
 - **`together()` says what can be followed at once**: `here` with a click, and `there` with a command in a terminal, which is a yes that is in no
   `can`. What has `alone` is in neither, nor is a question that wants words. A suggestion is not either, as it does not stand under "Waiting for You".
 - **What has `alone` is answered on its page only.** Its row says why the person has to look at it and opens it, also the row of a suggestion.
