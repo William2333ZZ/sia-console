@@ -683,7 +683,8 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 - A command that does not end within a minute is no failure (504, `unsure`). When neither the server nor SIA's records show within 20
   seconds that SIA has a move, it counts as failed, and the page says that nobody knows.
 - The state is read every five seconds while the page is seen, and right after each move. When that fails, the last good one stays, and
-  `trouble` has `{ "what": "server", "since": … }`. Before the first one `asOf` is null, and what is empty is not known.
+  `trouble` has `{ "what": "server", "since": … }`, with `"clicked": true` when a click opened the page. Before the first one `asOf` is
+  null, and what is empty is not known.
 
 ## The page
 

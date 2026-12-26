@@ -55,7 +55,7 @@ export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
   const off = running === false && has;
   const setup = has ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
-  const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t, k) => one(`trouble${k}`, t.soon ? "queued" : "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.RESTART}` : ""}`));
+  const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t, k) => one(`trouble${k}`, t.soon ? "queued" : "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.again(t)}` : ""}`));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),
