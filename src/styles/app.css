@@ -323,6 +323,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .goalmeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-sm); margin-top: var(--s-sm); color: var(--ink-2); }
 .invite { max-width: 38rem; margin-top: var(--s-xs); color: var(--ink-2); }
 .invite > * + * { margin-top: var(--s-md); }
+.invite > .btn:not(.solid) { color: var(--ink); }
 @container (min-width: 60rem) {
   .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) minmax(8.25rem, 1.6fr) 7rem; }
   .row.work:not(.nosym) .way { display: flex; }
@@ -602,12 +603,13 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .verdict + .verdict, .signeds + .verdict { border-top: 1px solid var(--hairline); }
 .verdict > .icon { color: var(--ink-2); margin-top: 1px; }
 .verdict.ok > .icon { color: var(--ok); }
-.verdict.bad > .icon { color: var(--bad); }
 .verdict.care > .icon { color: var(--wait); }
+.verdict.bad > .icon { color: var(--bad); }
 .verdict > div { min-width: 0; flex: 1; }
 .verdict h2 { font: var(--t-strong); }
 .closed { margin-bottom: var(--s-xl); padding: var(--s-md); border-radius: var(--r-md); background: var(--fill); }
 .closed:last-child { margin-bottom: 0; }
+.today .closed { margin-bottom: var(--s-xl); }
 .closed :is(p, .typed, .printed) + p { margin-top: var(--s-sm); }
 .closed .acts { margin-top: var(--s-md); }
 .connection .acts { margin-top: var(--s-md); }
@@ -716,7 +718,7 @@ dialog::backdrop { background: var(--veil); }
 :is([data-room=phone], [data-room=pad]) .btn.small { position: relative; }
 :is([data-room=phone], [data-room=pad]) .btn.small::after { content: ""; position: absolute; inset: calc((var(--z-small-control) - 2.75rem) / 2) 0; }
 [data-room=phone] .sheet > footer .btn { flex: 1; }
-[data-room=phone] .sheet > footer [data-do=shut] { display: none; }
+[data-room=phone] .sheet > footer [data-do=shut]:not(.solid) { display: none; }
 .field { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s-sm) var(--s-md); align-items: baseline; margin-bottom: var(--s-md); }
 .field > span:first-child { color: var(--ink-2); text-align: right; }
 [data-room=phone] .field { grid-template-columns: minmax(0, 1fr); gap: var(--s-xs); }
@@ -735,6 +737,8 @@ dialog::backdrop { background: var(--veil); }
 /* Connecting a project: which one, then the one thing that this step is about */
 .connect > * + * { margin-top: var(--s-lg); }
 .connect > .invite { margin-top: 0; }
+.connect .printed { background: var(--fill); }
+.connect .how > * + * { margin-top: var(--s-sm); }
 .which .icon { color: var(--ink-2); margin-top: 1px; }
 .given { display: grid; gap: var(--s-xs); }
 .given label { font: var(--t-small); color: var(--ink-2); }

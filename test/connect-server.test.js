@@ -176,7 +176,7 @@ const testsOf = async (s) => { const { at, ...said } = (await s.desk()).projects
 
 test("the tests of a connected project are tried once, and what came of it is said in SIA's words", async () => {
   const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), go = async (answer) => { sia({ tries: { make: answer } }); const { status, passed, says, error } = await s.post("try", { name: "my-app" }); return [status, passed, says, error]; };
-  assert.deepEqual(await go({ passed: true }), [200, true, "It printed nothing.", undefined]);
+  assert.deepEqual(await go({ passed: true }), [200, true, "It printed nothing. If your tests print something when you run them, this command does not run them.", undefined]);
   assert.deepEqual(asked(), [["try", "my-app", "--json"]]);
   assert.deepEqual(await go({ passed: false, says: "Exit code 2. Its last lines:\n    no rule" }), [200, false, "Exit code 2. Its last lines:\n    no rule", undefined], "SIA ends with 1 then");
   assert.deepEqual(await go({ passed: null, says: "The sandbox did not start." }), [200, null, "The sandbox did not start.", undefined]);
@@ -204,7 +204,7 @@ test("SIA tries the tests right after it connected a project, whether or not a p
   assert.deepEqual(await testsOf(s), { trying: true, passed: null, says: "" });
   while ((await testsOf(s)).trying) await new Promise((ok) => setTimeout(ok, 50));
   assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "No rule." });
-  assert.deepEqual(await s.post("try", { name: "my-app", goesOn: true }), { status: 200, passed: false, says: "No rule." }, "a page that asks what came of it starts no other one");
+  assert.deepEqual(await s.post("try", { name: "my-app", goesOn: true }), { status: 200, passed: false, says: "No rule.", notes: [] }, "a page that asks what came of it starts no other one");
   assert.equal(asked().filter((a) => a[0] === "try" && a[2] === "--json").length, 1);
 });
 
@@ -214,7 +214,7 @@ test("two pages that try at once get the answer of one try, and a long one is to
   assert.deepEqual(first, [{ status: 200, goesOn: true }, { status: 200, goesOn: true }]);
   let end;
   do end = await s.post("try", { name: "my-app", goesOn: true }); while (end.goesOn);
-  assert.deepEqual([end, asked()], [{ status: 200, passed: false, says: "No rule." }, [["try", "my-app", "--json"]]]);
+  assert.deepEqual([end, asked()], [{ status: 200, passed: false, says: "No rule.", notes: [] }, [["try", "my-app", "--json"]]]);
 });
 
 test("only a project of the home is tried, and an older SIA is not asked for it", async () => {
@@ -237,18 +237,15 @@ test("a try does not keep the next project waiting", async () => {
   await trying;
 });
 
-test("a repaired project: SIA is asked without a command, takes the newer commits, and tries them", async () => {
-  const s = await boot({ config: CONNECTED }), again = { target: FOLDER, name: "my-app", check: "", same: false };
-  let r = await s.post("look", again);
-  assert.deepEqual([r.said.connected, r.said.steps.some((x) => x.change)], [true, false]);
-  sia({ onboard: { head: "222222222222" }, tries: { make: { passed: true, says: "Its last lines:\n3 passed" } } });
-  await s.post("", { ...again, steps: (await s.post("look", again)).said.steps });
-  sia({ onboard: { head: "333333333333" }, tries: { make: { passed: true, says: "Its last lines:\n3 passed" } } });
-  r = await s.post("look", again);
-  assert.deepEqual([r.said.connected, r.said.steps.filter((x) => x.change).map((x) => x.text)], [true, [`SIA takes the newer commits of ${FOLDER} into its own copy of the project: it is at 222222222222, and your folder at 333333333333`]]);
-  assert.equal((await s.post("", { ...again, steps: r.said.steps })).tries, true);
-  assert.deepEqual(await s.post("try", { name: "my-app", goesOn: true }), { status: 200, passed: true, says: "Its last lines:\n3 passed" });
-  assert.deepEqual(s.projects()["my-app"].check, ["make"], "its command stays");
+test("a repaired project is only tried again: SIA takes the newer commits by itself, and says what it took or why it took nothing", async () => {
+  const s = await boot({ config: { ...CONNECTED, projects: { "my-app": { ...CONNECTED.projects["my-app"], folder: FOLDER } } } }), go = async (onboard, answer = { passed: false, says: "No." }) => { sia({ onboard, tries: { make: answer } }); return (await s.post("try", { name: "my-app" })).notes; };
+  await go({ head: "222222222222" });
+  assert.deepEqual(await go({ head: "333333333333" }), [`SIA takes the newer commits of ${FOLDER} into its own copy of the project: it is at 222222222222, and your folder at 333333333333`]);
+  assert.deepEqual(await go({ head: "333333333333" }), []);
+  assert.deepEqual(await go({ head: "333333333333", aside: "idea" }), [`${FOLDER} is on the branch idea now. SIA works on main, and takes only what your main has`]);
+  assert.match((await go({ moved: true }))[0], /that folder is not there any more/);
+  assert.deepEqual(await go({}, JSON.stringify({ passed: false, says: "No." })), [], "an older SIA has none");
+  assert.deepEqual(asked().filter((a) => a[0] === "onboard"), [], "nothing is connected again");
 });
 
 test("the state says what a project was connected from and the command that tests it, as a person types both", async () => {

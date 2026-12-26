@@ -16,11 +16,12 @@
 // project into the home's config. What it needs: a check command, and one whose failure counts; another name, when a project of the home has this one or
 // no project can have it; `onboard.empty`, a first commit; `onboard.parted`, whether it is the same project; `onboard.public`, the word that everyone may
 // read there, which --public gives. `onboard.head` is the last commit of the person's folder: SIA takes it once it is another one than its copy has.
-// `onboard.moved`: the folder that it was connected from is gone, so the one that is named is the person's own from now on.
+// `onboard.moved`: the folder that it was connected from is gone, so the one that is named is the person's own from now on. `onboard.branch` is the branch
+// that the folder is on when it is connected, and `onboard.aside` the one that it is on now.
 // `onboard.behind` adds the note that the two parted, `onboard.why` is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is
 // done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
-// Without that the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
+// First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
@@ -98,7 +99,7 @@ function onboard([target, ...options]) {
   if (said.why) return no("", said.why);
   if (name === "sia") return no("name", "A project cannot be called sia (that name is SIA's own).");
   if (name.length > 40) return no("name", `The project name '${name}' is not valid (lowercase letters, digits and hyphens, at most 40 characters).`);
-  if (said.empty) return no("commit", `${target} has no commit yet. SIA starts from a git commit.`, `cd '${target}' && git init && git add -A && git commit --allow-empty -m 'First commit'`);
+  if (said.empty) return no("commit", `${target} has no commit yet. SIA starts from a git commit, and the AI reads every file in it. So first name what it should not read, such as .env, in a file .gitignore.`, `cd '${target}' && git init && git add -A && git commit --allow-empty -m 'First commit'`);
   if (before && before.repo !== repo) return no("name", `The project name ${name} is already registered for ${before.repo}.`);
   if (of("check") === undefined && !before) return no("check", WHAT_TESTS_IT);
   const check = of("check") === undefined ? before.check : wordsOf(of("check")), wrong = noTest(of("check") ?? "");
@@ -107,16 +108,18 @@ function onboard([target, ...options]) {
   if (said.public && !word) return no("public", `${repo} is a public repo, so everyone could read what SIA writes there: ${WHAT_IT_WRITES}.`);
   if (said.parted && !options.includes("--same") && !(of("name") && !before)) return no("same", `SIA already has a project named ${name}, whose history parted from this folder's: both start from the same commits, and each has some that the other lacks.`);
   const step = (text, change = false, undo = "", note = false) => ({ text, change, undo: undo && `Undo: ${undo}`, note }), copy = `${argv[1]}/kernel/state/projects/${name}/local.git`;
-  const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, another = !before || written(before.check) !== written(check), theirs = (!said.moved && before?.folder) || (folder && target);
+  const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, branch = before?.branch ?? said.branch ?? "main", another = !before || written(before.check) !== written(check), theirs = (!said.moved && before?.folder) || (folder && target);
+  const whose = said.aside ? `the branch ${branch} of ${target}` : target, aside = said.aside ? [step(`${target} is on the branch ${said.aside} now. SIA works on ${branch}, and takes only what your ${branch} has`, false, "", true)] : [];
+  const copied = said.behind ? [step(`SIA's copy of the project is at commit 111111111111, and ${whose} is at 222222222222. Orders start from SIA's copy, and it was left as it is. To bring the two together:\n    git -C '${target}' pull --no-rebase --no-edit ${copy} ${branch}\n    git -C '${target}' push ${copy} HEAD:${branch}`, false, "", true), ...aside]
+    : newer ? [step(`SIA takes the newer commits of ${whose} into its own copy of the project: it is at ${has}, and your folder at ${head}`, true, `\`git -C ${copy} update-ref refs/heads/${branch} ${has} ${head}\``), ...aside]
+    : has ? [step(`SIA has its own copy of the project: branch ${branch}, at the last commit of ${whose} (${head})`), ...aside]
+    : [step(`SIA makes its own copy of the project: branch ${branch}, from the last commit of ${whose} (${head})`, true, `by hand, delete that copy, ${copy}`), ...aside];
   const steps = [
     ...(before ? [] : [step(WHAT_IT_DOES, false, "", true)]),
     ...(folder || own ? [] : [step(`${repo} can be reached and is a ${said.public ? "public" : "private"} repo`)]),
     ...(said.public ? [step(`Everyone may read what SIA writes in ${repo}, as you said`, before?.public !== repo, `\`sia project public ${name} no\``)] : []),
-    ...(!folder ? [] : said.behind ? [step(`SIA's copy of the project is at commit 111111111111, and ${target} is at 222222222222. Orders start from SIA's copy, and it was left as it is. To bring the two together:\n    git -C '${target}' pull --no-rebase --no-edit ${copy} main\n    git -C '${target}' push ${copy} HEAD:main`, false, "", true)]
-      : newer ? [step(`SIA takes the newer commits of ${target} into its own copy of the project: it is at ${has}, and your folder at ${head}`, true, `\`git -C ${copy} update-ref refs/heads/main ${has}\``)]
-      : has ? [step(`SIA has its own copy of the project: branch main, at the last commit of ${target} (${head})`)]
-      : [step(`SIA makes its own copy of the project: branch main, from the last commit of ${target} (${head})`, true, `by hand, delete that copy, ${copy}`)]),
-    step(`SIA works on branch main${folder || own ? "" : ` of ${repo}`}, and tests each change with \`${written(check)}\``, another, before ? `connect it again with branch main and check command \`${written(before.check)}\`` : `\`sia project remove ${name}\``),
+    ...(folder ? copied : []),
+    step(`SIA works on branch ${branch}${folder || own ? "" : ` of ${repo}`}, and tests each change with \`${written(check)}\``, another, before ? `connect it again with branch ${branch} and check command \`${written(before.check)}\`` : `\`sia project remove ${name}\``),
     ...(folder || own ? [] : [step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`), step(`SIA's repo has the label project:${name} (add it when you file an Order, and the Order belongs to ${name})`, !before)]),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),
@@ -125,20 +128,28 @@ function onboard([target, ...options]) {
   if (options.includes("--dry-run")) return answer({ connected: !another, steps }, 0);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, said.takes ?? 0);
   if (said.breaks) return answer({ steps, says: `Not fully connected: ${said.breaks}. What was done stays, and is not done twice when you connect it again.` }, 1);
-  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch: "main", ...before, check, ...(theirs && { folder: theirs }), ...(said.public && { public: repo }) } } }));
+  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch, ...before, check, ...(theirs && { folder: theirs }), ...(said.public && { public: repo }) } } }));
   if (folder && !said.behind) keep(name, "copy", { head });
   if (another || newer) found(name, check, null, "");
   return answer({ connected: true, steps }, 0);
 }
+/** What SIA takes from the person's folder before a try, or why it takes nothing. */
+function taken(name, { folder }) {
+  if (!folder) return [];
+  if (s.onboard?.moved) return [`SIA took nothing from ${folder}: that folder is not there any more. Say where it is now: \`sia project folder ${name} <folder>\``];
+  const [{ steps, says }] = onboard([folder, `--name=${name}`]);
+  return says ? [`SIA took nothing from ${folder}: ${says.replace(/\.$/, "")}`] : steps.filter((x) => /copy of the project|^SIA's copy|is on the branch/.test(x.text) && (x.change || x.note) && !x.text.startsWith("SIA works on")).map((x) => x.text);
+}
 /** One try of a project's tests: what SIA prints, with the exit code. */
 function tryOnce(name) {
   const p = configNow().projects?.[name];
-  if (!p) return [JSON.stringify({ passed: null, says: `SIA has no project named ${name}.` }), 2];
-  const answer = s.tries?.[written(p.check)] ?? { passed: true }, says = answer.says ?? (answer.passed ? "It printed nothing." : "");
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.takes ?? 0);
+  if (!p) return [JSON.stringify({ passed: null, says: `SIA has no project named ${name}.`, notes: [] }), 2];
+  const answer = s.tries?.[written(p.check)] ?? { passed: true }, says = answer.says ?? `It printed nothing.${answer.passed ? " If your tests print something when you run them, this command does not run them." : ""}`;
   if (typeof answer === "string") return [answer, 1];
+  const notes = taken(name, p);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.takes ?? 0);
   found(name, p.check, answer.passed, says);
-  return [JSON.stringify({ passed: answer.passed, says }), answer.passed ? 0 : 1];
+  return [JSON.stringify({ passed: answer.passed, says, notes }), answer.passed ? 0 : 1];
 }
 function removeProject(name) {
   const config = configNow(), { [name]: project, ...others } = config.projects ?? {};
@@ -146,7 +157,7 @@ function removeProject(name) {
   if (!project) return [`SIA has no project named ${name}.${Object.keys(others).length ? ` It has ${Object.keys(others).sort().join(", ")}.` : ""}`, 2];
   if (approved.length) return [`Nothing changed: SIA is not finished with ${name}: ${approved.join(", ")}. Wait for it, or take each Order back with \`sia order drop <Order>\`, then write this again.`, 2];
   fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: others }));
-  return [`SIA works on ${name} no more. Nothing was deleted: SIA's copy of it, its Orders and what its Runs made stay, and connecting it again goes on from there.`, 0];
+  return [`SIA works on ${name} no more. Nothing was deleted: SIA's copy of it, its Orders and what its Runs made stay. Connecting it again goes on from there, and asks for its test command. A goal or a Line of its own you then give it anew.`, 0];
 }
 const MOVES = {
   drop: (n) => change(n, { state: "closed", state_reason: "not_planned", closed_at: now }, { approved: false, held: undefined, first: undefined }),

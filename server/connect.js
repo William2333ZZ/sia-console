@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { onboard } from "../src/waiting.js";
-import { fits, listOf, maybe, oneOf, text, textOrNull, yesOrNo } from "./shape.js";
+import { fits, listOf, maybe, oneOf, text, textOrNull, texts, yesOrNo } from "./shape.js";
 import { UNKNOWN, kernelOf, runSia, saidOf } from "./sia.js";
 import { within } from "./within.js";
 
@@ -18,7 +18,7 @@ const HOLD_MS = 20 * 1000;
 /** What the page can ask the person for. SIA's own words for a thing that it does not know are shown as a reason why not. */
 const NEEDS = ["check", "name", "same", "public", "commit"];
 const SAID = { name: textOrNull, repo: textOrNull, connected: yesOrNo, steps: listOf({ text, change: yesOrNo, undo: text, note: yesOrNo }), needs: textOrNull, says: text, command: maybe(text) };
-const TRIED = { passed: oneOf(true, false, null), says: text };
+const TRIED = { passed: oneOf(true, false, null), says: text, notes: maybe(texts) };
 /** `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command. */
 const TOO_OLD = { name: "", repo: "", connected: false, steps: [], needs: "terminal", says: "This SIA is too old to connect a project from this page.", command: "" };
 const OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing was changed; read it again.";
@@ -51,7 +51,8 @@ const inFull = (given) => (String(given?.target).startsWith("~/") ? { ...given, 
  *   look, connect  get what the person gave, { target, name, check, same }, and give { status, said, tries }, { status, error } or all of it. `said` is
  *                  SIA's answer. look() changes nothing. connect() takes the `steps` that the page showed too, and connects only when SIA would still do
  *                  just these. With `unsure` nobody knows whether it did. `tries`: SIA can try the tests, and right after connecting it does
- *   tryTests       tries the tests of the project `name` and gives { status, passed, says } or { status, error }, `passed` being null when nobody knows.
+ *   tryTests       tries the tests of the project `name` and gives { status, passed, says, notes } or { status, error }. `passed` is null when nobody knows,
+ *                  and `notes` is what SIA took from the person's folder first, or why it took nothing.
  *                  There is one try at a time for a project, and whoever asks meanwhile gets the end of that one. { goesOn: true } says that it takes
  *                  longer than `holdMs`. Who then asks with `goesOn` gets the end of it, and never begins another
  *   remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
@@ -111,9 +112,9 @@ export function connector({ home, env, waitMs, holdMs = HOLD_MS, changed = async
   }
   async function tryOnce({ sia }, name) {
     const e = await answerOf(sia, ["project", "try", name, "--json"], waitMs ?? TRY_MS);
-    if (e.late) return { status: 200, passed: null, says: TRY_STOPPED };
+    if (e.late) return { status: 200, passed: null, says: TRY_STOPPED, notes: [] };
     const said = objectIn(e.printed, TRIED);
-    return said ? { status: 200, passed: said.passed, says: said.says } : { status: 502, error: why(e) };
+    return said ? { status: 200, passed: said.passed, says: said.says, notes: said.notes ?? [] } : { status: 502, error: why(e) };
   }
   async function tryTests(known, given) {
     const { name, goesOn } = given ?? {};

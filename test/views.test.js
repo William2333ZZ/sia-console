@@ -177,8 +177,8 @@ test("while SIA looks the sheet says so, and what the computer may ask", () => {
 
 test("one question at a time, with SIA's own sentence above the field", () => {
   const asks = (needs, says = `SIA asks for the ${needs}.`, c = FOLDER) => connectAt(heard(c, SAID({ needs, says })));
-  assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests SIA runs it in a fresh copy of your project, so it also installs what the tests need\. SIA merges nothing until it passes\. Choose Another Continue$/);
-  assert.match(asks("check").html, /<p id="connectsays">SIA asks for the check\.<\/p>.*aria-describedby="connectsays connectwhy".*placeholder="npm ci &amp;&amp; npm test".*<p class="note" id="connectwhy">/s, "what the command is for is read with its field");
+  assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests Choose Another Continue$/);
+  assert.match(asks("check").html, /<p id="connectsays">SIA asks for the check\.<\/p>.*aria-describedby="connectsays".*placeholder="npm ci &amp;&amp; npm test"/s, "what the command is for is read with its field");
   assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Choose Another Continue$/);
   assert.deepEqual([asks("check").off, asks("name").off], [["Continue"], ["Continue"]]);
   const written = heard({ ...FOLDER, gave: { name: "", check: "make 'all'", same: false } }, SAID({ needs: "check", says: "Again." }));
@@ -186,6 +186,8 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   const no = connectAt(heard(written, SAID({ needs: "check", says: "It cannot run." })));
   assert.match(no.html, /role="alert">.*It cannot run\..*<input[^>]* value="make &#39;all&#39;"/s, "a refusal looks like one, and the field has what it is about");
   assert.doesNotMatch(connectAt(rewrite(written, "check")).says, /Again\./, "from the plan nothing was refused");
+  assert.match(no.html, /id="connectsays" role="alert".*aria-describedby="connectsays connectwhy".*<p class="note" id="connectwhy">SIA runs it in a fresh copy of your project, so it also installs what the tests need\. SIA merges nothing until it passes\.<\/p>/s, "where SIA's own words on it are gone");
+  assert.match(connectAt(rewrite(written, "check")).html, /aria-describedby="connectwhy"/);
   const commit = connectAt(heard(FOLDER, SAID({ needs: "commit", says: "It has no commit.", command: "git commit" })));
   assert.match(commit.says, /It has no commit\. Type this in a terminal, and then look again: git commit Copy Choose Another Look Again$/);
   assert.match(asks("commit").says, /SIA asks for the commit\. Choose Another Look Again$/, "a SIA that gives no line");
@@ -235,12 +237,14 @@ test("while SIA tries the tests, and after that, the sheet says that the project
   const yes = then(true, "It passed.\nran 0 tests <b>");
   assert.match(yes.says, /my-app is connected, and its tests pass\. It passed\. ran 0 tests <b> A command that finds no tests can pass too\. When these are not your tests, change the command\. Change the Command… Open my-app$/);
   assert.doesNotMatch(yes.html, /role="alert"/);
+  const quiet = then(true, "It printed nothing. If your tests print something when you run them, this command does not run them.");
+  assert.match(quiet.says, /its tests pass\. It printed nothing\. If your tests print something when you run them, this command does not run them\. Change the Command… Open my-app$/, "SIA says it itself");
   const unknown = then(null, "They take longer.");
   assert.match(unknown.says, /my-app is connected\. Not known yet whether its tests pass\. They take longer\./);
   assert.doesNotMatch(unknown.html, /role="alert"/, "nothing went wrong");
   const no = then(false, "Exit code 1. The last lines:\nnot ok 3\n  at list.js");
   assert.match(no.html, /but its tests did not pass\..*role="alert".*Exit code 1\. The last lines:.*<pre class="printed">not ok 3\n  at list\.js<\/pre>/s);
-  assert.match(no.says, /SIA tests its own copy of the project, made from your last commit\. When you have repaired something, commit it, and then try again\. Change the Command… Open my-app Try Again$/);
+  assert.match(no.says, /SIA tests its own copy of the project, made from your last commit\. When you have repaired something, commit it, and then try again\. Change the Command… Try Again$/);
   assert.deepEqual([no.solid, no.html.includes("<input")], [["Try Again"], false], "the same command can be tried again");
   assert.match(connectAt({ ...c, tried: { passed: false, says: "x" } }, GITHUB).says, /made from what is on GitHub\. When you have repaired something, commit it and push it, and then try again\./);
   const change = (at) => connectAt({ ...c, at });
@@ -248,13 +252,18 @@ test("while SIA tries the tests, and after that, the sheet says that the project
 });
 
 test("a repair that cannot reach SIA's copy: the page says how it does", () => {
-  const c = (more, steps = []) => ({ ...known(project("my-app", more)), at: "tries", said: SAID({ connected: true, steps }), tried: { passed: false, says: "Exit code 1." } });
+  const c = (more, notes, passed = false) => ({ ...known(project("my-app", more)), at: "tries", tried: { passed, says: "Exit code 1.", notes } });
   const lost = connectAt(c({ target: "local/my-app" }));
   assert.match(lost.says, /SIA does not know your folder of it, so a repair there does not reach its copy\. Choose the folder, and it does\. Change the Command… Choose Its Folder… /);
   assert.doesNotMatch(lost.says, /local\/my-app/, "SIA's own name for it is no place");
-  const parted = connectAt(c({}, WILL));
-  assert.match(parted.says, /SIA's copy is older\. To bring the two together: git pull Copy/);
-  assert.doesNotMatch(parted.says, /made from your last commit/);
+  const gone = ["SIA took nothing from /home/me/my-app: that folder is not there any more. Say where it is now: `sia project folder my-app <folder>`"];
+  assert.match(connectAt(c({}, gone)).says, /SIA took nothing from \/home\/me\/my-app: that folder is not there any more\. .* Choose Its Folder… Try Again$/);
+  assert.doesNotMatch(connectAt(c({}, [])).says, /Choose Its Folder/);
+  assert.doesNotMatch(connectAt(c({ target: "me/my-app" }, gone), GITHUB).says, /Choose Its Folder/);
+  const notes = [WILL[2].text, "/home/me/my-app is on the branch idea now. SIA works on main, and takes only what your main has"];
+  for (const passed of [false, null]) assert.match(connectAt(c({}, notes, passed)).says, /Exit code 1\. SIA's copy is older\. To bring the two together: git pull Copy \/home\/me\/my-app is on the branch idea now\. SIA works on main, and takes only what your main has\. SIA tests its own copy/, "who repaired it on another branch reads why nothing changed");
+  assert.doesNotMatch(connectAt(c({}, notes, true)).says, /on the branch idea/);
+  assert.doesNotMatch(connectAt(c({ target: null }, [])).says, /Change the Command/, "SIA cannot be asked for it without its folder");
 });
 
 test("the sheet of a project that SIA works on is about its tests, and asks for no other project", () => {
@@ -262,11 +271,11 @@ test("the sheet of a project that SIA works on is about its tests, and asks for 
   assert.match(asks.says, /^The Tests of my-app .*my-app \/home\/me\/my-app The command that runs its tests .* Continue$/);
   assert.doesNotMatch(asks.says, /Choose Another|Connect a Project/);
   assert.match(asks.html, /data-value="npm test"/);
-  assert.deepEqual(given({ ...c, again: true }), { target: "/home/me/my-app", name: "my-app", check: "", same: false }, "to try again SIA is given no command, so it keeps its own");
-  const gone = connectAt(unheard({ ...c, again: true }, "There is no folder /home/me/my-app."));
+  assert.deepEqual(given({ ...c, keeps: true }), { target: "/home/me/my-app", name: "my-app", check: "", same: false }, "with another folder SIA keeps its command");
+  const gone = connectAt(unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."));
   assert.match(gone.says, /There is no folder \/home\/me\/my-app\. .*Choose Its Folder… Try Again$/);
   assert.deepEqual(gone.solid, ["Try Again"]);
-  assert.match(connectAt(heard({ ...c, again: true }, SAID({ needs: "same", says: "Is it the same?" }))).says, /Is it the same\? It Is the Same Project Change the Command$/);
+  assert.match(connectAt(heard({ ...c, keeps: true }, SAID({ needs: "same", says: "Is it the same?" }))).says, /Is it the same\? It Is the Same Project Change the Command$/);
 });
 
 test("what a person wrote for a project comes back when they open the sheet again, and what is over does not", () => {
@@ -308,7 +317,8 @@ test("the way back stands on the project's page, and its sheet says what stays b
   assert.doesNotMatch(of({ can: ["ask"] }).says, /Take It Off/);
   const sheet = (more = {}) => sound(over.takeOff(stateOf(), uiOf("#/p/my-app", more)));
   assert.match(words(sheet()), /^Take my-app off SIA\? .*SIA works on it no more, and it leaves this page\. Nothing is deleted\. \/home\/me\/my-app stays as it is\. .* Cancel Take It Off$/);
-  assert.match(sheet({ takeOff: { name: "my-app", going: true } }), /disabled[^>]*>Taking It Off…/);
+  assert.match(sheet({ takeOff: { name: "my-app", going: true, said: "" } }), /disabled[^>]*>Taking It Off…/);
+  assert.match(words(sheet({ takeOff: { name: "gone", going: false, said: "SIA works on gone no more. Nothing was deleted." } })), /^gone Is Off SIA .*SIA works on gone no more\. Nothing was deleted\. Done$/);
   assert.match(words(sheet({ wrong: { at: "takeOff", text: "2 Orders are open. Drop each with sia order drop." } })), /2 Orders are open\. .* You can also drop each of them here, on its own page\./);
 });
 
@@ -324,7 +334,7 @@ test("in the sheet of a project every text of others is text, however long", () 
   const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, long = `${bad}${"x".repeat(4000)}`, steps = WILL.map((x) => ({ ...x, text: long, undo: long })), all = [];
   for (const s of [stateOf(), GITHUB, stateOf({ home: { ...stateOf().home, chooser: false } })]) for (const target of [`/p/${long}`, `ann/${long}`]) {
     const c = { ...begin(target), gave: { name: long, check: long, same: true } }, more = { repositories: { all: [{ name: long, private: true, changed: NOW, project: null }, { name: `${long}2`, private: true, changed: NOW, project: long }], why: "" }, wrong: { at: "connect", text: long } };
-    for (const passed of [true, false, null]) all.push({ ...known({ id: long, target, repo: long }, long), at: "tries", said: SAID({ steps }), tried: { passed, says: `${long}\n${long}` } });
+    for (const passed of [true, false, null]) all.push({ ...known({ id: long, target, repo: long }, long), at: "tries", said: SAID({ steps }), tried: { passed, says: `${long}\n${long}`, notes: [long, `${long}:\n    ${long}`] } });
     all.push(c, { ...c, at: "looks" }, unheard(c, long), heard(c, SAID({ name: long, repo: long, steps })), { ...heard(c, SAID({ name: long, steps })), at: "connects" }, heard(c, SAID({ name: long, connected: true })), { ...heard(begin(), SAID({ says: long })) });
     for (const needs of ["check", "name", "same", "terminal", "commit"]) all.push(heard(c, SAID({ needs, says: long, command: long })), heard(begin(target), SAID({ needs, says: long })));
     all.push(heard(begin("ann/shop"), SAID({ needs: "public", says: long })));

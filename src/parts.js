@@ -191,7 +191,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   if (trying) return card("working", "", `<p role="status">SIA tries them now, in its own copy of the project. This uses none of your plan, and it can take some minutes.</p>`);
   const tells = untried ? "Nobody has tried them yet. SIA merges nothing until they pass." : failed ? `They did not pass when SIA tried them ${ago(s, at)}. It merges nothing until they do.` : `SIA tried them ${ago(s, at)}, and it is not known yet whether they pass. It merges nothing until they do.`;
   const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${untried ? "" : `<p>${repairSays(s)}</p>`}`;
-  return card(failed ? "failed" : "question", failed ? "bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
+  return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
 export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;

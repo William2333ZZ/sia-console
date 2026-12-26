@@ -402,22 +402,36 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
 
   await it("on a phone nothing in it is cut or too wide, and each thing to press has room for a finger", async () => {
     const PATH = `/Users/ann/${"a-long-name-without-an-end-".repeat(8)}`;
-    const p = await begin({ size: [390, 844] }), small = () => p.evaluate(`[...document.querySelectorAll("dialog :is(button, input, summary)")].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 120))`);
+    const LONG = "feature/a-branch-with-a-name-that-has-no-end-and-goes-on";
+    const p = await begin({ size: [390, 844], sia: { onboard: { empty: true } } }), small = () => p.evaluate(`[...document.querySelectorAll("dialog :is(button, input, summary)")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 120))`);
     const wide = () => p.evaluate(`[...document.querySelectorAll("dialog *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && !e.closest("svg") && (r.right > 391 || (getComputedStyle(e).overflowX === "hidden" && e.scrollWidth > e.clientWidth + 1)); }).map((e) => e.outerHTML.slice(0, 120))`);
     const fits = async (where) => assert.deepEqual([await small(), await wide()], [[], []], where);
     await fits("choose");
     await p.choose(PATH);
+    await p.sees("in a file .gitignore");
+    await fits("commit");
+    p.does({ onboard: { branch: LONG } });
+    await p.click("text=Look Again");
     await p.sees("SIA tests each change with one command of yours");
     await fits("check");
     await p.write("x".repeat(300));
     await p.key("Enter");
     await p.sees("What SIA Will Do");
     await p.click("text=What Is So Already");
+    await p.sees(`branch ${LONG}`);
     await fits("plan");
-    p.does({ tries: { ["x".repeat(300)]: { passed: false, says: `Its last lines:\n    ${"y".repeat(300)}` } } });
+    const tries = { ["x".repeat(300)]: { passed: false, says: `Its last lines:\n    ${"y".repeat(300)}` } };
+    p.does({ onboard: { branch: LONG }, tries });
     await p.click("[data-do=connectNow]");
     await p.sees("did not pass");
+    p.does({ onboard: { branch: LONG, aside: `${LONG}-2` }, tries });
+    await p.click("[data-do=connectAgain]");
+    await p.sees(`is on the branch ${LONG}-2 now`);
     await fits("tries");
+    await p.shut();
+    await p.evaluate(`location.hash = "#/p/${Object.keys(p.projects())[0]}"`);
+    await p.click("text=Take It Off SIA…");
+    await fits("take off");
   });
 
   await it("once a project is connected SIA tries its tests: nobody has to wait for it, and what came of it is said once", async () => {
@@ -460,34 +474,42 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("[data-do=connectNow]");
     await p.sees("my-app is connected, but its tests did not pass.");
     await p.sees("SIA tests its own copy of the project, made from your last commit. When you have repaired something, commit it, and then try again.");
+    const before = p.looked().length;
     await p.click("dialog [data-do=connectAgain]");
-    await p.until(`document.querySelector("dialog .printed, dialog [role=alert]")`);
-    await p.sees("The tests of my-app did not pass.");
-    assert.deepEqual([p.tried().length, p.looked().filter((a) => !a.includes("--dry-run")).length], [2, 1], "nothing is newer, so SIA only tries");
+    await p.until(`!document.querySelector("dialog [role=alert]")`);
+    await p.until(`document.querySelector("dialog [role=alert]")`);
+    await p.sees("my-app is connected, but its tests did not pass.");
+    assert.equal(p.tried().length, 2, "the same command, once more");
+    p.does({ onboard: { head: "111111111111", aside: "repair" }, tries: { make: { passed: false, says: "No rule to make a target." } } });
+    await p.click("dialog [data-do=connectAgain]");
+    await p.sees("is on the branch repair now. SIA works on main, and takes only what your main has");
     p.does({ onboard: { head: "222222222222" }, tries: { make: { passed: true } } });
     await p.click("dialog [data-do=connectAgain]");
-    await p.sees("The tests of my-app pass.");
-    assert.deepEqual(p.looked().slice(-2), [`${FOLDER} --name=my-app --json --dry-run`, `${FOLDER} --name=my-app --json`]);
-    assert.equal(p.tried().length, 3);
-    p.does({ onboard: { why: `There is no folder ${FOLDER}.` } });
+    await p.sees("my-app is connected, and its tests pass.");
+    await p.sees("It printed nothing. If your tests print something when you run them, this command does not run them.");
+    assert.deepEqual([p.tried().length, p.looked().length], [4, before], "SIA takes the newer commits by itself, so it is only asked to try");
     await p.click("text=Open my-app");
     assert.deepEqual(p.faults, []);
   });
 
-  await it("Try Again shows at its step what SIA needs or refuses", async () => {
+  await it("a folder that moved: SIA says at the step that it is gone, and the person chooses the new one there", async () => {
     const p = await begin({ sia: { tries: { make: { passed: false, says: "No." } } } });
     await p.plan();
     await p.click("[data-do=connectNow]");
     await p.sees("its tests did not pass.");
-    p.does({ onboard: { why: `There is no folder ${FOLDER}.` } });
+    p.does({ onboard: { moved: true }, tries: { make: { passed: false, says: "No." } } });
     await p.click("dialog [data-do=connectAgain]");
-    await p.sees(`There is no folder ${FOLDER}.`);
+    await p.sees("that folder is not there any more.");
+    chooser.does({ path: "/Users/ann/Gone" });
+    p.does({ onboard: { why: "There is no folder /Users/ann/Gone." } });
+    await p.click("dialog [data-do=connectFolder]");
+    await p.sees("There is no folder /Users/ann/Gone.");
     p.does({ onboard: { parted: true, moved: true }, tries: { make: { passed: true } } });
     chooser.does({ path: "/Users/ann/Moved" });
     await p.click("dialog [data-do=connectFolder]");
     await p.sees("history parted from this folder's");
     await p.click("[data-do=connectSame]");
-    await p.sees("The tests of my-app pass.");
+    await p.sees("my-app is connected, and its tests pass.");
     assert.deepEqual([p.projects()["my-app"].folder, p.projects()["my-app"].check], ["/Users/ann/Moved", ["make"]]);
   });
 
@@ -621,11 +643,14 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("text=Take It Off SIA…");
     await p.click("dialog [data-do=takeOff]");
     await p.sees("SIA is not finished with my-app: approved #2.");
+    await p.sees("You can also drop each of them here, on its own page.");
     p.tell.issues([]);
     await p.click("dialog [data-do=takeOff]");
+    await p.sees("Connecting it again goes on from there, and asks for its test command.");
     await at(p, "#/projects");
-    await p.until(`!document.querySelector("dialog") && !document.querySelector("a[href='#/p/my-app']")`);
-    await p.sees("SIA works on my-app no more");
+    await p.until(`!document.querySelector("a[href='#/p/my-app']")`);
+    await p.click("text=Done");
+    await p.until(`!document.querySelector("dialog")`);
     assert.deepEqual([Object.keys(JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects), removed().length], [["other"], 2]);
   });
 
