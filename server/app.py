@@ -20,7 +20,7 @@ from server.desk import Desk, told
 from server.doing import Doing
 from server.exporter import Exporter
 from server.files import UNREADABLE, private_folder, read_file
-from server.github import create_issue, fetch_goal, fetch_open_issues, fetch_repositories
+from server.github import SIGN_IN, create_issue, fetch_goal, fetch_open_issues, fetch_repositories
 from server.home import read_home, setup_needed
 from server.inbox import OldSia, click_problem, read_inbox
 from server.issues import Issues, order_name, why_unreadable
@@ -258,7 +258,7 @@ class App:
         have, moves = asked.get("have", {}), asked.get("moves")
         if not isinstance(have, dict):  # how a page from before this server asks
             return say(409, {"error": LOAD_AGAIN})
-        parts = self._desk.parts(self._known(), self._chooser.can())
+        parts = self._desk.parts(self._known(), chooser=self._chooser.can(), trying=[])
         return say(200, {
             "now": round(time.time() * 1000), "parts": told(parts, have),
             **({"became": self._ends.of(moves)} if isinstance(moves, list) else {}), **({"endsUnused": True} if self.unused else {}),
@@ -483,11 +483,16 @@ class App:
         return say(said["status"], {k: v for k, v in said.items() if k != "status"})
 
     def _repositories(self):
-        """The person's repositories without the ones that are connected, and without the one that holds SIA's own issues."""
+        """The person's repositories, each with the `project` that SIA has it as, or None. One that only holds SIA's own issues is no project, and is
+        left out."""
         home = self._known().home
-        taken = {x["repo"].lower() for x in [*home["about"].values(), *home["queues"]] if x["repo"]}
+        project_of = {p["repo"].lower(): name for name, p in home["about"].items() if p["repo"]}
+        holds_issues = {q["repo"].lower() for q in home["queues"] if q["repo"]}
         try:
-            return {"status": 200, "repositories": [r for r in fetch_repositories(self._env) if r["name"].lower() not in taken]}
+            every = [{**r, "project": project_of.get(r["name"].lower())} for r in fetch_repositories(self._env)]
+            return {"status": 200, "repositories": [r for r in every if r["project"] or r["name"].lower() not in holds_issues]}
         except Exception as e:
+            if getattr(e, "signed_out", False):
+                return {"status": 502, "error": "Your repositories could not be read, because this computer is not signed in to GitHub.", "command": SIGN_IN}
             why = str(e) if isinstance(e, Unread) else "the answer is not what it should be"
             return {"status": 502, "error": f"Your repositories could not be read: {why.removesuffix('.')}."}

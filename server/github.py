@@ -10,15 +10,16 @@ SECONDS = 30
 ISSUES_PRINTED = 64 * MB  # the longest texts GitHub takes, in every issue asked for
 BROKE = re.compile(r'^\w+ "https://[^"]*": ')  # the way to GitHub broke, and `gh` names the address and then why
 STUMBLED = re.compile(r"\bHTTP 50[0234]\b")  # GitHub's own servers
+SIGN_IN = "gh auth login"
 AGAIN = (1, 3, 6)  # the waits of SIA's Kernel, before it says that GitHub could not be read
 
 
 class GitHubFailed(Unread):
-    """`late`: what GitHub did is not known. `passes`: trying again soon may help."""
+    """`late`: what GitHub did is not known. `passes`: trying again soon may help. `signed_out`: this computer has no login there."""
 
-    def __init__(self, why, *, late=False, passes=False):
+    def __init__(self, why, *, late=False, passes=False, signed_out=False):
         super().__init__(why)
-        self.late, self.passes = late, passes
+        self.late, self.passes, self.signed_out = late, passes, signed_out
 
 
 def gh(*args, env, most=8 * MB):
@@ -33,7 +34,7 @@ def gh(*args, env, most=8 * MB):
     lines = [line for line in ended.err.strip().split("\n") if line]
     why = "GitHub answered with more than this page can take" if ended.long else lines[-1] if lines else f"gh ended with code {ended.code}"
     broke = BROKE.match(why)
-    raise GitHubFailed((f"GitHub could not be reached ({why[broke.end():]})" if broke else why)[:300], passes=bool(broke or STUMBLED.search(why)))
+    raise GitHubFailed((f"GitHub could not be reached ({why[broke.end():]})" if broke else why)[:300], passes=bool(broke or STUMBLED.search(why)), signed_out=SIGN_IN in ended.err)
 
 
 def patiently(ask, again):

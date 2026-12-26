@@ -7,7 +7,7 @@ answer waits a moment. The parts:
   inbox             what waits for the person
   pulls             what became of the pull requests that SIA left to them
   folders:<project> the last look at its worktrees
-  doing             what goes on right now, and the projects of which SIA takes no issues"""
+  doing             what SIA says of now: what goes on, the projects of which it takes no issues, the tests to pass, and its programs without new work"""
 import os
 
 from server.files import UNREADABLE, read_file
@@ -49,16 +49,17 @@ class Desk:
         self._issues.sooner()
 
     def _able(self, known):
-        return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "approve": self._may_approve} if known.sia else {"ask": True}
+        return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "approve": self._may_approve, "connect": True} if known.sia else {"ask": True}
 
     def _waits(self, known):
         """The inbox after the question that is under way: what a person has just answered must not show again."""
         return self._inbox.wait() if known.sia else NO_SIA
 
-    def parts(self, known, chooser):
-        """Each part by its name, as a Heard. `chooser`: whether this computer has a window for choosing a folder."""
+    def parts(self, known, *, chooser, trying):
+        """Each part by its name, as a Heard. `chooser`: whether this computer has a window for choosing a folder. `trying`: the projects whose tests
+        are tried now."""
         home = known.home
-        about = {**{k: home[k] for k in ("error", "local", "about", "queues")}, "places": known.places, "goalRepo": known.goal_repo, "command": known.typed, "setup": known.setup, "chooser": chooser}
+        about = {**{k: home[k] for k in ("error", "local", "about", "queues")}, "places": known.places, "goalRepo": known.goal_repo, "command": known.typed, "setup": known.setup, "chooser": chooser, "trying": trying}
         if home["error"]:
             return {"home": Heard({**about, "able": self._able(known), "pause": None})}
         if known.sia:

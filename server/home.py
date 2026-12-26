@@ -1,10 +1,14 @@
 """What a SIA home says about itself: SIA's own program, where its Orders go, its goal repository.
 It is read again on every use, so a project connected later shows up by itself, and it is never written."""
 import os
+import re
 
 from server.commands import is_project, is_repo, shell_word
 from server.files import UNREADABLE, read_file
 from server.shape import text
+
+HIDES_A_FAILURE = re.compile(r"\|\|?|;|\n|(?<![&<>])&>?(?!&)")
+QUOTED = re.compile(r"""\\.|'[^']*'|"(?:\\.|[^"\\])*\"""", re.S)
 
 
 def _object(v):
@@ -44,9 +48,18 @@ def _projects(config):
     return [(name, p) for name, p in _object(config.get("projects")).items() if name != "sia" and is_project(name) and isinstance(p, dict)]
 
 
+def _command(check):
+    """The command that tests a project, as a person types it. SIA keeps it in words, and one that needs a shell as what that shell gets (its
+    kernel/project_tree.py)."""
+    if not isinstance(check, list) or not check or not all(map(text, check)):
+        return None
+    script = check[2] if len(check) == 3 and check[:2] == ["sh", "-c"] else ""
+    return script if script and not HIDES_A_FAILURE.search(QUOTED.sub("x", script)) else " ".join(map(shell_word, check))
+
+
 def _about(p):
-    words = {key: p[key].strip() for key in ("goal", "branch") if text(p.get(key)) and p[key].strip()}
-    return {"goal": words.get("goal"), "branch": words.get("branch", "main"), "repo": _repo(p.get("repo"))}  # main is SIA's own default
+    words = {key: p[key].strip() for key in ("goal", "branch", "folder") if text(p.get(key)) and p[key].strip()}
+    return {"goal": words.get("goal"), "branch": words.get("branch", "main"), "repo": _repo(p.get("repo")), "folder": words.get("folder"), "check": _command(p.get("check"))}  # main is SIA's own default
 
 
 def _places(config):

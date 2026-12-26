@@ -49,13 +49,13 @@ class DeskTest(InFolder):
         self.desk = Desk(records=Records(self.live), issues=Issues({}), orders=Orders(), folders=NoFolders(), doing=self.doing, may_approve=False)
 
     def parts(self, sia="there"):
-        return self.desk.parts(Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."}), chooser=False)
+        return self.desk.parts(Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."}), chooser=False, trying=[])
 
     def test_each_part_is_there_as_it_was_read_and_a_page_gets_only_the_ones_that_it_does_not_have(self):
         parts = self.parts()
         self.assertEqual(list(parts), ["home", "live", "issues:sia", "approvals:sia", "inbox", "pulls", "folders:my-app", "doing"])
         self.assertEqual({name: heard.error for name, heard in parts.items() if heard.error}, {})
-        self.assertEqual((parts["home"].value["able"], parts["home"].value["pause"], parts["home"].value["chooser"]), ({"ask": True, "answer": True, "order": True, "approve": False}, None, False))
+        self.assertEqual((parts["home"].value["able"], parts["home"].value["pause"], parts["home"].value["chooser"]), ({"ask": True, "answer": True, "order": True, "approve": False, "connect": True}, None, False))
         first = told(parts, {})
         self.assertTrue(all({"tag", "at", "value", "error"} == set(part) for part in first.values()))
         self.assertEqual(first["folders:my-app"]["at"], 5500)
