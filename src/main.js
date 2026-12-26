@@ -205,7 +205,7 @@ function arrive(hash) {
 }
 
 // ---- Sheets.
-const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, stop: over.stop };
+const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, stop: over.stop, follow: over.follow };
 function drawSheet() {
   const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
   if (old && old.dataset.key !== ui.dialog) old.close();
@@ -287,15 +287,28 @@ addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.clo
 // ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
 let byMouse = "", noticeTimer = 0;
 const told = new Set(); // keys that the person was told once
-/** Only what still waits here can be undone. A pause is sent at once. */
-function isWaiting(id) { return s.moves.some((m) => m.id === id && m.phase === "waiting"); }
+/** Only what still waits here can be undone, and of several moves all or none. A pause is sent at once. */
+function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).every((x) => s.moves.some((m) => m.id === x && m.phase === "waiting")); }
+/** When SIA takes up what the person said yes to, where that is not at once. */
+const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes it up when it runs." : stopped ? `It goes on at ${stopped.until}.` : ""; };
+/** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all of them. */
+function actAll(moves) {
+  const did = [], not = [];
+  ui.wrong = null;
+  for (const [name, args] of moves) try { did.push(store.act(name, { ...args, field: wordsTo(args.saw) })); } catch (e) { not.push(e.message); }
+  if (!did.length) return void sayWrong({ field: "follow" }, not[0]);
+  const id = did[0].id, said = `Followed SIA on ${did.length}`;
+  ui.undos.push({ id, ids: did.map((r) => r.id), moves, said, about: [], hash: drawn, undo: () => isWaiting(id) && did.every((r) => r.undo()) });
+  say(said, { undo: id, more: [not.length && `${not.length} changed meanwhile, and nothing was sent for ${not.length === 1 ? "it" : "them"}.`, takenUp()].filter(Boolean).join(" ") });
+  return did;
+}
 /** Does a move. `said` is what the notice says, `wrote` the person's words, `form` what they asked for, and `at` where it was clicked, with the name of the field there. null: it could not be done, and that is said there. */
 function act(name, args, { said, wrote = null, at = {}, more = "", form = null } = {}) {
   let r;
   ui.wrong = null;
   try { r = store.act(name, { ...args, wrote, form, field: wordsTo(args.saw) }); } catch (e) { if (e.changed) showNew(args.key, e.message); else sayWrong(at, e.message); return null; }
-  const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name), { stopped, running } = s.settings;
-  const goesOn = starts && running === false ? "SIA takes it up when it runs." : starts && stopped ? `It goes on at ${stopped.until}.` : more;
+  const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name);
+  const goesOn = (starts && takenUp()) || more;
   ui.undos.push({ id: m.id, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
   say(said ?? r.said, { undo: isWaiting(r.id) ? r.id : null, about, more: goesOn });
   return r;
@@ -336,6 +349,7 @@ function undo(id) {
 function redoLast() {
   const u = ui.redos.pop();
   if (!u) return say("Nothing to do again");
+  if (u.moves) return actAll(u.moves), draw();
   const i = u.was && standsFor(find(s, u.args), u) ? find(s, u.args) : null, form = u.form && forms().find((f) => f.id === u.form.id);
   if (i && isRewritten(u)) return openAgain(i, u);
   if (form && JSON.stringify(over.asking(s, form)) !== JSON.stringify(over.asking(s, u.form))) { takeUp(form); return openAsk(); }
@@ -452,6 +466,9 @@ const DO = {
     if (i && (i.advice ? shown(i) !== e.dataset.text : !i.move)) return showNew(i.key, "SIA advises something else by now. Nothing was sent; read it again.");
     decide(e, name, { ...args, said: args.reason === undefined ? undefined : "You said no" });
   },
+  followAsk: () => { ui.follow = over.toFollow(s); open("follow"); },
+  tick: (e) => { const { off } = ui.follow, key = idIn(e); if (!off.delete(key)) off.add(key); drawSheet(); },
+  followAll: () => { if (actAll(over.picked(s, ui).map((i) => { const [name, args] = following(i); return [name, { key: i.key, saw: sawOf(i), ...args }]; }))) { decidedAt = performance.now(); shut(); draw(); } },
   // SIA wants to know why the person says no, so a no asks for the reason first.
   refuse: (e, ev) => { const key = idIn(e), at = `refuse${key}`; popOpen("refuse", { id: key, saw: e.dataset.saw, text: e.dataset.text, anchor: anchorOf(at) ? at : `more${key}` }, { byKey: !ev?.detail }); },
   refuseText: withWords("answer", (reason, e) => ({ text: `${e.dataset.text}. ${reason}`, reason, said: "You said no" })),

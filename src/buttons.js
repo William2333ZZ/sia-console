@@ -93,6 +93,15 @@ export function advised(s, i) {
   const { main, side, answers } = movesOf(s, i);
   return [...answers, main, ...side].find((m) => m?.act === "follow") ?? (i.advice.answer === "yes" && main?.act === "type" ? main : null);
 }
+/** What waits and can be followed together: `here` with one click, `there` in a terminal. What needs the person's own look is in neither. */
+export function together(s) {
+  const all = needsYou(s).filter((i) => i.advice && !i.advice.alone), by = (act) => all.filter((i) => advised(s, i)?.act === act);
+  return { here: by("follow"), there: by("type") };
+}
+
+/** Whether there is a sheet to follow them on. One alone is followed in its row. */
+export const canFollow = (s) => { const { here, there } = together(s); return here.length + there.length > 1; };
+
 const bare = (x) => String(x ?? "").replace(/[\s│>]+/g, "");
 /** Whether one text says no more than another. */
 export const sameText = (a, b) => bare(b).includes(bare(a));
@@ -129,6 +138,7 @@ export const COMMANDS = (s, ui) => {
   const goesOn = s.settings.paused ? "unpause" : "pause", { undo, redo } = ui;
   return [
     ...(mayAny(s, "ask") ? [{ label: "Ask for Something…", act: "ask", key: "N" }] : []), { label: "Find…", act: "find", key: "⌘K" }, { label: "Go Through What Waits", act: "settle", key: "S", off: !needsYou(s).length },
+    ...(canFollow(s) ? [{ label: "Follow SIA’s Advice…", act: "followAsk", key: "Y" }] : []),
     { label: "Today", go: "#/", key: "G T" }, { label: "All Projects", go: "#/projects", key: "G P" }, { label: "Up Next", go: "#/next", key: "G N" }, { label: "Lines", go: "#/lines", key: "G L" },
     ...(mayAny(s, goesOn) ? [{ label: s.settings.paused ? "Start New Work Again" : "Pause New Work", act: "pause", key: "P", about: { to: goesOn } }] : []),
     { label: undo ? `Undo “${undo.said}”` : "Undo", act: "undo", key: "⌘Z", off: !undo, about: undo && { m: undo.id } }, { label: redo ? `Redo “${redo.said}”` : "Redo", act: "redo", key: "⇧⌘Z", off: !redo },

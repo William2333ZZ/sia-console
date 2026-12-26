@@ -1,8 +1,8 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
-import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago } from "./parts.js";
-import { kindOf, allMoves, movesOf, may, inRow, sia, COMMANDS } from "./buttons.js";
+import { esc, inline, link, find, project, on, icon, wordOf, mergesSay, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays } from "./parts.js";
+import { kindOf, allMoves, movesOf, may, inRow, sia, advised, together, shown, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { connectSays, wrong } from "./views.js";
 
@@ -113,6 +113,25 @@ export function help(s, ui) {
 export const connect = (s) => sheet("connect", "Connect a Project", `<div class="invite">${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p></div>`);
 /** It stops everything, so it takes a second click. */
 export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept, and nothing goes on by itself. Work goes on when you start SIA again in a terminal:</p>${typed(sia(s, "serve"))}</div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
+
+// ---- Following SIA's advice on several things at once. The sheet keeps to what it showed when it opened: what came since is not in it, and what is another one by now is gone from it.
+const asShown = (i) => `${i.key} ${sawOf(i)} ${shown(i)}`;
+export const toFollow = (s) => { const { here, there } = together(s); return { shown: new Set([...here, ...there].map(asShown)), off: new Set() }; };
+/** What stands on it now: `here` with a tick or without one, and `there` what only a terminal does. */
+function onSheet(s, { shown: had, off }) {
+  const { here, there } = together(s), stands = (i) => had.has(asShown(i));
+  return { here: here.filter(stands), there: there.filter(stands), ticked: (i) => !off.has(i.key) };
+}
+export const picked = (s, ui) => { const { here, ticked } = onSheet(s, ui.follow); return here.filter(ticked); };
+export function follow(s, ui) {
+  const { here, there, ticked } = onSheet(s, ui.follow), n = here.filter(ticked).length, of = (answer) => here.filter((i) => i.advice.answer === answer);
+  const says = (i) => `<span>${inline(i.advice.why)}${moveSays(i) ? `<small>${inline(moveSays(i))}</small>` : ""}<small>${inline(answersTo(i))}</small></span>`;
+  const tick = (i) => `<button type="button" class="pick" role="checkbox" aria-checked="${ticked(i)}" data-do="tick" data-id="${esc(i.key)}"><i class="mark">${icon("check")}</i><span class="sr">Say ${i.advice.answer}. </span>${says(i)}</button>`, bare = (i) => `<div class="pick">${says(i)}</div>`;
+  const part = (title, xs, draw, inside = "") => (xs.length ? `<section class="picks" data-key="${title.replace(/\W/g, "")}"><h3>${title}</h3><ul>${xs.map((i) => `<li data-key="${esc(i.key)}">${draw(i)}</li>`).join("")}</ul>${inside}</section>` : "");
+  return sheet("follow", "Follow SIA’s Advice", `${part("SIA Would Say Yes", of("yes"), tick)}${part("SIA Would Say No", of("no"), tick)}
+    ${part("SIA Would Say Yes, in Your Terminal", there, bare, `<p class="note">SIA takes a yes to these only from a terminal. The page shows it a few seconds later.</p>${typed(there.map((i) => sia(s, advised(s, i).cmd)).join("\n"))}`)}${here.length + there.length ? "" : `<p class="none">None of these waits for you any more.</p>`}${wrong(ui, "follow")}`,
+  here.length ? `<small>You can undo all of it for a few seconds.</small>${button("Cancel", "shut")}${button(n ? `Follow SIA on ${n}` : "Follow SIA", "followAll", { kind: "solid", data: n ? "" : "disabled" })}` : "", "wide");
+}
 
 // ---- Menus. What they hold is fixed when they open, so nothing moves under the pointer.
 const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);

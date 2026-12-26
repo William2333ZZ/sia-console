@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
-import { COMMANDS } from "../src/buttons.js";
+import { COMMANDS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
@@ -68,9 +68,10 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const lines = { files: [{ path: `${bad}/${bad}`, how: "changed", plus: 1, minus: 1, cut: true, diff: `@@ -1,2 +1,2 @@ ${bad}\n ${bad}\n-${bad}\n+${bad}\n${bad}` }], more: 1, why: null };
   const changes = [lines, { files: [], more: 0, why: bad }].flatMap((has) => ["#/i/#3", "#/i/#10"].map((h) => at(s, h, { ...ui, changes: new Map([[bad, has]]), open: new Set([`${bad}.0`]) }).html));
   assert.ok(changes.every((html) => html.includes(`data-key="sWhatChanged"`)));
-  const pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
+  const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   for (const html of pages) assert.doesNotMatch(html, /<img|<b data-do/);
+  assert.ok(words(over.follow(s, uiOf("#/", sheet))).split(inline(bad).replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).slice(0, 20)).length > 6, "each reason stands in the sheet as it was written");
 });
 
 // ---------- before there is something to show ----------
@@ -177,12 +178,67 @@ test("what SIA wants the person to look at, and what wants words, is only opened
   assert.match(over.POPS.context(s, uiOf(), { id: "#1", whole: true }), /data-do="follow"/);
 });
 
+test("Follow SIA stands at the head when there are two to follow, and is then the one filled button", () => {
+  const filled = (html) => [...html.matchAll(/<button[^>]*class="btn solid[^"]*"[^>]*>(.*?)<\/button>/gs)].map((m) => words(m[1]));
+  const all = at(stateOf({ issues: ADVISED }), "#/");
+  assert.ok(button(all.html, "Follow SIA on 5…"), "neither #5 and #6, which need a look, nor the suggestion, which does not wait");
+  assert.deepEqual(filled(all.html.split("<main")[1]), ["Follow SIA on 5…"]);
+  for (const [issues, why] of [[[mayStart(1, advice("yes")), mayStart(2)], "one is followed in its row"], [[mayStart(1), mayStart(2)], "a SIA that says nothing"], [[mayStart(1, advice("yes")), ADVISED[4]], "one of two needs a look"]]) {
+    const s = stateOf({ issues }), { html } = at(s, "#/");
+    assert.doesNotMatch(html, /followAsk/, why);
+    assert.deepEqual([filled(html.split("<main")[1]), canFollow(s)], [["Go Through Both"], false], why);
+  }
+  const found = (issues) => over.found(stateOf({ issues }), uiOf("#/", { find: { text: "follow", pick: null } })).some(([, xs]) => xs.some((x) => words(x.label) === "Follow SIA’s Advice…"));
+  assert.deepEqual([found(ADVISED), found([mayStart(1)])], [true, false], "the finder offers it only where there is a sheet for it");
+});
+
 test("a SIA that gives no advice: Today and the page of an issue are as they were", () => {
   const s = stateOf(), none = stateOf({ issues: stateOf().issues.map(({ advice: _, ...i }) => i) });
   for (const hash of ["#/", "#/i/#1", "#/i/#2", "#/i/#4", "#/i/#8"]) {
     assert.doesNotMatch(at(s, hash).says, /SIA would say|Follow SIA/);
     assert.equal(at(none, hash).html, at(s, hash).html);
   }
+});
+
+/** The sheet as it stands: { part: [its things] } with the ticks, its commands, and its last button. */
+function sheetOf(s, follow) {
+  const html = sound(over.follow(s, uiOf("#/", { follow })));
+  const parts = html.split("<section").slice(1).map((x) => x.split("</section>")[0]);
+  return { html, says: words(html), code: /<code[^>]*>([\s\S]*?)<\/code>/.exec(html)?.[1] ?? null, last: /<button[^>]*data-do="followAll"[^>]*>/.exec(html)?.[0] ?? null,
+    parts: Object.fromEntries(parts.map((p) => [words(/<h3>.*?<\/h3>/.exec(p)[0]), [...p.matchAll(/<li data-key="([^"]*)">.*?<\/li>/gs)].map((m) => [m[1], /aria-checked="(\w+)"/.exec(m[0])?.[1] ?? null])])) };
+}
+
+test("the sheet lists each thing with its answer, its reason and a tick, and its button counts those that are ticked", () => {
+  const s = stateOf({ issues: ADVISED }), follow = over.toFollow(s), all = sheetOf(s, follow);
+  assert.deepEqual(all.parts, { "SIA Would Say Yes": [["#1", "true"], ["#7", "true"]], "SIA Would Say No": [["#2", "true"], ["#4", "true"]], "SIA Would Say Yes, in Your Terminal": [["#3", null]] });
+  assert.match(all.says, /Say yes\. SIA says yes to this for a plain reason\. May SIA start this\? Title 1 .*Say no\. SIA says no to this for a plain reason\./, "a screen reader hears the answer with each tick");
+  assert.match(all.says, /You can undo all of it for a few seconds\. Cancel Follow SIA on 4$/);
+  assert.equal(all.code, "sia --home ~/sia-home approve 3");
+  follow.off.add("#2");
+  assert.deepEqual([sheetOf(s, follow).parts["SIA Would Say No"], over.picked(s, { follow }).map((i) => i.key).sort()], [[["#2", "false"], ["#4", "true"]], ["#1", "#4", "#7"]]);
+  assert.match(sheetOf(s, follow).says, /Follow SIA on 3$/);
+  for (const n of ["#1", "#4", "#7"]) follow.off.add(n);
+  assert.match(sheetOf(s, follow).last, / disabled/, "with no tick there is nothing to send");
+  assert.doesNotMatch(all.last, / disabled/);
+});
+
+test("a yes that the page may not give stands apart with one block of commands; when it may, it is like the others", () => {
+  const of = (more) => stateOf({ issues: [failed(3, { ...advice("yes"), ...more }), failed(4, { ...advice("yes"), partWay: 315, ...more }), mayStart(1, advice("yes"))] }), sheet = (s) => sheetOf(s, over.toFollow(s));
+  const off = sheet(of({})), on = sheet(of({ can: ["retry", "drop"] }));
+  assert.deepEqual([off.code.split("\n").sort(), off.html.match(/<code/g).length], [["sia --home ~/sia-home approve 3", "sia --home ~/sia-home resume 315"], 1]);
+  assert.deepEqual(Object.values(off.parts).map((p) => p.length), [1, 2]);
+  assert.match(off.says, /Follow SIA on 1$/, "what goes in a terminal is not in the number that a click sends");
+  assert.deepEqual([Object.keys(on.parts), Object.values(on.parts)[0].length, on.code], [["SIA Would Say Yes"], 3, null]);
+});
+
+test("the sheet keeps to what it showed: nothing new comes in with a tick, and what is another one by now is gone from it", () => {
+  const s = stateOf({ issues: ADVISED }), follow = over.toFollow(s), later = (issues) => Object.values(sheetOf(stateOf({ issues }), follow).parts).flat().map(([key]) => key).sort();
+  assert.deepEqual(later([...ADVISED, mayStart(12, advice("yes"))]), ["#1", "#2", "#3", "#4", "#7"]);
+  assert.deepEqual(later([mayStart(1, advice("no")), mayStart(2, advice("no", { why: "Another reason." })), failed(4, advice("no")), question(7, {}, advice("yes"))]), ["#4"], "another answer, another reason, words asked for, or not there");
+  const { need } = ADVISED[0];
+  assert.deepEqual(later([{ ...ADVISED[0], need: { ...need, item: { ...need.item, digest: "another" } } }]), [], "the same advice on another question");
+  assert.match(sheetOf(stateOf({ issues: [] }), follow).says, /None of these waits for you any more\./);
+  assert.equal(sheetOf(stateOf({ issues: [] }), follow).last, null);
 });
 
 test("on its page the advice stands signed right above the choices, and the choice that follows it is marked", () => {
