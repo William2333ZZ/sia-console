@@ -45,12 +45,12 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
 
 /**
  * The state of the page. What it takes:
- *   issues  what POST /api/issues answers
+ *   issues  what issuesOf() in src/state.js says of the issues
  *   live    live.json, or null
- *   inbox   { items, handedUp, advice, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
+ *   inbox   { items, handedUp, advice, error, at } of what waits; items: null when they are not known, `at` when they were read last
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
  *   pulls   by address: { state, at }, what became of the pull requests that SIA left to the person, as far as GitHub said it
- *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
+ *   home    { local, places, about, goalRepo } as server/home.py reads them, with `command`, what a person types where a text says `sia`,
  *           `setup`, why no command can run yet, `chooser`, whether this computer has a window for choosing a folder, and `trying`, the
  *           projects whose tests SIA tries right now
  *   pause   { since, why } while the person's own pause lasts, or null

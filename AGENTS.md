@@ -1,12 +1,15 @@
 # AGENTS.md
 
-The console for a SIA home: a local Node server, a page without a framework, and a Python exporter. Read `README.md` for
+The console for a SIA home: a local Python server, a page without a framework, and a Python exporter. Read `README.md` for
 what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.md` for settings, data and formats.
 
 ## Run and test
 
-- `npm test` is the gate. It needs Node 22+ and python3, and installs nothing.
-- `npm start -- --home <SIA home>` starts it and prints the link that opens it. For a home to try things on, run `bin/sia demo` in a clone of SIA.
+- `npm test` is the gate. It needs Node 22+ and Python 3.10+, and installs nothing. The page itself needs no Node. `PYTHON` names another
+  Python than `python3`: run it with a 3.10 too, as that is the oldest one that has to work.
+- `test/*.test.js` test the page, and the server over HTTP. `server/test_*.py` and `tools/test_*.py` test the parts of the server and the tools
+  by themselves: `python3 -B -m unittest server.test_source` runs one of them from the repository's folder.
+- `python3 server/main.py --home <SIA home>` starts it and prints the link that opens it. For a home to try things on, run `bin/sia demo` in a clone of SIA.
 - Never try things out with the real `claude` or `gh`: a message uses the owner's plan, and a filed card is a real issue.
   Copy `test/fakes/claude.cjs` and `gh.cjs` to a folder as `claude` and `gh`, with the `claude-script.json` and
   `gh-script.json` they answer from, and put it first on `PATH`.
@@ -22,7 +25,7 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
 
 - **No dependencies**, frameworks, bundlers, font files or remote resources. A test checks `package.json`.
 - **A home is the source of what it knows**: SIA's program, its projects, where its Orders live, its goal repository
-  (`server/home.js`). Do not add a setting for any of these, and never a default that names somebody's repository. The
+  (`server/home.py`). Do not add a setting for any of these, and never a default that names somebody's repository. The
   console does not start without a home, and never shows data that is not that home's.
 - **Every view works on every home, or says what it lacks**: no project yet, Orders without GitHub, no `gh`, no `claude`, a
   page that can only show. Not known, none yet and could not be read are three facts. In the state `null` is not known, `[]`
@@ -48,7 +51,7 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 
 1. **A move on an issue** ([how](docs/design.md#moves)): `store.act()` in `src/store.js`. `can` in `desk()` says which are
    possible now, `src/buttons.js` which button, menu entry and key each one has, `src/moves.js` what it sends, and
-   `siaCommand()` in `src/waiting.js` the command. A move counts only for the question or the text that the page showed, and can be
+   `siaCommand()` in `src/waiting.js` the command, as `sia_command()` in `server/commands.py` does. A move counts only for the question or the text that the page showed, and can be
    undone until it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
    Following SIA's advice is the same way, for one issue or for those ticked in its sheet
    ([how](docs/design.md#following-sias-advice)). Advice alone sends nothing.
@@ -57,29 +60,35 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 3. **Stop SIA**, in the SIA menu, behind a second click, and **Start SIA**, there and where the page says that it does not run. A start
    approves nothing, and SIA itself refuses it after an emergency stop.
 4. **"Connect a Project…"** ([how](docs/design.md#connecting-a-project)): `onboard()` in `src/waiting.js` has the command, and
-   `server/connect.js` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
+   `server/connect.py` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
    writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time, and again
    when the person clicks "Try Again".
 5. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
-- **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
+- **The console never approves an Order**: `MAY_APPROVE` in `server/orders.py` is off, and only the owner's yes turns it
   on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console
   changes the Kernel's config only by connecting a project that the person named and by taking one off that they clicked on, and
   by nothing else. It never changes limits, credentials or a repository's visibility.
-- The inbox comes from `sia inbox --json` (`server/inbox.js`); never parse printed text.
+- The inbox comes from `sia inbox --json` (`server/inbox.py`); never parse printed text.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
   leader escaped, inside `<context>`.
 - The leader's tools only read.
 
 ## The server
 
-- Node's own modules only. It listens on 127.0.0.1 only, on a new random port at each start unless a port is named.
+- Python's standard library only, and nothing that came after 3.10. It writes no `__pycache__`: `sia open` counts the files of its copy.
+- What the page calculates, the page calculates (`src/state.js`). The server reads, checks and runs, and gives what it read as it is. A click
+  is the exception: `server/commands.py` decides once more what `src/waiting.js` said, and `test/rules.test.js` gives both the same examples.
+- Everything that somebody else knows is asked for through a `Source` (`server/source.py`), which also says what threads may share: each
+  request has a thread of its own.
+- What a home says is in no log. A fault is noted with its kind and its place in the code only (`log_fault` in `server/web.py`).
+- It listens on 127.0.0.1 only, on a new random port at each start unless a port is named.
 - **Only the empty page is served without the key** ([why](docs/design.md#the-key-and-the-address)). The server has the key
   in memory and prints it in the link, after `#`. Two others keep it: the page, in this address's `localStorage`, and
   `sia open`, in a file that SIA's sandbox hides from the agents. It never goes into an answer, a cookie, a log, a command
   line or a program's environment, and the console writes it to no file. In the page every request goes through `ask()`. A
   new endpoint joins the list in `test/key.test.js`.
-- Every request also passes `allowedRequest`: the Host is this port on this computer, and a POST has this page's Origin and a
+- Every request also passes `is_own` in `server/web.py`: the Host is this port on this computer, and a POST has this page's Origin and a
   JSON body. Every endpoint that runs a command is a POST. A new one needs its own test without an Origin
   (`ROUTES` in `test/waiting-server.test.js`).
 - Programs are started with an argument list, never through a shell. Text is one argument, unchanged; empty, over 8000

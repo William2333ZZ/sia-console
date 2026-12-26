@@ -55,7 +55,12 @@ export function stateFrom(ask) {
       if (res.ok) {
         const { now, parts: told, ...said } = await res.json();
         parts = Object.fromEntries(Object.entries(told).map(([name, part]) => [name, { ...parts[name], ...part }]));
-        return answer(200, { ...stateOf(parts, { visit, now }), ...said });
+        try {
+          return answer(200, { ...stateOf(parts, { visit, now }), ...said });
+        } catch (e) {
+          console.error(e);
+          return answer(500, { error: "The page could not be made of what its server said." });
+        }
       }
       if (res.status !== 405) return res;
       refuses = true;

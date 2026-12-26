@@ -45,3 +45,4 @@ class ExporterTest(InFolder):
         self.assertIsNone(exporter.status()["failedAt"])
         self.assertEqual(len(log), 2)
         self.assertNotIn("word of the home", " ".join(log))
+        self.assertRegex(log[0], r"This says why: \S+ -B \S+/tools/export_live\.py /h /o --desk$")

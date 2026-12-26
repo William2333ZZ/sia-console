@@ -6,6 +6,7 @@ import sys
 import threading
 
 from server.chat import local_iso
+from server.commands import shell_word
 from server.programs import last_line, why_not_started
 from server.source import Source, Unread
 
@@ -44,7 +45,8 @@ class Exporter:
             raise Unread("the server ends")
         if why:
             if not self._failed_at:
-                self._log("The export failed, and the page keeps the last data. /api/export says why.")  # the reason can hold words of the home
+                # The reason can hold words of the home, so whoever wants it asks for it
+                self._log(f"The export failed, and the page keeps the last data. This says why: {' '.join(map(shell_word, self._command))}")
             self._failed_at = local_iso()
             raise Unread(why)
         if self._failed_at:

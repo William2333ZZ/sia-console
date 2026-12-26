@@ -13,9 +13,17 @@ SIA home ──(read only)──> tools/export_live.py ──> live.json ─┐
    └── bin/sia, gh <── server/ <── a move, checked twice ─────────────────────────────────────┘
 ```
 
-`server/main.js` serves the page and the API. Every `exportSeconds` it runs the exporter, one round at a time; `GET /api/export` says
-how the last round went. The page asks for [the whole as one state](#the-whole-as-one-state) every five seconds while it is seen, and for
+`python3 server/main.py` serves the page and the API, with Python 3.10 or newer and its standard library alone. Every `exportSeconds` it runs the
+exporter, one round at a time; `GET /api/export` says how the last round went. The page asks for
+[what its state is made of](#the-whole-as-one-state) every five seconds while it is seen, and for
 [what a finished change holds](#what-a-finished-change-holds) when a person looks at that issue.
+
+The server reads, checks and runs. It works nothing out of what it read: the page does, in `src/state.js`, so there is one place that says where an
+issue stands. What protects the person is in the server: who may ask, which commands there are, and the second look before a click counts.
+
+`server/web.py` has the connection, and `App.answer()` in `server/app.py` gives an answer to a request without one. Each request has a thread of its
+own. What somebody else knows (GitHub, SIA's own program, git, the exporter) comes through a `Source` (`server/source.py`): it is asked at most
+every so many seconds and never twice at the same time, keeps the last good answer with its time, and says why there is no newer one.
 
 ## The key and the address
 
@@ -46,7 +54,7 @@ this computer is not yet the person's.
   addresses ahead and hope that the next start takes one of them, and a tab whose page has ended shows whatever is on that address
   now, so close it.
 
-`npm start` prints the link on its first line, `SIA console: <link>`, and `sia open` reads it there.
+The server prints the link on its first line, `SIA console: <link>`, and `sia open` reads it there.
 
 ## When the server ends
 
@@ -57,13 +65,13 @@ also ends by itself, in the same way, after a day without a request that has the
   with `endsUnused` that its server would end, and it asks for `/api/export` once a minute, which reads no home. A tab that is closed, or
   that the browser froze or threw away, asks nothing.
 - **A request without the key does not count.** Otherwise an agent could keep the server up.
-- **Sleep does not count.** `server/unused.js` counts the ticks of a timer and never reads the clock.
+- **Sleep does not count.** `server/unused.py` counts the ticks of a timer and never reads the clock.
 - **A page that is still there when its server has ended** says to click SIA among the apps again. One that the browser threw away and
   loads again gets no answer, and the browser says so in words of its own.
 
 ## What a home says
 
-`server/home.js` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
+`server/home.py` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
 console never writes in a home; `sia` does, and [connecting a project and taking one off](#connecting-a-project) is the only thing
 that the page has it change in the config.
 
@@ -90,7 +98,7 @@ key that is unknown or malformed stops the start with the reason. `--state <fold
 | `model` | Claude Code's own | The leader's model. |
 | `proxy` | the environment's | `http://host:port` for the leader and `gh`. |
 | `exportSeconds` | `5` | Seconds between exports. 0 turns them off. |
-| `siaHome` | | The home, as an absolute path. With it, plain `npm start` is enough. |
+| `siaHome` | | The home, as an absolute path. With it, plain `python3 server/main.py` is enough. |
 
 The other keys are true of one home only. They count for the home that `siaHome` names, and the start says so when it
 leaves them out for another.
@@ -355,8 +363,8 @@ SIA itself it is the clone in `kernel/kernels/current.json`.
 
 ## Issues
 
-`POST /api/issues` with `{}` tells which issues each project has, SIA itself last, and where each one stands. The state of the page is made
-of it. The page itself does not ask for it; it is there to look at by hand.
+`issuesOf()` in `src/state.js` puts together which issues each project has, SIA itself last, and where each one stands. The state of the page is
+made of it.
 
 ```jsonc
 {
@@ -420,7 +428,7 @@ of it. The page itself does not ask for it; it is there to look at by hand.
 
 ## The inbox
 
-`server/inbox.js` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide
+`server/inbox.py` runs `sia inbox --json`, which SIA makes from its own records, and checks the shape. SIA's operator guide
 describes it. The printed `sia inbox` is never taken apart: an agent's question can hold text that looks like another item.
 
 - An item's `kind` alone decides what it takes: a question an answer, an approval a verdict. An unknown kind takes nothing.
@@ -459,11 +467,28 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 
 ## The whole as one state
 
-`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything that the page shows. The answer has a `tag`. A page that sends it back as `have` hears only `{"same": true, "now": …, "here": …}` as long as nothing else
-changed: the server still reads the records, and a large state is neither sent nor drawn again. `here` is [what goes on now](#what-goes-on-now). It
-changes every few seconds, so the `tag` does not stand for it. `desk()` in `src/desk.js` makes it of the answers above and is pure;
-`server/desk.js` gathers them. The answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
-most every 30 seconds, and the state has what the last look saw.
+`POST /api/desk` answers with the parts that the state is made of, each as the server read it (`server/desk.py`):
+
+```jsonc
+{ "now": 1797220800000,
+  "parts": {
+    "home": { "tag": "…",               // stands for value and error, and not for the time
+      "at": 1797220799000,              // when that was asked for, in ms. null: never yet, or it has no time. Of `live`: when it was exported
+      "value": {}, "error": null },     // the last good answer, and why there is no newer one. Both are left out when the page has this tag
+    "live": {},                         // `live.json`, without what changes with every round and nobody reads here
+    "issues:sia": {}, "approvals:sia": {},      // of each queue: the list of its issues, and SIA's approvals
+    "inbox": {}, "pulls": {}, "doing": {},      // pulls: what became of the pull requests that SIA left to the person
+    "folders:my-app": {} } }            // of each project: the last look at its worktrees
+```
+
+The page keeps the parts and sends the tags of what it has as `have`: `{"have": {"home": "…"}}`. So an answer with nothing new has about 1 KB, however
+large the home. A part that is not in an answer is not there any more. With a home that cannot be read there is only `home`, and its `value.error` says
+why. The answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
+most every 30 seconds, and the part has what the last look saw. A `have` that is something else comes from a page of an older console, and gets 409 with
+what to do.
+
+`stateFrom()` in `src/state.js` keeps the parts and asks. `stateOf()` there makes the state of them with `desk()` in `src/desk.js`; both are pure.
+`visit` is when the person looked last. This is the state:
 
 All times are in ms. **`null` is not known. `[]` and `""` are none.** What could not be read is in `trouble`.
 
@@ -613,7 +638,7 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 
 ### What goes on now
 
-`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked once
+`server/doing.py` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked once
 when the server starts, and then beside the answer to a page, only while a page asks: at most every ten seconds while a Run is at work, and once a minute
 while none is. The page reads every five seconds, so it has a new step after about 15 at the latest.
 
@@ -637,8 +662,8 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
 ```
 
 - **The page has it before it shows what waits.** The first answer of the server waits for the first word of SIA, three seconds at most
-  (`server/desk.js`). A card that came later would push every row down while a person aims at one. Until SIA said something, which projects they are is not
-  known (`closed` of `server/doing.js` is null), and the page says nothing of it.
+  (`server/desk.py`). A card that came later would push every row down while a person aims at one. Until SIA said something, which projects they are is not
+  known (`closed` of `server/doing.py` is null), and the page says nothing of it.
 - **It holds until SIA says otherwise.** An answer that did not come changes nothing about it. A SIA without the list says nothing, and the page is as it
   would be without this.
 - **`settledBy` is only shown.** With it the person says that everyone may read what SIA writes there, so no click runs it. It begins with `sia`, or the
@@ -689,7 +714,7 @@ of `sia status --json` lists them, as `held_programs`:
 
 ### What a finished change holds
 
-The state names the Run (`changedBy`), and `POST /api/changes` with `{"run": "a-0034"}` tells what it changed. `server/changes.js` asks
+The state names the Run (`changedBy`), and `POST /api/changes` with `{"run": "a-0034"}` tells what it changed. `server/changes.py` asks
 `sia changes a-0034 --json`, which has git compare the Run's work with what it started from. That takes up to about a second, and an answer can have
 300 KB. So the page asks when a person looks at that issue, and never for a list. A page for others asks for nothing.
 
@@ -714,7 +739,7 @@ The state names the Run (`changedBy`), and `POST /api/changes` with `{"run": "a-
 ## Moves
 
 A move is something that a person does with an issue. `src/moves.js` has what each one sends, `siaCommand()` in `src/waiting.js` the one
-command that the server runs for it, with an argument list and never a shell.
+command that it leads to, and `sia_command()` in `server/commands.py` the same for the server, which runs it with an argument list and never a shell.
 
 | Move | Where the Order stands | Request | Command |
 |---|---|---|---|
@@ -731,7 +756,7 @@ command that the server runs for it, with an argument list and never a shell.
 
 - **`can` has exactly what is possible now**: for this Order, by the table in SIA's operator guide; for its project, when SIA takes no issues for
   that; with this SIA, and whether it runs. `sia order --help` tells whether it knows the moves, the pause and a note with an approval, which came
-  together. That is asked once, and again when another Kernel answers for the home (`server/orders.js`). An older SIA can still answer,
+  together. That is asked once, and again when another Kernel answers for the home (`server/orders.py`). An older SIA can still answer,
   approve and resume, and end a pause.
 - **A move counts only for what the page showed.** Every button, key and menu entry carries what its issue was when it was drawn: the
   digest of the question, the try that failed, or the digest of the Order's text (`sawOf()` in `src/work.js`). When something else
@@ -743,7 +768,7 @@ command that the server runs for it, with an argument list and never a shell.
   after a restart of the computer it is back once the person logs in. The answer comes when SIA said how its start went, or after half a minute that it is still at it, and its own words on why it did
   not start stand in the place of the banner. A start that is refused later, or by the system's own next try, stands there too (`refused`). An older SIA does not know the command; then the page shows the one to type. The answer to a start or a stop waits for a round
   of the export that began after it, because that says whether SIA runs.
-- **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.js` is the switch, and it is off: `accept` and the `retry` of a
+- **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.py` is the switch, and it is off: `accept` and the `retry` of a
   failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a
   Run that stands part-way is no approval.
 - `ask` answers with SIA's name for the new Order, as `order`. When it was filed and not approved, the answer is an error that says so.
@@ -777,7 +802,7 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
                      └─refused─▶ failed, until the person tries again or puts it away
 ```
 
-`createStore()` in `src/store.js` holds the last state of the server, and on top of it the moves that this does not show yet. A page draws
+`createStore()` in `src/store.js` holds the last state, and on top of it the moves that this does not show yet. A page draws
 `after(state, moves)` of `src/work.js`, so a click shows at once and the records replace it.
 
 - `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
@@ -818,7 +843,7 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
 ```
 
 It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboard()` in `src/waiting.js` makes the arguments, and
-`server/connect.js` reads the answer. An older SIA ends with 2 and prints no object. For that one the console itself says
+`server/connect.py` reads the answer. An older SIA ends with 2 and prints no object. For that one the console itself says
 `needs: "terminal"`, and the page shows the command to type.
 
 Once a project is connected, SIA can try its tests once, on its own copy and without the plan:
@@ -839,7 +864,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 
 | Request | Body | Answer |
 |---|---|---|
-| `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
+| `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
@@ -1009,7 +1034,7 @@ repository with `POST /api/proposals/<id>/file`. A draft that was not sent is of
 
 One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
 CLAUDE.md. It resumes the same session. The server builds the context of a turn: the goal and the open issues if there is
-a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `src/chat.js` parses it
+a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `server/chat.py` parses it
 and refuses a place the home does not name. A turn is stopped after 10 minutes.
 
 If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.

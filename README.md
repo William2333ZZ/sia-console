@@ -7,7 +7,7 @@ It has no dependencies and nothing to install or set up.
 
 ## Open it
 
-You need [Node.js](https://nodejs.org) 22 or newer and an up-to-date clone of SIA. In that clone, type:
+You need Python 3.10 or newer, as SIA does, and an up-to-date clone of SIA. In that clone, type:
 
 ```bash
 bin/sia open
@@ -25,12 +25,11 @@ not give it to anybody: with it they can do on the page what you can. When a pag
 ### From a clone of your own
 
 To try a change to the page, start it yourself. Clone it **beside** your clone of SIA, so that it finds SIA's own program.
-This needs Python 3 too.
 
 ```bash
 git clone https://github.com/William2333ZZ/sia-console.git
 cd sia-console
-npm start -- --home ~/sia-home
+python3 server/main.py --home ~/sia-home
 ```
 
 Then open the link that it prints.
@@ -114,14 +113,14 @@ It works without some programs, and says on the page what is missing:
 
 | You see | Do this |
 |---|---|
-| `Not started: name your SIA home` | Add `-- --home <folder>`. The first `--` is needed, or npm keeps the option for itself. |
+| `Not started: name your SIA home` | Add `--home <folder>`. |
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
 | `This Page Is Locked` | Open the link in the terminal where the page was started, or run the same command again: it shows a link that works. |
 | `What waits for you could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
 | `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. |
-| `What SIA does is known as of …` | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
+| `What SIA does is known as of …` | Look in the terminal where the console runs. When the export failed, it has the command that says why. |
 | `SIA is not running` | Type the command that the page shows, and leave that terminal open. |
 | `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
 

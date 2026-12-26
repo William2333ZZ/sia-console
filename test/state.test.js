@@ -69,3 +69,10 @@ test("the page keeps what it has and gets only what is new, and what the server 
   assert.deepEqual(await state(5), first);
   assert.deepEqual([asked[3].have.inbox, Object.hasOwn(asked[3].have, "doing")], ["other", false]);
 });
+
+test("what the page cannot make a state of is said, and is not taken for a server that does not answer", async (t) => {
+  const noted = t.mock.method(console, "error", () => {});
+  const read = stateFrom(async () => Response.json({ now: NOW, parts: { home: { tag: "h", at: NOW, value: { error: null }, error: null } } }));
+  const res = await read("/api/desk", { body: { visit: null } });
+  assert.deepEqual([res.ok, await res.json(), noted.mock.callCount()], [false, { error: "The page could not be made of what its server said." }, 1]);
+});
