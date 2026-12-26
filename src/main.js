@@ -8,7 +8,7 @@ import { fallback } from "./read-only.js";
 import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf } from "./parts.js";
-import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward } from "./buttons.js";
+import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
@@ -447,6 +447,11 @@ const DO = {
   accept: (e) => decide(e, "accept"), dismiss: (e) => decide(e, "dismiss"), drop: (e) => decide(e, "drop"), restore: (e) => decide(e, "restore"), first: (e) => decide(e, "first"), retry: (e) => decide(e, "retry"),
   hold: (e) => decide(e, "hold", { said: find(s, idIn(e))?.state === "working" ? "Stopped. What was changed so far is kept" : undefined }),
   answer: (e) => decide(e, "answer", { text: e.dataset.text }), answerText: withWords("answer"), retryText: withWords("retry"),
+  follow: (e) => {
+    const i = find(s, idIn(e)), [name, { ...args }] = (i && following(i)) ?? ["answer", {}];
+    if (i && (i.advice ? shown(i) !== e.dataset.text : !i.move)) return showNew(i.key, "SIA advises something else by now. Nothing was sent; read it again.");
+    decide(e, name, { ...args, said: args.reason === undefined ? undefined : "You said no" });
+  },
   // SIA wants to know why the person says no, so a no asks for the reason first.
   refuse: (e, ev) => { const key = idIn(e), at = `refuse${key}`; popOpen("refuse", { id: key, saw: e.dataset.saw, text: e.dataset.text, anchor: anchorOf(at) ? at : `more${key}` }, { byKey: !ev?.detail }); },
   refuseText: withWords("answer", (reason, e) => ({ text: `${e.dataset.text}. ${reason}`, reason, said: "You said no" })),
