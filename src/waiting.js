@@ -72,13 +72,16 @@ export function siaCommand(action, body) {
   }
 }
 
+/** Whether this names a folder: by its whole path, or from the person's own folder on. */
+export const isFolder = (target) => /^~?\//.test(target);
 /**
- * What `sia` is asked with to connect a project that the person named: { args } or { error }. `target` is the whole path of its folder, or its
- * repository on GitHub, and `name`, `check` and `same` are what the person answered. A page shows the same words where they have to be typed.
+ * What `sia` is asked with to connect a project that the person named: { args } or { error }. `target` is its folder in a home that keeps its own
+ * issues (`local`), and else its repository on GitHub. `name`, `check` and `same` are what the person answered. A page shows the same words where they
+ * have to be typed.
  */
-export function onboard(given) {
-  const { target, name, check, same } = isObj(given) ? given : {};
-  if (typeof target !== "string" || !(REPO.test(target) || (target.startsWith("/") && !target.includes("\0") && target.length <= TEXT_MAX))) return { error: "Name the folder by its whole path, or the repository as owner/name." };
+export function onboard(given, { local }) {
+  const { target, name, check, same } = isObj(given) ? given : {}, isIt = typeof target === "string" && (local ? isFolder(target) && !target.includes("\0") && target.length <= TEXT_MAX : REPO.test(target));
+  if (!isIt) return { error: local ? "Write the whole path of the folder. It begins with / or with ~/." : "Write the repository as owner/name." };
   if (!isEmpty(name) && !PROJECT.test(name)) return { error: "The name of a project has small letters, digits and hyphens, such as my-app." };
   const problem = isEmpty(check) ? null : textProblem(check, "The command");
   return problem ? { error: problem } : { args: ["project", "onboard", target, ...(isEmpty(name) ? [] : [`--name=${name}`]), ...(isEmpty(check) ? [] : [`--check=${check}`]), ...(same === true ? ["--same"] : [])] };

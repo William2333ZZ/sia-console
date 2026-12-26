@@ -9,7 +9,7 @@ import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { another, begin, heard, unheard } from "../src/connect.js";
+import { another, begin, given, heard, rewrite, unheard } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
@@ -125,7 +125,7 @@ test("a home where SIA works only on itself offers to connect a project beside t
 
 // ---------- connecting a project ----------
 
-const SAID = (more = {}) => ({ name: "my-app", repo: "local/my-app", connected: false, steps: [], needs: "", says: "", ...more });
+const SAID = (more = {}) => ({ name: "my-app", repo: "local/my-app", connected: false, steps: [], needs: "", says: "", command: "", ...more });
 const FOLDER = begin("/Users/ann/My App"), GITHUB = stateOf({ home: { ...stateOf().home, local: false } });
 const WILL = [{ text: "SIA has its own copy of the project", change: true, undo: "Undo: by hand, delete that copy", note: false }, { text: "Its Orders use the default Line", change: false, undo: "", note: false }, { text: "SIA's copy is older. To bring the two together:\n    git pull", change: false, undo: "", note: true }];
 /** The sheet as it stands with this, checked. `solid`: the buttons that stand out, `off` what cannot be clicked. */
@@ -150,6 +150,8 @@ test("where the Orders are on GitHub, the person picks one of their repositories
   assert.match(of("").says, /ann\/shop Private\. Changed 1 h ago ann\/calendar Changed 2 d ago ann\/shop-old Changed 62 d ago/);
   assert.match(of("").html, /data-do="connectPick" data-repo="ann\/shop"><svg[^>]*><rect/, "a lock too, not the word alone");
   assert.deepEqual([of("").off, of("shop").off, of("me/other").off], [["Continue"], ["Continue"], []]);
+  for (const written of ["https://github.com/ann/shop-old", "https://github.com/ann/shop-old/", "https://github.com/ann/shop-old.git", " ann/shop-old.git", "github.com/Ann/shop-old"]) assert.deepEqual([of(written).off, of(written).says.includes("ann/shop-old Changed"), given(begin(written)).target.toLowerCase()], [[], true, "ann/shop-old"], written);
+  assert.deepEqual(["/p/shop.git/", "~/shop.git"].map((x) => given(begin(x)).target), ["/p/shop.git/", "~/shop.git"], "a folder is what it is");
   assert.ok(!of("SHOP").says.includes("ann/calendar") && of("old shop").says.includes("ann/shop-old") && !of("old shop").says.includes("ann/shop "));
   assert.match(of("nothing").says, /None of your repositories has that in its name\. For one of somebody else, write owner\/name\./);
   assert.match(of("me/other").says, /That one is not in your list\. SIA looks for it on GitHub\. Continue$/);
@@ -174,6 +176,12 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   assert.deepEqual([asks("check").off, asks("name").off], [["Continue"], ["Continue"]]);
   const written = heard({ ...FOLDER, gave: { name: "", check: "make 'all'", same: false } }, SAID({ needs: "check", says: "Again." }));
   assert.deepEqual([connectAt(written).off, /data-value="make &#39;all&#39;"/.test(connectAt(written).html)], [[], true]);
+  const no = connectAt(heard(written, SAID({ needs: "check", says: "It cannot run." })));
+  assert.match(no.html, /role="alert">.*It cannot run\..*<input[^>]* value="make &#39;all&#39;"/s, "a refusal looks like one, and the field has what it is about");
+  assert.doesNotMatch(connectAt(rewrite(written, "check")).says, /Again\./, "from the plan nothing was refused");
+  const commit = connectAt(heard(FOLDER, SAID({ needs: "commit", says: "It has no commit.", command: "git commit" })));
+  assert.match(commit.says, /It has no commit\. Type this in a terminal, and then look again: git commit Copy Choose Another Look Again$/);
+  assert.match(asks("commit").says, /SIA asks for the commit\. Choose Another Look Again$/, "a SIA that gives no line");
   const same = asks("same");
   assert.match(same.says, /SIA asks for the same\. It Is the Same Project It Is Another Project Then it needs a name of its own\. Choose Another$/);
   assert.deepEqual([same.solid, connectAt(another(heard(FOLDER, SAID({ needs: "same", says: "Same?" })))).says.includes("Another name for this project")], [[], true]);
@@ -193,8 +201,10 @@ test("the word that everyone may read there is only shown as a command, and so i
 
 test("the plan says what SIA changes, what is so already and how to take it back, and only its button connects", () => {
   const c = heard(FOLDER, SAID({ steps: WILL })), { says, solid } = connectAt(c);
-  assert.match(says, /my-app \/Users\/ann\/My App What SIA Will Do SIA has its own copy of the project SIA's copy is older\. To bring the two together: git pull What Is So Already 1 Its Orders use the default Line How to Take It Back by hand, delete that copy Choose Another Connect$/);
+  assert.match(says, /my-app \/Users\/ann\/My App What SIA Will Do SIA has its own copy of the project SIA's copy is older\. To bring the two together: git pull Copy What Is So Already 1 Its Orders use the default Line How to Take It Back by hand, delete that copy Choose Another Connect$/);
   assert.deepEqual(solid, ["Connect"]);
+  const typo = connectAt({ ...c, gave: { name: "app-2", check: "npm tset", same: false } });
+  assert.match(typo.says, /own copy of the project Change the Command Change the Name SIA's copy is older/);
   const going = connectAt({ ...c, at: "connects" });
   assert.deepEqual([going.off, going.says.includes("Choose Another"), going.says.includes("SIA connects my-app…")], [["Connecting…"], false, true]);
   const is = connectAt(heard(FOLDER, SAID({ connected: true, steps: WILL.slice(1) })));
@@ -217,7 +227,7 @@ test("in the sheet of a project every text of others is text, however long", () 
   for (const s of [stateOf(), GITHUB, stateOf({ home: { ...stateOf().home, chooser: false } })]) for (const target of [`/p/${long}`, `ann/${long}`]) {
     const c = { ...begin(target), gave: { name: long, check: long, same: true } }, more = { repositories: { all: [{ name: long, private: true, changed: NOW }], why: "" }, wrong: { at: "connect", text: long } };
     all.push(c, { ...c, at: "looks" }, unheard(c, long), heard(c, SAID({ name: long, repo: long, steps })), { ...heard(c, SAID({ name: long, steps })), at: "connects" }, heard(c, SAID({ name: long, connected: true })), { ...heard(begin(), SAID({ says: long })) });
-    for (const needs of ["check", "name", "same", "terminal"]) all.push(heard(c, SAID({ needs, says: long })));
+    for (const needs of ["check", "name", "same", "terminal", "commit"]) all.push(heard(c, SAID({ needs, says: long, command: long })), heard(begin(target), SAID({ needs, says: long })));
     all.push(heard(begin("ann/shop"), SAID({ needs: "public", says: long })));
     for (const x of all.splice(0)) assert.doesNotMatch(connectAt(x, s, more).html, /<img|<b data-do/);
   }

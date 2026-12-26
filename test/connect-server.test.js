@@ -3,6 +3,7 @@ import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { folderChooser } from "../server/chooser.js";
 import { request } from "./request.js";
@@ -42,6 +43,7 @@ async function boot({ config = { github: { kind: "local" }, projects: {} }, sett
 const soon = async (is) => { for (const end = Date.now() + 5000; !is(); await new Promise((ok) => setTimeout(ok, 10))) assert.ok(Date.now() < end, "it did not come to that"); };
 
 const FOLDER = "/Users/ann/My App";
+const ON_GITHUB = { github: { kind: "gh", repo: "ann/orders" }, projects: {} };
 const GIVEN = { target: FOLDER, name: "my-app", check: "npm test -- 'a b'", same: false };
 
 test("to look at a project SIA gets the person's words, each as one argument, and changes nothing", async () => {
@@ -61,22 +63,44 @@ test("what SIA needs first comes back by its name, with SIA's own sentence", asy
   assert.match((await needs({ target: "/p/new" })).join(": "), /^check: The first time this project is connected it needs a check command/);
   assert.match((await needs({ target: "/p/my-app", check: "make" })).join(": "), /^name: The project name my-app is already registered for local\/other/);
   assert.match((await needs({ target: "/p/new", check: "make" }, { parted: true })).join(": "), /^same: SIA already has a project named new/);
-  assert.match((await needs({ target: "ann/new", check: "make" }, { public: true })).join(": "), /^public: ann\/new is a public repo/);
+  assert.match((await needs({ target: "/p/new", check: "a && b" })).join(": "), /^check: SIA runs one program without a shell/);
+  assert.match((await needs({ target: "/p/new", check: "make", name: "sia" })).join(": "), /^name: A project cannot have the name sia/);
   assert.deepEqual(await needs({ target: "/p/new" }, { why: "/p/new has no commit yet" }), ["", "/p/new has no commit yet"]);
   sia({ onboard: { parted: true } });
   assert.equal((await s.post("look", { target: "/p/new", check: "make", same: true })).said.steps.length, 5);
   assert.deepEqual(asked().at(-1), ["onboard", "/p/new", "--check=make", "--same", "--json", "--dry-run"]);
+  sia({ onboard: { public: true } });
+  const { said } = await (await boot({ config: ON_GITHUB })).post("look", { target: "ann/new", check: "make" });
+  assert.match(`${said.needs}: ${said.says}`, /^public: ann\/new is a public repo/);
 });
 
-test("only a whole path or owner/name is a target, no word can pose as an option, and nothing else reaches SIA", async () => {
+test("a folder without a commit comes back with the one line that makes it; a SIA that gives none has none", async () => {
+  const s = await boot(), look = async (onboard) => { sia({ onboard }); const { said } = await s.post("look", GIVEN); return [said.needs, said.command]; };
+  assert.deepEqual(await look({ empty: true }), ["commit", `git -C '${FOLDER}' commit --allow-empty -m 'Begin'`]);
+  assert.deepEqual(await look({ answers: [{ needs: "commit", says: "It has no commit.", command: undefined }, 2] }), ["commit", ""]);
+});
+
+test("only a whole path is a target, no word can pose as an option, and nothing else reaches SIA", async () => {
   const s = await boot();
-  const no = [{}, { target: "" }, { target: 7 }, { target: ["/p"] }, { target: "my-app" }, { target: "~/my-app" }, { target: "./my-app" }, { target: "--help" }, { target: "-x/my-app" }, { target: "a/b/c" }, { target: "a b/c" }, { target: "/p\0q" }, { target: `/${"p".repeat(8000)}` },
+  const no = [{}, { target: "" }, { target: 7 }, { target: ["/p"] }, { target: "my-app" }, { target: "ann/my-app" }, { target: "~ann/my-app" }, { target: "./my-app" }, { target: "--help" }, { target: "-x/my-app" }, { target: "a/b/c" }, { target: "a b/c" }, { target: "/p\0q" }, { target: `/${"p".repeat(8000)}` },
     { target: "/p", name: "-x" }, { target: "/p", name: "My App" }, { target: "/p", name: "a\nb" }, { target: "/p", check: "-x" }, { target: "/p", check: "a\0b" }, { target: "/p", check: "x".repeat(8001) }];
   for (const body of no) for (const what of ["look", ""]) {
     const { status, error } = await s.post(what, body);
     assert.equal(status, 400, JSON.stringify(body).slice(0, 80));
     assert.ok(error);
   }
+  assert.match((await s.post("look", { target: "ann/my-app" })).error, /^Write the whole path of the folder\. It begins with \/ or with ~\/\.$/, "a repository is no project of this home");
+  assert.deepEqual(asked(), []);
+});
+
+test("a path that begins with ~/ is in the person's own folder, and SIA gets all of it", async () => {
+  await (await boot()).post("look", { ...GIVEN, target: "~/My App" });
+  assert.equal(asked()[0][1], join(homedir(), "My App"));
+});
+
+test("where the issues are on GitHub only owner/name is a project", async () => {
+  const s = await boot({ config: ON_GITHUB });
+  for (const target of [FOLDER, "~/app", "https://github.com/ann/shop"]) assert.deepEqual(await s.post("look", { target, check: "make" }), { status: 400, error: "Write the repository as owner/name." });
   assert.deepEqual(asked(), []);
   assert.equal((await s.post("look", { target: "ann/my-app", check: "make" })).status, 200);
 });
@@ -96,7 +120,7 @@ test("when SIA would do something else by now, Connect connects nothing and give
   const now = await s.post("", { ...GIVEN, steps: said.steps });
   assert.equal(now.status, 409);
   assert.match(now.said.steps[0].text, /999999999999/);
-  assert.match(now.error, /Nothing was connected/);
+  assert.match(now.error, /Nothing was changed/);
   for (const steps of [undefined, [], "all", said.steps.slice(1)]) assert.equal((await s.post("", { ...GIVEN, steps })).status, 409);
   sia({ onboard: { why: "It has no commit any more" } });
   assert.deepEqual([(await s.post("", { ...GIVEN, steps: [] })).status, (await s.post("", { ...GIVEN, steps: said.steps })).said.says], [409, "It has no commit any more"]);
@@ -119,7 +143,13 @@ test("why it did not work is said in SIA's words, and what is not known is not c
   assert.deepEqual([r.status, r.said, r.error], [502, undefined, "OSError: broken."]);
   sia({ delayMs: { project: 3000 } });
   r = await s.post("look", GIVEN);
-  assert.deepEqual([r.status, r.error], [504, "sia project did not finish in 1.5 seconds."]);
+  assert.deepEqual([r.status, r.error, r.unsure], [504, "sia project did not finish in 1.5 seconds.", undefined], "to look changes nothing, whatever became of it");
+});
+
+test("a SIA that is stopped while it connects, or says nothing that can be read, leaves it unknown", async () => {
+  const s = await boot({ more: { waitMs: 1500 } }), { said } = await s.post("look", GIVEN), go = async (onboard) => { sia({ onboard }); const { status, unsure } = await s.post("", { ...GIVEN, steps: said.steps }); return [status, unsure]; };
+  assert.deepEqual(await go({ takes: 3000 }), [504, true]);
+  assert.deepEqual(await go({ breaks: "No space is left" }), [502, undefined], "here SIA says that it is not connected");
 });
 
 test("a SIA from before --json is too old for it, and the page has its command", async () => {

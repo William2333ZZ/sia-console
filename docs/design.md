@@ -767,8 +767,9 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
 { "name": "my-app", "repo": "local/my-app",
   "connected": false,                   // an Order for the project can be worked on
   "steps": [{ "text": "…", "change": true, "undo": "…", "note": false }],     // what it changes, in SIA's words. []: something is missing
-  "needs": "check",                     // check | name | same | public: what SIA has to know first. "": nothing, or nobody can give it
-  "says": "…" }                         // SIA's sentence for that, or for why it cannot be done. The server gives "" when it can
+  "needs": "check",                     // check | name | same | public | commit: what SIA has to have first. "": nothing, or nobody can give it
+  "says": "…",                          // SIA's sentence for that, or for why what it was given does not do, or for why it cannot be done. The server gives "" when it can
+  "command": "git …" }                  // the line that makes the commit. "" for all else, and when SIA gives none
 ```
 
 It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboard()` in `src/waiting.js` makes the arguments, and
@@ -782,7 +783,10 @@ It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboar
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said }`, SIA's object. It runs with `--dry-run` and changes nothing |
 | `/api/connect` | the same with `steps` | `{ said }` once the project is connected |
 
-- Each one that did not work has `error`, and `said` too when SIA said something.
+- Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
+  is connected: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
+- `target` is a folder in a home that keeps its own issues, and `owner/name` in one on GitHub. A folder is a whole path, or one that begins
+  with `~/`, for which the server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
   nothing is connected (409), and the page gets the new steps.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
@@ -796,7 +800,7 @@ The page has one value for where this stands, `ui.connect`, and no flag beside i
 null | {
   target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
   gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
-  at: "plan",                                       // choose | looks | asks | plan | connects
+  at: "plan",                                       // choose | looks | asks | refuses | plan | connects
   said: null | { … } }                              // SIA's object for exactly this target and these answers
 ```
 
@@ -805,6 +809,9 @@ null | {
 - Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
   comes, the answer is dropped.
 - `home.local` decides between a folder and a repository, and `home.chooser` between the window and a field for the path.
+- `refuses` is `asks` once more: SIA said why what the person gave does not do, and the field has it still. From the plan "Change the
+  Command" and "Change the Name" lead back to `asks`.
+- For `needs: "commit"` the page shows the line to type, and "Look Again".
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
 - `needs: "public"` has no button. The page shows the whole command with `--public`, and the person types it.
 - Closing the sheet loses nothing. The next project begins anew once SIA works on this one, or only a terminal can go on.

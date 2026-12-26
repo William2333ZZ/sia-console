@@ -733,7 +733,7 @@ dialog::backdrop { background: var(--veil); }
 .given { display: grid; gap: var(--s-xs); }
 .given label { font: var(--t-small); color: var(--ink-2); }
 .will h3 { font: var(--t-section); margin-bottom: var(--s-sm); }
-.will li, .connect .fold li { white-space: pre-line; } /* a step can have commands, each on a line of its own */
+.connect :is(p, li) { white-space: pre-line; } /* what SIA says keeps its lines */
 .will .note { margin-top: var(--s-sm); }
 .connect .fold + .fold { margin-top: 0; }
 .connect .fold[open] { padding-bottom: var(--s-sm); }

@@ -12,7 +12,7 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isOver, unheard } from "./connect.js";
+import { another, begin, given, heard as saidOf, isDone, isOver, onGitHub, rewrite, unheard } from "./connect.js";
 import { onboard } from "./waiting.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -604,9 +604,9 @@ const DO = {
     if (res?.ok) say(said.result.split(/\.\s/)[0]); // it works, it worked already, or its start takes longer
     draw();
   },
-  connect: () => { if (!ui.connect || isOver(ui.connect)) ui.connect = begin(); if (s.home?.local === false) readRepositories(); open("connect"); },
+  connect: () => { if (!ui.connect || isOver(ui.connect)) ui.connect = begin(); if (onGitHub(s)) readRepositories(); open("connect"); },
   connectFolder: () => connectFolder(), connectNow: () => connectNow(), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
-  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)),
+  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
   connectOpen: () => { const { name } = ui.connect.said; ui.connect = null; shut(); go(`#/p/${name}`); },
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
@@ -614,7 +614,7 @@ const DO = {
 const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
 
 // ---- Connecting a project. `ui.connect` says where that stands. An answer that comes when something else stands there by now is dropped.
-const answerTo = async (url, body = {}) => { const res = await ask(url, { body }).catch(() => null); return (await res?.json().catch(() => null)) ?? { error: "The page’s server does not answer. Whether anything was done is not known." }; };
+const answerTo = async (url, body = {}) => { const res = await ask(url, { body }).catch(() => null); return (await res?.json().catch(() => null)) ?? { error: "The page’s server does not answer.", unsure: true }; };
 /** The sheet goes on to this. What had the focus is gone then, so the sheet begins anew. */
 function connectAt(c, why = "") {
   ui.connect = c;
@@ -624,19 +624,20 @@ function connectAt(c, why = "") {
   toStart($("sheet").querySelector("dialog"));
 }
 async function connectLook(c) {
-  const { error } = onboard(given(c)), of = { ...c, at: "looks", said: null };
+  const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null };
   if (error) return connectAt(c, error);
   connectAt(of);
-  const { said, error: why } = await answerTo("/api/connect/look", given(of));
+  const { said, error: why } = await answerTo("/api/connect/look", now);
   if (ui.connect === of) connectAt(said ? saidOf(of, said) : unheard(of, why));
 }
 async function connectNow() {
   const of = { ...ui.connect, at: "connects" }, { name, steps } = of.said;
   connectAt(of);
-  const { said, error } = await answerTo("/api/connect", { ...given(of), steps });
+  const { said, error, unsure } = await answerTo("/api/connect", { ...given(of), steps });
   if (error) {
-    connectAt(said ? saidOf(of, said) : { ...of, at: "plan" }, said?.says ? "" : error);
-    if (ui.dialog !== "connect") say(`${name} is not connected`, { more: error });
+    const next = said ? saidOf(of, said) : { ...of, at: "plan" }, there = isDone(next); // another page was faster
+    connectAt(next, there || said?.says ? "" : unsure ? `${error} Whether the project is connected is not known.` : error);
+    if (ui.dialog !== "connect") say(there ? `SIA works on ${name} already` : unsure ? `Whether ${name} is connected is not known` : `${name} is not connected`, { more: there ? "" : error });
     return;
   }
   await store.seen(true);
@@ -730,9 +731,9 @@ addEventListener("keydown", theirs((e) => {
     drawSheet();
     return document.querySelector("#hits [aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }
-  if (key === "enter" && t.dataset.enter) { // the button of this field, or the only one that is left to pick
+  if (key === "enter" && t.dataset.enter) { // the only one that is left to pick, or the button of this field
     e.preventDefault();
-    const picks = all("#sheet [data-do=connectPick]"), b = [document.querySelector(`#sheet [data-do=${t.dataset.enter}]:not(:disabled)`), picks.length === 1 && picks[0]].find(Boolean);
+    const picks = all("#sheet [data-do=connectPick]"), b = picks.length === 1 ? picks[0] : document.querySelector(`#sheet [data-do=${t.dataset.enter}]:not(:disabled)`);
     return b && isMeant(b, e) && DO[b.dataset.do](b);
   }
   if (ui.pop && key === "escape") { e.preventDefault(); return popShut(true); }

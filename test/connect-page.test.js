@@ -1,7 +1,8 @@
 // A person connects a project on the page, in a real browser. `sia`, `gh` and the window for choosing a folder are stand-ins.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { chooser } from "./start.js";
@@ -22,6 +23,11 @@ async function begin({ sia = {}, ...more } = {}) {
     does: (script) => p.script({ items: [], ...script }),
     projects: () => JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects ?? {},
     looked: () => p.asked("project").map((a) => a.replace("project onboard ", "")),
+    field: () => p.evaluate(`document.querySelector("#connectfield").value`),
+    /** What stands in the sheet in place of what stood in its field. */
+    rewrite: async (text) => { await p.until(`document.activeElement.id === "connectfield"`); await p.evaluate(`document.activeElement.select()`); await p.goOn(600); await p.type(text); },
+    /** Up to the plan of a folder with this command. */
+    plan: async (check = "make") => { await p.choose(); await p.write(check); await p.key("Enter"); await p.sees("What SIA Will Do"); },
     focus: () => p.evaluate(`document.activeElement.id || document.activeElement.innerText`),
     choose: async (path = FOLDER) => { chooser.does({ path }); await p.click("[data-do=connectFolder]"); },
     write: async (text) => { await p.until(`document.activeElement.id === "connectfield"`); await p.goOn(600); await p.type(text); },
@@ -71,15 +77,16 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     chooser.does({ fails: "no window server" });
     await p.click("[data-do=connectFolder]");
     await p.sees("did not open (no window server). Write the path of the folder instead.");
-    await p.write("~/app");
+    await p.write("ann/shop");
     await p.key("Enter");
-    await p.sees("Name the folder by its whole path");
+    await p.sees("Write the whole path of the folder. It begins with / or with ~/.");
+    assert.doesNotMatch(await p.says(), /owner\/name/, "a repository is no project of this home");
     assert.deepEqual(p.looked(), []);
-    await p.evaluate(`document.activeElement.select()`);
-    await p.write(FOLDER);
+    await p.rewrite("~/My App");
     await p.key("Enter");
     await p.sees("it needs a check command");
-    assert.doesNotMatch(await p.says(), /by its whole path/);
+    assert.doesNotMatch(await p.says(), /Write the whole path/);
+    assert.deepEqual([p.looked(), /my-app ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${homedir()}/My App --json --dry-run`], true]);
   });
 
   await it("a page that is loaded again while the window for choosing is open: the next click opens another one, and the first is gone", async () => {
@@ -94,6 +101,63 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(chooser.calls().map((c) => runs(c.pid)), [false, true]);
     chooser.does({ path: FOLDER });
     await p.sees("it needs a check command");
+  });
+
+  await it("a command that SIA refuses stands in its field again, with the reason above it", async () => {
+    const p = await begin();
+    await p.choose();
+    await p.write("npm ci && npm test");
+    await p.key("Enter");
+    await p.sees("SIA runs one program without a shell");
+    assert.equal(await p.field(), "npm ci && npm test");
+    assert.ok(await p.evaluate(`!!(document.querySelector("dialog [role=alert]").compareDocumentPosition(document.querySelector("#connectfield")) & Node.DOCUMENT_POSITION_FOLLOWING)`));
+    await p.rewrite("npm test");
+    await p.key("Enter");
+    await p.sees("What SIA Will Do");
+    assert.equal(p.looked().at(-1), `${FOLDER} --check=npm test --json --dry-run`);
+  });
+
+  await it("a typing mistake that is seen in the plan is put right from there, and what else was given stays", async () => {
+    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "me/my-app", check: ["make"] } } } });
+    await p.choose();
+    await p.write("app-2");
+    await p.key("Enter");
+    await p.write("npm tset");
+    await p.key("Enter");
+    await p.sees("check command npm tset");
+    await p.click("text=Change the Command");
+    assert.equal(await p.field(), "npm tset");
+    await p.rewrite("npm test");
+    await p.key("Enter");
+    await p.sees("check command npm test");
+    await p.click("text=Change the Name");
+    assert.equal(await p.field(), "app-2");
+    await p.rewrite("app-3");
+    await p.key("Enter");
+    await p.sees("What SIA Will Do");
+    assert.equal(p.looked().at(-1), `${FOLDER} --name=app-3 --check=npm test --json --dry-run`);
+  });
+
+  await it("a folder without a commit: the reason, the line that makes one, and a button that looks again", async () => {
+    const p = await begin({ sia: { onboard: { empty: true } } });
+    await p.choose();
+    await p.sees("has no commit yet");
+    assert.equal(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), `git -C '${FOLDER}' commit --allow-empty -m 'Begin'`);
+    assert.equal(await p.evaluate(`document.querySelector("dialog [data-do=copy]").dataset.copy`), `git -C '${FOLDER}' commit --allow-empty -m 'Begin'`);
+    p.does({});
+    await p.click("text=Look Again");
+    await p.sees("it needs a check command");
+  });
+
+  await it("a note of SIA's keeps its lines, and each command in it is read and copied as one", async () => {
+    const p = await begin({ sia: { onboard: { behind: true } } });
+    await p.plan();
+    const commands = await p.evaluate(`[...document.querySelectorAll(".will .typed")].map((e) => [e.querySelector("code").innerText, e.querySelector("[data-do=copy]").dataset.copy])`);
+    assert.deepEqual(commands.map(([shown, copied]) => [shown.split(" ").includes("pull"), shown.includes("\n"), shown === copied]), [[true, false, true], [false, false, true]]);
+    p.does({ onboard: { why: "It cannot be done:\none\ntwo" } });
+    await p.click("[data-do=connectNow]");
+    await p.sees("It cannot be done:");
+    assert.match(await p.evaluate(`document.querySelector("dialog [role=alert]").innerText`), /done:\none\ntwo/);
   });
 
   await it("an answer for a project that the person left is dropped", async () => {
@@ -136,7 +200,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("What SIA Will Do");
     p.does({ onboard: { head: "777777777777" } });
     await p.click("[data-do=connectNow]");
-    await p.sees("Nothing was connected; read it again.");
+    await p.sees("Nothing was changed; read it again.");
     await p.sees("777777777777");
     assert.deepEqual(p.projects(), {});
     await p.click("[data-do=connectNow]");
@@ -218,6 +282,22 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.projects(), {});
   });
 
+  await it("a repository can be written as its address, and what reads as owner/name but is not whole is the one that is left", async () => {
+    const p = await begin({ config: ON_GITHUB, gh: REPOS });
+    await p.sees("ann/calendar");
+    await p.write("https://github.com/ann/shop.git/");
+    await p.gone("ann/calendar");
+    assert.equal(await p.evaluate(`document.querySelectorAll("[data-do=connectPick]").length`), 1, "the list knows it");
+    await p.click("[data-do=connectLook]");
+    await p.sees("it needs a check command");
+    await p.click("[data-do=connectOther]");
+    await p.write("ann/cal");
+    await p.gone("ann/shop");
+    await p.key("Enter");
+    await p.sees("it needs a check command");
+    assert.deepEqual(p.looked().map((a) => a.split(" ")[0]), ["ann/shop", "ann/calendar"]);
+  });
+
   await it("Return picks the only repository that is left, and none that nobody can have read yet", async () => {
     const p = await begin({ config: ON_GITHUB, gh: { ...REPOS, mineMs: 700 } });
     await p.write("shop");
@@ -268,6 +348,31 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Escape");
     await p.sees("my-app is connected");
     assert.deepEqual([await p.evaluate("location.hash"), await p.evaluate(`document.querySelectorAll("dialog").length`)], ["#/", 0]);
+  });
+
+  await it("who closed the sheet hears that it is not known, where SIA or the page's server did not answer, and not that it failed", async () => {
+    const p = await begin({ waitMs: 2500 }), heard = () => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
+    const go = async () => { await p.click("[data-do=connectNow]"); await p.sees("SIA connects my-app"); await p.key("Escape"); await p.until(`!document.querySelector("dialog")`); };
+    await p.plan();
+    p.does({ onboard: { takes: 6000 } });
+    await go();
+    await p.sees("Whether my-app is connected is not known");
+    assert.doesNotMatch(await heard(), /is not connected/);
+    await p.click(".invite [data-do=connect]");
+    await go();
+    await p.stop();
+    await p.until(`/server does not answer/.test(document.querySelector("#notice").innerText)`);
+    assert.match(await heard(), /^Whether my-app is connected is not known/);
+  });
+
+  await it("when another page connected the project first, only that stands there", async () => {
+    const p = await begin(), config = join(p.home, "kernel/config.json"), other = () => writeFileSync(config, JSON.stringify({ github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"] } } }));
+    await p.plan();
+    other();
+    await p.click("[data-do=connectNow]");
+    await p.sees("SIA works on this project already");
+    assert.doesNotMatch(await p.says(), /Nothing was changed|not what this page showed/);
+    assert.deepEqual(p.looked().filter((a) => !a.includes("--dry-run")), []);
   });
 
   await it("who closes the sheet while they choose a folder gets it back with the folder", async () => {

@@ -13,9 +13,11 @@
 // The moves on an Order, the pause and an approval change the home's records as SIA's do, in its shared queue only. `oldOrders: true` is
 // a SIA from before the moves and the pause.
 // `project onboard … --json` answers as the real one is to: it says what it would do, or what it needs first, and without --dry-run it writes the
-// project into the home's config. What it needs: a check command; another name, when a project of the home has this one; `onboard.parted`, whether
-// it is the same project; `onboard.public`, the word that everyone may read there. `onboard.head` is the commit that its steps name, `onboard.why`
-// a reason why it cannot be done, and `onboard.breaks` one that comes up while it is done. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
+// project into the home's config. What it needs: a check command, and one that can run without a shell; another name, when a project of the home has
+// this one or no project can have it; `onboard.empty`, a first commit; `onboard.parted`, whether it is the same project; `onboard.public`, the word that
+// everyone may read there. `onboard.head` is the commit that its steps name, `onboard.behind` adds the note that SIA's copy is another one, `onboard.why`
+// is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead.
+// `oldOnboard: true` is a SIA from before --json.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
@@ -65,13 +67,16 @@ const change = (n, issue, item) => {
 function onboard([target, ...options]) {
   const of = (name) => options.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const file = path.join(argv[1], "kernel/config.json"), config = JSON.parse(fs.readFileSync(file, "utf8")), said = s.onboard ?? {};
-  const folder = target.startsWith("/"), name = of("name") ?? path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-"), repo = folder ? `local/${name}` : target, before = config.projects?.[name];
-  const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", ...more }, code];
+  const folder = target.startsWith("/"), name = of("name") ?? path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40), repo = folder ? `local/${name}` : target, before = config.projects?.[name];
+  const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", command: "", ...more }, code];
   if (said.answers) return answer(...said.answers);
   if (said.why) return answer({ says: said.why }, 2);
+  if (name === "sia" || name.length > 40) return answer({ needs: "name", says: name === "sia" ? "A project cannot have the name sia: SIA itself has it" : `The name of a project has at most 40 letters, and this one has ${name.length}` }, 2);
+  if (said.empty) return answer({ needs: "commit", says: `${target} has no commit yet, and SIA starts from the last one`, command: `git -C '${target}' commit --allow-empty -m 'Begin'` }, 2);
   if (before && before.repo !== repo) return answer({ needs: "name", says: `The project name ${name} is already registered for ${before.repo}: give another one with --name` }, 2);
   const check = of("check") ?? before?.check?.join(" ");
   if (!check) return answer({ needs: "check", says: 'The first time this project is connected it needs a check command: --check "<command>" (the Kernel runs only this one, and merges only when it passes)' }, 2);
+  if (/[|&;<>]/.test(check)) return answer({ needs: "check", says: `SIA runs one program without a shell, and \`${check}\` needs one. Put it in a script and name that` }, 2);
   if (said.public) return answer({ needs: "public", says: `${repo} is a public repo, so everyone could read what SIA writes there: its changes with their reasons, the issues it writes, its questions and your answers. If they may, run the same command with --public. If not, make the repo private first` }, 2);
   if (said.parted && !options.includes("--same") && !of("name")) return answer({ needs: "same", says: `SIA already has a project named ${name}, whose history parted from this folder's: both start from the same commits, and each has some that the other lacks. If it is the same project, run this again with --same. If it is another project, give it another name with --name` }, 2);
   const change = JSON.stringify(before?.check) !== JSON.stringify(check.split(" ")), step = (text, change = false, undo = "", note = false) => ({ text, change, undo, note });
@@ -81,8 +86,10 @@ function onboard([target, ...options]) {
     step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`, change),
     step("Its Orders use the home's default Line: implement, review, check, land"),
     step("Seats: none only for it; it shares the common pool with SIA", false, "", true),
+    ...(said.behind ? [step(`SIA's copy of the project is at commit 1111111, and ${target} is at 2222222. It was left as it is. To bring the two together:\n    git -C '${target}' pull --no-rebase ${argv[1]}/projects/${name}.git main\n    git -C '${target}' push ${argv[1]}/projects/${name}.git HEAD:main`, false, "", true)] : []),
   ];
   if (options.includes("--dry-run")) return answer({ connected: !change, steps }, 0);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, said.takes ?? 0);
   if (said.breaks) return answer({ steps, says: said.breaks }, 1);
   fs.writeFileSync(file, JSON.stringify({ ...config, projects: { ...config.projects, [name]: { repo, branch: "main", check: check.split(" ") } } }));
   return answer({ connected: true, steps }, 0);
