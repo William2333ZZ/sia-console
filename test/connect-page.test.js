@@ -44,11 +44,11 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
   await it("a folder, the one question, the plan, Connect, and the first thing to ask for on the project's own page", async () => {
     const p = await begin();
     await p.choose();
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     await p.write("npm test");
     await p.key("Enter");
     await p.sees("What SIA Will Do");
-    await p.sees(`at the last commit of ${FOLDER}`);
+    await p.sees(`SIA makes its own copy of the project: branch main, from the last commit of ${FOLDER}`);
     assert.deepEqual(p.projects(), {}, "nothing changes before the click");
     await p.evaluate(`{ window.titles = new Set(); new MutationObserver(() => titles.add(document.querySelector("h1")?.innerText)).observe(document.body, { childList: true, subtree: true, characterData: true }); }`);
     await p.click("[data-do=connectNow]");
@@ -57,7 +57,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.until(`!document.querySelector("dialog") && document.activeElement.innerText === "my-app"`);
     assert.deepEqual((await p.evaluate("[...titles]")).filter((t) => t !== "my-app" && t !== "Which project should SIA work on?" && t !== "Today"), [], "its page never stands there without the project");
     assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`, `${FOLDER} --check=npm test --json --dry-run`, `${FOLDER} --check=npm test --json --dry-run`, `${FOLDER} --check=npm test --json`]);
-    assert.deepEqual(p.projects(), { "my-app": { repo: "local/my-app", branch: "main", check: ["npm", "test"] } });
+    assert.deepEqual(p.projects(), { "my-app": { repo: "local/my-app", branch: "main", check: ["npm", "test"], folder: FOLDER } });
     await p.click("main [data-do=ask]");
     await p.until(`document.activeElement.id === "asktext"`);
     assert.equal(await p.evaluate(`document.querySelector("[data-in=askProject]").value`), "my-app", "and the first thing can be asked for");
@@ -88,9 +88,9 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.looked(), []);
     await p.rewrite("~/My App");
     await p.key("Enter");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     assert.doesNotMatch(await p.says(), /Write the whole path/);
-    assert.deepEqual([p.looked(), /my-app ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${homedir()}/My App --json --dry-run`], true]);
+    assert.deepEqual([p.looked(), /My App ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${homedir()}/My App --json --dry-run`], true]);
   });
 
   await it("a page that is loaded again while the window for choosing is open: the next click opens another one, and the first is gone", async () => {
@@ -104,21 +104,21 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     for (const end = Date.now() + 5000; chooser.calls().length < 2; await wait(20)) assert.ok(Date.now() < end);
     assert.deepEqual(chooser.calls().map((c) => runs(c.pid)), [false, true]);
     chooser.does({ path: FOLDER });
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
   });
 
   await it("a command that SIA refuses stands in its field again, with the reason above it", async () => {
     const p = await begin();
     await p.choose();
-    await p.write("npm ci && npm test");
+    await p.write("npm ci; npm test");
     await p.key("Enter");
-    await p.sees("SIA runs one program without a shell");
-    assert.equal(await p.field(), "npm ci && npm test");
+    await p.sees("With ;, a test that fails would not count. Join the steps with &&");
+    assert.equal(await p.field(), "npm ci; npm test");
     assert.ok(await p.evaluate(`!!(document.querySelector("dialog [role=alert]").compareDocumentPosition(document.querySelector("#connectfield")) & Node.DOCUMENT_POSITION_FOLLOWING)`));
-    await p.rewrite("npm test");
+    await p.rewrite("npm ci && npm test");
     await p.key("Enter");
-    await p.sees("What SIA Will Do");
-    assert.equal(p.looked().at(-1), `${FOLDER} --check=npm test --json --dry-run`);
+    await p.sees("tests each change with npm ci && npm test");
+    assert.equal(p.looked().at(-1), `${FOLDER} --check=npm ci && npm test --json --dry-run`);
   });
 
   await it("a typing mistake that is seen in the plan is put right from there, and what else was given stays", async () => {
@@ -128,12 +128,12 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Enter");
     await p.write("npm tset");
     await p.key("Enter");
-    await p.sees("check command npm tset");
+    await p.sees("tests each change with npm tset");
     await p.click("text=Change the Command");
     assert.equal(await p.field(), "npm tset");
     await p.rewrite("npm test");
     await p.key("Enter");
-    await p.sees("check command npm test");
+    await p.sees("tests each change with npm test");
     await p.click("text=Change the Name");
     assert.equal(await p.field(), "app-2");
     await p.rewrite("app-3");
@@ -146,11 +146,11 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     const p = await begin({ sia: { onboard: { empty: true } } });
     await p.choose();
     await p.sees("has no commit yet");
-    assert.equal(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), `git -C '${FOLDER}' commit --allow-empty -m 'Begin'`);
-    assert.equal(await p.evaluate(`document.querySelector("dialog [data-do=copy]").dataset.copy`), `git -C '${FOLDER}' commit --allow-empty -m 'Begin'`);
+    assert.equal(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), `cd '${FOLDER}' && git init && git add -A && git commit --allow-empty -m 'First commit'`);
+    assert.equal(await p.evaluate(`document.querySelector("dialog [data-do=copy]").dataset.copy`), `cd '${FOLDER}' && git init && git add -A && git commit --allow-empty -m 'First commit'`);
     p.does({});
     await p.click("text=Look Again");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
   });
 
   await it("a note of SIA's keeps its lines, and each command in it is read and copied as one", async () => {
@@ -279,11 +279,11 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.equal(await p.evaluate(`document.querySelectorAll("dialog [data-do=connectNow], dialog [data-do=connectLook]").length`), 0);
     await p.click("[data-do=connectOther]");
     await p.click("[data-repo='ann/calendar']");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     await p.click("[data-do=connectOther]");
     await p.write("somebody/else");
     await p.click("[data-do=connectLook]");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     assert.deepEqual(p.looked().map((a) => a.split(" ")[0]), ["ann/shop", "ann/shop", "ann/calendar", "somebody/else"]);
     assert.deepEqual(p.projects(), {});
   });
@@ -295,12 +295,12 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.gone("ann/calendar");
     assert.equal(await p.evaluate(`document.querySelectorAll("[data-do=connectPick]").length`), 1, "the list knows it");
     await p.click("[data-do=connectLook]");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     await p.click("[data-do=connectOther]");
     await p.write("ann/cal");
     await p.gone("ann/shop");
     await p.key("Enter");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     assert.deepEqual(p.looked().map((a) => a.split(" ")[0]), ["ann/shop", "ann/calendar"]);
   });
 
@@ -315,7 +315,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.looked(), [], "the list came by itself just now");
     await p.goOn(600);
     await p.key("Enter");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     assert.deepEqual(p.looked(), ["ann/shop --json --dry-run"]);
   });
 
@@ -332,7 +332,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
   });
 
   await it("a project that SIA works on already: nothing to connect, and one button opens it", async () => {
-    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"] } } } });
+    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } } });
     await p.choose();
     await p.sees("There is nothing to connect");
     await p.click("[data-do=connectOpen]");
@@ -372,7 +372,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
   });
 
   await it("when another page connected the project first, only that stands there", async () => {
-    const p = await begin(), config = join(p.home, "kernel/config.json"), other = () => writeFileSync(config, JSON.stringify({ github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"] } } }));
+    const p = await begin(), config = join(p.home, "kernel/config.json"), other = () => writeFileSync(config, JSON.stringify({ github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }));
     await p.plan();
     other();
     await p.click("[data-do=connectNow]");
@@ -389,7 +389,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Escape");
     await p.until(`!document.querySelector("dialog")`);
     chooser.does({ path: FOLDER });
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     assert.equal(await p.evaluate(`document.querySelectorAll("dialog[open][data-key=connect]").length`), 1);
   });
 
@@ -400,7 +400,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     const fits = async (where) => assert.deepEqual([await small(), await wide()], [[], []], where);
     await fits("choose");
     await p.choose(PATH);
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     await fits("check");
     await p.write("x".repeat(300));
     await p.key("Enter");
@@ -487,7 +487,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Escape");
     await p.until(`!document.querySelector("dialog")`);
     await p.click("text=Connect a Project…");
-    await p.sees("it needs a check command");
+    await p.sees("SIA tests each change with one command of yours");
     assert.equal(await p.evaluate(`document.querySelector("#connectfield").value`), "make");
   });
 });

@@ -52,22 +52,22 @@ test("to look at a project SIA gets the person's words, each as one argument, an
   assert.equal(status, 200);
   assert.deepEqual(asked(), [["onboard", FOLDER, "--name=my-app", "--check=npm test -- 'a b'", "--json", "--dry-run"]]);
   assert.deepEqual([said.name, said.repo, said.connected, said.needs, said.says], ["my-app", "local/my-app", false, "", ""]);
-  assert.match(said.steps[0].text, /own copy of the project: branch main, at the last commit of \/Users\/ann\/My App/);
-  assert.deepEqual(said.steps.map((x) => [x.change, x.undo !== "", x.note]), [[true, true, false], [true, true, false], [true, false, false], [false, false, false], [false, false, true]]);
+  assert.match(said.steps[1].text, /^SIA makes its own copy of the project: branch main, from the last commit of \/Users\/ann\/My App/);
+  assert.deepEqual(said.steps.map((x) => [x.change, x.undo !== "", x.note]), [[false, false, true], [true, true, false], [true, true, false], [false, false, false], [false, false, false], [true, true, false]]);
   assert.deepEqual(s.projects(), {});
 });
 
 test("what SIA needs first comes back by its name, with SIA's own sentence", async () => {
   const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/other", check: ["make"] } } } });
   const needs = async (given, script = {}) => { sia({ onboard: script }); const { said } = await s.post("look", given); assert.deepEqual(said.steps, []); return [said.needs, said.says]; };
-  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: The first time this project is connected it needs a check command/);
+  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: SIA tests each change with one command of yours, in a sandbox/);
   assert.match((await needs({ target: "/p/my-app", check: "make" })).join(": "), /^name: The project name my-app is already registered for local\/other/);
   assert.match((await needs({ target: "/p/new", check: "make" }, { parted: true })).join(": "), /^same: SIA already has a project named new/);
-  assert.match((await needs({ target: "/p/new", check: "a && b" })).join(": "), /^check: SIA runs one program without a shell/);
-  assert.match((await needs({ target: "/p/new", check: "make", name: "sia" })).join(": "), /^name: A project cannot have the name sia/);
+  assert.match((await needs({ target: "/p/new", check: "a; b" })).join(": "), /^check: With ;, a test that fails would not count/);
+  assert.match((await needs({ target: "/p/new", check: "make", name: "sia" })).join(": "), /^name: A project cannot be called sia/);
   assert.deepEqual(await needs({ target: "/p/new" }, { why: "/p/new has no commit yet" }), ["", "/p/new has no commit yet"]);
   sia({ onboard: { parted: true } });
-  assert.equal((await s.post("look", { target: "/p/new", check: "make", same: true })).said.steps.length, 5);
+  assert.equal((await s.post("look", { target: "/p/new", check: "make", same: true })).said.steps.length, 6);
   assert.deepEqual(asked().at(-1), ["onboard", "/p/new", "--check=make", "--same", "--json", "--dry-run"]);
   sia({ onboard: { public: true } });
   const { said } = await (await boot({ config: ON_GITHUB })).post("look", { target: "ann/new", check: "make" });
@@ -76,7 +76,7 @@ test("what SIA needs first comes back by its name, with SIA's own sentence", asy
 
 test("a folder without a commit comes back with the one line that makes it; a SIA that gives none has none", async () => {
   const s = await boot(), look = async (onboard) => { sia({ onboard }); const { said } = await s.post("look", GIVEN); return [said.needs, said.command]; };
-  assert.deepEqual(await look({ empty: true }), ["commit", `git -C '${FOLDER}' commit --allow-empty -m 'Begin'`]);
+  assert.deepEqual(await look({ empty: true }), ["commit", `cd '${FOLDER}' && git init && git add -A && git commit --allow-empty -m 'First commit'`]);
   assert.deepEqual(await look({ answers: [{ needs: "commit", says: "It has no commit.", command: undefined }, 2] }), ["commit", ""]);
 });
 
@@ -119,7 +119,7 @@ test("when SIA would do something else by now, Connect connects nothing and give
   sia({ onboard: { head: "999999999999" } });
   const now = await s.post("", { ...GIVEN, steps: said.steps });
   assert.equal(now.status, 409);
-  assert.match(now.said.steps[0].text, /999999999999/);
+  assert.match(now.said.steps[1].text, /999999999999/);
   assert.match(now.error, /Nothing was changed/);
   for (const steps of [undefined, [], "all", said.steps.slice(1)]) assert.equal((await s.post("", { ...GIVEN, steps })).status, 409);
   sia({ onboard: { why: "It has no commit any more" } });
@@ -132,7 +132,8 @@ test("why it did not work is said in SIA's words, and what is not known is not c
   const s = await boot({ more: { waitMs: 1500 } }), { said } = await s.post("look", GIVEN), go = () => s.post("", { ...GIVEN, steps: said.steps });
   sia({ onboard: { breaks: "The copy could not be made: no space is left" } });
   let r = await go();
-  assert.deepEqual([r.status, r.error, r.said.says], [502, "The copy could not be made: no space is left", "The copy could not be made: no space is left"]);
+  const BROKE = "Not fully connected: The copy could not be made: no space is left. What was done stays, and is not done twice when you connect it again.";
+  assert.deepEqual([r.status, r.error, r.said.says], [502, BROKE, BROKE]);
   const { steps } = said;
   for (const [answers, says] of [[[{ steps }, 2], "SIA cannot connect this project, and did not say why."], [[{ steps, says: "All is well." }, 0], ""], [[{ needs: "check", says: "Which?" }, 0], "Which?"]]) {
     sia({ onboard: { answers } });
@@ -170,7 +171,7 @@ test("SIA looks at one project at a time, and an answer to a question does not w
 
 test("the tests of a connected project are tried once, and what came of it is said in SIA's words", async () => {
   const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"] } } }, more: { waitMs: 1500 } }), go = async (answer) => { sia({ tries: { make: answer } }); const { status, passed, says, error } = await s.post("try", { name: "my-app" }); return [status, passed, says, error]; };
-  assert.deepEqual(await go({ passed: true }), [200, true, "", undefined]);
+  assert.deepEqual(await go({ passed: true }), [200, true, "It printed nothing.", undefined]);
   assert.deepEqual(asked(), [["try", "my-app", "--json"]]);
   assert.deepEqual(await go({ passed: false, says: "Exit code 2. Its last lines:\n    no rule" }), [200, false, "Exit code 2. Its last lines:\n    no rule", undefined], "SIA ends with 1 then");
   assert.deepEqual(await go({ passed: null, says: "The sandbox did not start." }), [200, null, "The sandbox did not start.", undefined]);
