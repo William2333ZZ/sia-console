@@ -14,14 +14,16 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[0] = ROOT  # and not this folder: a module here must not stand in for one of Python's own
 
-import queue
 import signal
+import socket
 
 from server.app import App
 from server.options import start_options
 from server.settings import NotStarted
-from server.web import HOST, NoPort, listen
 from server.source import in_background
+from server.web import HOST, NoPort, listen
+
+UNUSED = b"\0"  # and no signal has this number
 
 
 def begin(app, port, ports):
@@ -34,12 +36,16 @@ def begin(app, port, ports):
 
 
 def main(argv, begun=lambda app: None, **only_in_tests):
-    ends = queue.SimpleQueue()  # why the server ends. A signal may put something here at any moment
+    # Why the server ends: UNUSED, or the number of a signal. The system itself writes that one here. A signal that has to wake this thread by
+    # Python's own means is lost when it comes just before the thread goes to sleep
+    why, tell = socket.socketpair()
+    tell.setblocking(False)
+    signal.set_wakeup_fd(tell.fileno())
+    for which in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(which, lambda *_: None)
     try:
         options = start_options(argv, env=os.environ, cwd=os.getcwd(), user_home=os.path.expanduser("~"))
-        app = App(options, env=dict(os.environ), ends=lambda: ends.put("unused"), **{"beside": os.path.join(os.path.dirname(ROOT), "sia"), **only_in_tests})
-        for which in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(which, lambda *_: ends.put("signal"))
+        app = App(options, env=dict(os.environ), ends=lambda: tell.send(UNUSED), **{"beside": os.path.join(os.path.dirname(ROOT), "sia"), **only_in_tests})
         link = begin(app, options["port"], options["ports"])
     except (NotStarted, NoPort, OSError) as e:
         sys.exit(f"Not started: {e}")
@@ -50,7 +56,7 @@ def main(argv, begun=lambda app: None, **only_in_tests):
         lines.append(f"Port {options['port']} is the same at every start. If a program that SIA ran ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.")
     print("\n".join(lines), flush=True)
     begun(app)
-    if ends.get() == "unused":
+    if why.recv(1) == UNUSED:
         print(f"Nobody had the page open for {options['untilUnused']:g} minutes, so the console stopped.", flush=True)
     app.stop()
     os._exit(0)  # a thread that waits for GitHub does not hold up the end
