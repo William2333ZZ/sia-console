@@ -7,7 +7,7 @@ import { door } from "./key.js";
 import { fallback } from "./read-only.js";
 import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
-import { esc, link, find, keyOf } from "./parts.js";
+import { esc, link, find, keyOf, short } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -316,18 +316,23 @@ addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.clo
 let byMouse = "", noticeTimer = 0;
 const told = new Set(); // keys that the person was told once
 /** Only what still waits here can be undone, of several moves those that still do. A pause is sent at once. */
-function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).some((x) => s.moves.some((m) => m.id === x && m.phase === "waiting")); }
-/** When SIA takes up what the person said yes to, where that is not at once. */
-const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes it up when it runs." : stopped ? `It goes on at ${stopped.until}.` : ""; };
+function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).some((x) => moveOf(x)?.phase === "waiting"); }
+const moveOf = (id) => s.moves.find((m) => m.id === id);
+/** Whether SIA has something to take up after a move. A no goes to the Run that asked. Where none did, it ends the thing. */
+const goesToWork = ({ name, was }, { reason }) => ["accept", "retry"].includes(name) || (name === "answer" && (reason === undefined || (was.begun !== null && !was.need.item.starts)));
+/** When SIA takes that up, where it is not at once. */
+const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes this up when it runs." : stopped ? `SIA goes on at ${stopped.until}.` : ""; };
 /** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all that were not sent yet. */
 function actAll(moves) {
   const did = [], not = [];
+  let toWork = false;
   ui.wrong = null;
-  for (const [name, args] of moves) try { did.push({ ...store.act(name, { ...args, field: wordsTo(args.saw) }), move: [name, args] }); } catch (e) { not.push(e.message); }
-  if (!did.length) return void sayWrong({ field: "follow" }, not[0]);
+  for (const [name, args] of moves) try { const r = store.act(name, { ...args, field: wordsTo(args.saw) }); did.push({ ...r, move: [name, args] }); toWork ||= goesToWork(moveOf(r.id), args); } catch (e) { not.push({ why: e.message, of: e.changed ? null : find(s, args.key) }); }
+  if (!did.length) return void sayWrong({ field: "follow" }, not[0].why);
+  const refused = not.filter((x) => x.of), changed = not.length - refused.length;
   const id = did[0].id, said = `Followed SIA on ${did.length}`;
   ui.undos.push({ id, ids: did.map((r) => r.id), phases: {}, did, said, about: [], hash: drawn });
-  say(said, { undo: id, more: [not.length && `${not.length} changed meanwhile, and nothing was sent for ${not.length === 1 ? "it" : "them"}.`, takenUp()].filter(Boolean).join(" ") });
+  say(said, { undo: id, more: [changed && `${changed} changed meanwhile, and nothing was sent for ${changed === 1 ? "it" : "them"}.`, ...refused.map((x) => `Nothing was sent for “${short(x.of.title)}”. ${x.why}`), toWork && takenUp()].filter(Boolean).join(" ") });
   return did;
 }
 /** Does a move. `said` is what the notice says, `wrote` the person's words, `form` what they asked for, and `at` where it was clicked, with the name of the field there. null: it could not be done, and that is said there. */
@@ -335,8 +340,8 @@ function act(name, args, { said, wrote = null, at = {}, more = "", form = null }
   let r;
   ui.wrong = null;
   try { r = store.act(name, { ...args, wrote, form, field: wordsTo(args.saw) }); } catch (e) { if (e.changed) showNew(args.key, e.message); else sayWrong(at, e.message); return null; }
-  const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name);
-  const goesOn = (starts && takenUp()) || more;
+  const m = moveOf(r.id), about = r.issue ? [r.issue] : [];
+  const goesOn = (goesToWork(m, args) && takenUp()) || more;
   ui.undos.push({ id: m.id, ids: [m.id], phases: {}, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
   say(said ?? r.said, { undo: isWaiting(r.id) ? r.id : null, about, more: goesOn });
   return r;

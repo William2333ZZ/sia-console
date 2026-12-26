@@ -1,6 +1,8 @@
 // Following what SIA advises, in a real browser: from a row, from the page of an issue, and on several things with one click.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { QUESTION, open, run } from "./window.js";
 
@@ -107,7 +109,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await wait(600);
     await p.evaluate(`document.querySelector('[data-issue="#4"] .main').focus()`);
     await p.key("d");
-    await p.until(`location.hash === "#/i/%234" || location.hash === "#/i/#4"`);
+    await p.sees("What You Asked For");
     await p.goOn(600);
     assert.deepEqual([await p.evaluate(`document.querySelector("#notice").innerText.trim()`), p.calls()], ["", []]);
     await p.key("d");
@@ -129,6 +131,38 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.sees("Followed SIA on 2");
     await p.sees("1 changed meanwhile, and nothing was sent for it.");
     assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+  });
+
+  it("a reason that is too long to send is told as that, with the name of its issue", async () => {
+    const p = await home({ advice: ADVICE.map((a) => (a.item === 27 ? { ...a, why: "word ".repeat(1700) } : a)) });
+    await p.key("y");
+    await p.click("dialog [data-do=followAll]");
+    await p.sees("Followed SIA on 2");
+    const notice = await p.evaluate(`document.querySelector("#notice").innerText`), title = await p.evaluate(`document.querySelector('.wait[data-issue="#7"] [data-do=follow]').getAttribute("aria-label").replace("Say No: ", "")`);
+    assert.ok(notice.includes(`Nothing was sent for “${title}”.`) && /too long/.test(notice), notice);
+    assert.doesNotMatch(notice, /changed meanwhile/);
+    assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+  });
+
+  it("while SIA does not run, the notice says that it takes up a yes later, and a no to a Run, and says nothing like it after a no that ends the thing", async () => {
+    const later = "SIA takes this up when it runs.", notice = (p) => p.evaluate(`document.querySelector("#notice").innerText`);
+    const off = async (p) => { const file = join(p.root, "live.json"); writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), running: false })); await p.sees("SIA is not running."); return p; };
+    const asks = { ...START(24, 4), approval: "delete", run: "a-0004", text: "May I delete the old list?" }, ran = await off(await open({ issues: [4], runs: [run(4, 4, "waiting")], sia: { items: [asks], advice: [says(24, "no", "The list is still used.")] } }));
+    await ran.click(`.wait[data-issue="#4"] [data-do=follow]`);
+    await ran.sees("You said no");
+    assert.ok((await notice(ran)).includes(later), "the Run goes on with the reason");
+    for (const [advice, says] of [[ADVICE.filter((a) => a.answer === "no"), false], [ADVICE, true]]) {
+      const p = await off(await home({ advice }));
+      await p.key("y");
+      await p.click("dialog [data-do=followAll]");
+      await p.sees(says ? "Followed SIA on 3" : "Followed SIA on 2");
+      assert.equal((await notice(p)).includes(later), says);
+      await p.key("Meta+z");
+      await p.sees("Undone");
+      await p.click(`.wait[data-issue="#7"] [data-do=follow]`);
+      await p.sees("You said no");
+      assert.equal((await notice(p)).includes(later), false, "one alone");
+    }
   });
 
   it("when SIA refuses one of them, the others go on, and that one waits again and says why in its row", async () => {

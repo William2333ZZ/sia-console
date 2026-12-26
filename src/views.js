@@ -2,7 +2,7 @@
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand, wouldSay, answersTo } from "./parts.js";
+import { esc, inline, many, link, find, project, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand, wouldSay, answersTo } from "./parts.js";
 import { kindOf, movesOf, closedFor, advised, together, canFollow, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -57,15 +57,15 @@ function waitRow(s, ui, i) {
     ${acts ? `<span class="acts">${acts}</span>` : icon("go", "goto")}</li>`;
 }
 /** Why a person has to look at it themselves: SIA says so, or it wants an answer in words. */
-const ownLook = ({ alone }) => (alone ? `<b>Needs your own look.</b> ${inline(alone)}` : "It takes no yes or no here.");
-/** One thing that waits, with what SIA would answer. That is the plainest text there is about it, so it leads, and the row shows all of it. */
+const whyNoButton = ({ alone }) => (alone ? ownLook(alone) : "It takes no yes or no here.");
+/** One thing that waits, with what SIA would answer. That is the plainest text there is about it, so it leads, and the row shows all of it. What is asked can be longer than a row, and then the row says that there is more to read. */
 function advisedRow(s, ui, i) {
   const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = advice.alone ? null : advised(s, i), away = m?.act === "type", since = small ? age(s, i.since) : ago(s, i.since);
   const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}${away ? "…" : ""}`, tip: away ? m.tip : m.label }, { row: true }) : "";
   const look = small ? "" : `<a class="btn ${say && "plain"}" href="${link(i)}" aria-label="Look at It: ${esc(i.title)}">Look at It</a>`;
   return `<li class="row wait advised" ${attrs(i)}>${icon(k, `k-${k}`)}
-    <a class="main" href="${link(i)}"><span class="q"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : ownLook(advice)}</small>`}
-      <small class="under one"><b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), since].filter(Boolean).join(", ")} · ${inline(answersTo(i))}</small></a>
+    <a class="main" href="${link(i)}"><span class="q"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(advice)}</small>`}
+      <small class="under one"><b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), since, brief(i) ? "" : "more to read"].filter(Boolean).join(", ")} · ${inline(answersTo(i))}</small></a>
     ${say || look ? `<span class="acts">${say}${look}</span>` : icon("go", "goto")}</li>`;
 }
 /** How many tests passed. All of them did only where the note says that none failed. */
@@ -313,7 +313,7 @@ function review(s, ui, i, p) {
     tail: `${changed(ui, i)}${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What SIA would answer and why, signed. It stands right above what the person can answer. */
-const adviceCard = (s, { advice: a }) => (a ? `<section class="advice signed" data-key="advice"><h2>${wouldSay(a)}</h2><p>${inline(a.why)}</p>${a.alone ? `<p class="note">${ownLook(a)}</p>` : ""}<div class="foot"><span class="name" aria-label="SIA">SIA</span><small>${ago(s, a.at)}</small></div></section>` : "");
+const adviceCard = (s, { advice: a }) => (a ? `<section class="advice signed" data-key="advice"><h2>${wouldSay(a)}</h2><p>${inline(a.why)}</p>${a.alone ? `<p class="note">${ownLook(a.alone)}</p>` : ""}<div class="foot"><span class="name" aria-label="SIA">SIA</span><small>${ago(s, a.at)}</small></div></section>` : "");
 /** The choices stand with what they answer, on every width, and the person's own words under them. Those of another question are other buttons and another field, so that no click and no word that was meant for one lands in the next. */
 function choices(s, ui, i, says, send, act) {
   const { main, answers: all } = movesOf(s, i), xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length, saw = esc(sawOf(i));

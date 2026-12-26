@@ -169,7 +169,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .signed .what { padding: var(--s-xs); margin: calc(-1 * var(--s-xs)); }
 .t, .wait .q, .signed .what { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .signed .what { -webkit-line-clamp: 3; }
-.wait.whole :is(.q, .under:not(.one)) { display: block; } /* whoever answers in the row reads all of it */
+.row.whole :is(.q, .under:not(.one)) { display: block; } /* whoever answers in the row reads all of it */
 .pop .signed .what, .card.signed .what { display: block; }
 .under { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .acts { display: flex; flex-wrap: wrap; gap: var(--s-snug); flex: none; position: relative; z-index: 1; }
