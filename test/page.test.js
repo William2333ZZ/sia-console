@@ -287,6 +287,14 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("a phone stays a phone while something on the page is wider than it, as when it is turned", async () => {
+    const p = await open({ lines: LINES, config: TWO, runs: WORK, size: [390, 844] });
+    await p.evaluate(`document.body.style.minWidth = "700px"`);
+    await p.until("innerWidth === 700");
+    await p.evaluate(`dispatchEvent(new Event("resize"))`);
+    assert.equal(await p.evaluate("document.documentElement.dataset.room"), "phone");
+  });
+
   it("on the phone the bar at the end covers nothing: the last thing of a page stands above it", async () => {
     const p = await open({ lines: LINES, config: TWO, runs: WORK, size: [375, 600] });
     for (const [hash, last, bar] of [["#/line/default", ".stations + .btn", ".low-bar"], ["#/", "main > :last-child", ".low-bar"], ["#/i/%236", "main > :last-child", ".actions"], ["#/i/%232", "main > :last-child", ".actions"]]) {
