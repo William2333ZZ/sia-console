@@ -2,13 +2,14 @@
 // nothing here judges a line. The words in the lines are an agent's and stand as they were written; what the page says of them has a frame.
 import { esc, icon, many } from "./parts.js";
 
-const TOLD = { out: ["del", "Taken out"], in: ["ins", "Put in"] };
+export const TOLD = { out: ["del", "Taken out"], in: ["ins", "Put in"] };
 /** A button takes as much room as so many lines. */
 const FEW = 3;
 
 /** What nobody can see, what turns the signs after it around, and what draws a line through a sign, a frame around it or into the lines beside it. */
 const UNSEEN = /(?![ \t])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\p{Me}\u2800\u0334-\u0338\u20d0-\u20f0]|(?<=\p{M}{3})\p{M}/gu;
-const written = (text) => esc(text).replace(UNSEEN, (c) => `<code class="sign">U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}</code>`);
+/** An agent's text as it was written, with a name for each sign in it that nobody can see. */
+export const written = (text) => esc(text).replace(UNSEEN, (c) => `<code class="sign">U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}</code>`);
 /** Words that change. Where there are only blanks, or none at all, the page says so. */
 const changed = (text) => {
   if (/[^ \t]/.test(text)) return written(text);

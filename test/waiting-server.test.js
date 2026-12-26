@@ -67,6 +67,7 @@ const click = async (port, action, body) => post(port, action, { ...body, digest
 
 // One valid request per route: every refusal below is tried against each of them.
 const ROUTES = {
+  changes: { run: "a-0315" },
   "waiting/answer": { n: 12, text: "Use SQLite." },
   "waiting/accept": { n: 14 },
   "waiting/reject": { n: 13, reason: "keep the clause" },

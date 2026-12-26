@@ -210,6 +210,17 @@ test("a pull request that SIA left to the person: it waits while it is open, and
   ], "until then it waited for the person");
 });
 
+test("whose change the page can show: the Run that delivered, or left its pull request to the person, and no other", () => {
+  const url = "https://github.com/me/my-app/pull/12", went = ["implement 9:00 9:10", "review 9:10 9:20"], run6 = (more) => run(6, "#6", "succeeded", went, more);
+  const of = (issues, runs, more = {}) => by(stateOf({ issues, approvals: approve(6), live: liveOf({ runs }), ...more }), "#6").changedBy;
+  assert.equal(of([closed(6)], [run(5, "#6", "failed", went), run6()]), "a-0006");
+  assert.equal(of([closed(6)], [run6({ no_delivery: "unchanged" })]), null, "nothing was delivered");
+  for (const [state, whose] of [["open", "a-0006"], ["merged", "a-0006"], ["closed", null]]) assert.equal(of([closed(6)], [run6({ to_merge: { number: 12, url } })], { pulls: { [url]: { state, at: null } } }), whose, state);
+  for (const state of ["running", "failed", "stopped"]) assert.equal(of([issue(6)], [run(6, "#6", state, went)]), null, state);
+  assert.equal(of([issue(6)], [run(6, "#6", "waiting", [...went, "wait 9:20"], { category: "kernel", kernel_waiting: "Read it in a terminal." })]), null, "a change to the Kernel is read where it is decided");
+  assert.equal(of([issue(6)], []), null);
+});
+
 test("did not work: what the Run said last, what the ones before it said, and the move that is possible", () => {
   const runs = [run(4, "#5", "failed", [], { result: "No answer from the plan." }), run(5, "#5", "failed", ["implement 9:00 9:10"], { result: "The review failed three times." })];
   const failed = (over = {}) => by(stateOf({ issues: [issue(5)], live: liveOf({ runs, ...over }) }), "#5");

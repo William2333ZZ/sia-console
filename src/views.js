@@ -6,6 +6,7 @@ import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, 
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
+import { changeSays, filesOf, whyNone } from "./files.js";
 import { copyOf, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
 
@@ -280,13 +281,20 @@ function stationsOf(s, i, p, h = "h3", now = "") {
 const onLine = (l, name = esc(l.name)) => (l.id ? `<a href="#/line/${esc(l.id)}">${name}</a>` : name);
 const itsWay = (s, i, p) => sec("Its Way Through the Line", stationsOf(s, i, p), { note: onLine(lineOf(s, i)) });
 
+/** What a finished change changed, file by file. The page asks for it when a person looks at the issue. Until then nothing stands here, and also where SIA cannot tell. */
+function changed(ui, { changedBy: run }) {
+  const has = ui.changes.get(run), says = (text, more = "") => sec("What Changed", `<p class="none" ${more}>${text}</p>`);
+  if (has === null) return says("SIA looks up what it changed.", `role="status"`);
+  if (has?.files?.length) return sec("What Changed", filesOf(ui, run, has), { note: changeSays(has) });
+  return has?.files || has?.why ? says(whyNone(has)) : "";
+}
 function review(s, ui, i, p) {
   const r = i.result ?? {}, bare = !r.says;
   // What nobody knows weighs as much as what speaks against it, so it stands above what speaks for it.
   const gaps = `${r.tests ? "" : verdict("none", "", "No test results", `<p>SIA has none on record for this change.</p>`)}${r.care == null ? verdict("none", "", "Not known what is left open", `<p>${r.note ? "SIA could not read it in the note." : "SIA has nothing on record about it."}</p>`) : ""}`;
   return { head: `${fold(ui, `q${i.key}`, i.need.text ?? "", r.says ? "" : "lead", 280)}${summary(s, i)}${bare ? asked(ui, i) : ""}`,
     side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(s, i)}${testNote(i)}${outNote(i)}`,
-    tail: `${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
+    tail: `${changed(ui, i)}${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** The choices stand with what they answer, on every width, and the person's own words under them. Those of another question are other buttons and another field, so that no click and no word that was meant for one lands in the next. */
 function choices(s, ui, i, says, send, act) {
@@ -336,7 +344,7 @@ function inWork(s, ui, i, p) {
 function finished(s, ui, i, p) {
   const r = i.result, d = decisionOn(s, i);
   return { head: `${summary(s, i)}${r?.says ? "" : asked(ui, i)}`,
-    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${outNote(i)}`, tail: `${tryIt(ui, i)}${r?.says ? asked(ui, i) : ""}${itsWay(s, i, p)}${r?.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
+    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${outNote(i)}`, tail: `${changed(ui, i)}${tryIt(ui, i)}${r?.says ? asked(ui, i) : ""}${itsWay(s, i, p)}${r?.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i, p) {

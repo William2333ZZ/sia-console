@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const [app, tokens, page, design] = [bare(read("src/styles/app.css")), bare(read("src/styles/tokens.css")), read("index.html"), read("DESIGN.md")];
-const MARKUP = ["views", "change", "lines", "parts", "over", "shell", "main", "buttons"].map((f) => read(`src/${f}.js`)).join("\n") + page;
+const MARKUP = ["views", "change", "files", "lines", "parts", "over", "shell", "main", "buttons"].map((f) => read(`src/${f}.js`)).join("\n") + page;
 
 /** The names in one block of tokens.css */
 const block = (selector) => Object.fromEntries([...tokens.split(`${selector} {`)[1].split("\n}")[0].matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -80,7 +80,7 @@ test("text has a contrast of 4.5 or more on every ground it stands on, in both l
     const c = (name) => SPEC.colors[name + look], reads = (ink, least, ...under) => { const g = under.reduceRight((below, name) => over(c(name), below), [1, 1, 1]); assert.ok(contrast(over(c(ink), g), g) >= least, `${ink} on ${under.join(" on ")}${look}`); };
     for (const g of grounds) for (const ink of ["ink", "ink-2", "violet", "wait", "bad", "ok"]) assert.ok(contrast(over(c(ink), over(c(g))), over(c(g))) >= 4.5, `${ink} on ${g}${look}`);
     for (const ink of ["ink", "ink-2", "wait", "bad"]) { reads(ink, 4.5, "wait-soft"); reads(ink, 4.5, "fill", "wait-soft"); }
-    for (const g of ["canvas", "ground"]) for (const ink of ["ink", "ink-2"]) { reads(ink, 4.5, "fill-2", g); reads(ink, 4.5, "violet-soft", g); }
+    for (const g of ["canvas", "ground"]) for (const ink of ["ink", "ink-2"]) { reads(ink, 4.5, "fill", g); reads(ink, 4.5, "fill-2", g); reads(ink, 4.5, "violet-soft", g); }
     for (const f of on) for (const g of ["canvas", "group", "raised"]) assert.ok(contrast(over(c("ink")), over(c(f), over(c(g)))) >= 4.5, `ink on ${f} on ${g}${look}`);
     reads("violet", 4.5, "fill-2", "ground");
     for (const g of ["ink", "ok", ...WAY]) reads("canvas", 4.5, g);

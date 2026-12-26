@@ -493,6 +493,81 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  // A finished issue, #2, and what its Run changed
+  const OVER = issue(2, { state: "closed", state_reason: "completed", closed_at: ago(5) }), part = (path, more = {}) => ({ path, how: "changed", plus: 1, minus: 1, cut: false, diff: "@@ -1,3 +1,3 @@\n first\n-second\n+third\n last", ...more });
+  const finished = (files, more = {}) => ({ hash: "#/i/%232", issues: [OVER, 4, 7], runs: [run(2, 2, "succeeded")], sia: { items: [], changes: { "a-0002": { run: "a-0002", order: "#2", files, more: 0 } }, ...more } });
+  const fileAt = (n) => `document.querySelector('.changed [data-open="a-0002.${n}"]')`, linesOf = (n) => `${fileAt(n)}?.nextElementSibling?.innerText`;
+
+  it("what a finished issue changed: SIA is asked when somebody looks at it, and once for two pages; a key opens a file in its place, and it stays open where it is while the page is made again", async () => {
+    const p = await open({ ...finished([part("src/a.js"), part("src/b.js", { diff: `@@ -1 +1,60 @@\n-old\n${Array.from({ length: 60 }, (_, k) => `+line ${k}`).join("\n")}` }), part("src/c.js")]), hash: "", size: [1000, 600] });
+    await p.sees("Finished 5 min ago");
+    assert.deepEqual(p.asked("changes"), [], "not for a list");
+    const other = await browser.page(p.person);
+    await other.goto(p.link);
+    await other.until(`document.querySelector("main h1, .toolbar h1")`);
+    for (const x of [p, other]) await x.evaluate(`location.hash = "#/i/%232"`);
+    for (const x of [p, other]) await x.until(`${fileAt(1)} && document.querySelector('[data-key=sWhatChanged]').innerText.replace(/\\s+/g, " ").startsWith("What Changed 3 files, 3 lines added and 3 removed")`);
+    await p.evaluate(`${fileAt(1)}.focus()`);
+    await p.key("Enter");
+    assert.match(await p.until(linesOf(1)), /old[^]*line 0\n[^]*line 59/);
+    assert.equal(await p.evaluate(linesOf(0)), undefined);
+    await p.evaluate("scrollBy(0, 400)");
+    const stands = () => p.evaluate(`JSON.stringify([document.activeElement === ${fileAt(1)}, ${fileAt(1)}.getBoundingClientRect().top, [...document.querySelectorAll(".diff p")].at(-1).getBoundingClientRect().top])`), before = await stands();
+    assert.ok(await p.evaluate(`${fileAt(1)}.contains(document.elementFromPoint(${fileAt(1)}.getBoundingClientRect().left + 40, document.querySelector(".toolbar").offsetHeight + 8))`), "its name stays in sight while its lines go by");
+    p.tell.issues([{ ...OVER, title: `Another title, and a longer one. ${"It takes more than one line. ".repeat(6)}` }, 4, 7]);
+    await p.sees("Another title");
+    assert.equal(await stands(), before);
+    await p.key("Enter");
+    await p.until(`!document.querySelector(".diff")`);
+    assert.ok(await p.evaluate(`document.activeElement === ${fileAt(1)} && ${fileAt(1)}.getBoundingClientRect().top >= document.querySelector(".toolbar").offsetHeight`), "it closes where one stands");
+    await p.evaluate(`location.hash = "#/"`);
+    await p.sees("Finished");
+    await p.evaluate("history.back()");
+    await p.until(fileAt(1));
+    assert.deepEqual([p.asked("changes"), p.calls(), p.faults, other.faults], [["changes a-0002 --json"], [], [], []]);
+  });
+
+  it("while SIA looks up a change the page says so; what went wrong is said, and asked again when the person comes back", async () => {
+    const p = await open(finished([part("src/a.js")], { delayMs: { changes: 1500 }, fail: { changes: "git is not there" } }));
+    await p.sees("SIA looks up what it changed.");
+    await p.sees("What changed could not be read: git is not there.");
+    p.script(finished([part("src/a.js")]).sia);
+    await p.evaluate(`location.hash = "#/"`);
+    await p.gone("could not be read");
+    await p.evaluate(`location.hash = "#/i/%232"`);
+    await p.sees("1 file, 1 line added and 1 removed");
+    assert.deepEqual([p.asked("changes").length, p.faults], [2, []]);
+  });
+
+  it("a SIA that does not know what a Run changed: nothing about it stands on the page", async () => {
+    const p = await open(finished([], { oldChanges: true }));
+    for (const end = Date.now() + 15_000; !p.asked("changes").length && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 50));
+    p.tell.issues([{ ...OVER, title: "Read again" }, 4, 7]);
+    await p.sees("Read again");
+    assert.doesNotMatch(await p.says(), /What Changed/);
+    assert.deepEqual([p.asked("changes").length, p.faults], [1, []]);
+  });
+
+  it("a change of many files with long names and long lines: folded at first, nothing over the edge, and each line is in sight at every width", async () => {
+    const files = [part(PATH, { plus: 12345, minus: 6789, diff: `@@ -99998,3 +99998,3 @@\n ${WORD.repeat(4)}\n-\t\t${PATH.repeat(3)}\n+${"a ".repeat(300)}\u0336\n last` }), part(`${WORD}/${WORD}.txt`), ...Array.from({ length: 98 }, (_, k) => part(`${"deep/".repeat(k)}${k}.js`))], p = await open(finished(files));
+    await p.sees("Show 92 More");
+    await p.click("text=Show 92 More");
+    await p.until(fileAt(99));
+    assert.ok(await p.evaluate(`document.activeElement === ${fileAt(8)}`), "the keyboard goes on with the first one that came");
+    await p.evaluate(`${fileAt(0)}.focus()`);
+    await p.key("Enter");
+    await p.until(linesOf(0));
+    for (const [w, h, room] of [[1440, 900, "mac"], [1024, 768, "mac"], [768, 1024, "pad"], [375, 812, "phone"]]) for (const look of ["light", "dark"]) {
+      await p.size(w, h);
+      await p.look(look);
+      await p.until(`document.documentElement.dataset.room === "${room}"`);
+      assert.deepEqual(await p.evaluate(tooWide(w)), [], `${w} ${look}`);
+      assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= ${w}`), `${w} scrolls sideways`);
+      assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".diff p")].filter((e) => { const all = document.createRange(), box = e.closest(".diff").getBoundingClientRect(); all.selectNodeContents(e); return [...all.getClientRects()].some((r) => r.left < box.left + 60 || r.right > box.right); }).length`), 0, `a line runs over its edge or its number at ${w}`);
+    }
+    assert.deepEqual(p.faults, []);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open({ ...LONG_NAMES, goal: GOAL, issues: [...LONG_NAMES.issues, OWN(12, "B1.0", `See to ${PATH}`), OWN(13, "B1.1", WORD), OWN(14, "B1.3", WORD)] });
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {

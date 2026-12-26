@@ -48,6 +48,7 @@ const DATA = [
   ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/discard", {}],
   ["POST", "/api/issues", {}],
   ["POST", "/api/desk", { visit: 0 }],
+  ["POST", "/api/changes", { run: "a-0316" }],
   ["POST", "/api/waiting/accept", { n: 14 }],
   ["POST", "/api/waiting/answer", { n: 14, text: "yes" }],
   ["POST", "/api/waiting/reject", { n: 14, reason: "no" }],

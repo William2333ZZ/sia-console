@@ -27,6 +27,7 @@ import { worktreeLooks } from "./worktrees.js";
 import { issueLists } from "./issues.js";
 import { deskReader } from "./desk.js";
 import { doingReader } from "./doing.js";
+import { changesReader, isRun } from "./changes.js";
 import { orderName } from "../src/issues.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -345,6 +346,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     return setup ? { ask: true } : { ask: true, answer: true, order: await orders.able(sia), approve: mayApprove };
   }
   const state = deskReader({ lists, looks, doing: doingReader({ home, env }), able });
+  const changes = changesReader({ home, env });
 
   async function api(req, res, path) {
     if (path === "/api/chat" && req.method === "GET") return send(res, 200, { leader: hasProgram("claude", env), messages: chat.messages, busy: turn !== null, partial: turn?.partial ?? "" });
@@ -353,7 +355,8 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     const command = /^\/api\/(?:waiting\/(answer|accept|reject|stop|resume|order)|order\/(approve|drop|hold|back|first)|(pause))$/.exec(path);
     const issues = path === "/api/issues";
     const whole = path === "/api/desk";
-    if (path !== "/api/chat" && !card && !command && !issues && !whole) return send(res, 404, { error: "No such endpoint." });
+    const change = path === "/api/changes";
+    if (path !== "/api/chat" && !card && !command && !issues && !whole && !change) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });
     const body = await readJson(req);
@@ -361,6 +364,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
     if (issues) return send(res, 200, await lists.list(known()));
     if (whole) return send(res, 200, { ...(await state.answer(known(), Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }) });
+    if (change) return isRun(body?.run) ? send(res, 200, await changes(known(), body.run)) : send(res, 400, { error: "Name a Run, such as a-0012." });
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
   }
