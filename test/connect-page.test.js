@@ -549,7 +549,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
   });
 
   await it("a project that nobody has tried yet has Try Them, and a SIA that does not say has no such card", async () => {
-    const config = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }, kept = { "projects/my-app/tests.json": { check: ["make"], passed: null, says: "", notes: [], at: Date.now() / 1000 } };
+    const config = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }, kept = { "projects/my-app/tests.json": { check: ["make"], passed: null, says: "", at: Date.now() / 1000 } };
     const p = await open({ issues: [], runs: [], config, kept, sia: { items: [], oldTests: true }, hash: "#/p/my-app" });
     await p.sees("Connected to SIA");
     assert.doesNotMatch(await p.says(), /The Tests of This Project/);
