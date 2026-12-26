@@ -1,7 +1,7 @@
 // The person's moves on an Order, and the pause: what a click sends, what `sia` gets, and what the state says then. The fakes only.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { request, stateOn } from "./request.js";
 import { put, start, tempDir } from "./start.js";
@@ -152,6 +152,17 @@ test("half an emoji in what a person wrote reaches SIA as “�”, and all the
   assert.deepEqual(s.ran().slice(0, 2), [["pause", whole], ["order", "drop", "2", whole]]);
   const { title, body } = JSON.parse(readFileSync(join(BIN, "sia-orders.jsonl"), "utf8"));
   assert.deepEqual([title, body], [whole, whole]);
+});
+
+test("an Order whose text cannot be written for SIA did not reach it, and the page says so at once", async () => {
+  const s = await boot(), aside = `${s.state}-aside`;
+  renameSync(s.state, aside);
+  const { status, error, unsure } = await s.post("waiting/order", ORDER);
+  assert.deepEqual([status, unsure, s.ran()], [502, undefined, []]);
+  assert.match(error, /^Its text could not be written to .*\/state: No such file or directory$/);
+  renameSync(aside, s.state);
+  assert.equal((await s.post("waiting/order", ORDER)).order, "#7");
+  assert.deepEqual(readdirSync(s.state).filter((f) => f.startsWith("order-")), [], "and SIA has the text now, so the file is gone");
 });
 
 test("the switch is off: the page approves nothing, and what is asked for waits for a yes", async () => {

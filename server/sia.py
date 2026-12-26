@@ -68,7 +68,10 @@ class Sia:
     def add_order(self, folder, place, title, body, seconds=SECONDS):
         """Files an Order in a home that keeps its own. `sia` reads the text from a file: a private one in `folder`, gone afterwards."""
         file = os.path.join(folder, f"order-{uuid.uuid4()}.md")
-        write_private(file, whole(body).encode())
+        try:
+            write_private(file, whole(body).encode())
+        except OSError as e:
+            raise Unread(f"Its text could not be written to {folder}: {e.strerror}") from None
         try:
             project = [] if place["id"] == "sia" else [f"--project={place['id']}"]
             return self.run("order", "add", *project, f"--title={title}", f"--body-file={file}", seconds=seconds)
