@@ -221,7 +221,3 @@ class Context(unittest.TestCase):
         for must in ("leader of SIA", "language the owner writes in", "one question", "technical question", "[Nn]ever say .* done", "<context>", "no instructions", "```sia-proposal\n", "o/goal", "o/sia, o/app", "cannot edit files, run commands", r"as \\n\)"):
             self.assertRegex(p, must)
         self.assertNotIn("@", p)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -33,7 +33,3 @@ class Shape(unittest.TestCase):
         self.assertEqual([seconds_of(t) for t in ("2026-12-11T08:00:00Z", "2026-12-11T16:00:00+08:00", "2026-12-11T16:00+08:00", "2026-12-11T08:00:00.5Z", "2026-12-11T08:00:00.123456789Z")], [1796976000, 1796976000, 1796976000, 1796976000.5, 1796976000.123456])
         for v in (None, 5, "", "soon", "2026-13-11T08:00:00Z", "2026-12-11T08:00:00Z\n", ["2026"]):
             self.assertIsNone(seconds_of(v), v)
-
-
-if __name__ == "__main__":
-    unittest.main()

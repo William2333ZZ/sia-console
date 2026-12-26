@@ -26,6 +26,12 @@ class Heard:
         """Stands for what is known, and not for when: that alone is no news."""
         return digest_of([self.value, self.error])
 
+    def still(self, at):
+        """The same, known to be so at this time too."""
+        later = replace(self, at=at)
+        later.__dict__["tag"] = self.tag  # to work it out takes a while when much is known
+        return later
+
 
 def in_background(f):
     threading.Thread(target=f, daemon=True).start()
@@ -52,34 +58,39 @@ class Line:
 
 
 class Source:
-    """Asks for one thing at most every `rest` seconds and never twice at the same time. It keeps the last good answer with its time,
-    and says why there is no newer one. After a question that took long it rests for `quiet` times as long, too.
+    """Asks for one thing and then rests for `rest` seconds, or `quiet` times as long as the answer took when that is more. It never asks twice at
+    the same time. It keeps the last good answer with its time, and says why there is no newer one.
 
     `ask()` gives the answer or raises. It is the source's own, or comes with each look() where it depends on what is known by then.
 
     Each request has a thread of its own, and each question another one. All of them may call everything here. What they share is what
-    has a name with `_`: it is read and changed only by who holds `_lock`, for a few assignments and never during a question. What
-    look() gives never changes.
+    has a name with `_`: it is changed only by who holds `_lock`, for a few assignments and never during a question. What look() gives
+    never changes.
     """
 
     def __init__(self, ask=None, rest=0, *, quiet=0, now=time.time, start=in_background):
         self._ask, self._rest, self._quiet, self._clock, self._start = ask, rest, quiet, now, start
         self._lock = threading.Condition()
         self._heard = Heard()
-        self._asked = NEVER  # when the last question was asked
-        self._answered, self._quiet_for = NEVER, 0
+        self._answered, self._took = NEVER, 0  # when the last question was over, and how long that one took
         self._begun = self._over = 0  # how many questions
+        self._hurry = None  # the question after which there is no rest
         self._stopped = False
 
     def look(self, ask=None, rest=None):
         """What is known, at once. When the rest is over it asks again, beside that."""
         with self._lock:
-            now, rest = self._clock(), self._rest if rest is None else rest
+            rest = max(self._rest if rest is None else rest, self._quiet * self._took)
             # A clock that was set back ends the rest
-            rests = 0 <= now - self._asked < rest or 0 <= now - self._answered < self._quiet_for
+            rests = 0 <= self._clock() - self._answered < rest and self._hurry != self._over
             if self._begun == self._over and not rests and not self._stopped:
-                self._begin(ask or self._ask, now)
+                self._begin(ask or self._ask)
             return self._heard
+
+    @property
+    def heard(self):
+        """What is known, without asking."""
+        return self._heard
 
     def wait(self, seconds=None):
         """What is known once the question under way is answered, or after so many seconds."""
@@ -94,14 +105,15 @@ class Source:
             mine = self._begun + 1
             while self._over < mine and not self._stopped:
                 if self._begun == self._over:
-                    self._begin(self._ask, self._clock())
+                    self._begin(self._ask)
                 self._lock.wait()
             return self._heard
 
     def sooner(self):
-        """Something was just done there, so the next look asks without the rest."""
+        """Something was just done there, so the next look asks without the rest. A question that is under way began before that, so it
+        gives no rest either."""
         with self._lock:
-            self._asked = NEVER
+            self._hurry = self._begun
 
     def stop(self):
         """It asks nothing any more, and nobody waits for it."""
@@ -110,9 +122,8 @@ class Source:
             self._over = self._begun
             self._lock.notify_all()
 
-    def _begin(self, ask, now):
+    def _begin(self, ask):
         self._begun += 1
-        self._asked = now
         self._start(lambda: self._answer(ask))
 
     def _answer(self, ask):
@@ -125,6 +136,6 @@ class Source:
         with self._lock:
             self._heard = heard
             self._answered = self._clock()
-            self._quiet_for = self._quiet * (self._answered - began)
+            self._took = self._answered - began
             self._over = self._begun
             self._lock.notify_all()

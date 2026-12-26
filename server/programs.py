@@ -48,9 +48,8 @@ class Program:
             except subprocess.TimeoutExpired:
                 pass
 
-    def gone(self):
-        """Comes back when it is gone, however long that takes."""
-        self._child.wait()
+    def is_gone(self):
+        return self._child.poll() is not None
 
     def read(self, seconds=None, most=8 * MB, heard=None, grace=GRACE):
         """What it printed, once it is over. `heard` gets each piece of its output when it comes."""

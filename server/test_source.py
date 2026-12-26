@@ -42,15 +42,12 @@ class SourceTest(unittest.TestCase):
         t.look()
         self.assertEqual(len(t.asked), 1, "the first question is not answered yet")
         t.answer()
-        t.look()
-        self.assertEqual(len(t.asked), 2)
-        t.answer()
         t.now += 59.9
         t.look()
-        self.assertEqual(len(t.asked), 2)
+        self.assertEqual(len(t.asked), 1, "it rests from the end of the last one on")
         t.now += 0.1
         t.look()
-        self.assertEqual(len(t.asked), 3)
+        self.assertEqual(len(t.asked), 2)
 
     def test_how_long_it_rests_can_depend_on_what_is_known_by_then(self):
         t = ByHand(rest=60)
@@ -65,13 +62,15 @@ class SourceTest(unittest.TestCase):
     def test_after_a_question_that_took_long_it_rests_in_proportion_to_that(self):
         t = ByHand(rest=30, quiet=5)
         t.look()
-        t.answer(took=8)
-        t.now += 39.9
-        t.look()
-        self.assertEqual(len(t.asked), 1)
-        t.now += 0.1
-        t.look()
-        self.assertEqual(len(t.asked), 2)
+        for took, rests in ((2, 30), (8, 40)):
+            asked = len(t.asked)
+            t.answer(took=took)
+            t.now += rests - 0.1
+            t.look()
+            self.assertEqual(len(t.asked), asked)
+            t.now += 0.2
+            t.look()
+            self.assertEqual(len(t.asked), asked + 1)
 
     def test_when_a_newer_answer_does_not_come_the_last_good_one_stays_with_its_time_and_the_reason_until_one_does(self):
         t = ByHand()
@@ -197,7 +196,3 @@ class Threads(unittest.TestCase):
             line.run(f)
         except ValueError:
             pass
-
-
-if __name__ == "__main__":
-    unittest.main()

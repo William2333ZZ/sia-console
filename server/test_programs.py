@@ -78,5 +78,12 @@ class Programs(InFolder):
         self.assertEqual([last_line(t) for t in ("a\n b \n\n", "", "\n")], ["b", "", ""])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class NoShellTest(unittest.TestCase):
+    def test_only_one_module_starts_programs_and_it_has_no_shell(self):
+        folder = os.path.dirname(os.path.abspath(__file__))
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".py") and not name.startswith("test_"):
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    code = f.read()
+                self.assertNotRegex(code, r"shell\s*=|os\.(system|popen|exec|spawn|posix_spawn)|\bpty\b", name)
+                self.assertEqual("subprocess" in code, name == "programs.py", name)

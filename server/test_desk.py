@@ -1,0 +1,118 @@
+"""The parts that the page makes its state of, and that nobody waits for them. What the page makes of them is in test/state.test.js."""
+import os
+import queue
+import time
+
+from server.app import Known
+from server.desk import Desk, told
+from server.for_tests import InFolder, SaysSia, put
+from server.home import read_home
+from server.issues import Issues
+from server.records import Records
+from server.source import Heard
+
+LIVE = {"generated_at": "2026-12-14T10:00:00+08:00", "window": {"start": "x"}, "seats": [{"id": 1, "state": "busy", "segments": [1], "current": {"a": 1}}], "runs": [{"id": "a-0002", "state": "waiting"}]}
+INBOX = {"items": [], "handed_up": []}
+
+
+class NoFolders:
+    def look(self, projects, live):
+        return {"my-app": Heard({"runs": [], "own": None}, 5.5)}
+
+
+class Doing:
+    """What goes on, which is never heard."""
+
+    def __init__(self):
+        self.waited = []
+
+    def look(self, sia, live=None):
+        return Heard({"runs": {}, "closed": None})
+
+    def wait(self, seconds):
+        self.waited.append(seconds)
+
+
+class Orders:
+    def able(self, sia):
+        return True
+
+
+class DeskTest(InFolder):
+    def setUp(self):
+        self.root = self.temp()
+        self.home = self.home_with({"github": {"kind": "local"}, "projects": {"my-app": {"repo": "local/my-app"}}}, os.path.join(self.root, "home"))
+        self.live = put(os.path.join(self.root, "live.json"), LIVE)
+        self.sia = SaysSia(self.home)
+        self.sia.says = INBOX
+        self.doing = Doing()
+        self.desk = Desk(records=Records(self.live), issues=Issues({}), orders=Orders(), folders=NoFolders(), doing=self.doing, may_approve=False)
+
+    def parts(self, sia="there"):
+        return self.desk.parts(Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."}), chooser=False)
+
+    def test_each_part_is_there_as_it_was_read_and_a_page_gets_only_the_ones_that_it_does_not_have(self):
+        parts = self.parts()
+        self.assertEqual(list(parts), ["home", "live", "issues:sia", "approvals:sia", "inbox", "pulls", "folders:my-app", "doing"])
+        self.assertEqual({name: heard.error for name, heard in parts.items() if heard.error}, {})
+        self.assertEqual((parts["home"].value["able"], parts["home"].value["pause"], parts["home"].value["chooser"]), ({"ask": True, "answer": True, "order": True, "approve": False}, None, False))
+        first = told(parts, {})
+        self.assertTrue(all({"tag", "at", "value", "error"} == set(part) for part in first.values()))
+        self.assertEqual(first["folders:my-app"]["at"], 5500)
+        again = told(self.parts(), {name: part["tag"] for name, part in first.items()})
+        self.assertEqual({name: set(part) for name, part in again.items()}, {name: {"tag", "at"} for name in first})
+        put(os.path.join(self.home, "kernel/state/paused.json"), {"since": "2026-12-14T10:00:00+08:00", "why": ""})
+        news = told(self.parts(), {name: part["tag"] for name, part in first.items()})
+        self.assertEqual([name for name, part in news.items() if "value" in part], ["home"])
+        self.assertEqual(news["home"]["value"]["pause"], {"since": "2026-12-14T10:00:00+08:00", "why": None})
+
+    def test_a_round_of_the_export_that_found_nothing_new_is_no_news(self):
+        before = self.parts()["live"]
+        self.assertEqual((before.value["seats"], "window" in before.value), ([{"id": 1, "state": "busy"}], False))
+        put(self.live, {**LIVE, "generated_at": "2026-12-14T10:00:10+08:00", "window": {"start": "y"}, "seats": [{**LIVE["seats"][0], "segments": [1, 2], "current": None}]})
+        after = self.parts()["live"]
+        self.assertEqual((after.tag, after.at), (before.tag, "2026-12-14T10:00:10+08:00"))
+
+    def test_records_that_are_not_there_or_cannot_be_read_are_said(self):
+        os.remove(self.live)
+        self.assertEqual(self.parts()["live"].error, "The data about SIA's Runs is not there yet.")
+        for broken in ("{oops", "[]", "[" * 100_000):
+            put(self.live, broken)
+            self.assertRegex(self.parts()["live"].error, "^The data about SIA's Runs could not be read: ")
+
+    def test_what_a_person_has_just_answered_does_not_show_again(self):
+        answers = queue.Queue()
+        self.sia.says = lambda *asked: answers.get(timeout=10)
+        answers.put(INBOX)
+        self.parts()
+        self.parts()
+        self.assertEqual(len(self.sia.asked), 1, "it is asked at most every ten seconds")
+        self.desk.sooner()
+        answers.put({"items": [], "handed_up": [{"number": 1, "at": "", "by": "kernel", "text": "New."}]})
+        self.assertEqual(self.parts()["inbox"].value["handedUp"][0]["text"], "New.")
+
+    def test_only_the_first_answer_waits_for_what_goes_on(self):
+        for _ in range(3):
+            self.parts()
+        self.assertEqual(self.doing.waited, [3])
+
+    def test_without_sia_the_inbox_says_why_and_a_home_that_cannot_be_read_has_nothing_but_that(self):
+        parts = self.parts(sia=None)
+        self.assertRegex(parts["inbox"].error, "^The console does not know where SIA's own program is")
+        self.assertEqual((parts["home"].value["able"], self.sia.asked), ({"ask": True}, []))
+        put(os.path.join(self.home, "kernel/config.json"), "{oops")
+        parts = self.parts()
+        self.assertEqual(list(parts), ["home"])
+        self.assertIn("is not valid JSON", parts["home"].value["error"])
+
+    def test_a_home_with_nothing_new_costs_next_to_nothing(self):
+        runs = [{"id": f"a-{k}", "state": "succeeded", "title": "x" * 400} for k in range(750)]
+        put(self.live, {**LIVE, "runs": runs})
+        put(os.path.join(self.home, "kernel/state/local-queue.json"), {"issues": {str(k): {"number": k, "title": "x", "body": "y" * 4000, "labels": [], "state": "open", "blocked_by": []} for k in range(1, 501)}})
+        have = {name: part["tag"] for name, part in told(self.parts(), {}).items()}
+        took = []
+        for _ in range(10):
+            began = time.perf_counter()
+            self.assertFalse([name for name, part in told(self.parts(), have).items() if "value" in part])
+            took.append(time.perf_counter() - began)
+        self.assertLess(sorted(took)[5], 0.02)

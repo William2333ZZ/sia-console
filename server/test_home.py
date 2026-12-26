@@ -243,7 +243,3 @@ class Options(InFolder):
         self.refused("--hom", ["--hom", self.home])
         self.refused("--home", ["--home"])
         self.refused(r"python3 server/main\.py --home", [self.home])
-
-
-if __name__ == "__main__":
-    unittest.main()
