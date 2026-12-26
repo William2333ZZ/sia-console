@@ -14,6 +14,7 @@ class Shape(unittest.TestCase):
         for bad in ("NaN", '{"a": Infinity}', "", "{", "nul"):
             with self.assertRaises(ValueError):
                 read_json(bad)
+        self.assertEqual(read_json('[1e999, -1e999, 1e3, 0.5]'), [None, None, 1000, 0.5], "JSON has such a number, and nobody knows which it is")
         with self.assertRaises(ValueError):
             as_json(float("nan"))
         self.assertEqual(as_json({"a": "é\ud800"}), b'{"a":"\xc3\xa9\\ud800"}')

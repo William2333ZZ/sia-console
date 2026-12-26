@@ -38,9 +38,12 @@ def home_issues(queue):
     def blocker(n):
         return {"number": n, "repo": None, "closed": not is_open(issues.get(str(n)))}
 
+    def listed(v):
+        return v if isinstance(v, list) else []
+
     # SIA writes the same made-up author in all of them
-    return [new_issue(number=i["number"], title=i.get("title"), body=i.get("body"), labels=i["labels"] if isinstance(i.get("labels"), list) else [], author=None, is_open=is_open(i), closed_as=i.get("state_reason"),
-                      opened=i.get("opened"), changed=i.get("changed"), closed=i.get("closed_at"), blocked_by=[blocker(n) for n in i.get("blocked_by") or []]) for i in issues.values()]
+    return [new_issue(number=i["number"], title=i.get("title"), body=i.get("body"), labels=listed(i.get("labels")), author=None, is_open=is_open(i), closed_as=i.get("state_reason"),
+                      opened=i.get("opened"), changed=i.get("changed"), closed=i.get("closed_at"), blocked_by=[blocker(n) for n in listed(i.get("blocked_by"))]) for i in issues.values()]
 
 
 def order_name(queue, n):

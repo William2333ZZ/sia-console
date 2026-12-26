@@ -1,6 +1,7 @@
 """JSON as the server reads and writes it, and what a program's answer has to look like before anything trusts it."""
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,9 +14,15 @@ def _no_number(name):
     raise ValueError(f"{name} is no number in JSON")
 
 
+def _number(digits):
+    n = float(digits)
+    return n if math.isfinite(n) else None
+
+
 def read_json(text):
-    """The value in this text. ValueError when it is no JSON; Python alone would take NaN, which no page can read."""
-    return json.loads(text, parse_constant=_no_number)
+    """The value in this text. ValueError when it is no JSON; Python alone would take NaN, which no page can read. A number that is too large for
+    any program, such as 1e999, is JSON, and is None here."""
+    return json.loads(text, parse_constant=_no_number, parse_float=_number)
 
 
 def as_json(value):

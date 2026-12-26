@@ -1,15 +1,18 @@
 """What the exporter wrote about SIA's Runs, live.json, as the page gets it."""
 from server.files import UNREADABLE, FileReader
 from server.issues import why_unreadable
+from server.shape import Maybe, fits, list_of
 from server.source import Heard
 
 # Each round of the exporter writes these anew while a Run is at work, for a page that draws the last hour. This page makes nothing of them
 MOVING = {"generated_at", "window"}
 OF_SEATS = {"segments", "current"}
+EACH = Maybe(lambda v: v is None or list_of({})(v))  # the page goes through these one by one
+RECORDS = {"runs": EACH, "older_runs": EACH, "orders": EACH}
 
 
 def _heard(live):
-    if not isinstance(live, dict):
+    if not fits(live, RECORDS):
         return Heard(error="The data about SIA's Runs could not be read: the file holds something else")
     seats = live.get("seats")
     still = {k: v for k, v in live.items() if k not in MOVING}

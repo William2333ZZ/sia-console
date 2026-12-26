@@ -166,6 +166,8 @@ class IssueTest(InFolder):
         a, b = home_issues({"next": 3, "issues": issues, "prs": {}})
         self.assertEqual((a["author"], a["opened"], a["changed"], a["blockedBy"]), (None, None, None, [{"number": 2, "repo": None, "closed": True}, {"number": 3, "repo": None, "closed": False}]), "one that is not there is not closed")
         self.assertEqual((b["open"], b["closedAs"], b["closed"]), (False, "completed", "2026-12-02T08:00:00+08:00"))
+        for odd in (5, True, "12", {"1": 2}, None):
+            self.assertEqual(home_issues({"issues": {"1": {**issues["1"], "blocked_by": odd}}})[0]["blockedBy"], [], odd)
         for broken in (None, [], {}, {"issues": []}, {"issues": {"1": None}}, {"issues": {"1": {"number": "1"}}}):
             with self.assertRaisesRegex(Unread, "does not hold a list"):
                 home_issues(broken)

@@ -1,4 +1,5 @@
 """The parts that the page makes its state of, and that nobody waits for them. What the page makes of them is in test/state.test.js."""
+import json
 import os
 import queue
 import time
@@ -76,9 +77,17 @@ class DeskTest(InFolder):
     def test_records_that_are_not_there_or_cannot_be_read_are_said(self):
         os.remove(self.live)
         self.assertEqual(self.parts()["live"].error, "The data about SIA's Runs is not there yet.")
-        for broken in ("{oops", "[]", "[" * 100_000):
+        for broken in ("{oops", "[]", "[" * 100_000, *({**LIVE, key: said} for key in ("runs", "older_runs", "orders") for said in ([None], [LIVE["runs"][0], 5], {}))):
             put(self.live, broken)
-            self.assertRegex(self.parts()["live"].error, "^The data about SIA's Runs could not be read: ")
+            live = self.parts()["live"]
+            self.assertRegex(live.error or "", "^The data about SIA's Runs could not be read: ", broken)
+            self.assertIsNone(live.value)
+        put(self.live, {**LIVE, "runs": None, "orders": []})
+        self.assertIsNone(self.parts()["live"].error, "none yet is no trouble")
+
+    def test_a_number_that_no_page_can_read_is_not_known_and_takes_nothing_else_with_it(self):
+        put(self.live, json.dumps(LIVE).replace('"id": 1', '"id": 1e999'))
+        self.assertEqual(told(self.parts(), {})["live"]["value"]["seats"], [{"id": None, "state": "busy"}])
 
     def test_what_a_person_has_just_answered_does_not_show_again(self):
         answers = queue.Queue()
