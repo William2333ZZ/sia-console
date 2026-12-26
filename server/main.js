@@ -367,7 +367,10 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     }
   }
   const CONNECTS = {
-    folder: () => chooser.choose(),
+    folder: (body, res) => {
+      res.on("close", () => res.writableFinished || chooser.stop()); // the page that asked is gone, so nobody would hear what is chosen
+      return chooser.choose();
+    },
     repositories,
     look: (body) => atProjects(() => projects.look(known(), body)),
     connect: (body) => atProjects(() => projects.connect(known(), body)),
@@ -399,7 +402,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
     if (connects) {
-      const { status, ...said } = await CONNECTS[connects[2] ?? connects[1]](body);
+      const { status, ...said } = await CONNECTS[connects[2] ?? connects[1]](body, res);
       return send(res, status, said);
     }
     if (issues) return send(res, 200, await lists.list(known()));

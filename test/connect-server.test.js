@@ -2,6 +2,7 @@
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import http from "node:http";
 import { join } from "node:path";
 import { folderChooser } from "../server/chooser.js";
 import { request } from "./request.js";
@@ -151,6 +152,20 @@ test("a click opens the computer's own window for a folder, one at a time, and C
   assert.deepEqual(await s.post("folder"), { status: 200, path: null });
   assert.deepEqual(chooser.calls().map((c) => [c.name, c.argv.slice(0, 3)]), [["osascript", ["-l", "JavaScript", "-e"]], ["osascript", ["-l", "JavaScript", "-e"]]]);
   assert.deepEqual(asked(), []);
+});
+
+test("the window closes with the page that asked for it, and the next click opens another one", async (t) => {
+  let refused = false;
+  const s = await boot(), running = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  chooser.does({});
+  const page = http.request({ host: "127.0.0.1", port: s.port, method: "POST", path: "/api/connect/folder", headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json", "X-SIA-Key": s.link.split("#key=")[1] } });
+  page.on("error", (e) => (refused ||= e.code === "EPERM")).end("{}");
+  await soon(() => refused || chooser.calls().length === 1);
+  if (refused) return t.skip("no connection is allowed here");
+  page.destroy(); // as when it is loaded again
+  await soon(() => !running(chooser.calls()[0].pid));
+  chooser.does({ path: FOLDER });
+  assert.deepEqual(await s.post("folder"), { status: 200, path: FOLDER });
 });
 
 test("a window that does not open leaves a field for the path, and the page is told", async () => {

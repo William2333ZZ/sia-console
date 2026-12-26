@@ -777,7 +777,7 @@ It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboar
 
 | Request | Body | Answer |
 |---|---|---|
-| `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux |
+| `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the connected and the archived ones |
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said }`, SIA's object. It runs with `--dry-run` and changes nothing |
 | `/api/connect` | the same with `steps` | `{ said }` once the project is connected |

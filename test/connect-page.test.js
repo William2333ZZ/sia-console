@@ -82,6 +82,20 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.doesNotMatch(await p.says(), /by its whole path/);
   });
 
+  await it("a page that is loaded again while the window for choosing is open: the next click opens another one, and the first is gone", async () => {
+    const p = await begin(), runs = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+    chooser.does({});
+    await p.click("[data-do=connectFolder]");
+    for (const end = Date.now() + 5000; !chooser.calls().length; await wait(20)) assert.ok(Date.now() < end);
+    await p.evaluate("location.reload()");
+    await p.click(".invite [data-do=connect]");
+    await p.click("[data-do=connectFolder]");
+    for (const end = Date.now() + 5000; chooser.calls().length < 2; await wait(20)) assert.ok(Date.now() < end);
+    assert.deepEqual(chooser.calls().map((c) => runs(c.pid)), [false, true]);
+    chooser.does({ path: FOLDER });
+    await p.sees("it needs a check command");
+  });
+
   await it("an answer for a project that the person left is dropped", async () => {
     const p = await begin({ sia: { delayMs: { project: 1200 } } });
     await p.choose("/p/first");
