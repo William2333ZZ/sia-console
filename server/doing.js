@@ -2,13 +2,11 @@
 // asked beside the answer to a page, which gets what was heard last.
 import { DOES } from "../src/now.js";
 import { fits, listOf, number, text, texts } from "./shape.js";
-import { kernelOf, runSia } from "./sia.js";
+import { UNKNOWN, kernelOf, runSia } from "./sia.js";
 
 const REST_MS = 10 * 1000;
 /** What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. */
 const HOLDS_MS = 30 * 1000;
-/** What `sia` ends with when it does not know a command or an option. */
-const UNKNOWN = 2;
 const NOTHING = { at: null, runs: {} };
 
 const time = (v) => v === null || Number.isFinite(v);

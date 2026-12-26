@@ -8,21 +8,23 @@ import { join } from "node:path";
 const WAIT_MS = 60000;
 const PRINTED_MAX = 64 * 1024 * 1024; // a request that changes a very long Order takes several MiB alone, and one must not hide the others
 const SAID_MAX = 4000;
+/** What `sia` ends with when it does not know a command or an option, and when it does not have what was named. */
+export const UNKNOWN = 2;
 const cut = (text) => (text.length > SAID_MAX ? `${text.slice(0, SAID_MAX)}…` : text);
 const lastLine = (text) => String(text ?? "").trim().split("\n").filter((l) => l.trim()).at(-1)?.trim() ?? "";
 
 /**
  * Runs `<bin> --home <home> ...args`. Resolves with what it printed. Rejects with why it failed: SIA prints a refusal as it prints
  * an answer, and all of it counts; of an error output, which is a usage text or a trace of the program, the last line does. An error with
- * `late` says that SIA was stopped after `waitMs`: what it did until then is not known. `code` is the one that SIA ended with.
- * SIA_HOME names the home too: else SIA ends each answer with how to write its commands for this home, which the page does by itself.
+ * `late` says that SIA was stopped after `waitMs`: what it did until then is not known. `code` is the one that SIA ended with, and `printed` all
+ * that it printed. SIA_HOME names the home too: else SIA ends each answer with how to write its commands for this home, which the page does by itself.
  */
 export function runSia({ bin, home, args, env, waitMs = WAIT_MS }) {
   return new Promise((resolve, reject) => {
     execFile(bin, ["--home", home, ...args], { env: { ...env, SIA_HOME: home }, timeout: waitMs, maxBuffer: PRINTED_MAX }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       const why = err.code === "ENOENT" ? `cannot run ${bin} (no such program)` : err.killed ? `sia ${args[0]} did not finish in ${waitMs / 1000} seconds` : [stdout.trim(), lastLine(stderr)].filter(Boolean).join("\n") || err.message;
-      reject(Object.assign(new Error(cut(why)), { late: err.killed === true, code: err.code }));
+      reject(Object.assign(new Error(cut(why)), { late: err.killed === true, code: err.code, printed: stdout }));
     });
   });
 }
