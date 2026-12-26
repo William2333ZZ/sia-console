@@ -25,7 +25,8 @@
 // First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
 // `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, clash, command, no, takes }, and it is gone from
-// `to_bring_in` of `status --json` then. With `clash`, or with `no`, SIA's words on why it cannot, nothing changes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA from before both.
+// `to_bring_in` of `status --json` then. With `clash`, or with `no`, SIA's words on why it cannot, nothing changes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA from before both, and from
+// before `tests_passed`, the projects whose last try passed, with when.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
@@ -88,9 +89,12 @@ const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home.
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
 const keep = (name, what, data) => { fs.mkdirSync(records(path.join("projects", name)), { recursive: true }); store(ofProject(name, what), data); };
-const found = (name, check, passed, says, notes = []) => (passed ? fs.rmSync(records(ofProject(name, "tests")), { force: true }) : keep(name, "tests", { check, passed, says, notes, at: Date.now() / 1000 }));
+const found = (name, check, passed, says, notes = []) => { const [now, before] = passed ? ["passed", "tests"] : ["tests", "passed"]; fs.rmSync(records(ofProject(name, before)), { force: true }); keep(name, now, { check, passed, says, notes, at: Date.now() / 1000 }); };
 /** The projects whose tests did not pass yet, with the command that they have now. */
 const toPass = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "tests"), null); return said && String(said.check) === String(p.check) ? [{ name, passed: said.passed, says: said.says, notes: said.notes, at: said.at }] : []; });
+
+/** The projects whose tests passed with the command that they have now. */
+const havePassed = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "passed"), null); return said && String(said.check) === String(p.check) ? [{ name, at: said.at }] : []; });
 
 /** What connecting this project would do, or what is missing: the object that SIA prints, with the exit code. */
 function onboard([target, ...options]) {
@@ -186,7 +190,7 @@ else if (cmd === "inbox" && rest.join() === "--json") {
   const { items = [], decided = [], handed_up = [], approved_past_screen = [], advice } = s;
   process.stdout.write(s.json ?? JSON.stringify({ items: items.filter((it) => !done.includes(it.number)), decided, handed_up, approved_past_screen, advice }) + "\n");
 } else if (cmd === "status" && s.oldStatus) fail(`usage: sia [-h] --home HOME ...\nsia: error: unrecognized arguments: ${rest.join(" ")}`, 2);
-else if (cmd === "status" && rest.join() === "--json") process.stdout.write((s.status ?? JSON.stringify({ at_work: s.at_work ?? [], closed_projects: s.closed_projects, held_programs: s.held_programs, ...(!s.oldTests && { tests_to_pass: toPass() }), ...(!s.oldBring && { to_bring_in: toBring() }) })) + "\n");
+else if (cmd === "status" && rest.join() === "--json") process.stdout.write((s.status ?? JSON.stringify({ at_work: s.at_work ?? [], closed_projects: s.closed_projects, held_programs: s.held_programs, ...(!s.oldTests && { tests_to_pass: toPass() }), ...(!s.oldBring && { to_bring_in: toBring(), tests_passed: havePassed() }) })) + "\n");
 else if (cmd === "changes" && s.oldChanges) fail("usage: sia [-h] --home HOME ...\nsia: error: argument command: invalid choice: 'changes' (choose from 'init', 'serve')", 2);
 else if (cmd === "changes" && rest.length === 2 && rest[1] === "--json") {
   const has = s.changes?.[rest[0]] ?? { code: 2, run: null, order: null, files: [], more: 0, why: `There is no Run ${rest[0]}.` }, { code = 0, ...said } = has;

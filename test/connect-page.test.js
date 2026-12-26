@@ -588,6 +588,9 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await tab.click("main [data-do=connectTry]");
     await tab.until(`/The tests of my-app pass/.test(document.querySelector("dialog")?.innerText)`);
     await p.gone("The Tests of This Project");
+    await p.sees("The tests of this project passed when SIA tried them");
+    await p.again();
+    await p.sees("The tests of this project passed when SIA tried them");
     assert.deepEqual([p.tried().length, p.faults, tab.faults], [2, [], []]);
     await tab.close();
   });

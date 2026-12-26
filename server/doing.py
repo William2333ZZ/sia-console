@@ -38,6 +38,7 @@ STATUS = {
     "at_work": list_of({"run": text, "now": lambda v: v is None or fits(v, NOW)}),
     "closed_projects": Maybe(list_of({"name": text, "repo": text, "since": _seconds, "why": text, "settled_by": _command})),
     "tests_to_pass": Maybe(list_of({"name": text, "passed": one_of(True, False, None), "says": text, "notes": texts, "at": _seconds})),
+    "tests_passed": Maybe(list_of({"name": text, "at": _seconds})),
     "to_bring_in": Maybe(list_of({"name": text, "runs": _texts_or_null, "clash": texts, "command": text})),
     "held_programs": Maybe(list_of({"name": text, "kind": text, "why": text, "until": _seconds_or_null, "settled_by": _command})),
 }
@@ -63,12 +64,13 @@ def _typed(entry):
 
 def heard_from(printed):
     """{ runs, closed, tests, held, bring }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing
-    is known. `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, notes, at }],
+    is known. `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, notes, at }], those that passed last,
     `held`: [{ name, kind, why, until, settledBy }], and `bring`: [{ name, runs, clash, command }], None for a SIA that has no such list."""
     said = read_json(printed)
     if not fits(said, STATUS):
         raise Unread("sia status --json answered with something this console cannot read.")
-    tests, held, bring = said.get("tests_to_pass"), said.get("held_programs"), said.get("to_bring_in")
+    held, bring = said.get("held_programs"), said.get("to_bring_in")
+    tests = [*said.get("tests_to_pass", []), *({**p, "passed": True, "says": "", "notes": []} for p in said.get("tests_passed", []))] if "tests_to_pass" in said or "tests_passed" in said else None
     return {
         "runs": {x["run"]: {
             "steps": x["now"]["steps"], "going": _steps(x["now"]["going"]), "last": _steps(x["now"]["last"]), "since": _ms(x["now"]["since"]),

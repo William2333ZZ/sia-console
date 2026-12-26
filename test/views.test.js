@@ -318,7 +318,13 @@ test("a project whose tests did not pass says so on its page, with what SIA foun
   const now = of(tests(false, "Exit code 1.", { trying: true }));
   assert.match(now.says, /SIA tries them now, in its own copy of the project/);
   assert.doesNotMatch(now.says, /Try Again|Exit code 1/, "it is being found out anew");
-  assert.doesNotMatch(of({}).says, /The Tests of/, "they passed, or an older SIA does not say");
+  assert.doesNotMatch(of({}).says, /[Tt]ests of|passed/, "nobody tried them, or an older SIA does not say");
+  const passed = of(tests(true));
+  assert.match(passed.says, /The tests of this project passed when SIA tried them 12 min ago\./);
+  assert.doesNotMatch(passed.html, /data-key="testsmy-app"[^>]*class="verdict|The Tests of This Project/, "one quiet line");
+  assert.match(passed.html, /class="btn solid" data-do="ask"/, "nothing is in the way of the next step");
+  assert.doesNotMatch(of(tests(true), "#/").says, /tests of/);
+  assert.match(of(tests(true, "", { trying: true })).says, /SIA tries them now/);
   assert.doesNotMatch(of({ ...tests(false, "Exit code 1."), can: [] }).html, /connectTry|connectChange/, "a page that only shows has no button");
 });
 

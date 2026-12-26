@@ -184,7 +184,7 @@ test("the tests of a connected project are tried once, and what came of it is sa
   assert.deepEqual(await go("Traceback"), [502, undefined, undefined, "Traceback."]);
 });
 
-test("what SIA found stands in the state for every page, and goes when a try passes", async () => {
+test("what SIA found stands in the state for every page, and that they passed once a try did", async () => {
   sia({ tries: { make: { passed: false, says: "It did not pass: exit code 1." } } });
   const s = await boot({ config: CONNECTED });
   assert.deepEqual(await testsOf(s), {}, "SIA says nothing of its tests, so neither does the page");
@@ -192,7 +192,7 @@ test("what SIA found stands in the state for every page, and goes when a try pas
   assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "It did not pass: exit code 1.", notes: [] }, "at once, and not at the next round");
   sia({});
   await s.post("try", { name: "my-app" });
-  assert.deepEqual(await testsOf(s), {});
+  assert.deepEqual(await testsOf(s), { trying: false, passed: true, says: "", notes: [] });
 });
 
 test("SIA tries the tests right after it connected a project, whether or not a page still waits for that", async () => {

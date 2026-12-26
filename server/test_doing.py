@@ -142,6 +142,11 @@ class DoingTest(InFolder):
         self.sia.another_kernel()
         self.assertIsNone(self.hears(answer(None))["tests"], "a SIA without the list says nothing")
 
+    def test_the_projects_whose_tests_passed_and_when_beside_the_others(self):
+        passed = {"name": "shop", "passed": True, "says": "", "notes": [], "at": 1798284500000}
+        self.assertEqual(self.hears(answer(None, tests_to_pass=[FAILED], tests_passed=[{"name": "shop", "at": 1798284500}]))["tests"], [{**FAILED, "at": 1798284401170}, passed])
+        self.assertEqual(self.hears(answer(None, tests_to_pass=[], tests_passed=[]))["tests"], [])
+
     def test_the_runs_whose_change_is_not_in_the_persons_folder_yet_the_files_that_both_changed_and_the_command(self):
         clash = {**HOME, "name": "other", "clash": ["src/list.js"], "command": "git -C '/me/My App' pull --no-rebase /sia/copy main"}
         self.assertEqual(self.hears(answer(None, to_bring_in=[HOME, clash]))["bring"], [HOME, clash])
@@ -228,10 +233,13 @@ class DoingTest(InFolder):
         def bring(**wrong):
             return one("to_bring_in", HOME, **wrong)
 
+        def passed(**wrong):
+            return one("tests_passed", {"name": "shop", "at": 1798284500}, **wrong)
+
         without = {k: v for k, v in NEWS.items() if k != "going"}
         for said in ["", "a-0001 implement", "null", "[]", "{}", "NaN", "[" * 100_000, {"at_work": [{"run": 1, "now": None}]}, answer(without), answer({**NEWS, "going": [{**STEP, "about": "src/app.js"}]}), answer({**NEWS, "since": "10:00"}), answer({**NEWS, "since": True}),
                      closed(since=None), closed(since="4 days"), closed(why="left out"), closed(settled_by="left out"), closed(settled_by=None), closed(settled_by="rm -r ~"), answer(None, closed_projects=None),
-                     tests(passed="no"), tests(passed=0), tests(says=None), tests(notes="none"), tests(notes="left out"), tests(at=None), tests(name="left out"), held(until="18:00"), held(why=None), held(settled_by="rm -r ~"), held(settled_by="left out"),
+                     tests(passed="no"), tests(passed=0), tests(says=None), tests(notes="none"), tests(notes="left out"), tests(at=None), tests(name="left out"), passed(at=None), passed(at="left out"), passed(name=None), answer(None, tests_passed=None), held(until="18:00"), held(why=None), held(settled_by="rm -r ~"), held(settled_by="left out"),
                      bring(runs="a-0001"), bring(runs=[None]), bring(runs="left out"), bring(clash=None), bring(clash=[1]), bring(command=None), bring(name="left out"), answer(None, to_bring_in=None)]:
             self.again()
             self.read()

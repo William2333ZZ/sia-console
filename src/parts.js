@@ -191,9 +191,11 @@ export function found(says) {
 }
 /** How a repair comes to SIA. */
 export const repairSays = (s) => `SIA tests its own copy of the project, made from ${s.home?.local === false ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
+/** Whether something is left to do about the tests of a project before SIA merges anything for it. */
+export const lacksTests = (p) => Boolean(p.tests && !p.tests.trying && !p.tests.passed);
 /**
- * A project whose tests SIA has not seen pass, so that it merges nothing for it: what it found when it tried them, when, and what the person does about
- * it. "" when they passed, or SIA does not say. `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
+ * The tests of a project. While SIA has not seen them pass it merges nothing for it: what it found when it tried them, when, and what the person does about
+ * it. Once they passed, one line says when. "" when nobody tried them and SIA does not say so. `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
  */
 export function testsCard(s, p, { short = false, kind = "" } = {}) {
   if (!p.tests) return "";
@@ -201,6 +203,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   const act = (label, does, look = "") => button(label, does, { kind: look, data: `data-name="${esc(p.id)}"`, name: short ? `${label.replace("…", "")}: ${p.name}` : "" });
   const card = (sign, state, inside) => `<section class="verdict closed ${state}" data-key="tests${esc(p.id)}">${icon(sign)}<div><h2>The Tests of ${short ? name : "This Project"}</h2>${inside}</div></section>`;
   if (trying) return card("working", "", `<p role="status">SIA tries them now, in its own copy of the project. This uses none of your plan, and it can take some minutes.</p>`);
+  if (passed) return `<p class="note" data-key="tests${esc(p.id)}">${icon("done", "k-done")} The tests of this project passed when SIA tried them ${ago(s, at)}.</p>`;
   const tells = untried ? "Nobody has tried them yet. SIA merges nothing until they pass." : failed ? `They did not pass when SIA tried them ${ago(s, at)}. It merges nothing until they do.` : `SIA tried them ${ago(s, at)}, and it is not known yet whether they pass. It merges nothing until they do.`;
   const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(s)}</p>`}`;
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);

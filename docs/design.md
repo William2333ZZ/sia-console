@@ -507,8 +507,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
     "folderGone": false,                // that folder is not there any more. null: not known
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
-    "tests": null,                      // { trying, passed, says, notes, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
-                                        // this SIA does not say
+    "tests": null,                      // { trying, passed, says, notes, at }: whether SIA has seen them pass, and when ("The tests of a project").
+                                        // null: nobody tried them, or this SIA does not say
     "bring": null,                      // { changes: [{ key, title }], clash, command }: what is finished and only in SIA's copy ("Work that is not in the
                                         // person's folder yet"). changes: null when SIA cannot tell. null: nothing, or this SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
@@ -691,7 +691,7 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
 ### The tests of a project
 
 SIA merges nothing for a project until it has seen its tests pass. The same answer of `sia status --json` lists the projects where it has not, as
-`tests_to_pass`:
+`tests_to_pass`, and those whose tests passed the last time that it ran them as `tests_passed`, with `name` and `at` alone:
 
 ```jsonc
 [{ "name": "my-app", "passed": false, "says": "It did not pass: exit code 1. Its last lines:\n…", "notes": ["…"],
@@ -702,9 +702,9 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 - `notes` is what SIA said beside the result: why a repair in the person's folder did not reach its copy, or what a project on Linux needs before its
   tests can install packages. A command in a note has a line of its own that begins with four spaces. The page shows it with "Copy", and one of SIA's
   own as this home types it. No click runs it.
-- **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. A project that is not in the
-  list has no card, and with a SIA that has no such list no project has one.
-- The server knows which tries go on (`trying`). It asks SIA for the list again right after a try, a "Connect", work that was brought in or a project that was taken off
+- **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. When they passed, one
+  quiet line says so and when. A project that is in neither list has no card, and with a SIA that has no such list no project has one.
+- The server knows which tries go on (`trying`), and the page says that for each of them. It asks SIA for the list again right after a try, a "Connect", work that was brought in or a project that was taken off
   (`anew()` in `server/doing.py`), so the page has it with the answer.
 - Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
   own page.

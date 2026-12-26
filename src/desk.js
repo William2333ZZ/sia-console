@@ -57,7 +57,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *           projects whose tests SIA tries right now
  *   pause   { since, why } while the person's own pause lasts, or null
  *   doing   { at, runs, closed, tests, held, bring, heard }, what goes on in each Run at work, when SIA was asked for that, the projects of which it
- *           takes no issues now, the ones whose tests did not pass yet, the programs that get no new work, the finished Runs whose change is not in
+ *           takes no issues now, what came of the tests of the others, the programs that get no new work, the finished Runs whose change is not in
  *           the person's folder yet, and when it said all but the first, in ms (server/doing.py)
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve, connect }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
@@ -167,7 +167,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isC
     const line = lines.settings(lines.forProject(id));
     const about = home.about?.[id]; // SIA itself has none: its settings do not name its folder, and its goal is in the goal repository
     const look = trees[id]?.answer;
-    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id), tests = testsOf(id), bring = bringOf(id);
+    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id), tests = testsOf(id), trying = list(home.trying).includes(id), bring = bringOf(id);
     return {
       id,
       name: projectLabel(id),
@@ -179,7 +179,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isC
       repo: read?.repo ?? null,
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
-      tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, notes: tests.notes, at: tests.at } : null,
+      tests: tests || trying ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
       bring: bring ? { changes: bring.runs && changesOf(bring.runs, out, issueOf), clash: bring.clash, command: bring.command } : null,
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
