@@ -1061,11 +1061,11 @@ test("an open file shows its lines in place: what came in, what went out and wha
 });
 
 test("a file that is not text, one without lines, and one that is cut say so", () => {
-  const files = [{ ...FILE, path: "logo.png", plus: null, minus: null, diff: null }, { ...FILE, path: "bin/start", plus: 0, minus: 0, diff: "old mode 100644\nnew mode 100755" }, { ...FILE, path: "empty.txt", how: "new", plus: 0, minus: 0, diff: "" }, { ...FILE, cut: true, plus: 900 }, { ...FILE, path: "all.min.js", cut: true, plus: 1, minus: 0, diff: "@@ -0,0 +1 @@" }];
-  const part = partOf(changedAt({ files, more: 0, why: null }, { open: [0, 1, 2, 3, 4] })), says = words(part);
-  assert.match(says, /5 files, 901 lines added and 1 removed logo\.png Changed Not text bin\/ start Changed No lines It can be run as a program now\. empty\.txt New No lines src\/ list\.js Changed \+900 −1/);
+  const files = [{ ...FILE, path: "logo.png", plus: null, minus: null, diff: null }, { ...FILE, path: "bin/start", plus: 0, minus: 0, diff: "old mode 100644\nnew mode 100755" }, { ...FILE, path: "tool", how: "new", plus: null, minus: null, diff: "new file mode 100755" }, { ...FILE, path: "empty.txt", how: "new", plus: 0, minus: 0, diff: "" }, { ...FILE, cut: true, plus: 900 }, { ...FILE, path: "all.min.js", cut: true, plus: 1, minus: 0, diff: "@@ -0,0 +1 @@" }];
+  const part = partOf(changedAt({ files, more: 0, why: null }, { open: [0, 1, 2, 3, 4, 5] })), says = words(part);
+  assert.match(says, /6 files, 901 lines added and 1 removed logo\.png Changed Not text bin\/ start Changed No lines It can be run as a program now\. tool New Not text It can be run as a program\. empty\.txt New No lines src\/ list\.js Changed \+900 −1/);
   assert.match(says, /end\(\); The change of this file goes on, and is cut off here\. all\.min\.js Changed \+1 1 line added The change of this file is too long to show\.$/);
-  assert.equal(part.match(/<button/g).length, 3, "what has nothing to open has no button");
+  assert.equal(part.match(/<button/g).length, 4, "what has nothing to open has no button");
 });
 
 test("many files are folded until they are asked for, and those that SIA only counts are said", () => {

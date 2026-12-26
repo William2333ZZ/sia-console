@@ -595,7 +595,8 @@ The state names the Run (`changedBy`), and `POST /api/changes` with `{"run": "a-
 
 ```jsonc
 { "files": [{ "path": "src/app.py", "how": "changed",       // how: new | changed | deleted
-    "plus": 3, "minus": 5, "diff": "@@ -1,4 +1,5 @@\n…",   // null: the file is not text
+    "plus": 3, "minus": 5,                                  // null: the file is not text
+    "diff": "@@ -1,4 +1,5 @@\n…",                           // null: not text, and still the same kind of file
     "cut": false }],                                        // true: the diff ends early. plus and minus count all of it
   "more": 0,                                                // files that are not in the list. SIA names 100 at most
   "why": null }                                             // why there is nothing to show, in a sentence or two
