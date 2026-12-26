@@ -111,6 +111,5 @@ export function readHome(dir, { beside = null } = {}) {
     places: orderPlaces(c),
     queues: issueQueues(dir, c),
     goalRepo: repoOf(obj(c.picking).goal_repo),
-    serial: !error && !(c.parallel_attempts > 1),
   };
 }

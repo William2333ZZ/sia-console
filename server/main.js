@@ -307,7 +307,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (command.error) return { status: 400, error: command.error };
     const { home: at, sia, typed, setup } = known();
     if (setup) return { status: 409, error: `${setup.text} ${setup.command}` };
-    if (action === "resume" && at.serial) return { status: 409, error: `This SIA does one Run at a time, so resuming one lasts as long as the Run. Type it in a terminal: ${typed} ${command.args.join(" ")}` };
+    if (action === "resume" && lists.running() === false) return { status: 409, error: `SIA is not running. Start it and try again, or let only this one go on, in a terminal: ${typed} ${command.args.join(" ")}` };
     const run = { bin: sia, home, env };
     let sent = false;
     try {

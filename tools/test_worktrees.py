@@ -316,8 +316,9 @@ w.look, os.rmdir = look, rmdir"""
 
 class ThePersonsFolder(Case):
     def git(self, folder, *args):
+        # without its upkeep in the background, which can take a lock away while a test copies the folder
         env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "P", "GIT_AUTHOR_EMAIL": "p@example.com", "GIT_COMMITTER_NAME": "P", "GIT_COMMITTER_EMAIL": "p@example.com"}
-        return subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True, text=True, env=env).stdout
+        return subprocess.run(["git", "-c", "maintenance.auto=false", "-C", str(folder), *args], check=True, capture_output=True, text=True, env=env).stdout
 
     def project_from(self, folder, project="my-app"):
         """The project's registration in the Kernel config, which says where the person's folder is."""

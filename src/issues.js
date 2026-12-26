@@ -71,12 +71,12 @@ const OVER = ["succeeded", "failed", "abandoned"];
 const says = (state, why = null, on = []) => ({ state, why, on });
 
 /** What a Run that is not over says of its Order; null when it is over. */
-function ofWork(run, items, serial) {
+function ofWork(run, items) {
   if (run.state === "running") return says("in-progress");
   if (run.state === "waiting") {
     if (run.kernelChange) return says("needs-you", "kernel-change");
     if (items === null) return says("not-known", "inbox");
-    return serial ? says("needs-you", "resume") : says("in-progress", "answered");
+    return says("in-progress", "answered");
   }
   if (run.state !== "stopped") return OVER.includes(run.state) ? null : says("not-known", "runs");
   if (typeof run.carriesOn !== "boolean") return says("not-known", "runs");
@@ -92,11 +92,10 @@ function ofWork(run, items, serial) {
  *   onHold    the person said that SIA leaves it alone until they say so (`sia order hold`)
  *   run       its newest Run: { state, carriesOn, kernelChange, justEnded }; null when it had none, undefined when that is not known
  *   items     the open inbox items about it: [{ n, kind }]; null when it is not known whether there are any
- *   serial    SIA does one Run at a time, and carries on none by itself
  */
-export function standing({ open, closedAs, labels, seen, approval, held, onHold, run, items, serial }) {
+export function standing({ open, closedAs, labels, seen, approval, held, onHold, run, items }) {
   if (items?.length) return says("needs-you", items[0].kind, items.map((it) => it.n));
-  const work = run ? ofWork(run, items, serial) : null;
+  const work = run ? ofWork(run, items) : null;
   if (open && onHold && (run?.state === "stopped" || (!work && approval !== "approved"))) return says("on-hold");
   if (work) return work;
   if (!open) return run?.state === "succeeded" && closedAs !== "not_planned" ? says("done") : says("closed", closedAs);
@@ -155,7 +154,7 @@ function projectOf(issue, approval, queue) {
  *   inbox      the open items, or null when they are not known
  *   live       live.json, or null
  */
-export function projectIssues({ queue, list, approvals, runs, inbox, live, serial }) {
+export function projectIssues({ queue, list, approvals, runs, inbox, live }) {
   const describe = (issue) => {
     const order = orderName(queue, issue.number);
     const approval = approvals.items && Object.hasOwn(approvals.items, issue.number) ? approvals.items[issue.number] : null;
@@ -172,7 +171,6 @@ export function projectIssues({ queue, list, approvals, runs, inbox, live, seria
       run: run && { state: run.state, carriesOn: run.carries_on, kernelChange: isKernelChange(run), justEnded: approvals.closing.includes(issue.number) || ms(list.at) < ms(run.ended) + SETTLE_MS },
       // An item that does not name its Run may be about any of them
       items: about?.length || inbox?.every((it) => it.run !== null) ? about : null,
-      serial,
     });
     const { blockedBy, open, closedAs, ...said } = issue;
     return {

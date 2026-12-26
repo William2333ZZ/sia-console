@@ -212,17 +212,15 @@ class OrderRecords(ExportCase):
         return d["runs"][0]["carries_on"]
 
     def test_a_stopped_run_says_whether_sia_carries_it_on_by_itself(self):
-        several = {"parallel_attempts": 2}
         for cause in ("plan", "seat", "login", "crash", "service", "github", "model"):
-            self.assertIs(self.carried_on(several, stop_kind=cause), True, cause)
-            self.assertIs(self.carried_on({}, stop_kind=cause), False, "one Run at a time: a person does it")
+            self.assertIs(self.carried_on({}, stop_kind=cause), True, cause)
         for cause in ("person", "guard", "model_gone", "something new", None):
-            self.assertIs(self.carried_on(several, stop_kind=cause), False, cause)
-        self.assertIs(self.carried_on(several, status="limit_reached"), False)
-        off = {**several, "self_resume": {"enabled": False}}
+            self.assertIs(self.carried_on({}, stop_kind=cause), False, cause)
+        self.assertIs(self.carried_on({}, status="limit_reached"), False)
+        off = {"self_resume": {"enabled": False}}
         self.assertEqual([self.carried_on(off, stop_kind=cause) for cause in ("plan", "crash")], [True, False])
         gave_up = {"time": T(12, 12), "event": "self_resume_gave_up", "attempt": "a-0001", "cause": "model"}
-        self.assertIs(self.carried_on(several, gave_up, stop_kind="model"), False)
+        self.assertIs(self.carried_on({}, gave_up, stop_kind="model"), False)
 
     def test_sia_runs_while_it_holds_its_lock(self):
         for parallel in (1, 2):

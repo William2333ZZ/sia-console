@@ -14,14 +14,14 @@ const orNull = (text) => text || null;
 const isAbout = (item, order, run) => (item.order !== null && item.order === order) || (item.run !== null && item.run === run);
 
 /** A Run as an issue, where no list has one for it: GitHub could not be read, or SIA works on something without an issue. */
-function issueOfRun(run, items, serial) {
+function issueOfRun(run, items) {
   const about = items && items.filter((it) => isAbout(it, run.order, run.id));
   const known = about?.length || items?.every((it) => it.run !== null); // an item without a Run may be about this one
   const over = OVER.includes(run.state);
   return {
     order: orNull(run.order), number: orderOf(run.order)?.n ?? null, title: run.title, body: null, whole: null, labels: [], author: null, opened: null, closed: over ? run.ended : null, url: orNull(run.url), from: null, approved: null,
     run: { id: run.id, state: run.state },
-    stands: standing({ open: !over, closedAs: null, labels: [], seen: true, approval: null, held: null, run, items: known ? about : null, serial }),
+    stands: standing({ open: !over, closedAs: null, labels: [], seen: true, approval: null, held: null, run, items: known ? about : null }),
   };
 }
 
@@ -29,12 +29,12 @@ function issueOfRun(run, items, serial) {
  * Everything that the lists of issues hold and SIA has a part in, and the Runs that are in none of them: [{ project, issue }]. Of the
  * ones that are over only the last of an Order that did the work, where there is no list to say more.
  */
-function allIssues(issues, runs, items, serial, orders) {
+function allIssues(issues, runs, items, orders) {
   const lists = issues.projects.flatMap((p) => list(p.issues).map((issue) => ({ project: p.id, issue })));
   const has = (r) => lists.some(({ issue }) => issue.run?.id === r.id || (r.order && issue.order === r.order));
   const did = (r) => r.state === "succeeded" && orders.some((o) => o.run === r.id) && issues.projects.some((p) => p.id === r.agency && !p.issues);
   const others = [...runs.values()].filter((r) => !r.picking && (!OVER.includes(r.state) || did(r)) && !has(r));
-  return [...lists.filter(({ issue }) => issue.stands.state !== "outside"), ...others.map((r) => ({ project: r.agency || null, issue: issueOfRun(r, items, serial) }))];
+  return [...lists.filter(({ issue }) => issue.stands.state !== "outside"), ...others.map((r) => ({ project: r.agency || null, issue: issueOfRun(r, items) }))];
 }
 
 const NO_PROJECT = "Which project this belongs to is not known.";
@@ -48,7 +48,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   inbox   { items, handedUp, error, at } of readInbox(); items: null when they are not known, `at` when they were read last
  *   trees   by project: { answer, error, at }, the last look at its folders (tools/worktrees.py), when there was one
  *   pulls   by address: { state, at }, what became of the pull requests that SIA left to the person, as far as GitHub said it
- *   home    { serial, local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
+ *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
  *           and `setup`, why no command can run yet
  *   pause   { since, why } while the person's own pause lasts, or null
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
@@ -57,7 +57,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
 export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
-  const all = allIssues(issues, runs, inbox.items, home.serial, list(live?.orders));
+  const all = allIssues(issues, runs, inbox.items, list(live?.orders));
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
@@ -66,7 +66,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     const item = [...open].find((it) => isAbout(it, issue.order, issue.run?.id));
     open.delete(item);
     const place = placed(project);
-    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && !home.serial }, nameOf }), ...(place.unsure && { unsure: place.unsure }) };
+    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf }), ...(place.unsure && { unsure: place.unsure }) };
   });
 
   const ofOrder = (order) => shown.find((i) => order && i.label === order) ?? null;

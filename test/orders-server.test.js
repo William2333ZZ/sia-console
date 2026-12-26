@@ -67,6 +67,17 @@ test("each move runs its one command, and the next state shows it", async () => 
   assert.deepEqual(s.ran(), [["order", "first", "3"], ["order", "hold", "3"], ["order", "drop", "3", "$(id) `x`"], ["order", "back", "3"]]);
 });
 
+test("a click lets a Run go on that stands part-way, but not while SIA is not running: then that lasts as long as the Run", async () => {
+  const s = await boot(), go = () => s.post("waiting/resume", { n: 3 });
+  put(join(s.root, "live.json"), { ...LIVE, running: false });
+  const not = await go();
+  assert.deepEqual([not.status, s.ran()], [409, []]);
+  assert.ok(not.error.endsWith(`--home ${s.home} resume 3`), not.error);
+  put(join(s.root, "live.json"), { ...LIVE, running: true });
+  assert.equal((await go()).status, 200);
+  assert.deepEqual(s.ran(), [["resume", "3"]]);
+});
+
 test("a move counts only for the title and the text that the page showed", async () => {
   const s = await boot();
   const { digest } = await s.one(2);

@@ -107,7 +107,6 @@ It works without some programs, and says on the page what is missing:
 | `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. |
 | `What SIA does is known as of …` | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
 | `SIA is not running` | Type the command that the page shows, and leave that terminal open. |
-| An issue has all its answers and does not go on | Your home does one Run at a time. Type the `sia resume` command that the page shows. |
 | `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
 
 What you wrote with SIA is kept in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is

@@ -79,7 +79,6 @@ function askedByRun({ state, why }, run, tried) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
   if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
-  if (why === "resume") return { ...NO_NEED, kind: "failed", text: "All its questions are answered, and it can go on. This SIA does one Run at a time, so it does not do that by itself.", tried: [] };
   return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried };
 }
 
@@ -104,7 +103,7 @@ function canDo({ stands, digest, closed }, need, partWay, able) {
 }
 
 /** The number of the Run that stands part-way, as `sia resume` takes it. null: there is none, and only a new approval starts the work. */
-const partWayOf = ({ state, why }, run) => (why === "resume" || (run?.state === "stopped" && (state === "on-hold" || why === "stopped")) ? Number(/^a-(\d+)$/.exec(run?.id)?.[1] ?? 0) || null : null);
+const partWayOf = ({ state, why }, run) => (run?.state === "stopped" && (state === "on-hold" || why === "stopped") ? Number(/^a-(\d+)$/.exec(run?.id)?.[1] ?? 0) || null : null);
 
 // ---------- where it comes from, and what came of it ----------
 

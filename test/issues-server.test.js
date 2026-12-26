@@ -165,12 +165,6 @@ test("without `gh`, or without a repository in the settings, that is what the an
   assert.deepEqual(s.calls(), []);
 });
 
-test("in a home that does one Run at a time, one with all its answers needs the person", async () => {
-  const live = { records: "read", runs: [{ id: "a-0001", state: "waiting" }], older_runs: [], orders: [{ order: "#1", run: "a-0001", state: "waiting" }] };
-  const files = { "local-queue.json": { issues: { 1: { number: 1, title: "A", state: "open" } } } };
-  for (const [config, state] of [[LOCAL, "in-progress"], [{ ...LOCAL, parallel_attempts: 1 }, "needs-you"]]) assert.deepEqual(stands(of((await (await boot({ config, live, files })).ask()).json(), "sia")), { "#1": state });
-});
-
 test("a home whose settings cannot be read has no projects to tell of", async () => {
   const s = await boot();
   put(join(s.home, "kernel/config.json"), "{oops");

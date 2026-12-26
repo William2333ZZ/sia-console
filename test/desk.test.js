@@ -39,7 +39,7 @@ const item = (n, over = {}) => ({ n, kind: "question", approval: null, run: null
 /** What the console can have a SIA do that knows no moves on an Order; ALL: one that does, with a page that may approve. */
 const ABLE = { ask: true, answer: true, order: false, approve: false };
 const ALL = { ...ABLE, order: true, approve: true };
-const HOME = { serial: false, places: [{ id: "my-app", name: "my-app", where: null, labels: [] }], about: { "my-app": { goal: "Lists that everybody can use.", branch: "main" } }, goalRepo: null };
+const HOME = { places: [{ id: "my-app", name: "my-app", where: null, labels: [] }], about: { "my-app": { goal: "Lists that everybody can use.", branch: "main" } }, goalRepo: null };
 const INBOX = { items: [], handedUp: [], error: null, at: NOW };
 
 /** The whole way from the records: the issues are listed by projectIssues(), as in the server. */
@@ -49,7 +49,7 @@ function stateOf({ issues = [], approvals = {}, live = liveOf(), inbox = {}, hom
   const projects = projectIssues({
     queue: { name: "sia", projects: ["my-app", "sia"], registered: ["my-app"], repo: null, trusted: null, ...queue },
     list: { issues: homeIssues({ issues: Object.fromEntries(issues.map((i) => [i.number, i])) }, JSON.stringify).map((i) => ({ ...i, author: authors[i.number] ?? null })), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
-    approvals: { items: approvals, closing: [], error: null }, inbox: box.items, serial: all.serial, live, runs: live ? runsByOrder(live) : undefined,
+    approvals: { items: approvals, closing: [], error: null }, inbox: box.items, live, runs: live ? runsByOrder(live) : undefined,
   });
   // The page gets it as JSON
   return JSON.parse(JSON.stringify(desk({ issues: { at: at("12:00"), home: null, runs: live ? null : "The data is not there yet.", inbox: box.error, projects, ...said }, live, inbox: box, home: all, able: ABLE, now: NOW, ...over })));
@@ -208,12 +208,9 @@ test("did not work: what the Run said last, what the ones before it said, and th
   assert.deepEqual([failed().since, failed().can, failed().tries], [ms("9:10"), [], 2], "SIA starts it again only after a new approval, in a terminal");
   assert.equal(failed({ desk: { whose: { "a-0003": "#5", "a-0004": "#5", "a-0005": "#5" } } }).need.tried, null, "an older one is not in the data: some of them are not all");
 
-  const stopped = (home) => by(stateOf({ issues: [issue(5)], approvals: approve(5), home, live: liveOf({ runs: [run(5, "#5", "stopped", ["implement 9:00 9:10"], { result: "You stopped SIA." })] }) }), "#5");
+  const stopped = (more) => by(stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "stopped", ["implement 9:00 9:10"], { result: "You stopped SIA." })], ...more }) }), "#5");
   assert.deepEqual([stopped().need.text, stopped().partWay, stopped().need.tried, stopped().can], ["You stopped SIA.", 5, [], ["retry"]]);
-  assert.deepEqual(stopped({ serial: true }).can, [], "resuming lasts as long as the Run there, so the server refuses it");
-  const resume = by(stateOf({ issues: [issue(5)], approvals: approve(5), home: { serial: true }, live: liveOf({ runs: [run(5, "#5", "waiting", ["wait 9:00"])] }) }), "#5");
-  assert.deepEqual([resume.state, resume.need.kind, resume.can, resume.partWay], ["needs", "failed", [], 5]);
-  assert.match(resume.need.text, /it can go on\. This SIA does one Run at a time/);
+  assert.deepEqual([stopped({ running: true }).can, stopped({ running: false }).can], [["retry"], []], "without SIA `sia resume` lasts as long as the Run, so the server refuses it");
 });
 
 /** One issue in each place where an Order can stand, and what SIA wrote down of it. */
@@ -237,8 +234,8 @@ test("nothing is offered that this home's SIA, this page or this moment does not
   const can = (over) => canOf(stateOf({ ...EVERYWHERE, ...over }));
   const shut = can({ able: { ...ALL, approve: false } });
   assert.deepEqual([shut[1], shut[3], shut[4], shut[9], shut[11]], ["dismiss", "dismiss", "accept dismiss", "retry drop", "drop"], "a page that does not approve still lets a Run go on that stands part-way");
-  const serial = can({ able: ALL, home: { serial: true } });
-  assert.deepEqual([serial[4], serial[9], serial[11]], ["dismiss", "drop", "retry drop"], "resuming lasts as long as the Run there");
+  const still = can({ able: ALL, live: { ...EVERYWHERE.live, running: false } });
+  assert.deepEqual([still[4], still[9], still[11]], ["dismiss", "drop", "retry drop"], "without SIA, going on lasts as long as the Run");
   assert.deepEqual(can({ able: { ...ALL, order: false } }), { 1: "accept", 2: "accept", 3: "accept", 4: "accept", 5: "", 6: "", 7: "", 8: "", 9: "retry", 10: "answer", 11: "retry", 12: "", 13: "", 14: "" }, "a SIA from before the moves on an Order");
   assert.deepEqual(new Set(Object.values(can({ able: {} }))), new Set([""]), "a page that only shows");
   const unread = can({ able: ALL, list: { issues: null, at: null } });

@@ -76,7 +76,7 @@ function reader({ ids = ["my-app", "sia"] } = {}) {
     later: (ms) => (clock += ms),
     answer: (folder) => (release.ok({ runs: [], own: { folder, problem: null, more: 0, trees: [] } }), settled()),
     fail: (message) => (release.fail(new Error(message)), settled()),
-    read: () => read({ home: { serial: false, about: {} }, sia: null, places: [], goalRepo: null }, null),
+    read: () => read({ home: { about: {} }, sia: null, places: [], goalRepo: null }, null),
   };
 }
 const folders = (state) => state.projects.map((p) => p.folder);
