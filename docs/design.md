@@ -597,9 +597,9 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 
 ### What goes on now
 
-`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes about half a second, so it is asked beside the
-answer to a page: at most every ten seconds, and only while a page asks and a Run is at work. The page reads every five seconds, so it has a new step
-after about 15 at the latest.
+`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked beside
+the answer to a page, and only while a page asks: at most every ten seconds while a Run is at work, and once a minute while none is. The page reads every
+five seconds, so it has a new step after about 15 at the latest.
 
 - What was heard more than 30 seconds ago is not shown. A page that is opened after a while has nothing at first, and the news with its next read.
 - What SIA said before the issue came to its station is about the station before, and is left out. So is all of it for an issue that waits or is over.

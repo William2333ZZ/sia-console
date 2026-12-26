@@ -7,6 +7,7 @@ import { doingReader } from "../server/doing.js";
 import { put, tempDir } from "./start.js";
 
 const STEP = { does: "reads", about: ["src/app.js"], at: 1000.25 };
+const LIVE = { runs: [{ id: "a-0001", state: "running" }] };
 const NEWS = { steps: 3, going: [STEP], last: [], since: null, todo: [] };
 const answer = (now = NEWS, more = {}) => JSON.stringify({ at_work: [{ run: "a-0001", station: "Implement", now }], ...more });
 const PUBLIC = { name: "my-app", repo: "someone/my-app", since: 1798284401.17, why: "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing. If everyone may read what SIA writes there, say so with `sia project public my-app yes`", settled_by: "sia project public my-app yes" };
@@ -23,7 +24,7 @@ function reader() {
   const read = doingReader({ home: root, env: {}, now: () => clock * 1000, run: ({ args }) => new Promise((ok, fail) => { asked.push(args.join(" ")); release = { ok, fail }; }) });
   return {
     asked,
-    read: ({ setup = null } = {}) => read({ sia: bin, setup }),
+    read: ({ live = LIVE, setup = null } = {}) => read({ sia: bin, setup }, live),
     says: (out) => (release.ok(out), settled()),
     fails: (code) => (release.fail(Object.assign(new Error("it failed"), { code })), settled()),
     pass: (seconds) => (clock += seconds),
@@ -39,7 +40,7 @@ test("it waits for nobody: what was heard last is there at once, and the next an
   assert.deepEqual(r.asked, ["status --json"]);
 });
 
-test("it asks at most every ten seconds, and never twice at once", async () => {
+test("while a Run is at work it asks at most every ten seconds, and never twice at once", async () => {
   const r = reader();
   r.read();
   await r.says(answer());
@@ -52,6 +53,35 @@ test("it asks at most every ten seconds, and never twice at once", async () => {
   r.pass(25);
   r.read();
   assert.equal(r.asked.length, 2, "the second one still runs");
+});
+
+test("while none is, or nothing is known of the Runs, it asks at once and then once a minute", async () => {
+  for (const live of [null, {}, { runs: [] }, { runs: [{ id: "a-0001", state: "waiting" }, { id: "a-0002", state: "succeeded" }] }]) {
+    const r = reader();
+    r.read({ live });
+    assert.equal(r.asked.length, 1);
+    await r.says(answer());
+    r.pass(59);
+    r.read({ live });
+    assert.equal(r.asked.length, 1, JSON.stringify(live));
+    r.pass(1);
+    r.read({ live });
+    assert.equal(r.asked.length, 2);
+  }
+});
+
+test("when a Run starts, it asks ten seconds after the last time and not at the end of the minute", async () => {
+  const r = reader(), none = { live: { runs: [] } };
+  r.read(none);
+  await r.says(answer());
+  r.pass(9);
+  r.read();
+  assert.equal(r.asked.length, 1);
+  r.pass(1);
+  r.read(none);
+  assert.equal(r.asked.length, 1);
+  r.read();
+  assert.equal(r.asked.length, 2);
 });
 
 test("it asks nothing while the home is not set up", () => {

@@ -4,7 +4,9 @@ import { DOES } from "../src/now.js";
 import { fits, listOf, maybe, number, text, texts } from "./shape.js";
 import { UNKNOWN, kernelOf, runSia } from "./sia.js";
 
+/** How long it rests from one question to the next, while a Run is at work and while none is. Each one costs SIA about a second of a processor. */
 const REST_MS = 10 * 1000;
+const IDLE_REST_MS = 60 * 1000;
 /** What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. That a project is closed stands until SIA says otherwise. */
 const HOLDS_MS = 30 * 1000;
 const NOTHING = { at: null, runs: {} };
@@ -36,14 +38,14 @@ function heardFrom(out) {
 }
 
 /**
- * Returns read(known): { at, runs, closed }, what was heard last and when it was asked. It asks again beside that when it did so ten seconds ago,
- * one at a time, also while no Run is at work: a closed project can be why none is. A SIA that does not know the command is not asked again until
- * another Kernel answers for the home.
+ * Returns read(known, live): { at, runs, closed }, what was heard last and when it was asked. Beside that it asks again after its rest, one at a
+ * time. While no Run is at work it asks too, because a closed project can be why none is. A SIA that does not know the command is not asked again
+ * until another Kernel answers for the home.
  */
 export function doingReader({ home, env, now = Date.now, run = runSia }) {
   let heard = NOTHING;
   let closed = [];
-  let next = -Infinity;
+  let last = -Infinity; // when it asked last; Infinity while it waits for the answer
   let tooOld = null;
 
   async function ask(bin, kernel) {
@@ -55,13 +57,14 @@ export function doingReader({ home, env, now = Date.now, run = runSia }) {
       heard = NOTHING;
       if (e.code === UNKNOWN) [tooOld, closed] = [kernel, []];
     }
-    next = at + REST_MS;
+    last = at;
   }
 
-  return ({ sia, setup }) => {
-    const kernel = !setup && now() >= next ? kernelOf({ bin: sia, home }) : null;
+  return ({ sia, setup }, live) => {
+    const works = Array.isArray(live?.runs) && live.runs.some((r) => r.state === "running");
+    const kernel = !setup && now() >= last + (works ? REST_MS : IDLE_REST_MS) ? kernelOf({ bin: sia, home }) : null;
     if (kernel && kernel !== tooOld) {
-      next = Infinity;
+      last = Infinity;
       ask(sia, kernel);
     }
     return { ...(now() - heard.at < HOLDS_MS ? heard : NOTHING), closed };
