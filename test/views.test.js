@@ -860,6 +860,18 @@ test("a SIA that does not run is said, with the command that starts it; nobody i
   assert.deepEqual([off(), stateOf()].map((s) => COMMANDS(s, { side: true }).some((c) => c.act === "stopAsk")), [false, true]);
 });
 
+test("while SIA does not run, or waits for its plan, nothing in work looks as if it moved, and the page says when it goes on", () => {
+  const and = (more) => stateOf({ settings: { ...stateOf().settings, ...more } }), quota = { why: "The plan is used up.", until: "18:00" };
+  const looks = { "#/": /Title 5 .*Stands still Goes on @/, "#/i/#5": /Stands still.*Goes on @ Started/, "#/i/#6": /Work goes on @\./, "#/lines": /Stands still/ };
+  for (const [settings, goes] of [[{ running: false }, "when SIA runs"], [{ stopped: quota }, "at 18:00"], [{ running: false, stopped: quota }, "when SIA runs"]])
+    for (const [hash, says] of Object.entries(looks)) {
+      const seen = at(and(settings), hash);
+      assert.match(seen.says, new RegExp(says.source.replace("@", goes)), `${hash} ${goes}`);
+      if (hash !== "#/i/#6") assert.match(seen.html, /class="(track|steps|hours[^"]*) still"/, hash);
+    }
+  for (const hash of Object.keys(looks)) for (const running of [true, null]) assert.doesNotMatch(at(and({ running }), hash).says, /Stands still|goes on when/i, `${hash} ${running}`);
+});
+
 // ---------- sheets and menus ----------
 
 test("asking: words first, then the project; what would be sent is in sight before it is", () => {

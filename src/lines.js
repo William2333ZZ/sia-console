@@ -1,7 +1,7 @@
 // The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
 import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsOut, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
-import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, reports, span, usualFor, isLate } from "./parts.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, span, usualFor, isLate } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
 import { NO_LINE, redoneAfter } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -51,11 +51,11 @@ function standing(c, { i, at, k, round }) {
 // ---- All Lines.
 export function linesPage(s, ui) {
   if (!s.asOf) return unread(s, "Lines");
-  const lines = linesOf(s), { stopped } = s.settings;
+  const lines = linesOf(s), until = goesOn(s);
   if (lines.length === 1) return linePage(s, ui, lines[0].id);
   const all = lines.map((l) => about(s, ui, l)), here = all.flatMap((c) => c.floor.here), waits = here.filter(({ i }) => i.state === "needs").length, going = here.length - waits;
   const facts = [going && `${going} in work`, waits && `${waits} ${waits === 1 ? "stands" : "stand"} still for you`].filter(Boolean).join(", ");
-  return { title: "Lines", sub: stopped ? `Everything stands still until ${esc(stopped.until)}.` : facts ? `${facts}.` : !lines.length ? "" : knowsWork(s) ? "Nothing is on the Lines." : "Not known what is on the Lines.",
+  return { title: "Lines", sub: until && going ? `Everything stands still. It goes on ${esc(until)}.` : facts ? `${facts}.` : !lines.length ? "" : knowsWork(s) ? "Nothing is on the Lines." : "Not known what is on the Lines.",
     body: lines.length ? `<div class="floor">${all.map(track).join("")}</div>` : `<p class="none">SIA’s data does not describe its Lines.</p>` };
 }
 /** What of a Line one should know when nothing is on it. */
@@ -145,7 +145,7 @@ function hours(c, h, last, note) {
   const left = h.out[0]?.way ?? last;
   const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}<div>${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</div></li>`;
   const phone = ui.room === "phone", longest = Math.max(...l.steps.map((x) => x.name.length)), apart = phone || longest > BESIDE;
-  return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${apart ? "apart" : ""} ${ui.trace ? "tracing" : ""} ${s.settings.stopped ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1};--rows:${Math.ceil(longest / (phone ? 40 : 80))}">
+  return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${apart ? "apart" : ""} ${ui.trace ? "tracing" : ""} ${goesOn(s) ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1};--rows:${Math.ceil(longest / (phone ? 40 : 80))}">
     <div class="plot"><div class="axis" aria-hidden="true">${ticks(h, s.now, phone ? 77 : 90).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>
       <div class="joins" aria-hidden="true">${h.joins.map((j) => { const up = j.a > j.b, [a, ka, b, kb] = up ? [j.b, j.kb, j.a, j.ka] : [j.a, j.ka, j.b, j.kb]; return `<i class="${j.back ? "back" : ""} ${same(j.way)}" ${mine(j.way)} data-key="${esc(`${j.way.id} ${j.j}`)}" style="left:${j.x.toFixed(2)}%;--a:${a};--ka:${ka};--b:${b};--kb:${kb}"></i>`; }).join("")}</div>
       <ol class="bands">${h.bands.map((b, k) => `<li data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${moreAt(k)} here"></span></li>` : ""}</ol></li>`).join("")}

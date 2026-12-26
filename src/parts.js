@@ -81,14 +81,16 @@ export const reviewOf = (s, i) => { const xs = stepsOf(s, i).filter((x) => x.jud
 export const lineOf = (s, i) => s.lines.find((l) => l.id === i.line) ?? { id: null, name: "", usual: null, steps: [] };
 /** The station that it is at. SIA's data does not name the stations of every Line. */
 export const stepNow = (s, i) => (i.step === null ? null : stepsOf(s, i)[Math.min(i.step, stepsOf(s, i).length - 1)]) ?? { name: "", does: null };
-export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${s.settings.stopped ? "still" : ""}" role="img" aria-label="${i.step === null ? "Station not known" : `Station ${Math.min(i.step + 1, steps.length)} of ${steps.length}`}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
-export const nowDoing = (s, i) => (s.settings.stopped ? "Stands still" : doingNow(s, i));
+/** When all that is in work goes on, where all of it stands still: the plan is used up, or SIA does not run. Else "". */
+export const goesOn = ({ settings: { stopped, running } }) => (running === false ? "when SIA runs" : stopped ? `at ${stopped.until}` : "");
+export const track = (s, i) => { const steps = progress(s, i); return !steps.length ? "" : `<span class="track ${goesOn(s) ? "still" : ""}" role="img" aria-label="${i.step === null ? "Station not known" : `Station ${Math.min(i.step + 1, steps.length)} of ${steps.length}`}">${steps.map((x) => `<i class="${x.state}"></i>`).join("")}</span>`; };
+export const nowDoing = (s, i) => (goesOn(s) ? "Stands still" : doingNow(s, i));
 /** Where the station is named already, only what is said of this very issue is worth its place. */
 export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
 /** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. Once it is here for
  *  longer than usual, how long that still goes on is not known, and only those after it are left to count. */
 export function timing(s, i) {
-  if (s.settings.stopped) return `Goes on at ${esc(s.settings.stopped.until)}`;
+  if (goesOn(s)) return `Goes on ${esc(goesOn(s))}`;
   if (i.since === null) return "";
   const [here, ...next] = stepsOf(s, i).slice(i.step), round = roundNow(s, i);
   if (round && [here, ...next].every((x) => x.usual !== null)) {
