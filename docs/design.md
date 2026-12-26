@@ -729,8 +729,9 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
 - `act(name, args)` returns what to say, the issue as it is now, and `undo()`. It throws, in words for the person, what `can` does not
   have and what the server would refuse for its text. An issue takes one move at a time.
 - "Follow SIA on 4" makes four moves with one click. Each is checked and sent by itself, and when SIA refuses one, the others go on. The notice has one
-  Undo for all of them, until the first one is sent. It takes back all or none. When one of them can no longer be done at the click, it is
-  left out and the notice counts it.
+  Undo for all of them, until the last one is sent. It takes back those that still wait, and the notice counts the others by what became of
+  them: SIA has it, it is on its way, or it did not reach SIA. Redo does again only what was taken back. When one of them can no longer be
+  done at the click, it is left out and the notice counts it.
 - Undo takes back the one move that its notice names, as long as that was not sent, and is `false` after that. Then the notice has no
   Undo any more. `pause` and `unpause` are sent at once, so they have none, and the banner of a pause has Start Again.
 - Moves are sent one after the other. `flush()` is for a page that closes: it sends at once what still waits, in requests that outlive

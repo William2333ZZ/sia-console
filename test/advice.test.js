@@ -77,6 +77,30 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     assert.deepEqual(p.faults, []);
   });
 
+  it("Undo while they go out one by one takes back what has not gone, says what became of each of the others, and Redo does only what was taken back", async () => {
+    const p = await home({ refuse: { reject: "Item 27 is closed already." }, delayMs: { inbox: 1500 } }), notice = () => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
+    await p.key("y");
+    await p.click("dialog [data-do=followAll]");
+    await p.sees("Your answer on #7 did not reach SIA."); // the first one. The second one is on its way by then
+    assert.match(await notice(), /^Followed SIA on 3 .*Undo$/, "one of them still waits");
+    await p.key("Meta+z");
+    await p.sees("Undone: 1 of 3");
+    assert.equal(await notice(), "Undone: 1 of 3 1 is on its way to SIA. 1 did not reach SIA.");
+    await p.ran("accept 24");
+    await wait(3000);
+    assert.deepEqual(p.calls(), ["reject 27 As SIA advised: Another change did that.", "accept 24"], "the third one stays here");
+    assert.match(await row(p, "#9"), /^SIA would say no\./);
+    await p.key("Meta+z");
+    await p.sees("Nothing to undo");
+    await p.key("Shift+Meta+z");
+    await p.sees("Followed SIA on 1");
+    assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
+    await p.key("Meta+z");
+    await p.sees("Too late to undo");
+    assert.match(await notice(), /^Too late to undo (1 is on its way to SIA|SIA has 1 already)\.$/);
+    assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
+  });
+
   it("Redo sends nothing for what asks something else by then, and says how many that are", async () => {
     const p = await home();
     await p.key("y");

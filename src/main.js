@@ -65,7 +65,7 @@ function follow() {
 }
 const made = new Map(); // the Order that SIA made of something the person asked for, by the name that it had here until then
 store.on(() => {
-  for (const u of ui.undos) u.phase = s.moves.find((m) => m.id === u.id)?.phase ?? u.phase;
+  for (const u of ui.undos) for (const id of u.ids) u.phases[id] = s.moves.find((m) => m.id === id)?.phase ?? u.phases[id];
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
   follow();
@@ -315,18 +315,18 @@ addEventListener("focusin", (e) => { trace(e); tipHide(); const t = e.target.clo
 // ---- Doing things. A move goes to SIA after a few seconds. Until then it can be undone, the last one first, and done again.
 let byMouse = "", noticeTimer = 0;
 const told = new Set(); // keys that the person was told once
-/** Only what still waits here can be undone, and of several moves all or none. A pause is sent at once. */
-function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).every((x) => s.moves.some((m) => m.id === x && m.phase === "waiting")); }
+/** Only what still waits here can be undone, of several moves those that still do. A pause is sent at once. */
+function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).some((x) => s.moves.some((m) => m.id === x && m.phase === "waiting")); }
 /** When SIA takes up what the person said yes to, where that is not at once. */
 const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes it up when it runs." : stopped ? `It goes on at ${stopped.until}.` : ""; };
-/** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all of them. */
+/** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all that were not sent yet. */
 function actAll(moves) {
   const did = [], not = [];
   ui.wrong = null;
-  for (const [name, args] of moves) try { did.push(store.act(name, { ...args, field: wordsTo(args.saw) })); } catch (e) { not.push(e.message); }
+  for (const [name, args] of moves) try { did.push({ ...store.act(name, { ...args, field: wordsTo(args.saw) }), move: [name, args] }); } catch (e) { not.push(e.message); }
   if (!did.length) return void sayWrong({ field: "follow" }, not[0]);
   const id = did[0].id, said = `Followed SIA on ${did.length}`;
-  ui.undos.push({ id, ids: did.map((r) => r.id), moves, said, about: [], hash: drawn, undo: () => isWaiting(id) && did.every((r) => r.undo()) });
+  ui.undos.push({ id, ids: did.map((r) => r.id), phases: {}, did, said, about: [], hash: drawn });
   say(said, { undo: id, more: [not.length && `${not.length} changed meanwhile, and nothing was sent for ${not.length === 1 ? "it" : "them"}.`, takenUp()].filter(Boolean).join(" ") });
   return did;
 }
@@ -337,7 +337,7 @@ function act(name, args, { said, wrote = null, at = {}, more = "", form = null }
   try { r = store.act(name, { ...args, wrote, form, field: wordsTo(args.saw) }); } catch (e) { if (e.changed) showNew(args.key, e.message); else sayWrong(at, e.message); return null; }
   const m = s.moves.find((x) => x.id === r.id), about = r.issue ? [r.issue] : [], starts = ["answer", "accept", "retry"].includes(name);
   const goesOn = (starts && takenUp()) || more;
-  ui.undos.push({ id: m.id, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
+  ui.undos.push({ id: m.id, ids: [m.id], phases: {}, name, args, was: m.was, field: m.field, said: said ?? r.said, about, hash: drawn, undo: r.undo, wrote, form });
   say(said ?? r.said, { undo: isWaiting(r.id) ? r.id : null, about, more: goesOn });
   return r;
 }
@@ -364,14 +364,26 @@ function openWords(i, no = null) {
   go(link(i));
 }
 const TOO_LATE = { failed: "Nothing to undo. It did not reach SIA", sending: "Too late to undo. It is on its way to SIA", unsure: "Too late to undo. Whether SIA has it is not known yet" };
+/** What became of those of several moves that Undo came too late for, by how many. */
+const BECAME = { sent: (n) => `SIA has ${n} already.`, sending: (n) => `${n} is on its way to SIA.`, unsure: (n) => `Whether SIA has ${n} is not known yet.`, failed: (n) => `${n} did not reach SIA.` };
+/** Takes back those of several moves that still wait: what the notice says then, or null when it was too late for all of them. */
+function undoSome(u) {
+  const back = u.did.filter((r) => r.undo()), late = Object.groupBy(u.did.filter((r) => !back.includes(r)), (r) => u.phases[r.id]);
+  const more = Object.keys(BECAME).filter((phase) => late[phase]).map((phase) => BECAME[phase](late[phase].length)).join(" ");
+  if (!back.length) return say(late.failed?.length === u.did.length ? "Nothing to undo" : "Too late to undo", { more }), null;
+  const said = more ? `${back.length} of ${u.did.length}` : u.said;
+  Object.assign(u, { moves: back.map((r) => r.move), said: `Followed SIA on ${back.length}` });
+  return { said, more };
+}
 /** Takes back the move that a button names, or the last one that still waits. */
 function undo(id) {
-  const u = id ? ui.undos.find((x) => x.id === id) : ui.undo ?? ui.undos.at(-1);
-  if (!u?.undo()) return say(u ? TOO_LATE[u.phase] ?? "Too late to undo. SIA has it already" : "Nothing to undo");
+  const u = id ? ui.undos.find((x) => x.id === id) : ui.undo ?? ui.undos.at(-1), some = u?.did && undoSome(u);
+  if (some === null) return;
+  if (!some && !u?.undo()) return say(u ? TOO_LATE[u.phases[u.id]] ?? "Too late to undo. SIA has it already" : "Nothing to undo");
   ui.undos.splice(ui.undos.indexOf(u), 1);
   ui.redos.push(u);
   if (u.form) takeUp(structuredClone(u.form));
-  say(`Undone: ${u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : "" });
+  say(`Undone: ${some?.said ?? u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : some?.more });
   goes(u.hash, { instead: !!ui.here && u.hash.startsWith("#/i/") }); // on the way through what waits, Back still leads to where the way began
 }
 function redoLast() {
@@ -394,9 +406,9 @@ function say(text, { undo = null, more = "", about = [] } = {}) {
 }
 /** It floats over the window. Where it stands in the page, only a screen reader hears it from here. */
 const tell = () => { const n = ui.notice; $("notice").innerHTML = !n ? "" : n.inside ? `<p class="sr">${esc(n.text)}</p>` : over.notice(n); };
-/** The words stay as long as somebody is at them. */
+/** The words stay as long as somebody is at them, and as long as their Undo can do something. */
 function hush() {
-  if (!$("notice").matches(":hover, :focus-within")) ui.notice = null; else noticeTimer = setTimeout(hush, 2000);
+  if (!ui.notice?.undo && !$("notice").matches(":hover, :focus-within")) ui.notice = null; else noticeTimer = setTimeout(hush, 2000);
   tell();
   if (document.querySelector("main > .notice")) draw();
 }
