@@ -1,7 +1,7 @@
 // The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
 import { needsYou } from "./work.js";
 import { floorOf, hoursOf, isShared, knowsNext, knowsOut, knowsWork, linesOf, recordOf, stationOf, waysOf } from "./floor.js";
-import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, span, usualFor, isLate } from "./parts.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, span, usualFor, isLate, place } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
 import { NO_LINE, redoneAfter } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -73,8 +73,8 @@ function track(c) {
     ${l.steps.length ? "" : `<p class="note">${esc(l.unsure ?? "The stations of this Line are not known.")}</p>`}${lostOnes(c, f.here)}
     <ol class="rail ${steps.length > 6 ? "" : "across"}" aria-label="Its stations" style="--n:${steps.length}">
       <li class="stop in"><h3>Up next</h3><a class="count" href="#/next" aria-label="${first(c.next.says)} on ${esc(l.name)}">${c.next.sign}</a><div>${end(next, next && whose(c, next.project))}${f.asked.length ? small(`<a href="${link(f.asked[0])}">${f.asked.length} ${f.asked.length === 1 ? "waits" : "wait"} for ${f.asked.every(isAsked) ? "your yes" : "you"}</a>`) : ""}</div></li>
-      ${steps.map((x, k) => station(c, x, k)).join("")}
-      <li class="stop out"><h3>Finished <small>since yesterday</small></h3><b class="count">${c.out.sign === c.out.how ? c.out.sign : `<span aria-hidden="true">${c.out.sign}</span><span class="sr">${first(c.out.how)}</span>`}</b>${end(last, last && [whose(c, last.project), ago(s, last.doneAt)].filter(Boolean).join(", "))}</li>
+      ${steps.map((x, k) => station(c, x, k, place(k, steps.length))).join("")}
+      <li class="stop out"><h3>Finished <small>since yesterday</small></h3><b class="count ${c.floor.out.length ? "came" : ""}">${c.out.sign === c.out.how ? c.out.sign : `<span aria-hidden="true">${c.out.sign}</span><span class="sr">${first(c.out.how)}</span>`}</b>${end(last, last && [whose(c, last.project), ago(s, last.doneAt)].filter(Boolean).join(", "))}</li>
     </ol></section>`;
 }
 const piece = (c, y) => `<li class="piece ${y.i.state === "needs" ? "lit" : ""}" ${attrs(y.i)}><a class="main" href="${link(y.i)}"><span class="t">${inline(y.i.title)}</span>${standing(c, y).says}</a></li>`;
@@ -84,11 +84,11 @@ const lostOnes = (c, ys) => { const lost = ys.filter((y) => y.k === null); retur
 /** Issues under the name of the station that each one stands at. `beside`: whether others at this station are shown elsewhere. */
 const byStation = (c, ys, beside = () => false) => [...c.l.steps.entries()].map(([k, x]) => [k, x, ys.filter((y) => y.k === k)]).filter(([, , at]) => at.length)
   .map(([k, x, at]) => `<div class="standing" data-key="at${k}"><h3>${beside(k) ? "Also at" : "At"} ${esc(x.name)}</h3>${pieces(c, at)}</div>`).join("") + lostOnes(c, ys);
-function station(c, x, k) {
+function station(c, x, k, where) {
   const here = c.floor.here.filter((y) => y.k === k), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, waits = forYou(here);
   const key = `at${c.l.id}/${k}`, most = x === ON_LINE ? 12 : 4, all = c.ui.open.has(key) || here.length <= most, rest = all ? [] : here.slice(most - 1), more = forYou(rest);
   const show = rest.length ? `<li class="rest" data-key="rest"><button type="button" class="btn plain small" data-do="open" data-open="${esc(key)}">${rest.length} more${more === rest.length ? " for you" : more ? `, ${more} for you` : ""}</button></li>` : "";
-  return `<li class="stop ${here.length ? "busy" : ""} ${waits ? "lit" : ""}" data-key="s${k}"><h3>${esc(x.name)}${waits ? ` <b>${waitWords(waits)}</b>` : ""}</h3><i class="lamp"></i>${here.length ? pieces(c, here.slice(0, here.length - rest.length), show) : `<span class="sr">Nothing here</span>`}</li>`;
+  return `<li class="stop ${here.length ? "busy" : ""} ${waits ? "lit" : ""}" ${where} data-key="s${k}"><h3>${esc(x.name)}${waits ? ` <b>${waitWords(waits)}</b>` : ""}</h3><i class="lamp"></i>${here.length ? pieces(c, here.slice(0, here.length - rest.length), show) : `<span class="sr">Nothing here</span>`}</li>`;
 }
 
 // ---- One Line: whether to trust it, where the time goes, and what it should do better.
@@ -135,7 +135,7 @@ function hours(c, h, last, note) {
   const bar = (p) => {
     const { way, v, j } = p, i = find(s, way.id), again = redoneAfter(way.visits, j), says = esc(tells(p)), isFirst = !firsts.has(way.id) && firsts.add(way.id);
     const inside = `${again && !v.wait ? icon("sent") : ""}<span aria-hidden="true">${v.wait ? "" : again ? "Again" : inline(way.title ?? "")}</span>`;
-    return `<li class="${v.wait ? "stood" : ""} ${v.idle ? "idle" : ""} ${v.to === null ? "on" : ""} ${p.x ? "" : "before"} ${same(way)}" ${mine(way)} data-key="${esc(`${way.id} ${j}`)}" style="--l:${p.lane};left:${p.x.toFixed(2)}%;width:${Math.max(0, p.y - p.x).toFixed(2)}%">${i && ui.room !== "phone" ? `<a href="${link(i)}" ${isFirst ? "" : `tabindex="-1"`} aria-label="${says}" data-tip="${says}">${inside}</a>` : `<span class="bar" role="img" aria-label="${says}">${inside}</span>`}</li>`;
+    return `<li class="${v.wait ? "stood" : ""} ${v.idle ? "idle" : ""} ${v.to === null ? "on" : ""} ${v.out === "failed" || (v.wait && v.to === null && i?.need?.kind === "failed") ? "failed" : ""} ${p.x ? "" : "before"} ${same(way)}" ${mine(way)} data-key="${esc(`${way.id} ${j}`)}" style="--l:${p.lane};left:${p.x.toFixed(2)}%;width:${Math.max(0, p.y - p.x).toFixed(2)}%">${i && ui.room !== "phone" ? `<a href="${link(i)}" ${isFirst ? "" : `tabindex="-1"`} aria-label="${says}" data-tip="${says}">${inside}</a>` : `<span class="bar" role="img" aria-label="${says}">${inside}</span>`}</li>`;
   };
   // An issue has a place in the hours when a visit of it goes on there. All others stand below the hours by name, and the count of those that wait leads to them.
   const placed = h.bands.map((b) => b.pieces.filter((p) => p.v.to === null).map((p) => p.way.id)), rest = f.here.filter((y) => !placed.flat().includes(y.i.key));
@@ -148,7 +148,7 @@ function hours(c, h, last, note) {
   return sec(h.hours === 1 ? "The Last Hour" : `The Last ${h.hours} Hours`, `<div class="hours ${apart ? "apart" : ""} ${ui.trace ? "tracing" : ""} ${goesOn(s) ? "still" : ""}" style="--lanes:${h.lanes};--stops:${l.steps.length + 1};--rows:${Math.ceil(longest / (phone ? 40 : 80))}">
     <div class="plot"><div class="axis" aria-hidden="true">${ticks(h, s.now, phone ? 77 : 90).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>
       <div class="joins" aria-hidden="true">${h.joins.map((j) => { const up = j.a > j.b, [a, ka, b, kb] = up ? [j.b, j.kb, j.a, j.ka] : [j.a, j.ka, j.b, j.kb]; return `<i class="${j.back ? "back" : ""} ${same(j.way)}" ${mine(j.way)} data-key="${esc(`${j.way.id} ${j.j}`)}" style="left:${j.x.toFixed(2)}%;--a:${a};--ka:${ka};--b:${b};--kb:${kb}"></i>`; }).join("")}</div>
-      <ol class="bands">${h.bands.map((b, k) => `<li data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${moreAt(k)} here"></span></li>` : ""}</ol></li>`).join("")}
+      <ol class="bands">${h.bands.map((b, k) => `<li ${place(k, h.bands.length)} data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${moreAt(k)} here"></span></li>` : ""}</ol></li>`).join("")}
         <li data-key="out" style="${at(h.lanes - 1, l.steps.length)};--n:1"><h3>Finished</h3><ol>${h.out.map(({ way, x }) => `<li class="came ${same(way)}" ${mine(way)} data-key="${esc(way.id)}" style="--l:0;left:${x.toFixed(2)}%"><span class="bar" role="img" aria-label="${esc(`Finished at ${clock(way.at)}: ${way.title ?? "Without a title"}`)}">${icon("check")}</span></li>`).join("")}</ol></li></ol></div>
     <ul class="nows" aria-label="On it now">${now}${end}</ul></div>${byStation(c, rest, (k) => placed[k].length > 0)}`, { note, kind: "past" });
 }
@@ -169,7 +169,7 @@ function stations(c, r) {
   const rows = l.steps.map((x, k) => {
     const f = seen[k], key = `caught${l.id}/${k}`, shown = ui.open.has(key) ? f.caught : f.caught.slice(0, 2);
     const more = f.again ? `then once more for ${f.again} of ${f.saw}` : k === l.steps.length - 1 && r.yes >= 1 ? `then ${span(r.yes)} until your yes` : "";
-    return `<tr data-key="s${k}"><th scope="row"><b>${esc(x.name)}</b>${small([esc(x.does ?? ""), x.own && "Nothing can skip it."].filter(Boolean).join(" "))}</th>
+    return `<tr ${place(k, l.steps.length)} data-key="s${k}"><th scope="row"><b>${esc(x.name)}</b>${small([esc(x.does ?? ""), x.own && "Nothing can skip it."].filter(Boolean).join(" "))}</th>
       ${known ? `<td data-label="Usually">${x.usual === null ? small("Not known") : `<span class="took"><i style="width:${Math.max(1.5, (x.usual / most) * 100).toFixed(1)}%"></i></span>${span(x.usual)}${small(more)}`}</td>` : ""}
       ${tries ? `<td data-label="At the first try">${passed[k]}</td>` : ""}
       ${caught ? `<td data-label="Did not pass lately">${shown.length ? `<ul>${shown.map(({ way, last, times }) => `<li data-key="${esc(way.id)}" tabindex="-1">${last.why ? `<span>${inline(last.why)}</span>` : ""}<span>${named(s, way)}</span>${small(`${notPassed(last)}, ${TIMES[times] ?? `${times} times, `}${ago(s, last.to)}`)}</li>`).join("")}</ul>${f.caught.length > shown.length ? button(`Show ${f.caught.length - shown.length} More`, "open", { kind: "plain small", data: `data-open="${esc(key)}"` }) : ""}` : ""}</td>` : ""}</tr>`;

@@ -49,7 +49,7 @@ function strays(s, ui) {
     return one(`d${saw}`, "question", `<b>What you wrote was not sent.</b> It was for “${inline(d.asks)}”${d.name ? ` on ${inline(d.name)}` : ""}, which does not wait for you any more.${ownField("", saw, d.text, { more: `aria-label="What you wrote"` })}`, `<span class="acts">${button("Copy", "copy", { data, name: "Copy what you wrote" })}${button("Put Away", "wordsGone", { kind: "plain", data })}</span>`); }).join("");
 }
 /** It has a key, as all that comes and goes above a view: without one, morph.js would build the view anew, and what a person opened in it would close. */
-const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym)}<span>${text}</span>${act}</div>`;
+const one = (key, sym, text, act = "") => `<div class="banner" role="status" tabindex="-1" data-key="${esc(key)}">${icon(sym, `k-${sym}`)}<span>${text}</span>${act}</div>`;
 const MOST = 2;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;

@@ -73,13 +73,16 @@ test("text has a contrast of 4.5 or more on every ground it stands on, in both l
   assert.equal(Math.round(contrast([0, 0, 0], [1, 1, 1])), 21);
   const grounds = ["canvas", "ground", "group", "raised", "knob"], on = ["fill", "fill-2", "violet-soft"];
   for (const look of ["", "-dark"]) {
-    const c = (name) => SPEC.colors[name + look];
+    const c = (name) => SPEC.colors[name + look], reads = (ink, least, ...under) => { const g = under.reduceRight((below, name) => over(c(name), below), [1, 1, 1]); assert.ok(contrast(over(c(ink), g), g) >= least, `${ink} on ${under.join(" on ")}${look}`); };
     for (const g of grounds) for (const ink of ["ink", "ink-2", "violet", "wait", "bad", "ok"]) assert.ok(contrast(over(c(ink), over(c(g))), over(c(g))) >= 4.5, `${ink} on ${g}${look}`);
-    for (const ink of ["ink", "ink-2", "wait", "bad"]) assert.ok(contrast(over(c(ink)), over(c("wait-soft"))) >= 4.5, `${ink} on wait-soft${look}`);
-    for (const g of ["canvas", "ground"]) for (const ink of ["ink", "ink-2"]) assert.ok(contrast(over(c(ink), over(c("fill-2"), over(c(g)))), over(c("fill-2"), over(c(g)))) >= 4.5, `${ink} on what comes into an Order on ${g}${look}`);
+    for (const ink of ["ink", "ink-2", "wait", "bad"]) { reads(ink, 4.5, "wait-soft"); reads(ink, 4.5, "fill", "wait-soft"); }
+    for (const g of ["canvas", "ground"]) for (const ink of ["ink", "ink-2"]) { reads(ink, 4.5, "fill-2", g); reads(ink, 4.5, "violet-soft", g); }
     for (const f of on) for (const g of ["canvas", "group", "raised"]) assert.ok(contrast(over(c("ink")), over(c(f), over(c(g)))) >= 4.5, `ink on ${f} on ${g}${look}`);
-    assert.ok(contrast(over(c("on-accent")), over(c("accent"))) >= 4.5, `on-accent on accent${look}`);
-    assert.ok(contrast(over(c("ring")), over(c("canvas"))) >= 3, `ring on canvas${look}`);
+    for (const ink of ["wait", "violet"]) reads(ink, 4.5, "fill-2", "ground"); // the chosen row of the sidebar
+    for (const g of ["ink", "violet", "ok"]) reads("canvas", 4.5, g);
+    for (const k of [1, 2, 3, 4]) reads("on-way", 4.5, `way-${k}`);
+    for (const g of ["canvas", "ground"]) for (const sign of ["ink", "edge", "lamp", "violet"]) reads(sign, 3, g);
+    for (const sign of ["ink", "lamp", "bad"]) reads(sign, 3, "wait-soft");
   }
 });
 

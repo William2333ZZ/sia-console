@@ -468,7 +468,7 @@ test("the numbers of a Line count what is known: 30+ where there may be more, an
   const both = (issues, mine = {}, more = {}) => {
     const s = floor([busy, ...issues], [], { projects: [{ ...PAGES["my-app"], ...mine }, PAGES.other], ...more }), line = LINE("website").exec(at(s, "#/lines").html)[0];
     const [, up] = /<li class="stop in">.*?aria-label="([^"]*)"/s.exec(line), end = /<li class="stop out">.*?<\/li>/s.exec(line)[0];
-    return [words(/<a class="count".*?<\/a>/s.exec(line)[0]), up, words(/<b class="count">.*?<\/b>/s.exec(end)[0])];
+    return [words(/<a class="count".*?<\/a>/s.exec(line)[0]), up, words(/<b class="count (?:came)?">.*?<\/b>/s.exec(end)[0])];
   };
   assert.deepEqual(both([next, ...out]), ["1", "1 up next on Website", "30"]);
   assert.deepEqual(both([]), ["0", "0 up next on Website", "0"]);
@@ -539,6 +539,18 @@ test("the page of a Line: how it did, its last hours in words, what each station
   const busy = at(stateOf({ issues: [], work: asked, lines: [line("default", { usual: 31, steps: STEPS.map((x) => ({ ...x, usual: x.own ? 0.02 : 10, long: x.own ? 0.1 : 20 })) })] }), "#/line/default").says;
   assert.match(busy, /All of the last 8 needed another try\. Usually 31 min, and then 40 min until your yes\./);
   assert.match(busy, /Usually .*10 min then once more for 8 of 8 .*Review Is at Review 10 min 0 of 8 passed .*Show 6 More .*1 s then 40 min until your yes/);
+});
+
+test("a station has the colour of its place on the Line, the same everywhere, for any number of stations and any names", () => {
+  const steps = (n) => Array.from({ length: n }, (_, k) => ({ ...STEPS[0], id: `s${k}`, name: `Did not work ${k}` })), ways = (html) => [...html.matchAll(/data-way="(\d)"/g)].map((m) => m[1]).join("");
+  for (const [n, want] of [[1, "1"], [2, "14"], [4, "1234"], [6, "122334"], [20, "11112222223333334444"]]) {
+    const s = stateOf({ issues: [working(5, { step: 0 })], work: works(wayOf(5, ["0 8 now"])), lines: [line("default", { steps: steps(n) }), line("other", { steps: steps(3) })], projects: [project("my-app", { lines: ["default", "other"] })] });
+    const [floor, page, today] = ["#/lines", "#/line/default", "#/"].map((hash) => at(s, hash).html);
+    assert.equal(ways(floor.split('data-key="other"')[0].split('class="stop out"')[0]), want, `${n} on the floor`);
+    assert.equal(ways(/<ol class="bands">.*?<\/section>/s.exec(page)[0].split("<table")[0]), want, `${n} in the hours`);
+    assert.equal(ways(page.split("<table")[1]), want, `${n} in the table`);
+    assert.equal(ways(/class="track.*?<\/span>/s.exec(today)[0]), want, `${n} in the track`);
+  }
 });
 
 test("why Review sent an issue back stands at the station, on the issue's own way, and beside it while it is worked on again", () => {

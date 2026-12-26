@@ -12,7 +12,7 @@ export const may = (x, move) => x.can.includes(move);
 export const mayAny = (s, move) => s.projects.some((p) => may(p, move));
 
 const move = (act, label, key, more = {}) => ({ act, label, key, ...more });
-const drop = move("drop", "Drop", "x", { bad: true, tip: "Close it without doing it" });
+const drop = move("drop", "Drop", "x", { tip: "Close it without doing it" });
 const later = (label = "Keep for Later") => move("hold", label, "l", { tip: "Put it among the suggestions" });
 
 const MOVES = {
