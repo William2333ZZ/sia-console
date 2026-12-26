@@ -93,11 +93,11 @@ textarea::placeholder, input::placeholder { color: var(--ink-2); opacity: 1; }
 .toolbar .lead { display: flex; align-items: center; gap: var(--s-sm); font: var(--t-body); }
 .toolbar .title { display: flex; align-items: baseline; gap: var(--s-md); min-width: 0; padding-left: var(--s-sm); }
 .toolbar h1 { font: var(--t-view); white-space: nowrap; }
-.toolbar .title small, .late { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar .title small, .barname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar .title small { padding: var(--s-xs); margin: calc(-1 * var(--s-xs)); }
-.late { font: var(--t-section); opacity: 0; transition: opacity .2s; }
-[data-room=phone] .late { font: var(--t-ask); }
-[data-past] .late { opacity: 1; }
+.barname { font: var(--t-section); opacity: 0; transition: opacity .2s; }
+[data-room=phone] .barname { font: var(--t-ask); }
+[data-past] .barname { opacity: 1; }
 .tools, .stepper { display: flex; align-items: center; gap: var(--s-snug); flex: none; }
 .stepper { gap: 0; margin-right: var(--s-snug); }
 /* The bars of a phone grow only a little with the text, or they would cover what they are for. Where they get tight, the button to the next one goes first. The list beside it leads there too. */
@@ -199,8 +199,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .track i.wait { background: var(--wait-edge); }
 .track i.failed { background: var(--bad); }
 .track.still i.now { background: var(--ink-2); }
-.late { color: inherit; }
-.time .late { opacity: 1; color: var(--ink); font: inherit; }
+.late { color: var(--ink); }
 
 /* What waits */
 .wait { align-items: flex-start; gap: var(--s-xs) var(--s-md); padding-block: var(--s-sm); flex-wrap: wrap; }
