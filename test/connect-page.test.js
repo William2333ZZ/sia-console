@@ -702,6 +702,11 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("text=Done");
     await p.until(`!document.querySelector("dialog")`);
     assert.deepEqual([Object.keys(JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects), removed().length], [["other"], 2]);
+    p.tell.issues([4]);
+    await p.sees("Not connected any more, 1 suggestion.");
+    await p.evaluate(`location.hash = "#/i/%234"`);
+    await p.sees("my-app is not connected any more");
+    assert.doesNotMatch(await p.says(), /approve 4|SIA itself, #4/);
   });
 
   await it("a button that is off looks the same under the mouse, and in large text a step begins at its beginning", async () => {

@@ -341,6 +341,22 @@ test("Today and the list of projects name a project whose tests did not pass, an
 /** What this window knows of bringing finished work in, for the state that stands there now. */
 const broughtIn = (s, more) => ({ brought: { name: "my-app", going: false, all: false, says: "", error: "", saw: JSON.stringify(s.projects[0].bring), ...more } });
 
+test("a project that was taken off keeps its issues under its name, and nothing is offered there that cannot work", () => {
+  const off = project("my-app", { connected: false, closed: { since: null, repo: null, why: null, settledBy: "" }, lines: [], target: null, check: null, can: [] });
+  const s = stateOf({ issues: [suggested(1), done(2), suggested(3, { project: "sia" }), mayStart(4)], projects: [project("sia"), off] }), says = (hash) => at(s, hash).says;
+  for (const hash of ["#/p/my-app", "#/i/#1", "#/i/#4"]) {
+    assert.match(says(hash), /my-app is not connected any more SIA starts nothing for it\. .* Connect a Project…/);
+    assert.doesNotMatch(says(hash), /approve \d|Do It|Start it|Type this|Take It Off|Change the Command/);
+  }
+  assert.match(says("#/i/#2"), /my-app is not connected any more/);
+  assert.doesNotMatch(says("#/i/#2"), /Take Back/);
+  assert.match(says("#/next"), /Suggested for my-app .*Title 1 .*Why Not Now/);
+  assert.match(says("#/projects"), /my-app .*Not connected any more, 1 suggestion\./);
+  assert.match(says("#/"), /Connect a Project SIA works only on itself here/, "it is no project that SIA works on");
+  assert.doesNotMatch(at(s, "#/").html, /<h3><a href="#\/p\/my-app"/);
+  assert.doesNotMatch(at(s, "#/lines").html, /class="sub"[^>]*href="#\/p\/my-app"/, "nor is it in the sidebar");
+});
+
 test("where SIA cannot tell what is in the person's folder, the page claims nothing and offers to choose the folder", () => {
   const of = (more, home = {}) => stateOf({ issues: [done(1, { changedBy: "a-0001" })], projects: [project("my-app", { ...toBring([], { changes: null, command: "" }), ...more })], home: { ...stateOf().home, ...home } });
   const read = at(of(), "#/p/my-app"), unknown = at(of({ target: "local/my-app" }), "#/p/my-app");

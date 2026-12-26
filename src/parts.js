@@ -18,6 +18,8 @@ export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 export const link = (i) => `#/i/${encodeURIComponent(i.key).replaceAll("%2F", "/")}`;
 export const find = (s, key) => s.issues.find((i) => i.key === key) ?? null;
 export const project = (s, id) => s.projects.find((p) => p.id === id);
+/** The projects that SIA works on. The others stand after them in the list, and have only what is left of them. */
+export const connected = (s) => s.projects.filter((p) => p.connected !== false);
 /** What a control carries: which issue it is about, and what stands there as the person sees it. A click counts only while that is so. */
 export const on = (i) => `data-id="${esc(i.key)}" data-saw="${esc(sawOf(i))}"`;
 /** The person's own words to it that were not sent yet. They belong to this question or this failed try, whatever comes after it. */
@@ -177,6 +179,7 @@ export const byHand = (s, { cmd, note }) => `<p class="note">${note}</p>${typed(
 export function closedCard(s, p) {
   if (!p.closed) return "";
   const { since: at, repo, why, settledBy } = p.closed;
+  if (p.connected === false) return `<section class="verdict closed" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>${esc(p.name)} is not connected any more</h2><p>SIA starts nothing for it. What was asked for and what was done stays here. Connect it again, and SIA goes on from there.</p>${s.home && !s.home.viewOnly ? `<div class="acts">${button("Connect a Project…", "connect")}</div>` : ""}</div></section>`;
   return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(sentence(why))}</p>
     ${settledBy ? `<p>Type this in a terminal to say that everyone may read what SIA writes in ${esc(repo)}: its changes with their reasons, the issues it writes, its questions and your answers. Each pull request also names the repository where your issues are.</p>${typed(sia(s, settledBy))}
     <p>Or make the repository private in <a href="https://github.com/${esc(repo)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>. SIA sees that by itself. Either way, the page shows it within a few minutes.</p>` : "<p>SIA tries again by itself. There is nothing for you to do.</p>"}</div></section>`;
@@ -230,7 +233,7 @@ export function folderCard(p) {
   return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>So nobody can tell which finished work is there. ${more}</p>${may(p, "connect") ? `<div class="acts">${button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` })}</div>` : ""}</div></section>`;
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
-export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;
+export const closedNote = (p, words = p.connected === false ? "It is not connected any more." : "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;
 
 // ---- Rows. An issue looks the same in every list: its shape, its title, what matters in its state, and what can be done.
 /** What became of the person's last move on it, when SIA did not get it, or nobody knows. */

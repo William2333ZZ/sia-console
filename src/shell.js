@@ -1,7 +1,7 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
-import { esc, inline, link, find, project, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
+import { esc, inline, link, find, project, connected, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
 import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
@@ -28,7 +28,7 @@ function sidebar(s, ui) {
   const r = ui.route, row = (hash, label, sym, on, end = "") => `<a href="${hash}" ${on ? `aria-current="page"` : ""}>${icon(sym)}<span>${label}</span>${end}</a>`;
   return `<aside class="sidebar" id="sidebar" data-scroll aria-label="Sidebar"><button type="button" class="brand" data-do="app" data-anchor="app" aria-haspopup="menu" aria-label="SIA, menu"><span class="name">SIA</span>${icon("pick")}</button>
     <nav aria-label="Main">${row("#/", "Today", "today", r.view === "", badge(needsYou(s).length, "wait for you"))}${row("#/next", "Up Next", "next", r.view === "next", queued(s).length ? `<small>${queued(s).length}</small>` : "")}${row("#/lines", "Lines", "lines", isHere(r, "lines"))}</nav>
-    <nav aria-label="Projects"><h2>Projects</h2>${row("#/projects", "All Projects", "projects", r.view === "projects")}${s.projects.map((p) => `<a data-key="${esc(p.id)}" class="sub" href="#/p/${esc(p.id)}" ${r.view === "p" && r.a === p.id ? `aria-current="page"` : ""}><span>${esc(p.name)}</span>${badge(needsYou(s, p.id).length, "wait for you")}</a>`).join("")}</nav></aside>`;
+    <nav aria-label="Projects"><h2>Projects</h2>${row("#/projects", "All Projects", "projects", r.view === "projects")}${connected(s).map((p) => `<a data-key="${esc(p.id)}" class="sub" href="#/p/${esc(p.id)}" ${r.view === "p" && r.a === p.id ? `aria-current="page"` : ""}><span>${esc(p.name)}</span>${badge(needsYou(s, p.id).length, "wait for you")}</a>`).join("")}</nav></aside>`;
 }
 
 const DID = { answer: "Your answer", accept: "Your yes", retry: "Your yes", dismiss: "Your no", drop: "Your no", hold: "Your stop", restore: "Your change", first: "Your change", ask: "What you asked for", pause: "The pause", unpause: "The end of the pause" };

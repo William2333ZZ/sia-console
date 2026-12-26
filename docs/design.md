@@ -416,6 +416,8 @@ made of it.
 | `unsorted` | | Not approved, with `needs-triage` and no other label of triage |
 | `not-approved` | | Not approved |
 
+- An issue belongs to the project of its approval, and one without that to the project of its label. When SIA works on no project of that name any more, it
+  is still that project's (`projectOf` in `src/issues.js`).
 - An approval is in `items.json` of the queue, not in a label: `ready-for-agent` stays when the approval is gone, and `needs-triage`
   stays when the issue is sorted. An abandoned Run leaves the approval, so its Order is up next again.
 - For a minute after a Run ended the Run counts and not the list, as SIA closes and labels the issue a moment later. An Order that SIA
@@ -500,6 +502,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
   "now": 0,
   "projects": [{
     "id": "my-app", "name": "my-app", "what": null,
+    "connected": true,                  // false: it was taken off SIA, and stands here only for its issues, after the others. null: not known
     "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
     "tests": null,                      // { trying, passed, says, notes, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
@@ -679,6 +682,9 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
   SIA could not close or open the issue. `later` is not in the project's `can`, so asking files an issue and starts nothing. `closedFor()` in
   `src/buttons.js` keeps back the commands that would say yes, and the yes to an item that starts work. A no, `hold` and an answer to a Run stay.
 - An approved issue of such a project has the reason as `waitsFor`, so it comes after all that SIA can take.
+- **A project that was taken off is one of these**, with `connected: false` and nothing known of why or since when. Its issues stay its own, by their label
+  or approval, and never count as SIA's. "All Projects" has it at the end, for as long as an issue of it is known, and the sidebar and Today do not. Where
+  a yes would stand, the page says that it is not connected any more, with "Connect a Project…".
 
 ### The tests of a project
 

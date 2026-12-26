@@ -228,7 +228,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     digest: issue.digest ?? null,
     partWay,
     need,
-    waitsFor: item ? null : off && state === "queued" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
+    waitsFor: item ? null : off && state === "queued" && stands.why !== "project" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
     unsure,
     from,
     ask: issue.body,

@@ -95,7 +95,7 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
 });
 
 test("a new home, and a home without a project: no issue yet, which is known", async () => {
-  const none = { issues: [], error: null, whole: true, closedSince: null, approvals: null };
+  const none = { connected: true, issues: [], error: null, whole: true, closedSince: null, approvals: null };
   for (const [config, ids] of [[LOCAL, ["my-app", "sia"]], [{ github: { kind: "local" } }, ["sia"]]]) {
     const answer = await (await boot({ config })).list();
     assert.deepEqual(answer.projects.map(({ id, repo, at, ...said }) => [id, repo, typeof at, said]), ids.map((id) => [id, null, "string", none]));

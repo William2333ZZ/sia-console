@@ -39,6 +39,8 @@ function allIssues(issues, runs, items, orders) {
   return [...lists.filter(({ issue }) => issue.stands.state !== "outside"), ...others.map((r) => ({ project: r.agency || null, issue: issueOfRun(r, items) }))];
 }
 
+/** SIA takes no issues for a project that it does not work on any more. Since when is not recorded. */
+const NOT_CONNECTED = { since: null, repo: null, why: null, settledBy: "" };
 const NO_PROJECT = "Which project this belongs to is not known.";
 /** Belongs to nobody that the data names, so it is shown with SIA itself, and says so. */
 const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsure: NO_PROJECT });
@@ -67,7 +69,10 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
-  const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? null;
+  /** Whether SIA works on this project still. null: this home does not say. */
+  const isConnected = (id) => issues.projects.find((p) => p.id === id)?.connected ?? (issues.projects.some((p) => p.connected) ? false : null);
+  /** Why SIA takes no issues for this project now. null: it takes them. */
+  const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? (isConnected(project) === false ? NOT_CONNECTED : null);
   const toBring = (id) => doing.bring?.find((b) => b.name === id);
   /** Where a change of this project goes when it is not GitHub and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
    *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. null: it goes elsewhere. */
@@ -105,7 +110,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isConnected, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -155,7 +160,7 @@ function changesOf(runs, out, issueOf) {
   return issues.filter((i, k) => !i || issues.indexOf(i) === k).map((i) => ({ key: i?.key ?? null, title: i?.title ?? null }));
 }
 
-function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf, bringOf }) {
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isConnected, closedOf, testsOf, bringOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
@@ -166,6 +171,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
     return {
       id,
       name: projectLabel(id),
+      connected: isConnected(id),
       what: null,
       folder: look?.own?.folder ?? null,
       branch: about?.branch ?? null,
@@ -174,7 +180,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
       check: about?.check ?? null,
       tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, notes: tests.notes, at: tests.at } : null,
       bring: bring ? { changes: bring.runs && changesOf(bring.runs, out, issueOf), clash: bring.clash, command: bring.command } : null,
-      lines: line ? [lines.forProject(id)] : [],
+      lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),
       goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },

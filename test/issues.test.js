@@ -109,10 +109,15 @@ const flat = (projects) => Object.fromEntries(projects.flatMap((p) => p.issues.m
 const approved = (project, more = {}) => ({ approved: true, lock: { version: 1, title: "t", body: "b", ...(project ? { project } : {}) }, ...more });
 
 test("in a shared queue the label says whose an issue is, and once approved the approval does", () => {
-  const got = listOf([issue(1, { labels: ["project:app"] }), issue(2), issue(3, { labels: ["project:web"] }), issue(4, { labels: ["project:own"] }), issue(5, { labels: ["project:gone"] })], { items: { 3: approved("app"), 5: approved("gone") } });
-  assert.deepEqual(got.map((p) => p.id), ["app", "web", "sia"]);
-  assert.deepEqual(flat(got), { "#1": "app: not-approved", "#2": "sia: not-approved", "#3": "app: up-next", "#4": "sia: not-approved", "#5": "sia: held project gone" });
+  const got = listOf([issue(1, { labels: ["project:app"] }), issue(2), issue(3, { labels: ["project:web"] }), issue(4, { labels: ["project:own"] }), issue(5, { labels: ["project:gone"] }), issue(6, { labels: ["project:Not a name"] })], { items: { 3: approved("app"), 5: approved("gone") } });
+  assert.deepEqual(got.map((p) => [p.id, p.connected]), [["app", true], ["web", true], ["sia", true], ["gone", false]]);
+  assert.deepEqual(flat(got), { "#1": "app: not-approved", "#2": "sia: not-approved", "#3": "app: up-next", "#4": "sia: not-approved", "#5": "gone: held project gone", "#6": "sia: not-approved" });
   assert.deepEqual(got[1].issues, [], "none, which is known");
+});
+
+test("the issue of a project that was taken off stays with that project, also where it was the last one", () => {
+  const got = listOf([issue(1, { labels: ["project:shop"] }), issue(2, { labels: ["project:shop"], open: false, closedAs: "completed" }), issue(3)], { queue: { ...SHARED, projects: ["sia"], registered: [] } });
+  assert.deepEqual(got.map((p) => [p.id, p.connected, p.issues.map((i) => i.order)]), [["sia", true, ["#3"]], ["shop", false, ["#1", "#2"]]]);
 });
 
 test("the same number in two queues is two issues, each with its own Run, approval, question and link", () => {

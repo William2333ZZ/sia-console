@@ -355,7 +355,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+    id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
@@ -407,6 +407,16 @@ test("an issue with two Runs that are not in the folder yet stands there once", 
   const s = inFolder({ issues: [closed(1)], live: liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"]), run(2, "#1", "succeeded", ["land 9:20 9:30"])] }), bring: [{ name: "my-app", runs: ["a-0001", "a-0002"], clash: [], command: "" }] });
   assert.deepEqual(s.projects[0].bring.changes, [{ key: "#1", title: "T1" }]);
   assert.equal(by(s, "#1").inFolder, false);
+});
+
+test("a project that was taken off: its issues are its own, none of them starts, and SIA itself has none of them", () => {
+  const s = stateOf({ issues: [issue(1), closed(2), issue(3), issue(4, { labels: [] })], approvals: approve(3), queue: { projects: ["sia"], registered: [] }, home: { places: [], about: {} }, live: liveOf({ runs: [run(2, "#2", "succeeded", ["land 9:00 9:10"])] }), able: ALL });
+  assert.deepEqual(s.projects.map((p) => [p.id, p.connected]), [["sia", true], ["my-app", false]], "the ones that SIA works on come first");
+  const gone = s.projects[1];
+  assert.deepEqual([gone.closed, gone.lines, gone.place, gone.can.filter((m) => ["ask", "later", "connect"].includes(m))], [{ since: null, repo: null, why: null, settledBy: "" }, [], null, []], "SIA takes no issues for it");
+  assert.deepEqual(s.issues.map((i) => [i.key, i.project]).sort(), [["#1", "my-app"], ["#2", "my-app"], ["#3", "my-app"], ["#4", "sia"]]);
+  assert.deepEqual([by(s, "#1").can, by(s, "#4").can], [["dismiss"], ["accept", "dismiss"]]);
+  assert.equal(by(s, "#3").waitsFor, "Waits until the project my-app is connected to SIA");
 });
 
 test("where SIA puts a change that passed every station: into its own copy, for a project that is a folder of the person's", () => {

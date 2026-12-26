@@ -1,6 +1,6 @@
 // Pure functions: the issues of each project, and where each one stands. The facts come from three places: the list of the issues
 // (GitHub, or the home itself), SIA's approvals, and what live.json and the inbox say of its Runs. server/issues.py reads them.
-import { isKernelChange } from "./waiting.js";
+import { PROJECT, isKernelChange } from "./waiting.js";
 import { SIA_ITSELF } from "./projects.js";
 
 const text = (v) => (typeof v === "string" ? v : "");
@@ -90,11 +90,12 @@ const prefixOf = (queue) => (queue.name === SIA_ITSELF ? "" : queue.name);
 export const orderName = (queue, number) => `${prefixOf(queue)}#${number}`;
 
 const PROJECT_LABEL = "project:";
-/** Whose issue this is: an approved one's project is in the approval, any other's in its label. One of a project that is not in this queue is listed with SIA's own. */
+/** Whose issue this is: an approved one's project is in the approval, any other's in its label. Once a project was taken off, its issues are still its own.
+ *  One of a project that has a queue of its own, and one with a label that names no project, is listed with SIA's own. */
 function projectOf(issue, approval, queue) {
-  if (queue.projects.length === 1) return queue.projects[0];
+  if (queue.name !== SIA_ITSELF) return queue.projects[0];
   const named = approval?.approved ? approval.lock?.project : issue.labels.find((l) => l.startsWith(PROJECT_LABEL))?.slice(PROJECT_LABEL.length);
-  return queue.projects.includes(named) ? named : SIA_ITSELF;
+  return queue.projects.includes(named) || (PROJECT.test(named ?? "") && !queue.registered.includes(named)) ? named : SIA_ITSELF;
 }
 
 /**
@@ -144,13 +145,14 @@ export function projectIssues({ queue, list, approvals, runs, inbox, live }) {
     };
   };
   const all = (list.issues ?? []).map(describe).sort((a, b) => ms(b.issue.changed) - ms(a.issue.changed) || b.issue.number - a.issue.number);
-  return queue.projects.map((id) => {
+  return [...new Set([...queue.projects, ...all.map((x) => x.project)])].map((id) => {
     const mine = all.filter((x) => x.project === id);
     const open = mine.filter((x) => x.open);
     const closed = mine.filter((x) => !x.open);
     const shown = closed.slice(0, CLOSED_MAX);
     return {
       id,
+      connected: queue.projects.includes(id),
       repo: queue.repo,
       issues: list.issues && [...open.slice(0, OPEN_MAX), ...shown].map((x) => x.issue),
       at: list.at,
