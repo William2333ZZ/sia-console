@@ -86,6 +86,9 @@ test("a server that does not answer: since when, what to do, and the old data st
   assert.match(at(unread({ trouble: [gone] }), "#/").says, /does not answer\. If you closed it, start it again and open the link that it prints/);
   const { says } = at(stateOf({ trouble: [{ ...gone, since: min(3) }] }), "#/");
   assert.match(says, /does not answer\. What you see is from 11:57\. If you closed it/);
+  const click = at(stateOf({ trouble: [{ ...gone, since: min(3), clicked: true }] }), "#/").says;
+  assert.match(click, /does not answer\. What you see is from 11:57\. Click SIA among your apps to open the page again\./);
+  assert.doesNotMatch(click, /If you closed it/, "a click has no terminal and prints no link");
   assert.match(says, /Which format\?/);
 });
 

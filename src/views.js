@@ -85,11 +85,12 @@ const NOT_ON_RECORD = "What SIA decided alone could not be read.";
 const decided = (s, ui, all, key, name = true) => sec("Decided by SIA Alone", `<ul class="signeds">${cut(ui, key, all.map((d) => signedItem(s, ui, d, { name })), 4) || `<li class="none">${s.trouble.some((t) => t.what === "decided") ? NOT_ON_RECORD : "Nothing yet. What SIA decides without you stands here, signed, with the reason and the way back."}</li>`}</ul>`, { kind: "alone" });
 
 // ---- Before there is something to show.
-export const RESTART = "If you closed it, start it again and open the link that it prints. Each start has a link of its own, so this page then stays closed.";
+/** How to get the page back when its server does not answer. `clicked`: it was opened with a click, and not in a terminal. */
+export const again = ({ clicked }) => clicked ? "Click SIA among your apps to open the page again." : "If you closed it, start it again and open the link that it prints.";
 /** Nothing was read yet. That says nothing about SIA, so the page says only that. */
 export function unread(s, title) {
   const away = s.trouble.find((t) => t.what === "server");
-  return { title, body: !away ? `<p class="intro" role="status">Reading what SIA is doing…</p>` : `<section class="calm"><h2>${inline(away.text)}</h2><p>${RESTART}</p></section>` };
+  return { title, body: !away ? `<p class="intro" role="status">Reading what SIA is doing…</p>` : `<section class="calm"><h2>${inline(away.text)}</h2><p>${again(away)}</p></section>` };
 }
 /** The one command that connects a project. Which one it is depends on where the home keeps its Orders. */
 export const connectSays = (s) => (s.home?.local === false

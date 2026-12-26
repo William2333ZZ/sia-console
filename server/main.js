@@ -29,6 +29,7 @@ import { deskReader } from "./desk.js";
 import { doingReader } from "./doing.js";
 import { changesReader, isRun } from "./changes.js";
 import { orderName } from "../src/issues.js";
+import { whenUnused } from "./unused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -52,6 +53,7 @@ export function allowedRequest({ method, host, origin }, port) {
 }
 
 const NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works.";
+const NEEDS_CLICK = "This page opens only with its link. Click SIA among your apps, and it opens with a link that works."; // no terminal shows the page that a click started
 
 function sameKey(given, key) {
   const [a, b] = [Buffer.from(String(given ?? ""), "latin1"), Buffer.from(key)];
@@ -69,13 +71,13 @@ const answers = (port) =>
   });
 
 /**
- * Listens on `port`, or without one on a random free one, so that each start has an address of its own. A page that an agent put on
- * an earlier address stays there in the browser, and would get the next link. The system's own choice of a free port can be steered
- * by taking many; for the same reason this one gives up after a few tries.
+ * Listens on `port`. Without one it takes the first of `ports` that is free: no agent can listen on those. When none is, it takes a
+ * random free one, so that each start has an address of its own. A page that an agent put on an earlier address stays there in the
+ * browser, and would get the next link. The system's own choice of a free port can be steered by taking many; for the same reason
+ * this one gives up after a few tries.
  */
-async function listen(server, port) {
-  for (let left = port ? 1 : TRIES; left > 0; left--) {
-    const at = port || randomInt(...PORTS);
+async function listen(server, port, ports) {
+  for (const at of port ? [port] : [...ports, ...Array.from({ length: TRIES }, () => randomInt(...PORTS))]) {
     if (await answers(at)) continue;
     const taken = await new Promise((ok, fail) => {
       server.once("error", (e) => (e.code === "EADDRINUSE" ? ok(true) : fail(e)));
@@ -151,8 +153,11 @@ function endings() {
   };
 }
 
-/** `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove` and `waitMs`, how long one of SIA's commands may take, are for tests. */
-export async function startServer({ beside = null, mayApprove = MAY_APPROVE, waitMs, ...config }) {
+/**
+ * `config` is what startOptions gives (server/cli.js), plus `beside`: where a clone of SIA may be (see readHome). `mayApprove`, `waitMs`, how long one of
+ * SIA's commands may take, and `every`, the timer that `untilUnused` counts by, are for tests. Returns with the server `unused`, a promise: nobody asked for that long.
+ */
+export async function startServer({ beside = null, mayApprove = MAY_APPROVE, waitMs, every, ...config }) {
   const { home, stateDir } = config;
   const leaderDir = join(stateDir, "leader");
   mkdirSync(leaderDir, { recursive: true, mode: 0o700 });
@@ -164,6 +169,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   const key = randomBytes(32).toString("base64url"); // the server has it in memory only; AGENTS.md says who else keeps it
   let listenPort = 0;
   let exporter = null;
+  let use = null; // counts the time without a request that has the key, when the server ends by it
 
   /** What the console works with right now. The home is read again each time, so a project connected later is there. */
   function known() {
@@ -363,7 +369,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (body === undefined) return send(res, 400, { error: "The request is not valid JSON." });
     if (command) return commandApi(res, command[1] ?? command[2] ?? command[3], body);
     if (issues) return send(res, 200, await lists.list(known()));
-    if (whole) return send(res, 200, { ...(await state.answer(known(), Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }) });
+    if (whole) return send(res, 200, { ...(await state.answer(known(), Object(body))), ...(Array.isArray(body?.moves) && { became: ends.of(body.moves) }), ...(use && { endsUnused: true }) });
     if (change) return isRun(body?.run) ? send(res, 200, await changes(known(), body.run)) : send(res, 400, { error: "Name a Run, such as a-0012." });
     if (!card) return startTurn(res, body);
     return card[2] === "file" ? fileCard(res, card[1]) : discardCard(res, card[1]);
@@ -374,7 +380,8 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     if (req.headers.host === `localhost:${listenPort}` && path === "/") return res.writeHead(307, { ...HEADERS, Location: `http://127.0.0.1:${listenPort}/` }).end();
     if (allowedRequest({ method: req.method, host: req.headers.host, origin: req.headers.origin }, listenPort)) return send(res, 403, { error: "Only requests from this page on this computer are accepted." });
     const page = pageFile(path);
-    if (!page && !sameKey(req.headers[KEY_HEADER.toLowerCase()], key)) return send(res, 401, { error: NEEDS_LINK });
+    if (!page && !sameKey(req.headers[KEY_HEADER.toLowerCase()], key)) return send(res, 401, { error: config.untilUnused ? NEEDS_CLICK : NEEDS_LINK });
+    if (!page) use?.used();
     if (path.startsWith("/api/")) return api(req, res, path);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
     const file = page ?? (path === "/data/live.json" ? config.liveJson : null);
@@ -391,16 +398,20 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
       else res.end();
     });
   const server = http.createServer(onRequest);
-  listenPort = await listen(server, config.port);
+  listenPort = await listen(server, config.port, config.ports);
   if (config.exportSeconds > 0) exporter = startExporter({ home, out: config.liveJson, everyMs: config.exportSeconds * 1000, extraArgs: config.exportArgs, env });
+  const { promise: unused, resolve: nobodyCame } = Promise.withResolvers();
+  if (config.untilUnused) use = whenUnused(config.untilUnused, nobodyCame, every);
   let closing = null;
   return {
     port: listenPort,
+    unused,
     link: `http://127.0.0.1:${listenPort}/#key=${key}`,
     // The handler every request goes through (all checks included). Tests use it where connecting is not allowed.
     handle: onRequest,
     close: () =>
       (closing ??= Promise.all([
+        use?.stop(),
         exporter?.stop(),
         looks.stop(),
         new Promise((ok) => {
@@ -418,7 +429,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log(`SIA console: ${s.link}\nThe link is the key to the page: whoever has it can do there what you can, until the console stops.\nSIA home: ${options.home}\nIts chat is kept in ${options.stateDir}. Ctrl+C stops the console.`);
     if (options.unused) console.log(options.unused);
     if (options.port) console.log(`Port ${options.port} is the same at every start. If a program that SIA ran ever had a page of its own there in your browser, that page would get this link. Without --port each start has a new address.`);
-    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => s.close().then(() => process.exit(0)));
+    const end = () => s.close().then(() => process.exit(0));
+    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, end);
+    s.unused.then(() => {
+      console.log(`Nobody had the page open for ${options.untilUnused} minutes, so the console stopped.`);
+      end();
+    });
   } catch (e) {
     console.error(`Not started: ${e.message}`);
     process.exit(1);

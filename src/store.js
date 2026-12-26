@@ -8,6 +8,8 @@ import { after, find, issueOf, nameOf, sawOf, shows } from "./work.js";
 
 export const UNDO_MS = 9000;
 const READ_MS = 5000;
+/** After how long without a read a page says that it is there. Browsers let the timers of a page that nobody sees run about once a minute. */
+const STAY_MS = 60_000;
 /** How long SIA's records may take to show a move that was sent, and one that SIA may not have. */
 const SHOWN_MS = { sent: 60_000, unsure: 20_000 };
 const isOut = (move) => Object.hasOwn(SHOWN_MS, move.phase);
@@ -55,9 +57,11 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   let readAgain = false;
   let cancelRead = () => {};
   let cancelSend = () => {};
+  let cancelStay = () => {};
+  let endsUnused = false; // a click opened the page, and its server ends when nobody asks it any more
 
   function draw() {
-    const trouble = lost ? [{ what: "server", project: null, text: lost, since: asOf }, ...base.trouble] : base.trouble;
+    const trouble = lost ? [{ what: "server", project: null, text: lost, since: asOf, ...(endsUnused && { clicked: true }) }, ...base.trouble] : base.trouble;
     Object.assign(state, after({ ...base, trouble }, moves), { asOf });
     listeners.forEach((f) => queueMicrotask(() => f(state))); // a page that fails to draw must not keep a move from being sent
   }
@@ -73,7 +77,8 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
     const unheard = moves.filter(isUnheard).map((m) => m.sentAs);
     const heard = await hear("/api/desk", { body: { visit: visit(), have: tag, ...(unheard.length && { moves: unheard }) }, waits: true });
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
-    const { became = {}, ...said } = heard.said;
+    const { became = {}, endsUnused: ends = false, ...said } = heard.said;
+    endsUnused = ends;
     if (said.same) base = { ...base, now: said.now, here: said.here };
     else ({ tag, ...base } = said);
     [asOf, lost] = [now(), null];
@@ -116,8 +121,15 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
         return look();
       }
       if (isSeen || moves.some((m) => isOut(m) || isUnheard(m))) cancelRead = later(look, READ_MS);
+      stay();
     });
     return reading;
+  }
+
+  /** A page that nobody sees reads nothing. So that its server does not take it for closed, it asks for what costs nothing there. */
+  function stay() {
+    cancelStay();
+    if (endsUnused) cancelStay = later(() => hear("/api/export").then(stay), STAY_MS);
   }
 
   /** Says whether the person sees the page. Only then is it read again and again. */
