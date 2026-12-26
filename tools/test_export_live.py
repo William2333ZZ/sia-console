@@ -1188,7 +1188,7 @@ class HomeLines(ExportCase):
 
     def test_a_reason_in_other_words_that_quotes_the_command_is_not_told(self):
         argv, said = ["bash", "-c", "make test"], "The reason quotes the project's check command. In a terminal, sia status a-0001 shows it."
-        for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "Now The project's check (`old --pw x`) failed"):
+        for reason in ("Broken: bash -c make test gave 1: pw hunter", "It ran `bash -c 'make test'`: pw hunter", "It ran `make test`: pw hunter", "Now The project's check (`old --pw x`) failed"):
             self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], said, reason)
         for argv, reason in ((["make"], "SIA could not make a copy"), (["npm", "test"], "No npm testing here"), ([], "x"), ([""], "x"), ("make", "It did make a mess"), (None, "x"), ([3], "x")):
             self.assertEqual(self.checked(argv, {"event": "attempt_ended", "status": "failed", "reason": reason})["result"], reason)

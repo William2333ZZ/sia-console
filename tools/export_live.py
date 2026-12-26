@@ -334,7 +334,7 @@ def tellers(cfg):
     commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
                 for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
     secrets = exact(check_secrets(commands))
-    quotes = exact({q if " " in q else f"`{q}`" for argv in commands for q in (" ".join(argv), shlex.join(argv)) if q.strip()})
+    quotes = exact({q if " " in q else f"`{q}`" for argv in commands for q in (" ".join(argv), shlex.join(argv), *(argv[2:] if argv[1:2] == ["-c"] else ())) if q.strip()})
 
     def hide(text):
         return secrets.sub("…", str(text or ""))
