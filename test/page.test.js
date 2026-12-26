@@ -475,6 +475,24 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("a new step at a station comes without a reload, and moves neither what is below it, nor the scroll, nor the focus", async () => {
+    const sec = (ago) => Date.now() / 1000 - ago, step = (does, ago, ...about) => ({ does, about, at: sec(ago) });
+    const at_work = (now) => ({ items: [], at_work: [{ run: "a-0002", station: "Implement", now: { since: sec(1), todo: [{ text: "Fix the sort", state: "now" }], ...now } }] }), READ = step("reads", 200, "src/app.js");
+    const p = await open({ hash: "#/i/%232", size: [800, 420], lines: [line("default", ["my-app"])], runs: [run(2, 2, "running", { ended: null, stations: [{ station: "implement", start: new Date(Date.now() - 6e5).toISOString(), end: null }] })], sia: at_work({ steps: 1, going: [], last: [READ] }) });
+    await p.sees("1 at this station so far");
+    const stands = () => p.evaluate(`JSON.stringify([scrollY, document.activeElement.textContent, document.querySelector(".steps > .todo").getBoundingClientRect().top])`);
+    await p.evaluate(`(document.querySelector(".issue header a").focus(), scrollTo(0, 90))`);
+    const before = await stands();
+    assert.match(before, /^\[90,"my-app",/);
+    p.script(at_work({ steps: 3, going: [step("runs", 130, `Run the tests ${"of the list ".repeat(20)}`)], last: [READ, step("changes", 190, "src/list.js")] }));
+    await p.sees("Running: Run the tests of the list");
+    await p.sees("3 at this station so far");
+    assert.match((await p.says()).replace(/\s+/g, " "), /, for 2 min .*Changed src\/list\.js .*Read src\/app\.js/);
+    assert.equal(await stands(), before);
+    assert.deepEqual(p.calls(), [], "SIA was only asked");
+    assert.deepEqual(p.faults, []);
+  });
+
   it("nothing goes over the edge or is cut, at any width, in both looks", async () => {
     const p = await open({ ...LONG_NAMES, goal: GOAL, issues: [...LONG_NAMES.issues, OWN(12, "B1.0", `See to ${PATH}`), OWN(13, "B1.1", WORD), OWN(14, "B1.3", WORD)] });
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const look of ["light", "dark"]) {

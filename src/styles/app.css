@@ -235,12 +235,18 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .group .rows > li + li::before { content: none; }
 .group .row { padding-inline: 0; min-height: 1.75rem; padding-block: var(--s-xs); }
 .group .none { padding-bottom: 0; }
-.row.work { --passed: minmax(8.25rem, .8fr) minmax(0, .8fr) 7rem; display: grid; grid-template-columns: minmax(0, 1.2fr) var(--passed); } /* the station, what it does, and the time */
+.row.work { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(8.25rem, 1.6fr) 7rem; min-height: calc(2rem + 2 * var(--s-snug)); } /* the title, the station with what goes on there, which has its room also while that is not known, and the time */
 .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) minmax(0, 1fr) 7rem; }
 .row.work:not(.nosym) .way { display: none; }
 .way { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xxs) var(--s-sm); } /* a name that has no room beside the track stands under it */
 .way small { min-width: 0; overflow-wrap: anywhere; }
-.says { min-width: 0; }
+.where { min-width: 0; }
+.says { display: block; }
+.says:has(> :empty) { display: none; }
+/* What goes on now is one line whatever it says, so no row changes its height with it. The end of the line stays: how long that goes on. */
+.going { display: flex; }
+.going > span { flex: none; white-space: pre; }
+.going > :first-child, .last-steps li > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work .time { text-align: right; }
 [data-room=phone] .group { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-md) var(--s-lg); margin-bottom: var(--s-md); }
 [data-room=phone] .group > header { flex-wrap: wrap; gap: 0 var(--s-sm); }
@@ -248,14 +254,14 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .group > header h3 { flex: 1 0 100%; font: var(--t-ask); }
 [data-room=phone] .group .rows > li { padding: var(--s-sm) 0; }
 [data-room=phone] .row.work { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-xxs) var(--s-md); }
-[data-room=phone] .row.work > :is(.cell, .says, .state) { grid-column: 1 / -1; }
+[data-room=phone] .where { display: contents; }
+[data-room=phone] .row.work :is(.cell, .says, .state) { grid-column: 1 / -1; }
 [data-room=phone] .row.work .says { order: 1; }
 [data-room=phone] .row.work:not(.nosym) .way { display: flex; }
 [data-room=phone] .acts:has(> a:only-child) { display: none; }
 [data-room=phone] .suggested .acts { flex: 1 0 100%; }
 [data-room=phone] .suggested .btn.plain { margin-left: 0; }
 [data-room=phone] :is(.pop, #hits) kbd { display: none; }
-[data-room=phone] .says:has(> :empty) { display: none; }
 
 /* What SIA decided alone, and signed */
 .signed { padding: var(--s-sm) 0; }
@@ -291,7 +297,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .invite { max-width: 38rem; margin-top: var(--s-xs); color: var(--ink-2); }
 .invite > * + * { margin-top: var(--s-md); }
 @container (min-width: 60rem) {
-  .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) var(--passed); }
+  .row.work:not(.nosym) { grid-template-columns: var(--z-state) minmax(0, 1.2fr) minmax(8.25rem, 1.6fr) 7rem; }
   .row.work:not(.nosym) .way { display: flex; }
 }
 .under b { font-weight: 500; }
@@ -590,11 +596,11 @@ a.count:hover { background: linear-gradient(var(--fill-2) 0 0), var(--canvas); }
 .tried li { counter-increment: n; padding: var(--s-xs) 0; }
 .tried li::before { content: counter(n) "."; color: var(--ink-2); margin-right: var(--s-sm); }
 .tried li[value]::before { content: attr(value) "."; } /* the number that the text says */
-.steps li { display: flex; gap: var(--s-md); padding-bottom: var(--s-md); position: relative; }
-.steps li:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--z-icon) / 2 - .5px); top: calc(var(--z-icon) + var(--s-xs)); bottom: var(--s-xxs); width: 1px; background: var(--edge); }
-.steps li > div { min-width: 0; overflow-wrap: anywhere; }
+.steps > li { display: flex; gap: var(--s-md); padding-bottom: var(--s-md); position: relative; }
+.steps > li:not(:last-child)::before { content: ""; position: absolute; left: calc(var(--z-icon) / 2 - .5px); top: calc(var(--z-icon) + var(--s-xs)); bottom: var(--s-xxs); width: 1px; background: var(--edge); }
+.steps > li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .steps :is(h2, h3) { font: var(--t-strong); }
-.steps small { margin-left: var(--s-xs); }
+.steps :is(h2, h3) small { margin-left: var(--s-xs); }
 .steps small b { font-weight: 500; color: var(--ink); }
 .steps p { color: var(--ink-2); text-wrap: pretty; }
 .steps p.sent { display: flex; gap: var(--s-xs); }
@@ -602,11 +608,20 @@ a.count:hover { background: linear-gradient(var(--fill-2) 0 0), var(--canvas); }
 .steps .icon { color: var(--ink-2); }
 .steps .todo > div > :is(h2, h3) { font: var(--t-body); color: var(--ink-2); }
 .steps .done > .icon { color: var(--ok); }
-.steps .now p:last-child { color: var(--ink); }
+.steps .now p:last-child, .now-here > p { color: var(--ink); }
 .steps .now > .icon { color: var(--way); }
 .steps .held :is([class*=k-]) { color: var(--wait); }
 .steps .held .k-failed { color: var(--bad); }
 .steps.still .now > .icon { color: var(--ink-2); }
+/* What goes on at the station now, what is to do there, and the last steps */
+.now-here h3 { font: var(--t-small); font-weight: 500; margin: var(--s-md) 0 var(--s-xxs); }
+.plan li { display: flex; gap: var(--s-snug); padding: var(--s-xxs) 0; color: var(--ink-2); }
+.plan .now { color: var(--ink); }
+.plan .icon { width: .875rem; height: .875rem; margin-top: calc((1lh - .875rem) / 2); }
+.last-steps { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1lh; align-content: start; gap: var(--s-xxs); min-height: calc(var(--rows) * (1lh + var(--s-xxs))); color: var(--ink-2); }
+.last-steps li { display: flex; align-items: baseline; gap: var(--s-sm); }
+.last-steps small { flex: none; min-width: 3em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.last-steps .going-on { color: var(--ink); }
 .log li { padding: var(--s-snug) 0; }
 .log small { white-space: nowrap; }
 .files > li > div, .files summary { display: grid; grid-template-columns: .75rem auto minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-sm); padding-block: var(--s-xs); min-height: 0; }

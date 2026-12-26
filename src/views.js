@@ -2,7 +2,7 @@
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand } from "./parts.js";
+import { esc, inline, many, link, find, project, on, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand } from "./parts.js";
 import { kindOf, movesOf, may, brief, sameText, saysMore, settles, onward, decisionOn, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -253,14 +253,29 @@ function happenedAt(s, i, p, x, { held, isLast }) {
     x.state === "now" ? `<p>${inline(nowDoing(s, i))}</p>` : held ? `<p class="k-${kindOf(i)}">${stillThere}${time}.</p>` : passed && waited >= 1 ? `<p>It stood still for ${span(waited)}.</p>` : x.rounds.at(-1)?.out === "stopped" && i.state !== "done" ? "<p>Stopped here.</p>" : "",
     x.state === "todo" && isLast && (p.merges === "ask" || i.touches) ? "<p>Asks you first.</p>" : ""].join("");
 }
+const TO_DO = { done: ["done", "done", "done"], now: ["now", "working", "now"], later: ["todo", "none", "to come"] }, MOST_TO_DO = 7, LAST_STEPS = 5;
+/** What is to be done at this station, as the list of the station itself says it. Of a long one the part around the entry that it is at is in sight. */
+function planOf(ui, i, todo) {
+  const key = `plan${i.key}`, all = ui.open.has(key) || todo.length <= MOST_TO_DO + 1, first = Math.max(0, Math.min(todo.length - MOST_TO_DO, todo.findIndex((x) => x.state !== "done") - 1));
+  const rows = (all ? todo : todo.slice(first, first + MOST_TO_DO)).map(({ text, state }) => { const [kind, sign, says] = TO_DO[state]; return `<li class="${kind}">${icon(sign)}<span>${inline(text)}<span class="sr">, ${says}</span></span></li>`; });
+  return !todo.length ? "" : `<h3>Plan <small>${todo.filter((x) => x.state === "done").length} of ${todo.length} done</small></h3><ul class="plan">${rows.join("")}${all ? "" : `<li class="rest" data-key="rest">${button(`Show All ${todo.length}`, "open", { kind: "plain small", data: `data-open="${esc(key)}"` })}</li>`}</ul>`;
+}
+/** What goes on at the station that it is at. The steps have the same height however many there are, so that nothing below them moves when one comes. */
+function atWork(s, ui, i) {
+  const news = newsOf(s, i);
+  if (!news) return "";
+  const { steps, going, last, todo } = news, rows = [...last.map((x) => [x, true]), ...going.slice(1).map((x) => [x, false])].reverse().slice(0, LAST_STEPS), timed = rows.some(([x]) => x.at !== null);
+  return `<div class="now-here" data-key="now"><p>${goingOn(s, news, true)}</p>${planOf(ui, i, todo)}
+    ${steps ? `<h3>Last Steps <small>${steps} at this station so far</small></h3><ol class="last-steps" style="--rows:${LAST_STEPS}">${rows.map(([x, over]) => `<li class="${over ? "" : "going-on"}">${timed ? `<small>${x.at === null ? "" : clock(x.at)}</small>` : ""}<span>${stepSays(x, { over, room: true })}</span></li>`).join("")}</ol>` : ""}</div>`;
+}
 const AT = { done: ["done", "passed"], now: ["working", "now"], todo: ["none", "to come"] };
-/** The way of an issue through the stations of its Line. "" where nothing of it is on record. One in work has at least the station that it is at. */
-function stationsOf(s, i, p, h = "h3") {
+/** The way of an issue through the stations of its Line. "" where nothing of it is on record. One in work has at least the station that it is at, with `now`, what goes on there. */
+function stationsOf(s, i, p, h = "h3", now = "") {
   const known = wayOf(s, i), way = known.length ? known : i.state === "working" ? progress(s, i).map((x) => ({ ...x, rounds: [] })) : [];
   return !way.length ? "" : `<ol class="steps ${goesOn(s) ? "still" : ""}">${way.map((x, k) => {
     const held = i.state === "needs" && i.step !== null && k === Math.min(i.step, way.length - 1), lacks = known.length > 0 && x.state === "done" && !held && !x.rounds.length, [sign, says] = held ? [kindOf(i), "stands still"] : lacks ? ["none", "not on record"] : AT[x.state] ?? AT.todo;
     const time = lacks ? "not on record" : tookThere(s, i, x);
-    return `<li class="${held ? "held" : lacks ? "todo" : x.state}" data-key="s${k}" ${place(k, way.length)} ${x.state === "now" ? `aria-current="step"` : ""}>${icon(sign, held ? `k-${sign}` : "")}<div><${h}>${esc(x.name)}${lacks ? "" : `<span class="sr">, ${says}</span>`}${time ? ` <small>${time}</small>` : ""}</${h}>${happenedAt(s, i, p, x, { held, isLast: k === way.length - 1 })}</div></li>`; }).join("")}</ol>${i.step === null ? `<p class="note">At which station it stands now is not known.</p>` : ""}`;
+    return `<li class="${held ? "held" : lacks ? "todo" : x.state}" data-key="s${k}" ${place(k, way.length)} ${x.state === "now" ? `aria-current="step"` : ""}>${icon(sign, held ? `k-${sign}` : "")}<div><${h}>${esc(x.name)}${lacks ? "" : `<span class="sr">, ${says}</span>`}${time ? ` <small>${time}</small>` : ""}</${h}>${happenedAt(s, i, p, x, { held, isLast: k === way.length - 1 })}${x.state === "now" ? now : ""}</div></li>`; }).join("")}</ol>${i.step === null ? `<p class="note">At which station it stands now is not known.</p>` : ""}`;
 }
 const onLine = (l, name = esc(l.name)) => (l.id ? `<a href="#/line/${esc(l.id)}">${name}</a>` : name);
 const itsWay = (s, i, p) => sec("Its Way Through the Line", stationsOf(s, i, p), { note: onLine(lineOf(s, i)) });
@@ -314,8 +329,8 @@ function failed(s, ui, i, p) {
     side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${files(i)}${past(s, i, !q.tried?.length && !way)}` };
 }
 function inWork(s, ui, i, p) {
-  const l = lineOf(s, i), way = stationsOf(s, i, p, "h2");
-  return { head: way || `<p class="none">SIA’s data does not say which station it is at.</p>`,
+  const l = lineOf(s, i), now = atWork(s, ui, i), way = stationsOf(s, i, p, "h2", now);
+  return { head: `${way || `<p class="none">SIA’s data does not say which station it is at.</p>`}${way && i.step !== null ? "" : now}`,
     side: `${timing(s, i) ? verdict("queued", "", timing(s, i), `<p>${i.since === null ? "" : `Started ${ago(s, i.since)}.`} ${l.usual ? `On ${onLine(l, esc(lineName(l)))}, an issue usually takes ${span(l.usual)}.` : l.id ? `It is on ${onLine(l, esc(lineName(l)))}.` : ""}</p>`) : ""}${i.touches || mergesSay(p) ? verdict("review", "", "At the end", `<p>${i.touches ? `It touches ${esc(i.touches)}, so it waits for you.` : mergesSay(p)}</p>`) : ""}${treeNote(s, i)}`, tail: `${asked(ui, i)}${files(i)}${past(s, i, !way)}` };
 }
 function finished(s, ui, i, p) {

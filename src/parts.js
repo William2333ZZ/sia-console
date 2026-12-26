@@ -3,6 +3,7 @@ import { NEED_WORDS, STATE_WORDS, sawOf, stepsOf, progress, doingNow, since } fr
 import { kindOf, movesOf, decidedOn, decisionOn, wayBack, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
+import { patternOf, said } from "./now.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -92,6 +93,15 @@ export const track = (s, i) => { const steps = progress(s, i); return !steps.len
 export const nowDoing = (s, i) => (goesOn(s) ? "Stands still" : doingNow(s, i));
 /** Where the station is named already, only what is said of this very issue is worth its place. */
 export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNow(s, i).does ? "" : x; };
+/** What goes on at the station that it is at. null: not known, or it stands still there. */
+export const newsOf = (s, i) => (i.state !== "working" || reports(s, i) ? null : s.here[i.key] ?? null);
+/** A step in words. Where there is `room`, with more of its names, and with the pattern of a search as it was written. */
+export const stepSays = (x, { over = false, room = false } = {}) => `${inline(said(x, { over, most: room ? 3 : 1 }))}${room && patternOf(x) ? ` <code>${esc(patternOf(x))}</code>` : ""}`;
+/** What goes on there in one line: the step that began first, how many go on beside it, and for how long. The end is never cut. Without `room` it says no time under a minute. */
+export function goingOn(s, { going: [first, ...others], since: still }, room = false) {
+  const at = first ? first.at : still, long = room || since(s, at) !== "now" ? age(s, at) : "";
+  return `<span class="going"><span>${first ? stepSays(first, { room }) : "Thinking"}</span><span>${others.length ? ` and ${others.length} more` : ""}${long && `${first ? "," : ""} for ${long}`}</span></span>`;
+}
 /** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. Once it is here for
  *  longer than usual, how long that still goes on is not known, and only those after it are left to count. */
 export function timing(s, i) {
@@ -158,7 +168,7 @@ export const moveSays = (i) => ({ failed: `This did not reach SIA: ${i.move?.why
 export const attrs = (i) => { const id = esc(i.key); return `data-row data-issue="${id}" data-saw="${esc(sawOf(i))}" data-key="${id}" data-glide="${id}"`; };
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
 export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
-  <span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name || (stepsOf(s, i).length ? "Not known" : ""))}</small></span><span class="says"><small>${inline(reports(s, i))}</small></span><small class="time">${timing(s, i)}</small></li>`;
+  <span class="where"><span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name || (stepsOf(s, i).length ? "Not known" : ""))}</small></span><span class="says"><small>${newsOf(s, i) ? goingOn(s, newsOf(s, i)) : inline(reports(s, i))}</small></span></span><small class="time">${timing(s, i)}</small></li>`;
 const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.says ?? i.from.why) || NO_REASON);
 /** `under` is the state that the heading above the row already says. Then the row says its own only when it is another one. */
 export function issueRow(s, i, { under: said = null, name = false } = {}) {
