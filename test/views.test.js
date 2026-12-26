@@ -9,7 +9,7 @@ import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, issue, question, mayStart, review, failed, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -34,6 +34,7 @@ function sound(html, where = "") {
   return html;
 }
 const ROOMS = ["mac", "pad", "phone"];
+const PLAN = [{ text: "Write the failing test", state: "done" }, { text: "Fix the sort", state: "now" }, { text: "Say what changed", state: "later" }];
 /** The view at this address, checked on every width. Returns its words on a Mac. */
 function at(s, hash, more = {}) {
   const drawn = ROOMS.map((room) => sound(shell(s, uiOf(hash, { room, here: hash.startsWith("#/i/") ? hash.slice(4) : null, ...more })), `${hash} on a ${room}`));
@@ -44,13 +45,14 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) at(s, hash);
 });
 
 test("text of others is text: nothing in it becomes a part of the page", () => {
   const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, i = { title: bad, ask: bad, unsure: bad, from: { who: "other", why: bad, run: null, issue: null, name: bad }, log: [{ at: NOW, who: null, text: bad, kind: "step" }], files: [{ path: bad, kind: "new" }], touches: bad, waitsFor: bad };
   const s = stateOf({
+    here: { "#5": news({ going: [step("searches", 2, bad), step("runs", 1, bad)], last: ["reads", "changes", "runs", "waits", "searches"].map((does) => step(does, 3, bad)), todo: [{ text: bad, state: "now" }] }) },
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, i), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, i), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
@@ -658,7 +660,8 @@ test("the finder has Lines too, and who types the name of one gets it first", ()
 
 test("no agent, no reviewer and no program stands in a text, but the programs once in SIA's menu", () => {
   const names = /\b(agents?|reviewers?|keeper|Cursor|Claude|Codex|OpenCode)\b/i;
-  for (const s of [stateOf(), floor([working(2, on("website"))], []), empty()]) for (const hash of VIEWS) assert.doesNotMatch(at(s, hash).says, names, hash);
+  const busy = stateOf({ here: { "#5": news({ going: [step("other", 1, "Agent")], last: [step("guide", 2, "claude-code"), step("other", 3, "Codex")] }) } });
+  for (const s of [stateOf(), busy, floor([working(2, on("website"))], []), empty()]) for (const hash of VIEWS) assert.doesNotMatch(at(s, hash).says, names, hash);
   for (const sheet of ["ask", "finder", "help", "connect", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
   const menu = words(over.POPS.app(stateOf(), uiOf()));
   assert.match(menu, /Runs on Cursor, 40% of its plan used, renews 18:00 Runs on Claude Code/);
@@ -741,6 +744,47 @@ test("an issue in work shows its stations, what happens at the one it is at, and
   assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\..*For 8 min Started 8 min ago\. On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
+});
+
+test("Today says in one line what goes on at each station, and nothing where nothing is known", () => {
+  const row = (here, i = {}) => /<li class="row work.*?<\/li>/s.exec(at(stateOf({ here, issues: [working(5, i), queued(6)] }), "#/").html)[0], says = (here, i) => words(row(here, i)), plain = "Title 5 Implement For 8 min";
+  const goes = (more) => says({ "#5": news(more) }).slice("Title 5 Implement ".length, -"For 8 min".length).trim();
+  assert.deepEqual([says({}), says({ "#6": news() })], [plain, plain]);
+  assert.equal(goes(), "Running: Run the tests · 2 min");
+  assert.equal(goes({ going: [step("reads", 0, "src/app.js", "src/list.js")] }), "Reading src/app.js and 1 more", "no time under a minute");
+  assert.equal(goes({ going: [step("runs", 6, "Run the tests"), step("runs", 1, "Check the style"), step("reads", 0, "a.js")] }), "Running: Run the tests and 2 more · 6 min", "the one that began first");
+  assert.deepEqual([goes({ going: [], since: min(4) }), goes({ going: [], since: null }), goes({ going: [step("reads", null, "a.js")] })], ["Thinking for 4 min", "Thinking", "Reading a.js"]);
+  assert.doesNotMatch(row({ "#5": news({ todo: PLAN }) }), /aria-live|role="status"|Write the failing test/);
+});
+
+test("an issue at work: what goes on at its station, how far its plan is, and the last steps, the newest first", () => {
+  const { html, says } = at(stateOf({ here: { "#5": news({ todo: PLAN, last: [step("guide", 9, "tdd"), step("reads", 7, "src/app.js", "src/list.js"), step("searches", 6, "roundsAt\\(|usualFor"), step("changes", 4, "src/list.js")] }) } }), "#/i/#5");
+  assert.match(says, /Implement, now 8 min Is at Implement Running: Run the tests · 2 min Plan 1 of 3 done Write the failing test, done Fix the sort, now Say what changed, to come Last Steps 41 at this station so far 11:56 Changed src\/list\.js 11:54 Looked for “roundsAt” and “usualFor” roundsAt\\\(\|usualFor 11:53 Read src\/app\.js and src\/list\.js 11:51 Read the instructions Review, to come/);
+  assert.doesNotMatch(html.split('data-key="now"')[1].split("Review")[0], /aria-live|role="status"/, "no step is read out");
+  assert.doesNotMatch(at(stateOf(), "#/i/#5").says, /Plan|Last Steps/);
+});
+
+test("an issue at work: what else goes on stands above what is over, without a time that nobody knows, and no list that is not kept", () => {
+  const of = (more) => inMain(at(stateOf({ here: { "#5": news(more) } }), "#/i/#5").html);
+  assert.match(of({ going: [step("runs", 3, "Run the tests"), step("reads", 0, "a.js")], last: [step("runs", 5, "Check the style")] }), /Running: Run the tests and 1 more · 3 min Last Steps 41 at this station so far 12:00 Reading a\.js 11:55 Ran: Check the style Review/);
+  assert.match(of({ going: [], since: null, last: [step("runs", null)] }), /Is at Implement Thinking Last Steps 41 at this station so far Ran a command Review/);
+  assert.match(of({ steps: 0, going: [], since: min(1), last: [], todo: PLAN }), /Thinking for 1 min Plan 1 of 3 done .* Say what changed, to come Review/);
+  assert.match(inMain(at(stateOf({ here: { "#5": news() }, issues: [working(5, { line: "none", since: null })], work: [] }), "#/i/#5").html), /does not say which station it is at\..*Running: Run the tests/);
+});
+
+test("of a long plan the part around the entry that it is at is in sight, and all of it with one click", () => {
+  const todo = Array.from({ length: 20 }, (_, k) => ({ text: `Entry ${k + 1}.`, state: k < 11 ? "done" : k === 11 ? "now" : "later" })), s = stateOf({ here: { "#5": news({ todo }) } });
+  const shown = (more) => at(s, "#/i/#5", more).says.match(/Entry \d+/g).map((x) => Number(x.slice(6)));
+  assert.deepEqual(shown(), [11, 12, 13, 14, 15, 16, 17]);
+  assert.match(at(s, "#/i/#5").says, /Plan 11 of 20 done .* Show All 20/);
+  assert.equal(shown({ open: new Set(["plan#5"]) }).length, 20);
+});
+
+test("only an issue that is in work and moves has news of its station", () => {
+  const here = Object.fromEntries(Array.from({ length: 11 }, (_, k) => [`#${k + 1}`, news({ todo: PLAN })]));
+  for (const n of [1, 2, 3, 4, 6, 7, 8, 9, 10, 11]) assert.doesNotMatch(at(stateOf({ here }), `#/i/#${n}`).says, /Running: Run the tests|Last Steps/, `#${n}`);
+  const still = stateOf({ here, settings: { ...stateOf().settings, stopped: { why: "The plan of Cursor is used up.", until: "18:00" } } });
+  for (const hash of ["#/", "#/i/#5"]) assert.doesNotMatch(at(still, hash).says, /Running: Run the tests|Last Steps/, hash);
 });
 
 test("very long texts fold or step down, and are never cut where somebody decides", () => {

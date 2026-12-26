@@ -2,20 +2,11 @@
 // agent wrote in a question can look like another item.
 import { createHash } from "node:crypto";
 import { OLD_SIA } from "../src/waiting.js";
+import { fits, listOf, maybe, number, oneOf, some, text, textOrNull, texts, yesOrNo } from "./shape.js";
 import { runSia } from "./sia.js";
 
 const REFUSED_BY_OLD_SIA = /unrecognized arguments: --json$/;
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const text = (v) => typeof v === "string";
-const textOrNull = (v) => v === null || text(v);
-const number = (v) => Number.isSafeInteger(v) && v >= 0;
-const maybe = (is) => (v) => v === undefined || is(v);
-const listOf = (shape) => (v) => Array.isArray(v) && v.every((x) => fits(x, shape));
-const fits = (v, shape) => isObj(v) && Object.entries(shape).every(([key, is]) => is(v[key]));
-
-const yesOrNo = (v) => typeof v === "boolean", texts = (v) => Array.isArray(v) && v.every(text);
-const oneOf = (...all) => (v) => all.includes(v), some = (is) => (v) => is(v) && v.length > 0;
 /** One line of an Order, by the words in it that stay, go out or come in. One that may fold has only words that stay, and only an empty line has an empty piece. */
 const pieces = some(listOf({ how: oneOf("stays", "out", "in"), text: (v) => text(v) && !/[\r\n]/.test(v) }));
 const line = (v) => fits(v, { far: yesOrNo, pieces }) && (!v.far || v.pieces.every((x) => x.how === "stays")) && (v.pieces.length === 1 || v.pieces.every((x) => x.text));

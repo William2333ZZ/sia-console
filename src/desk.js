@@ -51,10 +51,11 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   home    { local, places, about, goalRepo } as readHome gives them, with `command`, what a person types where a text says `sia`,
  *           and `setup`, why no command can run yet
  *   pause   { since, why } while the person's own pause lasts, or null
+ *   doing   { at, runs }, what goes on in each Run at work, and when SIA was asked for that (server/doing.js)
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {} }, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, list(live?.orders));
@@ -95,6 +96,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
     issues: out,
+    here: hereOf(doing, issueOf),
     decided: list(facts?.alone).map((d) => decisionOf(d, { ofOrder, projectOf, nameOf })),
     settings: settingsOf(vm, live, pause, visit),
     home: { command: home.command ?? null, setup: home.setup ?? null, local: home.local ?? null, viewOnly: null },
@@ -113,6 +115,12 @@ function workOf({ live, vm, runs, lines, issueOf }) {
   });
   return out.length || !vm.gap ? out.sort((a, b) => a.from - b.from) : null;
 }
+
+/** What goes on now, by the key of the issue. What SIA said before the issue came to its station is about the one before. */
+const hereOf = ({ at, runs }, issueOf) => Object.fromEntries(Object.entries(runs).flatMap(([run, news]) => {
+  const issue = issueOf(run);
+  return issue?.state === "working" && at >= issue.stepSince ? [[issue.key, news]] : [];
+}));
 
 /** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */
 const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?.groups ?? null, conditions: goal?.conditions?.map(({ by_a_run, ...c }) => ({ ...c, byRun: by_a_run })) ?? null });

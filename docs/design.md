@@ -8,7 +8,7 @@ is made of, and the formats it depends on. The rules are in `AGENTS.md`, the loo
 ```text
 SIA home ──(read only)──> tools/export_live.py ──> live.json ─┐
    ^  ├──(read only)──> tools/worktrees.py ───────────────────┤
-   │  └──> sia inbox --json, gh ──────────────────────────────┴─> server/ ──> /api/desk ──> page (src/)
+   │  └──> sia inbox --json, sia status --json, gh ───────────┴─> server/ ──> /api/desk ──> page (src/)
    │                                                                                          │
    └── bin/sia, gh <── server/ <── a move, checked twice ─────────────────────────────────────┘
 ```
@@ -431,8 +431,9 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 
 ## The whole as one state
 
-`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything that the page shows. The answer has a `tag`. A page that sends it back as `have` hears only `{"same": true, "now": …}` as long as nothing else
-changed: the server still reads the records, and a large state is neither sent nor drawn again. `desk()` in `src/desk.js` makes it of the answers above and is pure;
+`POST /api/desk` with `{"visit": 1797220800000}`, when the person looked last, answers with everything that the page shows. The answer has a `tag`. A page that sends it back as `have` hears only `{"same": true, "now": …, "here": …}` as long as nothing else
+changed: the server still reads the records, and a large state is neither sent nor drawn again. `here` is [what goes on now](#what-goes-on-now). It
+changes every few seconds, so the `tag` does not stand for it. `desk()` in `src/desk.js` makes it of the answers above and is pure;
 `server/desk.js` gathers them. The answer waits for neither GitHub nor the folders of the projects: these are looked at beside it, one project after the other and at
 most every 30 seconds, and the state has what the last look saw.
 
@@ -499,6 +500,13 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "log": [{ "at": 0, "who": "sia", "text": "…", "kind": "state" }]          // kind: state | step | review | question. who: you | sia |
                                         // other. null: what happened at a station, and where nobody wrote down who it was
   }],
+  "here": { "#4": {                     // what goes on now at the station of an issue in work, by its key. One of which nothing is known is not in it
+    "steps": 41,                        // that began at this station so far
+    "going": [{ "does": "runs", "about": ["Run the tests"], "at": 0 }],       // under way, the oldest first. []: it thinks
+    "last": [{ "does": "reads", "about": ["src/app.js"], "at": null }],       // over, the newest at the end, at most eight. at: when it began
+                                        // does: reads | changes | searches | runs | waits | guide | other. about: files, what a command is for, or a pattern
+    "since": 0,                         // since when nothing is under way. It says nothing while `going` has a step
+    "todo": [{ "text": "Fix the sort", "state": "now" }] } },       // the station's own list. state: done | now | later. []: it keeps none
   "lines": [{ "id": "default", "name": "…", "what": null, "usual": 12, "unsure": null,   // usual: minutes; null under five Runs
     "steps": [{ "id": "check", "name": "Check", "does": "…",        // its stations
       "usual": 1.5, "long": 4,          // minutes that a first time at it takes, and that nine in ten do not go over ("The Lines"). null
@@ -560,6 +568,21 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
 - **The findings of a review**, which SIA files as one issue: `1. `, the finding, its text, an empty line, `2. ` and so on. `title` is the
   first finding and how many more there are. What they are called together is on GitHub.
+
+### What goes on now
+
+`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes about half a second, so it is asked beside the
+answer to a page: at most every ten seconds, and only while a page asks and a Run is at work. The page reads every five seconds, so it has a new step
+after about 15 at the latest.
+
+- What was heard more than 30 seconds ago is not shown. A page that is opened after a while has nothing at first, and the news with its next read.
+- What SIA said before the issue came to its station is about the station before, and is left out. So is all of it for an issue that waits or is over.
+- A SIA that does not know the option ends with 2. It is asked again when another Kernel answers for the home. The page then says nothing about it.
+- An answer with another shape is no news. A `does` that the console does not know is `other`.
+- `src/now.js` has the words. The subject of `guide` and `other` is the name of a skill or of a tool, which means nothing to a reader, so it is not said.
+- A search says the words of three letters or more that its pattern has, or which files it is after: `roundsAt\(|usualFor` is "Looking for “roundsAt” and
+  “usualFor”", and `**/*.test.js` is "Looking for files like *.test.js". One with nothing to read is "Looking through the files". On the page of the
+  issue the pattern follows as it was written, where the words do not say all of it.
 
 ## Moves
 
@@ -639,6 +662,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/buttons.js` | Every move and command: its words, its key, where it is offered |
 | `src/change.js` | What changes in an Order |
 | `src/parts.js` | Rows, buttons, times, texts that SIA wrote |
+| `src/now.js` | [What goes on now](#what-goes-on-now), in words |
 | `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
 | `src/kept.js`, `src/leader.js`, `src/read-only.js` | What the browser keeps, the talk with the leader, a server that only shows |
 

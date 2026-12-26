@@ -81,6 +81,15 @@ test("one at work: its station, since when, and what it changed so far", () => {
   assert.deepEqual([by(stateOf({ issues: [issue(5)], approvals: approve(5), live }), "#5").files, by(stateOf({ issues: [issue(5)] }), "#5").files], [null, []], "nobody looked yet, and nothing began");
 });
 
+test("what goes on now stands under the key of its issue, and only for one that is in work and was at this station when SIA was asked", () => {
+  const live = liveOf({ runs: [run(1, "#1", "running", ["implement 11:00 11:40", "review 11:40"]), run(2, "#2", "waiting", ["implement 11:00 11:10", "wait 11:10"]), run(3, "#3", "running", ["implement 11:20"]), run(4, "#4", "succeeded", ["implement 9:00 9:10"])] });
+  const news = (steps) => ({ steps, going: [], last: [], since: null, todo: [] }), runs = { "a-0001": news(1), "a-0002": news(2), "a-0003": news(3), "a-0004": news(4), "a-0009": news(9) };
+  const here = (doing) => stateOf({ issues: [issue(1), issue(2), issue(3), issue(4)], approvals: approve(1, 2, 3, 4), live, inbox: { items: [item(14, { run: "a-0002", order: "#2" })] }, doing }).here;
+  assert.deepEqual(here({ at: ms("11:59"), runs }), { "#1": news(1), "#3": news(3) });
+  assert.deepEqual(here({ at: ms("11:30"), runs }), { "#3": news(3) }, "#1 was at the station before then");
+  assert.deepEqual(here(undefined), {});
+});
+
 test("at a station that SIA runs itself, and one that stands still for a while without needing the person", () => {
   const one = (r) => by(stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [r] }) }), "#5");
   assert.deepEqual(pick(one(run(5, "#5", "running", ["implement 11:00 11:20", "check 11:20"])), "step", "doing"), { step: 2, doing: null });

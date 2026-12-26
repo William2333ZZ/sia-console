@@ -22,7 +22,7 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
   let clock = 1_000_000;
   let timers = [];
   let version = 1;
-  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
+  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
   const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
   async function ask(url, { body, ...how } = {}) {
     if (page.down) throw new TypeError("fetch failed");
@@ -31,7 +31,7 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
       if (page.error) return answer(500, { error: page.error });
       const tag = `v${version}`;
       const became = body.moves && { became: Object.fromEntries(body.moves.filter((name) => name in page.became).map((name) => [name, page.became[name]])) };
-      const said = answer(200, { ...(body.have === tag ? { same: true, now: clock } : { ...page.sia, now: clock, tag }), ...became });
+      const said = answer(200, { ...(body.have === tag ? { same: true, now: clock, here: page.sia.here } : { ...page.sia, now: clock, tag }), ...became });
       await page.slow;
       return said;
     }
