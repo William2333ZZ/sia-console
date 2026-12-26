@@ -10,7 +10,7 @@ export const onGitHub = (s) => s.home?.local === false;
 const meant = (text, t = text.trim()) => (isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
 
 /** The start with a project, or with none yet. What was answered for another one does not come along. */
-export const begin = (target = "") => ({ target, gave: { name: "", check: "", same: false }, at: "choose", said: null });
+export const begin = (target = "") => ({ target, gave: { name: "", check: "", same: false }, at: "choose", said: null, tried: null });
 /** What the server is asked with. */
 export const given = ({ target, gave }) => ({ target: meant(target), name: gave.name.trim(), check: gave.check.trim(), same: gave.same });
 /** SIA said this: it asks for something, or refuses what it was given for that, or says why not and the person chooses again, or it has a plan. */
@@ -24,7 +24,7 @@ export const another = (c) => ({ ...c, said: { ...c.said, needs: "name" } });
 /** Whether SIA works on it already, so that there is nothing to do. */
 export const isDone = ({ said }) => Boolean(said?.connected) && !said.steps.some((x) => x.change);
 /** Whether the page can do no more for it, so that the next one begins anew. */
-export const isOver = (c) => isDone(c) || ["public", "terminal"].includes(c.said?.needs);
+export const isOver = (c) => isDone(c) || c.at === "tries" || ["public", "terminal"].includes(c.said?.needs);
 
 const MOST = 30;
 const other = () => button("Choose Another", "connectOther");
@@ -60,11 +60,13 @@ function choose(s, ui, c) {
 
 const looks = (s, ui, c) => [`${which(c)}${waits("SIA looks at your project…", isFolder(c.target) ? "Your computer may ask whether this folder may be read. Say yes there." : "For a repository on GitHub this can take some seconds.")}`, other()];
 
+const open = ({ said: { name } }, kind = "solid") => button(`Open ${esc(name)}`, "connectOpen", { kind });
+const checkField = (c) => field("connectCheck", c.gave.check, "The command that runs its tests", "npm test", "SIA merges nothing until this command passes.");
 const says = (c) => (c.said.says ? `<p>${inline(c.said.says)}</p>` : "");
 /** What SIA says above a field: what it asks for, or why what the person gave does not do. */
 const about = (c) => (c.at === "refuses" ? refused(c) : says(c));
 const ASKS = {
-  check: (s, c) => [`${about(c)}${field("connectCheck", c.gave.check, "The command that runs its tests", "npm test", "SIA merges nothing until this command passes.")}`, goOn("Continue", !c.gave.check.trim())],
+  check: (s, c) => [`${about(c)}${checkField(c)}`, goOn("Continue", !c.gave.check.trim())],
   name: (s, c) => [`${about(c)}${field("connectName", c.gave.name, "Another name for this project", "my-app-2")}`, goOn("Continue", !c.gave.name.trim())],
   same: (s, c) => [`${says(c)}<div class="choices"><button type="button" class="choice no" data-do="connectSame"><b>It Is the Same Project</b></button><button type="button" class="choice no" data-do="connectAnother"><b>It Is Another Project</b><small>Then it needs a name of its own.</small></button></div>`, ""],
   commit: (s, c) => [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
@@ -85,12 +87,22 @@ function plan(s, ui, c) {
   const will = steps.filter((x) => x.change), so = steps.filter((x) => !x.change && !x.note), back = will.filter((x) => x.undo), going = c.at === "connects";
   const gave = Object.keys(REWRITES).filter((needs) => c.gave[needs]).map((needs) => button(REWRITES[needs], "connectRewrite", { kind: "plain", data: `data-needs="${needs}"` })).join("");
   return [`${which(c)}<section class="will" data-key="plan">${isDone(c) ? "<p>SIA works on this project already. There is nothing to connect.</p>" : `<h3>What SIA Will Do</h3>${all(will)}${gave && !going ? `<div class="acts">${gave}</div>` : ""}`}${steps.filter((x) => x.note).map((x) => note(x.text)).join("")}</section>
-    ${so.length ? disclose("connectSo", "What Is So Already", so.length, all(so)) : ""}${back.length ? disclose("connectBack", "How to Take It Back", "", all(back, (x) => x.undo.replace(/^Undo: /, ""))) : ""}${going ? waits(`SIA connects ${esc(name)}…`) : ""}`,
-  going ? button("Connecting…", "connectNow", { kind: "solid", data: "disabled" }) : `${other()}${isDone(c) ? button(`Open ${esc(name)}`, "connectOpen", { kind: "solid" }) : button("Connect", "connectNow", { kind: "solid" })}`];
+    ${so.length ? disclose("connectSo", "What Is So Already", so.length, all(so)) : ""}${back.length ? disclose("connectBack", "How to Take It Back", "", all(back, (x) => x.undo.replace(/^Undo: /, ""))) : ""}${going ? waits(`SIA ${c.tried ? "changes" : "connects"} ${esc(name)}…`) : ""}`,
+  going ? button(c.tried ? "Changing…" : "Connecting…", "connectNow", { kind: "solid", data: "disabled" }) : `${other()}${isDone(c) ? open(c) : button(c.tried ? "Change It" : "Connect", "connectNow", { kind: "solid" })}`];
+}
+
+/** The project is connected, and SIA tries its tests once. Nobody has to wait for that. When they do not pass, the command can be changed here. */
+function tries(s, ui, c) {
+  const name = esc(c.said.name), { check } = c.tried ?? given(c), what = check ? `<code>${esc(check)}</code>` : "its tests", tells = (text) => `<p role="status">${name} is connected${text}</p>`;
+  if (!c.tried) return [`${which(c)}${tells(".")}${waits(`SIA now tries ${what} once on its copy.`, "This uses none of your plan. You do not have to wait for it.")}`, open(c)];
+  const { passed, says } = c.tried;
+  if (passed) return [`${which(c)}${tells(", and its tests pass.")}`, open(c)];
+  if (passed === null) return [`${which(c)}${tells(". Not known yet whether its tests pass.")}<p>${inline(says)}</p>`, open(c)];
+  return [`${which(c)}${tells(", but its tests did not pass.")}${refused({ said: { says } })}${checkField(c)}`, `${open(c, "")}${goOn("Continue", !c.gave.check.trim() || c.gave.check.trim() === check)}`];
 }
 
 /** What stands in the sheet, and its buttons. */
 export function connecting(s, ui) {
-  const c = ui.connect ?? begin(), [inside, foot] = { choose, looks, asks, refuses: asks, plan, connects: plan }[c.at](s, ui, c);
+  const c = ui.connect ?? begin(), [inside, foot] = { choose, looks, asks, refuses: asks, plan, connects: plan, tries }[c.at](s, ui, c);
   return [`<div class="connect" data-key="at${c.at}${c.said?.needs ?? ""}">${inside}${wrong(ui, "connect")}</div>`, foot];
 }

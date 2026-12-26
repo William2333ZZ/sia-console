@@ -22,7 +22,11 @@ async function begin({ sia = {}, ...more } = {}) {
   return Object.assign(p, {
     does: (script) => p.script({ items: [], ...script }),
     projects: () => JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects ?? {},
-    looked: () => p.asked("project").map((a) => a.replace("project onboard ", "")),
+    looked: () => p.asked("project").filter((a) => a.startsWith("project onboard ")).map((a) => a.replace("project onboard ", "")),
+    tried: () => p.asked("project").filter((a) => /^project try .*--json$/.test(a)),
+    notice: () => p.evaluate(`(document.querySelector("#notice")?.innerText ?? "").replace(/\\s+/g, " ").trim()`),
+    /** The sheet is gone, and the page under it stands. */
+    shut: async () => { await p.key("Escape"); await p.until(`!document.querySelector("dialog")`); },
     field: () => p.evaluate(`document.querySelector("#connectfield").value`),
     /** What stands in the sheet in place of what stood in its field. */
     rewrite: async (text) => { await p.until(`document.activeElement.id === "connectfield"`); await p.evaluate(`document.activeElement.select()`); await p.goOn(600); await p.type(text); },
@@ -48,8 +52,8 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.projects(), {}, "nothing changes before the click");
     await p.evaluate(`{ window.titles = new Set(); new MutationObserver(() => titles.add(document.querySelector("h1")?.innerText)).observe(document.body, { childList: true, subtree: true, characterData: true }); }`);
     await p.click("[data-do=connectNow]");
+    await p.click("text=Open my-app");
     await at(p, "#/p/my-app");
-    await p.sees("my-app is connected");
     await p.until(`!document.querySelector("dialog") && document.activeElement.innerText === "my-app"`);
     assert.deepEqual((await p.evaluate("[...titles]")).filter((t) => t !== "my-app" && t !== "Which project should SIA work on?" && t !== "Today"), [], "its page never stands there without the project");
     assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`, `${FOLDER} --check=npm test --json --dry-run`, `${FOLDER} --check=npm test --json --dry-run`, `${FOLDER} --check=npm test --json`]);
@@ -189,7 +193,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await wait(300);
     assert.deepEqual([p.looked().length, p.projects()], [2, {}]);
     await press();
-    await at(p, "#/p/my-app");
+    await p.sees("my-app is connected");
   });
 
   await it("when SIA would do something else by the click, the page shows that, and connects at the next one", async () => {
@@ -204,6 +208,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("777777777777");
     assert.deepEqual(p.projects(), {});
     await p.click("[data-do=connectNow]");
+    await p.click("text=Open my-app");
     await at(p, "#/p/my-app");
   });
 
@@ -235,6 +240,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.write("make");
     await p.key("Enter");
     await p.click("[data-do=connectNow]");
+    await p.click("text=Open app-2");
     await at(p, "#/p/app-2");
     assert.equal(p.looked().at(-1), `${FOLDER} --name=app-2 --check=make --json`);
     assert.deepEqual(Object.keys(p.projects()), ["my-app", "app-2"]);
@@ -401,6 +407,77 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("What SIA Will Do");
     for (const fold of ["What Is So Already", "How to Take It Back"]) await p.click(`text=${fold}`);
     await fits("plan");
+    p.does({ tries: { ["x".repeat(300)]: { passed: false, says: `Its last lines:\n    ${"y".repeat(300)}` } } });
+    await p.click("[data-do=connectNow]");
+    await p.sees("did not pass");
+    await fits("tries");
+  });
+
+  await it("once a project is connected SIA tries its tests: nobody has to wait for it, and what came of it is said once", async () => {
+    const p = await begin({ sia: { tries: { "npm test": { passed: true, takes: 6000 } } } });
+    await p.plan("npm test");
+    await p.click("[data-do=connectNow]");
+    await p.sees("my-app is connected. SIA now tries npm test once on its copy. This uses none of your plan. You do not have to wait for it.");
+    await p.click("text=Open my-app");
+    await at(p, "#/p/my-app");
+    assert.doesNotMatch(await p.says(), /The tests of my-app/, "it goes on");
+    await p.sees("The tests of my-app pass");
+    assert.deepEqual([p.tried(), await p.evaluate(`document.querySelectorAll("[data-do=connectChange]").length`), p.faults], [["project try my-app --json"], 0, []]);
+  });
+
+  await it("tests that did not pass: what SIA says, the command to change, its plan, Change It, and one more try", async () => {
+    const p = await begin({ sia: { tries: { "npm tset": { passed: false, says: "It did not pass: exit code 1. Its last lines:\n    Unknown command: tset" }, "npm test": { passed: true, takes: 3000 } } } });
+    await p.plan("npm tset");
+    await p.click("[data-do=connectNow]");
+    await p.sees("my-app is connected, but its tests did not pass.");
+    assert.match(await p.evaluate(`document.querySelector("dialog [role=alert]").innerText`), /Its last lines:\n\s*Unknown command: tset/);
+    assert.equal(await p.field(), "npm tset");
+    assert.equal(await p.evaluate(`document.querySelector("dialog [data-do=connectLook]").disabled`), true, "the same command is no change");
+    await p.rewrite("npm test");
+    await p.key("Enter");
+    await p.sees("What SIA Will Do");
+    assert.deepEqual(p.projects()["my-app"].check, ["npm", "tset"], "nothing changes before the click");
+    await p.click("text=Change It");
+    await p.sees("my-app is connected. SIA now tries npm test once");
+    await p.sees("my-app is connected, and its tests pass.");
+    assert.deepEqual([p.looked().at(-1), p.tried().length, p.projects()["my-app"].check], [`${FOLDER} --check=npm test --json`, 2, ["npm", "test"]]);
+    await p.click("text=Open my-app");
+    await p.sees("What do you want from my-app?");
+    assert.doesNotMatch(await p.says(), /Change the Command/);
+  });
+
+  await it("who left before the tests were through hears that they did not pass, and changes the command from the project's page", async () => {
+    const p = await begin({ sia: { tries: { make: { passed: false, says: "No rule to make a target.", takes: 6000 } } } });
+    await p.plan();
+    await p.click("[data-do=connectNow]");
+    await p.click("text=Open my-app");
+    await p.sees("The tests of my-app did not pass");
+    await p.sees("They did not pass when SIA tried them");
+    await p.click("text=Change the Command…");
+    await p.sees("No rule to make a target.");
+    await p.rewrite("make all");
+    await p.shut();
+    await p.click("text=Change the Command…");
+    assert.equal(await p.field(), "make all", "closing the sheet loses nothing");
+    await p.shut();
+    await p.evaluate("window.old = true; location.reload()");
+    await p.until(`!window.old && document.querySelector("h1")?.innerText === "my-app"`);
+    assert.doesNotMatch(await p.says(), /did not pass|Change the Command/, "nothing of it is kept");
+  });
+
+  await it("where nobody knows whether the tests pass, the page says that and why, and an older SIA is not asked", async () => {
+    const p = await begin({ sia: { tries: { make: { passed: null, says: "The program that keeps the tests apart did not start." } } } });
+    await p.plan();
+    await p.click("[data-do=connectNow]");
+    await p.sees("my-app is connected. Not known yet whether its tests pass. The program that keeps the tests apart did not start.");
+    assert.equal(await p.evaluate(`document.querySelectorAll("dialog input").length`), 0);
+    const old = await begin({ sia: { oldTry: true } });
+    await old.plan();
+    await old.click("[data-do=connectNow]");
+    await at(old, "#/p/my-app");
+    await old.until(`!document.querySelector("dialog")`);
+    assert.deepEqual([await old.notice(), old.tried()], ["my-app is connected", []]);
+    assert.doesNotMatch(await old.says(), /tests/);
   });
 
   await it("closing the sheet loses nothing", async () => {

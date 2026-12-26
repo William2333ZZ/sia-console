@@ -214,6 +214,27 @@ test("the plan says what SIA changes, what is so already and how to take it back
   assert.equal(heard(FOLDER, SAID({ needs: "same", steps: WILL })).at, "asks", "a question comes before a plan");
 });
 
+test("while SIA tries the tests, and after that, the sheet says that the project is connected and what is known of its tests", () => {
+  const c = { ...heard({ ...FOLDER, gave: { name: "", check: "npm test", same: false } }, SAID({ connected: true, steps: WILL })), at: "tries" }, then = (tried, check = "npm test") => connectAt({ ...c, gave: { ...c.gave, check }, tried: { check: "npm test", says: "", ...tried } });
+  assert.match(connectAt(c).says, /my-app is connected\. SIA now tries npm test once on its copy\. This uses none of your plan\. You do not have to wait for it\. Open my-app$/);
+  assert.match(connectAt({ ...c, gave: { ...c.gave, check: "" } }).says, /SIA now tries its tests once on its copy\./, "SIA knew the command, and the page did not");
+  assert.match(then({ passed: true }).says, /my-app is connected, and its tests pass\. Open my-app$/);
+  const unknown = then({ passed: null, says: "They take longer." });
+  assert.match(unknown.says, /my-app is connected\. Not known yet whether its tests pass\. They take longer\. Open my-app$/);
+  assert.doesNotMatch(unknown.html, /role="alert"/, "nothing went wrong");
+  const no = then({ passed: false, says: "Exit code 1." });
+  assert.match(no.html, /but its tests did not pass\..*role="alert".*Exit code 1\..*<input[^>]* value="npm test"/s);
+  assert.deepEqual([no.off, then({ passed: false }, " npm test ").off, then({ passed: false }, "").off, then({ passed: false }, "make").off], [["Continue"], ["Continue"], ["Continue"], []]);
+  const change = (at) => connectAt({ ...c, at, tried: { check: "npm tset", passed: false, says: "" } });
+  assert.deepEqual([change("plan").solid, change("connects").off, change("connects").says.includes("SIA changes my-app…")], [["Change It"], ["Changing…"], true]);
+});
+
+test("the page of a project whose tests did not pass leads to its command, and that of another one does not", () => {
+  const s = stateOf({ projects: [project("my-app"), project("shop")] }), of = (id) => at(s, `#/p/${id}`, { failing: new Map([["my-app", {}]]) }).html;
+  assert.match(of("my-app"), /data-do="connectChange"[^>]* data-name="my-app"/);
+  assert.doesNotMatch(of("shop"), /connectChange/);
+});
+
 test("what cannot be done says why, keeps what was given, and leads to another one", () => {
   const c = unheard({ ...FOLDER, gave: { name: "x", check: "make", same: true } }, "It has no commit yet"), { says, solid } = connectAt(c);
   assert.match(says, /My App \/Users\/ann\/My App It has no commit yet Try Again Choose Another…$/);

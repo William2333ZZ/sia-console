@@ -58,7 +58,7 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    approves nothing, and SIA itself refuses it after an emergency stop.
 4. **"Connect a Project…"** ([how](docs/design.md#connecting-a-project)): `onboard()` in `src/waiting.js` has the command, and
    `server/connect.js` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
-   writes in a public repository is never given here.
+   writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
   on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console

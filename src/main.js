@@ -38,7 +38,8 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, connect: null, repositories: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, connect: null, failing: new Map(), repositories: null, undos: [], redos: [],
+  // `failing`: where the sheet stands for a connected project whose tests did not pass, by its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
@@ -607,6 +608,7 @@ const DO = {
   connect: () => { if (!ui.connect || isOver(ui.connect)) ui.connect = begin(); if (onGitHub(s)) readRepositories(); open("connect"); },
   connectFolder: () => connectFolder(), connectNow: () => connectNow(), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
+  connectChange: (e) => { const { name } = e.dataset, c = ui.connect; if (!(c?.tried && c.said?.name === name)) ui.connect = ui.failing.get(name); open("connect"); },
   connectOpen: () => { const { name } = ui.connect.said; ui.connect = null; shut(); go(`#/p/${name}`); },
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
@@ -631,19 +633,32 @@ async function connectLook(c) {
   if (ui.connect === of) connectAt(said ? saidOf(of, said) : unheard(of, why));
 }
 async function connectNow() {
-  const of = { ...ui.connect, at: "connects" }, { name, steps } = of.said;
+  const of = { ...ui.connect, at: "connects" }, { name, steps } = of.said, is = of.tried ? "changed" : "connected";
   connectAt(of);
-  const { said, error, unsure } = await answerTo("/api/connect", { ...given(of), steps });
+  const { said, error, unsure, tries } = await answerTo("/api/connect", { ...given(of), steps });
+  const next = said ? saidOf(of, said) : { ...of, at: "plan" }, there = isDone(next); // another page was faster
+  if (!error) { ui.failing.delete(name); await store.seen(true); }
+  const mine = ui.connect === of, shown = mine && ui.dialog === "connect";
   if (error) {
-    const next = said ? saidOf(of, said) : { ...of, at: "plan" }, there = isDone(next); // another page was faster
-    connectAt(next, there || said?.says ? "" : unsure ? `${error} Whether the project is connected is not known.` : error);
-    if (ui.dialog !== "connect") say(there ? `SIA works on ${name} already` : unsure ? `Whether ${name} is connected is not known` : `${name} is not connected`, { more: there ? "" : error });
+    if (mine) connectAt(next, there || said?.says ? "" : unsure ? `${error} Whether the project is ${is} is not known.` : error);
+    if (!shown) say(there ? `SIA works on ${name} already` : unsure ? `Whether ${name} is ${is} is not known` : `${name} is not ${is}`, { more: there ? "" : error });
     return;
   }
-  await store.seen(true);
-  ui.connect = null;
-  if (ui.dialog === "connect") { shut(); go(`#/p/${said.name}`); }
-  say(`${said.name} is connected`);
+  const now = tries ? { ...of, at: "tries", said, tried: null } : null;
+  if (mine && now) connectAt(now); else if (mine) ui.connect = null;
+  if (shown && !now) { shut(); go(`#/p/${name}`); }
+  if (!shown || !now) say(`${name} is ${is}`);
+  if (now) connectTry(now);
+}
+/** SIA tries the tests of a project that it works on since just now. Where the sheet does not show that any more, a notice says what came of it. */
+async function connectTry(of) {
+  const { name } = of.said, { passed = null, says, error } = await answerTo("/api/connect/try", { name }), next = { ...of, tried: { check: given(of).check, passed, says: says ?? error } };
+  const shown = ui.connect === of && ui.dialog === "connect", no = passed === false;
+  if (no) ui.failing.set(name, next);
+  if (shown) ui.connect = next;
+  else say(passed ? `The tests of ${name} pass` : no ? `The tests of ${name} did not pass` : `Not known yet whether the tests of ${name} pass`, { more: no ? "SIA merges nothing until they do. You can change the command on the page of the project." : says ?? error });
+  draw();
+  if (shown && no) toStart($("sheet").querySelector("dialog"));
 }
 async function connectFolder() {
   const of = ui.connect;

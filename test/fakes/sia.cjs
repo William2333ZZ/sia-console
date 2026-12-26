@@ -18,7 +18,9 @@
 // everyone may read there. `onboard.head` is the commit that its steps name, `onboard.behind` adds the note that SIA's copy is another one, `onboard.why`
 // is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead.
 // `oldOnboard: true` is a SIA from before --json.
-// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
+// `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
+// Without that the tests pass at once. `oldTry: true` is a SIA from before it.
+// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -118,6 +120,13 @@ else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) 
   const [said, code] = onboard(rest.slice(1));
   process.stdout.write(`${JSON.stringify(said)}\n`);
   process.exitCode = code;
+} else if (cmd === "project" && rest[0] === "try" && s.oldTry) fail("usage: sia project [-h] {list,add,onboard} ...\nsia project: error: argument project_action: invalid choice: 'try'", 2);
+else if (cmd === "project" && rest[0] === "try" && rest[1] === "--help") process.stdout.write("usage: sia project try [-h] [--json] name\n");
+else if (cmd === "project" && rest[0] === "try" && rest.length === 3 && rest[2] === "--json") {
+  const project = JSON.parse(fs.readFileSync(path.join(argv[1], "kernel/config.json"), "utf8")).projects?.[rest[1]], answer = s.tries?.[project?.check.join(" ")] ?? { passed: true };
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.takes ?? 0);
+  process.stdout.write(typeof answer === "string" ? answer : `${JSON.stringify({ passed: answer.passed, says: answer.says ?? "" })}\n`);
+  process.exitCode = !project ? 2 : answer.passed ? 0 : 1;
 } else if (cmd === "answer" && rest.length === 2) handle("answered");
 else if (cmd === "accept" && (rest.length === 1 || rest.length === 2)) handle("approved");
 else if (cmd === "reject" && rest.length === 2) handle("not approved");

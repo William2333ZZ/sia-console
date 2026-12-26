@@ -108,8 +108,8 @@ test("where the issues are on GitHub only owner/name is a project", async () => 
 test("Connect does what the page showed: SIA is asked again right before, and then connects the project", async () => {
   const s = await boot(), { said } = await s.post("look", GIVEN);
   const { status, ...done } = await s.post("", { ...GIVEN, steps: said.steps });
-  assert.deepEqual([status, done.said.connected, done.error], [200, true, undefined]);
-  assert.deepEqual(asked().map((a) => a.slice(4)), [["--json", "--dry-run"], ["--json", "--dry-run"], ["--json"]]);
+  assert.deepEqual([status, done.said.connected, done.error, done.tries], [200, true, undefined, true]);
+  assert.deepEqual(asked().map((a) => a.slice(4)), [["--json", "--dry-run"], ["--json", "--dry-run"], ["--json"], []]);
   assert.deepEqual(Object.keys(s.projects()), ["my-app"]);
   assert.ok((await s.desk()).projects.some((p) => p.id === "my-app"), "the page has it at once");
 });
@@ -143,7 +143,7 @@ test("why it did not work is said in SIA's words, and what is not known is not c
   assert.deepEqual([r.status, r.said, r.error], [502, undefined, "OSError: broken."]);
   sia({ delayMs: { project: 3000 } });
   r = await s.post("look", GIVEN);
-  assert.deepEqual([r.status, r.error, r.unsure], [504, "sia project did not finish in 1.5 seconds.", undefined], "to look changes nothing, whatever became of it");
+  assert.deepEqual([r.status, r.error, r.unsure], [504, "SIA did not answer in time.", undefined], "to look changes nothing, whatever became of it");
 });
 
 test("a SIA that is stopped while it connects, or says nothing that can be read, leaves it unknown", async () => {
@@ -166,6 +166,35 @@ test("SIA looks at one project at a time, and an answer to a question does not w
   const paused = await request(s.port, { method: "POST", path: "/api/pause", body: { paused: true }, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
   assert.deepEqual([paused.status, asked().map((a) => a[1])], [200, ["/p/a"]]);
   assert.deepEqual((await both).map((r) => r.said.name), ["a", "b"]);
+});
+
+test("the tests of a connected project are tried once, and what came of it is said in SIA's words", async () => {
+  const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"] } } }, more: { waitMs: 1500 } }), go = async (answer) => { sia({ tries: { make: answer } }); const { status, passed, says, error } = await s.post("try", { name: "my-app" }); return [status, passed, says, error]; };
+  assert.deepEqual(await go({ passed: true }), [200, true, "", undefined]);
+  assert.deepEqual(asked(), [["try", "my-app", "--json"]]);
+  assert.deepEqual(await go({ passed: false, says: "Exit code 2. Its last lines:\n    no rule" }), [200, false, "Exit code 2. Its last lines:\n    no rule", undefined], "SIA ends with 1 then");
+  assert.deepEqual(await go({ passed: null, says: "The sandbox did not start." }), [200, null, "The sandbox did not start.", undefined]);
+  assert.deepEqual(await go({ passed: true, takes: 4000 }), [200, null, "The tests take longer than 5 minutes. The first issue will show whether they pass.", undefined]);
+  assert.deepEqual(await go("Traceback"), [502, undefined, undefined, "Traceback."]);
+});
+
+test("only a project of the home is tried, and an older SIA is not asked for it", async () => {
+  const s = await boot();
+  for (const name of [undefined, "", "my-app", "sia", "--help", ["my-app"]]) assert.equal((await s.post("try", { name })).status, 409, String(name));
+  assert.deepEqual(asked(), []);
+  sia({ oldTry: true });
+  const { said } = await s.post("look", GIVEN), done = await s.post("", { ...GIVEN, steps: said.steps });
+  assert.deepEqual([done.status, done.said.connected, done.tries], [200, true, false]);
+});
+
+test("a try does not keep the next project waiting", async () => {
+  sia({ tries: { make: { passed: true, takes: 3000 } } });
+  const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"] } } } });
+  let over = false;
+  const trying = s.post("try", { name: "my-app" }).then(() => (over = true));
+  await soon(() => asked().length === 1);
+  assert.deepEqual([(await s.post("look", GIVEN)).status, over], [200, false]);
+  await trying;
 });
 
 test("a click opens the computer's own window for a folder, one at a time, and Cancel gives none", async () => {

@@ -66,6 +66,7 @@ const DATA = [
   ["POST", "/api/connect/folder", {}],
   ["POST", "/api/connect/repositories", {}],
   ["POST", "/api/connect/look", { target: "/p/planted", check: "true" }],
+  ["POST", "/api/connect/try", { name: "planted" }],
   ["POST", "/api/connect", { target: "/p/planted", check: "true", steps: [] }],
 ];
 

@@ -60,7 +60,7 @@ textarea::placeholder, input::placeholder { color: var(--ink-2); opacity: 1; }
 .typed { display: flex; align-items: flex-start; gap: var(--s-sm); margin-top: var(--s-sm); padding: var(--s-xs) var(--s-xs) var(--s-xs) var(--s-md); border-radius: var(--r-sm); background: var(--fill); color: var(--ink); }
 .typed code { white-space: pre-wrap; flex: 1; min-width: 0; padding-block: calc((var(--z-control) - 1rem) / 2); overflow-wrap: anywhere; user-select: all; }
 .typed .btn { flex: none; background: var(--knob); box-shadow: inset 0 0 0 1px var(--hairline); }
-.wrong { display: flex; gap: var(--s-sm); margin-top: var(--s-sm); }
+.wrong { display: flex; gap: var(--s-sm); margin-top: var(--s-sm); overflow-wrap: anywhere; }
 .wrong .icon { color: var(--bad); margin-top: 1px; }
 .wrong.care .icon { color: var(--wait); }
 
@@ -735,6 +735,7 @@ dialog::backdrop { background: var(--veil); }
 .will h3 { font: var(--t-section); margin-bottom: var(--s-sm); }
 .connect :is(p, li) { white-space: pre-line; } /* what SIA says keeps its lines */
 .will .note { margin-top: var(--s-sm); }
+.will .acts { margin-top: var(--s-md); }
 .connect .fold + .fold { margin-top: 0; }
 .connect .fold[open] { padding-bottom: var(--s-sm); }
 .connect .fold li { color: var(--ink-2); }

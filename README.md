@@ -64,7 +64,8 @@ advises nothing, and then there is no such button.
 
 **Connect a Project…**, on the empty page and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
 keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
-changes nothing before you click "Connect". An older SIA cannot do that from here. The page then shows the command to type.
+changes nothing before you click "Connect". After that it tries your tests once, which uses none of your plan, and says whether they
+pass. An older SIA cannot connect a project from here. The page then shows the command to type.
 
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you

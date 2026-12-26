@@ -374,6 +374,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     repositories,
     look: (body) => atProjects(() => projects.look(known(), body)),
     connect: (body) => atProjects(() => projects.connect(known(), body)),
+    try: (body) => projects.tryTests(known(), body), // it can take minutes, and the next project does not wait for it
   };
 
   const looks = worktreeLooks({ home, env });
@@ -394,7 +395,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
     const issues = path === "/api/issues";
     const whole = path === "/api/desk";
     const change = path === "/api/changes";
-    const connects = /^\/api\/(connect)(?:\/(folder|repositories|look))?$/.exec(path);
+    const connects = /^\/api\/(connect)(?:\/(folder|repositories|look|try))?$/.exec(path);
     if (path !== "/api/chat" && !card && !command && !issues && !whole && !change && !connects) return send(res, 404, { error: "No such endpoint." });
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) return send(res, 415, { error: "The request must be JSON." });

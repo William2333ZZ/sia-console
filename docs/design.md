@@ -776,12 +776,24 @@ It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboar
 `server/connect.js` reads the answer. An older SIA ends with 2 and prints no object. For that one the console itself says
 `needs: "terminal"`, and the page shows the command to type.
 
+Once a project is connected, SIA can try its tests once, on its own copy and without the plan:
+
+```
+sia project try <name> --json
+
+{ "passed": true,                       // null: nobody knows
+  "says": "…" }                         // why not, in SIA's words, or ""
+```
+
+An older SIA does not know that command. The server sees it by `sia project try --help`, and the page then says nothing about tests.
+
 | Request | Body | Answer |
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.js`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the connected and the archived ones and the one that holds SIA's own issues |
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said }`, SIA's object. It runs with `--dry-run` and changes nothing |
-| `/api/connect` | the same with `steps` | `{ said }` once the project is connected |
+| `/api/connect` | the same with `steps` | `{ said, tries }` once the project is connected. `tries`: SIA can try its tests |
+| `/api/connect/try` | `{ name }` | `{ passed, says }`. Only for a project of the home. After five minutes the server ends it, and `passed` is null |
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
   is connected: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
@@ -790,18 +802,19 @@ It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboar
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
   nothing is connected (409), and the page gets the new steps.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
-  commands of [the moves](#moves) do not wait for either.
+  commands of [the moves](#moves) do not wait for either, and nothing waits for a try.
 - After a window that did not open, `home.chooser` is false until the server starts again.
 - SIA gets a minute to look and five to connect. When it takes longer, the answer is 504, and whether the project is connected is not known.
 
-The page has one value for where this stands, `ui.connect`, and no flag beside it:
+The page has one value for where this stands, `ui.connect`, and no flag beside it. Nothing of it is kept on disk:
 
 ```js
 null | {
   target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
   gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
-  at: "plan",                                       // choose | looks | asks | refuses | plan | connects
-  said: null | { … } }                              // SIA's object for exactly this target and these answers
+  at: "plan",                                       // choose | looks | asks | refuses | plan | connects | tries
+  said: null | { … },                               // SIA's object for exactly this target and these answers
+  tried: null | { check, passed, says } }           // what came of the tests with this command, once SIA tried them
 ```
 
 `src/connect.js` has the steps from one value to the next and what each one looks like.
@@ -815,8 +828,11 @@ null | {
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
 - `needs: "public"` has no button. The page shows the whole command with `--public`, and the person types it.
 - Closing the sheet loses nothing. The next project begins anew once SIA works on this one, or only a terminal can go on.
-- After "Connect" the page reads the home again and opens the project's own page. A person who closed the sheet by then stays where they
-  are, and the notice says what became of it.
+- After "Connect" the page reads the home again and stands at `tries`: `tried` is null while SIA tries the tests. "Open my-app" is there at
+  once. Whoever left the sheet hears by a notice what became of it. With a SIA that cannot try them the project's own page opens instead.
+- When the tests did not pass, the field with the command stands there. A changed one goes the same way, by `looks` and `plan`, keeps
+  `tried` until it is changed, and is tried again. Its button is "Change It". `ui.failing` keeps the last such value for each project, so its
+  own page leads back there with "Change the Command…". A new load of the page forgets it.
 
 ## The page
 
