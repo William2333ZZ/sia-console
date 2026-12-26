@@ -599,11 +599,11 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 
 ### What goes on now
 
-`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked beside
-the answer to a page, and only while a page asks: at most every ten seconds while a Run is at work, and once a minute while none is. The page reads every
-five seconds, so it has a new step after about 15 at the latest.
+`server/doing.js` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked once
+when the server starts, and then beside the answer to a page, only while a page asks: at most every ten seconds while a Run is at work, and once a minute
+while none is. The page reads every five seconds, so it has a new step after about 15 at the latest.
 
-- What was heard more than 30 seconds ago is not shown. A page that is opened after a while has nothing at first, and the news with its next read.
+- What was heard more than 30 seconds ago is not shown. A page that is opened long after the server started has nothing at first, and the news with its next read.
 - What SIA said before the issue came to its station is about the station before, and is left out. So is all of it for an issue that waits or is over.
 - A SIA that does not know the option ends with 2. It is asked again when another Kernel answers for the home. The page then says nothing about it.
 - An answer with another shape is no news. A `does` that the console does not know is `other`.
@@ -622,6 +622,9 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
    "settled_by": "sia project public my-app yes" }]     // what the person types to end it. "": SIA tries again by itself
 ```
 
+- **The page has it before it shows what waits.** The first answer of the server waits for the first word of SIA, three seconds at most
+  (`server/desk.js`). A card that came later would push every row down while a person aims at one. Until SIA said something, which projects they are is not
+  known (`closed` of `server/doing.js` is null), and the page says nothing of it.
 - **It holds until SIA says otherwise.** An answer that did not come changes nothing about it. A SIA without the list says nothing, and the page is as it
   would be without this.
 - **`settledBy` is only shown.** With it the person says that everyone may read what SIA writes there, so no click runs it. It begins with `sia`, or the

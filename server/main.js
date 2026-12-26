@@ -402,6 +402,7 @@ export async function startServer({ beside = null, mayApprove = MAY_APPROVE, wai
   if (config.exportSeconds > 0) exporter = startExporter({ home, out: config.liveJson, everyMs: config.exportSeconds * 1000, extraArgs: config.exportArgs, env });
   const { promise: unused, resolve: nobodyCame } = Promise.withResolvers();
   if (config.untilUnused) use = whenUnused(config.untilUnused, nobodyCame, every);
+  state.start(known());
   let closing = null;
   return {
     port: listenPort,

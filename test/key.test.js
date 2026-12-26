@@ -104,7 +104,8 @@ test("through a proxy that forwards to this computer, an agent gets the empty pa
       assert.match(JSON.parse(r.text).error, /^This page opens only with its link\. The link is in the terminal where the page was started\. You can also run the same command again/);
     }
   assert.equal((await ask(s.port, { method: "GET", path: `/data/live.json?key=${key}`, headers })).status, 401);
-  for (const file of ["sia-calls.jsonl", "claude-calls.jsonl", "gh-calls.jsonl"]) assert.ok(!existsSync(join(BIN, file)), `${file}: something ran`);
+  const ran = (file) => (existsSync(join(BIN, file)) ? readFileSync(join(BIN, file), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.join(" ")) : []);
+  assert.deepEqual([...ran("claude-calls.jsonl"), ...ran("gh-calls.jsonl"), ...ran("sia-calls.jsonl").filter((c) => !/^--home \S+ status --json$/.test(c))], [], "something ran, and it is not what the server asks by itself when it starts");
   assert.deepEqual((await request(s.port, { path: "/api/chat" })).json().messages, []);
 });
 

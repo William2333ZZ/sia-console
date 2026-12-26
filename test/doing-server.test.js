@@ -21,9 +21,10 @@ function reader() {
   put(bin, "#!/bin/sh\n");
   chmodSync(bin, 0o755);
   let clock = 100, release;
-  const read = doingReader({ home: root, env: {}, now: () => clock * 1000, run: ({ args }) => new Promise((ok, fail) => { asked.push(args.join(" ")); release = { ok, fail }; }) });
+  const { start, read } = doingReader({ home: root, env: {}, now: () => clock * 1000, run: ({ args }) => new Promise((ok, fail) => { asked.push(args.join(" ")); release = { ok, fail }; }) });
   return {
     asked,
+    start: ({ setup = null } = {}) => start({ sia: bin, setup }),
     read: ({ live = LIVE, setup = null } = {}) => read({ sia: bin, setup }, live),
     says: (out) => (release.ok(out), settled()),
     fails: (code) => (release.fail(Object.assign(new Error("it failed"), { code })), settled()),
@@ -34,10 +35,26 @@ function reader() {
 
 test("it waits for nobody: what was heard last is there at once, and the next answer is there for the next read", async () => {
   const r = reader();
-  assert.deepEqual(r.read(), { at: null, runs: {}, closed: [] });
+  assert.deepEqual(r.read(), { at: null, runs: {}, closed: null }, "which projects are closed is not known, and that is not none");
   await r.says(answer());
   assert.deepEqual(r.read(), { at: 100_000, runs: { "a-0001": { steps: 3, going: [{ does: "reads", about: ["src/app.js"], at: 1_000_250 }], last: [], since: null, todo: [] } }, closed: [] });
   assert.deepEqual(r.asked, ["status --json"]);
+});
+
+test("at the start it asks before anybody reads, and tells when that is over: also when it cannot ask, and when that goes wrong", async () => {
+  const r = reader();
+  let over = false;
+  r.start().then(() => (over = true));
+  await settled();
+  r.read();
+  assert.deepEqual([r.asked, over], [["status --json"], false]);
+  await r.says(answer(null, { closed_projects: [PUBLIC] }));
+  assert.deepEqual([over, r.read().closed, r.asked.length], [true, CLOSED, 1]);
+  await reader().start({ setup: { text: "It lacks a folder." } });
+  const broken = reader(), end = broken.start();
+  await broken.fails(1);
+  await end;
+  assert.equal(broken.read().closed, null);
 });
 
 test("while a Run is at work it asks at most every ten seconds, and never twice at once", async () => {
@@ -171,6 +188,6 @@ test("an answer that it cannot read is no news", async () => {
     const r = reader();
     r.read();
     await r.says(out);
-    assert.deepEqual(r.read(), { at: null, runs: {}, closed: [] }, out);
+    assert.deepEqual(r.read(), { at: null, runs: {}, closed: null }, out);
   }
 });

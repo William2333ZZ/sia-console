@@ -56,14 +56,14 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: [] }, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null }, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, list(live?.orders));
   const titles = new Map(all.map(({ issue }) => [issue.order, issue.title]));
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
-  const closedOf = (project) => doing.closed.find((c) => c.name === project) ?? null;
+  const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? null;
   const open = new Set(inbox.items ?? []);
   const shown = all.map(({ project, issue }) => {
     const item = [...open].find((it) => isAbout(it, issue.order, issue.run?.id));
