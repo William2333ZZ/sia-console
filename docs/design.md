@@ -8,13 +8,14 @@ is made of, and the formats it depends on. The rules are in `AGENTS.md`, the loo
 ```text
 SIA home ──(read only)──> tools/export_live.py ──> live.json ─┐
    ^  ├──(read only)──> tools/worktrees.py ───────────────────┤
-   │  └──> sia inbox --json, sia status --json, gh ───────────┴─> server/ ──> /api/desk ──> page (src/)
+   │  └──> sia inbox, status and changes --json, gh ──────────┴─> server/ ──> /api/desk ──> page (src/)
    │                                                                                          │
    └── bin/sia, gh <── server/ <── a move, checked twice ─────────────────────────────────────┘
 ```
 
 `server/main.js` serves the page and the API. Every `exportSeconds` it runs the exporter, one round at a time; `GET /api/export` says
-how the last round went. The page asks for [the whole as one state](#the-whole-as-one-state) every five seconds while it is seen.
+how the last round went. The page asks for [the whole as one state](#the-whole-as-one-state) every five seconds while it is seen, and for
+[what a finished change holds](#what-a-finished-change-holds) when a person looks at that issue.
 
 ## The key and the address
 
@@ -491,6 +492,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "rank": null, "tries": 1,           // rank: the place in the order in which SIA takes them
     "files": [{ "path": "…", "kind": "changed", "plus": null, "minus": null, "what": null, "diff": null }],
     "filesWhole": true,                 // files: of one at work, from the last look. null: not known
+    "changedBy": null,                  // the Run whose change the page can ask for. Only of an issue whose change was delivered, or waits as a
+                                        // pull request for the person
     "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
@@ -584,6 +587,29 @@ after about 15 at the latest.
   “usualFor”", and `**/*.test.js` is "Looking for files like *.test.js". One with nothing to read is "Looking through the files". On the page of the
   issue the pattern follows as it was written, where the words do not say all of it.
 
+### What a finished change holds
+
+The state names the Run (`changedBy`), and `POST /api/changes` with `{"run": "a-0034"}` tells what it changed. `server/changes.js` asks
+`sia changes a-0034 --json`, which has git compare the Run's work with what it started from. That takes up to about a second, and an answer can have
+300 KB. So the page asks when a person looks at that issue, and never for a list. A page for others asks for nothing.
+
+```jsonc
+{ "files": [{ "path": "src/app.py", "how": "changed",       // how: new | changed | deleted
+    "plus": 3, "minus": 5, "diff": "@@ -1,4 +1,5 @@\n…",   // null: the file is not text
+    "cut": false }],                                        // true: the diff ends early. plus and minus count all of it
+  "more": 0,                                                // files that are not in the list. SIA names 100 at most
+  "why": null }                                             // why there is nothing to show, in a sentence or two
+```
+
+- `files` is `[]` when SIA has no change to show, and null when nobody could find out. With `why` null as well, this SIA does not know the command.
+- **Once for each Run.** The change of a finished Run stays the same, so the server keeps it, for the last 50 Runs that somebody asked for. Pages that
+  ask at the same time wait for one answer. A reason is not kept: SIA may have the change an hour later.
+- A SIA that does not know the command ends with 2 and other words. It is asked again when another Kernel answers for the home.
+- The page keeps the changes of 20 Runs, and asks again for one that came to nothing when the person comes back to the issue.
+- The request takes a Run and not an issue. An issue can get another Run, and then what is kept for it would be wrong.
+- `src/files.js` takes the diff apart. A line is drawn only in a file that is open, because the page is made again every few seconds. A line that tells of
+  the kind of a file, such as `new mode 100755`, is said in words. What nobody can see in a line or a name gets its name, as in the text of an Order.
+
 ## Moves
 
 A move is something that a person does with an issue. `src/moves.js` has what each one sends, `siaCommand()` in `src/waiting.js` the one
@@ -661,6 +687,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/over.js` | What lies over a view: sheets, menus, cards |
 | `src/buttons.js` | Every move and command: its words, its key, where it is offered |
 | `src/change.js` | What changes in an Order |
+| `src/files.js` | [What a finished change holds](#what-a-finished-change-holds): its files and their lines |
 | `src/parts.js` | Rows, buttons, times, texts that SIA wrote |
 | `src/now.js` | [What goes on now](#what-goes-on-now), in words |
 | `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
