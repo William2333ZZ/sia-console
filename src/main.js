@@ -29,6 +29,7 @@ const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () 
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
   open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, undos: [], redos: [],
+  changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
@@ -100,7 +101,10 @@ addEventListener("hashchange", () => { takeKey(); const h = where(); if (trail.a
 function hold() {
   const a = document.activeElement, field = /INPUT|TEXTAREA/.test(a?.tagName), low = document.querySelector(".toolbar")?.offsetHeight ?? 0, top = (e) => e.getBoundingClientRect().top, seen = (e) => e.getClientRects().length && top(e) >= low && top(e) < innerHeight;
   if (scrollY <= 2 && !field) return () => {};
-  const on = [...(a?.closest?.("main") && a.tagName !== "H1" ? [a] : []), ...all("main [data-key], main h2")].filter(seen).map((e) => [e, top(e)]);
+  // The name of an open file stays below the toolbar while its lines go by. So only its row tells where they are.
+  const across = all("main .changed > li").filter((e) => top(e) < low && e.getBoundingClientRect().bottom > low);
+  const first = a?.closest?.("main") && a.tagName !== "H1" && seen(a) && !across.some((e) => e.contains(a)) ? [a] : [];
+  const on = [...first, ...across, ...all("main [data-key], main h2").filter(seen)].map((e) => [e, top(e)]);
   return () => { const [e, was] = on.find(([e]) => e.isConnected) ?? [], by = e ? Math.round(top(e) - was) : 0; if (by) scrollBy(0, by); };
 }
 
@@ -165,9 +169,26 @@ function draw() {
   onScreenNow();
   drawn = hash;
   remember();
+  lookUp(find(s, ui.here), moved);
   const then = arriving;
   arriving = null;
   then?.();
+}
+
+// ---- What a finished issue changed. SIA is asked when a person looks at the issue, and once for each Run.
+const CHANGES_KEPT = 20, LONG = 400, looking = new Set();
+async function lookUp(i, moved) {
+  const run = i?.changedBy;
+  if (moved) for (const [id, has] of ui.changes) if (!has?.files?.length) ui.changes.delete(id); // what came to nothing is asked again when they come back
+  if (!run || s.home?.viewOnly || ui.changes.has(run) || looking.has(run)) return;
+  looking.add(run);
+  const tell = (has) => { ui.changes.set(run, has); draw(); }, quick = later(() => tell(null), LONG);
+  const has = await ask("/api/changes", { body: { run }, waits: true }).then((res) => (res.ok ? res.json() : Promise.reject())).catch(() => ({ files: null, why: "What changed could not be read." }));
+  quick();
+  looking.delete(run);
+  ui.changes.delete(run);
+  if (ui.changes.size >= CHANGES_KEPT) ui.changes.delete(ui.changes.keys().next().value);
+  tell(has);
 }
 
 // ---- Arriving at a view: the title gets the focus, and going back finds the old place.
@@ -467,7 +488,13 @@ const DO = {
     const came = !e.isConnected && all("#app *").find((x) => !had.has(x));
     if (came) (came.querySelector(STOPS) ?? came).focus({ preventScroll: true });
   },
-  shut: (e) => { if (e.dataset.open) { ui.open.delete(e.dataset.open); return draw(); } shut(); if (e.href) go(e.getAttribute("href")); },
+  shut: (e) => {
+    if (!e.dataset.open) { shut(); if (e.href) go(e.getAttribute("href")); return; }
+    ui.open.delete(e.dataset.open);
+    draw();
+    const over = e.getBoundingClientRect().top - document.querySelector(".toolbar").offsetHeight;
+    if (e.isConnected && over < 0) scrollBy(0, over); // what was closed stays in sight
+  },
   undo: (e) => undo(Number(e.dataset.m)), redo: redoLast, pause: (e) => { const ends = e.dataset.to ? e.dataset.to === "unpause" : s.settings.paused; popShut(true); act(ends ? "unpause" : "pause", {}, { at: { el: e }, more: ends ? "" : "What is in work goes on, and nothing new starts." }); draw(); },
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
   ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside

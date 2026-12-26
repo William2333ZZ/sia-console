@@ -34,6 +34,10 @@ function sound(html, where = "") {
   return html;
 }
 const ROOMS = ["mac", "pad", "phone"];
+const FILE = { path: "src/list.js", how: "changed", plus: 2, minus: 1, cut: false, diff: "@@ -4,3 +4,4 @@ function list() {\n const a = 1;\n-sort(a);\n+sort(a, by);\n+draw(a);\n end();" };
+const CHANGE = { files: [FILE, { path: "docs/list.md", how: "new", plus: 1, minus: 0, cut: false, diff: "@@ -0,0 +1 @@\n+# Lists" }, { path: "old.txt", how: "deleted", plus: 0, minus: 1, cut: false, diff: "@@ -1 +0,0 @@\n-x" }], more: 0, why: null };
+/** The answer about a SIA that does not know the command. */
+const NOT_KNOWN = { files: null, more: 0, why: null };
 const PLAN = [{ text: "Write the failing test", state: "done" }, { text: "Fix the sort", state: "now" }, { text: "Say what changed", state: "later" }];
 /** The view at this address, checked on every width. Returns its words on a Mac. */
 function at(s, hash, more = {}) {
@@ -45,12 +49,12 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
-  for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) at(s, hash);
+  const all = { full: stateOf(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) for (const has of [CHANGE, null, NOT_KNOWN]) at(s, hash, { changes: new Map(["a-0003", "a-0010"].map((run) => [run, has])), open: new Set(["a-0003.0", "a-0010.0"]) });
 });
 
 test("text of others is text: nothing in it becomes a part of the page", () => {
-  const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, i = { title: bad, ask: bad, unsure: bad, from: { who: "other", why: bad, run: null, issue: null, name: bad }, log: [{ at: NOW, who: null, text: bad, kind: "step" }], files: [{ path: bad, kind: "new" }], touches: bad, waitsFor: bad };
+  const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, i = { title: bad, ask: bad, unsure: bad, from: { who: "other", why: bad, run: null, issue: null, name: bad }, log: [{ at: NOW, who: null, text: bad, kind: "step" }], files: [{ path: bad, kind: "new" }], changedBy: bad, touches: bad, waitsFor: bad };
   const s = stateOf({
     here: { "#5": news({ going: [step("searches", 2, bad), step("runs", 1, bad)], last: ["reads", "changes", "runs", "waits", "searches"].map((does) => step(does, 3, bad)), todo: [{ text: bad, state: "now" }] }) },
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
@@ -59,7 +63,10 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
     work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
   const ui = { drafts: { [sawOf(s.issues[0])]: { text: bad, name: "#1", asks: bad }, gone: { text: bad, name: bad, asks: bad } }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, asides: [{ id: bad, text: bad }], ask: { id: "a", text: bad, project: "my-app", talks: true }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
-  const pages = [...VIEWS.map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
+  const lines = { files: [{ path: `${bad}/${bad}`, how: "changed", plus: 1, minus: 1, cut: true, diff: `@@ -1,2 +1,2 @@ ${bad}\n ${bad}\n-${bad}\n+${bad}\n${bad}` }], more: 1, why: null };
+  const changes = [lines, { files: [], more: 0, why: bad }].flatMap((has) => ["#/i/#3", "#/i/#10"].map((h) => at(s, h, { ...ui, changes: new Map([[bad, has]]), open: new Set([`${bad}.0`]) }).html));
+  assert.ok(changes.every((html) => html.includes(`data-key="sWhatChanged"`)));
+  const pages = [...changes, ...VIEWS.map((h) => at(s, h, ui).html), ...["ask", "finder", "help", "connect", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   for (const html of pages) assert.doesNotMatch(html, /<img|<b data-do/);
 });
@@ -1026,4 +1033,60 @@ test("an address leads to one view, whatever is in it", () => {
   assert.deepEqual([route("#/i/%234"), route("#/i/my-app#4"), route("#/i/item:3"), route(""), route("#/i/%"), route("#nonsense")], [{ view: "i", a: "#4" }, { view: "i", a: "my-app#4" }, { view: "i", a: "item:3" }, { view: "", a: "" }, { view: "", a: "" }, { view: "", a: "" }]);
   assert.equal(viewOf(stateOf(), uiOf("#/i/none")).title, "Not Here Any More");
   assert.equal(inMain(at(stateOf(), "#/i/none").html), "Not Here Any More Go to Today".replace("Not Here Any More ", ""));
+});
+
+// ---------- what a finished change changed ----------
+
+/** The page of a finished issue whose change is this, with these files open. */
+const changedAt = (has, { open = [], i = done(10, { changedBy: "a-0010" }) } = {}) => at(stateOf({ issues: [i] }), `#/i/${i.key}`, { changes: new Map([["a-0010", has]]), open: new Set(open.map((n) => (n === "all" ? "filesa-0010" : `a-0010.${n}`))) });
+const partOf = ({ html }) => /<section class="sec " data-key="sWhatChanged">.*?<\/section>/s.exec(html)?.[0] ?? "";
+/** Each line that is drawn, as "+ 5 text", with its place before and now as they stand there. */
+const linesIn = (html) => [...html.matchAll(/<(ins|del|div)><small class="sr">(\w+)[^<]*<\/small>(.*?)<\/\1>/gs)].flatMap(([, tag, , inside]) => [...inside.matchAll(/<p data-n="([^"]*)">(.*?)<\/p>/gs)].map(([, n, text]) => `${{ ins: "+", del: "-", div: " " }[tag]}|${n}|${words(text)}`));
+
+test("what a finished change changed stands under what came of it: one line in words, and a row for each file", () => {
+  const page = changedAt(CHANGE);
+  assert.match(page.says, /The list is sorted by date\. Passed Review .* What Changed 3 files, 3 lines added and 2 removed src\/ list\.js Changed \+2 −1 2 lines added and 1 removed docs\/ list\.md New \+1 1 line added old\.txt Deleted −1 1 line removed How to Try It/);
+  assert.doesNotMatch(partOf(page), /class="diff"/, "a file shows its lines when it is opened");
+  assert.match(partOf(page), /<button type="button" class="file" data-do="open" data-open="a-0010\.0" aria-expanded="false">/);
+  assert.match(changedAt(CHANGE, { i: review(3, {}, { changedBy: "a-0010" }) }).says, /The list is sorted by date\. .* What Changed 3 files/, "a pull request that waits for the person");
+  assert.doesNotMatch(changedAt(CHANGE, { i: done(10) }).says, /What Changed/);
+});
+
+test("an open file shows its lines in place: what came in, what went out and what stays, each by a sign, a word and its place", () => {
+  const part = partOf(changedAt(CHANGE, { open: [0, 2] }));
+  assert.deepEqual(linesIn(part), [" |4 4|const a = 1;", "-|5  |sort(a);", "+|  5|sort(a, by);", "+|  6|draw(a);", " |6 7|end();", "-|1|x"]);
+  assert.match(words(part), /Stays const a = 1; Taken out sort\(a\); Put in sort\(a, by\); draw\(a\); Stays end\(\);/);
+  assert.match(part, /data-do="shut" data-open="a-0010\.0" aria-expanded="true"/);
+  assert.doesNotMatch(words(part), /# Lists/, "the one between them is closed");
+});
+
+test("a file that is not text, one without lines, and one that is cut say so", () => {
+  const files = [{ ...FILE, path: "logo.png", plus: null, minus: null, diff: null }, { ...FILE, path: "bin/start", plus: 0, minus: 0, diff: "old mode 100644\nnew mode 100755" }, { ...FILE, path: "empty.txt", how: "new", plus: 0, minus: 0, diff: "" }, { ...FILE, cut: true, plus: 900 }, { ...FILE, path: "all.min.js", cut: true, plus: 1, minus: 0, diff: "@@ -0,0 +1 @@" }];
+  const part = partOf(changedAt({ files, more: 0, why: null }, { open: [0, 1, 2, 3, 4] })), says = words(part);
+  assert.match(says, /5 files, 901 lines added and 1 removed logo\.png Changed Not text bin\/ start Changed No lines It can be run as a program now\. empty\.txt New No lines src\/ list\.js Changed \+900 −1/);
+  assert.match(says, /end\(\); The change of this file goes on, and is cut off here\. all\.min\.js Changed \+1 1 line added The change of this file is too long to show\.$/);
+  assert.equal(part.match(/<button/g).length, 3, "what has nothing to open has no button");
+});
+
+test("many files are folded until they are asked for, and those that SIA only counts are said", () => {
+  const files = Array.from({ length: 100 }, (_, k) => ({ ...FILE, path: `src/${k}.js` })), has = { files, more: 7, why: null };
+  const folded = changedAt(has).says, all = changedAt(has, { open: ["all"] }).says;
+  assert.match(folded, /What Changed 107 files\. In the first 100 of them, 200 lines added and 100 removed src\/ 0\.js .* src\/ 7\.js Changed \+2 −1 2 lines added and 1 removed Show 92 More How to Try It/);
+  assert.match(all, /src\/ 99\.js Changed \+2 −1 2 lines added and 1 removed 7 more files are not listed here\. How to Try It/);
+  assert.doesNotMatch(changedAt({ files: files.slice(0, 9), more: 0, why: null }).says, /Show \d+ More/, "a button takes as much room as the last one");
+});
+
+test("in a line and in a name what nobody can see has a frame, and nothing is markup", () => {
+  const page = partOf(changedAt({ files: [{ ...FILE, path: "a\u202e/<b>\u200b.js", diff: "@@ -1 +1 @@\n-a\u0336b\n+<script>alert(1)</script>\u00a0\t&amp;" }], more: 0, why: null }, { open: [0] }));
+  assert.match(page, /<code>a<code class="sign">U\+202E<\/code>\/<b>&#60;b&#62;<code class="sign">U\+200B<\/code>\.js<\/b><\/code>/);
+  assert.match(page, /<p data-n="1  ">a<code class="sign">U\+0336<\/code>b<\/p>/);
+  assert.match(page, /<p data-n="  1">&#60;script&#62;alert\(1\)&#60;\/script&#62;<code class="sign">U\+00A0<\/code>\t&#38;amp;<\/p>/);
+});
+
+test("while SIA looks, when it has no change to show, and when it does not know the question: a quiet sentence or nothing, and never an empty part", () => {
+  assert.match(changedAt(null).says, /What Changed SIA looks up what it changed\. How to Try It/);
+  assert.match(changedAt({ files: [], more: 0, why: "#10 “Title 10”: Run 10 ended without a change." }).says, /What Changed Run 10 ended without a change\. How to Try It/);
+  assert.match(changedAt({ files: [], more: 0, why: null }).says, /What Changed No file was changed\. How to Try It/);
+  assert.match(changedAt({ files: null, more: 0, why: "What changed could not be read." }).says, /What Changed What changed could not be read\. How to Try It/);
+  for (const none of [NOT_KNOWN, undefined]) assert.doesNotMatch(changedAt(none).says, /What Changed/);
 });

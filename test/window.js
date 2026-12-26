@@ -51,8 +51,10 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, mayAppr
   await page.until(`document.querySelector("h1") && !document.querySelector(".intro[role=status]") && document.querySelector("main")`);
   if (hash) await page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
   const says = () => page.evaluate("document.body.innerText"), sees = (text) => page.until(`document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`), gone = (text) => page.until(`!document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`);
-  const calls = () => (existsSync(join(bin, "sia-calls.jsonl")) ? readFileSync(join(bin, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)).filter((a) => !["inbox", "status"].includes(a[0]) && !a.includes("--help")).map((a) => a.join(" ")) : []);
+  const heard = () => (existsSync(join(bin, "sia-calls.jsonl")) ? readFileSync(join(bin, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)) : []), READS = ["inbox", "status", "changes"];
+  /** What SIA was told to do, and how often it was only asked this. */
+  const calls = () => heard().filter((a) => !READS.includes(a[0]) && !a.includes("--help")).map((a) => a.join(" ")), asked = (command) => heard().filter((a) => a[0] === command).map((a) => a.join(" "));
   const ran = async (command) => { for (const end = Date.now() + 15000; !calls().some((c) => c.startsWith(command)); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error(`sia did not get "${command}", only ${JSON.stringify(calls())}`); return calls().find((c) => c.startsWith(command)); };
-  return { ...s, ...page, page, bin, records, says, sees, gone, calls, ran, tell, script: (next) => put(join(bin, "sia-script.json"), next) };
+  return { ...s, ...page, page, bin, records, says, sees, gone, calls, asked, ran, tell, script: (next) => put(join(bin, "sia-script.json"), next) };
 }
 export const at = (p, hash) => p.until(`decodeURIComponent(location.hash) === ${JSON.stringify(hash)}`);

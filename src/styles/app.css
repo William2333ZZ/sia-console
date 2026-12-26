@@ -558,8 +558,8 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .block { display: block; position: relative; margin: var(--s-xxs) calc(-1 * var(--s-sm)); padding: var(--s-xxs) var(--s-sm); }
 .how, .sign, .gap { display: inline-block; text-indent: 0; }
 .how { white-space: normal; }
-.lines .sign, .lines :is(p, h3) .how, [data-room=phone] .block > .how { padding: 0 var(--s-xs); font: var(--t-tiny); color: var(--ink-2); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); } /* no text can draw a frame */
-.lines .sign { box-shadow: inset 0 0 0 1px var(--hairline); }
+:is(.lines, .diff, .file) .sign, .lines :is(p, h3) .how, [data-room=phone] .block > .how { padding: 0 var(--s-xs); font: var(--t-tiny); color: var(--ink-2); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--edge); } /* no text can draw a frame */
+:is(.lines, .diff, .file) .sign { box-shadow: inset 0 0 0 1px var(--hairline); }
 .lines .unfold { display: block; margin-block: var(--s-xs) var(--s-sm); }
 .lines :is(p, h3) .how { margin-right: var(--s-xs); }
 .block > .how { position: absolute; left: calc(var(--s-sm) - var(--told)); top: calc(var(--s-xxs) + 1px); }
@@ -629,6 +629,33 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .files + .note { margin-block: var(--s-xs) var(--s-md); }
 .files code { grid-column: 2; overflow-wrap: anywhere; }
 [data-room=phone] :is(.files > li > div, .files summary) { grid-template-columns: .75rem minmax(0, 1fr) auto; min-height: var(--z-control); padding-block: 0; }
+/* What a finished change changed: a row for each file, and in an open one its lines. A sign stands before each line that came in or went out. */
+.changed { display: grid; grid-template-columns: .75rem minmax(0, 1fr) auto auto; column-gap: var(--s-sm); }
+.changed > li, .file { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.changed > .rest { display: block; }
+.file { align-items: baseline; padding-block: var(--s-xs); border-radius: var(--r-sm); }
+.file code { grid-column: 2; color: var(--ink-2); overflow-wrap: anywhere; }
+.file b { color: var(--ink); }
+.file > .icon { width: .75rem; height: .75rem; color: var(--ink-2); transition: rotate .2s; align-self: start; margin-top: calc((1lh - .75rem) / 2); }
+.file[aria-expanded=true] > .icon { rotate: 90deg; }
+.counts { text-align: right; font-variant-numeric: tabular-nums; }
+button.file:hover { background: linear-gradient(var(--fill) 0 0), var(--canvas); }
+.file[aria-expanded=true] { position: sticky; z-index: 1; top: var(--z-toolbar); border-radius: 0; background: var(--canvas); } /* one sees which file it is while its lines go by, and can close it there */
+.diff { --mark: calc((var(--places) + 3) * 1ch); overflow: hidden; grid-column: 1 / -1; font: var(--t-code); margin-block: var(--s-xs) var(--s-md); padding-block: var(--s-xs); border: 1px solid var(--hairline); border-radius: var(--r-md); color: var(--ink-2); }
+.diff p { position: relative; min-height: 1lh; padding-inline: calc(var(--s-sm) + var(--mark)) var(--s-sm); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.diff p::before { content: attr(data-n); position: absolute; left: var(--s-sm); white-space: pre; color: var(--ink-2); }
+.diff :is(ins, del) { display: block; text-decoration: none; }
+.diff ins { background: var(--violet-soft); color: var(--ink); }
+.diff del { background: var(--fill); }
+.diff :is(ins, del) p::after { position: absolute; top: 0; left: calc(var(--s-sm) + (var(--places) + 1) * 1ch); color: var(--ink); content: "+"; }
+.diff del p::after { content: "−"; }
+.diff .says { font: var(--t-small); color: var(--ink-2); white-space: normal; }
+.diff hr { margin-block: var(--s-xs); }
+[data-room=phone] .changed { background: var(--canvas); border-radius: var(--r-lg); padding-inline: var(--s-lg); }
+[data-room=phone] .file { grid-template-columns: .75rem auto minmax(0, 1fr); column-gap: var(--s-sm); min-height: var(--z-control); padding-block: var(--s-sm); }
+[data-room=phone] .file code { grid-column: 2 / -1; }
+[data-room=phone] .file small { grid-area: 2 / 2; }
+[data-room=phone] .file .counts { grid-column: 3; text-align: left; }
 blockquote { margin: var(--s-snug) 0; padding: var(--s-sm) var(--s-md); border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--group); }
 [data-room=phone] blockquote { background: var(--fill); }
 pre { font: var(--t-code); overflow: auto; padding: var(--s-md); margin-top: var(--s-snug); border-radius: var(--r-md); background: var(--group); }
