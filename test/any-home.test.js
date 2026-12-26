@@ -22,7 +22,8 @@ const SIA = install("sia", SIA_DIR);
 const pathWith = (...dirs) => [...dirs, NODE_DIR, "/usr/bin", "/bin"].join(":");
 
 const lines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-const siaCalls = () => lines(join(SIA_DIR, "sia-calls.jsonl")).map((c) => c.argv.slice(2));
+/** Without `status`: the state asks for it by itself, beside its answer, so one can come from the test before. */
+const siaCalls = () => lines(join(SIA_DIR, "sia-calls.jsonl")).map((c) => c.argv.slice(2)).filter((a) => a[0] !== "status");
 const siaOrders = () => lines(join(SIA_DIR, "sia-orders.jsonl"));
 const ghCalls = () => lines(join(BIN, "gh-calls.jsonl")).map((c) => c.argv);
 const leaderCalls = () => lines(join(BIN, "claude-calls.jsonl"));

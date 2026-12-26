@@ -35,8 +35,9 @@ const LIVE = { runs: [{ id: "a-0315", state: "waiting", item: 82, title: "Panel"
 const ISSUE = (number, label, title) => ({ number, title, body: "", labels: [{ name: label }], author: { login: "sia-leader" }, updatedAt: "2026-12-11T08:00:00Z", comments: [] });
 
 const calls = (f) => (existsSync(join(BIN, f)) ? readFileSync(join(BIN, f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).argv) : []);
-const siaCalls = () => calls("sia-calls.jsonl");
-const siaWrites = () => siaCalls().filter((a) => !["inbox", "status"].includes(a[2]) && a.at(-1) !== "--help");
+/** Without `status`: the state asks for it by itself, beside its answer, so one can come from the test before. */
+const siaCalls = () => calls("sia-calls.jsonl").filter((a) => a[2] !== "status");
+const siaWrites = () => siaCalls().filter((a) => a[2] !== "inbox" && a.at(-1) !== "--help");
 const INBOX = ["--home", HOME, "inbox", "--json"];
 const ghCreates = () => calls("gh-calls.jsonl").filter((a) => a[0] === "issue" && a[1] === "create");
 function fresh({ sia = {}, gh = {} } = {}) {
