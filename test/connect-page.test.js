@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
-import { chooser } from "./start.js";
+import { chooser, tempDir } from "./start.js";
 import { at, browser, open as page } from "./window.js";
 
 const FOLDER = "/Users/ann/My App", ON_GITHUB = { github: { kind: "gh", repo: "ann/orders" } };
@@ -526,6 +526,20 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("1 finished change is not in your folder yet");
     assert.doesNotMatch(await p.says(), /cannot read your folder/);
     assert.deepEqual(p.faults, []);
+  });
+
+  await it("where the folder of a project is gone, the button stands beside it on its page, and it goes once the new one is chosen", async () => {
+    const moved = tempDir("moved-");
+    const p = await begin({ sia: { onboard: { moved: true }, tries: { make: { passed: true } } }, config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: `${moved}-before` } } }, hash: "#/p/my-app" });
+    await p.shut();
+    await p.sees("Your folder of my-app is no longer there");
+    chooser.does({ path: moved });
+    await p.click("main [data-do=connectFolder]");
+    await p.sees("The tests of my-app pass.");
+    await p.click("text=Done");
+    await p.sees(`SIA works on its own copy of ${moved}`);
+    await p.gone("no longer there");
+    assert.deepEqual([p.projects()["my-app"].folder, p.faults], [moved, []]);
   });
 
   await it("a wrong folder for a project that SIA works on is no dead end, and never becomes a new project", async () => {

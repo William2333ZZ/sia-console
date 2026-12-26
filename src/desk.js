@@ -120,7 +120,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     settings: settingsOf(vm, live, pause, visit, doing.held ?? null),
     home: { command: home.command ?? null, setup: home.setup ?? null, local: home.local ?? null, chooser: home.chooser === true, viewOnly: null },
     found: [],
-    trouble: troubleOf({ issues, inbox, trees, vm, live, facts }),
+    trouble: troubleOf({ issues, inbox, trees, about: home.about, vm, live, facts }),
   };
 }
 
@@ -174,6 +174,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isC
       connected: isConnected(id),
       what: null,
       folder: look?.own?.folder ?? null,
+      folderGone: look?.own && look.own.folder === (about?.folder ?? null) ? look.own.gone === true : null, // a look at the one from before says nothing
       branch: about?.branch ?? null,
       repo: read?.repo ?? null,
       target: about ? targetOf(about, home.local) : null,
@@ -251,7 +252,7 @@ function settingsOf(vm, live, pause, visit, held) {
 const NOTHING_YET = /^There is no /;
 
 /** What could not be read: [{ what, project, text, since, soon }]. `since` is when it last was, in ms, and null when it never was. What the state holds of it is from then. `soon`: nothing failed, the first look is under way. */
-function troubleOf({ issues, inbox, trees, vm, live, facts }) {
+function troubleOf({ issues, inbox, trees, about, vm, live, facts }) {
   const out = [];
   const add = (what, said, since = null, project = null, soon = false) => {
     const text = said && (/[.!?…]$/.test(said) ? said : `${said}.`);
@@ -270,7 +271,8 @@ function troubleOf({ issues, inbox, trees, vm, live, facts }) {
   }
   for (const [id, look] of Object.entries(trees)) {
     if (look.error) add("folders", `The folders of ${projectLabel(id)} could not be read: ${look.error}`, look.at, id);
-    if (look.answer?.own?.problem) add("folders", `${projectLabel(id)}: ${look.answer.own.problem}`, null, id);
+    const own = look.answer?.own, before = own?.gone && about?.[id] && own.folder !== about[id].folder; // SIA knows another folder by now
+    if (own?.problem && !before) add("folders", `${projectLabel(id)}: ${own.problem}`, null, id);
   }
   return out;
 }

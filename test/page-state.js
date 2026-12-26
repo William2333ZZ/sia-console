@@ -7,7 +7,7 @@ const YOU = { who: "you", why: null, run: null, issue: null, name: null };
 const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 
 export const project = (id, more = {}) => ({
-  id, name: id, connected: true, what: null, folder: `/home/me/${id}`, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", tests: null, bring: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+  id, name: id, connected: true, what: null, folder: `/home/me/${id}`, folderGone: false, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", tests: null, bring: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
   worktrees: [{ branch: "main", folder: `/home/me/${id}`, changed: 2, yours: true, issue: null }, { branch: null, folder: `/work/${id}/a-0005`, changed: 1, yours: false, issue: "#5" }],
   outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause", "connect"], ...more,
 });

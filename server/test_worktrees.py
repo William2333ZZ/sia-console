@@ -100,6 +100,16 @@ class FoldersTest(InFolder):
         self.assertEqual(list(self.seen(folders, live, ["sia"])), ["sia"], "a project that is gone is not told about")
         self.assertEqual(len(self.calls()), 3)
 
+    def test_once_something_was_done_with_a_folder_the_next_look_waits_for_nothing(self):
+        folders = self.folders(python=self.stand_in())
+        for n in range(1, 4):
+            self.go_on(n)
+        self.seen(folders), self.seen(folders)
+        self.assertEqual(len(self.calls()), 1)
+        folders.sooner()
+        self.seen(folders), self.seen(folders)
+        self.assertEqual(len(self.calls()), 2)
+
     def test_the_next_look_at_a_project_waits_in_proportion_to_what_the_last_one_took(self):
         folders = self.folders(python=self.stand_in())
         folders.look(["my-app"], None)

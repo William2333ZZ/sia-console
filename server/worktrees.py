@@ -55,6 +55,11 @@ class Folders:
         seen = {name: source.heard for name, source in list(self._projects.items()) if name in projects}
         return {name: heard for name, heard in seen.items() if heard.value or heard.error}
 
+    def sooner(self):
+        """Something was just done with a folder, so the next look() looks again without its rest."""
+        for source in [self._round, *list(self._projects.values())]:
+            source.sooner()
+
     def wait(self):
         """Comes back when no look is under way."""
         self._round.wait()

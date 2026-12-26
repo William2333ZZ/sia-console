@@ -159,7 +159,8 @@ class App:
         self._issues = Issues(self._env)
         self._orders = Orders(self._issues, may_approve)
         doing = Doing(self._held)
-        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=Folders(self._home, self._env, self._held), doing=doing, may_approve=may_approve)
+        self._folders = Folders(self._home, self._env, self._held)
+        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=self._folders, doing=doing, may_approve=may_approve)
         self._changes = Changes()
         self._chooser = Chooser(self._env, self._held, screen=env, platform=platform)
         self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), self._held, doing.anew, seconds=seconds, hold=hold)
@@ -482,6 +483,7 @@ class App:
         else:
             do = {"look": self._connector.look, "connect": self._connector.connect, "bring": self._connector.bring, "remove": self._connector.remove}[what]
             said = self._at_projects.run(lambda: do(self._known(), body))
+        self._folders.sooner()  # the person repaired something there, or SIA knows another one now
         return say(said["status"], {k: v for k, v in said.items() if k != "status"})
 
     def _repositories(self):

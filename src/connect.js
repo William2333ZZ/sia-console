@@ -37,6 +37,9 @@ export const isOpen = (c) => isBusy(c) || ["asks", "refuses"].includes(c?.at) ||
 /** Whether SIA takes up issues for the repository that this is about. It does not while everyone can read there and nobody said that they may. */
 export const takes = (s, c) => s.projects.some((p) => !p.closed && p.target?.toLowerCase() === given(c).target.toLowerCase());
 
+/** Whether another folder can be what a project that SIA works on lacks: the one that SIA knows is gone, or it knows none. */
+const lacksFolder = (s, c) => !onGitHub(s) && (!isFolder(c.target) || s.projects.find((p) => p.id === c.of)?.folderGone === true);
+
 const MOST = 30;
 const other = (c) => (c.of ? "" : button("Choose Another", "connectOther"));
 const goOn = (label, off = false) => button(label, "connectLook", { kind: "solid", data: off ? "disabled" : "" });
@@ -88,7 +91,8 @@ function choose(s, ui, c) {
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
   if (onGitHub(s)) return c.of ? [`${which(c)}${no}`, goOn("Try Again")] : [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, goOn("Continue", !REPO.test(meant(target)))];
   if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
-  if (c.of) return chooser ? [`${which(c)}${no}`, `${button("Choose Its Folder…", "connectFolder")}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
+  const wrongOne = lacksFolder(s, c) || WHICH.includes(said?.needs) || target !== s.projects.find((p) => p.id === c.of)?.target; // the last: the person chose another one than SIA knows
+  if (c.of) return chooser ? [`${which(c)}${no}`, `${wrongOne ? button("Choose Its Folder…", "connectFolder") : ""}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
   const says = "<p>Choose the folder of your project. SIA says what it will do before it changes anything.</p>";
   if (!chooser) return [`<div class="invite">${says}</div>${path("The path of the folder")}${no}`, goOn("Continue", !target.trim())];
   return [again ? `${which(c)}${no}` : `<div class="invite">${says}</div>`, `${again}${button(again ? "Choose Another…" : "Choose a Folder…", "connectFolder", { kind: "solid" })}`];
@@ -140,7 +144,7 @@ function tries(s, ui, c) {
   if (!c.tried) return [`${top}${waits(`SIA now tries ${what} once on its copy.`, "This uses none of your plan. You do not have to wait for it.")}`, here ? "" : open(c)];
   const { passed, says, notes = [] } = c.tried, [said, lines] = found(says);
   if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
-  const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && (lost || (!onGitHub(s) && notes.length > 0)); // what SIA notes can be that the folder is gone
+  const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && lacksFolder(s, c);
   const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(s);
   return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${noted(s, notes)}<p>${how}</p></div>`,
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];

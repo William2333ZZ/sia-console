@@ -226,11 +226,14 @@ export function bringCard(s, ui, p, i = null) {
   return card("bring", "", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${no || (clash ? hands : "")}
     ${clicks ? `<div class="acts">${button(label, "bring", { kind: "solid", data: `data-name="${esc(p.id)}" ${going ? "disabled" : ""}` })}</div>` : clash && no ? "" : typed(b.command.startsWith("sia ") ? sia(s, b.command.slice(4)) : b.command)}`);
 }
-/** Where SIA cannot tell what is in the person's folder, because it knows none or cannot read it: which of the two, and the way to choose it. "" else. */
+/** Chooses the folder of a project that SIA works on. "" with a SIA that cannot connect one. */
+export const chooseFolder = (p) => (may(p, "connect") ? button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` }) : "");
+/** Where the person's folder of a project is gone, or SIA knows none or cannot read it: which of these, what nobody can tell then, and the way on. "" else. */
 export function folderCard(p) {
-  if (!p.bring || p.bring.changes) return "";
-  const [title, more] = isFolder(p.target ?? "") ? ["SIA cannot read your folder", `SIA knows ${esc(p.name)} from <code>${esc(p.target)}</code>. When you moved that folder, choose where it is now.`] : [`SIA does not know your folder of ${esc(p.name)}`, "Choose it, and SIA can tell."];
-  return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>So nobody can tell which finished work is there. ${more}</p>${may(p, "connect") ? `<div class="acts">${button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` })}</div>` : ""}</div></section>`;
+  const unknown = p.bring && !p.bring.changes, moved = `SIA knows it as <code>${esc(p.target)}</code>. When you moved or renamed it, choose where it is now.`;
+  if (!unknown && !p.folderGone) return "";
+  const [title, more] = p.folderGone ? [`Your folder of ${esc(p.name)} is no longer there`, moved] : isFolder(p.target ?? "") ? ["SIA cannot read your folder", moved] : [`SIA does not know your folder of ${esc(p.name)}`, "Choose it, and SIA can tell."];
+  return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>${unknown ? "So nobody can tell which finished work is there. " : ""}${more}</p><div class="acts">${chooseFolder(p)}</div></div></section>`;
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
 export const closedNote = (p, words = p.connected === false ? "It is not connected any more." : "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;

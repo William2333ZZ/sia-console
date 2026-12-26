@@ -325,6 +325,7 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
   "own": {                              // null when the home does not record the person's folder
     "folder": "…",                      // null when the record of it could not be read
     "problem": null,
+    "gone": false,                      // no folder is there any more
     "more": 0,                          // how many are left out: 30 are listed, and none whose place is not known
     "trees": [{ "folder": "…", "branch": "main",    // branch: null on no branch
       "commit": "…", "subject": "…", "at": "…",     // the last commit; null when there is none
@@ -504,6 +505,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "id": "my-app", "name": "my-app", "what": null,
     "connected": true,                  // false: it was taken off SIA, and stands here only for its issues, after the others. null: not known
     "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
+    "folderGone": false,                // that folder is not there any more. null: not known
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
     "tests": null,                      // { trying, passed, says, notes, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
                                         // this SIA does not say
@@ -958,8 +960,10 @@ null | {
 - After "Connect" the page reads the home again and stands at `tries`: `tried` is null while SIA tries the tests. "Open my-app" is there at
   once. Whoever left the sheet hears by a notice what became of it. With a SIA that cannot try them the project's own page opens instead.
 - When the tests did not pass, "Try Again" tries once more and asks nothing. `notes` stand there too, because one of them can be why a
-  repair did not arrive. "Change the Command…" goes by `asks`, `looks` and `plan`, and its button is "Change It". "Choose Its Folder…" asks
-  SIA with the new folder, and since the project is connected already, nothing is left to ask: SIA does what it has to, and tries.
+  repair did not arrive. "Change the Command…" goes by `asks`, `looks` and `plan`, and its button is "Change It". "Choose Its Folder…" is there only
+  when the folder that SIA knows is gone, or it knows none. It asks SIA with the new folder, and since the project is connected already, nothing is left to ask: SIA does what it has to, and tries.
+- Where the person's folder is gone (`folderGone`), the page of the project has a card for that with "Choose Its Folder…", and every other page the same in
+  one line. It opens the sheet and the window for choosing at once. After each request here the folders are looked at again without their rest.
 - The card on the page of the project has the same buttons, and leads to the same sheet.
 - "Take It Off SIA…" is a sheet of its own (`ui.takeOff`). What SIA says of it stands there until the person closes it.
 

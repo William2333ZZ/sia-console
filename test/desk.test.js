@@ -355,7 +355,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+    id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", folderGone: null, branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
@@ -375,6 +375,15 @@ test("the tests of a project that did not pass yet, for every page alike, and wh
   assert.equal(of({}, [FOUND], { trying: ["my-app"] })[0].tests.trying, true);
   assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
   assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
+});
+
+test("the person's folder is gone: the project says so, until SIA works on another one", () => {
+  const own = { folder: "/me/my-app", problem: "This folder is no longer there.", gone: true, more: 0, trees: [] };
+  const of = (folder, look = own) => { const s = stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }); return [s.projects[0].folderGone, s.trouble]; };
+  assert.deepEqual(of("/me/my-app"), [true, [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }]]);
+  assert.deepEqual(of("/me/moved"), [null, []], "the look is older than the choice");
+  assert.deepEqual(stateOf({ trees: { sia: { answer: { runs: [], own: { ...own, folder: "/me/sia" } }, error: null, at: NOW } } }).trouble.map((t) => t.text), ["SIA itself: This folder is no longer there."]);
+  assert.deepEqual([of("/me/my-app", { ...own, problem: null, gone: false }), of(null, null), stateOf().projects[0].folderGone], [[false, []], [null, []], null]);
 });
 
 /** A home that keeps its own issues, with my-app connected from the folder /me/my-app. `bring`: what SIA says is not in that folder yet. */
@@ -649,8 +658,8 @@ test("what could not be read is said, with since when, and nothing is made up fo
   assert.equal(old.trouble[0].text, "No news of SIA's work has come for a while.", "the page adds since when");
   assert.equal(old.trouble[1].text, "The issues of my-app and SIA itself could not be read: gh does not answer.");
   assert.equal(old.issues.length, 2, "what was read before stays");
-  const own = { folder: "/me/my-app", problem: "The folder is not there any more.", more: 0, trees: [] };
-  assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: "my-app: The folder is not there any more.", since: null }]);
+  const own = { folder: "/me/my-app", problem: "It did not answer in time.", more: 0, trees: [] };
+  assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: "my-app: It did not answer in time.", since: null }]);
 
   const without = stateOf({ live: { ...liveOf(), desk: undefined } });
   assert.deepEqual([without.trouble.map((t) => t.what), without.decided], [["decided"], []]);

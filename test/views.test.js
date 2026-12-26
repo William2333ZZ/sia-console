@@ -259,8 +259,9 @@ test("a repair that cannot reach SIA's copy: the page says how it does", () => {
   assert.match(lost.says, /SIA does not know your folder of it, so a repair there does not reach its copy\. Choose the folder, and it does\. Change the Command… Choose Its Folder… /);
   assert.doesNotMatch(lost.says, /local\/my-app/, "SIA's own name for it is no place");
   const gone = ["SIA took nothing from /home/me/my-app: that folder is not there any more. Say where it is now: `sia project folder my-app <folder>`"];
-  assert.match(connectAt(c({}, gone)).says, /SIA took nothing from \/home\/me\/my-app: that folder is not there any more\. .* Choose Its Folder… Try Again$/);
-  assert.doesNotMatch(connectAt(c({}, [])).says, /Choose Its Folder/);
+  const isGone = stateOf({ projects: [project("my-app", { folderGone: true })] });
+  assert.match(connectAt(c({}, gone), isGone).says, /SIA took nothing from \/home\/me\/my-app: that folder is not there any more\. .* Choose Its Folder… Try Again$/);
+  assert.doesNotMatch(connectAt(c({}, gone)).says, /Choose Its Folder/, "SIA's note can be about something else, and the folder is there");
   assert.doesNotMatch(connectAt(c({ target: "me/my-app" }, gone), GITHUB).says, /Choose Its Folder/);
   const notes = [WILL[2].text, "/home/me/my-app is on the branch idea now. SIA works on main, and takes only what your main has"];
   for (const passed of [false, null]) assert.match(connectAt(c({}, notes, passed)).says, /Exit code 1\. SIA's copy is older\. To bring the two together: git pull Copy \/home\/me\/my-app is on the branch idea now\. SIA works on main, and takes only what your main has\. SIA tests its own copy/, "who repaired it on another branch reads why nothing changed");
@@ -274,7 +275,9 @@ test("the sheet of a project that SIA works on is about its tests, and asks for 
   assert.doesNotMatch(asks.says, /Choose Another|Connect a Project/);
   assert.match(asks.html, /data-value="npm test"/);
   assert.deepEqual(given({ ...c, keeps: true }), { target: "/home/me/my-app", name: "my-app", check: "", same: false }, "with another folder SIA keeps its command");
-  const gone = connectAt(unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."));
+  const why = unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."), gone = connectAt(why, stateOf({ projects: [project("my-app", { folderGone: true })] }));
+  assert.match(connectAt(why).says, /There is no folder \/home\/me\/my-app\. .*Change the Command Try Again$/, "with its folder in place another one is no way on");
+  assert.match(connectAt({ ...why, target: "/home/me/other" }).says, /Choose Its Folder… Try Again$/, "another one was chosen already");
   assert.match(gone.says, /There is no folder \/home\/me\/my-app\. .*Choose Its Folder… Try Again$/);
   assert.deepEqual(gone.solid, ["Try Again"]);
   const same = connectAt(heard({ ...c, keeps: true }, SAID({ needs: "same", says: "Is it the same?" })));
@@ -340,6 +343,21 @@ test("Today and the list of projects name a project whose tests did not pass, an
 
 /** What this window knows of bringing finished work in, for the state that stands there now. */
 const broughtIn = (s, more) => ({ brought: { name: "my-app", going: false, all: false, says: "", error: "", saw: JSON.stringify(s.projects[0].bring), ...more } });
+
+test("where the folder of a project is gone, its page says so with the button to choose it, and every other page has both in one line", () => {
+  const gone = (more) => stateOf({ projects: [project("my-app", { folderGone: true, ...more }), project("other")], trouble: [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }] });
+  const BUTTON = /data-do="connectFolder"[^>]* data-name="my-app"/g, own = at(gone(), "#/p/my-app"), count = (html) => html.match(BUTTON)?.length ?? 0;
+  assert.match(own.says, /Your folder of my-app is no longer there SIA knows it as \/home\/me\/my-app\. When you moved or renamed it, choose where it is now\. Choose Its Folder…/);
+  assert.equal(count(own.html), 1, "once, and not in a line above it too");
+  assert.doesNotMatch(own.says, /my-app: This folder/);
+  for (const hash of ["#/", "#/p/other"]) {
+    assert.match(at(gone(), hash).says, /my-app: This folder is no longer there\. Choose Its Folder…/);
+    assert.equal(count(at(gone(), hash).html), 1);
+  }
+  assert.match(at(gone({ bring: { changes: null, clash: [], command: "" } }), "#/p/my-app").says, /no longer there .*So nobody can tell which finished work is there\./);
+  assert.equal(count(at(gone({ can: [] }), "#/p/my-app").html) + count(at(gone({ can: [] }), "#/").html), 0, "with a SIA that cannot connect one");
+  assert.equal(count(at(stateOf(), "#/p/my-app").html), 0, "only then");
+});
 
 test("a project that was taken off keeps its issues under its name, and nothing is offered there that cannot work", () => {
   const off = project("my-app", { connected: false, closed: { since: null, repo: null, why: null, settledBy: "" }, lines: [], target: null, check: null, can: [] });
