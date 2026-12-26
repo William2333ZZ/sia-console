@@ -97,10 +97,11 @@ export const reports = (s, i) => { const x = nowDoing(s, i); return x === stepNo
 export const newsOf = (s, i) => (i.state !== "working" || reports(s, i) ? null : s.here[i.key] ?? null);
 /** A step in words. Where there is `room`, with more of its names, and with the pattern of a search as it was written. */
 export const stepSays = (x, { over = false, room = false } = {}) => `${inline(said(x, { over, most: room ? 3 : 1 }))}${room && patternOf(x) ? ` <code>${esc(patternOf(x))}</code>` : ""}`;
-/** What goes on there in one line: the step that began first, how many go on beside it, and for how long. The end is never cut. Without `room` it says no time under a minute. */
+/** What goes on there in one line: the step that began first, how many go on beside it, and for how long. The words before the time may be cut, so a dot
+ *  stands there and no comma. Without `room` it says no time under a minute. */
 export function goingOn(s, { going: [first, ...others], since: still }, room = false) {
   const at = first ? first.at : still, long = room || since(s, at) !== "now" ? age(s, at) : "";
-  return `<span class="going"><span>${first ? stepSays(first, { room }) : "Thinking"}</span><span>${others.length ? ` and ${others.length} more` : ""}${long && `${first ? "," : ""} for ${long}`}</span></span>`;
+  return `<span class="going"><span>${first ? stepSays(first, { room }) : "Thinking"}</span><span>${others.length ? ` and ${others.length} more` : ""}${long && `${first ? " · " : " for "}${long}`}</span></span>`;
 }
 /** How long it still takes, where the usual time of each station is known: the rest of this one, and all that come after it. Once it is here for
  *  longer than usual, how long that still goes on is not known, and only those after it are left to count. */

@@ -750,23 +750,23 @@ test("Today says in one line what goes on at each station, and nothing where not
   const row = (here, i = {}) => /<li class="row work.*?<\/li>/s.exec(at(stateOf({ here, issues: [working(5, i), queued(6)] }), "#/").html)[0], says = (here, i) => words(row(here, i)), plain = "Title 5 Implement For 8 min";
   const goes = (more) => says({ "#5": news(more) }).slice("Title 5 Implement ".length, -"For 8 min".length).trim();
   assert.deepEqual([says({}), says({ "#6": news() })], [plain, plain]);
-  assert.equal(goes(), "Running: Run the tests, for 2 min");
+  assert.equal(goes(), "Running: Run the tests · 2 min");
   assert.equal(goes({ going: [step("reads", 0, "src/app.js", "src/list.js")] }), "Reading src/app.js and 1 more", "no time under a minute");
-  assert.equal(goes({ going: [step("runs", 6, "Run the tests"), step("runs", 1, "Check the style"), step("reads", 0, "a.js")] }), "Running: Run the tests and 2 more, for 6 min", "the one that began first");
+  assert.equal(goes({ going: [step("runs", 6, "Run the tests"), step("runs", 1, "Check the style"), step("reads", 0, "a.js")] }), "Running: Run the tests and 2 more · 6 min", "the one that began first");
   assert.deepEqual([goes({ going: [], since: min(4) }), goes({ going: [], since: null }), goes({ going: [step("reads", null, "a.js")] })], ["Thinking for 4 min", "Thinking", "Reading a.js"]);
   assert.doesNotMatch(row({ "#5": news({ todo: PLAN }) }), /aria-live|role="status"|Write the failing test/);
 });
 
 test("an issue at work: what goes on at its station, how far its plan is, and the last steps, the newest first", () => {
   const { html, says } = at(stateOf({ here: { "#5": news({ todo: PLAN, last: [step("guide", 9, "tdd"), step("reads", 7, "src/app.js", "src/list.js"), step("searches", 6, "roundsAt\\(|usualFor"), step("changes", 4, "src/list.js")] }) } }), "#/i/#5");
-  assert.match(says, /Implement, now 8 min Is at Implement Running: Run the tests, for 2 min Plan 1 of 3 done Write the failing test, done Fix the sort, now Say what changed, to come Last Steps 41 at this station so far 11:56 Changed src\/list\.js 11:54 Looked for “roundsAt” and “usualFor” roundsAt\\\(\|usualFor 11:53 Read src\/app\.js and src\/list\.js 11:51 Read the instructions Review, to come/);
+  assert.match(says, /Implement, now 8 min Is at Implement Running: Run the tests · 2 min Plan 1 of 3 done Write the failing test, done Fix the sort, now Say what changed, to come Last Steps 41 at this station so far 11:56 Changed src\/list\.js 11:54 Looked for “roundsAt” and “usualFor” roundsAt\\\(\|usualFor 11:53 Read src\/app\.js and src\/list\.js 11:51 Read the instructions Review, to come/);
   assert.doesNotMatch(html.split('data-key="now"')[1].split("Review")[0], /aria-live|role="status"/, "no step is read out");
   assert.doesNotMatch(at(stateOf(), "#/i/#5").says, /Plan|Last Steps/);
 });
 
 test("an issue at work: what else goes on stands above what is over, without a time that nobody knows, and no list that is not kept", () => {
   const of = (more) => inMain(at(stateOf({ here: { "#5": news(more) } }), "#/i/#5").html);
-  assert.match(of({ going: [step("runs", 3, "Run the tests"), step("reads", 0, "a.js")], last: [step("runs", 5, "Check the style")] }), /Running: Run the tests and 1 more, for 3 min Last Steps 41 at this station so far 12:00 Reading a\.js 11:55 Ran: Check the style Review/);
+  assert.match(of({ going: [step("runs", 3, "Run the tests"), step("reads", 0, "a.js")], last: [step("runs", 5, "Check the style")] }), /Running: Run the tests and 1 more · 3 min Last Steps 41 at this station so far 12:00 Reading a\.js 11:55 Ran: Check the style Review/);
   assert.match(of({ going: [], since: null, last: [step("runs", null)] }), /Is at Implement Thinking Last Steps 41 at this station so far Ran a command Review/);
   assert.match(of({ steps: 0, going: [], since: min(1), last: [], todo: PLAN }), /Thinking for 1 min Plan 1 of 3 done .* Say what changed, to come Review/);
   assert.match(inMain(at(stateOf({ here: { "#5": news() }, issues: [working(5, { line: "none", since: null })], work: [] }), "#/i/#5").html), /does not say which station it is at\..*Running: Run the tests/);

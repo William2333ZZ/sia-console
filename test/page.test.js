@@ -487,7 +487,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     p.script(at_work({ steps: 3, going: [step("runs", 130, `Run the tests ${"of the list ".repeat(20)}`)], last: [READ, step("changes", 190, "src/list.js")] }));
     await p.sees("Running: Run the tests of the list");
     await p.sees("3 at this station so far");
-    assert.match((await p.says()).replace(/\s+/g, " "), /, for 2 min .*Changed src\/list\.js .*Read src\/app\.js/);
+    assert.match((await p.says()).replace(/\s+/g, " "), / · 2 min .*Changed src\/list\.js .*Read src\/app\.js/);
     assert.equal(await stands(), before);
     assert.deepEqual(p.calls(), [], "SIA was only asked");
     assert.deepEqual(p.faults, []);
