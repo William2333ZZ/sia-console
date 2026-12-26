@@ -46,6 +46,8 @@ export function siaCommand(action, body) {
       return done(number() ?? textProblem(b.reason, "The reason for rejecting"), ["reject", String(b.n), b.reason]);
     case "stop":
       return done(confirmed("Stop"), ["stop"]);
+    case "start":
+      return done(confirmed("Start"), ["service", "start"]);
     case "resume":
       return done(number(), ["resume", String(b.n)]);
     case "approve":

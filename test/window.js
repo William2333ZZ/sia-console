@@ -35,7 +35,7 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, mayAppr
   const root = tempDir(), bin = fakes({ sia, claude }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
   /** What SIA's records say now. A test changes them under the open page. */
   const tell = { issues: (all) => put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(all.map((n) => (n.number ? [n.number, n] : [n, issue(n)]))) }),
-    runs: (all) => put(join(root, "live.json"), { generated_at: new Date().toISOString(), records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], lines, runs: all, older_runs: [], orders: all.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, goal, whose: Object.fromEntries(all.map((r) => [r.id, r.order])) } }) };
+    runs: (all, running, refused = null) => put(join(root, "live.json"), { generated_at: new Date().toISOString(), running, refused, records: "read", window: { start: now, end: now }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "idle", segments: [] }], lines, runs: all, older_runs: [], orders: all.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended })), desk: { asked: {}, alone: [], runs: [], notes: {}, goal, whose: Object.fromEntries(all.map((r) => [r.id, r.order])) } }) };
   tell.issues(issues);
   tell.runs(runs);
   put(join(records, "items.json"), Object.fromEntries([2, 3, 5].map((n) => [n, { approved: true, lock }])));

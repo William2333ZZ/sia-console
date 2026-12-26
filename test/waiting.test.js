@@ -13,6 +13,7 @@ test("the fixed command set: each action maps to exactly one argument list", () 
   assert.deepEqual(siaCommand("accept", { n: 14, note: "go ahead" }), { args: ["accept", "14", "go ahead"] });
   assert.deepEqual(siaCommand("reject", { n: 13, reason: "keep the clause" }), { args: ["reject", "13", "keep the clause"] });
   assert.deepEqual(siaCommand("stop", { confirm: true }), { args: ["stop"] });
+  assert.deepEqual(siaCommand("start", { confirm: true }), { args: ["service", "start"] });
   assert.deepEqual(siaCommand("resume", { n: 315 }), { args: ["resume", "315"] });
   assert.deepEqual(siaCommand("answer", { n: 12, text: NASTY }), { args: ["answer", "12", NASTY] }, "text is one unchanged argument");
   assert.deepEqual(siaCommand("approve", { order: "#4" }), { args: ["approve", "4"] }, "SIA's own Order without the mark");
@@ -35,7 +36,7 @@ test("the command set refuses: other commands, non-integer numbers, missing or o
   }
   assert.ok(siaCommand("accept", { n: 1, note: "--yes" }).error);
   assert.ok(siaCommand("accept", { n: 1, note: 5 }).error);
-  for (const body of [{}, { confirm: "true" }, { confirm: 1 }, null, "x"]) assert.match(siaCommand("stop", body).error, /confirmation/);
+  for (const body of [{}, { confirm: "true" }, { confirm: 1 }, null, "x"]) for (const action of ["stop", "start"]) assert.match(siaCommand(action, body).error, /confirmation/);
 });
 
 test("an Order from the form: only to a registered project, where the form said, with a one-line title and a body", () => {

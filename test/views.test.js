@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { shell, locked, route, viewOf } from "../src/shell.js";
 import * as over from "../src/over.js";
-import { COMMANDS, canFollow } from "../src/buttons.js";
+import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { inline, md, plain } from "../src/parts.js";
@@ -1065,13 +1065,23 @@ test("above every page: the pause, and since when things are not known; many are
   assert.match(at(stateOf({ trouble }), "#/", { open: new Set(["trouble"]) }).says, /Could not read d/);
 });
 
-test("a SIA that does not run is said, with the command that starts it; nobody is offered to stop it", () => {
-  const off = (more = {}) => stateOf({ settings: { ...stateOf().settings, running: false, ...more } });
-  assert.match(at(off(), "#/").says, /SIA is not running\. You can decide, ask and sort.*sia --home ~\/sia-home serve Copy/);
+test("a SIA that does not run is said, with the button that starts it, or why it did not start; nobody is offered to stop it", () => {
+  const off = (more = {}, home = {}) => stateOf({ settings: { ...stateOf().settings, running: false, ...more }, home: { ...stateOf().home, ...home } });
+  assert.match(at(off(), "#/").says, /SIA is not running\. You can decide, ask and sort.* until you stop it\. Start SIA /);
+  assert.match(at(off(), "#/", { start: STARTS }).html, /<button[^>]* data-do="start"[^>]* disabled[^>]*>(<[^>]*>)*Starting…/);
+  const why = at(off(), "#/", { start: "SIA did not start: `config.json` is wrong." });
+  assert.match(why.says, /SIA did not start: config\.json is wrong\. Start SIA /);
+  assert.doesNotMatch(why.says, /SIA is not running/);
+  for (const home of [{ viewOnly: "Look only." }, { command: null }]) assert.doesNotMatch(at(off({}, home), "#/").html, /data-do="start"/);
+  const refused = { refused: "No login. Run `sia claude-login`." };
+  assert.match(at(off(refused), "#/").says, /SIA is not running\. Its last start was refused: No login\. Run sia claude-login\. Start SIA /);
+  assert.match(at(off(refused, { viewOnly: "Look only." }), "#/").says, /Its last start was refused: No login\. Run sia claude-login\. (?!Start)/);
+  assert.match(at(off(refused), "#/", { start: "SIA did not start: Bootstrap failed." }).says, /SIA did not start: Bootstrap failed\. Start SIA /);
   assert.match(at(off({ paused: { by: "you", since: min(5), why: null } }), "#/").says, /You paused SIA 11:55\. Nothing new starts\./);
   assert.match(at(off(), "#/next").says, /Nothing starts until SIA runs\./);
   for (const s of [stateOf(), stateOf({ settings: { ...stateOf().settings, running: null } }), empty({ settings: { ...stateOf().settings, running: false } })]) assert.doesNotMatch(at(s, "#/").says, /not running/);
-  assert.deepEqual([off(), stateOf()].map((s) => COMMANDS(s, { side: true }).some((c) => c.act === "stopAsk")), [false, true]);
+  assert.deepEqual([off(), stateOf(), off({}, { viewOnly: "Look only." })].map((s) => COMMANDS(s, { side: true }).map((c) => c.act).filter((act) => /^st(art|op)/.test(act))), [["start"], ["stopAsk"], []]);
+  assert.match(words(over.POPS.app(off(), uiOf())), /^Not running .*Start SIA$/);
 });
 
 test("while SIA does not run, or waits for its plan, nothing in work looks as if it moved, and the page says when it goes on", () => {

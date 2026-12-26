@@ -73,6 +73,7 @@ const ROUTES = {
   "waiting/accept": { n: 14 },
   "waiting/reject": { n: 13, reason: "keep the clause" },
   "waiting/stop": { confirm: true },
+  "waiting/start": { confirm: true },
   "waiting/resume": { n: 310 },
   "waiting/order": { repo: "o/sia", where: "o/sia", title: "Add a legend", body: "What: a legend" },
   "order/approve": { order: "#4", digest: "x" },
@@ -262,12 +263,14 @@ test("each action runs sia with exactly the expected argument list, and returns 
   assert.equal(await run("accept", { n: 14 }), `Item 14 approved.\n${NEXT}`);
   assert.equal(await run("reject", { n: 13, reason: "keep the clause" }), `Item 13 not approved.\n${NEXT}`);
   assert.equal(await run("stop", { confirm: true }), "Stopped.");
+  assert.equal(await run("start", { confirm: true }), "SIA works in the background now.");
   assert.equal(await run("resume", { n: 310 }), "Run 310 goes on.");
   assert.deepEqual(siaWrites(), [
     ["--home", HOME, "answer", "12", "Use SQLite."],
     ["--home", HOME, "accept", "14"],
     ["--home", HOME, "reject", "13", "keep the clause"],
     ["--home", HOME, "stop"],
+    ["--home", HOME, "service", "start"],
     ["--home", HOME, "resume", "310"],
   ]);
   assert.deepEqual((await inbox()).items, [], "handled items have left the list");
@@ -278,15 +281,25 @@ test("each action runs sia with exactly the expected argument list, and returns 
   assert.deepEqual((await inbox()).items.map((i) => i.n), [13, 12]);
 });
 
-test("Stop is refused without the confirmation", async () => {
+test("Stop and Start are refused without the confirmation", async () => {
   fresh();
   const s = await boot();
-  for (const [action, body] of [["stop", {}], ["stop", { confirm: "yes" }], ["stop", { confirm: false }]]) {
+  for (const action of ["stop", "start"]) for (const body of [{}, { confirm: "yes" }, { confirm: false }]) {
     const r = await post(s.port, action, body);
     assert.equal(r.status, 400, JSON.stringify([action, body]));
     assert.match(r.json().error, /needs the confirmation click/);
   }
   assert.deepEqual(siaCalls(), []);
+});
+
+test("what SIA says when it does not start is what the person reads; one that cannot be started from here says how it is started", async () => {
+  fresh({ sia: { refuse: { service: "SIA did not start: it is paused.\nIts log is /x/serve.log." } } });
+  const s = await boot(), start = async () => { const r = await click(s.port, "start", { confirm: true }); return [r.status, r.json().error]; };
+  assert.deepEqual(await start(), [502, "SIA did not start: it is paused.\nIts log is /x/serve.log."]);
+  fresh({ sia: { oldService: true } });
+  const [status, error] = await start();
+  assert.equal(status, 502);
+  assert.match(error, /^SIA cannot be started from here\. Start it in a terminal, and leave that open: `\S+ --home \S+ serve`$/);
 });
 
 test("an item whose text has HTML and shell metacharacters is shown literally and reaches sia as one unchanged argument", async () => {

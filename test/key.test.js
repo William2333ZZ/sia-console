@@ -54,6 +54,7 @@ const DATA = [
   ["POST", "/api/waiting/answer", { n: 14, text: "yes" }],
   ["POST", "/api/waiting/reject", { n: 14, reason: "no" }],
   ["POST", "/api/waiting/stop", { confirm: true }],
+  ["POST", "/api/waiting/start", { confirm: true }],
   ["POST", "/api/waiting/resume", { n: 316 }],
   ["POST", "/api/waiting/order", { repo: "sia", where: null, title: "Planted", body: "x" }],
   ["POST", "/api/order/approve", { order: "#4", digest: "x" }],

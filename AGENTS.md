@@ -53,7 +53,8 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    ([how](docs/design.md#following-sias-advice)). Advice alone sends nothing.
 2. **"Ask for Something…"**: the person's own words, or a draft of the leader's that they read and sent. It is filed only where the
    page said, and only while the home still names that place. "Ask for a Change to This Line…" is the same way, for SIA itself.
-3. **Stop SIA**, in the SIA menu, behind a second click.
+3. **Stop SIA**, in the SIA menu, behind a second click, and **Start SIA**, there and where the page says that it does not run. A start
+   approves nothing, and SIA itself refuses it after an emergency stop.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.js` is off, and only the owner's yes turns it
   on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console

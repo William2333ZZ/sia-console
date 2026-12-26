@@ -66,8 +66,8 @@ advises nothing, and then there is no such button.
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
 send it. That uses some of your Claude plan. Nothing else on the page calls a model.
 
-`⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause and Stop SIA. The page is light or
-dark as your system is, unless you choose one there.
+`⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause, and Stop SIA or Start SIA. The page
+is light or dark as your system is, unless you choose one there.
 
 The page reads your home again every few seconds. When something cannot be read, it says what, and since when.
 
@@ -77,10 +77,10 @@ It can, for a click or a key of yours:
 
 - answer SIA's questions, and accept or reject what it asks you to approve;
 - put an issue first, keep it for later, drop it, or bring it back;
-- resume a Run that stands still, pause SIA, and stop it;
+- resume a Run that stands still, pause SIA, stop it, and start it again in the background;
 - file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
-A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back or pause.
+A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause or start.
 
 It cannot:
 

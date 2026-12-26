@@ -7,7 +7,8 @@
 // `status --json` prints what goes on in the Runs at work: `at_work`, and `closed_projects` when the script has that, or `status` verbatim.
 // `oldStatus: true` is a SIA from before it.
 // `changes <Run> --json` prints what `changes` has for this Run: an object, with the exit code that it ends with as `code`, or a text verbatim. It
-// has no other Run. `oldChanges: true` is a SIA from before it.
+// has no other Run. `oldChanges: true` is a SIA from before it. `oldService: true` is one from before `service start`,
+// which else prints `startSays`.
 // `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
 // The moves on an Order, the pause and an approval change the home's records as SIA's do, in its shared queue only. `oldOrders: true` is
 // a SIA from before the moves and the pause.
@@ -32,7 +33,7 @@ if (s.delayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.de
 if (s.fail && s.fail[cmd]) fail(s.fail[cmd]);
 if (s.refuse && s.refuse[cmd] && rest[0] !== "--help") {
   process.stdout.write(s.refuse[cmd] + "\n");
-  process.exit(2);
+  process.exit(cmd === "service" ? 1 : 2);
 }
 const done = fs.existsSync(here("sia-done.json")) ? JSON.parse(fs.readFileSync(here("sia-done.json"), "utf8")) : [];
 const handle = (said) => {
@@ -79,6 +80,8 @@ else if (cmd === "changes" && rest.length === 2 && rest[1] === "--json") {
 else if (cmd === "accept" && (rest.length === 1 || rest.length === 2)) handle("approved");
 else if (cmd === "reject" && rest.length === 2) handle("not approved");
 else if (cmd === "stop" && rest.length === 0) process.stdout.write("Stopped.\n");
+else if (cmd === "service" && s.oldService) fail("usage: sia service [-h] {install,uninstall,status}\nsia service: error: argument action: invalid choice: 'start'", 2);
+else if (cmd === "service" && rest.join() === "start") process.stdout.write(`${s.startSays ?? "SIA works in the background now."}\n`);
 else if (cmd === "resume" && rest.length === 1) process.stdout.write(`Run ${rest[0]} goes on.\n`);
 else if (cmd === "abandon" && rest.length === 1) process.stdout.write(`Run ${rest[0]} is abandoned.\n`);
 else if (cmd === "order" && rest[0] === "add") {
