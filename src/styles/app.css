@@ -10,7 +10,7 @@ small { font: var(--t-small); color: var(--ink-2); }
 ul, ol, dl, dd { list-style: none; padding: 0; }
 a { color: inherit; text-decoration: none; }
 /* What can be clicked inside a text has a line under it. In a list and on a button the place says it. */
-p a, small a, .verdict h2 a, .jump { text-decoration: underline var(--edge) 1px; text-underline-offset: .2em; }
+p a, small a, .verdict :is(h2, li) a, .jump { text-decoration: underline var(--edge) 1px; text-underline-offset: .2em; }
 small a { color: var(--ink); }
 a:hover .t, .news a:hover, .movers a:hover, .what a:hover, td a:hover, h3 a:hover { text-decoration: underline; text-underline-offset: .15em; }
 code { font: var(--t-code); }
@@ -62,6 +62,8 @@ textarea::placeholder, input::placeholder { color: var(--ink-2); opacity: 1; }
 .typed .btn { flex: none; background: var(--knob); box-shadow: inset 0 0 0 1px var(--hairline); }
 .wrong { display: flex; gap: var(--s-sm); margin-top: var(--s-sm); overflow-wrap: anywhere; }
 .wrong .icon { color: var(--bad); margin-top: 1px; }
+.wrong > div { flex: 1; min-width: 0; }
+.wrong > div > p:first-child { margin-top: 0; }
 .wrong.care .icon { color: var(--wait); }
 
 /* ---- Window */
@@ -610,7 +612,7 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .closed { margin-bottom: var(--s-xl); padding: var(--s-md); border-radius: var(--r-md); background: var(--fill); }
 .closed:last-child { margin-bottom: 0; }
 .today .closed { margin-bottom: var(--s-xl); }
-.closed :is(p, .typed, .printed) + p { margin-top: var(--s-sm); }
+.closed :is(p, ul, .typed, .printed) + :is(p, ul) { margin-top: var(--s-sm); }
 .closed .acts { margin-top: var(--s-md); }
 .connection .acts { margin-top: var(--s-md); }
 .verdict :is(p, li) { color: var(--ink-2); }

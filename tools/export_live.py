@@ -933,7 +933,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             open_seg[a]["done"] = True
             if local:  # SIA merged into its own copy of the project; the number it records names no pull request
                 number = None
-                r["pr_url"] = "Merged"
+                r["pr_url"] = None
             agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], TITLE_MAX),

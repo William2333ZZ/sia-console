@@ -4,6 +4,7 @@ import { kindOf, movesOf, closedFor, decidedOn, decisionOn, wayBack, may, sia } 
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
+import { and } from "./desk-issue.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -38,6 +39,7 @@ const PATHS = {
   lines: `<circle cx="3.2" cy="8" r="1.8"/><circle cx="12.8" cy="8" r="1.8"/><circle class="solid" cx="8" cy="8" r="1.8"/><path d="M5 8h1.2M9.8 8H11"/>`,
   find: `<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.3 3.3"/>`, plus: `<path d="M8 2.8v10.4M2.8 8h10.4"/>`, more: `<path class="dots" d="M3.4 8h.01M8 8h.01M12.6 8h.01"/>`,
   sent: `<path d="M5.8 3 2.6 6.2l3.2 3.2M3 6.2h6.6a3.6 3.6 0 0 1 0 7.2H6.4"/>`,
+  bring: `<path d="M8 2.2v7.6M4.9 6.9 8 9.9l3.1-3M2.6 10.4v1.4a1.8 1.8 0 0 0 1.8 1.8h7.2a1.8 1.8 0 0 0 1.8-1.8v-1.4"/>`,
   back: `<path d="M10 2.8 4.8 8l5.2 5.2"/>`, go: `<path d="m6 3.2 4.8 4.8L6 12.8"/>`, up: `<path d="m3 10 5-5 5 5"/>`, down: `<path d="m3 6 5 5 5-5"/>`, pick: `<path d="m5 6.2 3-3 3 3M5 9.8l3 3 3-3"/>`,
   sidebar: `<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2.4"/><path d="M6.2 2.8v10.4"/>`, check: `<path d="m3.2 8.4 3 3L12.8 5"/>`, close: `<path d="m4 4 8 8M12 4l-8 8"/>`,
   question: `<circle cx="8" cy="8" r="6.2"/><path d="M6.2 6.4a1.85 1.85 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3M8 11.4h.01"/>`, review: `<path d="M1.6 8S3.9 3.9 8 3.9 14.4 8 14.4 8 12.1 12.1 8 12.1 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>`,
@@ -122,10 +124,10 @@ export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.i
 
 // ---- How far SIA goes alone in a project, by the two things that its records say of that.
 const STARTS = { true: ["Starts by itself", "SIA starts work here by itself."], false: ["Asks first", "Nothing starts here without your yes."] };
-const MERGES = { sia: "SIA puts it in when it has passed every station.", ask: "SIA shows it to you before it goes in." };
+const MERGES = { sia: "SIA puts it in when it has passed every station.", copy: "When it has passed every station it is in SIA’s own copy, and you bring it into your folder.", ask: "SIA shows it to you before it goes in." };
 export const levelName = (p) => STARTS[p.autopilot]?.[0] ?? "";
 export const mergesSay = (p) => MERGES[p.merges] ?? "";
-export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when that has passed every station.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
+export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when that has passed every station.", copy: "SIA puts a change into its own copy when that has passed every station, and you bring it into your folder.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
 
 // ---- SIA signs what it decided alone. The name says why, and offers the way back.
 export const keyOf = (d) => `${d.key ?? d.project ?? ""}-${d.at}-${d.text.length}`;
@@ -199,6 +201,27 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(s)}</p>`}`;
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
+/** How much is finished and only in SIA's copy of a project, in a few words. "" when nothing is. */
+export const toBring = (p) => (p.bring ? `${many(p.bring.changes.length, "finished change")} to bring in` : "");
+/**
+ * What is finished and only in SIA's copy of a project: which it is, and the one button that brings all of it into the person's folder. Where both changed
+ * the same lines a click cannot do that, so the files and the command stand there. What SIA said to the last click stands above the button, for as long as
+ * that is about what stands here. `i`: on the page of this issue. "" when there is nothing to say.
+ */
+export function bringCard(s, ui, p, i = null) {
+  const b = p.bring, { going, all, says, error } = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(b)) ? ui.brought : {}, folder = `<code>${esc(p.target)}</code>`;
+  const card = (sign, state, title, inside) => `<section class="verdict closed ${state}" data-key="bring${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
+  if (all) return card("done", "ok", "In your folder", `<div role="status">${noted(s, [says])}</div>`);
+  if (!b) return "";
+  const n = b.changes.length, one = n === 1, them = one ? "it" : "them", others = b.changes.filter((c) => !i || c.key !== i.key), named = others.filter((c) => c.key), more = others.length - named.length, clash = b.clash.length > 0, clicks = !clash && may(p, "connect");
+  const hands = `<p>You and SIA both changed the same lines in ${and(b.clash.map((f) => `<code>${esc(f)}</code>`))}, so nobody but you can say what stays. Type this in a terminal. Then keep in each file what you want, and commit it.</p>`;
+  const how = clash ? "" : `${clicks ? "One click" : "This command"} brings ${i ? "it" : them} into ${folder}${i && !one ? `, and with it ${others.length} more that ${others.length === 1 ? "is" : "are"} finished:` : "."}`;
+  const list = clash && i ? "" : [...named.map((c) => `<li data-key="${esc(c.key)}"><a href="${link(c)}">${inline(c.title)}</a></li>`), more ? `<li data-key="more">${many(more, "older one")}</li>` : ""].filter(Boolean);
+  const no = says || error ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${says ? noted(s, [says]) : `<p>${inline(error)}</p>`}</div></div>` : "";
+  const label = going ? `Bringing ${one ? "It" : "Them"} In…` : one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`;
+  return card("bring", "", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${no || (clash ? hands : "")}
+    ${clicks ? `<div class="acts">${button(label, "bring", { kind: "solid", data: `data-name="${esc(p.id)}" ${going ? "disabled" : ""}` })}</div>` : clash && no ? "" : typed(b.command.startsWith("sia ") ? sia(s, b.command.slice(4)) : b.command)}`);
+}
 /** The same in a few words, where the project is named already. They lead to the rest. */
 export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;
 
@@ -219,7 +242,7 @@ const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)},
 export function issueRow(s, i, { under: said = null, name = false } = {}) {
   const k = kindOf(i), m = movesOf(s, i);
   if (k === "working") return workRow(s, i, { sym: said === null });
-  const under = moveSays(i) || i.unsure || (i.advice && `${wouldSay(i.advice)} ${i.advice.why}`) || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `Number ${i.rank} in line`, suggested: () => suggestedAs(s, i) }[k]?.()) || "";
+  const under = moveSays(i) || i.unsure || (i.advice && `${wouldSay(i.advice)} ${i.advice.why}`) || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `Number ${i.rank} in line`, suggested: () => suggestedAs(s, i), done: () => (i.inFolder === false ? "Not brought in" : "") }[k]?.()) || "";
   const own = i.advice?.alone, part = (x) => inline(x.replace(/\.$/, ""));
   const says = [name && part(project(s, i.project).name), own && ownLook(own.replace(/\.$/, "")), under && part(under)].filter(Boolean).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
   const open = (word) => `<a class="btn" href="${link(i)}" aria-label="${word}: ${esc(i.title)}">${word}</a>`;

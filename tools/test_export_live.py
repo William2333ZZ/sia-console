@@ -145,9 +145,8 @@ class LocalHome(ExportCase):
         self.assertEqual([r["state"] for r in d["runs"] if r["id"] == a], ["running"])
         self.assertEqual([s for s in d["seats"][0]["segments"] if s["end"] <= s["start"]], [])
 
-    def test_the_run_says_it_was_merged(self):
-        self.assertEqual(self.runs["a-0001"]["link"], "Merged")
-        self.assertIsNone(self.runs["a-0002"]["link"])
+    def test_a_change_in_sias_own_copy_has_no_address_and_is_not_said_to_be_anywhere_else(self):
+        self.assertEqual([self.runs[a]["link"] for a in ("a-0001", "a-0002")], [None, None])
 
     def test_open_orders_nobody_approved_are_listed(self):
         home = self.home(config=self.cfg, events=LOCAL_EVENTS)

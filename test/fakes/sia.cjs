@@ -23,8 +23,10 @@
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
 // First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
+// `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, clash, command, no, takes }, and it is gone from
+// `to_bring_in` of `status --json` then. With `clash`, or with `no`, SIA's words on why it cannot, nothing changes. `oldBring: true` is a SIA from before both.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
-// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
+// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -151,6 +153,16 @@ function tryOnce(name) {
   found(name, p.check, answer.passed, says, notes);
   return [JSON.stringify({ passed: answer.passed, says, notes }), answer.passed ? 0 : 1];
 }
+/** What is finished and only in SIA's copy, by the project. */
+const toBring = () => Object.entries(s.bring ?? {}).filter(([name, { runs }]) => configNow().projects?.[name] && String(load(ofProject(name, "brought"), [])) !== String(runs)).map(([name, { runs, clash = [], command = `sia project bring ${name}` }]) => ({ name, runs, clash, command }));
+function bringIn(name) {
+  const { folder } = configNow().projects?.[name] ?? {}, { runs = [], clash = [], command } = toBring().find((x) => x.name === name) ?? {}, { no = "", takes = 0 } = s.bring?.[name] ?? {};
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, takes);
+  const why = no || (clash.length ? `You and SIA changed the same lines in ${clash.join(", ")}. Nothing was changed in your folder. To bring both together by hand, type:\n    ${command}` : ""), many = `${runs.length} change${runs.length === 1 ? "" : "s"}`;
+  if (why) return [JSON.stringify({ brought: false, says: why, runs: [] }), 1];
+  keep(name, "brought", runs);
+  return [JSON.stringify({ brought: runs.length > 0, says: runs.length ? `${many} of SIA ${runs.length === 1 ? "is" : "are"} in ${folder} now.` : `${folder} has everything already.`, runs }), 0];
+}
 function removeProject(name) {
   const config = configNow(), { [name]: project, ...others } = config.projects ?? {};
   const approved = Object.values(queue.issues).filter((i) => i.state === "open" && items[i.number]?.approved && i.labels.includes(`project:${name}`)).map((i) => `approved #${i.number}`);
@@ -172,7 +184,7 @@ else if (cmd === "inbox" && rest.join() === "--json") {
   const { items = [], decided = [], handed_up = [], approved_past_screen = [], advice } = s;
   process.stdout.write(s.json ?? JSON.stringify({ items: items.filter((it) => !done.includes(it.number)), decided, handed_up, approved_past_screen, advice }) + "\n");
 } else if (cmd === "status" && s.oldStatus) fail(`usage: sia [-h] --home HOME ...\nsia: error: unrecognized arguments: ${rest.join(" ")}`, 2);
-else if (cmd === "status" && rest.join() === "--json") process.stdout.write((s.status ?? JSON.stringify({ at_work: s.at_work ?? [], closed_projects: s.closed_projects, held_programs: s.held_programs, ...(!s.oldTests && { tests_to_pass: toPass() }) })) + "\n");
+else if (cmd === "status" && rest.join() === "--json") process.stdout.write((s.status ?? JSON.stringify({ at_work: s.at_work ?? [], closed_projects: s.closed_projects, held_programs: s.held_programs, ...(!s.oldTests && { tests_to_pass: toPass() }), ...(!s.oldBring && { to_bring_in: toBring() }) })) + "\n");
 else if (cmd === "changes" && s.oldChanges) fail("usage: sia [-h] --home HOME ...\nsia: error: argument command: invalid choice: 'changes' (choose from 'init', 'serve')", 2);
 else if (cmd === "changes" && rest.length === 2 && rest[1] === "--json") {
   const has = s.changes?.[rest[0]] ?? { code: 2, run: null, order: null, files: [], more: 0, why: `There is no Run ${rest[0]}.` }, { code = 0, ...said } = has;
@@ -185,9 +197,10 @@ else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) 
   process.exitCode = code;
 } else if (cmd === "project" && rest[0] === "try" && s.oldTry) fail("usage: sia project [-h] {list,add,onboard} ...\nsia project: error: argument project_action: invalid choice: 'try'", 2);
 else if (cmd === "project" && rest[0] === "remove" && s.oldRemove) fail("usage: sia project [-h] {list,add,onboard,try} ...\nsia project: error: argument project_action: invalid choice: 'remove'", 2);
+else if (cmd === "project" && rest[0] === "bring" && s.oldBring) fail("usage: sia project [-h] {list,add,onboard,try,remove} ...\nsia project: error: argument project_action: invalid choice: 'bring'", 2);
 else if (cmd === "project" && rest[0] === "try" && rest[1] === "--help") process.stdout.write("usage: sia project try [-h] [--json] name\n");
-else if (cmd === "project" && ((rest[0] === "try" && rest.length === 3 && rest[2] === "--json") || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
-  const [said, code] = { try: tryOnce, remove: removeProject }[rest[0]](rest[1]);
+else if (cmd === "project" && ((["try", "bring"].includes(rest[0]) && rest.length === 3 && rest[2] === "--json") || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
+  const [said, code] = { try: tryOnce, bring: bringIn, remove: removeProject }[rest[0]](rest[1]);
   process.stdout.write(`${said}\n`);
   process.exitCode = code;
 } else if (cmd === "answer" && rest.length === 2) handle("answered");

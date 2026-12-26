@@ -211,7 +211,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. What
                                         // became of it since only GitHub knows
     "result": "…",
-    "link": "Merged"                    // a pull request's address, a version, "Merged" in a local home, or null
+    "link": null                        // a pull request's address, or a version. null: a change that went into SIA's copy of a local project has none
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
   "orders": [{ "order": "#4", "run": "a-0315", "state": "succeeded",   // every Order that had a Run, with its newest one
@@ -504,9 +504,12 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
     "tests": null,                      // { trying, passed, says, notes, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
                                         // this SIA does not say
+    "bring": null,                      // { changes: [{ key, title }], clash, command }: what is finished and only in SIA's copy ("Work that is not in the
+                                        // person's folder yet"). null: nothing, or this SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
-    "merges": "sia",                    // sia, or ask: SIA leaves the pull request to the person
+    "merges": "sia",                    // sia; ask: SIA leaves the pull request to the person; copy: SIA puts it into its own copy, and the person
+                                        // brings it into their folder
     "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
                                         // it is, and what `desk.goal` in the data says. null: its list cannot be read
     "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
@@ -556,6 +559,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "filesWhole": true,                 // files: of one at work, from the last look. null: not known
     "changedBy": null,                  // the Run whose change the page can ask for. Only of an issue whose change was delivered, or waits as a
                                         // pull request for the person
+    "inFolder": null,                   // of a finished one: whether its change is in the person's folder. null: not known, or there is no such folder
     "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
@@ -692,10 +696,32 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
   own as this home types it. No click runs it.
 - **SIA remembers it, and the browser nothing.** So it stands on the page of the project after a reload and in every tab. A project that is not in the
   list has no card, and with a SIA that has no such list no project has one.
-- The server knows which tries go on (`trying`). It asks SIA for the list again right after a try, a "Connect" or a project that was taken off
+- The server knows which tries go on (`trying`). It asks SIA for the list again right after a try, a "Connect", work that was brought in or a project that was taken off
   (`anew()` in `server/doing.py`), so the page has it with the answer.
 - Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
   own page.
+
+### Work that is not in the person's folder yet
+
+In a home that keeps its own issues SIA works on its own copy of a project, and never by itself in the person's folder. So a finished change is only in
+that copy at first. The same answer of `sia status --json` lists what is, as `to_bring_in`:
+
+```jsonc
+[{ "name": "my-app", "runs": ["a-0001", "a-0003"],         // whose change is not in the folder yet, the oldest first
+   "clash": [],                                           // the files where both changed the same lines
+   "command": "sia project bring my-app" }]                // what a person types. With a clash it is the command of git that does it by hand
+```
+
+- **One button brings in all of it.** It stands in one card on the page of the project, and in the same card on the page of each of these issues, which
+  says what else comes along. It is `/api/connect/bring`, and that is `sia project bring <name> --json`, which answers
+  `{ "brought": true, "says": "…", "runs": ["a-0001"] }` and ends with 0 when the folder has everything now. When it does not, SIA's words stand in the
+  card with their command. `ui.brought` has them, for as long as that is about what stands there and the person stays on that page.
+- **With a clash there is no button**, because only the person can say what stays. The card names the files and has the command.
+- **It waits for no answer**, so it is not among what needs the person. The lists of finished issues say "Not brought in", and Today and the list of
+  projects say how many there are.
+- **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended
+  (`heard`, in ms). So after a Run ended SIA is asked with the shorter rest. A project of which SIA knows no folder, one on GitHub and SIA itself have
+  none of this, and a SIA without the list says nothing.
 
 ### The programs that get no new work
 
@@ -872,16 +898,17 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
+| `/api/connect/bring` | `{ name }` | `{ all, says }`, what SIA says once it brought finished work into the person's folder. `all`: the folder has everything now, and else `says` is why not |
 | `/api/connect/remove` | `{ name }` | `{ result }`, what SIA says once it took the project off |
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
-  is connected: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
+  is connected, or the folder was changed: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
 - `target` is a folder in a home that keeps its own issues, and `owner/name` in one on GitHub. A folder is a whole path, or one that begins
   with `~/`, for which the server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
   nothing is connected (409), and the page gets the new steps.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
-  commands of [the moves](#moves) do not wait for either, and nothing waits for a try. Taking one off waits like a look.
+  commands of [the moves](#moves) do not wait for either, and nothing waits for a try. Bringing work in and taking a project off wait like a look.
 - **A try belongs to the server and not to the page that asked.** Right after connecting the server begins it by itself, so a page that is
   loaded again loses nothing. There is one for a project at a time, and whoever asks meanwhile gets the end of that one. No request waits
   longer than 20 seconds, because some browsers give up on one that says nothing. The page then asks again with `goesOn`, which never

@@ -77,7 +77,7 @@ export const NO_DELIVERY = {
 };
 /** How the work reaches the person, by the data's `delivers`. */
 const DELIVER_DOES = {
-  copy: "Merges it into SIA's copy of the project. Your own folder stays as it is until you pull the change in.",
+  copy: "Merges it into SIA's copy of the project. Your own folder stays as it is until you bring the change in.",
   merge: "Opens a pull request on GitHub and merges it.",
   pr: "Opens a pull request on GitHub and leaves the merge to you.",
   version: "Puts it in place as SIA's next version. The one before is kept, so it can be put back.",

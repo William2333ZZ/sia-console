@@ -35,7 +35,7 @@ export function stateOf(parts, { visit, now }) {
   const trees = Object.entries(parts).flatMap(([name, { value, error, at }]) => (name.startsWith("folders:") ? [[name.slice("folders:".length), { answer: value, error, at }]] : []));
   return desk({
     issues: issuesOf(parts, now), live: liveOf(parts), inbox: inboxOf(parts), trees: Object.fromEntries(trees), pulls: parts.pulls?.value ?? {}, home, pause, able,
-    doing: { runs: {}, closed: null, tests: null, held: null, ...doing.value, at: doing.at }, visit, now,
+    doing: { runs: {}, closed: null, tests: null, held: null, bring: null, heard: null, ...doing.value, at: doing.at }, visit, now,
   });
 }
 

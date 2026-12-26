@@ -38,7 +38,7 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, repositories: null, takeOff: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
@@ -189,7 +189,7 @@ function draw() {
   if (ui.start && ui.start !== STARTS && (running || (refused && refused !== ui.refusedThen && !ui.start.includes(refused)))) ui.start = null;
   const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
   if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
-  if (moved) ui.wrong = null;
+  if (moved) ui.wrong = ui.brought = null;
   // On a phone the notice of a decision would cover the proof of the next issue. There it stands above it in the page, until the person goes on.
   if (moved && ui.notice && ui.room === "phone") { ui.notice = ui.notice.goes ? { ...ui.notice, goes: false, inside: r.view === "i" } : null; clearTimeout(noticeTimer); tell(); if (ui.notice && !ui.notice.inside) noticeTimer = setTimeout(hush, UNDO_MS); }
   ui.here = r.view === "i" && find(s, r.a) ? r.a : null;
@@ -618,6 +618,7 @@ const DO = {
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), c?.gave.check)); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
+  bring: (e) => bring(e.dataset.name),
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
@@ -718,6 +719,16 @@ async function readRepositories() {
   const { repositories, error, command } = await answerTo("/api/connect/repositories");
   ui.repositories = { all: repositories ?? [], why: error ?? "", command: command ?? "" };
   if (ui.dialog === "connect") drawSheet();
+}
+/** Brings all that is finished into the person's folder. What SIA says of it stands in the card that has the button, and a notice says it to whoever went on to another page. */
+async function bring(name) {
+  const of = ui.brought = { name, going: true };
+  draw();
+  const { all = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name });
+  await store.seen(true);
+  if (ui.brought !== of) return say(all ? `What was finished for ${name} is in your folder` : `What was finished for ${name} is not in your folder`, { more: all ? "" : says ? "Why stands on its page once you try again." : error });
+  ui.brought = { name, going: false, all, says, error: unsure ? `${error} Whether it is in your folder now is not known.` : error, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring) };
+  draw();
 }
 /** Takes a project off SIA. Its page is gone then, so the list of the others stands behind what SIA said. */
 async function takeOff() {

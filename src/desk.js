@@ -8,7 +8,7 @@ import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf, visitsOf } from ".
 import { and, askedBy, handedUpAs, issueView, waitingAlone } from "./desk-issue.js";
 import { DOES } from "./now.js";
 import { orderOf, ranked } from "./work.js";
-import { isOwn } from "./waiting.js";
+import { isFolder, isOwn } from "./waiting.js";
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const orNull = (text) => text || null;
@@ -54,12 +54,13 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *           `setup`, why no command can run yet, `chooser`, whether this computer has a window for choosing a folder, and `trying`, the
  *           projects whose tests SIA tries right now
  *   pause   { since, why } while the person's own pause lasts, or null
- *   doing   { at, runs, closed, tests, held }, what goes on in each Run at work, when SIA was asked for that, the projects of which it takes no
- *           issues now, the ones whose tests did not pass yet, and the programs that get no new work (server/doing.py)
+ *   doing   { at, runs, closed, tests, held, bring, heard }, what goes on in each Run at work, when SIA was asked for that, the projects of which it
+ *           takes no issues now, the ones whose tests did not pass yet, the programs that get no new work, the finished Runs whose change is not in
+ *           the person's folder yet, and when it said all but the first, in ms (server/doing.py)
  *   able    what the console can have this home's SIA do: { ask, answer, order, approve, connect }. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
-export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null, tests: null, held: null }, visit = null, now }) {
+export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null, tests: null, held: null, bring: null, heard: null }, visit = null, now }) {
   const vm = viewOf(live, now);
   const runs = runsIn(live, vm, pulls), lines = linesOf(live, vm, runs), facts = live?.desk ?? null;
   const all = allIssues(issues, runs, inbox.items, list(live?.orders));
@@ -67,12 +68,19 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
   const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? null;
+  /** Where a change of this project goes when it is not GitHub and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
+   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder. null: it goes elsewhere. */
+  const copyOf = (id) => {
+    const about = home.about?.[id];
+    if (!home.local || id === SIA_ITSELF) return null;
+    return { heard: doing.heard, left: doing.bring && about && isFolder(targetOf(about, true) ?? "") ? doing.bring.find((b) => b.name === id)?.runs ?? [] : null };
+  };
   const open = new Set(inbox.items ?? []);
   const shown = all.map(({ project, issue }) => {
     const item = [...open].find((it) => isAbout(it, issue.order, issue.run?.id));
     open.delete(item);
     const place = placed(project);
-    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf, off: closedOf(place.project) !== null }), ...(place.unsure && { unsure: place.unsure }) };
+    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf, off: closedOf(place.project) !== null, copy: copyOf(place.project) }), ...(place.unsure && { unsure: place.unsure }) };
   });
 
   const ofOrder = (order) => shown.find((i) => order && i.label === order) ?? null;
@@ -96,7 +104,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id) }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id)?.left?.length && doing.bring.find((b) => b.name === id) }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -140,14 +148,20 @@ const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?
 /** What SIA is asked with to connect a project again: its repository, and in a home that keeps its own issues its folder, or SIA's own name for it. */
 const targetOf = ({ folder, repo }, local) => (local ? folder ?? (isOwn(repo ?? "") ? repo : null) : repo) ?? null;
 
-function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf }) {
+/** The issues that these Runs did, each once: [{ key, title }]. Of a Run that the page has no more both are null. */
+function changesOf(runs, out, issueOf) {
+  const issues = runs.map((run) => out.find((i) => i.changedBy === run) ?? issueOf(run));
+  return issues.filter((i, k) => !i || issues.indexOf(i) === k).map((i) => ({ key: i?.key ?? null, title: i?.title ?? null }));
+}
+
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf, bringOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
     const line = lines.settings(lines.forProject(id));
     const about = home.about?.[id]; // SIA itself has none: its settings do not name its folder, and its goal is in the goal repository
     const look = trees[id]?.answer;
-    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id), tests = testsOf(id);
+    const place = list(home.places).find((p) => p.id === id), closed = closedOf(id), tests = testsOf(id), bring = bringOf(id);
     return {
       id,
       name: projectLabel(id),
@@ -158,9 +172,10 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
       tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, notes: tests.notes, at: tests.at } : null,
+      bring: bring ? { changes: changesOf(bring.runs, out, issueOf), clash: bring.clash, command: bring.command } : null,
       lines: line ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
-      merges: line && (line.delivers === "pr" ? "ask" : "sia"),
+      merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),
       goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },
       worktrees: look
         ? [

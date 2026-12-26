@@ -63,7 +63,10 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    `server/connect.py` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
    writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time, and again
    when the person clicks "Try Again".
-5. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
+5. **"Bring It In"**, on the page of a project and of a finished issue ([how](docs/design.md#work-that-is-not-in-the-persons-folder-yet)):
+   `sia project bring`, which puts what is finished from SIA's copy into the person's own folder of the project. SIA itself says what it does not
+   touch there. The page runs no git, and only shows the command where both changed the same lines.
+6. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.py` is off, and only the owner's yes turns it
   on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console

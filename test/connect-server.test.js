@@ -272,6 +272,31 @@ test("the state says what a project was connected from and the command that test
   assert.deepEqual(await of({ repo: "ann/my-app", check: ["make"], folder: FOLDER }, { github: { kind: "gh", repo: "ann/orders" } }), ["ann/my-app", "make"]);
 });
 
+test("finished work comes into the person's folder with one request, and the state says then that nothing is left to bring in", async () => {
+  sia({ bring: { "my-app": { runs: ["a-0001", "a-0003"] } } });
+  const s = await boot({ config: CONNECTED }), left = async () => (await s.desk()).projects.find((p) => p.id === "my-app").bring?.changes.length ?? 0;
+  assert.equal(await left(), 2);
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, says: `2 changes of SIA are in ${FOLDER} now.` });
+  assert.deepEqual([asked(), await left()], [[["bring", "my-app", "--json"]], 0]);
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, says: `${FOLDER} has everything already.` });
+});
+
+test("why it cannot come in is said in SIA's words, an older SIA is told apart, and what is not known is not called a failure", async () => {
+  const no = "Your folder has changes that you did not commit. Commit them first:\n    git -C '/Users/ann/My App' commit -a";
+  sia({ bring: { "my-app": { runs: ["a-0001"], no } } });
+  const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), bring = () => s.post("bring", { name: "my-app" });
+  assert.deepEqual(await bring(), { status: 200, all: false, says: no });
+  sia({ oldBring: true });
+  assert.deepEqual(await bring(), { status: 409, error: "This SIA is too old to bring finished work into your folder from this page. Nothing was changed." });
+  sia({ fail: { project: "Traceback\nOSError: broken" } });
+  assert.deepEqual(await bring(), { status: 502, error: "OSError: broken.", unsure: true });
+  sia({ delayMs: { project: 3000 } });
+  assert.deepEqual(await bring(), { status: 504, error: "SIA did not answer in time.", unsure: true });
+  const before = asked().length;
+  for (const name of [undefined, "", "sia", "other", "--help", ["my-app"]]) assert.equal((await s.post("bring", { name })).status, 409, String(name));
+  assert.equal(asked().length, before);
+});
+
 test("a project is taken off SIA by its name, and SIA's sentence comes back", async () => {
   const s = await boot({ config: CONNECTED }), { status, result } = await s.post("remove", { name: "my-app" });
   assert.deepEqual([status, result.split(". ")[0], asked(), s.projects()], [200, "SIA works on my-app no more", [["remove", "my-app"]], {}]);

@@ -1,5 +1,5 @@
-"""Connects a project that the person named, with `sia project onboard … --json`, tries its tests, and takes one off that they named, with `sia project
-remove`. In no other way does the console have SIA change its config."""
+"""Connects a project that the person named, with `sia project onboard … --json`, tries its tests, brings finished work into the person's folder of it, and
+takes one off that they named, with `sia project remove`. In no other way does the console have SIA change its config, or the person's folder."""
 import os
 import threading
 
@@ -17,11 +17,13 @@ HOLD = 20  # seconds that one request waits for the end of a try. Some browsers 
 # What the page can ask the person for. SIA's own words for a thing that it does not know are shown as a reason why not
 NEEDS = {"check", "name", "same", "public", "commit"}
 SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text)}
+BROUGHT = {"brought": yes_or_no, "says": text, "runs": texts}
 TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts)}
 # `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command
 TOO_OLD = {"name": "", "repo": "", "connected": False, "steps": [], "needs": "terminal", "says": "This SIA is too old to connect a project from this page.", "command": ""}
 OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing was changed; read it again."
 NO_REASON = "SIA cannot connect this project, and did not say why."
+NO_BRING = "This SIA is too old to bring finished work into your folder from this page. Nothing was changed."
 NO_REMOVE = "This SIA is too old to take a project off from this page. Nothing was changed."
 NOT_HERE = "SIA has no project of this name."
 NO_ANSWER = "SIA answered with something that this page does not know"
@@ -71,8 +73,10 @@ class Connector:
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
                      then asks with `goesOn` gets the end of it, and never begins another
       remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
+      bring          has SIA bring all that is finished for the project `name` into the person's folder, and gives { status, all, says } or { status, error }.
+                     `all`: the folder has everything now. Else `says` is why not. With `unsure` nobody knows whether something was changed there
       trying         the names of the projects whose tests are tried now
-    look(), connect() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
+    look(), connect(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 
     `held` are the programs that end with the server: a try is one of them, and connecting is not. `changed(sia)` is called when SIA has something new
     to say of its projects, and only then the page gets its answer. `seconds`, how long each of SIA's commands may take, and `hold` are for tests."""
@@ -186,6 +190,17 @@ class Connector:
             return {"status": 200, "goesOn": True}
         heard = tries.heard  # and not what wait() gave: the end can have come right after that
         return {"status": 502, "error": heard.error} if heard.error else {"status": 200, **heard.value}
+
+    def bring(self, known, given):
+        refused = self._refused(known, given)
+        if refused:
+            return refused
+        printed, e = self._answer(known.sia, ["project", "bring", given["name"], "--json"], SECONDS)
+        said = None if e.late else _object_in(printed, BROUGHT)
+        if said is None and e.code == UNKNOWN:
+            return {"status": 409, "error": NO_BRING}
+        self._changed(known.sia)
+        return {"status": 200, "all": e.code is None, "says": said["says"]} if said else {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
 
     def remove(self, known, given):
         refused = self._refused(known, given)

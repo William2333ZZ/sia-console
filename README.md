@@ -68,6 +68,10 @@ pass. When they do not, the page of the project keeps what SIA found. Repair the
 Off SIA…**, on the same page, is the way back, and deletes nothing. An older SIA cannot connect a project from here. The page then
 shows the command to type.
 
+**Bring It In** puts finished work into your folder. SIA works on its own copy of a folder, so a finished change is only there at first.
+The page of the project and the page of the issue say so, and one click brings in all that is finished. Where you and SIA changed the
+same lines, the page names the files and shows the command for doing it by hand. A project on GitHub needs none of this.
+
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
 send it. That uses some of your Claude plan. Nothing else on the page calls a model.
@@ -84,7 +88,7 @@ It can, for a click or a key of yours:
 - answer SIA's questions, and accept or reject what it asks you to approve;
 - put an issue first, keep it for later, drop it, or bring it back;
 - resume a Run that stands still, pause SIA, stop it, and start it again in the background;
-- connect a project that you name, try its tests, and take it off again;
+- connect a project that you name, try its tests, bring finished work into your folder of it, and take it off again;
 - file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
 A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause, start or connect.
