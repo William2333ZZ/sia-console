@@ -24,6 +24,10 @@ def _seconds_or_null(v):
     return v is None or _seconds(v)
 
 
+def _texts_or_null(v):
+    return v is None or texts(v)
+
+
 def _command(v):
     return v == "" or (text(v) and re.match(r"sia \S", v) is not None)
 
@@ -34,7 +38,7 @@ STATUS = {
     "at_work": list_of({"run": text, "now": lambda v: v is None or fits(v, NOW)}),
     "closed_projects": Maybe(list_of({"name": text, "repo": text, "since": _seconds, "why": text, "settled_by": _command})),
     "tests_to_pass": Maybe(list_of({"name": text, "passed": one_of(True, False, None), "says": text, "notes": texts, "at": _seconds})),
-    "to_bring_in": Maybe(list_of({"name": text, "runs": texts, "clash": texts, "command": text})),
+    "to_bring_in": Maybe(list_of({"name": text, "runs": _texts_or_null, "clash": texts, "command": text})),
     "held_programs": Maybe(list_of({"name": text, "kind": text, "why": text, "until": _seconds_or_null, "settled_by": _command})),
 }
 

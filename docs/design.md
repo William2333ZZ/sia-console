@@ -505,7 +505,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "tests": null,                      // { trying, passed, says, notes, at }: SIA has not seen them pass ("The tests of a project"). null: it has, or
                                         // this SIA does not say
     "bring": null,                      // { changes: [{ key, title }], clash, command }: what is finished and only in SIA's copy ("Work that is not in the
-                                        // person's folder yet"). null: nothing, or this SIA does not say, or nothing here goes into a folder
+                                        // person's folder yet"). changes: null when SIA cannot tell. null: nothing, or this SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
     "merges": "sia",                    // sia; ask: SIA leaves the pull request to the person; copy: SIA puts it into its own copy, and the person
@@ -720,8 +720,10 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
 - **It waits for no answer**, so it is not among what needs the person. The lists of finished issues say "Not brought in", and Today and the list of
   projects say how many there are.
 - **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended
-  (`heard`, in ms). So after a Run ended SIA is asked with the shorter rest. A project of which SIA knows no folder, one on GitHub and SIA itself have
-  none of this, and a SIA without the list says nothing.
+  (`heard`, in ms). So after a Run ended SIA is asked with the shorter rest. A project on GitHub and SIA itself have none of this, and a SIA without the
+  list says nothing.
+- **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it. Then no issue is said to be in the folder or
+  not in it, and the page of the project has a card with "Choose Its Folder…".
 
 ### The programs that get no new work
 

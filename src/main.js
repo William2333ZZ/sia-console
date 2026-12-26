@@ -612,7 +612,12 @@ const DO = {
   },
   connect: () => { ui.which = ""; ui.connects.set("", next(ui.connect)); if (onGitHub(s)) readRepositories(); open("connect"); },
   connectRepositories: () => { ui.repositories = null; readRepositories(); drawSheet(); toStart($("sheet").querySelector("dialog")); },
-  connectFolder: () => connectFolder(), connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
+  connectFolder: (e) => { // on the page of a project it opens the sheet of that one first
+    const id = e.dataset.name, c = ui.connects.get(id);
+    if (id && isBusy(c)) return connectOf(id, c);
+    if (id) connectOf(id, { ...known(projectOf(id), c?.gave.check), said: null });
+    if (!id || s.home?.chooser) connectFolder();
+  }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
   connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite({ ...known(projectOf(id), c?.gave.check || projectOf(id).check || "") }, "check")); },
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), c?.gave.check)); open("connect"); },

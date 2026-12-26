@@ -395,6 +395,14 @@ test("finished work that is only in SIA's copy: what it is, the files that both 
   assert.deepEqual([at([entry()], { home: { local: false } }).projects[0].bring, new Set(lies(at([], { home: { local: false } })))], [null, new Set([null])], "on GitHub nothing changes in a folder");
 });
 
+test("where SIA cannot tell what is in the person's folder, the project says so and no issue is in it or not in it", () => {
+  const runs = [run(1, "#1", "succeeded", ["land 9:00 9:10"])], bring = [{ name: "my-app", runs: null, clash: [], command: "" }];
+  for (const [folder, target] of [["/me/my-app", "/me/my-app"], [null, "local/my-app"]]) {
+    const s = inFolder({ issues: [closed(1)], live: liveOf({ runs }), bring, about: { folder } });
+    assert.deepEqual([s.projects[0].bring, s.projects[0].target, by(s, "#1").inFolder], [{ changes: null, clash: [], command: "" }, target, null]);
+  }
+});
+
 test("an issue with two Runs that are not in the folder yet stands there once", () => {
   const s = inFolder({ issues: [closed(1)], live: liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"]), run(2, "#1", "succeeded", ["land 9:20 9:30"])] }), bring: [{ name: "my-app", runs: ["a-0001", "a-0002"], clash: [], command: "" }] });
   assert.deepEqual(s.projects[0].bring.changes, [{ key: "#1", title: "T1" }]);

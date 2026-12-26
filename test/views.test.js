@@ -56,7 +56,7 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), toBring: stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: true })], projects: [project("my-app", toBring([1, 10])), project("other", toBring([2], { changes: [{ key: null, title: null }], clash: ["a.js"] }))] }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), toBring: stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: true })], projects: [project("my-app", toBring([1, 10])), project("other", toBring([2], { changes: [{ key: null, title: null }], clash: ["a.js"] }))] }), unknownFolder: stateOf({ projects: [project("my-app", toBring([], { changes: null })), project("other")] }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) for (const has of [CHANGE, null, NOT_KNOWN]) at(s, hash, { changes: new Map(["a-0003", "a-0010"].map((run) => [run, has])), open: new Set(["a-0003.0", "a-0010.0"]) });
 });
 
@@ -323,6 +323,22 @@ test("Today and the list of projects name a project whose tests did not pass, an
 
 /** What this window knows of bringing finished work in, for the state that stands there now. */
 const broughtIn = (s, more) => ({ brought: { name: "my-app", going: false, all: false, says: "", error: "", saw: JSON.stringify(s.projects[0].bring), ...more } });
+
+test("where SIA cannot tell what is in the person's folder, the page claims nothing and offers to choose the folder", () => {
+  const of = (more, home = {}) => stateOf({ issues: [done(1, { changedBy: "a-0001" })], projects: [project("my-app", { ...toBring([], { changes: null, command: "" }), ...more })], home: { ...stateOf().home, ...home } });
+  const read = at(of(), "#/p/my-app"), unknown = at(of({ target: "local/my-app" }), "#/p/my-app");
+  assert.match(read.says, /SIA cannot read your folder .*\/home\/me\/my-app.* Choose Its Folder…/);
+  assert.match(unknown.says, /SIA does not know your folder of my-app .* Choose Its Folder…/);
+  for (const { says, html } of [read, unknown]) {
+    assert.doesNotMatch(says, /not in your folder yet|In your folder|to bring in|Bring It In|0 finished/);
+    assert.match(html, /data-do="connectFolder"[^>]* data-name="my-app"/);
+  }
+  assert.doesNotMatch(at(of({ can: [] }), "#/p/my-app").html, /connectFolder/, "a SIA that cannot connect a project");
+  const issue = at(of(), "#/i/#1").says;
+  assert.match(issue, /In SIA’s own copy Whether it is in your folder too is not known\. See why/);
+  assert.doesNotMatch(issue, /not in your folder|In your folder/);
+  for (const hash of ["#/", "#/projects"]) assert.doesNotMatch(at(of(), hash).says, /to bring in|brought in/);
+});
 
 test("finished work that is not in the person's folder yet: one card on the project's page with one button for all of it, and the same button on the issue's page", () => {
   const of = (ns, more) => stateOf({ issues: [done(1, { inFolder: false }), done(2, { inFolder: !ns.includes(2) }), done(3, { inFolder: true })], projects: [project("my-app", toBring(ns, more)), project("other")] });

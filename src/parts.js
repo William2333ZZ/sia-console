@@ -5,6 +5,7 @@ import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
 import { and } from "./desk-issue.js";
+import { isFolder } from "./waiting.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -202,7 +203,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
 /** How much is finished and only in SIA's copy of a project, in a few words. "" when nothing is. */
-export const toBring = (p) => (p.bring ? `${many(p.bring.changes.length, "finished change")} to bring in` : "");
+export const toBring = (p) => (p.bring?.changes ? `${many(p.bring.changes.length, "finished change")} to bring in` : "");
 /**
  * What is finished and only in SIA's copy of a project: which it is, and the one button that brings all of it into the person's folder. Where both changed
  * the same lines a click cannot do that, so the files and the command stand there. What SIA said to the last click stands above the button, for as long as
@@ -212,7 +213,7 @@ export function bringCard(s, ui, p, i = null) {
   const b = p.bring, { going, all, says, error } = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(b)) ? ui.brought : {}, folder = `<code>${esc(p.target)}</code>`;
   const card = (sign, state, title, inside) => `<section class="verdict closed ${state}" data-key="bring${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
   if (all) return card("done", "ok", "In your folder", `<div role="status">${noted(s, [says])}</div>`);
-  if (!b) return "";
+  if (!b?.changes) return "";
   const n = b.changes.length, one = n === 1, them = one ? "it" : "them", others = b.changes.filter((c) => !i || c.key !== i.key), named = others.filter((c) => c.key), more = others.length - named.length, clash = b.clash.length > 0, clicks = !clash && may(p, "connect");
   const hands = `<p>You and SIA both changed the same lines in ${and(b.clash.map((f) => `<code>${esc(f)}</code>`))}, so nobody but you can say what stays. Type this in a terminal. Then keep in each file what you want, and commit it.</p>`;
   const how = clash ? "" : `${clicks ? "One click" : "This command"} brings ${i ? "it" : them} into ${folder}${i && !one ? `, and with it ${others.length} more that ${others.length === 1 ? "is" : "are"} finished:` : "."}`;
@@ -221,6 +222,12 @@ export function bringCard(s, ui, p, i = null) {
   const label = going ? `Bringing ${one ? "It" : "Them"} In…` : one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`;
   return card("bring", "", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${no || (clash ? hands : "")}
     ${clicks ? `<div class="acts">${button(label, "bring", { kind: "solid", data: `data-name="${esc(p.id)}" ${going ? "disabled" : ""}` })}</div>` : clash && no ? "" : typed(b.command.startsWith("sia ") ? sia(s, b.command.slice(4)) : b.command)}`);
+}
+/** Where SIA cannot tell what is in the person's folder, because it knows none or cannot read it: which of the two, and the way to choose it. "" else. */
+export function folderCard(p) {
+  if (!p.bring || p.bring.changes) return "";
+  const [title, more] = isFolder(p.target ?? "") ? ["SIA cannot read your folder", `SIA knows ${esc(p.name)} from <code>${esc(p.target)}</code>. When you moved that folder, choose where it is now.`] : [`SIA does not know your folder of ${esc(p.name)}`, "Choose it, and SIA can tell."];
+  return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>So nobody can tell which finished work is there. ${more}</p>${may(p, "connect") ? `<div class="acts">${button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` })}</div>` : ""}</div></section>`;
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
 export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;

@@ -147,6 +147,8 @@ class DoingTest(InFolder):
         self.assertEqual(self.hears(answer(None, to_bring_in=[HOME, clash]))["bring"], [HOME, clash])
         self.assertEqual(self.hears(SiaFailed("it failed", code=1), after=3600)["bring"], [HOME, clash], "that holds until SIA says otherwise")
         self.assertEqual(self.hears(answer(None, to_bring_in=[]))["bring"], [])
+        nobody_can_tell = {**HOME, "runs": None, "command": ""}
+        self.assertEqual(self.hears(answer(None, to_bring_in=[nobody_can_tell]))["bring"], [nobody_can_tell])
         self.assertIsNone(self.hears(answer(None))["bring"], "a SIA without the list says nothing")
 
     def test_since_when_all_of_it_is_so_is_said_also_when_it_was_heard_long_ago(self):
@@ -230,7 +232,7 @@ class DoingTest(InFolder):
         for said in ["", "a-0001 implement", "null", "[]", "{}", "NaN", "[" * 100_000, {"at_work": [{"run": 1, "now": None}]}, answer(without), answer({**NEWS, "going": [{**STEP, "about": "src/app.js"}]}), answer({**NEWS, "since": "10:00"}), answer({**NEWS, "since": True}),
                      closed(since=None), closed(since="4 days"), closed(why="left out"), closed(settled_by="left out"), closed(settled_by=None), closed(settled_by="rm -r ~"), answer(None, closed_projects=None),
                      tests(passed="no"), tests(passed=0), tests(says=None), tests(notes="none"), tests(notes="left out"), tests(at=None), tests(name="left out"), held(until="18:00"), held(why=None), held(settled_by="rm -r ~"), held(settled_by="left out"),
-                     bring(runs="a-0001"), bring(runs="left out"), bring(clash=None), bring(clash=[1]), bring(command=None), bring(name="left out"), answer(None, to_bring_in=None)]:
+                     bring(runs="a-0001"), bring(runs=[None]), bring(runs="left out"), bring(clash=None), bring(clash=[1]), bring(command=None), bring(name="left out"), answer(None, to_bring_in=None)]:
             self.again()
             self.read()
             self.says(said)

@@ -512,6 +512,22 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual([p.projects()["my-app"].folder, p.projects()["my-app"].check], ["/Users/ann/Moved", ["make"]]);
   });
 
+  await it("where SIA cannot read the folder of a project, its page has the button, and one choice connects the new one", async () => {
+    const bring = (runs) => ({ bring: { "my-app": { runs } }, onboard: { moved: true }, tries: { make: { passed: true } } });
+    const p = await begin({ sia: bring(null), config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }, hash: "#/p/my-app" });
+    await p.shut();
+    await p.sees("SIA cannot read your folder");
+    chooser.does({ path: "/Users/ann/Moved" });
+    p.does(bring(["a-0001"]));
+    await p.click("main [data-do=connectFolder]");
+    await p.sees("The tests of my-app pass.");
+    assert.deepEqual([p.projects()["my-app"].folder, p.projects()["my-app"].check], ["/Users/ann/Moved", ["make"]]);
+    await p.click("text=Done");
+    await p.sees("1 finished change is not in your folder yet");
+    assert.doesNotMatch(await p.says(), /cannot read your folder/);
+    assert.deepEqual(p.faults, []);
+  });
+
   await it("what SIA found stands on the project's page after a reload and in a second tab, and goes when they pass", async () => {
     const p = await begin({ sia: { tries: { make: { passed: false, says: "It did not pass.\nNo rule to make a target.", takes: 2000 } } } });
     await p.plan();

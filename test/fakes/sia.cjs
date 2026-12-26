@@ -24,7 +24,7 @@
 // First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
 // `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, clash, command, no, takes }, and it is gone from
-// `to_bring_in` of `status --json` then. With `clash`, or with `no`, SIA's words on why it cannot, nothing changes. `oldBring: true` is a SIA from before both.
+// `to_bring_in` of `status --json` then. With `clash`, or with `no`, SIA's words on why it cannot, nothing changes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA from before both.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
@@ -154,7 +154,7 @@ function tryOnce(name) {
   return [JSON.stringify({ passed: answer.passed, says, notes }), answer.passed ? 0 : 1];
 }
 /** What is finished and only in SIA's copy, by the project. */
-const toBring = () => Object.entries(s.bring ?? {}).filter(([name, { runs }]) => configNow().projects?.[name] && String(load(ofProject(name, "brought"), [])) !== String(runs)).map(([name, { runs, clash = [], command = `sia project bring ${name}` }]) => ({ name, runs, clash, command }));
+const toBring = () => Object.entries(s.bring ?? {}).filter(([name, { runs }]) => configNow().projects?.[name] && String(load(ofProject(name, "brought"), [])) !== String(runs)).map(([name, { runs, clash = [], command = runs ? `sia project bring ${name}` : "" }]) => ({ name, runs, clash, command }));
 function bringIn(name) {
   const { folder } = configNow().projects?.[name] ?? {}, { runs = [], clash = [], command } = toBring().find((x) => x.name === name) ?? {}, { no = "", takes = 0 } = s.bring?.[name] ?? {};
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, takes);

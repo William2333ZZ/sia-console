@@ -68,12 +68,13 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const nameOf = (order) => (titles.get(order) ? `${order}, ${titles.get(order)}` : order);
 
   const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? null;
+  const toBring = (id) => doing.bring?.find((b) => b.name === id);
   /** Where a change of this project goes when it is not GitHub and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
-   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder. null: it goes elsewhere. */
+   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. null: it goes elsewhere. */
   const copyOf = (id) => {
     const about = home.about?.[id];
     if (!home.local || id === SIA_ITSELF) return null;
-    return { heard: doing.heard, left: doing.bring && about && isFolder(targetOf(about, true) ?? "") ? doing.bring.find((b) => b.name === id)?.runs ?? [] : null };
+    return { heard: doing.heard, left: doing.bring && about && isFolder(targetOf(about, true) ?? "") ? (toBring(id) ?? { runs: [] }).runs : null };
   };
   const open = new Set(inbox.items ?? []);
   const shown = all.map(({ project, issue }) => {
@@ -104,7 +105,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id)?.left?.length && doing.bring.find((b) => b.name === id) }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -172,7 +173,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, clo
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
       tests: tests ? { trying: list(home.trying).includes(id), passed: tests.passed, says: tests.says, notes: tests.notes, at: tests.at } : null,
-      bring: bring ? { changes: changesOf(bring.runs, out, issueOf), clash: bring.clash, command: bring.command } : null,
+      bring: bring ? { changes: bring.runs && changesOf(bring.runs, out, issueOf), clash: bring.clash, command: bring.command } : null,
       lines: line ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),

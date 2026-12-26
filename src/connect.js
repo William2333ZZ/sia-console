@@ -74,6 +74,7 @@ function choose(s, ui, c) {
   const { target, said } = c, chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${refused(c)}${said ? rewrites(c) : ""}`;
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
   if (onGitHub(s)) return c.of ? [`${which(c)}${no}`, goOn("Try Again")] : [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, goOn("Continue", !REPO.test(meant(target)))];
+  if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
   if (c.of) return chooser ? [`${which(c)}${no}`, `${button("Choose Its Folder…", "connectFolder")}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
   const says = "<p>Choose the folder of your project. SIA says what it will do before it changes anything.</p>";
   if (!chooser) return [`<div class="invite">${says}</div>${path("The path of the folder")}${no}`, goOn("Continue", !target.trim())];
@@ -141,7 +142,7 @@ const TELLS = {
   tries: triesSay,
 };
 /** The heading of the sheet: one that is connected already has its tests here. */
-export const titleOf = (c) => (c?.of && !c.fresh ? `The Tests of ${esc(c.of)}` : "Connect a Project");
+export const titleOf = (c) => (!c?.of || c.fresh ? "Connect a Project" : c.at === "choose" && !c.said ? `Your Folder of ${esc(c.of)}` : `The Tests of ${esc(c.of)}`);
 /** What stands in the sheet, and its buttons. */
 export function connecting(s, ui) {
   const c = ui.connect ?? begin(), [inside, foot] = { choose, looks, asks, refuses: asks, plan, connects: plan, tries }[c.at](s, ui, c);
