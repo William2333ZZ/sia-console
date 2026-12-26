@@ -646,6 +646,18 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.equal(await p.field(), "make one", "a new page begins with what SIA has");
   });
 
+  await it("opened from the menu it begins anew: an old refusal does not come back, and on All Projects the button for it stands under the list", async () => {
+    const p = await begin({ sia: { onboard: { why: "The disk was not there." } } });
+    await p.choose();
+    await p.sees("The disk was not there.");
+    await p.shut();
+    await p.evaluate(`location.hash = "#/projects"`);
+    await p.click("main .acts [data-do=connect]");
+    await p.sees("Choose the folder of your project");
+    assert.doesNotMatch(await p.says(), /The disk was not there/);
+    assert.deepEqual(p.faults, []);
+  });
+
   await it("a folder that is chosen after Try Again was pressed counts", async () => {
     const p = await begin({ sia: { onboard: { why: "The disk was not there." } } });
     await p.choose();

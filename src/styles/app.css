@@ -614,6 +614,7 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .today .closed { margin-bottom: var(--s-xl); }
 .closed :is(p, ul, .typed, .printed) + :is(p, ul) { margin-top: var(--s-sm); }
 .closed .acts { margin-top: var(--s-md); }
+.projects + .acts { margin-top: var(--s-lg); }
 .connection .acts { margin-top: var(--s-md); }
 .verdict :is(p, li) { color: var(--ink-2); }
 .verdict p, .verdict small, .verdict ul { display: block; margin-top: var(--s-xxs); }

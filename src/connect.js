@@ -28,10 +28,12 @@ export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", said: { 
 export const another = (c) => ({ ...c, said: { ...c.said, needs: "name" } });
 /** Whether SIA works on it already, so that there is nothing to do. */
 export const isDone = ({ said }) => Boolean(said?.connected) && !said.steps.some((x) => x.change);
-/** Where the next one begins. What was written or answered for one that is not connected yet comes back, and what the page can do no more for is over. */
-export const next = (c) => (!c || (c.at === "plan" && isDone(c)) ? begin() : c.said?.needs === "terminal" ? begin(c.target) : c);
 /** Whether the page waits for SIA there, and what stands in it is not the person's to change. */
 export const isBusy = (c) => ["looks", "connects"].includes(c?.at) || (c?.at === "tries" && !c.tried);
+/** Whether the person wrote something there that SIA did not refuse: a path or a command that it does not have yet, or what its plan is made with. */
+const wrote = ({ at, target, gave, said }) => Boolean({ choose: !said && target, asks: gave[said?.needs], plan: !isDone({ said }) && (gave.name || gave.check) }[at]);
+/** Where connecting a project begins: anew, and where the page waits for SIA or something of the person's stands, there. */
+export const next = (c) => (c && (isBusy(c) || wrote(c)) ? c : begin());
 /** Whether something of the person's stands there: a command that they write, or a question that they answer. */
 export const isOpen = (c) => isBusy(c) || ["asks", "refuses"].includes(c?.at) || (c?.at === "plan" && !isDone(c));
 /** Whether SIA takes up issues for the repository that this is about. It does not while everyone can read there and nobody said that they may. */

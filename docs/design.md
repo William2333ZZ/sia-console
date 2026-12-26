@@ -958,7 +958,9 @@ null | {
   `choose`: "This is not the folder of my-app, as far as SIA can see." with SIA's reason and "Choose Its Folder…". Nothing there makes a new project.
 - `needs: "public"` has no button that says the word. The page shows the whole command with `--public`, and the person types it. The page
   goes on by itself once SIA takes issues for that repository, and "Look Again" is for one that was made private.
-- Closing the sheet loses nothing. The next project begins anew once SIA works on this one, or only a terminal can go on.
+- **"Connect a Project…" begins anew** (`next`), and an old refusal does not come back. Two things stay when the sheet is closed: what the page waits
+  for, and what the person wrote and SIA did not refuse. It stands on the page of all projects, in the menu of SIA, and on Today as long as there is no
+  project.
 - After "Connect" the page reads the home again and stands at `tries`: `tried` is null while SIA tries the tests. "Open my-app" is there at
   once. Whoever left the sheet hears by a notice what became of it. With a SIA that cannot try them the project's own page opens instead.
 - When the tests did not pass, "Try Again" tries once more and asks nothing. `notes` stand there too, because one of them can be why a

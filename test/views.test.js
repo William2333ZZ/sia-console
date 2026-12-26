@@ -300,11 +300,25 @@ test("a folder that is not the one of the project says so and asks for its folde
   assert.equal(isOpen(heard(c, SAID({ needs: "name", says: LIKE }))), false, "so the next click on its page begins anew");
 });
 
-test("what a person wrote for a project comes back when they open the sheet again, and what is over does not", () => {
-  const c = { ...FOLDER, gave: { name: "x", check: "make", same: false } };
-  for (const kept of [c, heard(c, SAID({ needs: "check", says: "Which?" })), heard(c, SAID({ steps: WILL })), heard(c, SAID({ needs: "public", says: "It is public." })), unheard(c, "No.")]) assert.equal(next(kept), kept);
-  assert.deepEqual([next(null), next(heard(c, SAID({ connected: true }))), next(heard(c, SAID({ needs: "terminal", says: "Too old." }))).target], [begin(), begin(), c.target]);
+test("connecting begins anew each time, but for what the person wrote and SIA did not refuse, and while the page waits for SIA", () => {
+  const c = { ...FOLDER, gave: { name: "x", check: "make", same: false } }, none = { name: "", check: "", same: false };
+  for (const kept of [{ ...begin("/home/me/typed") }, { ...c, at: "looks" }, { ...c, at: "connects" }, { ...c, at: "tries" }, heard({ ...c, gave: none }, SAID({ needs: "check" })), heard(c, SAID({ steps: WILL }))]) {
+    const typed = kept.at === "asks" ? { ...kept, gave: { ...none, check: "make" } } : kept;
+    assert.equal(next(typed), typed, kept.at);
+  }
+  for (const over of [null, heard(c, SAID({ connected: true })), heard(c, SAID({ needs: "terminal", says: "Too old." })), heard(c, SAID({ needs: "check", says: "There is no ./run-tests.sh." })), heard({ ...c, gave: none }, SAID({ needs: "check", says: "Which?" })),
+    heard(c, SAID({ needs: "public", says: "It is public." })), heard(c, SAID({ needs: "commit", says: "It has no commit." })), unheard(c, "No."), heard({ ...c, gave: none }, SAID({ steps: WILL })), { ...c, at: "tries", tried: { passed: false } }]) assert.deepEqual(next(over), begin(), over?.said?.says);
   assert.deepEqual([rewrite(c, "check"), heard(c, SAID({ steps: WILL })), known(project("my-app"))].map(isOpen), [true, true, false]);
+});
+
+test("another project can be connected from the page of all projects, and from Today as long as there is none", () => {
+  const CONNECT = /data-do="connect"/, one = stateOf(), work = [issue(1, "done", { project: "sia", doneAt: min(5) })];
+  assert.match(button(at(one, "#/projects").html, "Connect a Project…"), CONNECT);
+  assert.doesNotMatch(at(one, "#/").html, CONNECT);
+  const none = stateOf({ projects: [project("sia", { target: "SIA itself", can: [] })], issues: work });
+  assert.match(button(at(none, "#/projects").html, "Connect a Project…"), /class="btn solid"/, "the next step, where there is none yet");
+  assert.match(at(none, "#/").html, CONNECT, "also after SIA did some work on itself");
+  for (const home of [{ ...one.home, viewOnly: true }, null]) assert.doesNotMatch(at({ ...one, home }, "#/projects").html, CONNECT);
 });
 
 test("a project whose tests did not pass says so on its page, with what SIA found, when, and what to do", () => {
