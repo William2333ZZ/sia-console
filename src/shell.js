@@ -53,7 +53,7 @@ const one = (key, sym, text, act = "") => `<div class="banner" role="status" tab
 function notRunning(s, { start }) {
   const why = s.settings.refused, says = `<b>SIA is not running.</b> ${why ? `Its last start was refused: ${inline(why)}` : "You can decide, ask and sort, and it takes that up when it runs."}`, now = start === STARTS;
   if (!runsIt(s)) return [says];
-  return [start && !now ? inline(start) : why ? says : `${says} Once started, it works in the background, also after this computer starts again, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
+  return [start && !now ? inline(start) : why ? says : `${says} Once started, it works in the background, and is back when you log in after a restart, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
 }
 const MOST = 2;
 export function banners(s, ui) {
