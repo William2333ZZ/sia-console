@@ -1,4 +1,5 @@
 """What the tests beside the server's modules share: a throwaway folder, and files in it."""
+import contextlib
 import json
 import os
 import tempfile
@@ -15,6 +16,19 @@ def put(path, content, mode=0o644):
         f.write(content if isinstance(content, str) else json.dumps(content))
     os.chmod(path, mode)
     return path
+
+
+@contextlib.contextmanager
+def nobody_reads():
+    """What the server says on its standard error has no reader any more, as after its terminal was closed."""
+    reads, writes = os.pipe()
+    os.close(reads)
+    with contextlib.redirect_stderr(open(writes, "w", encoding="utf-8")) as gone:
+        try:
+            yield
+        finally:
+            with contextlib.suppress(OSError):
+                gone.close()
 
 
 class InFolder(unittest.TestCase):

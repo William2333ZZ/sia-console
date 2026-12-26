@@ -7,6 +7,7 @@ import socket
 import threading
 import unittest
 
+from server.for_tests import nobody_reads
 from server.source import in_background
 from server.web import BODY_MAX, Answer, NoPort, is_own, listen, same_key, say
 
@@ -103,6 +104,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((status, json.loads(got)), (500, {"error": "Server error."}))
         self.assertIn("ValueError in the page's server", said.getvalue())
         self.assertNotIn("word of the home", said.getvalue())
+        with nobody_reads():
+            self.assertEqual(self.ask(connection, "GET", "/")[0], 500, "it gets the answer also when nobody reads the terminal any more")
         with socket.create_connection(("127.0.0.1", self.port), timeout=10) as c:
             c.sendall(b"nonsense\r\n\r\n")
             self.assertTrue(c.recv(1 << 16))

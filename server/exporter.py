@@ -9,6 +9,7 @@ from server.chat import local_iso
 from server.commands import shell_word
 from server.programs import last_line, why_not_started
 from server.source import Source, Unread
+from server.terminal import tell
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "export_live.py")
 SECONDS = 60
@@ -17,7 +18,7 @@ SECONDS = 60
 class Exporter:
     """`written` is called after each good round. `held` are the programs that end with the server."""
 
-    def __init__(self, home, out, every, args, env, held, *, python=sys.executable, log=lambda line: print(line, file=sys.stderr, flush=True), written=lambda: None):
+    def __init__(self, home, out, every, args, env, held, *, python=sys.executable, log=tell, written=lambda: None):
         self._command = [python, "-B", SCRIPT, home, out, "--desk", *args]
         self._every, self._env, self._held, self._log, self._written = every, env, held, log, written
         self._source = Source(self._round)

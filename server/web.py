@@ -8,12 +8,12 @@ import select
 import socket
 import socketserver
 import sys
-import traceback
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from typing import Callable
 
 from server.shape import as_json, read_json, whole
+from server.terminal import log_fault
 from tools.serve import BASE_HEADERS, CONTENT_TYPES
 
 HOST = "127.0.0.1"
@@ -95,13 +95,6 @@ class Server(socketserver.ThreadingTCPServer):
         """A connection that broke is no news. Anything else is a fault of this program: where it is, and nothing of what it was about."""
         if not isinstance(sys.exc_info()[1], OSError):
             log_fault()
-
-
-def log_fault():
-    """Where this program failed, for a bug report. What the fault says can hold words of the home, so it is left out."""
-    kind, _, trace = sys.exc_info()
-    places = "".join(f"\n  {frame.filename}:{frame.lineno} {frame.name}" for frame in traceback.extract_tb(trace))
-    print(f"{kind.__name__} in the page's server{places}", file=sys.stderr, flush=True)
 
 
 def listen(answer, port, ports):

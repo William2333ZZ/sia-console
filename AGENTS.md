@@ -84,7 +84,7 @@ Only by a real click or key (`isTrusted`), and only in these ways:
   is the exception: `server/commands.py` decides once more what `src/waiting.js` said, and `test/rules.test.js` gives both the same examples.
 - Everything that somebody else knows is asked for through a `Source` (`server/source.py`), which also says what threads may share: each
   request has a thread of its own.
-- What a home says is in no log. A fault is noted with its kind and its place in the code only (`log_fault` in `server/web.py`).
+- What a home says is in no log. A fault is noted with its kind and its place in the code only (`log_fault` in `server/terminal.py`).
 - It listens on 127.0.0.1 only, on a new random port at each start unless a port is named.
 - **Only the empty page is served without the key** ([why](docs/design.md#the-key-and-the-address)). The server has the key
   in memory and prints it in the link, after `#`. Two others keep it: the page, in this address's `localStorage`, and

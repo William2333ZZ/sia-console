@@ -31,8 +31,9 @@ from server.records import Records
 from server.shape import as_json, digest_of, text
 from server.sia import SECONDS, UNKNOWN, Sia, SiaFailed, said_of
 from server.source import Line, Unread, in_background
+from server.terminal import log_fault
 from server.unused import Unused
-from server.web import HOST, KEY_HEADER, TYPES, Answer, is_own, log_fault, same_key, say
+from server.web import HOST, KEY_HEADER, TYPES, Answer, is_own, same_key, say
 from server.worktrees import Folders
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

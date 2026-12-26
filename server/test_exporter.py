@@ -3,7 +3,7 @@ import os
 import threading
 
 from server.exporter import Exporter
-from server.for_tests import InFolder, put
+from server.for_tests import InFolder, nobody_reads, put
 from server.programs import Held
 
 
@@ -46,3 +46,19 @@ class ExporterTest(InFolder):
         self.assertEqual(len(log), 2)
         self.assertNotIn("word of the home", " ".join(log))
         self.assertRegex(log[0], r"This says why: \S+ -B \S+/tools/export_live\.py /h /o --desk$")
+
+    def test_the_page_hears_the_same_when_nobody_reads_the_terminal_any_more(self):
+        fails, held = put(os.path.join(self.temp(), "fails"), ""), Held()
+        exporter = Exporter("/h", "/o", 0.01, [], dict(os.environ), held, python=self.program(f'[ -e "{fails}" ] && echo "KeyError: why" >&2 && exit 1\nexit 0'))
+        with nobody_reads():
+            exporter.start()
+            try:
+                self.until(lambda: exporter.status()["error"])
+                self.assertEqual(exporter.status()["error"], "KeyError: why")
+                self.assertIsNotNone(exporter.status()["failedAt"])
+                os.remove(fails)
+                self.until(lambda: exporter.status()["lastOkAt"], "a good round")
+                self.assertEqual((exporter.status()["error"], exporter.status()["failedAt"]), (None, None))
+            finally:
+                exporter.stop()
+                held.end()
