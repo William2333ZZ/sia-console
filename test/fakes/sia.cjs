@@ -22,6 +22,7 @@ const fail = (msg, code = 1) => {
   process.exit(code);
 };
 if (argv[0] !== "--home" || !argv[1]) fail("fake sia: expected --home <dir> first");
+if (process.env.SIA_HOME !== argv[1]) fail("fake sia: without SIA_HOME a real one says under each answer how to write its commands");
 const [cmd, ...rest] = argv.slice(2);
 if (s.delayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.delayMs[cmd] ?? 0);
 if (s.fail && s.fail[cmd]) fail(s.fail[cmd]);
