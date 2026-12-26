@@ -449,7 +449,8 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - `advice` has what SIA would answer to what waits: `{item, order, answer, why, alone, at}`. With an `item` it is about that item. Without one
   it is about an Order that waits for a yes, such as one that failed: yes is `sia approve`, no is `sia order drop`. `why` is an agent's
   text. `alone` says why the person has to look at this one themselves, or is `""`. It is in no digest, so an answer still counts when SIA
-  changes its mind. An older SIA has no such list, and an entry of another form is an error like any other.
+  changes its mind. An older SIA has no such list. An entry of another form, or one without a reason, counts as
+  none: a question is never hidden because of a hint.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
 - What cannot be read is in `trouble`, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The page shows the command `sia kernel-pending`.

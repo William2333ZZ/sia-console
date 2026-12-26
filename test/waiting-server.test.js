@@ -206,7 +206,7 @@ test("what a request changes goes through as SIA says it, and a change of anothe
   for (const change of [[], CHANGE[0], [old], [CHANGE[0], null], it({ of: "before" }), it({ says: null }), it({ lines: null }), it({ lines: [], says: [] }), it({ lines: [[comes]] }), it({ lines: [{ pieces: [stays] }] }), it({ lines: [{ far: true, pieces: [stays, comes] }] }), line(), line({ how: "moved", text: "x" }), line({ how: "in" }), line({ how: "in", text: "One.\nTwo." }), line(stays, { how: "in", text: "" })]) await assert.rejects(says(change), /this console cannot read/, JSON.stringify(change));
 });
 
-test("what SIA would answer comes with the inbox; a SIA that does not say it is no fault, and an entry of another form is one", async () => {
+test("what SIA would answer comes with the inbox; a SIA that does not say it is no fault, and an advice that is not understood or has no reason costs only itself", async () => {
   const yes = { item: 14, order: null, answer: "yes", why: "It only adds a legend.", alone: "", at: "2026-12-26T18:00:00+08:00" }, no = { ...yes, item: null, order: "o/console#4", answer: "no", alone: "It changes the locked tickets." };
   const says = (advice) => { fresh({ sia: { advice } }); return inbox(); };
   const before = await says(undefined), now = await says([yes, no]);
@@ -216,7 +216,8 @@ test("what SIA would answer comes with the inbox; a SIA that does not say it is 
   const state = await desk(port), spec = itemsOf(state).find((i) => i.need.item.n === 14);
   assert.deepEqual([spec.advice, state.trouble.filter((t) => t.what === "inbox")], [{ answer: "yes", why: yes.why, alone: "", at: Date.parse(yes.at) }, []]);
   const { why, ...without } = yes;
-  for (const advice of [null, {}, [null], [without], [{ ...yes, item: "14" }], [{ ...yes, item: null }], [{ ...yes, answer: "maybe" }], [{ ...yes, why: null }], [{ ...yes, alone: true }], [{ ...yes, at: 5 }], [yes, { ...no, order: 4 }]]) await assert.rejects(says(advice), /this console cannot read\. Update the console\./, JSON.stringify(advice));
+  for (const advice of [null, {}, "yes", [null], [without], [{ ...yes, item: "14" }], [{ ...yes, item: null }], [{ ...yes, answer: "later" }], [{ ...yes, why: null }], [{ ...yes, why: " \n" }], [{ ...yes, alone: true }], [{ ...yes, alone: null }], [{ ...yes, at: 5 }]]) assert.deepEqual(await says(advice), before, JSON.stringify(advice));
+  assert.deepEqual((await says([{ ...yes, answer: "later" }, no, { ...no, order: 4 }])).advice, [no], "the others stay");
 });
 
 test("a request that changes a very long Order hides no other", async () => {

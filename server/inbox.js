@@ -15,8 +15,9 @@ const compared = (v) => fits(v, { of: oneOf("approved", "now"), says: texts, lin
 const INBOX = {
   items: listOf({ number, kind: text, run: textOrNull, order: textOrNull, about: text, text, triage: text, approval: maybe(textOrNull), damaged: maybe(yesOrNo), change: maybe((v) => v === null || some((all) => Array.isArray(all) && all.every(compared))(v)) }),
   handed_up: listOf({ number, at: text, by: text, text }),
-  advice: maybe((all) => listOf({ item: (v) => v === null || number(v), order: textOrNull, answer: oneOf("yes", "no"), why: text, alone: text, at: text })(all) && all.every((a) => a.item !== null || a.order !== null)),
 };
+/** An advice is a hint. One that is not understood, or gives no reason, counts as none, and what waits for the person is told all the same. */
+const isAdvice = (v) => fits(v, { item: (n) => n === null || number(n), order: textOrNull, answer: oneOf("yes", "no"), why: (t) => text(t) && t.trim() !== "", alone: text, at: text }) && (v.item !== null || v.order !== null);
 
 /** Stands for what the page showed: everything SIA says about one item, or an Order's [title, text]. A click carries it back, so that it counts only for that. */
 export const digestOf = (shown) => createHash("sha256").update(JSON.stringify(shown)).digest("hex");
@@ -27,8 +28,8 @@ export const digestOf = (shown) => createHash("sha256").update(JSON.stringify(sh
  * `change` is what a request to change an Order does to its text, as `compared`; null for the others, and from a SIA that does not say it.
  * `damaged` is a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired.
  * A SIA that does not say so of its items gives one of them away by the number 0.
- * `advice` is what SIA would answer: [{ item, order, answer, why, alone, at }], as SIA gives it, and [] from a SIA that gives none. It is in no digest,
- * so a click still counts when SIA changes its mind.
+ * `advice` is what SIA would answer: [{ item, order, answer, why, alone, at }], as SIA gives it, without what `isAdvice` leaves out, and [] from a SIA
+ * that gives none. It is in no digest, so a click still counts when SIA changes its mind.
  * From a SIA without `--json`: { old: true }. Nothing of it can be answered from the page.
  * Throws when SIA fails or answers with something else. `sia` is { bin, home, env }.
  */
@@ -48,7 +49,7 @@ export async function readInbox(sia) {
   return {
     items: inbox.items.map((it) => ({ n: it.number, kind: it.kind, approval: it.approval ?? null, run: it.run, order: it.order, about: it.about, text: it.text, change: it.change ?? null, triage: it.triage, marked: it.marked === true, damaged: it.damaged ?? it.number === 0, digest: digestOf(it) })).sort((a, b) => b.damaged - a.damaged || b.n - a.n),
     handedUp: inbox.handed_up,
-    advice: inbox.advice ?? [],
+    advice: Array.isArray(inbox.advice) ? inbox.advice.filter(isAdvice) : [],
   };
 }
 
