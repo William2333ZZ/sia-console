@@ -184,6 +184,16 @@ test("what SIA wants the person to look at, and what wants words, is only opened
   assert.match(over.POPS.context(s, uiOf(), { id: "#1", whole: true }), /data-do="follow"/);
 });
 
+test("a suggestion that needs the person's own look is only opened from its row and its menu, and the row says why", () => {
+  const alone = "It changes who may approve.", can = { can: ["accept", "dismiss"] }, rowOf = (i, hash) => /<li class="row suggested[\s\S]*?<\/li>/.exec(at(stateOf({ issues: [i] }), hash).html)[0], does = /data-do="(?:follow|accept|dismiss|type)"/;
+  const own = suggested(8, { ...advice("no", { alone }), ...can }), other = suggested(8, { ...advice("no"), ...can });
+  assert.match(words(rowOf(own, "#/next")), /^Title 8 Needs your own look\. It changes who may approve\. SIA would say no\. SIA says no to this for a plain reason Look at It$/);
+  for (const hash of ["#/next", "#/p/my-app"]) assert.doesNotMatch(rowOf(own, hash), does, hash);
+  for (const i of [own, suggested(8, advice("yes", { alone }))]) assert.doesNotMatch(over.POPS.context(stateOf({ issues: [i] }), uiOf(), { id: "#8", whole: false }), does, "nor from its menu");
+  assert.match(over.POPS.context(stateOf({ issues: [other] }), uiOf(), { id: "#8", whole: false }), /data-do="follow"/, "what needs no look is as it was");
+  assert.match(at(stateOf({ issues: [own] }), "#/i/#8").html, /data-do="follow"/, "its page still takes the answer");
+});
+
 test("Follow SIA stands at the head when there are two to follow, and is then the one filled button", () => {
   const filled = (html) => [...html.matchAll(/<button[^>]*class="btn solid[^"]*"[^>]*>(.*?)<\/button>/gs)].map((m) => words(m[1]));
   const all = at(stateOf({ issues: ADVISED }), "#/");

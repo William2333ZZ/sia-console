@@ -101,6 +101,21 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
 
+  it("a suggestion that needs the person's own look: a key on its row opens it and sends nothing, and on its page the same key counts", async () => {
+    const p = await home({ items: [], advice: [says("#4", "no", "Another change did that.", { alone: "It changes who may approve." })] }, { hash: "#/next" });
+    await p.sees("Needs your own look. It changes who may approve.");
+    await wait(600);
+    await p.evaluate(`document.querySelector('[data-issue="#4"] .main').focus()`);
+    await p.key("d");
+    await p.until(`location.hash === "#/i/%234" || location.hash === "#/i/#4"`);
+    await p.goOn(600);
+    assert.deepEqual([await p.evaluate(`document.querySelector("#notice").innerText.trim()`), p.calls()], ["", []]);
+    await p.key("d");
+    await p.sees("Dismissed");
+    assert.deepEqual(await told(p, 1), ["order drop 4 As SIA advised: Another change did that."]);
+    assert.deepEqual(p.faults, []);
+  });
+
   it("Redo sends nothing for what asks something else by then, and says how many that are", async () => {
     const p = await home();
     await p.key("y");

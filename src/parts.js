@@ -192,10 +192,11 @@ export function issueRow(s, i, { under: said = null, name = false } = {}) {
   const k = kindOf(i), m = movesOf(s, i);
   if (k === "working") return workRow(s, i, { sym: said === null });
   const under = moveSays(i) || i.unsure || (i.advice && `${wouldSay(i.advice)} ${i.advice.why}`) || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `Number ${i.rank} in line`, suggested: () => suggestedAs(s, i) }[k]?.()) || "";
-  const says = [name ? project(s, i.project).name : "", under].filter(Boolean).map((x) => inline(x.replace(/\.$/, ""))).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
+  const own = i.advice?.alone, part = (x) => inline(x.replace(/\.$/, ""));
+  const says = [name && part(project(s, i.project).name), own && `<b>Needs your own look.</b> ${part(own)}`, under && part(under)].filter(Boolean).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
   const open = (word) => `<a class="btn" href="${link(i)}" aria-label="${word}: ${esc(i.title)}">${word}</a>`;
   const here = (x, kind = "") => (x && !x.url ? moveButton(i, x, { kind, row: true }) : ""); // the row itself opens the issue, and the way out stands there
-  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => (closedFor(s, i) ? open("Why Not Now") : here(m.main)) + here(m.side[0], "plain"), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
+  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => (closedFor(s, i) ? open("Why Not Now") : own ? open("Look at It") : here(m.main)) + (own ? "" : here(m.side[0], "plain")), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
   return `<li class="row ${k}" ${attrs(i)}>${said === null ? state(i) : ""}<span class="cell">${main(i, word + says)}${signed(s, i)}</span>${k === "done" ? `<small class="time">${said === null ? "" : "Done "}${ago(s, i.doneAt)}</small>` : ""}${acts ? `<span class="acts">${acts}</span>` : ""}</li>`;
 }
 /** A list that shows its first ones, and the rest when it is asked for. */

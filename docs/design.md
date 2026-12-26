@@ -712,6 +712,8 @@ To follow the advice on an issue is one of the moves above, never a move of its 
   changes its mind. An advice that comes, turns round or goes under the pointer or the focus takes no click for half a second.
 - **`together()` says what can be followed at once**: `here` with a click, and `there` with a command in a terminal, which is a yes that is in no
   `can`. What has `alone` is in neither, nor is a question that wants words. A suggestion is not either, as it does not stand under "Waiting for You".
+- **What has `alone` is answered on its page only.** Its row says why the person has to look at it and opens it, also the row of a suggestion.
+  A key on the row and the row's menu do no more than that (`inRow()`).
 - **The sheet keeps what it showed when it opened** (`toFollow()` in `src/over.js`). A thing that is gone, asks something else or has other advice by
   now drops out of it. A new one does not come in, because nobody has read it.
 
