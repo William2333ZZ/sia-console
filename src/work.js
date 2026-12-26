@@ -8,7 +8,7 @@ export const NEED_WORDS = { question: "Question", review: "Ready to judge", fail
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
   label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
-  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, review: null, result: null, log: [],
+  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, review: null, result: null, log: [],
 };
 
 const MIN = 60_000;

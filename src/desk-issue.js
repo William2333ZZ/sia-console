@@ -241,6 +241,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     first: toMs(issue.first),
     tries,
     ...filesOf(issue, run, look),
+    changedBy: need?.pull || (state === "done" && !run?.noDelivery) ? issue.run?.id ?? null : null,
     review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
     log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews }),
