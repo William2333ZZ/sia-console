@@ -35,9 +35,7 @@ class Exporter:
 
     def _round(self):
         try:
-            program = self._held.start(self._command, env=self._env)
-            ended = program.read(SECONDS)
-            self._held.forget(program)
+            ended = self._held.run(self._command, env=self._env, seconds=SECONDS)
             why = None if ended.code == 0 and not ended.late else last_line(ended.err) or (f"it did not end in {SECONDS} seconds" if ended.late else f"it ended with code {ended.code}")
         except OSError as e:
             why = why_not_started(e, self._command[0])

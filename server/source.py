@@ -61,7 +61,7 @@ class Source:
     """Asks for one thing and then rests for `rest` seconds, or `quiet` times as long as the answer took when that is more. It never asks twice at
     the same time. It keeps the last good answer with its time, and says why there is no newer one.
 
-    `ask()` gives the answer or raises. It is the source's own, or comes with each look() where it depends on what is known by then.
+    `ask()` gives the answer or raises. It is the source's own, or comes with each look() and anew() where it depends on what is known by then.
 
     Each request has a thread of its own, and each question another one. All of them may call everything here. What they share is what
     has a name with `_`: it is changed only by who holds `_lock`, for a few assignments and never during a question. What look() gives
@@ -99,13 +99,13 @@ class Source:
             self._lock.wait_for(lambda: self._over >= mine, seconds)
             return self._heard
 
-    def anew(self):
+    def anew(self, ask=None):
         """What is known after a question that began since: the one under way may have begun too early. Who calls at the same time shares it."""
         with self._lock:
             mine = self._begun + 1
             while self._over < mine and not self._stopped:
                 if self._begun == self._over:
-                    self._begin(self._ask)
+                    self._begin(ask or self._ask)
                 self._lock.wait()
             return self._heard
 

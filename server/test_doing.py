@@ -12,6 +12,9 @@ SILENT = {"name": "other", "repo": "someone/other", "since": 1798284500, "why": 
 CLOSED = [{"name": "my-app", "repo": "someone/my-app", "since": 1798284401170, "why": "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing.", "settledBy": "project public my-app yes"}]
 
 
+NOTHING = {"at": None, "runs": {}, "closed": None, "tests": None, "held": None}
+
+
 def answer(now=NEWS, **more):
     return {"at_work": [{"run": "a-0001", "station": "Implement", "now": now}], **more}
 
@@ -37,9 +40,9 @@ class DoingTest(InFolder):
         self.says(SiaFailed("it failed", code=code))
 
     def test_it_waits_for_nobody_what_was_heard_last_is_there_at_once_and_the_next_answer_for_the_next_look(self):
-        self.assertEqual(self.read(), {"at": None, "runs": {}, "closed": None}, "which projects are closed is not known, and that is not none")
+        self.assertEqual(self.read(), NOTHING, "which projects are closed is not known, and that is not none")
         self.says(answer())
-        self.assertEqual(self.read(), {"at": 100, "runs": {"a-0001": {"steps": 3, "going": [{"does": "reads", "about": ["src/app.js"], "at": 1_000_250}], "last": [], "since": None, "todo": []}}, "closed": []})
+        self.assertEqual(self.read(), {"at": 100, "runs": {"a-0001": {"steps": 3, "going": [{"does": "reads", "about": ["src/app.js"], "at": 1_000_250}], "last": [], "since": None, "todo": []}}, "closed": [], "tests": None, "held": None})
         self.assertEqual(self.sia.asked, ["status --json"])
 
     def test_while_a_run_is_at_work_it_asks_at_most_every_ten_seconds_and_never_twice_at_once(self):
@@ -77,14 +80,14 @@ class DoingTest(InFolder):
         self.assertEqual(len(self.asked), 2)
 
     def test_it_asks_nothing_while_the_home_is_not_set_up(self):
-        self.assertEqual((self.doing.look(None, LIVE).value, self.asked), ({"runs": {}, "closed": None}, []))
+        self.assertEqual((self.doing.look(None, LIVE).value, self.asked), ({"runs": {}, "closed": None, "tests": None, "held": None}, []))
         self.doing.wait(5)
 
     def test_a_sia_that_does_not_know_the_command_is_asked_once_and_again_when_another_kernel_answers_for_the_home(self):
         self.read()
         self.fails(2)
         self.now += 3600
-        self.assertEqual(self.read(), {"at": None, "runs": {}, "closed": []})
+        self.assertEqual(self.read(), {**NOTHING, "closed": []})
         self.assertEqual(len(self.asked), 1)
         self.sia.another_kernel()
         self.read()
@@ -97,7 +100,7 @@ class DoingTest(InFolder):
         self.now += 10
         self.read()
         self.fails(1)
-        self.assertEqual(self.read(), {"at": None, "runs": {}, "closed": []})
+        self.assertEqual(self.read(), {**NOTHING, "closed": []})
         self.now += 10
         self.read()
         self.says(answer())
@@ -124,7 +127,7 @@ class DoingTest(InFolder):
         self.read()
         self.says(answer(None, closed_projects=[PUBLIC]))
         self.now += 3600
-        self.assertEqual(self.read(), {"at": None, "runs": {}, "closed": CLOSED})
+        self.assertEqual(self.read(), {**NOTHING, "closed": CLOSED})
         self.fails(1)
         self.assertEqual(self.read()["closed"], CLOSED)
         self.now += 10
@@ -152,4 +155,4 @@ class DoingTest(InFolder):
             self.again()
             self.read()
             self.says(said)
-            self.assertEqual(self.read(), {"at": None, "runs": {}, "closed": None}, str(said)[:200])
+            self.assertEqual(self.read(), NOTHING, str(said)[:200])

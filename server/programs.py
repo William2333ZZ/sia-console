@@ -134,6 +134,14 @@ class Held:
             self._programs.add(program)
             return program
 
+    def run(self, args, *, env, seconds, most=8 * MB):
+        """As run() above, and it ends with the server."""
+        program = self.start(args, env=env)
+        try:
+            return program.read(seconds, most)
+        finally:
+            self.forget(program)
+
     def forget(self, program):
         with self._lock:
             self._programs.discard(program)

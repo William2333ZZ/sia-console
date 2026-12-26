@@ -52,7 +52,7 @@ class SaysSia:
     def another_kernel(self):
         put(os.path.join(self.home, "kernel/kernels/current.json"), {"version": "k2"})
 
-    def run(self, *args, seconds=60):
+    def run(self, *args, seconds=60, held=None):
         self.asked.append(" ".join(args))
         said = self.says(*args) if callable(self.says) else self.says
         if isinstance(said, Exception):
