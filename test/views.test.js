@@ -488,6 +488,8 @@ test("while SIA brings it in the button says so, a refusal stands there in SIA's
   const over = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] }), said = { all: true, brought: true, says: "#1 is in /home/me/my-app now." };
   for (const hash of ["#/p/my-app", "#/i/#1"]) assert.match(at(over, hash, broughtIn(over, said)).says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\./);
   assert.equal(at(over, "#/i/#1", broughtIn(over, said)).says.match(/In your folder/g).length, 1);
+  const named = at(over, "#/p/my-app", broughtIn(over, { ...said, says: "#1 is in the branch main of /home/me/c#1 now. To see it there, switch:\n    git -C '/home/me/c#1' switch main" }));
+  assert.match(named.says, /“ Title 1 ” is in the branch main of \/home\/me\/c#1 now\. To see it there, switch: git -C '\/home\/me\/c#1' switch main Copy/, "a number in the folder's own name is no issue");
 });
 
 test("where a page can only show, it has the command in place of the button, and a project on GitHub has nothing of this", () => {

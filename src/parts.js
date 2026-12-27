@@ -226,7 +226,7 @@ export function bringCard(s, ui, p, i = null) {
   const { changes, stuck, command } = p.bring ?? {}, last = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {}, clicks = may(p, "connect");
   const card = (key, sign, title, inside) => `<section class="verdict closed ${key === "came" ? "ok" : ""}" data-key="${key}${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
   // SIA names an issue by its number, and the page by its title.
-  const said = () => noted(s, [last.says]).replace(/(?<!&)#\d+/g, (key) => { const it = find(s, key); return it?.project === p.id ? `“${titled(it)}”` : key; });
+  const said = () => noted(s, [last.says]).replace(/(?<![&\w/])#\d+/g, (key) => { const it = find(s, key); return it?.project === p.id ? `“${titled(it)}”` : key; });
   const no = (at) => (!last.all && at === last.left && (last.says || last.error) ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? said() : `<p>${inline(last.error)}</p>`}</div></div>` : "");
   const does = (label, act, more = "", look = {}) => button(label, act, { ...look, data: `data-name="${esc(p.id)}" ${more} ${last.going ? "disabled" : ""}` });
   const has = (list) => (list ?? []).filter((c) => !i || c.key === i.key).length > 0, titled = (c) => `<a href="${link(c)}">${inline(c.title)}</a>`;
