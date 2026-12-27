@@ -59,6 +59,8 @@ test("words find projects and issues, and what somebody typed becomes an issue t
   const typed = draft(s, "app", "make lists that can be printed. On paper, please.");
   assert.deepEqual([typed.title, typed.ask, typed.serves], ["Make lists that can be printed", "make lists that can be printed. On paper, please.", "c2"]);
   assert.equal(draft(stateOf(), "app", "x").serves, null, "a goal without conditions");
+  const when = (text) => draft(stateOf(), "app", text).doneWhen.length;
+  assert.deepEqual([when("Milk costs 2."), when("Say it when done when it rains."), when("Milk costs 2.\n\n## Done when\n- It is so."), when("Milk costs 2.\nDone when: it is so.")], [2, 2, 0, 0], "a text says itself when it is done, or gets two lines for that");
   const unknown = stateOf([], { projects: [{ ...s.projects[0], goal: { text: "Lists.", conditions: null } }] });
   assert.deepEqual([goalOf(unknown, "app"), draft(unknown, "app", "x").serves], [{ text: "Lists.", met: null, total: null, conditions: null }, null], "not known is not none");
 });

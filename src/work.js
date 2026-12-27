@@ -85,13 +85,14 @@ export function search(s, text) {
   return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
 }
 
+const OWN_WHEN = /^[\s#*]*done when\b/im; // a text that says itself when it is done, such as the one of an issue that is asked for again
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
   const said = text.trim().replace(/\s+/g, " ");
   const line = upTo(80, said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
   const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
-  return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
+  return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: OWN_WHEN.test(text) ? [] : ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
 }
 
 /** "4 min", "3 h", "2 d" since then; "now" under a minute. null: not known. */
