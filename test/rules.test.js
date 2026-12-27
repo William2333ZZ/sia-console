@@ -7,7 +7,7 @@ import { TEXT_MAX, ORDER_BODY_MAX, onboard, orderRequest, shellWord, siaCommand 
 import { inPython } from "./python.js";
 
 const NASTY = `<img src=x> $(rm -rf ~) ; \`id\` && echo "hi" | cat > /tmp/x 'q' \\ & é 😀\n--flag`;
-const TEXTS = ["x", NASTY, "", "   ", null, undefined, 5, ["x"], "--home /tmp", "-x", "a\0b", "x".repeat(TEXT_MAX), "x".repeat(TEXT_MAX + 1)];
+const TEXTS = ["x", NASTY, "", "   ", null, undefined, 5, ["x"], "--home /tmp", "-x", "a\0b", "x".repeat(TEXT_MAX), "x".repeat(TEXT_MAX + 1), "😀".repeat(TEXT_MAX), "😀".repeat(TEXT_MAX + 1)];
 
 /** Each example as sent: what is undefined is not there. */
 const sent = (v) => JSON.parse(JSON.stringify(v));
@@ -35,7 +35,7 @@ print(json.dumps([of(*c) for c in given]))`, cases);
 
 test("they agree on how a project is connected", () => {
   const cases = [true, false].flatMap((local) => [
-    ...["/a/b", "~/a", "~", "a/b", "a/b\n", "-a/b", "", null, 5, "/a\0b", "/" + "x".repeat(TEXT_MAX), "a/b c", "https://github.com/a/b"].map((target) => [{ target }, local]),
+    ...["/a/b", "~/a", "~", "a/b", "a/b\n", "-a/b", "", null, 5, "/a\0b", "/" + "x".repeat(TEXT_MAX), "/" + "😀".repeat(TEXT_MAX - 1), "a/b c", "https://github.com/a/b"].map((target) => [{ target }, local]),
     ...["local/my-app", "local/", "local/My App", "local/a/b", "local/app\n", "local/-x"].map((target) => [{ target, check: "make test" }, local]), // SIA's own name for one of which it knows no folder
     ...["app", "", null, "My App", "app\n", "-x"].map((name) => [{ target: local ? "/a" : "a/b", name, same: true }, local]),
     ...TEXTS.map((check) => [{ target: local ? "/a" : "a/b", check, same: "yes" }, local]),
@@ -56,7 +56,7 @@ test("they agree on where an Order may be filed, and with which words", () => {
   const places = [{ id: "sia", name: "SIA itself", where: null, labels: [] }, { id: "app", name: "app", where: "o/app", labels: ["project:app"] }];
   const order = { repo: "app", where: "o/app", title: " t ", body: " b\n" };
   const cases = [order, { ...order, repo: "sia", where: null }, { ...order, repo: "sia", where: undefined }, ...[undefined, null, "o/other"].map((where) => ({ ...order, where })), { ...order, repo: "sia" }, { ...order, repo: "x" }, { ...order, repo: undefined }, null, "x",
-    ...["", "a\nb", "a\rb", "t".repeat(200), "t".repeat(201), 5].map((title) => ({ ...order, title })), ...["", " ", 5, "b".repeat(ORDER_BODY_MAX), "b".repeat(ORDER_BODY_MAX + 1)].map((body) => ({ ...order, body }))].map(sent);
+    ...["", "a\nb", "a\rb", "t".repeat(200), "t".repeat(201), "😀".repeat(200), "😀".repeat(201), 5].map((title) => ({ ...order, title })), ...["", " ", 5, "b".repeat(ORDER_BODY_MAX), "b".repeat(ORDER_BODY_MAX + 1), "😀".repeat(ORDER_BODY_MAX)].map((body) => ({ ...order, body }))].map(sent);
   const theirs = inPython(`
 from server.commands import Refused, order_request
 def of(body):

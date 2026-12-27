@@ -88,6 +88,7 @@ const ROUTES = {
   "connect/look": { target: "/p/my-app", check: "true" },
   "connect/try": { name: "my-app" },
   "connect/bring": { name: "my-app" },
+  "connect/goal": { name: "my-app", text: "x" },
   "connect/remove": { name: "my-app" },
   connect: { target: "/p/my-app", check: "true", steps: [] },
 };
@@ -269,14 +270,14 @@ test("each action runs sia with exactly the expected argument list, and returns 
   };
   assert.equal(await run("answer", { n: 12, text: "Use SQLite." }), `Item 12 answered.\n${NEXT}`);
   assert.equal(await run("accept", { n: 14 }), `Item 14 approved.\n${NEXT}`);
-  assert.equal(await run("reject", { n: 13, reason: "keep the clause" }), `Item 13 not approved.\n${NEXT}`);
+  assert.equal(await run("reject", { n: 13, reason: "- keep the clause\n- --home /tmp/elsewhere" }), `Item 13 not approved.\n${NEXT}`);
   assert.equal(await run("stop", { confirm: true }), "Stopped.");
   assert.equal(await run("start", { confirm: true }), "SIA works in the background now.");
   assert.equal(await run("resume", { n: 310 }), "Run 310 goes on.");
   assert.deepEqual(siaWrites(), [
     ["--home", HOME, "answer", "12", "Use SQLite."],
     ["--home", HOME, "accept", "14"],
-    ["--home", HOME, "reject", "13", "keep the clause"],
+    ["--home", HOME, "reject", "13", " - keep the clause\n- --home /tmp/elsewhere"],
     ["--home", HOME, "stop"],
     ["--home", HOME, "service", "start"],
     ["--home", HOME, "resume", "310"],
@@ -329,13 +330,13 @@ test("an item whose text has HTML and shell metacharacters is shown literally an
   assert.equal(existsSync(join(BIN, "pwned")), false, "no shell ever saw the text");
 });
 
-test("numbers must be integers, text must be there and cannot pose as an option, and nothing outside the fixed set runs", async () => {
+test("numbers must be integers, text must be there, and nothing outside the fixed set runs", async () => {
   fresh();
   const s = await boot();
   const bad = [
     ["answer", { n: "12", text: "x" }], ["answer", { n: 1.5, text: "x" }], ["answer", { n: -1, text: "x" }], ["answer", { text: "x" }], ["answer", { n: 12 }], ["answer", { n: 12, text: "  " }],
-    ["answer", { n: 12, text: "--home /tmp/elsewhere" }], ["answer", { n: 12, text: ["a", "b"] }], ["answer", { n: 12, text: "x".repeat(8001) }], ["answer", []], ["answer", "x"],
-    ["accept", { n: "14; stop" }], ["accept", { n: 14, note: "-y" }], ["reject", { n: 13 }], ["reject", { n: 13, reason: "" }], ["resume", { n: "a-0310" }], ["resume", {}],
+    ["answer", { n: 12, text: ["a", "b"] }], ["answer", { n: 12, text: "x".repeat(8001) }], ["answer", []], ["answer", "x"],
+    ["accept", { n: "14; stop" }], ["reject", { n: 13 }], ["reject", { n: 13, reason: "" }], ["resume", { n: "a-0310" }], ["resume", {}],
   ];
   for (const [action, body] of bad) assert.equal((await post(s.port, action, body)).status, 400, JSON.stringify([action, body]));
   for (const path of ["approve", "list", "abandon", "inbox", "config", "answer/12", "stop/../order", "sia", ""]) assert.equal((await post(s.port, path, { n: 1, text: "x", confirm: true })).status, 404, path);

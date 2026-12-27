@@ -1,7 +1,7 @@
 // What the browser keeps, the page on a server that can only show, and the talk with the leader: what the window needs besides the store.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cookieIn, cookieOf, keepUnsent, newSince, themeIn, unsentIn, visitBefore } from "../src/kept.js";
+import { cookieIn, cookieOf, hasUnsent, keepUnsent, newSince, themeIn, unsentIn, visitBefore } from "../src/kept.js";
 import { createLeader, request } from "../src/leader.js";
 import { stateFrom } from "../src/state.js";
 
@@ -15,15 +15,20 @@ test("a cookie is found by its whole name, and what is no choice counts as none"
 });
 
 test("what was not sent comes back in the same tab, and a tab that keeps nothing or something else has none", () => {
-  const box = new Map(), storage = () => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }), none = { drafts: {}, asks: [], moves: [] };
-  const unsent = { drafts: { d1: { text: "Monday", name: "#5", asks: "Which day?" } }, asks: [{ id: "a", text: "A wish" }], moves: [{ id: 3, sentAs: "m-3", phase: "sending" }] };
+  const box = new Map(), storage = () => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }), none = { drafts: {}, goals: {}, asks: [], moves: [] };
+  const unsent = { drafts: { d1: { text: "Monday", name: "#5", asks: "Which day?" } }, goals: { "my-app": { text: "For my family", had: "" } }, asks: [{ id: "a", text: "A wish" }], moves: [{ id: 3, sentAs: "m-3", phase: "sending" }] };
   assert.deepEqual(unsentIn(storage, "one"), none);
   keepUnsent(storage, "one", unsent);
   assert.deepEqual([unsentIn(storage, "one"), unsentIn(storage, "two"), unsentIn(storage, null)], [unsent, none, none], "each home has its own");
-  for (const [k] of box) for (const other of ["{", "null", "7", `{"drafts":null,"asks":{},"moves":"x"}`, `{"drafts":{"d1":"Monday"},"asks":[null,{}],"moves":[{"id":1}]}`]) { box.set(k, other); assert.deepEqual(unsentIn(storage, "one"), none, other); }
+  for (const [k] of box) for (const other of ["{", "null", "7", `{"drafts":null,"asks":{},"moves":"x"}`, `{"drafts":{"d1":"Monday"},"goals":{"my-app":{"text":"For my family"},"b":null},"asks":[null,{}],"moves":[{"id":1}]}`]) { box.set(k, other); assert.deepEqual(unsentIn(storage, "one"), none, other); }
   const broken = () => { throw new Error("no storage here"); };
   keepUnsent(broken, "one", unsent);
   assert.deepEqual(unsentIn(broken, "one"), none);
+});
+
+test("what the person wrote and SIA does not have is said when the tab becomes a page of another home", () => {
+  const of = (more) => hasUnsent({ drafts: {}, goals: {}, ...more });
+  assert.deepEqual([{}, { drafts: { d1: { text: " " } } }, { drafts: { d1: { text: "Monday" } } }, { goals: { "my-app": { text: "For my family" } } }].map(of), [false, false, true, true]);
 });
 
 test("what is new counts from the visit before this one, and a look after half an hour is a new visit", () => {

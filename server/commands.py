@@ -49,8 +49,8 @@ def _empty(v):
     return v is None or (text(v) and not v.strip())
 
 
-def _words(v, what):
-    """The words as they may be handed to the command, as one argument."""
+def argument(v, what):
+    """The text as it may be handed to the command, as one argument."""
     if not text(v) or not v.strip():
         raise Refused(f"{what} is empty.")
     if len(v) > TEXT_MAX:
@@ -60,6 +60,11 @@ def _words(v, what):
     if v.startswith("-"):
         raise Refused(f'{what} cannot start with "-": the command line would read it as an option.')
     return v
+
+
+def words(v, what):
+    """The person's own words, as one argument. They may begin with a dash, as a list does: with a blank before it, it is no option."""
+    return argument(f" {v}" if text(v) and v.startswith("-") else v, what)
 
 
 def sia_command(action, body):
@@ -81,14 +86,14 @@ def sia_command(action, body):
             raise Refused(f"{what} needs the confirmation click.")
 
     def maybe(key, what, *before):
-        return [] if _empty(b.get(key)) else [*before, _words(b[key], what)]
+        return [] if _empty(b.get(key)) else [*before, words(b[key], what)]
 
     if action == "answer":
-        return ["answer", item(), _words(b.get("text"), "The answer")]
+        return ["answer", item(), words(b.get("text"), "The answer")]
     if action == "accept":
         return ["accept", item(), *maybe("note", "The note")]
     if action == "reject":
-        return ["reject", item(), _words(b.get("reason"), "The reason for rejecting")]
+        return ["reject", item(), words(b.get("reason"), "The reason for rejecting")]
     if action == "stop":
         confirmed("Stop")
         return ["stop"]
@@ -122,7 +127,7 @@ def onboard(given, local):
         raise Refused("The name of a project has small letters, digits and hyphens, such as my-app.")
     options = [] if _empty(name) else [f"--name={name}"]
     if not _empty(check):
-        options.append(f"--check={_words(check, 'The command')}")
+        options.append(f"--check={argument(check, 'The command')}")
     return ["project", "onboard", target, *options, *(["--same"] if g.get("same") is True else [])]
 
 

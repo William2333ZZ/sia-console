@@ -69,11 +69,11 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
-  const ui = { drafts: { [sawOf(s.issues[0])]: { text: bad, name: "#1", asks: bad }, gone: { text: bad, name: bad, asks: bad } }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, asides: [{ id: bad, text: bad }], ask: { id: "a", text: bad, project: "my-app", talks: true }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
+  const ui = { drafts: { [sawOf(s.issues[0])]: { text: bad, name: "#1", asks: bad }, gone: { text: bad, name: bad, asks: bad } }, wrong: { at: "#1", text: bad }, find: { text: bad, pick: null }, asides: [{ id: bad, text: bad }], ask: { id: "a", text: bad, project: "my-app", talks: true }, goal: { name: bad, text: bad, going: false }, notice: { text: bad, about: [s.issues[0]], more: bad, inside: true } };
   const lines = { files: [{ path: `${bad}/${bad}`, how: "changed", plus: 1, minus: 1, cut: true, diff: `@@ -1,2 +1,2 @@ ${bad}\n ${bad}\n-${bad}\n+${bad}\n${bad}` }], more: 1, why: null };
   const changes = [lines, { files: [], more: 0, why: bad }].flatMap((has) => ["#/i/#3", "#/i/#10"].map((h) => at(s, h, { ...ui, changes: new Map([[bad, has]]), open: new Set([`${bad}.0`]) }).html));
   assert.ok(changes.every((html) => html.includes(`data-key="sWhatChanged"`)));
-  const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "takeOff", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
+  const sheet = { ...ui, follow: over.toFollow(s) }, pages = [...changes, ...[...VIEWS, "#/i/#12", "#/i/#13"].map((h) => at(s, h, ui).html), sound(over.follow(s, uiOf("#/", sheet))), ...["ask", "finder", "help", "connect", "goal", "takeOff", "stop"].map((d) => sound(over[d](s, uiOf("#/", ui)), d)), sound(locked({ why: bad, login: false })), sound(over.notice(ui.notice))];
   for (const kind of ["menu", "context", "refuse", "type"]) for (const i of s.issues) pages.push(sound(over.POPS[kind](s, uiOf("#/", ui), { id: i.key, text: bad, whole: true }), kind));
   const closed = { ...s, projects: s.projects.map((p) => ({ ...p, closed: { since: NOW, repo: bad, why: bad, settledBy: bad } })) };
   pages.push(...[...VIEWS, "#/i/#12"].map((h) => at(closed, h, ui).html), sound(over.ask(closed, uiOf("#/", ui))));
@@ -604,8 +604,42 @@ test("what was asked for again says so in place of the button, with what that on
   assert.match(at(of(again(4, "done", { inFolder: true })), "#/p/my-app").says, /SIA goes on from yours\. Ask for them again, or .* You asked for it again: Title 4, which is done\. Leave It Out Title 2 In b\.js Ask for It Again…/, "one of them is still to be asked for");
 });
 
-test("a project without a goal asks for one where nothing else waits, and folds that away while finished work does", () => {
-  const goal = { text: "", repo: null, groups: [], conditions: [] }, of = (more) => at(stateOf({ issues: [done(1)], projects: [project("my-app", { goal, ...more })] }), "#/p/my-app").html, asks = /<details class="fold" data-key="goalmy-app" ><summary>.*Give It a Goal/;
+test("a project gets its goal where the goal stands, and the sheet for it says what SIA does with it and what it does not", () => {
+  const of = (text, more = {}) => at(stateOf({ projects: [project("my-app", { goal: { text, repo: null, groups: [], conditions: [] }, ...more })] }), "#/p/my-app"), about = (html, label) => assert.match(button(html, label), /data-do="goalAsk"[^>]*data-name="my-app"/);
+  const none = of(""), has = of("A calendar for everybody.");
+  about(none.html, "Give It a Goal…");
+  assert.match(none.says, /What do you want from my-app\? .*Give It a Goal…/);
+  assert.doesNotMatch(none.html, /project goal|SIA has no goal for it yet/, "no terminal is needed");
+  about(has.html, "Change the Goal…");
+  assert.match(has.says, /A calendar for everybody\. .*Change the Goal…/);
+  for (const html of [of(null, { can: ["ask"] }).html, at(stateOf({ projects: [project(SIA_ITSELF, { can: ["ask"], goal: { text: "x", repo: "me/goal", groups: [], conditions: [] } })] }), `#/p/${SIA_ITSELF}`).html]) assert.doesNotMatch(html, /goalAsk/);
+});
+
+test("the sheet for a goal has what SIA has now, or the person's own words, and says before these take the place of a goal that they did not see", () => {
+  const sheet = (wrote, { goal = "A calendar.", going = false, about = {}, ...more } = {}) => sound(over.goal(stateOf({ projects: [project("my-app", { goal: { text: goal, repo: null, groups: [], conditions: [] }, ...about })], issues: [], ...more }), uiOf("#/p/my-app", { goals: wrote ? { "my-app": { had: "A calendar.", ...wrote } } : {}, giving: new Set(going ? ["my-app"] : []) })));
+  const field = (html) => /<textarea[^>]*data-value="([^"]*)"/.exec(html)[1], saves = (html, label = "Save") => !/disabled/.test(button(html, label)), mine = { text: "A calendar for everybody." };
+  assert.match(words(sheet()), /^What do you want from my-app\? A calendar\. SIA reads it before it works on an issue, and before it says what it thinks of one\. A goal alone starts no work\. Cancel Save$/);
+  assert.match(words(sheet(null, { issues: [working(5)] })), /A goal alone starts no work\. What is in work already goes on as it began\. Cancel/);
+  assert.match(words(sheet(null, { goal: "", about: { autopilotWithGoal: true } })), /thinks of one\. Once it has a goal, SIA also starts work here by itself, on what it finds while it works\. Cancel/, "where the settings let it");
+  assert.deepEqual([null, { text: " \n" }, { text: " A calendar.\n" }, mine].map((wrote) => saves(sheet(wrote))), [false, false, false, true], "what it is already, nothing, that again, and something new");
+  assert.deepEqual([sheet({ text: " " }), sheet({ text: "" }, { goal: "" }), sheet(mine)].map((html) => /With nothing here, SIA keeps the goal that it has\./.test(html)), [true, false, false]);
+  const other = sheet(mine, { goal: "A list,\n<b>shared</b>" });
+  assert.match(words(other), /SIA has got another goal for my-app since you began to write\. “Save” puts your words in its place\. A list, .*shared.* SIA reads it/s);
+  assert.deepEqual([field(other), saves(other)], [mine.text, true]);
+  for (const [why, html] of [["it is what they saw", sheet(mine)], ["there is none to lose", sheet(mine, { goal: "" })], ["it is what they wrote", sheet({ text: `${mine.text} ` }, { goal: mine.text })], ["they wrote nothing", sheet(null, { goal: "A list." })]]) assert.doesNotMatch(html, /another goal/, why);
+  assert.equal(saves(sheet(null, { goal: " A list.\n" })), false, "somebody wrote the settings by hand");
+  const going = sheet(mine, { going: true });
+  assert.match(going, /<textarea[^>]* readonly /);
+  assert.equal(saves(going, "Saving…"), false);
+});
+
+test("a sheet has no Cancel once SIA has begun with what it is for, because that would cancel nothing", () => {
+  const s = stateOf({ projects: [project("my-app")] }), of = (name, going) => over[name](s, uiOf("#/p/my-app", { giving: new Set(going ? ["my-app"] : []), takeOff: { name: "my-app", going, said: "" }, stopping: going }));
+  for (const name of ["goal", "takeOff", "stop"]) assert.deepEqual([false, true].map((going) => [/>Cancel</.test(of(name, going)), /aria-label="Close"/.test(of(name, going))]), [[true, true], [false, true]], name);
+});
+
+test("where the page connects nothing, a project without a goal has the command for it, folded away while finished work waits", () => {
+  const goal = { text: "", repo: null, groups: [], conditions: [] }, of = (more) => at(stateOf({ issues: [done(1)], projects: [project("my-app", { goal, can: ["ask"], ...more })] }), "#/p/my-app").html, asks = /<details class="fold" data-key="goalmy-app" ><summary>.*Give It a Goal/;
   assert.match(of({}), /class="invite"><p>SIA has no goal for it yet/);
   assert.doesNotMatch(of({}), asks);
   for (const more of [toBring([1]), toBring([], { stuck: [stuck(1, "a.js")] })]) assert.match(of(more), asks);
@@ -1050,20 +1084,21 @@ test("a project's worktrees: whose each is, for which issue, and what not to do 
   for (const none of [[], null]) assert.doesNotMatch(page(none), /Worktrees/);
 });
 
-test("a project: its goal, or the command that gives it one", () => {
+test("a project: its goal, or what gives it one", () => {
   assert.match(at(stateOf(), "#/p/my-app").says, /Lists that everybody can use\./);
-  assert.match(at(stateOf(), "#/p/other").html, /sia --home ~\/sia-home project goal other &#34;/);
+  assert.match(button(at(stateOf(), "#/p/other").html, "Give It a Goal…"), /data-name="other"/);
+  assert.match(at(stateOf({ projects: [project("other", { can: ["ask"], goal: { text: "", repo: null, groups: [], conditions: [] } })] }), "#/p/other").html, /sia --home ~\/sia-home project goal other &#34;/);
   const itself = at(stateOf({ projects: [project(SIA_ITSELF, { goal: { text: null, repo: null, groups: [], conditions: [] } })] }), `#/p/${SIA_ITSELF}`);
   assert.doesNotMatch(itself.html, /project goal/);
 });
 
 test("on the page of a project that has nothing yet the next step is to ask for something, and a goal can wait", () => {
   const of = (p, issues = [], more = {}) => at(stateOf({ projects: [project("my-app", p)], issues, ...more }), "#/p/my-app"), none = { goal: { text: "", repo: null, groups: [], conditions: [] } };
-  const { html } = of(none), main = html.split("<main")[1];
+  const { html } = of({ ...none, can: ["ask"] }), main = html.split("<main")[1];
   assert.match(button(main, "Ask for Something…"), /class="btn solid" data-do="ask"/);
   assert.equal(main.split("SIA has no goal for it yet").length, 2, "said once");
   assert.match(main, /What do you want from my-app\?.*Ask for Something….*<details class="fold" data-key="goalmy-app" ><summary>.*Give It a Goal.*project goal my-app/s);
-  for (const [why, view] of Object.entries({ "it has an issue": of(none, [queued(1)]), "SIA takes none": of({ ...none, closed: PUBLIC }), "it takes no ask": of({ ...none, can: [] }), "its issues could not be read": of({ ...none, whole: null }) })) {
+  for (const [why, view] of Object.entries({ "it has an issue": of({ ...none, can: ["ask"] }, [queued(1)]), "SIA takes none": of({ ...none, can: ["ask"], closed: PUBLIC }), "it takes no ask": of({ ...none, can: [] }), "its issues could not be read": of({ ...none, can: ["ask"], whole: null }) })) {
     assert.equal(button(view.html.split("<main")[1], "Ask for Something…"), null, why);
     assert.match(view.html, /What do you want from my-app\?.*<div class="invite"><p>SIA has no goal for it yet/s, why);
   }
@@ -1404,7 +1439,7 @@ test("no agent, no reviewer and no program stands in a text, but the programs on
   const names = /\b(agents?|reviewers?|keeper|Cursor|Claude|Codex|OpenCode)\b/i;
   const busy = stateOf({ here: { "#5": news({ going: [step("other", 1, "Agent")], last: [step("guide", 2, "claude-code"), step("other", 3, "Codex")] }) } });
   for (const s of [stateOf(), busy, floor([working(2, on("website"))], []), empty()]) for (const hash of VIEWS) assert.doesNotMatch(at(s, hash).says, names, hash);
-  for (const sheet of ["ask", "finder", "help", "connect", "takeOff", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
+  for (const sheet of ["ask", "finder", "help", "connect", "goal", "takeOff", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
   const menu = words(over.POPS.app(stateOf(), uiOf()));
   assert.match(menu, /Runs on Cursor, 40% of its plan used, renews 18:00 Runs on Claude Code/);
   assert.deepEqual([menu.match(/Cursor/g).length, menu.match(/Claude Code/g).length], [1, 1]);

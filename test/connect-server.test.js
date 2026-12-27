@@ -321,9 +321,32 @@ test("why it cannot come in is said in SIA's words, an older SIA is told apart, 
   assert.equal(asked().length, before);
 });
 
+test("a project gets the goal that the person wrote, in all its lines, and SIA's sentence comes back", async () => {
+  const s = await boot({ config: CONNECTED }), text = "- A calendar for everybody\n- It opens fast & \"offline\"\n- $HOME stays as it is", { goal: none, ...rest } = CONNECTED.projects["my-app"];
+  const { status, result } = await s.post("goal", { name: "my-app", text });
+  assert.deepEqual([none, status, result.split(". ")[0], asked()], [undefined, 200, "my-app's goal is recorded", [["goal", "my-app", ` ${text}`]]]);
+  assert.deepEqual([s.projects()["my-app"], (await s.desk()).projects.find((p) => p.id === "my-app").goal], [{ ...rest, goal: text }, { text, repo: null, groups: [], conditions: [] }], "and the page has it at once");
+});
+
+test("a goal that SIA cannot take changes nothing, and what is not known is not called a failure", async () => {
+  const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), give = async (text, more = {}) => { const { status, error, unsure } = await s.post("goal", { name: "my-app", text, ...more }); return [status, error, unsure]; };
+  for (const [text, why] of [[undefined, "The goal is empty."], [" \n", "The goal is empty."], [["x"], "The goal is empty."], ["a\0b", "The goal contains a character that cannot be passed on."]]) assert.deepEqual(await give(text), [400, why, undefined], String(text));
+  for (const name of [undefined, "", "sia", "other", "--help", ["my-app"]]) assert.equal((await give("x", { name }))[0], 409, String(name));
+  assert.deepEqual(asked(), [], "and SIA is not asked");
+  assert.deepEqual(await give("x".repeat(4001)), [409, "Nothing changed: Project my-app's goal must be a text of at most 4000 characters.", undefined]);
+  sia({ fail: { project: "Traceback\nOSError: broken" } });
+  assert.deepEqual(await give("x"), [502, "OSError: broken.", undefined]);
+  sia({ delayMs: { project: 3000 } });
+  assert.deepEqual(await give("x"), [504, "SIA did not answer in time.", true]);
+  assert.equal(s.projects()["my-app"].goal, undefined);
+});
+
 test("a project is taken off SIA by its name, and SIA's sentence comes back", async () => {
-  const s = await boot({ config: CONNECTED }), { status, result } = await s.post("remove", { name: "my-app" });
+  const s = await boot({ config: CONNECTED }), looked = () => calls("sia-calls.jsonl").filter((a) => a[2] === "status").length;
+  await s.desk();
+  const before = looked(), { status, result } = await s.post("remove", { name: "my-app" });
   assert.deepEqual([status, result.split(". ")[0], asked(), s.projects()], [200, "SIA works on my-app no more", [["remove", "my-app"]], {}]);
+  assert.equal(looked(), before + 1, "SIA says anew how things stand");
   assert.ok(!(await s.desk()).projects.some((p) => p.id === "my-app"));
   assert.equal((await s.post("remove", { name: "my-app" })).status, 409);
 });
@@ -332,8 +355,12 @@ test("why SIA keeps a project is said in its words, an older one is told apart, 
   const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), records = join(s.home, "kernel/state");
   put(join(records, "local-queue.json"), { next: 8, prs: {}, issues: { 7: { number: 7, title: "A thing", body: "", labels: ["project:my-app"], state: "open", blocked_by: [] } } });
   put(join(records, "items.json"), { 7: { approved: true } });
+  sia({ tries: { make: { passed: false, says: "No rule." } } });
+  await s.post("try", { name: "my-app" });
   const { status, error } = await s.post("remove", { name: "my-app" });
   assert.deepEqual([status, error], [409, "Nothing changed: SIA is not finished with my-app: approved #7. Wait for it, or take each Order back with `sia order drop <Order>`, then write this again."]);
+  await s.post("try", { name: "my-app", goesOn: true });
+  assert.equal(asked().filter(([what]) => what === "try").length, 1, "what SIA found stays, so nobody tries again");
   sia({ oldRemove: true });
   const old = await s.post("remove", { name: "my-app" });
   assert.deepEqual([old.status, old.error], [409, "This SIA is too old to take a project off from this page. Nothing was changed."]);

@@ -14,22 +14,25 @@ export const themeIn = (cookies) => { const v = cookieIn(cookies, "sia-theme"); 
 /** Each home has its own, because two of them can have the same address one after the other. */
 const unsentOf = (home) => (home === null ? "sia-unsent" : `sia-unsent-${home}`);
 /**
- * What this tab keeps through a reload, and no other program gets to see: the words that were not sent, what was not asked for yet, and the
- * moves that are not over. `storage()` gives the sessionStorage, or throws where the browser has none for this page. `home` is door().home().
+ * What this tab keeps through a reload, and no other program gets to see: the words that were not sent, what was not asked for yet, the
+ * moves that are not over, and the goals that were not saved. `storage()` gives the sessionStorage, or throws where the browser has none for this page. `home` is door().home().
  */
 export function unsentIn(storage, home) {
   let kept = null;
   try { kept = JSON.parse(storage().getItem(unsentOf(home))); } catch { /* then nothing was kept */ }
-  const { drafts, asks, moves } = Object(kept), list = (x) => (Array.isArray(x) ? x : []);
+  const { drafts, asks, moves, goals } = Object(kept), list = (x) => (Array.isArray(x) ? x : []), wrote = (of, also) => Object.fromEntries(Object.entries(Object(of)).filter(([, d]) => typeof d?.text === "string" && typeof d[also] === "string"));
   // With a fixed port an older page can have kept it. What this one cannot read must not stop it.
   return {
-    drafts: Object.fromEntries(Object.entries(Object(drafts)).filter(([, d]) => typeof d?.text === "string" && typeof d.asks === "string")),
+    drafts: wrote(drafts, "asks"), goals: wrote(goals, "had"),
     asks: list(asks).filter((a) => typeof a?.id === "string" && typeof a.text === "string"), moves: list(moves).filter((m) => typeof m?.sentAs === "string"),
   };
 }
-export function keepUnsent(storage, home, { drafts, asks, moves }) {
-  try { storage().setItem(unsentOf(home), JSON.stringify({ drafts, asks, moves })); } catch { /* the page goes on without it */ }
+export function keepUnsent(storage, home, { drafts, asks, moves, goals }) {
+  try { storage().setItem(unsentOf(home), JSON.stringify({ drafts, asks, moves, goals })); } catch { /* the page goes on without it */ }
 }
+
+/** Whether the person wrote something here that SIA does not have. What was asked for and the moves are not in it. */
+export const hasUnsent = ({ drafts, goals }) => [...Object.values(drafts), ...Object.values(goals)].some((d) => d.text.trim());
 
 /** When the visit before this one ended, in ms, from the cookie `<that>.<when the person looked last>`. 0: this browser was never here. */
 export function visitBefore(kept, now) {

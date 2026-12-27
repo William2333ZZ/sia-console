@@ -5,7 +5,7 @@ import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
 import { stateFrom } from "./state.js";
-import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
+import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
@@ -26,7 +26,7 @@ const { ask, take, home } = door({ fetch: fetch.bind(globalThis), storage: () =>
 const takeKey = () => { if (take(location.hash)) history.replaceState(history.state, "", "#/"); };
 /** Another home of SIA has this address now. This tab becomes a page of that one from the start, and what was not sent stays with the first (`remember`). */
 function onOther(key) {
-  const left = s.moves.length > 0 || forms().some(over.hasWords) || Object.values(ui.drafts).some((d) => d.text.trim());
+  const left = s.moves.length > 0 || forms().some(over.hasWords) || hasUnsent(ui);
   history.replaceState({ other: left ? "What you wrote for the one before was not sent." : "" }, "", `#key=${key}`);
   location.reload();
 }
@@ -42,6 +42,7 @@ const ui = {
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
+  goals: kept.goals, goalOf: null, giving: new Set(), // what the person wrote as the goal of a project, by its name: { text, had }, where `had` stood there when they began; whose sheet it is, and which ones SIA is getting now
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
   get connect() { return this.connects.get(this.which) ?? null; },
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
@@ -51,7 +52,7 @@ const leader = createLeader({ ask, later, busy: forms().some((f) => f.waits), ch
 let frame = 0;
 ui.leader = leader.state;
 
-const remember = () => keepUnsent(() => sessionStorage, home(), { drafts: ui.drafts, asks: forms(), moves: s.moves });
+const remember = () => keepUnsent(() => sessionStorage, home(), { drafts: ui.drafts, asks: forms(), moves: s.moves, goals: ui.goals });
 /** SIA has a move. Words that went with it are no draft any more. What was written since stays. */
 function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.wrote) delete ui.drafts[sawOf(m.was)]; }
 const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
@@ -67,12 +68,20 @@ function follow() {
     if (ui.pop?.saw === before) ui.pop.saw = now;
   }
 }
+/** SIA has these words as the goal, however they came there. They are no draft any more, and what went wrong on the way is over. */
+function settle() {
+  for (const [name, { text }] of Object.entries(ui.goals)) {
+    if (projectOf(name).goal?.text !== text) continue;
+    delete ui.goals[name];
+    if (ui.wrong?.at === "goal" && ui.goalOf === name) ui.wrong = null;
+  }
+}
 const made = new Map(); // the Order that SIA made of something the person asked for, by the name that it had here until then
 store.on(() => {
   for (const u of ui.undos) for (const id of u.ids) u.phases[id] = s.moves.find((m) => m.id === id)?.phase ?? u.phases[id];
   if (ui.notice?.undo && !isWaiting(ui.notice.undo)) { ui.notice.undo = null; tell(); }
   for (const m of s.moves) if (m.made) made.set(m.key, m.made);
-  follow();
+  follow(); settle();
   for (const c of [...ui.connects.values()]) if (c.said?.needs === "public" && !c.took && takes(s, c)) connectLook(c, true); // the person said in a terminal that everyone may read there
   if (document.visibilityState === "visible") {
     keep("sia-visit", `${before}.${Date.now()}`);
@@ -242,11 +251,13 @@ function arrive(hash) {
 }
 
 // ---- Sheets.
-const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, takeOff: over.takeOff, stop: over.stop, follow: over.follow };
+const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, goal: over.goal, takeOff: over.takeOff, stop: over.stop, follow: over.follow };
 function drawSheet() {
   const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
   if (old && old.dataset.key !== ui.dialog) old.close();
   morph($("sheet"), D ? D(s, ui) : "", { hold: () => watch($("sheet")) });
+  const goal = $("goalfield");
+  if (goal && goal.value !== goal.dataset.value) goal.value = goal.dataset.value; // the page has each word that they wrote here, so what it does not have is an older goal, also while they are in the field
   const d = $("sheet").querySelector("dialog");
   if (!d || d.open) return;
   d.showModal();
@@ -254,10 +265,12 @@ function drawSheet() {
   d.addEventListener("close", () => { if (d.isConnected && ui.dialog === d.dataset.key) { ui.dialog = null; draw(); } });
   d.addEventListener("mousedown", (e) => e.target === d && e.detail < 2 && d.close());
 }
-/** Where a sheet begins: at its field, or at its title. */
+/** Where a sheet begins: at its field, behind what stands in it already, or at its title. */
 function toStart(d) {
+  const field = d.querySelector("#asktext, #findtext, #connectfield, #goalfield");
   d.querySelector(".inside")?.scrollTo(0, 0);
-  (d.querySelector("#asktext, #findtext, #connectfield") ?? d.querySelector("h2"))?.focus({ preventScroll: true }); // in large text what stands above a field is read first
+  (field ?? d.querySelector("h2"))?.focus({ preventScroll: true }); // in large text what stands above a field is read first
+  field?.setSelectionRange(field.value.length, field.value.length);
 }
 const open = (name) => { popShut(); ui.wrong = null; ui.dialog = name; drawSheet(); };
 const shut = () => { ui.dialog = null; drawSheet(); };
@@ -625,6 +638,7 @@ const DO = {
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
   bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
+  goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
@@ -745,6 +759,22 @@ async function bring({ dataset: { do: act, name, run } }) {
   ui.brought = { ...mine, going: false, undoes: false, all, brought, says, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
   draw();
 }
+/** Gives a project the goal that the person wrote. */
+async function giveGoal() {
+  const name = ui.goalOf, text = over.toSave(s, ui);
+  if (!text) return;
+  ui.goals[name].text = text; // as SIA gets it
+  ui.giving.add(name); ui.wrong = null;
+  drawSheet();
+  const { error, unsure } = await answerTo("/api/connect/goal", { name, text });
+  await store.seen(true);
+  ui.giving.delete(name);
+  const shown = ui.dialog === "goal" && ui.goalOf === name; // the person can be at another project by now
+  if (error && projectOf(name).goal?.text !== text) return sayWrong({ field: shown ? "goal" : null }, unsure ? `${error} Whether SIA has the goal of ${name} is not known.` : error);
+  delete ui.goals[name];
+  if (shown) shut();
+  say(`SIA knows what you want from ${name}`);
+}
 /** Takes a project off SIA. Its page is gone then, so the list of the others stands behind what SIA said. */
 async function takeOff() {
   const off = ui.takeOff, { name } = off;
@@ -798,7 +828,7 @@ addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
-    connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
+    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
 
