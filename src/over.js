@@ -20,7 +20,8 @@ const pickOne = (name, value, options) => `<span class="select"><select data-in=
 // Words that say nothing about the matter, so that two of them in common are no likeness.
 const EMPTY = new Set("about after also another been before both could does down each every from have here into just like made make many more most much must need needs nobody only other over please same should show shows some somebody than that their them then there these they this those through under until want wants what when where which while will with without would your".split(" "));
 const telling = (t) => new Set((t.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !EMPTY.has(w)).map((w) => w.replace(/s$/, "")));
-const common = (a, b) => { const x = telling(a); return [...telling(b)].filter((w) => x.has(w)).length; };
+/** How many words of an issue's title a wish says again. Fewer than two, or than two thirds of them, are no likeness: 0. */
+const saysAgain = (title, wish) => { const own = telling(title), n = [...own].filter((w) => wish.has(w)).length; return n > 1 && n * 3 >= own.size * 2 ? n : 0; };
 /** The projects that can take an ask. */
 export const takers = (s) => s.projects.filter((p) => may(p, "ask"));
 
@@ -71,7 +72,8 @@ const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c
 
 export function ask(s, ui) {
   const a = ui.ask, note = a.own ? null : a.note, p = project(s, a.project), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
-  const like = now && s.issues.find((i) => i.project === p.id && NOW[i.state] && i.state !== "done" && common(i.title, `${now.title} ${a.text}`) > 1);
+  const wish = now && telling(`${now.title} ${a.text}`), near = (i) => saysAgain(i.title, wish);
+  const like = now && s.issues.filter((i) => i.project === p.id && NOW[i.state] && i.state !== "done" && near(i)).sort((x, y) => near(y) - near(x))[0];
   const c = offered(ui), earlier = c ? `<p class="like" data-key="earlier">You did not send what SIA wrote for you earlier, “${inline(c.title)}”. ${button("Open It", "cardUse", { kind: "small", data: `data-c="${esc(c.id)}"` })}${button("Throw It Away", "cardDrop", { kind: "plain small", data: `data-c="${esc(c.id)}"` })}</p>` : "";
   const asides = ui.asides.map((f) => `<p class="like" data-key="f${esc(f.id)}">You did not send “${esc(short(f.card?.title || f.text || f.title || "what you began"))}” yet. ${button("Open It", "asideUse", { kind: "small", data: `data-f="${esc(f.id)}"` })}${button("Throw It Away", "asideDrop", { kind: "plain small", data: `data-f="${esc(f.id)}"` })}</p>`).join("");
   const wrote = a.own && (a.card ?? a.note), since = !a.own && a.card && wroteSince(a), back = wrote ? `<p class="like">SIA wrote “${inline(wrote.title)}” for this. ${button("Use What SIA Wrote", "askOwn", { kind: "small" })}</p>` : "";
