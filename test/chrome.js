@@ -34,10 +34,11 @@ async function connect(url, onEvent = () => {}) {
  * Starts Chrome and returns { page, close }. `page()` opens a page: { goto, size, look, click, hover, type, key, evaluate, until, shot, faults, holdClock, goOn }.
  * click() is a click of somebody who saw what they click on. After holdClock(), the page's own clock stands, and goOn(600) lets half a second pass there.
  * `faults` are the errors that the page wrote to the console, and the files that were not there.
+ * It has a keychain of its own. The person's is not a test's to ask for, and where there is none macOS asks them in a window.
  */
 export async function chrome() {
   const profile = tempDir("sia-chrome-");
-  const run = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const run = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const over = new Promise((ok) => run.once("exit", ok));
   const close = async () => { run.kill(); run.stderr.destroy(); await over; await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
   const at = await new Promise((ok, no) => {
