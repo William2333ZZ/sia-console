@@ -58,6 +58,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(p.projects(), {}, "nothing changes before the click");
     await p.evaluate(`{ window.titles = new Set(); new MutationObserver(() => titles.add(document.querySelector("h1")?.innerText)).observe(document.body, { childList: true, subtree: true, characterData: true }); }`);
     await p.click("[data-do=connectNow]");
+    await p.sees("my-app is connected, and its tests pass."); // until then the button below it moves
     await p.click("text=Open my-app");
     await at(p, "#/p/my-app");
     await p.until(`!document.querySelector("dialog") && document.activeElement.innerText === "my-app"`);
@@ -214,6 +215,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("777777777777");
     assert.deepEqual(p.projects(), {});
     await p.click("[data-do=connectNow]");
+    await p.sees("my-app is connected, and its tests pass."); // until then the button below it moves
     await p.click("text=Open my-app");
     await at(p, "#/p/my-app");
   });
