@@ -85,7 +85,18 @@ export function search(s, text) {
   return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
 }
 
-const OWN_WHEN = /^[\s#*]*done when\b/im; // a text that says itself when it is done, such as the one of an issue that is asked for again
+const OWN_WHEN = /^[\s#*]*done when\b/im; // a text that says itself when it is done
+/** An issue once more, as a text to send: SIA made it from files that are not like that any more. Its first sentence is the title. `doneWhen` is the list at its end. null: it has none, or
+ *  more stands after it. Then all of it is in the text. */
+export function onceMore(i) {
+  const said = i.ask ?? "", at = said.search(OWN_WHEN), [rest, ...lines] = said.slice(at).replace(OWN_WHEN, "").split("\n"), items = lines.map((x) => x.trim()).filter(Boolean);
+  const ends = at >= 0 && /^[:*\s]*$/.test(rest) && items.length > 0 && items.every((x) => /^[-*] /.test(x)), title = i.title.replace(/[.!?]+$/, "");
+  const words = (ends ? said.slice(0, at) : said).trim(), after = words.toLowerCase().startsWith(title.toLowerCase()) ? /^[.!?]*(?:\s+(.*))?$/s.exec(words.slice(title.length)) : null;
+  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
+}
+const before = (i) => `SIA did this once (${i.label})`;
+/** The newest issue that asks for this one once more. null: none does, or the person changed that sentence. */
+export const askedAgain = (s, i) => s.issues.filter((x) => x.project === i.project && x.state !== "dropped" && x.ask?.includes(before(i))).sort((a, b) => b.n - a.n)[0] ?? null;
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
   const said = text.trim().replace(/\s+/g, " ");

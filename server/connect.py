@@ -75,9 +75,9 @@ class Connector:
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
                      then asks with `goesOn` gets the end of it, and never begins another
       remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
-      bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it, but for the Run `without`, which it offers no
-                     more, and with the Run `with`, which it did not offer any more. Gives { status, all, brought, says } or { status, error }. `all`: nothing
-                     waits any more that fits. Else `says` is why not. With `unsure` nobody knows whether something was changed there
+      bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it. With `act` "leave-out" and a `run` SIA
+                     offers the change of that Run no more, and with "offer" again; then nothing comes into the folder. Gives { status, all, brought, says }
+                     or { status, error }. `all`: SIA did it. Else `says` is why not. With `unsure` nobody knows whether something was changed there
       trying         the names of the projects whose tests are tried now
     look(), connect(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 
@@ -198,10 +198,10 @@ class Connector:
         refused = self._refused(known, given)
         if refused:
             return refused
-        named = [(option, given[option]) for option in ("without", "with") if given.get(option) is not None]
-        if not all(text(run) and RUN.fullmatch(run) for _, run in named):
+        act, runs = given.get("act", "bring"), [given["run"]] if "run" in given else []
+        if act not in ("bring", "leave-out", "offer") or len(runs) != (act != "bring") or not all(text(run) and RUN.fullmatch(run) for run in runs):
             return {"status": 400, "error": "SIA has no change of this name."}
-        printed, e = self._answer(known.sia, ["project", "bring", given["name"], *(word for option, run in named for word in (f"--{option}", run)), "--json"], SECONDS)
+        printed, e = self._answer(known.sia, ["project", act, given["name"], *runs, "--json"], SECONDS)
         said = None if e.late else _object_in(printed, BROUGHT)
         if said is None and e.code == UNKNOWN:
             return {"status": 409, "error": NO_BRING}

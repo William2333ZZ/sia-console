@@ -80,8 +80,8 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const copyOf = (id) => {
     const about = home.about?.[id];
     if (!home.local || id === SIA_ITSELF) return null;
-    const { runs, stuck, leftOut } = toBring(id) ?? { runs: [], stuck: [], leftOut: [] }, known = doing.bring && about && runs && isFolder(targetOf(about, true) ?? "");
-    return { heard: doing.heard, left: known ? [...runs, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
+    const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && about && runs && isFolder(targetOf(about, true) ?? "");
+    return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
   };
   const open = new Set(inbox.items ?? []);
   const shown = all.map(({ project, issue }) => {
@@ -112,7 +112,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isConnected, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver: (run) => runs.get(run)?.state !== "running", able, isConnected, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -162,7 +162,7 @@ function changesOf(runs, out, issueOf) {
   return issues.filter((i, k) => !i || issues.indexOf(i) === k).map((i) => ({ key: i?.key ?? null, title: i?.title ?? null }));
 }
 
-function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isConnected, closedOf, testsOf, bringOf }) {
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, able, isConnected, closedOf, testsOf, bringOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
@@ -182,7 +182,8 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, able, isC
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
       tests: tests || trying ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
-      bring: bring ? { changes: bring.runs && changesOf(bring.runs, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x })), branch: bring.branch, command: bring.command } : null,
+      // the records can say a few seconds longer that a Run is at work: until they know better its change stands there, and not here too
+      bring: bring ? { changes: bring.runs && changesOf(bring.runs.filter(isOver), out, issueOf), along: changesOf(bring.along, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x })), branch: bring.branch, command: bring.command } : null,
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),

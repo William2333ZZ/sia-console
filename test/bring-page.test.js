@@ -11,7 +11,7 @@ const begin = ({ bring = { runs: ["a-0001", "a-0002"] }, hash = "#/p/my-app", si
   config: { projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER, goal: "A calendar for everybody." } } },
   issues: [1, 2].map((n) => issue(n, { state: "closed", state_reason: "completed", closed_at: new Date(Date.now() - 3e5).toISOString() })), runs: [run(1, 1, "succeeded"), run(2, 2, "succeeded")], ...more,
 });
-const brought = (p) => p.asked("project").filter((a) => a.startsWith("project bring"));
+const brought = (p) => p.asked("project").filter((a) => /^project (bring|leave-out|offer) /.test(a));
 
 test("getting finished work into the folder in a browser", { skip: !CHROME && "there is no Chrome here", timeout: 300_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
@@ -57,25 +57,31 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.doesNotMatch(await p.says(), /Commit them first/);
   });
 
-  await it("a change that does not fit any more is left out with one click, the others come in, and later it comes after all", async () => {
+  await it("a change that does not fit any more is left out with one click, and nothing else happens; Undo takes that back, there or later on its own page", async () => {
     const p = await begin({ bring: { runs: ["a-0002"], takes: 600, stuck: [{ run: "a-0001", files: ["src/list.js"] }] } });
     await p.sees("1 finished change does not fit your folder any more");
     await p.sees("In src/list.js");
-    await p.click("[data-run=a-0001]");
+    await p.click("[data-do=leaveOut]");
     await p.sees("Leaving It Out…");
-    await p.sees(`“Order 2” is in ${FOLDER} now.`);
-    await p.sees("“Order 1” is left out.");
-    assert.doesNotMatch(await p.says(), /not fit|not in your folder/);
-    await p.evaluate(`location.hash = "#/i/%232"`);
-    await p.sees("In your folder");
+    await p.sees("“Order 1” is left out. SIA does not offer it any more.");
+    await p.sees("1 finished change is not in your folder yet");
+    assert.doesNotMatch(await p.says(), /not fit/);
+    await p.click("text=Undo");
+    await p.sees("Undoing…");
+    await p.sees("1 finished change does not fit your folder any more");
+    assert.doesNotMatch(await p.says(), /Left out|left out\.|Undo/);
+    await p.click("[data-do=leaveOut]");
+    await p.sees("is left out.");
     await p.evaluate(`location.hash = "#/i/%231"`);
     await p.sees("Not in your folder as SIA made it");
     p.script({ items: [], bring: { "my-app": { runs: ["a-0001"], takes: 600 } } });
-    await p.click("text=Bring It In");
-    await p.sees("Bringing It In…");
+    await p.click("text=Bring It In…");
+    await p.sees("Looking…");
+    await p.sees("Not in your folder yet");
+    await p.click("[data-do=bring]");
     await p.sees(`“Order 1” is in ${FOLDER} now.`);
     assert.doesNotMatch(await p.says(), /Not in your folder/);
-    assert.deepEqual([brought(p), p.faults], [["project bring my-app --without a-0001 --json", "project bring my-app --with a-0001 --json"], []]);
+    assert.deepEqual([brought(p), p.faults], [["leave-out my-app a-0001", "offer my-app a-0001", "leave-out my-app a-0001", "offer my-app a-0001", "bring my-app"].map((x) => `project ${x} --json`), []]);
   });
 
   await it("what does not fit any more is asked for again with one click: its text stands in the sheet, and why", async () => {
@@ -83,27 +89,55 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.click("text=Ask for It Again…");
     await p.sees("Ask for Something");
     assert.equal(await p.evaluate(`document.querySelector("#sheet textarea").value`), "Order 1.\n\nSIA did this once (#1), and that change does not fit my files any more. Do it again, from the project as it is now.\n\nText 1");
-    assert.deepEqual([brought(p), p.faults], ["", []].map((x) => x || []));
+    assert.deepEqual([brought(p), p.faults], [[], []]);
   });
 
-  await it("a change is left out and the others cannot come: why stands where the person looks", async () => {
-    const no = "Nothing changed in your folder. SIA's work touches b.js, and what you have there is in no commit.", stuck = [{ run: "a-0001", files: ["src/list.js"] }];
+  await it("the words of when it is done go into their own fields, and a text that nobody changed is not kept as something unsent", async () => {
+    const p = await begin({ bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }] }, issues: [issue(1, { title: "Bread costs 3", body: "Bread costs 3. It was 2.\n\nDone when:\n- It costs 3.\n- A test proves it.", state: "closed", state_reason: "completed", closed_at: new Date(Date.now() - 3e5).toISOString() })], runs: [run(1, 1, "succeeded")] });
+    await p.click("text=Ask for It Again…");
+    await p.sees("Ask for Something");
+    assert.match(await p.evaluate(`document.querySelector("#sheet textarea").value`), /^Bread costs 3\.\n\nSIA did this once .*\n\nIt was 2\.$/);
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll("[data-in=askWhen]")].map((e) => e.value)`), ["It costs 3.", "A test proves it."]);
+    await p.key("Escape");
+    await p.click("text=Ask for It Again…");
+    assert.doesNotMatch(await p.says(), /You did not send/);
+    assert.deepEqual(p.faults, []);
+  });
+
+  await it("SIA does not leave it out: why stands where the person looks, on the project's page and on its own", async () => {
+    const no = "SIA has no copy of my-app yet.", stuck = [{ run: "a-0001", files: ["src/list.js"] }];
     for (const hash of ["#/p/my-app", "#/i/%231"]) {
       const p = await begin({ hash, bring: { runs: ["a-0002"], no, stuck } });
       await p.sees("fit your folder any more");
       await p.click("[data-do=leaveOut]");
-      await p.sees("“Order 1” is left out. Nothing changed in your folder. SIA's work touches b.js");
-      assert.doesNotMatch(await p.says(), /not fit/);
+      await p.sees(no);
+      assert.match(await p.says(), /not fit[^]*Leave It Out/);
       assert.deepEqual(p.faults, []);
     }
   });
 
-  await it("a change that fits is left out on its own page, and only the other one comes in", async () => {
+  await it("a change that fits is left out on its own page, and the other one stays out until the person brings it in", async () => {
     const p = await begin({ hash: "#/i/%231" });
-    await p.sees("“Leave It Out” adds only the other one.");
+    await p.sees("and with it 1 more that is finished");
     await p.click("text=Leave It Out");
-    await p.sees(`“Order 2” is in ${FOLDER} now. “Order 1” is left out.`);
-    assert.deepEqual(brought(p), ["project bring my-app --without a-0001 --json"]);
+    await p.sees("“Order 1” is left out.");
+    await p.evaluate(`location.hash = "#/"`);
+    await p.sees("1 finished change is not in your folder yet");
+    assert.deepEqual(brought(p), ["project leave-out my-app a-0001 --json"]);
+  });
+
+  await it("the folder was moved while finished work waits: every place that has that work offers to choose where it is now", async () => {
+    const p = await begin({ hash: "#/", bring: { runs: ["a-0001"] } });
+    await p.sees("1 finished change is not in your folder yet");
+    p.script({ items: [], bring: { "my-app": { runs: null } } });
+    await p.click("text=Bring It In");
+    for (const hash of ["#/", "#/i/%231", "#/p/my-app"]) {
+      await p.evaluate(`location.hash = ${JSON.stringify(hash)}`);
+      await p.sees("So nobody can tell which finished work is there.");
+      await p.sees("Choose Its Folder…");
+      assert.doesNotMatch(await p.says(), /Nothing Waits for You|Bring It In|Nothing changed|sia project folder/);
+    }
+    assert.deepEqual(p.faults, []);
   });
 
   await it("the start of the page has the button too, and says there what came of it", async () => {

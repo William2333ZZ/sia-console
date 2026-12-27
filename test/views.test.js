@@ -52,7 +52,7 @@ function at(s, hash, more = {}) {
   return { html: drawn[0], says: words(drawn[0]), phone: words(drawn[2]) };
 }
 const inMain = (html) => words(html.split("<main")[1].replace(/^[^>]*>/, "").split("</main>")[0]);
-const button = (html, label) => [...html.matchAll(/<(?:button|a)[^>]*>(.*?)<\/(?:button|a)>/gs)].find(([, inside]) => words(inside) === label)?.[0] ?? null;
+const button = (html, label) => [...html.matchAll(/<(?:button|a)\b[^>]*>(.*?)<\/(?:button|a)>/gs)].find(([, inside]) => words(inside) === label)?.[0] ?? null;
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
@@ -385,7 +385,15 @@ test("where the folder of a project is gone, its page says so with the button to
     assert.match(at(gone(), hash).says, /my-app: This folder is no longer there\. Choose Its Folder…/);
     assert.equal(count(at(gone(), hash).html), 1);
   }
-  assert.match(at(gone({ bring: { changes: null, stuck: [], command: "" } }), "#/p/my-app").says, /no longer there .*So nobody can tell which finished work is there\./);
+  const waits = { bring: { changes: null, along: [], stuck: [], command: "" } };
+  assert.match(at(gone(waits), "#/p/my-app").says, /no longer there .*So nobody can tell which finished work is there\./);
+  for (const hash of ["#/p/my-app", "#/"]) {
+    const page = at(gone(waits), hash);
+    assert.equal(count(page.html), 1, hash);
+    assert.doesNotMatch(page.says, /my-app: This folder/);
+    assert.equal(page.html.match(/data-do="takeOffAsk"/g).length, 1, "and one button that takes it off");
+  }
+  assert.match(at(gone(waits), "#/p/other").says, /my-app: This folder is no longer there/);
   assert.equal(count(at(gone({ can: [] }), "#/p/my-app").html) + count(at(gone({ can: [] }), "#/").html), 0, "with a SIA that cannot connect one");
   assert.doesNotMatch(at(gone({ can: [] }), "#/p/my-app").says, /deleted it, take|choose where it is now\. Take It Off/, "nor can that one take it off");
   assert.equal(count(at(stateOf(), "#/p/my-app").html), 0, "only then");
@@ -418,9 +426,13 @@ test("where SIA cannot tell what is in the person's folder, the page claims noth
     assert.match(html, /data-do="connectFolder"[^>]* data-name="my-app"/);
   }
   assert.doesNotMatch(at(of({ can: [] }), "#/p/my-app").html, /connectFolder/, "a SIA that cannot connect a project");
-  const issue = at(of(), "#/i/#1").says;
-  assert.match(issue, /In SIA’s own copy Whether it is in your folder too is not known\. See why/);
-  assert.doesNotMatch(issue, /not in your folder|In your folder/);
+  for (const hash of ["#/", "#/i/#1"]) {
+    const { says, html } = at(of(), hash);
+    assert.match(says, /SIA cannot read your folder So nobody can tell which finished work is there\. .* Choose Its Folder…/, "also where the person looks for that work");
+    assert.equal(html.match(/data-do="connectFolder"/g).length, 1);
+    assert.doesNotMatch(says, /not in your folder|In your folder|Nothing Waits/);
+  }
+  assert.doesNotMatch(at(stateOf({ ...of(), issues: [done(1)] }), "#/i/#1").says, /cannot read your folder/, "an issue that changed nothing there");
   for (const hash of ["#/", "#/projects"]) assert.doesNotMatch(at(of(), hash).says, /to bring in|brought in/);
 });
 
@@ -432,13 +444,13 @@ test("finished work that is not in the person's folder yet: one card on the proj
   assert.match(button(two.html, "Bring In Both"), /class="btn solid" data-do="bring" +data-name="my-app"/);
   assert.doesNotMatch(two.html, /data-do="leaveOut"/, "each one is left out on its own page");
   const page = at(of([1, 2]), "#/i/#1"), single = at(of([1]), "#/i/#1");
-  assert.match(page.says, /Not in your folder yet SIA made this change in its own copy of my-app\. One click adds it to \/home\/me\/my-app, as a commit on top of yours, and with it 1 more that is finished: Title 2 “Leave It Out” adds only the other one\. Bring In Both Leave It Out/);
+  assert.match(page.says, /Not in your folder yet SIA made this change in its own copy of my-app\. One click adds it to \/home\/me\/my-app, as a commit on top of yours, and with it 1 more that is finished: Title 2 Bring In Both Leave It Out/);
   assert.match(single.says, /One click adds it to \/home\/me\/my-app, as a commit on top of yours\. Bring It In Leave It Out/);
   assert.match(button(single.html, "Leave It Out"), /data-do="leaveOut" .*data-name="my-app" data-run="a-0001"/);
   assert.match(at(of([1]), "#/i/#3").says, /In your folder \/home\/me\/my-app/);
   assert.doesNotMatch(at(of([1]), "#/i/#3").html, /data-do="bring"|Merged/);
   assert.match(at(of([1, 2, 3]), "#/p/my-app").says, /Bring In All 3/);
-  assert.match(at(of([1, 2, 3]), "#/i/#1").says, /“Leave It Out” adds only the others\. Bring In All 3 Leave It Out/);
+  assert.match(at(of([1, 2, 3]), "#/i/#1").says, /and with it 2 more that are finished: Title 2 Title 3 Bring In All 3 Leave It Out/);
   const shown = stateOf({ issues: [done(1, { inFolder: false, changedBy: "a-0001" }), done(2, { inFolder: false })], projects: [project("my-app", { ...toBring([1, 2]), can: [] })] });
   assert.match(at(shown, "#/i/#1").says, /This command adds it to .*Title 2 sia --home ~\/sia-home project bring my-app Copy/, "a page that can only show has the command, and names no button");
   assert.doesNotMatch(at(shown, "#/i/#1").says, /Leave It Out/);
@@ -471,12 +483,12 @@ test("finished work waits for the person on every page: the start has it with it
 test("work that does not fit the person's folder any more stands apart, with where and a button that leaves it out, and what fits still comes with one click", () => {
   const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2, "a.js")], ...more }), ...can })] });
   const own = at(of(), "#/p/my-app");
-  assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more Your files are not as they were when SIA changed them, and SIA goes on from yours\. Ask for them again, or take over by hand what you still want of them\. Then leave them out\. You can still read them here, and bring them in later\. With that click SIA also brings in what else fits\. Title 1 In src\/list\.js and README\.md Ask for It Again… Leave It Out Title 2 In a\.js Ask for It Again… Leave It Out/);
+  assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more Your files are not as they were when SIA changed them, and SIA goes on from yours\. Ask for them again, or take over by hand what you still want of them\. Then leave them out\. You can still read them here\. Title 1 In src\/list\.js and README\.md Ask for It Again… Leave It Out Title 2 In a\.js Ask for It Again… Leave It Out/);
   assert.match(button(own.html, "Leave It Out"), /data-do="leaveOut" aria-label="Leave out: Title 1".* data-name="my-app" data-run="a-0001"/);
   assert.match(button(own.html, "Ask for It Again…"), /data-do="askAgain" aria-label="Ask again for: Title 1".* data-id="#1"/);
   assert.doesNotMatch(at(of({}, { can: ["connect"] }), "#/p/my-app").says, /Ask for It Again/, "where SIA takes no wish for it");
   const first = at(of(), "#/i/#1"), second = at(of(), "#/i/#2"), fits = at(of(), "#/i/#3");
-  assert.match(first.says, /It does not fit your folder any more Your src\/list\.js and README\.md are not as they were when SIA changed them, and SIA goes on from yours\. Ask for it again, or take over by hand what you still want of it\. Then leave it out\. You can still read it here, and bring it in later\. With that click .* Leave It Out/);
+  assert.match(first.says, /It does not fit your folder any more Your src\/list\.js and README\.md are not as they were when SIA changed them, and SIA goes on from yours\. Ask for it again, or take over by hand what you still want of it\. Then leave it out\. You can still read it here\. Ask for It Again… Leave It Out/);
   assert.match(second.says, /It does not fit your folder any more Your a\.js is not as it was when SIA changed it, and SIA goes on from yours\./);
   for (const { html, says } of [first, second]) { assert.doesNotMatch(html, /data-do="bring"/); assert.doesNotMatch(says, /yet/); }
   assert.match(fits.says, /Not in your folder yet .* Bring It In/);
@@ -484,12 +496,9 @@ test("work that does not fit the person's folder any more stands apart, with whe
   assert.match(at(of(), "#/projects").says, /1 finished change to bring in, 2 more that do not fit/);
   const alone = of({ changes: [], stuck: [stuck(1, "a.js")] });
   assert.match(at(alone, "#/projects").says, /1 finished change that does not fit/);
-  assert.match(at(alone, "#/p/my-app").says, /1 finished change does not fit your folder any more .* leave it out\. You can still read it here, and bring it in later\. Title 1 In a\.js Ask for It Again… Leave It Out/);
-  assert.match(at(of({ changes: [], stuck: [stuck(1, "a.js")] }, { can: [] }), "#/i/#1").says, /bring it in later\. sia --home ~\/sia-home project bring my-app --without 1 Copy/, "a page that can only show has the command");
+  assert.match(at(alone, "#/p/my-app").says, /1 finished change does not fit your folder any more .* leave it out\. You can still read it here\. Title 1 In a\.js Ask for It Again… Leave It Out/);
+  assert.match(at(of({ changes: [], stuck: [stuck(1, "a.js")] }, { can: [] }), "#/i/#1").says, /read it here\. sia --home ~\/sia-home project leave-out my-app 1 Copy/, "a page that can only show has the command");
   assert.match(at(of({ stuck: [{ ...stuck(1, "a.js"), key: null, title: null }] }), "#/p/my-app").says, /An older change In a\.js Leave It Out/);
-  const more = / With that click SIA also brings in what else fits\./;
-  for (const [changes, those] of [[[3], [1]], [[], [1, 2]]]) assert.match(at(of(toBring(changes, { stuck: those.map((n) => stuck(n, "a.js")) }).bring), "#/p/my-app").says, more);
-  assert.doesNotMatch(at(alone, "#/p/my-app").says, more);
 });
 
 test("while SIA leaves a change out its button says so, a refusal stands at it, and what was left out is not said to be in the folder", () => {
@@ -504,33 +513,63 @@ test("while SIA leaves a change out its button says so, a refusal stands at it, 
     assert.equal(no.html.match(/role="alert"/g).length, 1);
   }
   const over = stateOf({ issues: [done(1, { leftOut: true, changedBy: "a-0001" }), done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] });
-  const out = at(over, "#/i/#1", broughtIn(over, { ...left, all: true, says: "#1 is left out." })).says;
-  assert.match(out, /Left out “ Title 1 ” is left out\./, "by its title, as everywhere on the page");
-  assert.doesNotMatch(out, /Not in your folder as SIA made it/, "once");
-  assert.doesNotMatch(at(over, "#/i/#1").says, /In your folder|rought in|Take Back/);
-  for (const [hash, title] of [["#/p/my-app", "In your folder"], ["#/i/#1", "Left out"]]) assert.match(at(over, hash, broughtIn(over, { ...left, all: true, brought: true, says: "#2 is in /home/me/my-app now.\n#1 is left out." })).says, new RegExp(`${title} “ Title 2 ” is in /home/me/my-app now\\. “ Title 1 ” is left out\\.`));
+  const says = "#1 is left out. SIA does not offer it any more.", undoes = { act: "offer", run: "a-0001", undoes: true, going: true, says };
+  for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
+    const out = at(over, hash, broughtIn(over, { ...left, all: true, says })), undoing = at(over, hash, broughtIn(over, undoes));
+    assert.match(out.says, /Left out “ Title 1 ” is left out\. SIA does not offer it any more\. Undo/, "by its title, as everywhere on the page");
+    assert.match(button(out.html, "Undo"), /data-do="offer" aria-label="Undo leaving it out" .*data-run="a-0001"/);
+    assert.match(undoing.says, /Left out .* Undoing…/, "it stands until SIA has done it");
+    assert.match(button(undoing.html, "Undoing…"), /disabled/);
+    for (const page of [out, undoing]) assert.doesNotMatch(page.says, /Not in your folder as SIA made it|Bring It In…/, "once");
+    assert.doesNotMatch(at(over, hash, broughtIn(over, { act: "offer", run: "a-0001", all: true, says: "#1 waits for you again." })).says, /Left out|waits for you again|Undo/, "after that the change stands there again, and nothing else is to be said");
+  }
+  assert.doesNotMatch(at(over, "#/i/#1").says, /In your folder|rought in|Take Back|Undo/);
   assert.match(at(over, "#/p/my-app", broughtIn(over, { all: true, says: "There is nothing to bring in." })).says, /Nothing to bring in There is nothing to bring in\./);
 });
 
-test("a change is left out and the rest cannot come: SIA's words stand where the person looks, though the row that they clicked is gone", () => {
-  const of = (ns, more) => stateOf({ issues: [done(1, { leftOut: true, changedBy: "a-0001" }), done(2, { inFolder: false }), done(3, { inFolder: false })], projects: [project("my-app", toBring(ns, more))] }), left = { act: "leaveOut", run: "a-0001", says: "#1 is left out.\nNothing changed in your folder. SIA's work touches b.js, and what you have there is in no commit." };
+test("where SIA did not do what the person clicked, its words stand where they look, though the row that they clicked is gone", () => {
+  const of = (ns, more) => stateOf({ issues: [done(1, { inFolder: true, changedBy: "a-0001" }), done(2, { inFolder: false }), done(3, { inFolder: false })], projects: [project("my-app", toBring(ns, more))] }), left = { act: "leaveOut", run: "a-0001", says: "#1 has come into your folder before." };
   const told = (s, hash, more) => { const page = at(s, hash, broughtIn(s, { ...left, ...more })); assert.equal(page.html.match(/role="alert"/g)?.length, 1, hash); return page.says; };
-  assert.match(told(of([2]), "#/p/my-app"), /not in your folder yet .* Title 2 “ Title 1 ” is left out\. Nothing changed in your folder\. .* is in no commit\. Bring It In/);
-  assert.match(told(of([], { stuck: [stuck(3, "a.js")] }), "#/p/my-app"), /do(es)? not fit .*bring it in later\. “ Title 1 ” is left out\. .* in no commit\. Title 3 In a\.js/);
-  assert.match(told(of([2]), "#/i/#1"), /Left out “ Title 1 ” is left out\. Nothing changed in your folder\./, "its own page has no such card any more");
+  assert.match(told(of([2]), "#/p/my-app"), /not in your folder yet .* Title 2 “ Title 1 ” has come into your folder before\. Bring It In/);
+  assert.match(told(of([], { stuck: [stuck(3, "a.js")] }), "#/p/my-app"), /does not fit .*read it here\. “ Title 1 ” has come into your folder before\. Title 3 In a\.js/);
+  assert.match(told(of([2]), "#/i/#1"), /Nothing changed “ Title 1 ” has come into your folder before\./, "its own page has no such card any more");
   assert.match(told(of([]), "#/p/my-app", { says: "", error: "SIA did not answer in time." }), /SIA did not finish SIA did not answer in time\./);
-  assert.match(told(of([2]), "#/i/#1", { act: "bringBack", says: "Nothing changed in your folder. #1 is not left out." }), /Not in your folder Nothing changed in your folder\. “ Title 1 ” is not left out\./);
+  const gone = of([], { changes: null }), page = at(gone, "#/p/my-app", broughtIn(gone, { act: "bring", run: "", says: "Nothing changed in your folder. There is no folder /home/me/my-app any more. Say where it is now with `sia project folder my-app <folder>`." }));
+  assert.match(page.says, /SIA cannot read your folder .* Choose Its Folder…/);
+  assert.doesNotMatch(page.says, /project folder|Nothing changed/, "the card about the folder has a button for it");
 });
 
-test("what is not in the folder any more, or was left out, can be brought in from its page, and is not taken back there", () => {
+test("what is not in the folder any more, or was left out, can be brought in from its page after all, and is not taken back there", () => {
   const s = stateOf({ issues: [done(1, { leftOut: true, changedBy: "a-0001" }), done(2, { inFolder: true }), done(3, { inFolder: false })], projects: [project("my-app", toBring([3]))], home: { ...stateOf().home, command: "~/sia --home /h" } });
   const own = at(s, "#/i/#1");
-  assert.match(own.says, /Not in your folder as SIA made it You left it out, or you changed or removed it there since\. SIA does not offer it any more, and you can bring it in all the same\. Bring It In/);
-  assert.match(own.html, /<button[^>]*data-do="bringBack" [^>]*data-name="my-app" data-run="a-0001"[^>]*>Bring It In</);
-  assert.match(at(s, "#/i/#1", broughtIn(s, { act: "bringBack", run: "a-0001", going: true })).html, /<button[^>]*data-do="bringBack"[^>]* disabled[^>]*>Bringing It In…</);
+  assert.match(own.says, /Not in your folder as SIA made it You left it out, or you changed or removed it there since\. SIA does not offer it any more\. Bring It In…/);
+  assert.match(button(own.html, "Bring It In…"), /data-do="offer" .*data-name="my-app" data-run="a-0001"/);
+  assert.match(button(at(s, "#/i/#1", broughtIn(s, { act: "offer", run: "a-0001", going: true })).html, "Looking…"), /disabled/);
   assert.deepEqual(["#/i/#1", "#/i/#2", "#/i/#3"].map((hash) => /Take Back…/.test(at(s, hash).says)), [false, true, false], "SIA can undo only what is there");
+  assert.match(at(s, "#/i/#1", broughtIn(s, { act: "offer", run: "a-0001", says: "#1 does not fit your folder any more: a.js is not there now as it was when SIA changed it." })).says, /Nothing changed “ Title 1 ” does not fit your folder any more: a\.js is not there/);
   const shown = stateOf({ ...s, projects: [project("my-app", { ...toBring([3]), can: [] })] });
-  assert.match(at(shown, "#/i/#1").says, /all the same\. ~\/sia --home \/h project bring my-app --with 1 Copy/, "a page that can only show has the command");
+  assert.match(at(shown, "#/i/#1").says, /any more\. ~\/sia --home \/h project offer my-app 1 Copy/, "a page that can only show has the command");
+});
+
+test("a change that another finished one makes too is not in the folder before that one is: its page says so and brings that one in", () => {
+  const of = (ns) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false, changedBy: `a-000${n}` })), projects: [project("my-app", { ...toBring(ns, { along: [{ key: "#1", title: "Title 1" }] }) })] }), page = at(of([2]), "#/i/#1");
+  assert.match(page.says, /Not in your folder yet Another finished change does the same, so this one is in your folder once that one is\. One click adds that one to \/home\/me\/my-app : Title 2 Bring It In/);
+  assert.doesNotMatch(page.says, /Leave It Out/, "alone it is none of those that SIA offers");
+  assert.match(at(of([2, 3]), "#/i/#1").says, /One click adds both to \/home\/me\/my-app : Title 2 Title 3 Bring In Both/);
+  assert.match(at(of([2]), "#/p/my-app").says, /1 finished change is not in your folder yet .* Title 2 Bring It In/);
+  assert.match(at(of([2]), "#/i/#2").says, /as a commit on top of yours\. Bring It In Leave It Out/, "it is not counted there");
+});
+
+test("what was asked for again says so in place of the button, with what that one is at", () => {
+  const again = (n, state, more) => issue(n, state, { ask: "SIA did this once (#1), and that change does not fit my files any more.", ...more });
+  const of = (...others) => stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: false, ask: "SIA did this once (#1)." , project: "other" }), ...others], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] })), project("other")] });
+  for (const [state, words] of [["suggested", "is suggested"], ["queued", "is up next"], ["working", "is in work"], ["done", "is done"]]) for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
+    const { says } = at(of(again(4, state)), hash);
+    assert.match(says, new RegExp(`You asked for it again: Title 4, which ${words}\\. Leave It Out`), `${state} ${hash}`);
+    assert.doesNotMatch(says, /Ask for It Again/);
+  }
+  assert.match(at(of(again(4, "suggested"), again(5, "working")), "#/p/my-app").says, /asked for it again: Title 5, which is in work/, "the newest");
+  for (const s of [of(), of(again(4, "dropped"))]) assert.match(at(s, "#/p/my-app").says, /Ask for It Again… Leave It Out/);
 });
 
 test("a project without a goal asks for one where nothing else waits, and folds that away while finished work does", () => {

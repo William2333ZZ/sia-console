@@ -1,7 +1,7 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
-import { esc, inline, link, find, project, connected, chooseFolder, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
+import { esc, inline, link, find, project, connected, chooseFolder, hasFolderCard, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
 import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
@@ -62,13 +62,13 @@ function heldBack(s, goOn) {
     : h.kind === "failures" && !s.settings.paused ? one(`part${k}`, "queued", `<b>SIA paused a part of its work.</b> ${inline(sentence(h.why))} The rest goes on.`, goOn) : "").join("");
 }
 const MOST = 2;
-/** The person's folder of a project is not there any more. The page of the project has a card for it. */
+/** The person's folder of a project is not there any more. */
 const isGone = (s, t) => t.what === "folders" && project(s, t.project)?.folderGone === true;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
   const off = running === false && has;
   const setup = has ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
-  const trouble = s.trouble.filter((t) => (has || !["settings", "server"].includes(t.what)) && !(isGone(s, t) && ui.route.view === "p" && ui.route.a === t.project)).map((t, k) => one(`trouble${k}`, t.soon ? "queued" : "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.again(t)}` : ""}`, isGone(s, t) ? chooseFolder(project(s, t.project)) : ""));
+  const trouble = s.trouble.filter((t) => (has || !["settings", "server"].includes(t.what)) && !(isGone(s, t) && hasFolderCard(s, ui, project(s, t.project)))).map((t, k) => one(`trouble${k}`, t.soon ? "queued" : "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.again(t)}` : ""}`, isGone(s, t) ? chooseFolder(project(s, t.project)) : ""));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),

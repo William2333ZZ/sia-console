@@ -281,16 +281,17 @@ test("finished work comes into the person's folder with one request, and the sta
   assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: false, says: `There is nothing to bring in: no finished work waits for ${FOLDER}.` });
 });
 
-test("one change is left out with one request, and comes in after all with another one", async () => {
-  sia({ bring: { "my-app": { runs: ["a-0003"], stuck: [{ run: "a-0001", files: ["src/list.js"] }], branch: "main" } } });
-  const s = await boot({ config: CONNECTED }), stands = async () => { const { changes, stuck, branch } = (await s.desk()).projects.find((p) => p.id === "my-app").bring; return [changes.length, stuck.map((x) => [x.run, x.files]), branch]; };
-  assert.deepEqual(await stands(), [1, [["a-0001", ["src/list.js"]]], "main"]);
-  for (const how of ["without", "with"]) for (const run of ["", "1", "#1", "--json", "a-0001 a-0003", ["a-0001"], 1]) assert.deepEqual(await s.post("bring", { name: "my-app", [how]: run }), { status: 400, error: "SIA has no change of this name." }, `${how} ${run}`);
+test("one change is left out with one request, and offered again with another one, and neither brings anything in", async () => {
+  sia({ bring: { "my-app": { runs: ["a-0003"], along: ["a-0004"], stuck: [{ run: "a-0001", files: ["src/list.js"] }], branch: "main" } } });
+  const s = await boot({ config: CONNECTED }), stands = async () => { const { changes, along, stuck, branch } = (await s.desk()).projects.find((p) => p.id === "my-app").bring; return [changes.length, along.length, stuck.map((x) => [x.run, x.files]), branch]; };
+  assert.deepEqual(await stands(), [1, 1, [["a-0001", ["src/list.js"]]], "main"]);
+  for (const act of ["leave-out", "offer"]) for (const run of [undefined, "", "1", "#1", "--json", "a-0001 a-0003", ["a-0001"], 1]) assert.deepEqual(await s.post("bring", { name: "my-app", act, run }), { status: 400, error: "SIA has no change of this name." }, `${act} ${run}`);
+  for (const more of [{ act: "remove" }, { act: ["bring"] }, { run: "a-0001" }]) assert.equal((await s.post("bring", { name: "my-app", ...more })).status, 400, JSON.stringify(more));
   assert.deepEqual(asked(), []);
-  assert.match((await s.post("bring", { name: "my-app", without: "a-0001" })).says, /^#3 is in the branch main of .*\n#1 is left out\.$/s);
-  assert.deepEqual([asked(), await stands()], [[["bring", "my-app", "--without", "a-0001", "--json"]], [0, [], "main"]]);
-  assert.deepEqual(await s.post("bring", { name: "my-app", with: "a-0001" }), { status: 200, all: false, brought: false, says: "Nothing changed in your folder." });
-  assert.deepEqual([asked().at(-1), await stands()], [["bring", "my-app", "--with", "a-0001", "--json"], [0, [["a-0001", ["src/list.js"]]], "main"]], "it does not fit yet");
+  assert.deepEqual(await s.post("bring", { name: "my-app", act: "leave-out", run: "a-0001" }), { status: 200, all: true, brought: false, says: "#1 is left out. SIA does not offer it any more." });
+  assert.deepEqual([asked(), await stands()], [[["leave-out", "my-app", "a-0001", "--json"]], [1, 1, [], "main"]]);
+  assert.deepEqual(await s.post("bring", { name: "my-app", act: "offer", run: "a-0001" }), { status: 200, all: false, brought: false, says: "" }, "it does not fit yet");
+  assert.deepEqual([asked().at(-1), await stands()], [["offer", "my-app", "a-0001", "--json"], [1, 1, [["a-0001", ["src/list.js"]]], "main"]]);
 });
 
 test("after a request about a project the page's server looks at the folders again at once, and not after their rest", async () => {

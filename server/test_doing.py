@@ -13,7 +13,7 @@ PUBLIC = {"name": "my-app", "repo": "someone/my-app", "since": 1798284401.17, "s
 SILENT = {"name": "other", "repo": "someone/other", "since": 1798284500, "why": "Cannot find out whether someone/other is private. It timed out, so SIA writes nothing there for now", "settled_by": ""}
 CLOSED = [{"name": "my-app", "repo": "someone/my-app", "since": 1798284401170, "why": "someone/my-app is a public repository, so everyone could read what SIA writes there, and SIA writes nothing.", "settledBy": "project public my-app yes"}]
 FAILED = {"name": "my-app", "passed": False, "says": "It did not pass: exit code 1.", "notes": ["SIA took nothing from /me/my-app: that folder is not there any more"], "at": 1798284401.17}
-HOME = {"name": "my-app", "runs": ["a-0001", "a-0003"], "branch": None, "stuck": [], "left_out": [], "command": "sia project bring my-app"}
+HOME = {"name": "my-app", "runs": ["a-0001", "a-0003"], "branch": None, "along": ["a-0002"], "stuck": [], "left_out": [], "command": "sia project bring my-app"}
 LOGIN = {"name": "cursor", "label": "Cursor", "kind": "login", "why": "The login of Cursor does not work", "until": None, "settled_by": "sia cursor-login"}
 NOTHING = {"at": None, "runs": {}, "closed": None, "tests": None, "held": None, "bring": None}
 
@@ -151,7 +151,7 @@ class DoingTest(InFolder):
         def read(entry):
             return {**{k: v for k, v in entry.items() if k != "left_out"}, "leftOut": entry["left_out"]}
         apart = {**HOME, "name": "other", "runs": [], "command": "", "left_out": ["a-0002"],
-                 "stuck": [{"run": "a-0004", "files": ["src/list.js"], "command": "sia project bring other --without 4"}, {"run": "a-0005", "files": [], "command": ""}]}
+                 "stuck": [{"run": "a-0004", "files": ["src/list.js"], "command": "sia project leave-out other 4"}, {"run": "a-0005", "files": [], "command": ""}]}
         self.assertEqual(self.hears(answer(None, to_bring_in=[HOME, {**apart, "why": ""}]))["bring"], [read(HOME), read(apart)])
         self.assertEqual(self.hears(SiaFailed("it failed", code=1), after=3600)["bring"], [read(HOME), read(apart)], "that holds until SIA says otherwise")
         self.assertEqual(self.hears(answer(None, to_bring_in=[]))["bring"], [])
@@ -245,7 +245,7 @@ class DoingTest(InFolder):
         for said in ["", "a-0001 implement", "null", "[]", "{}", "NaN", "[" * 100_000, {"at_work": [{"run": 1, "now": None}]}, answer(without), answer({**NEWS, "going": [{**STEP, "about": "src/app.js"}]}), answer({**NEWS, "since": "10:00"}), answer({**NEWS, "since": True}),
                      closed(since=None), closed(since="4 days"), closed(why="left out"), closed(settled_by="left out"), closed(settled_by=None), closed(settled_by="rm -r ~"), answer(None, closed_projects=None),
                      tests(passed="no"), tests(passed=0), tests(says=None), tests(notes="none"), tests(notes="left out"), tests(at=None), tests(name="left out"), passed(at=None), passed(at="left out"), passed(name=None), answer(None, tests_passed=None), held(until="18:00"), held(why=None), held(settled_by="rm -r ~"), held(settled_by="left out"),
-                     bring(runs="a-0001"), bring(runs=[None]), bring(runs="left out"), bring(stuck=None), bring(stuck=["a-0001"]), bring(stuck=[{"run": "a-0001", "files": None, "command": ""}]), bring(stuck=[{"run": "a-0001", "files": [], "command": "rm -r ~"}]), bring(left_out=None), bring(left_out="left out"), bring(command=None), bring(command="git pull"), bring(branch=1), bring(branch="left out"), bring(name="left out"), answer(None, to_bring_in=None)]:
+                     bring(runs="a-0001"), bring(runs=[None]), bring(runs="left out"), bring(along=None), bring(along="left out"), bring(stuck=None), bring(stuck=["a-0001"]), bring(stuck=[{"run": "a-0001", "files": None, "command": ""}]), bring(stuck=[{"run": "a-0001", "files": [], "command": "rm -r ~"}]), bring(left_out=None), bring(left_out="left out"), bring(command=None), bring(command="git pull"), bring(branch=1), bring(branch="left out"), bring(name="left out"), answer(None, to_bring_in=None)]:
             self.again()
             self.read()
             self.says(said)

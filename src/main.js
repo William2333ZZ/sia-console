@@ -1,6 +1,6 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { needsYou, knowsWaits, draft, sawOf, issueOf, standsFor } from "./work.js";
+import { needsYou, knowsWaits, draft, onceMore, sawOf, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
@@ -624,14 +624,14 @@ const DO = {
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
-  bring: (e) => bring(e), leaveOut: (e) => bring(e, "without"), bringBack: (e) => bring(e, "with"), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
+  bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
 const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: id }); openAsk(); };
-/** Asks for something once more that SIA made from files that are not like that any more. The first sentence of the text is its title. */
-const askAgain = (i) => { const given = `${i.title.replace(/[.!]?$/, ".")}\n\nSIA did this once${i.label ? ` (${i.label})` : ""}, and that change does not fit my files any more. Do it again, from the project as it is now.\n\n${i.ask}`.trim(); newAsk({ text: given, given, project: i.project }); openAsk(); };
+/** Asks for something once more that SIA made from files that are not like that any more. */
+const askAgain = (i) => { const { text, doneWhen } = onceMore(i); newAsk({ text, given: text, project: i.project, ...(doneWhen && { doneWhen, givenWhen: doneWhen }) }); openAsk(); };
 
 // ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
 // of another. An answer that comes when something else stands there by now is dropped.
@@ -728,16 +728,21 @@ async function readRepositories() {
   ui.repositories = { all: repositories ?? [], why: error ?? "", command: command ?? "" };
   if (ui.dialog === "connect") drawSheet();
 }
-/** The three clicks about the finished work of a project: all that fits comes into the person's folder, `without` the change of this Run, which SIA then offers no more, or
- *  `with` that one after all. What SIA says of it stands in the card that has the button, and a notice says it to whoever went on to another page. */
-async function bring({ dataset: { do: act, name, run = "" } }, how = "") {
-  const of = ui.brought = { name, act, run, going: true }, left = how === "without";
+/** The clicks about the finished work of a project, each with what SIA is told, and what is so after it, or is not. */
+const BRINGS = {
+  bring: { act: "bring", so: "is in your folder now", not: "is not in your folder", of: "What was finished for" },
+  leaveOut: { act: "leave-out", so: "is left out", not: "is not left out", of: "A change of" },
+  offer: { act: "offer", so: "waits for you again", not: "does not wait for you again", of: "A change of" },
+};
+/** One of them. What SIA says of it stands in the card that has the button, and a notice says it to whoever went on to another page. */
+async function bring({ dataset: { do: act, name, run } }) {
+  const last = ui.brought, { act: does, so, not, of } = BRINGS[act], mine = ui.brought = { name, act, run: run ?? "", going: true, ...(act === "offer" && last?.run === run && last.act === "leaveOut" && { undoes: true, says: last.says }) };
   draw();
-  const { all = false, brought = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name, ...(how && { [how]: run }) });
+  const { all = false, brought = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name, act: does, run });
   await store.seen(true);
-  const { bring: now = null } = s.projects.find((p) => p.id === name) ?? {}, done = left ? !now?.stuck.some((c) => c.run === run) && s.issues.find((i) => i.changedBy === run)?.inFolder !== false : all;
-  if (ui.brought !== of) return say(`${how ? `A change of ${name}` : `What was finished for ${name}`} is ${done ? "" : "not "}${left ? "left out" : "in your folder"}`, { more: all ? "" : error || "Why something is not in your folder stands on its page once you try again." });
-  ui.brought = { ...of, going: false, all, brought, says, error: unsure && !(left && done) ? `${error} Whether it is ${left ? "left out" : "in your folder now"} is not known.` : error, saw: JSON.stringify(now) };
+  const why = unsure ? `${error} Whether it ${so} is not known.` : error;
+  if (ui.brought !== mine) return say(`${of} ${name} ${all ? so : not}`, { more: all ? "" : why || "Its page says why once you try again." });
+  ui.brought = { ...mine, going: false, undoes: false, all, brought, says, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
   draw();
 }
 /** Takes a project off SIA. Its page is gone then, so the list of the others stands behind what SIA said. */
