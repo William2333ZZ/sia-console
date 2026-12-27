@@ -18,7 +18,9 @@ export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: 
 /** A project that is a folder of the person's, with these finished issues that are not in it yet. `branch`: the one that they come into where that folder is on another one. */
 export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), along: [], stuck: [], branch: null, command: "sia project bring my-app", ...more } });
 /** One of those that do not fit that folder any more, and where. */
-export const stuck = (n, ...files) => ({ key: `#${n}`, title: `Title ${n}`, run: `a-000${n}`, files, command: `sia project leave-out my-app ${n}` });
+export const stuck = (n, ...files) => ({ key: `#${n}`, title: `Title ${n}`, run: `a-000${n}`, files, buildsOn: [], command: `sia project leave-out my-app ${n}` });
+/** One that was made on others that are not in that folder. */
+export const builtOn = (n, ...ns) => ({ ...stuck(n, "a.js"), buildsOn: ns.map((x) => ({ key: x && `#${x}`, title: x && `Title ${x}` })) });
 
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
 export const asSiaAsks = (words, run = "Run 5", about = "#5") => [`Answer this question about ${about}? “${words.split("\n")[0]}”`, `Why you are asked: ${run} cannot go on without your answer.`, `If you answer: ${run} goes on with your words.`,

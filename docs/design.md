@@ -511,7 +511,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
     "tests": null,                      // { trying, passed, says, notes, at }: whether SIA has seen them pass, and when ("The tests of a project").
                                         // null: nobody tried them, or this SIA does not say
-    "bring": null,                      // { changes: [{ key, title }], along: [{ key, title }], stuck: [{ key, title, run, files, command }], branch, command }:
+    "bring": null,                      // { changes: [{ key, title }], along: [{ key, title }], stuck: [{ key, title, run, files, buildsOn: [{ key, title }], command }], branch, command }:
                                         // what is finished and only in SIA's copy ("Work that is not in the person's folder yet"). changes: null when SIA cannot tell. null:
                                         // nothing, or this SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
@@ -568,6 +568,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "changedBy": null,                  // the Run whose change the page can ask for. Only of an issue whose change was delivered, or waits as a
                                         // pull request for the person
     "inFolder": null,                   // of a finished one: whether its change is in the person's folder. null: not known, or there is no such folder
+    "leftOut": false, "nothing": false, // of a finished one: SIA offers its change no more; its work changed nothing
     "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
@@ -655,7 +656,8 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 
 `server/doing.py` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked once
 when the server starts, and then beside the answer to a page, only while a page asks: at most every ten seconds while a Run is at work, and once a minute
-while none is. The page reads every five seconds, so it has a new step after about 15 at the latest.
+while none is. The page reads every five seconds, so it has a new step after about 15 at the latest. Once a Run ended SIA is asked without that rest, and
+the page's read waits up to three seconds for the answer: whether the change is in the folder of the person is what they look for then.
 
 - What was heard more than 30 seconds ago is not shown. A page that is opened long after the server started has nothing at first, and the news with its next read.
 - What SIA said before the issue came to its station is about the station before, and is left out. So is all of it for an issue that waits or is over.
@@ -723,6 +725,7 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
    "branch": null,                                         // the branch that it comes into, where the person has that open in no folder. Else null
    "along": ["a-0005"],                                    // whose change is there once `runs` are, because one of those makes the same
    "stuck": [{ "run": "a-0004", "files": ["src/list.js"],  // whose change does not fit the folder any more, and where
+               "builds_on": ["a-0002"],                    // those in `left_out` that it was made on, and with which it would fit. Mostly none
                "command": "sia project leave-out my-app 4" }],         // what leaves it out
    "left_out": ["a-0002"] }]                               // whose change SIA offers no more: the person left it out, or changed or removed it there since
 ```
@@ -738,9 +741,13 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
 - **What does not fit the folder any more stands in a card of its own**, because SIA cannot bring it in, and goes on from the person's files. The card names
   the files. "Ask for It Again…" opens "Ask for Something" with the text of that issue, and says in it that SIA did this once: who writes no code cannot
   take a change over by hand. By that sentence the page finds the new issue (`askedAgain` in `src/work.js`), and names it with its state where the button
-  was. The page tells no command of git that brings work in: none of them looks first whether it overwrites a file that git ignores.
+  was. Once that one was left out too, the button is there again. The page tells no command of git that brings work in: none of them looks first whether it
+  overwrites a file that git ignores.
+- **One that was made on a change that the person left out says that** (`buildsOn`), and leads to it. Nothing is wrong with their files then, and "Bring It
+  In…" on the page of the other one is the whole way out.
 - **One that another finished change makes too is not in the folder before that one is** (`along`). It is not counted, and its own page brings that one in.
-- **An issue whose change is not in the folder has no "Take Back…"**: there is nothing there to undo.
+- **An issue whose change is not in the folder has no "Take Back…"**: there is nothing there to undo. Nor has one whose work changed nothing (`nothing`). Its
+  page says that nothing was changed, in SIA's words why, and that the last station was not needed.
 - **SIA's words are never without a place.** The row that was clicked can be gone. Then they stand in the card of what still waits, else in one of their
   own.
 - **The branch is named where the person would not see the change.** With `branch` the card says which one it comes into, and that their folder is on another
@@ -748,8 +755,8 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
 - **It is no question**, so the number of what needs the person does not count it. Today has the card all the same, and does not say that nothing waits. The
   lists of finished issues say "Not brought in", and the list of projects says how many there are.
 - **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended (`heard`,
-  in ms). So after a Run ended SIA is asked with the shorter rest, and while the records still have that Run at work, its change stands there and not among
-  the finished ones. One that was left out is not there as SIA made it (`leftOut`), and its page says so. A project on GitHub and SIA itself have none of
+  in ms). The records have only the second in which it ended, so that second has to be over. While they still have that Run at work, its change stands there
+  and not among the finished ones. One that was left out is not there as SIA made it (`leftOut`), and its page says so. A project on GitHub and SIA itself have none of
   this, and a SIA without the list says nothing.
 - **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it, and finished work waited there. Then no issue
   is said to be in the folder or not in it. The page of the project, that of each such issue, and Today have the card with "Choose Its Folder…".

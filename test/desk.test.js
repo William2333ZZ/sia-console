@@ -399,8 +399,8 @@ test("finished work that is only in SIA's copy: what it is, what does not fit th
   assert.deepEqual(Object.fromEntries(s.issues.map((i) => [i.key, i.inFolder])), { "#1": true, "#2": false, "#3": null, "#4": null }, "one that changed nothing, and one that is not finished, are nowhere");
   assert.ok(s.issues.every((i) => i.state !== "needs"), "it waits for no answer");
   assert.deepEqual(at([entry({ runs: ["a-0001", "a-0099", "a-0002"] })]).projects[0].bring.changes, [{ key: "#1", title: "T1" }, { key: null, title: null }, { key: "#2", title: "T2" }], "one that the page does not have is counted");
-  const stuck = [{ run: "a-0001", files: ["src/list.js"], command: "sia project leave-out my-app 1" }, { run: "a-0099", files: [], command: "sia project leave-out my-app 9" }], apart = at([entry({ stuck })]);
-  assert.deepEqual(apart.projects[0].bring.stuck, [{ key: "#1", title: "T1", ...stuck[0] }, { key: null, title: null, ...stuck[1] }]);
+  const stuck = [{ run: "a-0001", files: ["src/list.js"], buildsOn: ["a-0002", "a-0098"], command: "sia project leave-out my-app 1" }, { run: "a-0099", files: [], buildsOn: [], command: "sia project leave-out my-app 9" }], apart = at([entry({ stuck })]);
+  assert.deepEqual(apart.projects[0].bring.stuck, [{ key: "#1", title: "T1", ...stuck[0], buildsOn: [{ key: "#2", title: "T2" }, { key: null, title: null }] }, { key: null, title: null, ...stuck[1] }]);
   assert.deepEqual(["#1", "#2"].map((key) => by(apart, key).inFolder), [false, false], "it is not in the folder either");
   const same = at([entry({ along: ["a-0001"] })]);
   assert.deepEqual([same.projects[0].bring.changes, same.projects[0].bring.along, by(same, "#1").inFolder], [[{ key: "#2", title: "T2" }], [{ key: "#1", title: "T1" }], false], "nor is one that another one of them makes too");
@@ -408,7 +408,10 @@ test("finished work that is only in SIA's copy: what it is, what does not fit th
   assert.deepEqual([left.projects[0].bring, ["#1", "#2", "#3", "#4"].map((key) => [by(left, key).inFolder, by(left, key).leftOut])], [{ changes: [], along: [], stuck: [], branch: null, command: "sia project bring my-app" }, [[true, false], [null, true], [null, false], [null, false]]]);
   assert.deepEqual([at([]).projects[0].bring, lies(at([])).filter((x) => x === false)], [null, []]);
   assert.deepEqual([at(null).projects[0].bring, new Set(lies(at(null)))], [null, new Set([null])], "a SIA that does not say");
-  assert.deepEqual(Object.fromEntries(at([], { heard: ms("9:25") }).issues.map((i) => [i.key, i.inFolder])), { "#1": true, "#2": null, "#3": null, "#4": null }, "SIA was asked before it was finished");
+  const asked = (heard) => Object.fromEntries(at([], { heard }).issues.map((i) => [i.key, i.inFolder]));
+  assert.deepEqual(asked(ms("9:25")), { "#1": true, "#2": null, "#3": null, "#4": null }, "SIA was asked before it was finished");
+  assert.deepEqual([asked(ms("9:30") + 999)["#2"], asked(ms("9:30") + 1000)["#2"]], [null, true], "the records have the second of the end, and it can have been its last moment");
+  assert.deepEqual(["#1", "#2", "#3", "#4"].map((key) => [by(s, key).nothing, by(s, key).changedBy]), [[false, "a-0001"], [false, "a-0002"], [true, null], [false, null]], "what a Run without a change did is nowhere to be found");
   assert.deepEqual(new Set(lies(at([], { about: { folder: null } }))), new Set([null]), "SIA knows no folder of it");
   assert.deepEqual([at([entry()], { home: { local: false } }).projects[0].bring, new Set(lies(at([], { home: { local: false } })))], [null, new Set([null])], "on GitHub nothing changes in a folder");
 });

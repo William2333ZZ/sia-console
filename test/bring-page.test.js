@@ -84,6 +84,21 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.deepEqual([brought(p), p.faults], [["leave-out my-app a-0001", "offer my-app a-0001", "leave-out my-app a-0001", "offer my-app a-0001", "bring my-app"].map((x) => `project ${x} --json`), []]);
   });
 
+  await it("what was left out takes along what builds on it: that says so, leads there, and fits again once the other one is offered", async () => {
+    const p = await begin({ hash: "#/i/%231", bring: { runs: ["a-0001", "a-0002"], on: { "a-0002": ["a-0001"] } } });
+    await p.click("[data-do=leaveOut]");
+    await p.sees("“Order 1” is left out. SIA does not offer it any more. “Order 2” builds on it, and does not fit without it.");
+    await p.evaluate(`location.hash = "#/i/%232"`);
+    await p.sees("It builds on Order 1, which is not in your folder. Bring that in too, and it fits.");
+    await p.click("[data-key^=stuck] a");
+    await at(p, "#/i/#1");
+    await p.click("text=Bring It In…");
+    await p.sees("and with it 1 more that is finished: Order 2");
+    await p.click("text=Bring In Both");
+    await p.sees(`“Order 1” and “Order 2” are in ${FOLDER} now.`);
+    assert.deepEqual([brought(p), p.faults], [["leave-out my-app a-0001", "offer my-app a-0001", "bring my-app"].map((x) => `project ${x} --json`), []]);
+  });
+
   await it("what does not fit any more is asked for again with one click: its text stands in the sheet, and why", async () => {
     const p = await begin({ bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }] } });
     await p.click("text=Ask for It Again…");
@@ -146,7 +161,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.click("text=Bring It In");
     await p.sees("In your branch main");
     await p.evaluate(`location.hash = "#/i/%231"`);
-    await p.sees("You see the change there once you switch to it.");
+    await p.sees("is on another branch now.");
     assert.deepEqual(p.faults, []);
   });
 

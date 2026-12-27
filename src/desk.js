@@ -183,7 +183,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       check: about?.check ?? null,
       tests: tests || trying ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
       // the records can say a few seconds longer that a Run is at work: until they know better its change stands there, and not here too
-      bring: bring ? { changes: bring.runs && changesOf(bring.runs.filter(isOver), out, issueOf), along: changesOf(bring.along, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x })), branch: bring.branch, command: bring.command } : null,
+      bring: bring ? { changes: bring.runs && changesOf(bring.runs.filter(isOver), out, issueOf), along: changesOf(bring.along, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x, buildsOn: changesOf(x.buildsOn, out, issueOf) })), branch: bring.branch, command: bring.command } : null,
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),

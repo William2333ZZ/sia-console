@@ -24,8 +24,9 @@
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
 // First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
-// `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, stuck: [{ run, files }], out, branch, no, takes }, and it is gone from
-// `to_bring_in` of `status --json` then. What is `stuck` does not come. `out` is what SIA offers no more: `--without <Run>` puts one there, and `--with <Run>` brings one from there. `branch` is
+// `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, stuck: [{ run, files }], on: { <Run>: [Run] }, out, branch, no, takes }, and it is gone from
+// `to_bring_in` of `status --json` then. What is `stuck` does not come. `on` has the Runs that one was made on: while one of those is left out it is stuck. `out` is what SIA offers no more:
+// `leave-out` puts a Run there, and `offer` brings one from there. `branch` is
 // the one that it comes into where the folder is on another one. With `no`, SIA's words on why it cannot, nothing comes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA
 // from before both, and from before `tests_passed`, the projects whose last try passed, with when.
 // `stays: <ms>` keeps `try`, `bring` and `remove` from ending so long after what they print.
@@ -163,8 +164,10 @@ function tryOnce(name) {
 }
 /** What is finished and only in SIA's copy of a project: what the script has, without what came in or was left out since. */
 function waiting(name) {
-  const { runs = [], along = [], stuck = [], out: before = [] } = s.bring?.[name] ?? {}, { came, out } = load(ofProject(name, "settled"), { came: [], out: before }), still = (run) => !came.includes(run) && !out.includes(run);
-  return { runs: runs && [...runs, ...before].filter(still), along: along.filter(still), stuck: stuck.filter((x) => still(x.run)).map((x) => ({ ...x, command: `sia project leave-out ${name} ${Number(x.run.slice(2))}` })), came, out };
+  const { runs = [], along = [], stuck = [], on = {}, out: before = [] } = s.bring?.[name] ?? {}, { came, out } = load(ofProject(name, "settled"), { came: [], out: before }), still = (run) => !came.includes(run) && !out.includes(run);
+  const lacks = (run) => (on[run] ?? []).filter((x) => out.includes(x)), all = runs && [...runs, ...before].filter(still);
+  const apart = [...stuck.filter((x) => still(x.run)), ...(all ?? []).filter((run) => lacks(run).length).map((run) => ({ run, files: ["src/list.js"] }))];
+  return { runs: all && all.filter((run) => !lacks(run).length), along: along.filter(still), stuck: apart.map((x) => ({ ...x, builds_on: lacks(x.run), command: `sia project leave-out ${name} ${Number(x.run.slice(2))}` })), came, out };
 }
 const toBring = () => Object.keys(s.bring ?? {}).filter((name) => configNow().projects?.[name]).map((name) => {
   const { runs, along, stuck, out } = waiting(name);
@@ -180,7 +183,8 @@ function bringIn(act, name, run = "") {
   if (act === "leave-out") {
     if (came.includes(run)) return answer(false, `${number} has come into your folder before.`, [], 1);
     settle({ out: [...out, run] });
-    return answer(false, `${number} is left out. SIA does not offer it any more.`, [run]);
+    const on = Object.entries(s.bring[name].on ?? {}).filter(([x, those]) => those.includes(run) && !came.includes(x)).map(([x]) => `#${Number(x.slice(2))}`);
+    return answer(false, `${number} is left out. SIA does not offer it any more.${on.length ? ` ${on.join(" and ")} ${on.length === 1 ? "builds" : "build"} on it, and ${on.length === 1 ? "does" : "do"} not fit without it.` : ""}`, [run]);
   }
   if (act === "offer") {
     if (came.includes(run)) return answer(false, `${number} is in your folder already.`, []);

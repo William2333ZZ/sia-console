@@ -402,7 +402,7 @@ function undo(id) {
   ui.undos.splice(ui.undos.indexOf(u), 1);
   ui.redos.push(u);
   if (u.form) takeUp(structuredClone(u.form));
-  say(`Undone: ${some?.said ?? u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : some?.more });
+  say(u.form ? `“${u.args.title}” was not sent` : `Undone: ${some?.said ?? u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : some?.more });
   goes(u.hash, { instead: !!ui.here && u.hash.startsWith("#/i/") }); // on the way through what waits, Back still leads to where the way began
 }
 function redoLast() {

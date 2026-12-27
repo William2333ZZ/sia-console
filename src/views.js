@@ -242,7 +242,8 @@ const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(t
 /** Where a finished change is, by what is known of the person's folder. One that is not there yet has a card of its own, and so has a folder that SIA cannot look into. */
 function whereNote(s, ui, i, p) {
   const branch = esc(p.bring?.branch ?? ""), folder = `<code>${esc(p.target)}</code>`, said = didOf(lastClick(ui, p)); // then a card of its own says it
-  if (i.inFolder && !said) return verdict("done", "ok", branch ? `In your branch ${branch}` : "In your folder", `<p>${folder}${branch ? " is not on that branch now. You see the change there once you switch to it." : ""}</p>`);
+  if (i.nothing) return verdict("none", "", "Nothing was changed", "<p>When SIA was done, the project was as before. It may have had all of this already.</p>");
+  if (i.inFolder && !said) return verdict("done", "ok", branch ? `In your branch ${branch}` : "In your folder", `<p>${folder}${branch ? " is on another branch now." : ""}</p>`);
   if (i.leftOut && !said) return verdict("dropped", "", "Not in your folder as SIA made it", `<p>You left it out, or you changed or removed it there since. SIA does not offer it any more.</p>${offerAgain(s, ui, p, i)}`);
   return outNote(i);
 }
@@ -304,8 +305,8 @@ const AT = { done: ["done", "passed"], now: ["working", "now"], todo: ["none", "
 function stationsOf(s, i, p, h = "h3", now = "") {
   const known = wayOf(s, i), way = known.length ? known : i.state === "working" ? progress(s, i).map((x) => ({ ...x, rounds: [] })) : [];
   return !way.length ? "" : `<ol class="steps ${goesOn(s) ? "still" : ""}">${way.map((x, k) => {
-    const held = i.state === "needs" && i.step !== null && k === Math.min(i.step, way.length - 1), lacks = known.length > 0 && x.state === "done" && !held && !x.rounds.length, [sign, says] = held ? [kindOf(i), "stands still"] : lacks ? ["none", "not on record"] : AT[x.state] ?? AT.todo;
-    const time = lacks ? "not on record" : tookThere(s, i, x);
+    const held = i.state === "needs" && i.step !== null && k === Math.min(i.step, way.length - 1), lacks = known.length > 0 && x.state === "done" && !held && !x.rounds.length, none = i.nothing ? "not needed" : "not on record", [sign, says] = held ? [kindOf(i), "stands still"] : lacks ? ["none", none] : AT[x.state] ?? AT.todo;
+    const time = lacks ? none : tookThere(s, i, x);
     return `<li class="${held ? "held" : lacks ? "todo" : x.state}" data-key="s${k}" ${place(k, way.length)} ${x.state === "now" ? `aria-current="step"` : ""}>${icon(sign, held ? `k-${sign}` : "")}<div><${h}>${esc(x.name)}${lacks ? "" : `<span class="sr">, ${says}</span>`}${time ? ` <small>${time}</small>` : ""}</${h}>${happenedAt(s, i, p, x, { held, isLast: k === way.length - 1 })}${x.state === "now" ? now : ""}</div></li>`; }).join("")}</ol>${i.step === null ? `<p class="note">At which station it stands now is not known.</p>` : ""}`;
 }
 const onLine = (l, name = esc(l.name)) => (l.id ? `<a href="#/line/${esc(l.id)}">${name}</a>` : name);

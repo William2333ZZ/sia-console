@@ -209,7 +209,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
   const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
   const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
-  const changedBy = need?.pull || (state === "done" && !run?.noDelivery) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
+  const nothing = state === "done" && Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
@@ -246,8 +246,10 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     tries,
     ...filesOf(issue, run, look),
     changedBy,
-    inFolder: !copy?.left || !changedBy || leftOut ? null : copy.left.includes(changedBy) ? false : (run?.endMs ?? 0) <= copy.heard || null,
+    // The records have the whole second in which a Run ended. What SIA said before that second was over says nothing of its change.
+    inFolder: !copy?.left || !changedBy || leftOut ? null : copy.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= copy.heard || null,
     leftOut,
+    nothing,
     review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
     log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews, copy }),
