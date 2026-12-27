@@ -76,8 +76,8 @@ class Connector:
                      then asks with `goesOn` gets the end of it, and never begins another
       remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
       bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it, but for the Run `without`, which it offers no
-                     more, and with the Run `with`, which it did not offer any more. Gives { status, all, brought, says } or { status, error }. `all`: nothing waits any more that fits. Else `says` is why not. With
-                     `unsure` nobody knows whether something was changed there
+                     more, and with the Run `with`, which it did not offer any more. Gives { status, all, brought, says } or { status, error }. `all`: nothing
+                     waits any more that fits. Else `says` is why not. With `unsure` nobody knows whether something was changed there
       trying         the names of the projects whose tests are tried now
     look(), connect(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 

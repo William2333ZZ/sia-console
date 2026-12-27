@@ -157,6 +157,8 @@ class DoingTest(InFolder):
         self.assertEqual(self.hears(answer(None, to_bring_in=[]))["bring"], [])
         nobody_can_tell = {**HOME, "runs": None, "command": ""}
         self.assertEqual(self.hears(answer(None, to_bring_in=[nobody_can_tell]))["bring"], [read(nobody_can_tell)])
+        elsewhere = {**HOME, "runs": [], "command": "", "branch": "main"}
+        self.assertEqual(self.hears(answer(None, to_bring_in=[elsewhere]))["bring"], [read(elsewhere)], "all of it is there, on a branch that the person does not look at")
         self.assertIsNone(self.hears(answer(None))["bring"], "a SIA without the list says nothing")
 
     def test_since_when_all_of_it_is_so_is_said_also_when_it_was_heard_long_ago(self):

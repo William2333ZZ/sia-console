@@ -387,6 +387,7 @@ test("where the folder of a project is gone, its page says so with the button to
   }
   assert.match(at(gone({ bring: { changes: null, stuck: [], command: "" } }), "#/p/my-app").says, /no longer there .*So nobody can tell which finished work is there\./);
   assert.equal(count(at(gone({ can: [] }), "#/p/my-app").html) + count(at(gone({ can: [] }), "#/").html), 0, "with a SIA that cannot connect one");
+  assert.doesNotMatch(at(gone({ can: [] }), "#/p/my-app").says, /deleted it, take|choose where it is now\. Take It Off/, "nor can that one take it off");
   assert.equal(count(at(stateOf(), "#/p/my-app").html), 0, "only then");
 });
 
@@ -411,6 +412,7 @@ test("where SIA cannot tell what is in the person's folder, the page claims noth
   const read = at(of(), "#/p/my-app"), unknown = at(of({ target: "local/my-app" }), "#/p/my-app");
   assert.match(read.says, /SIA cannot read your folder .*\/home\/me\/my-app.* Choose Its Folder…/);
   assert.match(unknown.says, /SIA does not know your folder of my-app .* Choose Its Folder…/);
+  for (const { says } of [read, unknown]) assert.doesNotMatch(says, /deleted it|Choose Its Folder… Take It Off SIA…/, "nobody knows that it is gone");
   for (const { says, html } of [read, unknown]) {
     assert.doesNotMatch(says, /not in your folder yet|In your folder|to bring in|Bring It In|0 finished/);
     assert.match(html, /data-do="connectFolder"[^>]* data-name="my-app"/);
@@ -437,6 +439,9 @@ test("finished work that is not in the person's folder yet: one card on the proj
   assert.doesNotMatch(at(of([1]), "#/i/#3").html, /data-do="bring"|Merged/);
   assert.match(at(of([1, 2, 3]), "#/p/my-app").says, /Bring In All 3/);
   assert.match(at(of([1, 2, 3]), "#/i/#1").says, /“Leave It Out” adds only the others\. Bring In All 3 Leave It Out/);
+  const shown = stateOf({ issues: [done(1, { inFolder: false, changedBy: "a-0001" }), done(2, { inFolder: false })], projects: [project("my-app", { ...toBring([1, 2]), can: [] })] });
+  assert.match(at(shown, "#/i/#1").says, /This command adds it to .*Title 2 sia --home ~\/sia-home project bring my-app Copy/, "a page that can only show has the command, and names no button");
+  assert.doesNotMatch(at(shown, "#/i/#1").says, /Leave It Out/);
 });
 
 test("where the person's folder is on another branch, every place says so before the click, after it, and later", () => {

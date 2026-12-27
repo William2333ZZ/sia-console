@@ -225,7 +225,7 @@ export const lastClick = (ui, p) => (ui.brought?.name === p.id && (ui.brought.go
 export const saidOf = (s, says) => noted(s, [says]).replace(/(?<![&\w/])#\d+/g, (key) => { const i = find(s, key); return i ? `“<a href="${link(i)}">${inline(i.title)}</a>”` : key; });
 /** One of the three buttons about the finished work of a project. While SIA is at one of them, none of them can be clicked, and that one says so. */
 const does = (p, last, label, going, act, run = "", look = {}) =>
-  button(last.going && last.act === act && last.run === run ? going : label, act, { ...look, data: `data-name="${esc(p.id)}" ${run && `data-run="${esc(run)}"`} ${last.going ? "disabled" : ""}` });
+  button(last.going && last.run === run ? going : label, act, { ...look, data: `data-name="${esc(p.id)}" ${run && `data-run="${esc(run)}"`} ${last.going ? "disabled" : ""}` });
 /** Brings a change into the person's folder after all that they left out, or took out there. */
 export const bringBack = (s, ui, p, i) => (may(p, "connect") ? actsOf(does(p, lastClick(ui, p), "Bring It In", "Bringing It In…", "bringBack", i.changedBy)) : typed(sia(s, `project bring ${p.id} --with ${i.n}`)));
 /**
