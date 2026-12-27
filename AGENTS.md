@@ -65,7 +65,8 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    when the person clicks "Try Again".
 5. **"Bring It In"**, on the page of a project and of a finished issue ([how](docs/design.md#work-that-is-not-in-the-persons-folder-yet)):
    `sia project bring`, which puts what is finished from SIA's copy into the person's own folder of the project. SIA itself says what it does not
-   touch there. The page runs no git, and only shows the command where both changed the same lines.
+   touch there. What no longer fits the folder is named, with "Leave It Out": the same command with `--without`. The page runs no git, and tells
+   no command of git.
 6. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
 - **The console never approves an Order**: `MAY_APPROVE` in `server/orders.py` is off, and only the owner's yes turns it
