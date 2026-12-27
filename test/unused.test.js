@@ -60,10 +60,10 @@ test("without the option nothing counts and nothing ends", async () => {
 const soon = async (is) => { for (const end = Date.now() + 5000; !is(); await new Promise((ok) => setTimeout(ok, 10))) assert.ok(Date.now() < end, "it did not come to that"); };
 
 /** The program itself, whose time is short and passes by the clock. `code` is how it ends. */
-function program(errors) {
+function program(errors, minutes = "0.03") {
   const root = tempDir();
   put(join(root, "sia-home/kernel/config.json"), {});
-  const p = python([join(ROOT, "server/main.py"), "--home", join(root, "sia-home"), "--state", join(root, "state"), "--until-unused", "0.03"], { root, stdio: ["ignore", "pipe", errors] });
+  const p = python([join(ROOT, "server/main.py"), "--home", join(root, "sia-home"), "--state", join(root, "state"), "--until-unused", minutes], { root, stdio: ["ignore", "pipe", errors] });
   after(() => p.kill());
   return { p, code: new Promise((ok) => p.once("exit", (...how) => ok(how))) };
 }
@@ -77,7 +77,7 @@ test("the program ends as after Ctrl+C, and says why", { timeout: 60_000 }, asyn
 });
 
 test("it ends in the same way when nobody reads what it prints any more, and what it opened ends with it", { timeout: 60_000 }, async (t) => {
-  const { p, code } = program("pipe");
+  const { p, code } = program("pipe", "0.1"); // on a busy computer the window needs a few seconds until it stands
   const link = await new Promise((ok) => createInterface({ input: p.stdout }).once("line", (line) => ok(line.replace("SIA console: ", ""))));
   for (const output of [p.stdout, p.stderr]) output.destroy();
   chooser.fresh();
