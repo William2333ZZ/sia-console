@@ -589,7 +589,8 @@ test("a change that another finished one makes too is not in the folder before t
 
 test("what was asked for again says so in place of the button, with what that one is at", () => {
   const again = (n, state, more) => issue(n, state, { ask: "SIA did this once (#1), and that change does not fit my files any more.", ...more });
-  const of = (...others) => stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: false, ask: "SIA did this once (#1)." , project: "other" }), ...others], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] })), project("other")] });
+  const of = (...others) => stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: false, ask: "SIA did this once (#1)." , project: "other" }), ...others], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js"), ...apart] })), project("other")] });
+  let apart = [];
   for (const [state, words] of [["suggested", "is suggested"], ["queued", "is up next"], ["working", "is in work"], ["done", "is done"]]) for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
     const { says } = at(of(again(4, state)), hash);
     assert.match(says, new RegExp(`You asked for it again: Title 4, which ${words}\\. Leave It Out`), `${state} ${hash}`);
@@ -599,6 +600,8 @@ test("what was asked for again says so in place of the button, with what that on
   for (const s of [of(), of(again(4, "dropped"))]) assert.match(at(s, "#/p/my-app").says, /Ask for it again, or take over .* Ask for It Again… Leave It Out/);
   assert.match(at(of(again(4, "done", { inFolder: true })), "#/i/#1").says, /SIA goes on from yours\. Leave it out once you have what you want of it\. You can still read it here\. You asked for it again: Title 4, which is done\. Leave It Out/);
   assert.match(at(of(again(4, "done", { leftOut: true })), "#/i/#1").says, /Ask for it again, or .* You asked for it again: Title 4, which is not in your folder either\. Ask for It Again… Leave It Out/, "that one was left out too");
+  apart = [stuck(2, "b.js")];
+  assert.match(at(of(again(4, "done", { inFolder: true })), "#/p/my-app").says, /SIA goes on from yours\. Ask for them again, or .* You asked for it again: Title 4, which is done\. Leave It Out Title 2 In b\.js Ask for It Again…/, "one of them is still to be asked for");
 });
 
 test("a project without a goal asks for one where nothing else waits, and folds that away while finished work does", () => {

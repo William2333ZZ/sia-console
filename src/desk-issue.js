@@ -209,7 +209,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
   const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
   const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
-  const nothing = state === "done" && Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
+  const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
