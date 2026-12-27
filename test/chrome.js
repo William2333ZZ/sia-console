@@ -1,6 +1,6 @@
 // A Chrome of the test's own, without a window and without dependencies: it speaks Chrome's own protocol over a WebSocket. What it clicks and
 // types counts as a person's. Each one has a profile of its own and is stopped by its own process.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -30,22 +30,41 @@ async function connect(url, onEvent = () => {}) {
   return (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, [ok, no]); socket.send(JSON.stringify({ id, method, params })); });
 }
 
+/** Ends a Chrome that hangs, and the child that it waits for: that one would stay for ever. */
+function endHung(run) {
+  let children = [];
+  try { children = execFileSync("pgrep", ["-P", String(run.pid)], { encoding: "utf8" }).trim().split("\n").map(Number); } catch { /* it has none */ }
+  for (const pid of [...children, run.pid]) try { process.kill(pid, "SIGKILL"); } catch { /* it is gone */ }
+}
+
+/** One start of Chrome: { at, close }, where `at` is the address that it listens at, or null when it did not name one within `ms`. Then it is ended already. */
+async function start(ms) {
+  const profile = tempDir("sia-chrome-");
+  const run = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const over = new Promise((ok) => run.once("exit", ok));
+  const gone = async () => { run.stderr.destroy(); await over; await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+  let said = "", clock;
+  const at = await new Promise((ok, no) => {
+    run.stderr.on("data", (d) => { const m = /ws:\/\/\S+/.exec((said += d)); if (m) ok(m[0]); });
+    over.then(() => no(new Error(`Chrome did not start: ${said}`)));
+    clock = setTimeout(() => ok(null), ms);
+  }).finally(() => clearTimeout(clock));
+  if (!at) { endHung(run); await gone(); }
+  return { at, close: () => { run.kill(); return gone(); } };
+}
+
 /**
  * Starts Chrome and returns { page, close }. `page()` opens a page: { goto, size, look, click, hover, type, key, evaluate, until, shot, faults, holdClock, goOn }.
  * click() is a click of somebody who saw what they click on. After holdClock(), the page's own clock stands, and goOn(600) lets half a second pass there.
  * `faults` are the errors that the page wrote to the console, and the files that were not there.
+ * On macOS a child of Chrome sometimes hangs for ever before it begins. So a Chrome that names no address within `ms` is ended and started anew, twice at most.
  * It has a keychain of its own. The person's is not a test's to ask for, and where there is none macOS asks them in a window.
  */
-export async function chrome() {
-  const profile = tempDir("sia-chrome-");
-  const run = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const over = new Promise((ok) => run.once("exit", ok));
-  const close = async () => { run.kill(); run.stderr.destroy(); await over; await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
-  const at = await new Promise((ok, no) => {
-    let said = "";
-    run.stderr.on("data", (d) => { const m = /ws:\/\/\S+/.exec((said += d)); if (m) ok(m[0]); });
-    over.then(() => no(new Error(`Chrome did not start: ${said}`)));
-  });
+export async function chrome(ms = 20_000) {
+  let one;
+  for (let tries = 3; tries && !one?.at; tries--) one = await start(ms);
+  const { at, close } = one;
+  if (!at) throw new Error(`Chrome did not start: it said nothing for ${ms / 1000} seconds, three times.`);
   const browser = await connect(at);
 
   /** `person`: the `person` of another page, to have its cookies too. Without it the page is somebody's who was never here. */
