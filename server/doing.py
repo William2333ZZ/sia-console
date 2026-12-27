@@ -12,6 +12,7 @@ from server.source import Heard, Source, Unread, in_background
 # How long it rests from one question to the next, while a Run is at work and while none is. Each one costs SIA about a second of a processor
 REST = 10
 IDLE_REST = 60
+JUST_ENDED = 3  # seconds that a page waits for what SIA says after the end of a Run
 HOLDS = 30  # What was heard longer ago is not what goes on now. Nobody asks while no page is looked at. What SIA says of a project stands until it says otherwise
 UNKNOWN_YET = {"runs": {}, "closed": None, "tests": None, "held": None, "bring": None}
 
@@ -39,7 +40,7 @@ STATUS = {
     "closed_projects": Maybe(list_of({"name": text, "repo": text, "since": _seconds, "why": text, "settled_by": _command})),
     "tests_to_pass": Maybe(list_of({"name": text, "passed": one_of(True, False, None), "says": text, "notes": texts, "at": _seconds})),
     "tests_passed": Maybe(list_of({"name": text, "at": _seconds})),
-    "to_bring_in": Maybe(list_of({"name": text, "runs": _texts_or_null, "command": _command, "branch": text_or_null, "along": texts, "stuck": list_of({"run": text, "files": texts, "command": _command}), "left_out": texts})),
+    "to_bring_in": Maybe(list_of({"name": text, "runs": _texts_or_null, "command": _command, "branch": text_or_null, "along": texts, "stuck": list_of({"run": text, "files": texts, "builds_on": texts, "command": _command}), "left_out": texts})),
     "held_programs": Maybe(list_of({"name": text, "kind": text, "why": text, "until": _seconds_or_null, "settled_by": _command})),
 }
 
@@ -65,7 +66,8 @@ def _typed(entry):
 def heard_from(printed):
     """{ runs, closed, tests, held, bring }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing
     is known. `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, notes, at }], those that passed last,
-    `held`: [{ name, kind, why, until, settledBy }], and `bring`: [{ name, runs, branch, along, stuck: [{ run, files, command }], leftOut, command }], None for a SIA that has no such list."""
+    `held`: [{ name, kind, why, until, settledBy }], and `bring`: [{ name, runs, branch, along, stuck: [{ run, files, buildsOn, command }], leftOut, command }], None for a SIA
+    that has no such list."""
     said = read_json(printed)
     if not fits(said, STATUS):
         raise Unread("sia status --json answered with something this console cannot read.")
@@ -79,7 +81,7 @@ def heard_from(printed):
         "closed": [{"name": c["name"], "repo": c["repo"], "since": _ms(c["since"]), "why": _reason(c["why"], c["settled_by"]), "settledBy": _typed(c)} for c in said.get("closed_projects", [])],
         "tests": tests and [{"name": t["name"], "passed": t["passed"], "says": t["says"], "notes": t["notes"], "at": _ms(t["at"])} for t in tests],
         "held": held and [{"name": h["name"], "kind": h["kind"], "why": h["why"], "until": _ms(h["until"]), "settledBy": _typed(h)} for h in held],
-        "bring": bring and [{"name": b["name"], "runs": b["runs"], "branch": b["branch"], "along": b["along"], "stuck": [{k: x[k] for k in ("run", "files", "command")} for x in b["stuck"]], "leftOut": b["left_out"], "command": b["command"]} for b in bring],
+        "bring": bring and [{"name": b["name"], "runs": b["runs"], "branch": b["branch"], "along": b["along"], "stuck": [{"run": x["run"], "files": x["files"], "buildsOn": x["builds_on"], "command": x["command"]} for x in b["stuck"]], "leftOut": b["left_out"], "command": b["command"]} for b in bring],
     }
 
 
@@ -94,12 +96,17 @@ class Doing:
     def look(self, sia, live=None):
         """{ runs, closed, tests, held, bring, heard }, what was heard last, all but `runs` being None while that is not known. `heard` is when, in ms: what
         ended after that is in none of the lists. Beside that it asks again after its rest. While no Run is at work it asks too, because a closed
-        project can be why none is. `sia` is None while none can be asked."""
+        project can be why none is. Once a Run ended it asks at once, and waits a moment for that: whether its change is in the person's folder is
+        what they look for then. `sia` is None while none can be asked."""
         heard = self._source.heard
         runs = live.get("runs") if isinstance(live, dict) else None
-        news = isinstance(runs, list) and any(isinstance(r, dict) and (r.get("state") == "running" or (seconds_of(r.get("ended")) or 0) > (heard.at or math.inf)) for r in runs)
+        runs = [r for r in runs if isinstance(r, dict)] if isinstance(runs, list) else []
+        # The records have the whole second in which it ended
+        news = heard.at is not None and not heard.error and any(heard.at - 1 < (seconds_of(r.get("ended")) or -math.inf) <= self._clock() for r in runs)
         if sia and self._can.knows(sia):
-            heard = self._source.look(lambda: self._ask(sia), REST if news else IDLE_REST)
+            heard = self._source.look(lambda: self._ask(sia), 0 if news else REST if any(r.get("state") == "running" for r in runs) else IDLE_REST)
+            if news:
+                heard = self._source.wait(JUST_ENDED)
         now = heard.at is not None and not heard.error and self._clock() - heard.at < HOLDS
         said = heard.value or UNKNOWN_YET
         return Heard({**said, **({} if now else {"runs": {}}), "heard": _ms(heard.at)}, heard.at if now else None)

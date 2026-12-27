@@ -1,5 +1,6 @@
 """What goes on at the stations: when SIA is asked for it, and what is taken from its answer. With the fake `sia` it is in test/desk-server.test.js."""
 import threading
+from unittest import mock
 
 from server.doing import Doing
 from server.for_tests import Hand, InFolder, SaysSia
@@ -149,9 +150,10 @@ class DoingTest(InFolder):
 
     def test_the_runs_whose_change_is_not_in_the_persons_folder_yet_what_does_not_fit_there_what_was_left_out_and_the_commands(self):
         def read(entry):
-            return {**{k: v for k, v in entry.items() if k != "left_out"}, "leftOut": entry["left_out"]}
+            stuck = [{**{k: v for k, v in x.items() if k != "builds_on"}, "buildsOn": x["builds_on"]} for x in entry["stuck"]]
+            return {**{k: v for k, v in entry.items() if k != "left_out"}, "stuck": stuck, "leftOut": entry["left_out"]}
         apart = {**HOME, "name": "other", "runs": [], "command": "", "left_out": ["a-0002"],
-                 "stuck": [{"run": "a-0004", "files": ["src/list.js"], "command": "sia project leave-out other 4"}, {"run": "a-0005", "files": [], "command": ""}]}
+                 "stuck": [{"run": "a-0004", "files": ["src/list.js"], "builds_on": ["a-0002"], "command": "sia project leave-out other 4"}, {"run": "a-0005", "files": [], "builds_on": [], "command": ""}]}
         self.assertEqual(self.hears(answer(None, to_bring_in=[HOME, {**apart, "why": ""}]))["bring"], [read(HOME), read(apart)])
         self.assertEqual(self.hears(SiaFailed("it failed", code=1), after=3600)["bring"], [read(HOME), read(apart)], "that holds until SIA says otherwise")
         self.assertEqual(self.hears(answer(None, to_bring_in=[]))["bring"], [])
@@ -168,20 +170,53 @@ class DoingTest(InFolder):
         self.now += 45
         self.assertEqual((self.read()["at"], self.heard), (None, 100_000))
 
-    def test_when_a_run_ended_it_asks_ten_seconds_after_the_last_time_because_its_change_can_be_one_to_bring_in(self):
-        over = {"runs": [{"id": "a-0001", "state": "succeeded", "ended": "1970-01-01T00:01:35Z"}, {"id": "a-0000", "state": "succeeded", "ended": None}]}
-        self.read(over)
+    @mock.patch("server.doing.JUST_ENDED", 0)
+    def test_once_a_run_ended_it_asks_without_a_rest_because_its_change_can_be_one_to_bring_in(self):
+        def over(second):
+            return {"runs": [{"id": "a-0001", "state": "succeeded", "ended": f"1970-01-01T00:01:{second}Z"}, {"id": "a-0000", "state": "succeeded", "ended": None}, None]}
+
+        def asked(second, now):
+            self.now = now
+            self.read(over(second))
+            return len(self.asked)
+        self.assertEqual(asked(38, 100), 1)
         self.says(answer())
-        self.now += 11
-        self.read(over)
-        self.assertEqual(len(self.asked), 1, "it ended before the question")
-        over["runs"][0]["ended"] = "1970-01-01T00:01:45Z"
-        self.read(over)
-        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(asked(39, 101), 1, "it ended before the question")
+        self.assertEqual(asked(41, 101), 2)
         self.says(answer())
-        self.now += 11
-        self.read(over)
-        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(asked(41, 101.5), 3, "it can have ended later in the second in which SIA was asked")
+        self.says(answer())
+        self.assertEqual(asked(41, 102), 4)
+        self.says(answer())
+        self.assertEqual(asked(41, 103), 4)
+        self.assertEqual(asked(59, 104), 4, "a clock was set back")
+        self.assertEqual(asked(43, 104), 5)
+        self.fails(1)
+        self.assertEqual(asked(43, 105), 5, "SIA cannot answer now, so it rests")
+
+    def test_who_looks_just_after_a_run_ended_waits_a_moment_for_what_sia_says_now(self):
+        goes, told, doing = threading.Event(), [], Doing(now=lambda: self.now)
+
+        def says(*args):
+            goes.wait(20)
+            return answer(None, to_bring_in=told[-1])
+        self.sia.says = says
+
+        def waits(second, now, runs):
+            told.append(runs)
+            self.now = now
+            bring = doing.look(self.sia, {"runs": [{"id": "a-0001", "state": "succeeded", "ended": f"1970-01-01T00:01:{second}Z"}]}).value["bring"]
+            return bring and [b["runs"] for b in bring]
+        self.assertIsNone(waits(39, 100, []), "nothing was heard yet, and the first answer is not waited for here")
+        goes.set()
+        doing.wait(20)
+        self.assertEqual(waits(41, 102, [HOME]), [HOME["runs"]])
+        goes.clear()
+        with mock.patch("server.doing.JUST_ENDED", 0.05):
+            self.assertEqual(waits(43, 104, []), [HOME["runs"]], "what was heard last, once that takes too long")
+        goes.set()
+        doing.wait(20)
+        self.assertEqual(waits(43, 105, []), [])
 
     def test_the_programs_that_get_no_new_work_with_why_until_when_and_the_command_that_changes_it(self):
         held = [{"name": "cursor", "kind": "login", "why": LOGIN["why"], "until": None, "settledBy": "cursor-login"}, {"name": "codex", "kind": "quota", "why": LOGIN["why"], "until": 1798284500500, "settledBy": ""}]
@@ -245,7 +280,7 @@ class DoingTest(InFolder):
         for said in ["", "a-0001 implement", "null", "[]", "{}", "NaN", "[" * 100_000, {"at_work": [{"run": 1, "now": None}]}, answer(without), answer({**NEWS, "going": [{**STEP, "about": "src/app.js"}]}), answer({**NEWS, "since": "10:00"}), answer({**NEWS, "since": True}),
                      closed(since=None), closed(since="4 days"), closed(why="left out"), closed(settled_by="left out"), closed(settled_by=None), closed(settled_by="rm -r ~"), answer(None, closed_projects=None),
                      tests(passed="no"), tests(passed=0), tests(says=None), tests(notes="none"), tests(notes="left out"), tests(at=None), tests(name="left out"), passed(at=None), passed(at="left out"), passed(name=None), answer(None, tests_passed=None), held(until="18:00"), held(why=None), held(settled_by="rm -r ~"), held(settled_by="left out"),
-                     bring(runs="a-0001"), bring(runs=[None]), bring(runs="left out"), bring(along=None), bring(along="left out"), bring(stuck=None), bring(stuck=["a-0001"]), bring(stuck=[{"run": "a-0001", "files": None, "command": ""}]), bring(stuck=[{"run": "a-0001", "files": [], "command": "rm -r ~"}]), bring(left_out=None), bring(left_out="left out"), bring(command=None), bring(command="git pull"), bring(branch=1), bring(branch="left out"), bring(name="left out"), answer(None, to_bring_in=None)]:
+                     bring(runs="a-0001"), bring(runs=[None]), bring(runs="left out"), bring(along=None), bring(along="left out"), bring(stuck=None), bring(stuck=["a-0001"]), bring(stuck=[{"run": "a-0001", "files": None, "builds_on": [], "command": ""}]), bring(stuck=[{"run": "a-0001", "files": [], "builds_on": None, "command": ""}]), bring(stuck=[{"run": "a-0001", "files": [], "command": ""}]), bring(stuck=[{"run": "a-0001", "files": [], "builds_on": [], "command": "rm -r ~"}]), bring(left_out=None), bring(left_out="left out"), bring(command=None), bring(command="git pull"), bring(branch=1), bring(branch="left out"), bring(name="left out"), answer(None, to_bring_in=None)]:
             self.again()
             self.read()
             self.says(said)
