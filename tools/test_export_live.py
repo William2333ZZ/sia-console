@@ -1399,6 +1399,8 @@ class HomeLines(ExportCase):
         self.assertEqual(self.d["version"], {"current": 1, "today": 0})
         self.lines(self.on(), [seed, {"time": T(12, 2), "event": "version_installed", "attempt": "a-0001", "version": 2, "change_note": "x"}])
         self.assertEqual(self.d["version"]["current"], 2)
+        self.lines(self.on(), [seed, {**seed, "time": T(12, 2), "version": 2}])
+        self.assertEqual(self.d["version"]["current"], 2, "the one that came with a newer Kernel")
 
 
 class LinePackage(ExportCase):

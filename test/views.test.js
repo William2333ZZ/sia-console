@@ -1850,6 +1850,16 @@ test("asking: words first, then the project; what would be sent is in sight befo
   assert.match(words(over.ask(s, uiOf("#/", { ask: { text: "", project: "" } }))), /Choose a project/);
 });
 
+test("a wish that repeats an open issue names it, the closest one, and two words in common are no repeat", () => {
+  const issues = [suggested(1, { title: "The bill is on one page" }), suggested(2, { title: "The bill fits on one page and has a total" }), suggested(3, { title: "The bill shows the total of last month in green" }),
+    issue(4, "done", { title: "Print the address label" }), suggested(5, { title: "Print the label" , project: SIA_ITSELF })];
+  const says = (text) => words(over.ask(stateOf({ issues }), uiOf("#/", { ask: { text, project: "my-app" } }))).match(/This looks like (.*?), which/)?.[1] ?? null;
+  assert.equal(says("Our bill should fit on one page, please, and show a total. Now it fits on two."), "The bill fits on one page and has a total");
+  assert.equal(says("Put the whole bill onto one page"), "The bill is on one page");
+  assert.equal(says("A new page tells what the shop is, and its total number of visitors last month"), null, "it shares “total”, “last” and “month” with the third");
+  assert.equal(says("Print the address label"), null, "that one is done, and the other is about another project");
+});
+
 test("where asking starts nothing, the sheet says that it waits for a yes and where the command for it stands", () => {
   const says = (can) => words(over.ask(stateOf({ projects: [project("my-app", { can })] }), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
   assert.match(says(["ask"]), /Nothing starts yet: it waits among the suggestions for your yes\. You say yes in a terminal, and its own page has the command for that\. .*Send$/);

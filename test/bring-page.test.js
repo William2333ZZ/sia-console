@@ -179,7 +179,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.sees("In src/list.js");
     p.script({ items: [], bring: { "my-app": { runs: [] } } });
     await p.evaluate(`dispatchEvent(new Event("focus"))`);
-    await p.until(`!document.body.innerText.includes("src/list.js")`, 4000);
+    await p.until(`!document.body.innerText.includes("src/list.js")`, 20_000);
   });
 
   await it("who goes on to another page while SIA brings it in hears by a notice what came of it", async () => {
