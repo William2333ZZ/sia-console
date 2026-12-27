@@ -24,7 +24,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.equal(await p.evaluate("document.title"), "my-app · SIA", "it is not counted among what waits");
     await p.click("[data-do=bring]");
     await p.sees("Bringing Them In…");
-    await p.sees(`Order 1 and Order 2 are in ${FOLDER} now.`);
+    await p.sees(`“Order 1” and “Order 2” are in ${FOLDER} now.`);
     assert.doesNotMatch(await p.says(), /Not brought in|not in your folder/);
     await p.evaluate(`location.hash = "#/i/%231"`);
     await p.sees("In your folder");
@@ -39,7 +39,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     const p = await begin({ hash: "#/i/%231" });
     await p.sees("and with it 1 more that is finished: Order 2");
     await p.click("text=Bring In Both");
-    await p.sees(`Order 1 and Order 2 are in ${FOLDER} now.`);
+    await p.sees(`“Order 1” and “Order 2” are in ${FOLDER} now.`);
     await p.click("text=my-app");
     await at(p, "#/p/my-app");
     assert.doesNotMatch(await p.says(), /not in your folder/);
@@ -52,7 +52,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.equal(await p.evaluate(`document.querySelector("main .typed code").innerText`), "git -C '/Users/ann/My App' commit -a");
     p.script({ items: [], bring: { "my-app": { runs: ["a-0001"] } } });
     await p.click("text=Bring It In");
-    await p.sees(`Order 1 is in ${FOLDER} now.`);
+    await p.sees(`“Order 1” is in ${FOLDER} now.`);
     assert.doesNotMatch(await p.says(), /Commit them first/);
   });
 
@@ -62,8 +62,8 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.sees("In src/list.js");
     await p.click("[data-run=a-0001]");
     await p.sees("Leaving It Out…");
-    await p.sees(`Order 2 is in ${FOLDER} now.`);
-    await p.sees("Order 1 is left out.");
+    await p.sees(`“Order 2” is in ${FOLDER} now.`);
+    await p.sees("“Order 1” is left out.");
     assert.doesNotMatch(await p.says(), /not fit|not in your folder/);
     await p.evaluate(`location.hash = "#/i/%231"`);
     await p.sees("Not in your folder as SIA made it");
@@ -76,7 +76,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     const p = await begin({ hash: "#/i/%231", bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }, { run: "a-0002", files: ["README.md"] }] } });
     await p.sees("You changed or removed the same lines in src/list.js since");
     await p.click("text=Leave It Out");
-    await p.sees("Order 1 is left out.");
+    await p.sees("“Order 1” is left out.");
     await p.evaluate(`location.hash = "#/p/my-app"`);
     await p.sees("1 finished change does not fit your folder any more");
   });

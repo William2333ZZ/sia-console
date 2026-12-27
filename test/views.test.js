@@ -467,10 +467,10 @@ test("while SIA leaves a change out its button says so, a refusal stands at it, 
     assert.equal(no.html.match(/role="alert"/g).length, 1);
   }
   const over = stateOf({ issues: [done(1, { leftOut: true }), done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] });
-  assert.match(at(over, "#/i/#1", broughtIn(over, { left, all: true, says: "#1 is left out." })).says, /Left out Title 1 is left out\./, "by its title, as everywhere on the page");
+  assert.match(at(over, "#/i/#1", broughtIn(over, { left, all: true, says: "#1 is left out." })).says, /Left out “ Title 1 ” is left out\./, "by its title, as everywhere on the page");
   assert.match(at(over, "#/i/#1").says, /Not in your folder as SIA made it You left it out, or you changed or removed it there since\. SIA offers it no more\./);
   assert.doesNotMatch(at(over, "#/i/#1").says + at(over, "#/").says, /In your folder|rought in/);
-  for (const [hash, title] of [["#/p/my-app", "In your folder"], ["#/i/#1", "Left out"]]) assert.match(at(over, hash, broughtIn(over, { left, all: true, brought: true, says: "#2 is in /home/me/my-app now.\n#1 is left out." })).says, new RegExp(`${title} Title 2 is in /home/me/my-app now\\. Title 1 is left out\\.`));
+  for (const [hash, title] of [["#/p/my-app", "In your folder"], ["#/i/#1", "Left out"]]) assert.match(at(over, hash, broughtIn(over, { left, all: true, brought: true, says: "#2 is in /home/me/my-app now.\n#1 is left out." })).says, new RegExp(`${title} “ Title 2 ” is in /home/me/my-app now\\. “ Title 1 ” is left out\\.`));
   assert.match(at(over, "#/p/my-app", broughtIn(over, { all: true, says: "There is nothing to bring in." })).says, /Nothing to bring in There is nothing to bring in\./);
 });
 
@@ -486,7 +486,7 @@ test("while SIA brings it in the button says so, a refusal stands there in SIA's
     assert.doesNotMatch(at(s, hash, broughtIn(s, { ...no, name: "other" })).says, /Commit them first/);
   }
   const over = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] }), said = { all: true, brought: true, says: "#1 is in /home/me/my-app now." };
-  for (const hash of ["#/p/my-app", "#/i/#1"]) assert.match(at(over, hash, broughtIn(over, said)).says, /In your folder Title 1 is in \/home\/me\/my-app now\./);
+  for (const hash of ["#/p/my-app", "#/i/#1"]) assert.match(at(over, hash, broughtIn(over, said)).says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\./);
   assert.equal(at(over, "#/i/#1", broughtIn(over, said)).says.match(/In your folder/g).length, 1);
 });
 
