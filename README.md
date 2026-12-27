@@ -111,7 +111,7 @@ It cannot:
 The part of SIA that writes issues with you has three tools, and all of them only read. It cannot change files, run commands or
 file anything itself.
 
-It works without some programs, and says on the page what is missing:
+It works without some programs:
 
 | Not on your computer | What you lose |
 |---|---|

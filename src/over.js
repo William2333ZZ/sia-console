@@ -57,7 +57,6 @@ export function asking(s, a) {
 /** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
 function leader(ui) {
   const a = ui.ask, { can, busy, raw } = ui.leader, said = a.talks ? ui.leader.said : null, words = a.text.trim();
-  if (can === false) return `<p class="note">SIA can write an issue out for you, but the program that it needs for that is not on this computer. The README of this page names it.</p>`;
   if (!can) return "";
   if (busy && !a.talks) return `<p class="note">${icon("working")} SIA is still writing out something else that you asked for. After that it can write this one.</p>`;
   if (busy) return `<div class="writes" role="status" data-key="writes"><p class="note">${icon("working")} SIA is writing…</p>${raw ? `<div class="text">${md(streamingText(raw).text)}</div>` : ""}</div>`;

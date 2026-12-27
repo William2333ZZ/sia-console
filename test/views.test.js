@@ -1885,8 +1885,7 @@ test("where asking starts nothing, the sheet says that it waits for a yes and wh
 
 test("the leader: offered only where it is there; its draft and its question are in the sheet", () => {
   const s = stateOf(), leader = uiOf().leader, asks = (l, a = {}) => words(sound(over.ask(s, uiOf("#/", { ask: { text: "Sort it", project: "my-app", talks: true, ...a }, leader: { ...leader, ...l } }))));
-  assert.doesNotMatch(asks({ can: null }), /Let SIA|Claude Code is not/);
-  assert.match(asks({ can: false }), /the program that it needs for that is not on this computer/);
+  for (const can of [null, false]) assert.doesNotMatch(asks({ can }), /Let SIA|write|this computer/, "without the program nothing speaks of it: a person's own words are enough");
   assert.match(asks({ can: true }), /Let SIA Write It/);
   assert.match(asks({ can: true, busy: true, raw: "I look at it" }), /SIA is writing… I look at it/);
   assert.match(asks({ can: true, said: { text: "By which date?", error: null } }), /By which date\? Your answer to SIA/);
