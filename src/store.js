@@ -51,7 +51,7 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   let moves = kept.map((m) => (["failed", "sent"].includes(m.phase) ? m : { ...m, phase: "sending", left: true }));
   let lastId = Math.max(0, ...moves.map((m) => m.id));
   let isSeen = false;
-  let cameBack = false; // since the last read
+  let cameBack = true; // since the last read: a page that was only just loaded is one that the person came to, also when they load it again
   let sending = false;
   let reading = null;
   let readAgain = false;

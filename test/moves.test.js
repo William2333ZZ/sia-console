@@ -90,18 +90,20 @@ test("a click shows at once, goes to SIA after nine seconds, and is over when th
   assert.deepEqual([p.show("#1"), find(p.state, { key: "#1" }).can, p.state.moves], [["dropped", null], ["restore"], []]);
 });
 
-test("who comes back to the page has its server look anew, once", async () => {
+test("who loads the page, or comes back to it, has its server look anew, once", async () => {
   const p = await open();
+  await p.pass(5000);
+  assert.deepEqual(p.backs, [true, false]);
   p.store.back();
   await p.pass(5000);
-  assert.deepEqual(p.backs, [false, true, false]);
+  assert.deepEqual(p.backs.splice(0), [true, false, true, false]);
   let answer;
   p.slow = new Promise((done) => (answer = done));
   await p.pass(5000);
   p.store.back(); // the read that is under way began before that
   answer();
   await p.pass(0);
-  assert.deepEqual(p.backs.slice(3), [false, true]);
+  assert.deepEqual(p.backs, [false, true]);
 });
 
 test("a page that nobody sees says it with its next read", async () => {
