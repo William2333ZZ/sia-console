@@ -511,8 +511,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
     "tests": null,                      // { trying, passed, says, notes, at }: whether SIA has seen them pass, and when ("The tests of a project").
                                         // null: nobody tried them, or this SIA does not say
-    "bring": null,                      // { changes: [{ key, title }], stuck: [{ key, title, run, files, command }], branch, command }: what is finished and
-                                        // only in SIA's copy ("Work that is not in the person's folder yet"). changes: null when SIA cannot tell. null:
+    "bring": null,                      // { changes: [{ key, title }], along: [{ key, title }], stuck: [{ key, title, run, files, command }], branch, command }:
+                                        // what is finished and only in SIA's copy ("Work that is not in the person's folder yet"). changes: null when SIA cannot tell. null:
                                         // nothing, or this SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
@@ -721,8 +721,9 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
 [{ "name": "my-app", "runs": ["a-0001", "a-0003"],         // whose change is not in the folder yet and fits it, the oldest first
    "command": "sia project bring my-app",                  // what a person types
    "branch": null,                                         // the branch that it comes into, where the person has that open in no folder. Else null
+   "along": ["a-0005"],                                    // whose change is there once `runs` are, because one of those makes the same
    "stuck": [{ "run": "a-0004", "files": ["src/list.js"],  // whose change does not fit the folder any more, and where
-               "command": "sia project bring my-app --without 4" }],   // what leaves it out
+               "command": "sia project leave-out my-app 4" }],         // what leaves it out
    "left_out": ["a-0002"] }]                               // whose change SIA offers no more: the person left it out, or changed or removed it there since
 ```
 
@@ -730,25 +731,28 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
   which says what else comes along. It is `/api/connect/bring`, and that is `sia project bring <name> --json`, which answers
   `{ "brought": true, "says": "…", "runs": ["a-0001"], "stuck": [] }` and ends with 0 when nothing waits any more that fits. When something does, SIA's
   words stand in the card with their command. `ui.brought` has them, for as long as that is about what stands there and the person stays on that page.
+- **"Leave It Out" does only that.** It is the same request with `act: "leave-out"` and the `run`, `sia project leave-out`, and nothing comes into the
+  folder with it. Each change that does not fit has it in its row, and one that fits on its own page. It asks nothing first, because "Undo" stands in its
+  place right after it: `act: "offer"`, `sia project offer`, has SIA offer that change again. So has "Bring It In…" on the page of one that was left out,
+  and then the usual card stands there, which says what else comes along. Only `bring` writes into the folder.
 - **What does not fit the folder any more stands in a card of its own**, because SIA cannot bring it in, and goes on from the person's files. The card names
-  the files and has "Leave It Out" for each. That is the same request with `without`, the Run: SIA brings in what else fits, and offers this one no more. It
-  asks nothing first, because the change stays to be read here and can come later. Before it stands "Ask for It Again…", which opens "Ask for Something"
-  with the text of that issue, and says in it that SIA did this once: who writes no code cannot take a change over by hand. The page tells no command of
-  git: none of them looks first whether it overwrites a file that git ignores.
-- **A person can leave out what fits too, and take that back.** The page of such an issue has "Leave It Out" beside the button that brings it in, and the page
-  of one that was left out has "Bring It In", the same request with `with`. An issue whose change is not in the folder has no "Take Back…": there is
-  nothing there to undo.
-- **What was left out is gone from its card, and SIA's words may be about the rest.** So they stand where the button was, else in the card of what still
-  waits, else in a card of their own. They are never without a place.
+  the files. "Ask for It Again…" opens "Ask for Something" with the text of that issue, and says in it that SIA did this once: who writes no code cannot
+  take a change over by hand. By that sentence the page finds the new issue (`askedAgain` in `src/work.js`), and names it with its state where the button
+  was. The page tells no command of git that brings work in: none of them looks first whether it overwrites a file that git ignores.
+- **One that another finished change makes too is not in the folder before that one is** (`along`). It is not counted, and its own page brings that one in.
+- **An issue whose change is not in the folder has no "Take Back…"**: there is nothing there to undo.
+- **SIA's words are never without a place.** The row that was clicked can be gone. Then they stand in the card of what still waits, else in one of their
+  own.
 - **The branch is named where the person would not see the change.** With `branch` the card says which one it comes into, and that their folder is on another
   one now. So does the page of an issue that is there already.
 - **It is no question**, so the number of what needs the person does not count it. Today has the card all the same, and does not say that nothing waits. The
   lists of finished issues say "Not brought in", and the list of projects says how many there are.
-- **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended
-  (`heard`, in ms). So after a Run ended SIA is asked with the shorter rest. One that was left out is not there as SIA made it (`leftOut`), and its page
-  says so. A project on GitHub and SIA itself have none of this, and a SIA without the list says nothing.
-- **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it. Then no issue is said to be in the folder or
-  not in it, and the page of the project has a card with "Choose Its Folder…".
+- **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended (`heard`,
+  in ms). So after a Run ended SIA is asked with the shorter rest, and while the records still have that Run at work, its change stands there and not among
+  the finished ones. One that was left out is not there as SIA made it (`leftOut`), and its page says so. A project on GitHub and SIA itself have none of
+  this, and a SIA without the list says nothing.
+- **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it, and finished work waited there. Then no issue
+  is said to be in the folder or not in it. The page of the project, that of each such issue, and Today have the card with "Choose Its Folder…".
 
 ### The programs that get no new work
 
@@ -927,7 +931,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
-| `/api/connect/bring` | `{ name, without?, with? }` | `{ all, brought, says }`, what SIA says once it brought finished work into the person's folder. `without` and `with` are a Run. `all`: the folder has everything now, and else `says` is why not |
+| `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not |
 | `/api/connect/remove` | `{ name }` | `{ result }`, what SIA says once it took the project off |
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
