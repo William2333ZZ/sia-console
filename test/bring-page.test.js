@@ -92,7 +92,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
 
   await it("a change that fits is left out on its own page, and only the other one comes in", async () => {
     const p = await begin({ hash: "#/i/%231" });
-    await p.sees("“Leave It Out” adds the others only.");
+    await p.sees("“Leave It Out” adds only the other one.");
     await p.click("text=Leave It Out");
     await p.sees(`“Order 2” is in ${FOLDER} now. “Order 1” is left out.`);
     assert.deepEqual(brought(p), ["project bring my-app --without a-0001 --json"]);

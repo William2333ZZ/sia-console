@@ -69,9 +69,9 @@ Off SIA…**, on the same page, is the way back, and deletes nothing. An older S
 shows the command to type.
 
 **Bring It In** puts finished work into your folder. SIA works on its own copy of a folder, so a finished change is only there at first.
-The page of the project and the page of the issue say so, and one click brings in all that is finished. Where you changed the same
-lines since, the page names the change and its files. Take over what you still want of it, then leave it out. A project on GitHub needs
-none of this.
+Today, the page of the project and the page of the issue say so, and one click adds all that is finished, each change as a commit on
+top of yours. Where you changed the same lines since, the page names the change and its files. Take over what you still want of it,
+then leave it out. You can bring it in later all the same. A project on GitHub needs none of this.
 
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you

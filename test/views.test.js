@@ -429,12 +429,13 @@ test("finished work that is not in the person's folder yet: one card on the proj
   assert.match(button(two.html, "Bring In Both"), /class="btn solid" data-do="bring" +data-name="my-app"/);
   assert.doesNotMatch(two.html, /data-do="leaveOut"/, "each one is left out on its own page");
   const page = at(of([1, 2]), "#/i/#1"), single = at(of([1]), "#/i/#1");
-  assert.match(page.says, /Not in your folder yet SIA made this change in its own copy of my-app\. One click adds it to \/home\/me\/my-app, as a commit on top of yours, and with it 1 more that is finished: Title 2 “Leave It Out” adds the others only\. Bring In Both Leave It Out/);
+  assert.match(page.says, /Not in your folder yet SIA made this change in its own copy of my-app\. One click adds it to \/home\/me\/my-app, as a commit on top of yours, and with it 1 more that is finished: Title 2 “Leave It Out” adds only the other one\. Bring In Both Leave It Out/);
   assert.match(single.says, /One click adds it to \/home\/me\/my-app, as a commit on top of yours\. Bring It In Leave It Out/);
   assert.match(button(single.html, "Leave It Out"), /data-do="leaveOut" .*data-name="my-app" data-run="a-0001"/);
   assert.match(at(of([1]), "#/i/#3").says, /In your folder \/home\/me\/my-app/);
   assert.doesNotMatch(at(of([1]), "#/i/#3").html, /data-do="bring"|Merged/);
   assert.match(at(of([1, 2, 3]), "#/p/my-app").says, /Bring In All 3/);
+  assert.match(at(of([1, 2, 3]), "#/i/#1").says, /“Leave It Out” adds only the others\. Bring In All 3 Leave It Out/);
 });
 
 test("where the person's folder is on another branch, every place says so before the click, after it, and later", () => {
