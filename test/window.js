@@ -51,7 +51,8 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, gh = nu
   await page.size(...size);
   await page.goto(s.link);
   await page.until(`document.querySelector("h1") && !document.querySelector(".intro[role=status]") && document.querySelector("main")`);
-  if (hash) await page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
+  // Comes back once the page has gone there: on a busy computer a key pressed right after it would come before that
+  if (hash) await page.evaluate(`new Promise((ok) => { const from = location.hash; location.hash = ${JSON.stringify(hash)}; location.hash === from ? ok() : addEventListener("hashchange", () => setTimeout(ok), { once: true }); })`);
   const says = () => page.evaluate("document.body.innerText"), sees = (text) => page.until(`document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`), gone = (text) => page.until(`!document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`);
   const heard = () => (existsSync(join(bin, "sia-calls.jsonl")) ? readFileSync(join(bin, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)) : []), READS = ["inbox", "status", "changes"];
   /** What SIA was told to do, and how often it was only asked this. */

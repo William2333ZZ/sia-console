@@ -7,7 +7,7 @@ It has no dependencies and nothing to install or set up.
 
 ## Open it
 
-You need [Node.js](https://nodejs.org) 22 or newer and an up-to-date clone of SIA. In that clone, type:
+You need Python 3.10 or newer, as SIA does, and an up-to-date clone of SIA. In that clone, type:
 
 ```bash
 bin/sia open
@@ -25,12 +25,11 @@ not give it to anybody: with it they can do on the page what you can. When a pag
 ### From a clone of your own
 
 To try a change to the page, start it yourself. Clone it **beside** your clone of SIA, so that it finds SIA's own program.
-This needs Python 3 too.
 
 ```bash
 git clone https://github.com/William2333ZZ/sia-console.git
 cd sia-console
-npm start -- --home ~/sia-home
+python3 server/main.py --home ~/sia-home
 ```
 
 Then open the link that it prints.
@@ -62,12 +61,17 @@ also when SIA asks something else by then, or when you load the page again.
 differently, and one more click answers the rest. Where SIA wants you to look yourself, it says so and leaves that one out. An older SIA
 advises nothing, and then there is no such button.
 
-**Connect a Project…**, on the empty page and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
+**Connect a Project…**, on the empty page, under "All Projects" and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
 keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
 changes nothing before you click "Connect". After that it tries your tests once, which uses none of your plan, and says whether they
 pass. When they do not, the page of the project keeps what SIA found. Repair the project, commit it, and click "Try Again". **Take It
 Off SIA…**, on the same page, is the way back, and deletes nothing. An older SIA cannot connect a project from here. The page then
 shows the command to type.
+
+**Bring It In** puts finished work into your folder. SIA works on its own copy of a folder, so a finished change is only there at first.
+Today, the page of the project and the page of the issue say so, and one click adds all that is finished, each change as a commit on
+top of yours. Where you changed the same lines since, the page names the change and its files. **Ask for It Again…** has SIA make it
+anew from your files as they are now, and **Leave It Out** has it offer the old one no more. A project on GitHub needs none of this.
 
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
@@ -85,7 +89,7 @@ It can, for a click or a key of yours:
 - answer SIA's questions, and accept or reject what it asks you to approve;
 - put an issue first, keep it for later, drop it, or bring it back;
 - resume a Run that stands still, pause SIA, stop it, and start it again in the background;
-- connect a project that you name, try its tests, and take it off again;
+- connect a project that you name, try its tests, bring finished work into your folder of it, and take it off again;
 - file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
 A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause, start or connect.
@@ -114,14 +118,14 @@ It works without some programs, and says on the page what is missing:
 
 | You see | Do this |
 |---|---|
-| `Not started: name your SIA home` | Add `-- --home <folder>`. The first `--` is needed, or npm keeps the option for itself. |
+| `Not started: name your SIA home` | Add `--home <folder>`. |
 | `is not a SIA home` | Name the folder that has `kernel/config.json` in it. |
 | `This home does not say where SIA's own program is` | Start again with `--sia <your clone of SIA>`. |
 | `Port … is already in use` | Leave out `--port`, and the page gets a free one. |
 | `This Page Is Locked` | Open the link in the terminal where the page was started, or run the same command again: it shows a link that works. |
 | `What waits for you could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
 | `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. |
-| `What SIA does is known as of …` | Look in the terminal where the console runs. It says why the export failed; often `python3` is missing. |
+| `What SIA does is known as of …` | Look in the terminal where the console runs. When the export failed, it has the command that says why. |
 | `SIA is not running` | Type the command that the page shows, and leave that terminal open. |
 | `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
 

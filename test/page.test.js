@@ -139,7 +139,6 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.click("#notice a");
     assert.match(await p.ran("order add"), /--project=my-app --title=Show the week number in the calendar/);
     await p.until(`document.querySelector(".issue")?.innerText.includes("#7")`);
-    await p.click("text=Do It…");
     await p.sees(`approve 7`);
     assert.ok(!p.calls().some((c) => c.startsWith("approve")), "the page says no yes of its own");
     assert.deepEqual(p.faults, []);

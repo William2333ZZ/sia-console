@@ -5,10 +5,10 @@ Usage: worktrees.py <sia-home> <project> [RUN ...]
   RUN: the unfinished Runs to look at, the most important first. The project "sia" is SIA itself.
 
 {"runs": [{"run", "folder", "from": {"branch", "commit"} or {"version"}, "files": {"count", "whole", "list": [["M", path], ...]}, "problem"}],
- "own": null or {"folder", "problem", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "unsaved", "gone"}]}}
+ "own": null or {"folder", "problem", "gone", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "unsaved", "gone"}]}}
 "from" is null until the project is in the folder; its "commit" is null only when the branch had none. "files" is null when they could not
 be compared, and "problem" says why. "own" is null when the home does not record the person's folder; its "folder" is null when that record
-could not be read. "unsaved" is null when it is not known.
+could not be read, and "gone" says that no folder is there. "unsaved" is null when it is not known.
 
 SIA's own copies, <home>/work/<Run>/impl, are written by agents, so nothing in them is trusted. No program runs there and none reads
 their .git: the files are compared with the baseline, the copy that the Kernel kept before any agent began, and no link is followed.
@@ -445,13 +445,13 @@ def count_unsaved(git_dir, tree, env, end):
 def look_at_own(home, project):
     """The git worktrees of the person's folder: that folder first, then the ones with the newest commit."""
     env, end = own_env(), time.monotonic() + OWN_SECONDS
-    told = {"folder": None, "problem": None, "trees": [], "more": 0}
+    told = {"folder": None, "problem": None, "gone": False, "trees": [], "more": 0}
     try:
         told["folder"] = folder = recorded_folder(home, project)
         if folder is None:
             return None
         if not os.path.isdir(folder):
-            raise Problem("This folder is no longer there.")
+            return {**told, "problem": "This folder is no longer there.", "gone": True}
         return {**told, **own_trees(folder, env, end)}
     except Problem as e:
         return {**told, "problem": str(e)}
@@ -512,7 +512,7 @@ def look(home, project, runs):
     try:
         mine = own.result(timeout=max(0, start + OWN_SECONDS + 1 - time.monotonic()))
     except NotInTime:  # a disk that does not answer, such as one of another computer, holds even a program that has a time limit
-        mine = {"folder": None, "problem": NOT_IN_TIME, "trees": [], "more": 0}
+        mine = {"folder": None, "problem": NOT_IN_TIME, "gone": False, "trees": [], "more": 0}
     pool.shutdown(wait=False)
     return {"runs": told, "own": mine}
 

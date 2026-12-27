@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { desk } from "../src/desk.js";
-import { homeIssues, projectIssues, runsByOrder } from "../src/issues.js";
+import { projectIssues, runsByOrder } from "../src/issues.js";
 
 const NOW = Date.parse("2026-12-14T12:00:00+08:00");
 const DAY = Date.parse("2026-12-14T00:00:00+08:00");
@@ -42,13 +42,19 @@ const ALL = { ...ABLE, order: true, approve: true };
 const HOME = { places: [{ id: "my-app", name: "my-app", where: null, labels: [] }], about: { "my-app": { goal: "Lists that everybody can use.", branch: "main" } }, goalRepo: null };
 const INBOX = { items: [], handedUp: [], error: null, at: NOW };
 
-/** The whole way from the records: the issues are listed by projectIssues(), as in the server. */
+/** The issues as the server gives those that a home keeps. */
+const kept = (issues, authors) => issues.map(({ number, title, body, labels, state, state_reason, blocked_by, opened, changed = null, closed_at }) => ({
+  number, title, body, whole: true, digest: JSON.stringify([title, body]), labels, author: authors[number] ?? null, open: state !== "closed", closedAs: state_reason, opened, changed, closed: closed_at,
+  blockedBy: blocked_by.map((n) => ({ number: n, repo: null, closed: issues.some((i) => i.number === n && i.state === "closed") })),
+}));
+
+/** The whole way from the records: the issues are listed by projectIssues(), as in src/state.js. */
 function stateOf({ issues = [], approvals = {}, live = liveOf(), inbox = {}, home = {}, list = {}, queue = {}, authors = {}, said = {}, ...over } = {}) {
   const box = { ...INBOX, ...inbox };
   const all = { ...HOME, ...home };
   const projects = projectIssues({
     queue: { name: "sia", projects: ["my-app", "sia"], registered: ["my-app"], repo: null, trusted: null, ...queue },
-    list: { issues: homeIssues({ issues: Object.fromEntries(issues.map((i) => [i.number, i])) }, JSON.stringify).map((i) => ({ ...i, author: authors[i.number] ?? null })), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
+    list: { issues: kept(issues, authors), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
     approvals: { items: approvals, closing: [], error: null }, inbox: box.items, live, runs: live ? runsByOrder(live) : undefined,
   });
   // The page gets it as JSON
@@ -349,7 +355,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", what: null, folder: "/me/my-app", branch: "main", repo: null, target: null, check: null, tests: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+    id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", folderGone: null, branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
@@ -365,10 +371,88 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
 test("the tests of a project that did not pass yet, for every page alike, and what SIA is asked with to connect it again", () => {
   const FOUND = { name: "my-app", passed: false, says: "Exit code 1.", notes: ["SIA took nothing."], at: NOW - 60_000 }, of = (more, tests = [FOUND], home = {}) => stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder: "/me/my-app", check: "npm test" } }, ...home }, doing: { at: NOW, runs: {}, closed: [], tests }, ...more }).projects;
   assert.deepEqual(of()[0].tests, { trying: false, passed: false, says: "Exit code 1.", notes: ["SIA took nothing."], at: NOW - 60_000 });
-  assert.deepEqual([of({}, [])[0].tests, of({}, null)[0].tests, of()[1].tests], [null, null, null], "they passed, this SIA does not say, and SIA itself is not connected");
+  assert.deepEqual([of({}, [])[0].tests, of({}, null)[0].tests, of()[1].tests], [null, null, null], "nobody tried them, this SIA does not say, and SIA itself is not connected");
+  assert.deepEqual(of({}, [], { trying: ["my-app"] })[0].tests, { trying: true, passed: null, says: "", notes: [], at: null }, "SIA tries them for the first time");
   assert.equal(of({}, [FOUND], { trying: ["my-app"] })[0].tests.trying, true);
   assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
   assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
+});
+
+test("the person's folder is gone: the project says so, until SIA works on another one", () => {
+  const own = { folder: "/me/my-app", problem: "This folder is no longer there.", gone: true, more: 0, trees: [] };
+  const of = (folder, look = own) => { const s = stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }); return [s.projects[0].folderGone, s.trouble]; };
+  assert.deepEqual(of("/me/my-app"), [true, [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }]]);
+  assert.deepEqual(of("/me/moved"), [null, []], "the look is older than the choice");
+  assert.deepEqual(stateOf({ trees: { sia: { answer: { runs: [], own: { ...own, folder: "/me/sia" } }, error: null, at: NOW } } }).trouble.map((t) => t.text), ["SIA itself: This folder is no longer there."]);
+  assert.deepEqual([of("/me/my-app", { ...own, problem: null, gone: false }), of(null, null), stateOf().projects[0].folderGone], [[false, []], [null, []], null]);
+});
+
+/** A home that keeps its own issues, with my-app connected from the folder /me/my-app. `bring`: what SIA says is not in that folder yet. */
+const inFolder = ({ bring, heard = NOW, home = {}, about = {}, ...more }) => stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder: "/me/my-app", check: "npm test", ...about } }, ...home }, doing: { at: null, runs: {}, closed: [], tests: null, held: null, bring, heard }, ...more });
+
+test("finished work that is only in SIA's copy: what it is, what does not fit the person's folder any more, and which issues are in that folder", () => {
+  const issues = [closed(1), closed(2), closed(3), issue(4)], runs = [run(1, "#1", "succeeded", ["land 9:00 9:10"]), run(2, "#2", "succeeded", ["land 9:20 9:30"]), run(3, "#3", "succeeded", ["land 9:40 9:50"], { no_delivery: "unchanged" }), run(4, "#4", "running", ["implement 11:00"])];
+  const at = (bring, more) => inFolder({ issues, approvals: approve(4), live: liveOf({ runs }), bring, ...more }), lies = (s) => s.issues.map((i) => i.inFolder), entry = (over) => ({ name: "my-app", runs: ["a-0002"], branch: null, along: [], stuck: [], leftOut: [], command: "sia project bring my-app", ...over });
+  const s = at([entry()]);
+  assert.deepEqual(s.projects.map((p) => p.bring), [{ changes: [{ key: "#2", title: "T2" }], along: [], stuck: [], branch: null, command: "sia project bring my-app" }, null]);
+  assert.equal(at([entry({ branch: "main" })]).projects[0].bring.branch, "main", "the one that it comes into, where the folder is on another one");
+  assert.deepEqual(Object.fromEntries(s.issues.map((i) => [i.key, i.inFolder])), { "#1": true, "#2": false, "#3": null, "#4": null }, "one that changed nothing, and one that is not finished, are nowhere");
+  assert.ok(s.issues.every((i) => i.state !== "needs"), "it waits for no answer");
+  assert.deepEqual(at([entry({ runs: ["a-0001", "a-0099", "a-0002"] })]).projects[0].bring.changes, [{ key: "#1", title: "T1" }, { key: null, title: null }, { key: "#2", title: "T2" }], "one that the page does not have is counted");
+  const stuck = [{ run: "a-0001", files: ["src/list.js"], buildsOn: ["a-0002", "a-0098"], command: "sia project leave-out my-app 1" }, { run: "a-0099", files: [], buildsOn: [], command: "sia project leave-out my-app 9" }], apart = at([entry({ stuck })]);
+  assert.deepEqual(apart.projects[0].bring.stuck, [{ key: "#1", title: "T1", ...stuck[0], buildsOn: [{ key: "#2", title: "T2" }, { key: null, title: null }] }, { key: null, title: null, ...stuck[1] }]);
+  assert.deepEqual(["#1", "#2"].map((key) => by(apart, key).inFolder), [false, false], "it is not in the folder either");
+  const same = at([entry({ along: ["a-0001"] })]);
+  assert.deepEqual([same.projects[0].bring.changes, same.projects[0].bring.along, by(same, "#1").inFolder], [[{ key: "#2", title: "T2" }], [{ key: "#1", title: "T1" }], false], "nor is one that another one of them makes too");
+  const left = at([entry({ runs: [], leftOut: ["a-0002"] })]);
+  assert.deepEqual([left.projects[0].bring, ["#1", "#2", "#3", "#4"].map((key) => [by(left, key).inFolder, by(left, key).leftOut])], [{ changes: [], along: [], stuck: [], branch: null, command: "sia project bring my-app" }, [[true, false], [null, true], [null, false], [null, false]]]);
+  assert.deepEqual([at([]).projects[0].bring, lies(at([])).filter((x) => x === false)], [null, []]);
+  assert.deepEqual([at(null).projects[0].bring, new Set(lies(at(null)))], [null, new Set([null])], "a SIA that does not say");
+  const asked = (heard) => Object.fromEntries(at([], { heard }).issues.map((i) => [i.key, i.inFolder]));
+  assert.deepEqual(asked(ms("9:25")), { "#1": true, "#2": null, "#3": null, "#4": null }, "SIA was asked before it was finished");
+  assert.deepEqual([asked(ms("9:30") + 999)["#2"], asked(ms("9:30") + 1000)["#2"]], [null, true], "the records have the second of the end, and it can have been its last moment");
+  assert.deepEqual(["#1", "#2", "#3", "#4"].map((key) => [by(s, key).nothing, by(s, key).changedBy]), [[false, "a-0001"], [false, "a-0002"], [true, null], [false, null]], "what a Run without a change did is nowhere to be found");
+  assert.deepEqual(new Set(lies(at([], { about: { folder: null } }))), new Set([null]), "SIA knows no folder of it");
+  assert.deepEqual([at([entry()], { home: { local: false } }).projects[0].bring, new Set(lies(at([], { home: { local: false } })))], [null, new Set([null])], "on GitHub nothing changes in a folder");
+});
+
+test("where SIA cannot tell what is in the person's folder, the project says so and no issue is in it or not in it", () => {
+  const runs = [run(1, "#1", "succeeded", ["land 9:00 9:10"])], bring = [{ name: "my-app", runs: null, branch: null, along: [], stuck: [], leftOut: ["a-0001"], command: "" }];
+  for (const [folder, target] of [["/me/my-app", "/me/my-app"], [null, "local/my-app"]]) {
+    const s = inFolder({ issues: [closed(1)], live: liveOf({ runs }), bring, about: { folder } });
+    assert.deepEqual([s.projects[0].bring, s.projects[0].target, by(s, "#1").inFolder, by(s, "#1").leftOut], [{ changes: null, along: [], stuck: [], branch: null, command: "" }, target, null, false]);
+  }
+});
+
+test("an issue with two Runs that are not in the folder yet stands there once", () => {
+  const s = inFolder({ issues: [closed(1)], live: liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"]), run(2, "#1", "succeeded", ["land 9:20 9:30"])] }), bring: [{ name: "my-app", runs: ["a-0001", "a-0002"], along: [], stuck: [], leftOut: [], command: "" }] });
+  assert.deepEqual(s.projects[0].bring.changes, [{ key: "#1", title: "T1" }]);
+  assert.equal(by(s, "#1").inFolder, false);
+});
+
+test("a change that the records still have at work stands there, and not among the finished ones too", () => {
+  const of = (issues, runs, ids) => inFolder({ issues, live: liveOf({ runs }), bring: [{ name: "my-app", runs: ids, along: [], stuck: [], leftOut: [], command: "" }] }).projects[0].bring.changes.map((c) => c.key);
+  assert.deepEqual(of([closed(1), issue(2)], [run(1, "#1", "succeeded", ["land 9:00 9:10"]), run(2, "#2", "running", ["land 9:20"])], ["a-0001", "a-0002"]), ["#1"]);
+  assert.deepEqual(of([issue(1)], [run(1, "#1", "succeeded", ["land 9:00 9:10"]), run(3, "#1", "running", ["implement 9:20"])], ["a-0001"]), ["#1"], "what an earlier Run of it made waits all the same");
+});
+
+test("a project that was taken off: its issues are its own, none of them starts, and SIA itself has none of them", () => {
+  const s = stateOf({ issues: [issue(1), closed(2), issue(3), issue(4, { labels: [] })], approvals: approve(3), queue: { projects: ["sia"], registered: [] }, home: { places: [], about: {} }, live: liveOf({ runs: [run(2, "#2", "succeeded", ["land 9:00 9:10"])] }), able: ALL });
+  assert.deepEqual(s.projects.map((p) => [p.id, p.connected]), [["sia", true], ["my-app", false]], "the ones that SIA works on come first");
+  const gone = s.projects[1];
+  assert.deepEqual([gone.closed, gone.lines, gone.place, gone.can.filter((m) => ["ask", "later", "connect"].includes(m))], [{ since: null, repo: null, why: null, settledBy: "" }, [], null, []], "SIA takes no issues for it");
+  assert.deepEqual(s.issues.map((i) => [i.key, i.project]).sort(), [["#1", "my-app"], ["#2", "my-app"], ["#3", "my-app"], ["#4", "sia"]]);
+  assert.deepEqual([by(s, "#1").can, by(s, "#4").can], [["dismiss"], ["accept", "dismiss"]]);
+  assert.equal(by(s, "#3").waitsFor, "Waits until the project my-app is connected to SIA");
+});
+
+test("where SIA puts a change that passed every station: into its own copy, for a project that is a folder of the person's", () => {
+  const live = liveOf({ lines: [line({ delivers: "copy" }), line({ agencies: ["sia"], delivers: "version" })], runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"])] }), s = inFolder({ issues: [closed(1)], live, bring: [] });
+  assert.deepEqual(s.projects.map((p) => p.merges), ["copy", "sia"]);
+  const itself = inFolder({ issues: [closed(1, { labels: [] })], live: liveOf({ lines: [line({ agencies: ["sia"], delivers: "version" })], runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"], { agency: "sia" })] }), bring: [] });
+  assert.deepEqual([by(itself, "#1").project, by(itself, "#1").inFolder, by(itself, "#1").log.map((l) => l.text).filter((x) => /copy|Delivered/.test(x))], ["sia", null, ["Delivered."]], "a change of SIA itself goes into no folder");
+  assert.deepEqual(by(s, "#1").log.map((l) => l.text).filter((t) => /copy|Delivered/.test(t)), ["Put the change into its own copy of the project."]);
+  assert.deepEqual(by(stateOf({ issues: [closed(1)], live }), "#1").log.map((l) => l.text).filter((t) => /copy|Delivered/.test(t)), ["Delivered."]);
 });
 
 test("SIA's own goal: its words, the list of what is so once it is reached, and the issues that serve one of these", () => {
@@ -594,8 +678,8 @@ test("what could not be read is said, with since when, and nothing is made up fo
   assert.equal(old.trouble[0].text, "No news of SIA's work has come for a while.", "the page adds since when");
   assert.equal(old.trouble[1].text, "The issues of my-app and SIA itself could not be read: gh does not answer.");
   assert.equal(old.issues.length, 2, "what was read before stays");
-  const own = { folder: "/me/my-app", problem: "The folder is not there any more.", more: 0, trees: [] };
-  assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: "my-app: The folder is not there any more.", since: null }]);
+  const own = { folder: "/me/my-app", problem: "It did not answer in time.", more: 0, trees: [] };
+  assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: "my-app: It did not answer in time.", since: null }]);
 
   const without = stateOf({ live: { ...liveOf(), desk: undefined } });
   assert.deepEqual([without.trouble.map((t) => t.what), without.decided], [["decided"], []]);

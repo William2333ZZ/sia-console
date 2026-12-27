@@ -1,7 +1,8 @@
 // What a page asks of the state, and what a move makes of it (src/work.js). The state is what src/desk.js makes; here only the parts asked for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { after, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, progress, queued, search, since, suggested, working } from "../src/work.js";
+import { short } from "../src/parts.js";
+import { after, askedAgain, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, onceMore, progress, queued, search, since, suggested, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change." }, { id: "review", does: "Reads it." }, { id: "land", does: null }] };
@@ -58,8 +59,17 @@ test("words find projects and issues, and what somebody typed becomes an issue t
   const typed = draft(s, "app", "make lists that can be printed. On paper, please.");
   assert.deepEqual([typed.title, typed.ask, typed.serves], ["Make lists that can be printed", "make lists that can be printed. On paper, please.", "c2"]);
   assert.equal(draft(stateOf(), "app", "x").serves, null, "a goal without conditions");
+  const when = (text) => draft(stateOf(), "app", text).doneWhen.length;
+  assert.deepEqual([when("Milk costs 2."), when("Say it when done when it rains."), when("Milk costs 2.\n\n## Done when\n- It is so."), when("Milk costs 2.\nDone when: it is so.")], [2, 2, 0, 0], "a text says itself when it is done, or gets two lines for that");
   const unknown = stateOf([], { projects: [{ ...s.projects[0], goal: { text: "Lists.", conditions: null } }] });
   assert.deepEqual([goalOf(unknown, "app"), draft(unknown, "app", "x").serves], [{ text: "Lists.", met: null, total: null, conditions: null }, null], "not known is not none");
+});
+
+test("a long text is cut between two characters, and never through the middle of an emoji", () => {
+  const asks = "Please add a small picture to the calendar so that each day shows the mood of i😀 and more of it";
+  assert.equal(draft(stateOf(), "app", asks).title, "Please add a small picture to the calendar so that each day shows the mood of i😀");
+  const name = (title) => nameOf(issue(null, "needs", { label: "", title }));
+  assert.deepEqual([name(`${"x".repeat(39)}😀 and more`), name("😀".repeat(40)), short(`${"x".repeat(79)}😀 and more`)], [`“${"x".repeat(39)}😀…”`, `“${"😀".repeat(40)}”`, `${"x".repeat(79)}😀…`]);
 });
 
 // ---------- after() ----------
@@ -117,4 +127,24 @@ test("a move that did not reach SIA changes nothing and stays with the issue", (
   const m = move("drop", "#1", { phase: "failed", why: "SIA said no.", text: "too big" });
   const s = after(stateOf([issue(1, "queued")]), [m]);
   assert.deepEqual([one(s, "#1").state, one(s, "#1").can, one(s, "#1").move, s.moves], ["queued", ["x"], m, [m]]);
+});
+
+test("an issue once more: its title is the first sentence, its words follow once, and what it is done with stands apart from them", () => {
+  const WHY = "SIA did this once (#4), and that change does not fit my files any more. Do it again, from the project as it is now.", of = (title, ask) => onceMore(issue(4, "done", { title, ask }));
+  assert.deepEqual(of("Bread costs 3", "Bread costs 3. It was 2 before.\n\nDone when:\n- It does what you wrote.\n- A new test proves it."), { text: `Bread costs 3.\n\n${WHY}\n\nIt was 2 before.`, doneWhen: ["It does what you wrote.", "A new test proves it."] });
+  assert.deepEqual(of("Bread costs 3", "Bread costs 3."), { text: `Bread costs 3.\n\n${WHY}`, doneWhen: null });
+  assert.deepEqual(of("Is it open?", "Is it open? The shop says it."), { text: `Is it open?\n\n${WHY}\n\nThe shop says it.`, doneWhen: null });
+  assert.equal(of("Bread costs 3", "bread costs 3! Really.").text, `Bread costs 3.\n\n${WHY}\n\nReally.`);
+  assert.equal(of("Bread", "Breadcrumbs go away.").text, `Bread.\n\n${WHY}\n\nBreadcrumbs go away.`, "a longer word is another one");
+  assert.equal(of("Show the week", "Each week has a number.").text, `Show the week.\n\n${WHY}\n\nEach week has a number.`);
+  const headed = "## Deliverable\nA list.\n\n## Done when\n* It opens.\n\n* It is\n", after = "## Done when\n- It opens.\n\n## Not included\n- Paper.";
+  assert.deepEqual(of("A list", headed), { text: `A list.\n\n${WHY}\n\n## Deliverable\nA list.`, doneWhen: ["It opens.", "It is"] });
+  for (const ask of [after, "Milk.\n\nDone when: it is so.", "Milk.\n\nDone when all of this is so:\n- It opens.", "Milk.\n\nDone when\nit is so."]) assert.deepEqual(of("A list", ask), { text: `A list.\n\n${WHY}\n\n${ask}`, doneWhen: null }, "what is no list at its end stays where it is");
+});
+
+test("which issue asks for one once more: the newest of that project that was not dropped", () => {
+  const first = issue(4, "done"), again = (n, state, over) => issue(n, state, { ask: onceMore(first).text, ...over }), of = (...others) => askedAgain(stateOf([first, ...others]), first)?.key ?? null;
+  assert.deepEqual([of(), of(again(7, "dropped")), of(again(7, "queued", { project: "other" })), of(issue(7, "queued", { ask: "See #4." }))], [null, null, null, null]);
+  assert.deepEqual([of(again(7, "done"), again(9, "suggested")), of(again(9, "dropped"), again(7, "working"))], ["#9", "#7"]);
+  assert.equal(askedAgain(stateOf([issue(44, "done"), again(7, "queued")]), issue(44, "done")), null, "a number that begins alike");
 });

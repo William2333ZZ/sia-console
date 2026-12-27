@@ -1,10 +1,10 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { needsYou, knowsWaits, draft, sawOf, issueOf, standsFor } from "./work.js";
+import { needsYou, knowsWaits, draft, onceMore, sawOf, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
-import { fallback } from "./read-only.js";
+import { stateFrom } from "./state.js";
 import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short } from "./parts.js";
@@ -12,7 +12,7 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard } from "./connect.js";
+import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
 import { onboard } from "./waiting.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -35,10 +35,10 @@ const later = (f, ms) => { const id = setTimeout(f, ms); return () => clearTimeo
 
 let before = 0, since = 0; // when the visit before this one ended, and since when something is new
 const kept = unsentIn(() => sessionStorage, home());
-const store = createStore({ ask: fallback(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
+const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, repositories: null, takeOff: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
@@ -83,10 +83,11 @@ store.on(() => {
 /** The person looks at the page, or no longer does. Coming back after a while is a new visit. */
 function looks() {
   const yes = document.visibilityState === "visible";
-  if (yes) { before = visitBefore(cookieIn(document.cookie, "sia-visit"), Date.now()); since = newSince(before, Date.now()); onScreen.clear(); onScreenNow(); }
+  if (yes) { before = visitBefore(cookieIn(document.cookie, "sia-visit"), Date.now()); since = newSince(before, Date.now()); ui.first = !before; onScreen.clear(); onScreenNow(); }
   store.seen(yes);
 }
 document.addEventListener("visibilitychange", looks);
+addEventListener("focus", () => store.back());
 addEventListener("pagehide", () => { store.flush(); remember(); });
 
 // ---- How much room there is, measured in the person's own text size. So larger text gets the form for less room.
@@ -189,7 +190,7 @@ function draw() {
   if (ui.start && ui.start !== STARTS && (running || (refused && refused !== ui.refusedThen && !ui.start.includes(refused)))) ui.start = null;
   const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
   if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
-  if (moved) ui.wrong = null;
+  if (moved) ui.wrong = ui.brought = null;
   // On a phone the notice of a decision would cover the proof of the next issue. There it stands above it in the page, until the person goes on.
   if (moved && ui.notice && ui.room === "phone") { ui.notice = ui.notice.goes ? { ...ui.notice, goes: false, inside: r.view === "i" } : null; clearTimeout(noticeTimer); tell(); if (ui.notice && !ui.notice.inside) noticeTimer = setTimeout(hush, UNDO_MS); }
   ui.here = r.view === "i" && find(s, r.a) ? r.a : null;
@@ -401,7 +402,7 @@ function undo(id) {
   ui.undos.splice(ui.undos.indexOf(u), 1);
   ui.redos.push(u);
   if (u.form) takeUp(structuredClone(u.form));
-  say(`Undone: ${some?.said ?? u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : some?.more });
+  say(u.form ? `“${u.args.title}” was not sent` : `Undone: ${some?.said ?? u.said}`, { about: u.about.filter((i) => find(s, i.key)), more: u.form ? "Your words are still in Ask for Something." : some?.more });
   goes(u.hash, { instead: !!ui.here && u.hash.startsWith("#/i/") }); // on the way through what waits, Back still leads to where the way began
 }
 function redoLast() {
@@ -463,11 +464,11 @@ const withWords = (name, args = (text) => ({ text })) => (e) => {
   if (text) decide(e, name, { ...args(text, e), wrote: text }); else ($("reply") ?? $("own"))?.focus();
 };
 
-/** On the page of a project that project is meant. Elsewhere nobody knows, so the person chooses it, unless there is only one. */
 /** The project that a wish is for, where that is plain: the one on the page, or the only one of the person's own. */
 const meant = () => { const r = ui.route, can = over.takers(s), own = can.filter((p) => p.id !== SIA_ITSELF), few = own.length ? own : can; return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (few.length === 1 ? few[0].id : ""); };
-/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. */
+/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. A form keeps its project for as long as that is connected. */
 function takeUp(form) {
+  if (!form.line && !over.takers(s).some((p) => p.id === form.project)) form.project = meant();
   ui.asides = ui.asides.filter((f) => f.id !== form.id);
   if (ui.ask && ui.ask.id !== form.id && over.hasWords(ui.ask)) ui.asides.push(ui.ask);
   ui.ask = form;
@@ -579,7 +580,7 @@ const DO = {
   side: () => { if (ui.room === "mac") keep("sia-side", (ui.wide = !ui.wide) ? "shown" : "hidden"); else ui.over = !ui.over; draw(); if (ui.over) document.querySelector(".sidebar a")?.focus(); },
   ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside
     const l = s.lines.find((x) => x.id === e.dataset.line), line = l && { id: l.id, name: l.name };
-    if (!ui.ask || ui.ask.line?.id !== line?.id) newAsk(line && { line, project: SIA_ITSELF }); else ui.ask.project ||= meant();
+    if (ui.ask && ui.ask.line?.id === line?.id && over.hasWords(ui.ask)) takeUp(ui.ask); else newAsk(line && { line, project: SIA_ITSELF });
     openAsk();
   }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
   askOwn: () => { ui.ask.own = !ui.ask.own; drawSheet(); }, asideUse: (e) => { const f = ui.asides.find((x) => x.id === e.dataset.f); if (f) takeUp(f); drawSheet(); }, asideDrop: (e) => { dropForm(e.dataset.f); drawSheet(); },
@@ -612,17 +613,25 @@ const DO = {
   },
   connect: () => { ui.which = ""; ui.connects.set("", next(ui.connect)); if (onGitHub(s)) readRepositories(); open("connect"); },
   connectRepositories: () => { ui.repositories = null; readRepositories(); drawSheet(); toStart($("sheet").querySelector("dialog")); },
-  connectFolder: () => connectFolder(), connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
+  connectFolder: (e) => { // on the page of a project it opens the sheet of that one first
+    const id = e.dataset.name, c = ui.connects.get(id);
+    if (id && isBusy(c)) return connectOf(id, c);
+    if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null, keeps: true });
+    if (!id || s.home?.chooser) connectFolder();
+  }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
-  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite({ ...known(projectOf(id), c?.gave.check || projectOf(id).check || "") }, "check")); },
-  connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), c?.gave.check)); open("connect"); },
+  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite(known(projectOf(id), written(c) || projectOf(id).check || ""), "check")); },
+  connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
+  bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
-const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: over.takers(s).some((p) => p.id === id) ? id : "" }); openAsk(); };
+const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: id }); openAsk(); };
+/** Asks for something once more that SIA made from files that are not like that any more. */
+const askAgain = (i) => { const { text, doneWhen } = onceMore(i); newAsk({ text, given: text, project: i.project, ...(doneWhen && { doneWhen, givenWhen: doneWhen }) }); openAsk(); };
 
 // ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
 // of another. An answer that comes when something else stands there by now is dropped.
@@ -718,6 +727,23 @@ async function readRepositories() {
   const { repositories, error, command } = await answerTo("/api/connect/repositories");
   ui.repositories = { all: repositories ?? [], why: error ?? "", command: command ?? "" };
   if (ui.dialog === "connect") drawSheet();
+}
+/** The clicks about the finished work of a project, each with what SIA is told, and what is so after it, or is not. */
+const BRINGS = {
+  bring: { act: "bring", so: "is in your folder now", not: "is not in your folder", of: "What was finished for" },
+  leaveOut: { act: "leave-out", so: "is left out", not: "is not left out", of: "A change of" },
+  offer: { act: "offer", so: "waits for you again", not: "does not wait for you again", of: "A change of" },
+};
+/** One of them. What SIA says of it stands in the card that has the button, and a notice says it to whoever went on to another page. */
+async function bring({ dataset: { do: act, name, run } }) {
+  const last = ui.brought, { act: does, so, not, of } = BRINGS[act], mine = ui.brought = { name, act, run: run ?? "", going: true, ...(act === "offer" && last?.run === run && last.act === "leaveOut" && { undoes: true, says: last.says }) };
+  draw();
+  const { all = false, brought = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name, act: does, run });
+  await store.seen(true);
+  const why = unsure ? `${error} Whether it ${so} is not known.` : error;
+  if (ui.brought !== mine) return say(`${of} ${name} ${all ? so : not}`, { more: all ? "" : why || "Its page says why once you try again." });
+  ui.brought = { ...mine, going: false, undoes: false, all, brought, says, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
+  draw();
 }
 /** Takes a project off SIA. Its page is gone then, so the list of the others stands behind what SIA said. */
 async function takeOff() {

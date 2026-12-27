@@ -145,9 +145,8 @@ class LocalHome(ExportCase):
         self.assertEqual([r["state"] for r in d["runs"] if r["id"] == a], ["running"])
         self.assertEqual([s for s in d["seats"][0]["segments"] if s["end"] <= s["start"]], [])
 
-    def test_the_run_says_it_was_merged(self):
-        self.assertEqual(self.runs["a-0001"]["link"], "Merged")
-        self.assertIsNone(self.runs["a-0002"]["link"])
+    def test_a_change_in_sias_own_copy_has_no_address_and_is_not_said_to_be_anywhere_else(self):
+        self.assertEqual([self.runs[a]["link"] for a in ("a-0001", "a-0002")], [None, None])
 
     def test_open_orders_nobody_approved_are_listed(self):
         home = self.home(config=self.cfg, events=LOCAL_EVENTS)
@@ -254,7 +253,8 @@ class OrderRecords(ExportCase):
         def result(**pause):
             return self.build(events=[{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 One"},
                                       {"time": T(12, 11), "event": "attempt_paused", "attempt": "a-0001", "status": "stopped", "reason": "x", **pause}])["runs"][0]["result"]
-        self.assertEqual(result(stop_kind="person"), "You stopped it. What was changed so far is kept.")
+        for kind in ("person", "guard"):
+            self.assertEqual(result(stop_kind=kind), "You stopped it. What was changed so far is kept.")
         self.assertEqual(result(stop_kind="crash"), "Stopped: x")
 
     def test_a_stopped_run_that_was_told_to_go_on_waits_for_no_person(self):

@@ -29,7 +29,7 @@ test("the Chinese check sees Han characters and full-width punctuation, and pass
 
 test("no Chinese in src/, server/, index.html or package.json", () => {
   const files = SCANNED.flatMap((p) => (p.includes(".") ? [p] : filesUnder(p)));
-  assert.ok(files.includes("src/views.js") && files.includes("server/main.js"), "the scan found the source files");
+  assert.ok(files.includes("src/views.js") && files.includes("server/main.py"), "the scan found the source files");
   const found = files.flatMap((f) => chineseLines(readFileSync(join(root, f), "utf8")).map((hit) => `${f}:${hit.line}  ${hit.text}`));
   assert.deepEqual(found, [], "interface text is English");
 });

@@ -161,10 +161,10 @@ function resultOf(run, notes) {
   return { ...said, says: said.says ?? (run.noDelivery ? orNull(run.result) : null), notice: null, look: null, link: run.link };
 }
 
-const lastWords = (run) => (run.state !== "succeeded" ? run.result || run.stateLabel : run.noDelivery ? NO_DELIVERY[run.noDelivery].run : run.toMerge ? `Left ${run.toMerge.name} to you to merge.` : "Delivered.");
+const lastWords = (run, copy) => (run.state !== "succeeded" ? run.result || run.stateLabel : run.noDelivery ? NO_DELIVERY[run.noDelivery].run : run.toMerge ? `Left ${run.toMerge.name} to you to merge.` : copy ? "Put the change into its own copy of the project." : "Delivered.");
 
 /** What is recorded of it, in the order it happened. `who` is null for what happened at a station, and where nobody wrote down who it was. */
-function logOf({ issue, state, from, runs, need, line, reviews }) {
+function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
   const out = [];
   const add = (at, who, text, kind) => at !== null && out.push({ at, who, text, kind });
   const came = from.who === "you" ? "Asked for this." : from.why ?? "Suggested this.";
@@ -175,7 +175,7 @@ function logOf({ issue, state, from, runs, need, line, reviews }) {
       const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
       add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
-    if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r), "state");
+    if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copy), "state");
     if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
   }
   if (need?.item) add(need.asked, "sia", need.text, "question");
@@ -188,9 +188,9 @@ const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carri
 /**
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined. Of the whole: `runs` by id,
  * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`,
- * nameOf(order), an Order with its title, and `off`: SIA takes no issues for the project now.
+ * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, out } of desk(), or null.
  */
-export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf, off }) {
+export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf, off, copy }) {
   const { stands } = issue;
   const run = runs.get(issue.run?.id) ?? null;
   const [state, unsure] = stateOf(issue, run, item);
@@ -209,6 +209,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
   const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
   const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
+  const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
@@ -227,7 +228,7 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     digest: issue.digest ?? null,
     partWay,
     need,
-    waitsFor: item ? null : off && state === "queued" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
+    waitsFor: item ? null : off && state === "queued" && stands.why !== "project" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
     unsure,
     from,
     ask: issue.body,
@@ -244,10 +245,14 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
     first: toMs(issue.first),
     tries,
     ...filesOf(issue, run, look),
-    changedBy: need?.pull || (state === "done" && !run?.noDelivery) ? issue.run?.id ?? null : null,
+    changedBy,
+    // The records have the whole second in which a Run ended. What SIA said before that second was over says nothing of its change.
+    inFolder: !copy?.left || !changedBy || leftOut ? null : copy.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= copy.heard || null,
+    leftOut,
+    nothing,
     review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
-    log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews }),
+    log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews, copy }),
   };
 }
 

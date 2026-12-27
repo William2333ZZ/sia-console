@@ -31,7 +31,7 @@ const EMPTY = {
 };
 
 /**
- * Returns { state, act, seen, flush, forget, on }. `ask(url, { body, waits, keepalive })` is door().ask of src/key.js, `now()` the time in
+ * Returns { state, act, seen, back, flush, forget, on }. `ask(url, { body, waits, keepalive })` is door().ask of src/key.js, `now()` the time in
  * ms, `later(f, ms)` calls f then and returns what cancels that. `visit()` is when the person looked last, in ms. `kept` is `state.moves` of
  * the page before this one, and `arrived(move)` hears of each move that SIA has.
  *
@@ -46,12 +46,12 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   const state = {};
   const listeners = new Set();
   let base = EMPTY;
-  let tag = null;
   let asOf = null;
   let lost = null; // why the last read failed
   let moves = kept.map((m) => (["failed", "sent"].includes(m.phase) ? m : { ...m, phase: "sending", left: true }));
   let lastId = Math.max(0, ...moves.map((m) => m.id));
   let isSeen = false;
+  let cameBack = true; // since the last read: a page that was only just loaded is one that the person came to, also when they load it again
   let sending = false;
   let reading = null;
   let readAgain = false;
@@ -74,13 +74,12 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   // ---------- reading ----------
 
   async function read() {
-    const unheard = moves.filter(isUnheard).map((m) => m.sentAs);
-    const heard = await hear("/api/desk", { body: { visit: visit(), have: tag, ...(unheard.length && { moves: unheard }) }, waits: true });
+    const unheard = moves.filter(isUnheard).map((m) => m.sentAs), back = cameBack;
+    cameBack = false;
+    const heard = await hear("/api/desk", { body: { visit: visit(), ...(back && { back }), ...(unheard.length && { moves: unheard }) }, waits: true });
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
     const { became = {}, endsUnused: ends = false, ...said } = heard.said;
-    endsUnused = ends;
-    if (said.same) base = { ...base, now: said.now, here: said.here };
-    else ({ tag, ...base } = said);
+    [base, endsUnused] = [said, ends];
     [asOf, lost] = [now(), null];
     for (const name of unheard) learn(name, became[name]);
     settle();
@@ -136,6 +135,12 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   function seen(yes) {
     isSeen = yes;
     if (yes) return look();
+  }
+
+  /** The person comes back to the page, from a terminal perhaps, where they did what it named. So the server looks anew, without its rest. */
+  function back() {
+    cameBack = true;
+    if (isSeen) look();
   }
 
   // ---------- sending ----------
@@ -230,5 +235,5 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   }
 
   draw();
-  return { state, act, seen, flush, forget, on: (f) => (listeners.add(f), () => listeners.delete(f)) };
+  return { state, act, seen, back, flush, forget, on: (f) => (listeners.add(f), () => listeners.delete(f)) };
 }

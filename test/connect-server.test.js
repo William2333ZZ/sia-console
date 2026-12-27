@@ -1,13 +1,11 @@
 // What the server does when a person connects a project on the page. `sia`, `gh` and the window for choosing a folder are stand-ins.
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
-import { homedir } from "node:os";
 import { join } from "node:path";
-import { folderChooser } from "../server/chooser.js";
-import { request } from "./request.js";
-import { CHOOSERS, chooser, put, start, tempDir } from "./start.js";
+import { request, stateOn } from "./request.js";
+import { chooser, put, start, tempDir } from "./start.js";
 
 const BIN = tempDir("sia-fakes-");
 for (const name of ["gh", "sia"]) {
@@ -39,7 +37,7 @@ async function boot({ config = { github: { kind: "local" }, projects: {} }, sett
     const r = await request(s.port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
     return { status: r.status, ...r.json() };
   };
-  return { ...s, post: (what, body = {}) => ask(`/api/connect${what && `/${what}`}`, body), desk: () => ask("/api/desk", {}), projects: () => JSON.parse(readFileSync(join(s.home, "kernel/config.json"), "utf8")).projects };
+  return { ...s, post: (what, body = {}) => ask(`/api/connect${what && `/${what}`}`, body), desk: () => stateOn(s.port), projects: () => JSON.parse(readFileSync(join(s.home, "kernel/config.json"), "utf8")).projects };
 }
 const soon = async (is) => { for (const end = Date.now() + 5000; !is(); await new Promise((ok) => setTimeout(ok, 10))) assert.ok(Date.now() < end, "it did not come to that"); };
 
@@ -95,8 +93,9 @@ test("only a whole path is a target, no word can pose as an option, and nothing 
 });
 
 test("a path that begins with ~/ is in the person's own folder, and SIA gets all of it", async () => {
-  await (await boot()).post("look", { ...GIVEN, target: "~/My App" });
-  assert.equal(asked()[0][1], join(homedir(), "My App"));
+  const s = await boot();
+  await s.post("look", { ...GIVEN, target: "~/My App" });
+  assert.equal(asked()[0][1], join(s.root, "My App"));
 });
 
 test("where the issues are on GitHub only owner/name is a project", async () => {
@@ -166,7 +165,7 @@ test("SIA looks at one project at a time, and an answer to a question does not w
   const s = await boot(), both = Promise.all([s.post("look", { target: "/p/a", check: "x" }), s.post("look", { target: "/p/b", check: "x" })]);
   await soon(() => asked().length === 1);
   const paused = await request(s.port, { method: "POST", path: "/api/pause", body: { paused: true }, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
-  assert.deepEqual([paused.status, asked().map((a) => a[1])], [200, ["/p/a"]]);
+  assert.deepEqual([paused.status, asked().length], [200, 1], "either of the two can come first");
   assert.deepEqual((await both).map((r) => r.said.name), ["a", "b"]);
 });
 
@@ -185,7 +184,7 @@ test("the tests of a connected project are tried once, and what came of it is sa
   assert.deepEqual(await go("Traceback"), [502, undefined, undefined, "Traceback."]);
 });
 
-test("what SIA found stands in the state for every page, and goes when a try passes", async () => {
+test("what SIA found stands in the state for every page, and that they passed once a try did", async () => {
   sia({ tries: { make: { passed: false, says: "It did not pass: exit code 1." } } });
   const s = await boot({ config: CONNECTED });
   assert.deepEqual(await testsOf(s), {}, "SIA says nothing of its tests, so neither does the page");
@@ -193,7 +192,7 @@ test("what SIA found stands in the state for every page, and goes when a try pas
   assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "It did not pass: exit code 1.", notes: [] }, "at once, and not at the next round");
   sia({});
   await s.post("try", { name: "my-app" });
-  assert.deepEqual(await testsOf(s), {});
+  assert.deepEqual(await testsOf(s), { trying: false, passed: true, says: "", notes: [] });
 });
 
 test("SIA tries the tests right after it connected a project, whether or not a page still waits for that", async () => {
@@ -215,6 +214,21 @@ test("two pages that try at once get the answer of one try, and a long one is to
   let end;
   do end = await s.post("try", { name: "my-app", goesOn: true }); while (end.goesOn);
   assert.deepEqual([end, asked()], [{ status: 200, passed: false, says: "No rule.", notes: [] }, [["try", "my-app", "--json"]]]);
+});
+
+test("a server that is told to end does so in the middle of a try, and leaves no program behind that would go on for an hour", async () => {
+  const dir = tempDir(), bin = put(join(dir, "sia"), `#!/bin/sh\necho "$4 $$" >> "${dir}/began"\nexec "${join(BIN, "sia")}" "$@"\n`), running = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  chmodSync(bin, 0o755);
+  const tried = () => (existsSync(join(dir, "began")) ? readFileSync(join(dir, "began"), "utf8").trim().split("\n").map((l) => l.split(" ")).filter(([what]) => what === "try").map(([, pid]) => Number(pid)) : []);
+  sia({ tries: { make: { passed: true, takes: 60_000 } } });
+  const s = await boot({ config: CONNECTED, settings: { siaBin: bin } });
+  s.post("try", { name: "my-app" }).catch(() => {});
+  await soon(() => asked().length === 1);
+  const [pid] = tried(), at = Date.now();
+  assert.ok(running(pid));
+  await s.close();
+  assert.deepEqual([tried(), running(pid)], [[pid], false]);
+  assert.ok(Date.now() - at < 5000, "`sia open` ends it for good after so long");
 });
 
 test("only a project of the home is tried, and an older SIA is not asked for it", async () => {
@@ -256,6 +270,55 @@ test("the state says what a project was connected from and the command that test
   assert.deepEqual(await of({ check: ["sh", "-c", "npm test &> log"] }), ["local/my-app", "sh -c 'npm test &> log'"], "so does this, which a plain sh takes for & and >");
   assert.deepEqual(await of({ repo: "me/my-app" }), [null, null]);
   assert.deepEqual(await of({ repo: "ann/my-app", check: ["make"], folder: FOLDER }, { github: { kind: "gh", repo: "ann/orders" } }), ["ann/my-app", "make"]);
+});
+
+test("finished work comes into the person's folder with one request, and the state says then that nothing is left to bring in", async () => {
+  sia({ bring: { "my-app": { runs: ["a-0001", "a-0003"] } } });
+  const s = await boot({ config: CONNECTED }), left = async () => (await s.desk()).projects.find((p) => p.id === "my-app").bring?.changes.length ?? 0;
+  assert.equal(await left(), 2);
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: true, says: `#1 and #3 are in ${FOLDER} now.` });
+  assert.deepEqual([asked(), await left()], [[["bring", "my-app", "--json"]], 0]);
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: false, says: `There is nothing to bring in: no finished work waits for ${FOLDER}.` });
+});
+
+test("one change is left out with one request, and offered again with another one, and neither brings anything in", async () => {
+  sia({ bring: { "my-app": { runs: ["a-0003"], along: ["a-0004"], stuck: [{ run: "a-0001", files: ["src/list.js"] }], branch: "main" } } });
+  const s = await boot({ config: CONNECTED }), stands = async () => { const { changes, along, stuck, branch } = (await s.desk()).projects.find((p) => p.id === "my-app").bring; return [changes.length, along.length, stuck.map((x) => [x.run, x.files]), branch]; };
+  assert.deepEqual(await stands(), [1, 1, [["a-0001", ["src/list.js"]]], "main"]);
+  for (const act of ["leave-out", "offer"]) for (const run of [undefined, "", "1", "#1", "--json", "a-0001 a-0003", ["a-0001"], 1]) assert.deepEqual(await s.post("bring", { name: "my-app", act, run }), { status: 400, error: "SIA has no change of this name." }, `${act} ${run}`);
+  for (const more of [{ act: "remove" }, { act: "remove", run: "a-0001" }, { act: ["bring"] }, { run: "a-0001" }]) assert.equal((await s.post("bring", { name: "my-app", ...more })).status, 400, JSON.stringify(more));
+  assert.deepEqual(asked(), []);
+  assert.deepEqual(await s.post("bring", { name: "my-app", act: "leave-out", run: "a-0001" }), { status: 200, all: true, brought: false, says: "#1 is left out. SIA does not offer it any more." });
+  assert.deepEqual([asked(), await stands()], [[["leave-out", "my-app", "a-0001", "--json"]], [1, 1, [], "main"]]);
+  assert.deepEqual(await s.post("bring", { name: "my-app", act: "offer", run: "a-0001" }), { status: 200, all: false, brought: false, says: "" }, "it does not fit yet");
+  assert.deepEqual([asked().at(-1), await stands()], [["offer", "my-app", "a-0001", "--json"], [1, 1, [["a-0001", ["src/list.js"]]], "main"]]);
+});
+
+test("after a request about a project the page's server looks at the folders again at once, and not after their rest", async () => {
+  const folder = join(tempDir(), "app"), s = await boot({ config: { ...CONNECTED, projects: { "my-app": { ...CONNECTED.projects["my-app"], folder } } } });
+  const says = async (gone) => { for (const end = Date.now() + 8000; (await s.desk()).projects.find((p) => p.id === "my-app").folderGone !== gone; await new Promise((ok) => setTimeout(ok, 100))) assert.ok(Date.now() < end, `not ${gone}`); };
+  await says(true);
+  mkdirSync(folder);
+  await s.post("try", { name: "my-app" });
+  await says(false);
+});
+
+test("why it cannot come in is said in SIA's words, an older SIA is told apart, and what is not known is not called a failure", async () => {
+  const no = "Your folder has changes that you did not commit. Commit them first:\n    git -C '/Users/ann/My App' commit -a";
+  sia({ bring: { "my-app": { runs: ["a-0001"], no } } });
+  const s = await boot({ config: CONNECTED, more: { waitMs: 1500 } }), bring = () => s.post("bring", { name: "my-app" });
+  assert.deepEqual(await bring(), { status: 200, all: false, brought: false, says: no });
+  sia({ oldBring: true });
+  assert.deepEqual(await bring(), { status: 409, error: "This SIA is too old to bring finished work into your folder from this page. Nothing was changed." });
+  sia({ fail: { project: "Traceback\nOSError: broken" } });
+  assert.deepEqual(await bring(), { status: 502, error: "OSError: broken.", unsure: true });
+  sia({ delayMs: { project: 3000 } });
+  assert.deepEqual(await bring(), { status: 504, error: "SIA did not answer in time.", unsure: true });
+  sia({ bring: { "my-app": { runs: ["a-0001"], no } }, stays: 3000 });
+  assert.deepEqual(await bring(), { status: 504, error: "SIA did not answer in time.", unsure: true }, "also when it said something and did not end");
+  const before = asked().length;
+  for (const name of [undefined, "", "sia", "other", "--help", ["my-app"]]) assert.equal((await s.post("bring", { name })).status, 409, String(name));
+  assert.equal(asked().length, before);
 });
 
 test("a project is taken off SIA by its name, and SIA's sentence comes back", async () => {
@@ -329,27 +392,6 @@ test("a window that still stands open closes with the server", async () => {
   assert.ok(running(pid));
   await s.close();
   await soon(() => !running(pid));
-});
-
-test("on Linux the window is the one of zenity, else of kdialog, and there is none without a screen", async () => {
-  const of = (names, screen = { DISPLAY: ":7", SECRET: "x" }) => {
-    const bin = tempDir("sia-linux-");
-    for (const name of names) { copyFileSync(new URL("./fakes/chooser.cjs", import.meta.url), join(bin, name)); chmodSync(join(bin, name), 0o755); }
-    put(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
-    chmodSync(join(bin, "node"), 0o755);
-    const c = folderChooser({ env: { PATH: `${bin}:/bin`, HOME: "/home/ann" }, screen, platform: "linux" });
-    return { ...c, does: (script) => put(join(bin, "chooser-script.json"), script), calls: () => readFileSync(join(bin, "chooser-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) };
-  };
-  assert.deepEqual([of([]).can(), of(CHOOSERS, {}).can(), of(CHOOSERS, { WAYLAND_DISPLAY: "w" }).can()], [false, false, true]);
-  const both = of(["zenity", "kdialog"]), one = of(["kdialog"]);
-  both.does({ path: "/home/ann/app" });
-  assert.deepEqual(await both.choose(), { status: 200, path: "/home/ann/app" });
-  assert.deepEqual(both.calls().map(({ name, argv, display }) => [name, argv, display]), [["zenity", ["--file-selection", "--directory", "--title=Choose the folder of your project"], ":7"]]);
-  one.does({ cancel: true });
-  assert.deepEqual(await one.choose(), { status: 200, path: null });
-  assert.deepEqual([one.calls()[0].name, one.calls()[0].argv.slice(-2), one.can()], ["kdialog", ["--getexistingdirectory", "/home/ann"], true]);
-  one.does({ fails: "cannot open display: :7" });
-  assert.deepEqual([(await one.choose()).status, one.can()], [502, false]);
 });
 
 test("the person's repositories come newest first: one that SIA works on says so, and the one with SIA's own issues is left out", async () => {

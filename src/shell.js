@@ -1,7 +1,7 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
-import { esc, inline, link, find, project, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
+import { esc, inline, link, find, project, connected, chooseFolder, hasFolderCard, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
 import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
@@ -28,7 +28,7 @@ function sidebar(s, ui) {
   const r = ui.route, row = (hash, label, sym, on, end = "") => `<a href="${hash}" ${on ? `aria-current="page"` : ""}>${icon(sym)}<span>${label}</span>${end}</a>`;
   return `<aside class="sidebar" id="sidebar" data-scroll aria-label="Sidebar"><button type="button" class="brand" data-do="app" data-anchor="app" aria-haspopup="menu" aria-label="SIA, menu"><span class="name">SIA</span>${icon("pick")}</button>
     <nav aria-label="Main">${row("#/", "Today", "today", r.view === "", badge(needsYou(s).length, "wait for you"))}${row("#/next", "Up Next", "next", r.view === "next", queued(s).length ? `<small>${queued(s).length}</small>` : "")}${row("#/lines", "Lines", "lines", isHere(r, "lines"))}</nav>
-    <nav aria-label="Projects"><h2>Projects</h2>${row("#/projects", "All Projects", "projects", r.view === "projects")}${s.projects.map((p) => `<a data-key="${esc(p.id)}" class="sub" href="#/p/${esc(p.id)}" ${r.view === "p" && r.a === p.id ? `aria-current="page"` : ""}><span>${esc(p.name)}</span>${badge(needsYou(s, p.id).length, "wait for you")}</a>`).join("")}</nav></aside>`;
+    <nav aria-label="Projects"><h2>Projects</h2>${row("#/projects", "All Projects", "projects", r.view === "projects")}${connected(s).map((p) => `<a data-key="${esc(p.id)}" class="sub" href="#/p/${esc(p.id)}" ${r.view === "p" && r.a === p.id ? `aria-current="page"` : ""}><span>${esc(p.name)}</span>${badge(needsYou(s, p.id).length, "wait for you")}</a>`).join("")}</nav></aside>`;
 }
 
 const DID = { answer: "Your answer", accept: "Your yes", retry: "Your yes", dismiss: "Your no", drop: "Your no", hold: "Your stop", restore: "Your change", first: "Your change", ask: "What you asked for", pause: "The pause", unpause: "The end of the pause" };
@@ -62,11 +62,13 @@ function heldBack(s, goOn) {
     : h.kind === "failures" && !s.settings.paused ? one(`part${k}`, "queued", `<b>SIA paused a part of its work.</b> ${inline(sentence(h.why))} The rest goes on.`, goOn) : "").join("");
 }
 const MOST = 2;
+/** The person's folder of a project is not there any more. */
+const isGone = (s, t) => t.what === "folders" && project(s, t.project)?.folderGone === true;
 export function banners(s, ui) {
   const { stopped, paused, running } = s.settings, has = s.projects.length > 0;
   const off = running === false && has;
   const setup = has ? s.home?.setup : null, goOn = mayAny(s, "unpause") ? button("Start Again", "pause", { key: "P", tip: "Start new work again", data: `data-to="unpause"` }) : "";
-  const trouble = s.trouble.filter((t) => has || !["settings", "server"].includes(t.what)).map((t, k) => one(`trouble${k}`, t.soon ? "queued" : "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.again(t)}` : ""}`));
+  const trouble = s.trouble.filter((t) => (has || !["settings", "server"].includes(t.what)) && !(isGone(s, t) && hasFolderCard(s, ui, project(s, t.project)))).map((t, k) => one(`trouble${k}`, t.soon ? "queued" : "failed", `<b>${inline(t.text)}</b>${t.since ? ` What you see is from ${when(s, t.since)}.` : ""}${t.what === "server" ? ` ${views.again(t)}` : ""}`, isGone(s, t) ? chooseFolder(project(s, t.project)) : ""));
   const still = off ? "Nothing new starts." : "What is in work goes on, and nothing new starts.";
   return [
     ...s.moves.filter((m) => ["failed", "unsure"].includes(m.phase)).map((m) => moveBanner(s, ui, m)),

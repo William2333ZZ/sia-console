@@ -1,0 +1,99 @@
+"""What the page makes its state of (src/state.js): the parts, each as it was read. It answers at once with what is known by now, and only the first
+answer waits a moment. The parts:
+  home              what the home's settings say, with the queues of its issues, and what this page can have its SIA do
+  live              SIA's records (records.py)
+  issues:<queue>    the issues of one queue, as GitHub or the home itself has them
+  approvals:<queue> SIA's approvals there
+  inbox             what waits for the person
+  pulls             what became of the pull requests that SIA left to them
+  folders:<project> the last look at its worktrees
+  doing             what SIA says of now: what goes on, the projects of which it takes no issues, the tests to pass, and its programs without new work"""
+import os
+
+from server.files import UNREADABLE, read_file
+from server.inbox import read_inbox
+from server.source import Heard, Source
+
+INBOX_REST = 10
+FIRST = 3  # seconds that the first answer waits for what SIA says of its projects: a card on top that comes later pushes away what a person is about to click
+NO_SIA = Heard(error="The console does not know where SIA's own program is, so it cannot read the inbox.")
+
+
+def _pause(home):
+    """The person's own pause, { since, why }, while it lasts. The file being there is the pause, whatever is in it."""
+    try:
+        said = read_file(os.path.join(home, "kernel/state/paused.json"))
+    except FileNotFoundError:
+        return None
+    except UNREADABLE:
+        said = None
+    said = said if isinstance(said, dict) else {}
+    return {"since": said.get("since"), "why": said.get("why") or None}
+
+
+class Desk:
+    """Any thread may ask."""
+
+    def __init__(self, *, records, issues, orders, folders, doing, may_approve, inbox=None, first=FIRST):
+        self._records, self._issues, self._orders, self._folders, self._doing, self._may_approve, self._first = records, issues, orders, folders, doing, may_approve, first
+        self._inbox = inbox or Source(rest=INBOX_REST)
+        self._waited = False
+
+    def start(self, known):
+        """Asks what goes on before a page does."""
+        self._doing.look(known.sia)
+
+    def sooner(self):
+        """Something was just done, so everything that could show it is asked without the rest."""
+        self._inbox.sooner()
+        self._issues.sooner()
+
+    def back(self, known):
+        """The person comes back to the page, from a terminal perhaps, where they did what it named. So the next answer waits for what this computer
+        says now. GitHub keeps its rest: people come back often, and it counts the questions."""
+        for source in (self._inbox, self._doing, self._folders):
+            source.sooner()
+        self._doing.look(known.sia)
+        self._waited = False
+
+    def _able(self, known):
+        return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "approve": self._may_approve, "connect": True} if known.sia else {"ask": True}
+
+    def _waits(self, known):
+        """The inbox after the question that is under way: what a person has just answered must not show again."""
+        return self._inbox.wait() if known.sia else NO_SIA
+
+    def parts(self, known, *, chooser, trying):
+        """Each part by its name, as a Heard. `chooser`: whether this computer has a window for choosing a folder. `trying`: the projects whose tests
+        are tried now."""
+        home = known.home
+        about = {**{k: home[k] for k in ("error", "local", "about", "queues")}, "places": known.places, "goalRepo": known.goal_repo, "command": known.typed, "setup": known.setup, "chooser": chooser, "trying": trying}
+        if home["error"]:
+            return {"home": Heard({**about, "able": self._able(known), "pause": None})}
+        if known.sia:
+            self._inbox.look(lambda: read_inbox(known.sia))
+        if not self._waited:
+            self._doing.wait(self._first)
+            self._waited = True
+        able, inbox, live = self._able(known), self._waits(known), self._records.heard()
+        folders = self._folders.look([p for q in home["queues"] for p in q["projects"]], live.value)
+        return {
+            "home": Heard({**about, "able": able, "pause": _pause(home["dir"])}),
+            "live": live,
+            **{f"issues:{q['name']}": self._issues.of(q) for q in home["queues"]},
+            **{f"approvals:{q['name']}": self._issues.approvals(q) for q in home["queues"]},
+            "inbox": inbox,
+            "pulls": self._issues.pulls(live.value),
+            **{f"folders:{name}": heard for name, heard in folders.items()},
+            "doing": self._doing.look(known.sia, live.value),
+        }
+
+
+def told(parts, have):
+    """The parts for a page that has some of them already, `have` being their tags by name: each with its tag and its time, and with its `value` and
+    its `error` only when they are not what the page has. A part that is not here is there no more."""
+    def one(name, heard):
+        at = round(heard.at * 1000) if isinstance(heard.at, float) else heard.at
+        return {"tag": heard.tag, "at": at, **({} if have.get(name) == heard.tag else {"value": heard.value, "error": heard.error})}
+
+    return {name: one(name, heard) for name, heard in parts.items()}

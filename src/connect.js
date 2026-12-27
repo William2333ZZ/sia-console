@@ -10,14 +10,19 @@ export const onGitHub = (s) => s.home?.local === false;
 /** The project that somebody means with this: a folder as it stands there, and a repository as owner/name, also from its address. */
 const meant = (text, t = text.trim()) => (isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
 
-/** The start with a project, or with none yet. What was answered for another one does not come along. */
-export const begin = (target = "") => ({ of: "", target, gave: { name: "", check: "", same: false }, keeps: false, at: "choose", said: null, tried: null, fresh: false });
+/** The start with a project, or with none yet. `no` is what SIA refused of `gave`. What was answered for another one does not come along. */
+export const begin = (target = "") => ({ of: "", target, gave: { name: "", check: "", same: false }, keeps: false, no: "", at: "choose", said: null, tried: null, fresh: false });
 /** The start with a project that SIA works on, as the state has it. `check` is what the person wrote for it as another command. */
 export const known = ({ id, target, repo }, check = "") => ({ ...begin(target ?? ""), of: id, gave: { name: id, check, same: false }, said: { name: id, repo: repo ?? "", connected: true, steps: [], needs: "", says: "", command: "" } });
 /** What the server is asked with. `keeps`: without the command that the person wrote, so SIA keeps the one that it has. */
 export const given = ({ target, gave, keeps }) => ({ target: meant(target), name: gave.name.trim(), check: keeps ? "" : gave.check.trim(), same: gave.same });
+/** What SIA asks for where a folder is another project than the named one, has no commit, or parted from SIA's copy. Of a project that SIA works on, the question is then which folder is its own. */
+const WHICH = ["name", "commit", "same"];
 /** SIA said this: it asks for something, or refuses what it was given for that, or says why not and the person chooses again, or it has a plan. */
-export const heard = (c, said) => ({ ...c, at: said.needs ? (c.gave[said.needs] ? "refuses" : "asks") : said.says ? "choose" : "plan", said });
+export const heard = (c, said) => {
+  const at = said.needs && !(c.of && WHICH.includes(said.needs)) ? (c.gave[said.needs] ? "refuses" : "asks") : said.needs || said.says ? "choose" : "plan";
+  return { ...c, at, said, no: at === "refuses" ? c.gave[said.needs] : c.no };
+};
 /** SIA said nothing, and this is why. */
 export const unheard = (c, says) => heard(c, { name: "", repo: "", connected: false, steps: [], needs: "", says });
 /** From a plan, a refusal or a try to a field, with what the person wrote in it. */
@@ -26,14 +31,21 @@ export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", said: { 
 export const another = (c) => ({ ...c, said: { ...c.said, needs: "name" } });
 /** Whether SIA works on it already, so that there is nothing to do. */
 export const isDone = ({ said }) => Boolean(said?.connected) && !said.steps.some((x) => x.change);
-/** Where the next one begins. What was written or answered for one that is not connected yet comes back, and what the page can do no more for is over. */
-export const next = (c) => (!c || (c.at === "plan" && isDone(c)) ? begin() : c.said?.needs === "terminal" ? begin(c.target) : c);
 /** Whether the page waits for SIA there, and what stands in it is not the person's to change. */
 export const isBusy = (c) => ["looks", "connects"].includes(c?.at) || (c?.at === "tries" && !c.tried);
+/** Whether the person wrote something there that SIA did not refuse: a path or a command that it does not have yet, or what its plan is made with. */
+const wrote = ({ at, target, gave, said, no }) => Boolean({ choose: !said && target, asks: gave[said?.needs], refuses: gave[said?.needs] !== no, plan: !isDone({ said }) && (gave.name || gave.check) }[at]);
+/** Where connecting a project begins: anew, and where the page waits for SIA or something of the person's stands, there. */
+export const next = (c) => (c && (isBusy(c) || wrote(c)) ? c : begin());
 /** Whether something of the person's stands there: a command that they write, or a question that they answer. */
-export const isOpen = (c) => isBusy(c) || ["asks", "refuses"].includes(c?.at) || (c?.at === "plan" && !isDone(c));
+export const isOpen = (c) => isBusy(c) || c?.at === "asks" || (c?.at === "refuses" && wrote(c)) || (c?.at === "plan" && !isDone(c));
+/** The command that the person wrote for a project and SIA does not have. "" else, also where it refused that one: then the one in force is the start again. */
+export const written = (c) => (!c || c.gave.check === c.no ? "" : c.gave.check);
 /** Whether SIA takes up issues for the repository that this is about. It does not while everyone can read there and nobody said that they may. */
 export const takes = (s, c) => s.projects.some((p) => !p.closed && p.target?.toLowerCase() === given(c).target.toLowerCase());
+
+/** Whether another folder can be what a project that SIA works on lacks: the one that SIA knows is gone, or it knows none. */
+const lacksFolder = (s, c) => !onGitHub(s) && (!isFolder(c.target) || s.projects.find((p) => p.id === c.of)?.folderGone === true);
 
 const MOST = 30;
 const other = (c) => (c.of ? "" : button("Choose Another", "connectOther"));
@@ -45,6 +57,17 @@ const field = (name, value, label, like, { why = "", refused = false, told = fal
 };
 const waits = (text, more = "") => `<div class="writes"><p class="note">${icon("working")} ${text}</p>${more && `<p class="note">${more}</p>`}</div>`;
 const refused = ({ said }) => (said?.says ? `<p class="wrong" id="connectsays" role="alert">${icon("failed")}<span>${inline(said.says)}</span></p>` : "");
+const says = (c) => (c.said.says ? `<p id="connectsays">${inline(c.said.says)}</p>` : "");
+/** Whether it is the same project, which only the person knows. */
+const isSame = ({ of }) => `<div class="choices"><button type="button" class="choice no" data-do="connectSame"><b>It Is the Same Project</b></button>${of ? "" : `<button type="button" class="choice no" data-do="connectAnother"><b>It Is Another Project</b><small>Then it needs a name of its own.</small></button>`}</div>`;
+/** Why SIA does not take this for the folder of a project that it works on. How to make a new project of it is not said here. */
+function notIts(c) {
+  const { of, said } = c;
+  if (!WHICH.includes(said?.needs)) return refused(c);
+  if (said.needs === "same") return `${says(c)}${isSame(c)}`;
+  const why = said.needs === "commit" ? `SIA’s copy of ${of} has commits, and this folder has none.` : said.says;
+  return refused({ said: { says: `This is not the folder of ${of}, as far as SIA can see. ${why}` } });
+}
 /** Which project this is about: its name, and where it is. */
 function which({ of, target, said }) {
   const name = of || said?.name || target.split("/").filter(Boolean).at(-1), at = isFolder(target) ? target : isOwn(target) ? "" : said?.repo || target;
@@ -71,10 +94,12 @@ function repositories(s, ui, { target }) {
 
 /** Which project it is. Of one that SIA works on only its folder can be another one. */
 function choose(s, ui, c) {
-  const { target, said } = c, chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${refused(c)}${said ? rewrites(c) : ""}`;
+  const { target, said } = c, chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${c.of ? notIts(c) : refused(c)}${said ? rewrites(c) : ""}`;
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
   if (onGitHub(s)) return c.of ? [`${which(c)}${no}`, goOn("Try Again")] : [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, goOn("Continue", !REPO.test(meant(target)))];
-  if (c.of) return chooser ? [`${which(c)}${no}`, `${button("Choose Its Folder…", "connectFolder")}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
+  if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
+  const wrongOne = lacksFolder(s, c) || WHICH.includes(said?.needs) || target !== s.projects.find((p) => p.id === c.of)?.target; // the last: the person chose another one than SIA knows
+  if (c.of) return chooser ? [`${which(c)}${no}`, `${wrongOne ? button("Choose Its Folder…", "connectFolder") : ""}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
   const says = "<p>Choose the folder of your project. SIA says what it will do before it changes anything.</p>";
   if (!chooser) return [`<div class="invite">${says}</div>${path("The path of the folder")}${no}`, goOn("Continue", !target.trim())];
   return [again ? `${which(c)}${no}` : `<div class="invite">${says}</div>`, `${again}${button(again ? "Choose Another…" : "Choose a Folder…", "connectFolder", { kind: "solid" })}`];
@@ -83,7 +108,6 @@ function choose(s, ui, c) {
 const looks = (s, ui, c) => [`${which(c)}${waits("SIA looks at your project…", isFolder(c.target) ? "Your computer may ask whether this folder may be read. Say yes there." : isOwn(c.target) ? "" : "For a repository on GitHub this can take some seconds.")}`, other(c)];
 
 const nameOf = (c) => esc(c.of || c.said.name);
-const says = (c) => (c.said.says ? `<p id="connectsays">${inline(c.said.says)}</p>` : "");
 /** A field below what SIA says: what it asks for, or why what the person gave does not do. */
 const asked = (c, name, value, label, like, why) => `${c.at === "refuses" ? refused(c) : says(c)}${field(name, value, label, like, { why, refused: c.at === "refuses", told: Boolean(c.said.says) })}`;
 /** What such a command has to do. The first time SIA says it itself. */
@@ -91,7 +115,7 @@ const CHECK_SAYS = "SIA runs it in a fresh copy of your project, so it also inst
 const ASKS = {
   check: (s, c) => [asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : CHECK_SAYS), goOn("Continue", !c.gave.check.trim())],
   name: (s, c) => [asked(c, "connectName", c.gave.name, "Another name for this project", "my-app-2"), goOn("Continue", !c.gave.name.trim())],
-  same: (s, c) => [`${says(c)}<div class="choices"><button type="button" class="choice no" data-do="connectSame"><b>It Is the Same Project</b></button>${c.of ? "" : `<button type="button" class="choice no" data-do="connectAnother"><b>It Is Another Project</b><small>Then it needs a name of its own.</small></button>`}</div>`, ""],
+  same: (s, c) => [`${says(c)}${isSame(c)}`, ""],
   commit: (s, c) => [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.
   public: (s, c) => [`<section class="verdict closed care" data-key="public">${icon("question")}<div><h2>Everyone Can Read This Repository</h2><p>${inline(c.said.says)}</p><p>Type this in a terminal to say that they may, and this page goes on by itself:</p>${typed(sia(s, [...onboard(given(c), { local: false }).args, "--public"].map(shellWord).join(" ")))}<p>Or make it private in <a href="https://github.com/${esc(given(c).target)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>, and then look again.</p></div></section>`, goOn("Look Again")],
@@ -112,8 +136,9 @@ function plan(s, ui, c) {
   going ? button(c.of ? "Changing…" : "Connecting…", "connectNow", { kind: "solid", data: "disabled" }) : `${other(c)}${done ? open(c) : button(c.of ? "Change It" : "Connect", "connectNow", { kind: "solid" })}`];
 }
 
-/** What is known of the tests of a project that is connected. Right after it was connected, that is said too. */
-function triesSay(c) {
+/** What is known of the tests of a project that is connected. Right after it was connected, or another folder chosen for it (`keeps`), that is said too. */
+const triesSay = (c) => `${c.keeps ? "SIA takes your commits from this folder now, and brings its work there. " : ""}${testsSay(c)}`;
+function testsSay(c) {
   const name = nameOf(c), { fresh, tried } = c;
   if (!tried) return fresh ? `${name} is connected.` : `SIA tries the tests of ${name}.`;
   if (tried.passed) return fresh ? `${name} is connected, and its tests pass.` : `The tests of ${name} pass.`;
@@ -127,7 +152,7 @@ function tries(s, ui, c) {
   if (!c.tried) return [`${top}${waits(`SIA now tries ${what} once on its copy.`, "This uses none of your plan. You do not have to wait for it.")}`, here ? "" : open(c)];
   const { passed, says, notes = [] } = c.tried, [said, lines] = found(says);
   if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
-  const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && (lost || (!onGitHub(s) && notes.length > 0)); // what SIA notes can be that the folder is gone
+  const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && lacksFolder(s, c);
   const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(s);
   return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${noted(s, notes)}<p>${how}</p></div>`,
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];
@@ -140,8 +165,8 @@ const TELLS = {
   connects: (c) => `SIA ${c.of ? "changes" : "connects"} ${nameOf(c)}.`,
   tries: triesSay,
 };
-/** The heading of the sheet: one that is connected already has its tests here. */
-export const titleOf = (c) => (c?.of && !c.fresh ? `The Tests of ${esc(c.of)}` : "Connect a Project");
+/** The heading of the sheet: one that is connected already has its folder and its tests here. */
+export const titleOf = (c) => (!c?.of || c.fresh ? "Connect a Project" : c.keeps ? `Your Folder of ${esc(c.of)}` : `The Tests of ${esc(c.of)}`);
 /** What stands in the sheet, and its buttons. */
 export function connecting(s, ui) {
   const c = ui.connect ?? begin(), [inside, foot] = { choose, looks, asks, refuses: asks, plan, connects: plan, tries }[c.at](s, ui, c);

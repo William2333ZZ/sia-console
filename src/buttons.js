@@ -53,7 +53,8 @@ const MOVES = {
   working: () => ({ side: [{ ...later("Stop"), tip: "Stop the work and keep the issue for later" }], more: [{ ...drop, label: "Stop and Drop" }] }),
   queued: (i) => ({ main: i.rank > 1 ? move("first", "Make It First", "f", { tip: "Start this before all others" }) : null, side: [later()], more: [drop] }),
   suggested: (i) => ({ main: orFollow(i, "yes", i.partWay !== null ? move("accept", "Go On", "a", { tip: "Go on from where it stopped" }) : move("accept", "Do It", "a", { tip: "Put it in line" })), side: [orFollow(i, "no", move("dismiss", "Dismiss", "d", { tip: "SIA does not suggest it again" }))] }),
-  done: () => ({ side: [move("takeBack", "Take Back…", "t", { tip: "Ask SIA to undo this change in the project" })] }),
+  // What is not in the person's folder is not taken back there. Its page leaves it out, or brings it in. Nor is there anything to take back where nothing was changed.
+  done: (i) => ({ side: i.leftOut || i.inFolder === false || i.nothing ? [] : [move("takeBack", "Take Back…", "t", { tip: "Ask SIA to undo this change in the project" })] }),
   dropped: () => ({ main: move("restore", "Bring Back", "b", { tip: "Put it among the suggestions" }) }),
 };
 
@@ -66,12 +67,16 @@ export const sia = (s, words) => `${s.home?.command ?? "sia"} ${words}`;
 /** An Order's name as an argument: SIA's own are written without the mark, and in a shell a mark inside a word needs quotes. */
 const nameIn = (label) => (label.startsWith("#") ? label.slice(1) : `'${label}'`);
 
+/** Whether it can go on here as soon as SIA runs, which a click on this page brings about. */
+export const waitsForStart = (s, i) => i.partWay !== null && s.settings.running === false && runsIt(s);
+
 /** Where a click cannot do it and a terminal can: the button that shows the command, and what the command does. null: no command would help. */
 function terminal(s, i) {
   if ((i.move && i.move.phase !== "failed") || closedFor(s, i)) return null;
   const kind = kindOf(i), says = (label, tip, cmd, note) => move("type", label, "a", { tip, cmd, note });
   if (kind === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending", "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no.");
   if (!["suggested", "failed"].includes(kind) || may(i, "accept") || may(i, "retry")) return null;
+  if (waitsForStart(s, i)) return null;
   if (i.partWay !== null) return says("Go On…", "Shows the command that goes on with it", `resume ${i.partWay}`, "SIA goes on with this from a terminal. The page shows it a few seconds later.");
   const against = kind === "failed" && i.advice?.answer === "no"; // the no stands right above the command then
   return i.label ? says(kind === "failed" ? "Try Again…" : "Do It…", "Shows the command that says yes to it", `approve ${nameIn(i.label)}`, `${against ? "To try it again all the same, type this in a terminal." : "SIA takes this yes only from a terminal."} The page shows it a few seconds later.`) : null;

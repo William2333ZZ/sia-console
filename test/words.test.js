@@ -268,7 +268,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.type("Second thing, a long text");
     await shut(p);
     await p.key("Meta+z");
-    await p.sees("Undone:");
+    await p.sees("“First thing” was not sent");
     await sheet(p);
     assert.equal(await valueOf(p, "#asktext"), "First thing");
     await p.sees("You did not send “Second thing, a long text” yet.");

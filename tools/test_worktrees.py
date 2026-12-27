@@ -311,7 +311,7 @@ w.look, os.rmdir = look, rmdir"""
         p = self.command("w.OWN_SECONDS = -0.8\nw.look_at_own = lambda *_: time.sleep(60)", "a-0001")
         self.assertEqual(p.wait(10), 0)
         told = json.loads(p.stdout.read())
-        self.assertEqual([[r["run"] for r in told["runs"]], told["own"]], [["a-0001"], {"folder": None, "problem": "It did not answer in time.", "trees": [], "more": 0}])
+        self.assertEqual([[r["run"] for r in told["runs"]], told["own"]], [["a-0001"], {"folder": None, "problem": "It did not answer in time.", "gone": False, "trees": [], "more": 0}])
 
 
 class ThePersonsFolder(Case):
@@ -441,7 +441,7 @@ class ThePersonsFolder(Case):
             asked = []
             with self.subTest(folder=folder), mock.patch.object(worktrees, "run_git", lambda args, *rest: asked.append(args) or run_git(args, *rest)):
                 self.project_from(folder)
-                self.assertEqual(self.look()["own"], {"folder": str(folder), "problem": problem, "trees": [], "more": 0})
+                self.assertEqual(self.look()["own"], {"folder": str(folder), "problem": problem, "gone": False, "trees": [], "more": 0})
                 self.assertEqual(asked, only)
 
     def test_a_folder_that_only_looks_like_the_agents_is_the_persons(self):
@@ -470,7 +470,7 @@ class ThePersonsFolder(Case):
             self.assertIsNone(self.look()["own"], odd)
 
     def test_a_record_of_the_folder_that_cannot_be_read_is_not_told_as_none(self):
-        unread = {"folder": None, "problem": "SIA's record of it could not be read.", "trees": [], "more": 0}
+        unread = {"folder": None, "problem": "SIA's record of it could not be read.", "gone": False, "trees": [], "more": 0}
         for half in ("", '{"projects": {"my-app": {"folder": "/'):
             put(self.home, {"kernel/config.json": half})
             self.assertEqual(self.look()["own"], unread, half)
@@ -513,7 +513,7 @@ class ThePersonsFolder(Case):
         own = self.look()["own"]
         self.assertEqual([own["trees"], own["problem"].startswith("git said: ")], [[], True])
         shutil.rmtree(self.mine)
-        self.assertEqual(self.look()["own"], {"folder": str(self.mine), "problem": "This folder is no longer there.", "trees": [], "more": 0})
+        self.assertEqual(self.look()["own"], {"folder": str(self.mine), "problem": "This folder is no longer there.", "gone": True, "trees": [], "more": 0})
 
     def test_a_folder_without_a_commit(self):
         bare = self.tmp / "empty"

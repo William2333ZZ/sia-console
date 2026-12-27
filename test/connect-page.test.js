@@ -2,10 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
-import { chooser } from "./start.js";
+import { chooser, tempDir } from "./start.js";
 import { at, browser, open as page } from "./window.js";
 
 const FOLDER = "/Users/ann/My App", ON_GITHUB = { github: { kind: "gh", repo: "ann/orders" } };
@@ -97,7 +96,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Enter");
     await p.sees("SIA tests each change with one command of yours");
     assert.doesNotMatch(await p.says(), /Write the whole path/);
-    assert.deepEqual([p.looked(), /My App ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${homedir()}/My App --json --dry-run`], true]);
+    assert.deepEqual([p.looked(), /My App ~\/My App/.test((await p.says()).replace(/\s+/g, " "))], [[`${p.root}/My App --json --dry-run`], true]);
   });
 
   await it("a page that is loaded again while the window for choosing is open: the next click opens another one, and the first is gone", async () => {
@@ -513,6 +512,63 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual([p.projects()["my-app"].folder, p.projects()["my-app"].check], ["/Users/ann/Moved", ["make"]]);
   });
 
+  await it("where SIA cannot read the folder of a project, its page has the button, and one choice connects the new one", async () => {
+    const bring = (runs) => ({ bring: { "my-app": { runs } }, onboard: { moved: true }, tries: { make: { passed: true } } });
+    const p = await begin({ sia: bring(null), config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }, hash: "#/p/my-app" });
+    await p.shut();
+    await p.sees("SIA cannot read your folder");
+    chooser.does({ path: "/Users/ann/Moved" });
+    p.does(bring(["a-0001"]));
+    await p.click("main [data-do=connectFolder]");
+    await p.sees("The tests of my-app pass.");
+    assert.deepEqual([p.projects()["my-app"].folder, p.projects()["my-app"].check], ["/Users/ann/Moved", ["make"]]);
+    await p.click("text=Done");
+    await p.sees("1 finished change is not in your folder yet");
+    assert.doesNotMatch(await p.says(), /cannot read your folder/);
+    assert.deepEqual(p.faults, []);
+  });
+
+  await it("where the folder of a project is gone, the button stands beside it on its page, and it goes once the new one is chosen", async () => {
+    const moved = tempDir("moved-");
+    const p = await begin({ sia: { onboard: { moved: true }, tries: { make: { passed: true } } }, config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: `${moved}-before` } } }, hash: "#/p/my-app" });
+    await p.shut();
+    await p.sees("Your folder of my-app is no longer there");
+    chooser.does({ path: moved });
+    await p.click("main [data-do=connectFolder]");
+    await p.sees("The tests of my-app pass.");
+    await p.click("text=Done");
+    await p.sees(`SIA works on its own copy of ${moved}`);
+    await p.gone("no longer there");
+    assert.deepEqual([p.projects()["my-app"].folder, p.faults], [moved, []]);
+  });
+
+  await it("a wrong folder for a project that SIA works on is no dead end, and never becomes a new project", async () => {
+    const p = await begin({ sia: { tries: { make: { passed: false, says: "No." } } } });
+    await p.plan();
+    await p.click("[data-do=connectNow]");
+    await p.sees("its tests did not pass.");
+    p.does({ onboard: { moved: true }, tries: { make: { passed: false, says: "No." } } });
+    await p.click("dialog [data-do=connectAgain]");
+    await p.sees("that folder is not there any more.");
+    p.does({ onboard: { moved: true, strange: "/Users/ann/Garden" }, tries: { make: { passed: true } } });
+    chooser.does({ path: "/Users/ann/Garden" });
+    await p.click("dialog [data-do=connectFolder]");
+    await p.sees("This is not the folder of my-app");
+    assert.doesNotMatch(await p.says(), /[Aa]nother name/);
+    await p.shut();
+    await p.evaluate(`location.hash = "#/p/my-app"`);
+    await p.click("main [data-do=connectChange]");
+    assert.equal(await p.field(), "make", "closing the sheet frees it");
+    p.does({ onboard: { why: `There is no folder ${FOLDER}.` } });
+    await p.key("Enter");
+    await p.sees(`There is no folder ${FOLDER}.`);
+    p.does({ onboard: { moved: true }, tries: { make: { passed: true } } });
+    chooser.does({ path: "/Users/ann/Moved" });
+    await p.click("dialog [data-do=connectFolder]");
+    await p.sees("The tests of my-app pass.");
+    assert.deepEqual([Object.keys(p.projects()), p.projects()["my-app"].folder, p.faults], [["my-app"], "/Users/ann/Moved", []]);
+  });
+
   await it("what SIA found stands on the project's page after a reload and in a second tab, and goes when they pass", async () => {
     const p = await begin({ sia: { tries: { make: { passed: false, says: "It did not pass.\nNo rule to make a target.", takes: 2000 } } } });
     await p.plan();
@@ -532,6 +588,9 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await tab.click("main [data-do=connectTry]");
     await tab.until(`/The tests of my-app pass/.test(document.querySelector("dialog")?.innerText)`);
     await p.gone("The Tests of This Project");
+    await p.sees("The tests of this project pass");
+    await p.again();
+    await p.sees("The tests of this project pass");
     assert.deepEqual([p.tried().length, p.faults, tab.faults], [2, [], []]);
     await tab.close();
   });
@@ -585,6 +644,32 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.evaluate(`location.hash = "#/p/one"`);
     await p.click("main [data-do=connectChange]");
     assert.equal(await p.field(), "make one", "a new page begins with what SIA has");
+  });
+
+  await it("opened from the menu it begins anew: an old refusal does not come back, and on All Projects the button for it stands under the list", async () => {
+    const p = await begin({ sia: { onboard: { why: "The disk was not there." } } });
+    await p.choose();
+    await p.sees("The disk was not there.");
+    await p.shut();
+    await p.evaluate(`location.hash = "#/projects"`);
+    await p.click("main .acts [data-do=connect]");
+    await p.sees("Choose the folder of your project");
+    assert.doesNotMatch(await p.says(), /The disk was not there/);
+    assert.deepEqual(p.faults, []);
+  });
+
+  await it("a command that SIA refused for a connected project is not taken for the one in force when the sheet opens again", async () => {
+    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } }, hash: "#/p/my-app" });
+    await p.shut();
+    await p.click("main [data-do=connectChange]");
+    await p.rewrite("make | tee log");
+    await p.key("Enter");
+    await p.until(`document.querySelector("dialog input")?.getAttribute("aria-invalid") === "true"`);
+    await p.shut();
+    await p.click("main [data-do=connectChange]");
+    assert.equal(await p.field(), "make");
+    assert.equal(await p.evaluate(`document.querySelectorAll("dialog [role=alert]").length`), 0);
+    assert.deepEqual(p.faults, []);
   });
 
   await it("a folder that is chosen after Try Again was pressed counts", async () => {
@@ -651,7 +736,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("text=Take It Off SIA…");
     await p.click("dialog [data-do=takeOff]");
     await p.sees("SIA is not finished with my-app: approved #2.");
-    await p.sees("You can also drop each of them here, on its own page.");
+    await p.sees("Wait until they are finished, or open each one and choose “Drop” in its menu “…”.");
     p.tell.issues([]);
     await p.click("dialog [data-do=takeOff]");
     await p.sees("Connecting it again goes on from there, and asks for its test command.");
@@ -660,6 +745,11 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("text=Done");
     await p.until(`!document.querySelector("dialog")`);
     assert.deepEqual([Object.keys(JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects), removed().length], [["other"], 2]);
+    p.tell.issues([4]);
+    await p.sees("Not connected any more, 1 suggestion.");
+    await p.evaluate(`location.hash = "#/i/%234"`);
+    await p.sees("my-app is not connected any more");
+    assert.doesNotMatch(await p.says(), /approve 4|SIA itself, #4/);
   });
 
   await it("a button that is off looks the same under the mouse, and in large text a step begins at its beginning", async () => {

@@ -1,4 +1,5 @@
-// Pure functions, shared by the page and the local server: what a click asks SIA for, and whether that may be handed to it.
+// Pure functions: what a click asks SIA for, and whether that may be handed to it. The server decides it once more, in server/commands.py; the
+// same examples go to both in test/rules.test.js.
 import { TITLE_MAX } from "./chat.js";
 import { labelOf } from "./model.js";
 
@@ -8,7 +9,6 @@ export const ORDER_BODY_MAX = 20000;
 export const TAKES = { question: ["answer"], approval: ["accept", "reject"] };
 /** A record that SIA could not read is shown, and takes nothing. */
 export const takesOf = (item) => (item.damaged ? [] : labelOf(TAKES, item.kind, []));
-export const OLD_SIA = "This SIA is too old for the console to know what waits for you. To update it, run in the folder you cloned SIA into: git fetch --tags, then sia switch-kernel <tag> --repo . with the newest release's tag.";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -111,8 +111,3 @@ export function orderRequest(body, places) {
 }
 
 export const isKernelChange = (r) => typeof r.kernel_waiting === "string";
-
-/** The actions on one inbox item. */
-export const ON_ITEM = Object.values(TAKES).flat();
-/** The actions on one Order, and the pause: what came to SIA with them. */
-export const ON_ORDER = ["approve", "drop", "hold", "back", "first", "pause"];

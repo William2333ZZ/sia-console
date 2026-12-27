@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cookieIn, cookieOf, keepUnsent, newSince, themeIn, unsentIn, visitBefore } from "../src/kept.js";
-import { fallback } from "../src/read-only.js";
 import { createLeader, request } from "../src/leader.js";
+import { stateFrom } from "../src/state.js";
 
 const MIN = 60_000, NOW = Date.parse("2026-12-14T12:00:00+08:00");
 
@@ -39,7 +39,7 @@ test("what is new counts from the visit before this one, and a look after half a
 const LIVE = { generated_at: "2026-12-14T12:00:00+08:00", records: "read", window: { start: "2026-12-14T11:00:00+08:00", end: "2026-12-14T12:00:00+08:00" }, agencies: ["sia", "my-app"], seats: [{ id: 1, harness: "cursor", state: "busy", segments: [] }], older_runs: [], orders: [{ order: "#5", run: "a-0005", state: "running", ended: null }], desk: { asked: {}, alone: [], runs: [], notes: {}, whose: { "a-0005": "#5" } }, runs: [{ id: "a-0005", order: "#5", title: "Sort the list", agency: "my-app", category: "line", line: "default", seat: 1, state: "running", started: "2026-12-14T11:50:00+08:00", ended: null, stations: [{ station: "implement", start: "2026-12-14T11:50:00+08:00", end: null }] }] };
 
 test("where the server takes nothing but reading, the state is made of the data file: the work is there, and nothing can be done", async () => {
-  const asked = [], ask = fallback(async (url) => (asked.push(url), url === "/api/desk" ? new Response("", { status: 405 }) : Response.json(LIVE)));
+  const asked = [], ask = stateFrom(async (url) => (asked.push(url), url === "/api/desk" ? new Response("", { status: 405 }) : Response.json(LIVE)));
   const s = await (await ask("/api/desk", { body: { visit: NOW - MIN } })).json();
   assert.deepEqual(s.issues.map((i) => [i.key, i.state, i.title, i.can]), [["#5", "working", "Sort the list", []]]);
   assert.deepEqual(s.projects.map((p) => [p.id, p.can, p.whole]), [["sia", [], null], ["my-app", [], null]]);
@@ -50,11 +50,11 @@ test("where the server takes nothing but reading, the state is made of the data 
 });
 
 test("while such a server has no data yet the page says so, and every other answer passes as it is", async () => {
-  const none = fallback(async (url) => new Response("", { status: url === "/api/desk" ? 405 : 503 }));
+  const none = stateFrom(async (url) => new Response("", { status: url === "/api/desk" ? 405 : 503 }));
   const res = await none("/api/desk", { body: {} });
   assert.deepEqual([res.ok, await res.json()], [false, { error: "SIA’s records are not there yet." }]);
-  const own = fallback(async (url) => Response.json({ url }));
-  assert.deepEqual(await (await own("/api/desk", { body: {} })).json(), { url: "/api/desk" });
+  const own = stateFrom(async (url) => Response.json({ url }, { status: url === "/api/desk" ? 401 : 200 }));
+  assert.deepEqual(await Promise.all(["/api/desk", "/api/chat"].map(async (url) => (await own(url, { body: {} })).json())), [{ url: "/api/desk" }, { url: "/api/chat" }]);
 });
 
 // ---------- the leader ----------

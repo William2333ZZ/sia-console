@@ -45,7 +45,7 @@ RECORDS_UNREADABLE = "Cannot read events.jsonl"
 
 
 def ts(s):
-    return datetime.fromisoformat(s)
+    return datetime.fromisoformat(re.sub("Z$", "+00:00", s))  # Python 3.10 does not know the Z
 
 
 def short(s, n):
@@ -879,7 +879,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             # a change to the Kernel waits for `sia approve-kernel`, which the inbox does not list
             r["kernel_waiting"] = reason(e) if e.get("phase") == "kernel_waiting" else None
             r["carries_on"] = carries_on(cfg, e)
-            r["by_person"] = e.get("stop_kind") == "person"
+            r["by_person"] = e.get("stop_kind") in ("person", "guard")  # the guard stops all of SIA on a person's word only
             if r["state"] == "waiting":
                 begin(a, "wait", t)
         elif k == "attempt_resumed":
@@ -933,7 +933,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             open_seg[a]["done"] = True
             if local:  # SIA merged into its own copy of the project; the number it records names no pull request
                 number = None
-                r["pr_url"] = "Merged"
+                r["pr_url"] = None
             agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], TITLE_MAX),

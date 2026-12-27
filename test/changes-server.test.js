@@ -1,9 +1,8 @@
-// What a finished Run changed: when SIA is asked for it, what is kept of its answers, and what the page gets (server/changes.js).
+// What a finished Run changed, over HTTP with the fake `sia`. What is kept of the answers is in server/test_changes.py.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { changesReader } from "../server/changes.js";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 
@@ -11,8 +10,6 @@ const FILE = { path: "src/app.py", how: "changed", plus: 1, minus: 1, diff: "@@ 
 const CHANGE = { run: "a-0002", order: "#2", files: [FILE], more: 0 };
 const NOTHING = { files: null, more: 0, why: null };
 const COULD_NOT = (why) => ({ ...NOTHING, why: `What changed could not be read: ${why}.` });
-
-// ---------- on the server, with the fake `sia` ----------
 
 const closing = [];
 after(() => Promise.all(closing.map((close) => close())));
@@ -55,68 +52,4 @@ test("only the name of a Run gets to SIA: no Order, no option and nothing else",
   assert.equal((await s.ask("null")).status, 400);
   assert.equal((await s.ask({ run: "a-0002", more: "x".repeat(70_000) })).status, 400, "larger than a page ever asks");
   assert.deepEqual(s.asked(), []);
-});
-
-// ---------- the reader by itself ----------
-
-/** The reader with a `sia` that answers each Run as the test says: a value is printed, an Error is how it failed. */
-function reader(says = () => CHANGE) {
-  const root = tempDir(), bin = put(join(root, "bin/sia"), "#!/bin/sh\n"), asked = [];
-  const read = changesReader({ home: root, env: {}, run: async ({ args: [, name] }) => {
-    asked.push(name);
-    const said = says(name);
-    if (said instanceof Error) throw said;
-    return typeof said === "string" ? said : JSON.stringify(said);
-  } });
-  return { asked, read: (name = "a-0002", setup = null) => read({ sia: bin, setup }, name), anotherKernel: () => put(join(root, "kernel/kernels/current.json"), { version: "k2" }) };
-}
-const failed = (message, more) => Object.assign(new Error(message), { printed: "", ...more });
-
-test("it keeps the changes that were wanted last, and not all of them", async () => {
-  const r = reader(), names = Array.from({ length: 50 }, (_, k) => `a-${100 + k}`);
-  for (const name of names) await r.read(name);
-  await r.read(names[0]);
-  await r.read("a-0999");
-  assert.equal(r.asked.length, 51);
-  await r.read(names[0]);
-  assert.equal(r.asked.length, 51, "it was wanted again, so another one went");
-  await r.read(names[1]);
-  assert.equal(r.asked.at(-1), names[1]);
-});
-
-test("what went wrong, and why there is no change, is asked again when a person looks again", async () => {
-  let says = failed("sia changes did not finish in 60 seconds", { late: true });
-  const r = reader(() => says);
-  assert.deepEqual(await r.read(), COULD_NOT("sia changes did not finish in 60 seconds"));
-  says = failed("Broken.", { code: 1 });
-  assert.deepEqual(await r.read(), COULD_NOT("Broken"));
-  says = { ...CHANGE, files: [], why: "Run 2 is not over yet." };
-  assert.deepEqual(await r.read(), { files: [], more: 0, why: "Run 2 is not over yet." });
-  says = CHANGE;
-  assert.deepEqual((await r.read()).files, [FILE]);
-  assert.equal(r.asked.length, 4);
-});
-
-test("a Kernel that does not know the command is asked once, and again when another one answers for the home", async () => {
-  let says = failed("invalid choice: 'changes'", { code: 2 });
-  const r = reader(() => says);
-  for (const name of ["a-0002", "a-0003"]) assert.deepEqual(await r.read(name), NOTHING);
-  assert.equal(r.asked.length, 1);
-  says = CHANGE;
-  r.anotherKernel();
-  assert.deepEqual((await r.read()).files, [FILE]);
-});
-
-test("a home that is not set up is not asked", async () => {
-  const r = reader();
-  assert.deepEqual([await r.read("a-0002", { text: "It lacks a folder." }), r.asked], [NOTHING, []]);
-});
-
-test("a file that is not text has no numbers, a new word for what happened stands for a change, and nothing else goes to the page", async () => {
-  const r = reader(() => ({ ...CHANGE, files: [{ ...FILE, plus: null, minus: null, diff: null, mode: "x" }, { ...FILE, how: "renamed" }] }));
-  assert.deepEqual((await r.read()).files, [{ ...FILE, plus: null, minus: null, diff: null }, FILE]);
-});
-
-test("an answer with a part that is not as it should be is not shown", async () => {
-  for (const said of ["{}", "[]", "null", "1 file changed", { ...CHANGE, files: null }, { ...CHANGE, more: "3" }, { ...CHANGE, why: 3 }, ...[{ path: 1 }, { plus: "1" }, { minus: -1 }, { diff: 3 }, { cut: null }, { how: null }].map((bad) => ({ ...CHANGE, files: [{ ...FILE, ...bad }] }))]) assert.equal((await reader(() => said).read()).files, null, JSON.stringify(said));
 });

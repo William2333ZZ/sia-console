@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildConsole, buildLines, formatClock, formatDateTime, formatDuration, formatSpan, harnessLabel, isOld, labelOf, lineOfRun, linkInfo, seatLabel, stationLabel, toMs } from "../src/model.js";
+import { buildConsole, buildLines, formatClock, formatDateTime, formatDuration, formatSpan, harnessLabel, isOld, labelOf, lineOfRun, linkInfo, stationLabel, toMs } from "../src/model.js";
 
 const at = (m) => `2026-12-14T10:${String(m).padStart(2, "0")}:00+08:00`;
 const live = (over = {}) => ({ generated_at: at(59), records: "read", seats: [{ id: 1, harness: "claude-code", segments: [] }], runs: [], older_runs: [], ...over });
@@ -24,7 +24,6 @@ test("times are read off their own text, whatever this computer's time zone is, 
 test("known names have words of their own; an unknown one is shown as it is, also one that every object has", () => {
   assert.deepEqual(["opencode", "new-agent", "constructor"].map(harnessLabel), ["OpenCode", "new-agent", "constructor"]);
   assert.deepEqual(["land", "polish", "toString"].map(stationLabel), ["Deliver", "polish", "toString"]);
-  assert.deepEqual([seatLabel(2, "codex"), seatLabel(3)], ["Seat 2 · Codex", "Seat 3"]);
   assert.equal(labelOf({}, "valueOf", "none"), "none");
 });
 

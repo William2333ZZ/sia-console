@@ -22,12 +22,13 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
   let clock = 1_000_000;
   let timers = [];
   let version = 1;
-  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, stays: 0, endsUnused: undefined, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
+  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, backs: [], stays: 0, endsUnused: undefined, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
   const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
   async function ask(url, { body, ...how } = {}) {
     if (page.down) throw new TypeError("fetch failed");
     if (url === "/api/desk") {
       page.reads++;
+      page.backs.push(body.back === true);
       if (page.error) return answer(500, { error: page.error });
       const tag = `v${version}`;
       const became = body.moves && { became: Object.fromEntries(body.moves.filter((name) => name in page.became).map((name) => [name, page.became[name]])) };
@@ -87,6 +88,31 @@ test("a click shows at once, goes to SIA after nine seconds, and is over when th
   p.change("#1", { state: "dropped", can: ["restore"] });
   await p.pass(5000);
   assert.deepEqual([p.show("#1"), find(p.state, { key: "#1" }).can, p.state.moves], [["dropped", null], ["restore"], []]);
+});
+
+test("who loads the page, or comes back to it, has its server look anew, once", async () => {
+  const p = await open();
+  await p.pass(5000);
+  assert.deepEqual(p.backs, [true, false]);
+  p.store.back();
+  await p.pass(5000);
+  assert.deepEqual(p.backs.splice(0), [true, false, true, false]);
+  let answer;
+  p.slow = new Promise((done) => (answer = done));
+  await p.pass(5000);
+  p.store.back(); // the read that is under way began before that
+  answer();
+  await p.pass(0);
+  assert.deepEqual(p.backs, [false, true]);
+});
+
+test("a page that nobody sees says it with its next read", async () => {
+  const p = await open({ seen: false });
+  p.store.back();
+  await p.pass(5000);
+  assert.deepEqual(p.backs, []);
+  await p.store.seen(true);
+  assert.deepEqual(p.backs, [true]);
 });
 
 test("what was sent and never shows in the records is left to them after a minute", async () => {
