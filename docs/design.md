@@ -688,6 +688,8 @@ same answer of `sia status --json` lists the projects that it takes no issues fo
 - **The page has it before it shows what waits.** The first answer of the server waits for the first word of SIA, three seconds at most
   (`server/desk.py`). A card that came later would push every row down while a person aims at one. Until SIA said something, which projects they are is not
   known (`closed` of `server/doing.py` is null), and the page says nothing of it.
+- **Today has it in two sentences**: since when, and why. A link leads to the project's page, which says what to do. It can stand there for weeks, and the
+  work keeps its place.
 - **It holds until SIA says otherwise.** An answer that did not come changes nothing about it. A SIA without the list says nothing, and the page is as it
   would be without this.
 - **`settledBy` is only shown.** With it the person says that everyone may read what SIA writes there, so no click runs it. It begins with `sia`, or the

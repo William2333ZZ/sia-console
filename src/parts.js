@@ -179,13 +179,13 @@ export const actsOf = (inside) => (inside ? `<div class="acts">${inside}</div>` 
 /** Connects another project. "" on a page that only shows. */
 export const connectNew = (s, kind = "") => (s.home && !s.home.viewOnly ? button("Connect a Project…", "connect", { kind }) : "");
 /** SIA takes no issues for a project: since when, why, and what the person does about it. The command is their word that everyone may read there, so it is
- *  only shown. "" when SIA takes them, or does not say. */
-export function closedCard(s, p) {
+ *  only shown. "" when SIA takes them, or does not say. `short` is for Today: the project's page says what to do. */
+export function closedCard(s, p, { short = false } = {}) {
   if (!p.closed) return "";
   const { since: at, repo, why, settledBy } = p.closed;
   if (p.connected === false) return `<section class="verdict closed" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>${esc(p.name)} is not connected any more</h2><p>SIA starts nothing for it. What was asked for and what was done stays here. Connect it again, and SIA goes on from there.</p>${actsOf(connectNew(s))}</div></section>`;
-  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(sentence(why))}</p>
-    ${settledBy ? `<p>Type this in a terminal to say that everyone may read what SIA writes in ${esc(repo)}: its changes with their reasons, the issues it writes, its questions and your answers. Each pull request also names the repository where your issues are.</p>${typed(sia(s, settledBy))}
+  return `<section class="verdict closed ${settledBy ? "care" : ""}" data-key="closed${esc(p.id)}">${icon("lock")}<div><h2>SIA takes no issues for ${esc(p.name)}</h2><p>Since ${when(s, at)}. ${inline(sentence(why))}${short ? ` <a href="#/p/${esc(p.id)}">See what to do</a>` : ""}</p>
+    ${short ? "" : settledBy ? `<p>Type this in a terminal to say that everyone may read what SIA writes in ${esc(repo)}: its changes with their reasons, the issues it writes, its questions and your answers. Each pull request also names the repository where your issues are.</p>${typed(sia(s, settledBy))}
     <p>Or make the repository private in <a href="https://github.com/${esc(repo)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>. SIA sees that by itself. Either way, the page shows it within a few minutes.</p>` : "<p>SIA tries again by itself. There is nothing for you to do.</p>"}</div></section>`;
 }
 /** What SIA said of a try, as [its sentence, the lines that the tests printed]. These stand as they were printed, and wrap. */
