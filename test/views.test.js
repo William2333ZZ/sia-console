@@ -362,14 +362,15 @@ test("what SIA noted beside a try stands on the project's page too, and a comman
   assert.doesNotMatch(of("#/").says, /install packages|took nothing/, "Today leads to it");
 });
 
-test("Today and the list of projects name a project whose tests did not pass, and no other", () => {
+test("Today and the list of projects name a project whose tests SIA tried and did not see pass, and no other", () => {
   const of = (more, hash = "#/") => at(stateOf({ issues: [], projects: [project("my-app", more), project("shop")] }), hash);
   const no = of(tests(false, "Exit code 1."));
   assert.match(no.says, /The Tests of my-app They did not pass when SIA tried them 12 min ago\. It merges nothing until they do\. See what SIA found Try Again/);
   assert.match(no.html, /href="#\/p\/my-app">See what SIA found/);
   assert.doesNotMatch(no.says, /Exit code 1|The Tests of shop/);
   for (const quiet of [{}, tests(null), tests(false, "x", { trying: true })]) assert.doesNotMatch(of(quiet).html, /data-do="connectTry"/);
-  assert.match(of(tests(false, "x"), "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Nothing waits/);
+  assert.match(of(tests(null, "It was not done after 900 seconds.")).says, /The Tests of my-app SIA tried them 12 min ago, and it is not known yet whether they pass\. It merges nothing until they do\. See what SIA found Try Again/);
+  for (const known of [tests(false, "x"), tests(null, "It took too long.")]) assert.match(of(known, "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Nothing waits/);
 });
 
 /** What this window knows of bringing finished work in, for the state that stands there now. */
@@ -672,6 +673,16 @@ test("while SIA brings it in the button says so, a refusal stands there in SIA's
   assert.equal(both.says.match(/my-app now\./g).length, 1);
   const named = at(over, "#/p/my-app", broughtIn(over, { ...said, says: "#1 is in the branch main of /home/me/c#1 now. To see it there, switch:\n    git -C '/home/me/c#1' switch main" }));
   assert.match(named.says, /“ Title 1 ” is in the branch main of \/home\/me\/c#1 now\. To see it there, switch: git -C '\/home\/me\/c#1' switch main Copy/, "a number in the folder's own name is no issue");
+});
+
+test("what nobody had tested together is tried after that click, and the card says so and then what came of it", () => {
+  const TRIES = "SIA tries the tests now with all of this together, and says on Today when they do not pass.", PASS = "The tests pass with all of this together.", FAIL = "The tests do not pass with all of this together. What SIA finished did pass them in its own copy.", NOBODY = "SIA could not find out whether the tests pass with all of this together.";
+  const of = (known, more) => { const s = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy", ...known })] }); return (hash) => at(s, hash, broughtIn(s, { all: true, brought: true, says: "#1 is in /home/me/my-app now.", tries: true, testedAt: min(30), ...more })); };
+  for (const [known, is] of [[tests(null, "", { trying: true }), TRIES], [tests(true), PASS], [tests(false, "x"), FAIL], [tests(null, "It took too long."), NOBODY], [tests(true, "", { at: min(30) }), NOBODY], [{}, NOBODY]])
+    for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) assert.deepEqual([TRIES, PASS, FAIL, NOBODY].filter((words) => of(known)(hash).says.includes(words)), [is], `${hash} ${is}`);
+  for (const known of [tests(true), tests(false, "x")]) assert.doesNotMatch(of(known, { tries: false })("#/p/my-app").says, /all of this together/, "no try began with this click");
+  const leads = (known, hash) => (of(known)(hash).html.match(/href="#\/p\/my-app">See what SIA found/g) ?? []).length;
+  assert.deepEqual([tests(false, "x"), tests(true)].map((known) => ["#/", "#/p/my-app", "#/i/#1"].map((hash) => leads(known, hash))), [[1, 0, 1], [0, 0, 0]], "from everywhere else to what SIA found, once");
 });
 
 test("where a page can only show, it has the command in place of the button, and a project on GitHub has nothing of this", () => {

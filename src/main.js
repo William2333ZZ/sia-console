@@ -7,7 +7,7 @@ import { door } from "./key.js";
 import { stateFrom } from "./state.js";
 import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
-import { esc, link, find, keyOf, short } from "./parts.js";
+import { esc, link, find, keyOf, short, TRIES_NOW } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -781,13 +781,13 @@ const BRINGS = {
 };
 /** One of them. What SIA says of it stands in the card that has the button, and a notice says it to whoever went on to another page. */
 async function bring({ dataset: { do: act, name, run } }) {
-  const last = ui.brought, { act: does, so, not, of } = BRINGS[act], mine = ui.brought = { name, act, run: run ?? "", going: true, ...(act === "offer" && last?.run === run && last.act === "leaveOut" && { undoes: true, says: last.says }) };
+  const last = ui.brought, { act: does, so, not, of } = BRINGS[act], mine = ui.brought = { name, act, run: run ?? "", going: true, testedAt: projectOf(name).tests?.at ?? null, ...(act === "offer" && last?.run === run && last.act === "leaveOut" && { undoes: true, says: last.says }) };
   draw();
-  const { all = false, brought = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name, act: does, run });
+  const { all = false, brought = false, says = "", tries = false, error = "", unsure } = await answerTo("/api/connect/bring", { name, act: does, run });
   await store.look();
   const why = unsure ? `${error} Whether it ${so} is not known.` : error;
-  if (ui.brought !== mine) return say(`${of} ${name} ${all ? so : not}`, { more: all ? "" : why || "Its page says why once you try again." });
-  ui.brought = { ...mine, going: false, undoes: false, all, brought, says, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
+  if (ui.brought !== mine) return say(`${of} ${name} ${all ? so : not}`, { more: tries ? TRIES_NOW : all ? "" : why || "Its page says why once you try again." });
+  ui.brought = { ...mine, going: false, undoes: false, all, brought, says, tries, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
   draw();
 }
 /** Gives a project the goal that the person wrote. */

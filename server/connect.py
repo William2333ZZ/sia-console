@@ -7,7 +7,7 @@ import threading
 from server.commands import Refused, onboard, words
 from server.shape import Maybe, fits, list_of, one_of, read_json, text, text_or_null, texts, yes_or_no
 from server.sia import SECONDS, UNKNOWN, SiaFailed, said_of
-from server.source import Source, Unread
+from server.source import Source, Unread, in_background
 
 # SIA makes its own copy of the project first. One that is stopped half-way leaves more to put right than one that takes long
 CONNECT_SECONDS = 5 * 60
@@ -19,7 +19,7 @@ HOLD = 20  # seconds that one request waits for the end of a try. Some browsers 
 NEEDS = {"check", "name", "same", "public", "commit"}
 SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text)}
 RUN = re.compile(r"a-\d{4,9}", re.ASCII)
-BROUGHT = {"brought": yes_or_no, "says": text, "runs": texts}
+BROUGHT = {"brought": yes_or_no, "says": text, "runs": texts, "untested": Maybe(yes_or_no)}
 TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts)}
 # `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command
 TOO_OLD = {"name": "", "repo": "", "connected": False, "steps": [], "needs": "terminal", "says": "This SIA is too old to connect a project from this page.", "command": ""}
@@ -78,7 +78,8 @@ class Connector:
       remove         takes the project `name` off SIA. Both give { status, result } or { status, error }, in SIA's words. With `unsure` nobody knows
       bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it. With `act` "leave-out" and a `run` SIA
                      offers the change of that Run no more, and with "offer" again; then nothing comes into the folder. Gives { status, all, brought, says }
-                     or { status, error }. `all`: SIA did it. Else `says` is why not. With `unsure` nobody knows whether something was changed there
+                     or { status, error }. `all`: SIA did it. Else `says` is why not. With `unsure` nobody knows whether something was changed there.
+                     `tries`: nobody tested yet what is there now, so SIA tries the tests
       trying         the names of the projects whose tests are tried now
     look(), connect(), goal(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 
@@ -150,11 +151,14 @@ class Connector:
 
     # ---------- a connected project ----------
 
-    def _begin(self, sia, name):
-        """The try that goes on for this project, or else a new one, as a Source."""
+    def _begin(self, sia, name, anew=False):
+        """The try that goes on for this project, or else a new one, as a Source. With `anew` another one follows the one that goes on: that began too early."""
         with self._lock:
             tries = self._tries.setdefault(name, Source())
-            tries.look(lambda: self._try(sia, name))
+            if anew and tries.asks:
+                in_background(lambda: tries.anew(lambda: self._try(sia, name)))
+            else:
+                tries.look(lambda: self._try(sia, name))
             return tries
 
     def _try(self, sia, name):
@@ -206,8 +210,13 @@ class Connector:
         said = None if e.late else _object_in(printed, BROUGHT)
         if said is None and e.code == UNKNOWN:
             return {"status": 409, "error": NO_BRING}
+        tries = said is not None and said.get("untested", False)
+        if tries:
+            self._begin(known.sia, given["name"], anew=True)  # as in connect()
         self._changed(known.sia)
-        return {"status": 200, "all": e.code is None, "brought": said["brought"], "says": said["says"]} if said else {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
+        if said is None:
+            return {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
+        return {"status": 200, "all": e.code is None, "brought": said["brought"], "says": said["says"], **({"tries": True} if tries else {})}
 
     def _has_it(self, sia, args, too_old=""):
         """Has SIA do this, and gives what it said. `too_old` stands for the reason of a SIA that does not know the command: it prints none."""

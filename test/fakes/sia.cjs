@@ -25,7 +25,7 @@
 // First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
 // `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, stuck: [{ run, files }], on: { <Run>: [Run] }, out, branch, no, takes }, and it is gone from
-// `to_bring_in` of `status --json` then. What is `stuck` does not come. `on` has the Runs that one was made on: while one of those is left out it is stuck. `out` is what SIA offers no more:
+// `to_bring_in` of `status --json` then. `untested: true` is work that nobody tested together with what is in the folder; without the word it is a SIA from before that. What is `stuck` does not come. `on` has the Runs that one was made on: while one of those is left out it is stuck. `out` is what SIA offers no more:
 // `leave-out` puts a Run there, and `offer` brings one from there. `branch` is
 // the one that it comes into where the folder is on another one. With `no`, SIA's words on why it cannot, nothing comes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA
 // from before both, and from before `tests_passed`, the projects whose last try passed, with when.
@@ -176,8 +176,8 @@ const toBring = () => Object.keys(s.bring ?? {}).filter((name) => configNow().pr
 }).filter((x) => !x.runs || x.branch || x.runs.length + x.stuck.length + x.left_out.length > 0);
 /** `sia project bring|leave-out|offer`. With `no` in the script SIA cannot, and says that. */
 function bringIn(act, name, run = "") {
-  const { folder } = configNow().projects?.[name] ?? {}, { no = "", takes = 0, branch } = s.bring?.[name] ?? {}, { came, out, runs, along } = waiting(name), number = `#${Number(run.slice(2))}`;
-  const answer = (brought, says, did, code = 0) => [JSON.stringify({ brought, says, runs: did, stuck: waiting(name).stuck.filter((x) => act === "bring" || x.run === run) }), code], settle = (now) => keep(name, "settled", { came, out, ...now });
+  const { folder } = configNow().projects?.[name] ?? {}, { no = "", takes = 0, branch, untested } = s.bring?.[name] ?? {}, { came, out, runs, along } = waiting(name), number = `#${Number(run.slice(2))}`;
+  const answer = (brought, says, did, code = 0) => [JSON.stringify({ brought, says, runs: did, stuck: waiting(name).stuck.filter((x) => act === "bring" || x.run === run), untested: untested && brought }), code], settle = (now) => keep(name, "settled", { came, out, ...now });
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, takes);
   if (!runs) return answer(false, `Nothing changed in your folder. There is no folder ${folder} any more. Say where it is now with \`sia project folder ${name} <folder>\`.`, [], 1);
   if (no && (act !== "bring" || runs.length)) return answer(false, no, [], 1);

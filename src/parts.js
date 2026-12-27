@@ -195,6 +195,8 @@ export function found(says) {
 }
 /** How a repair comes to SIA. */
 export const repairSays = (s) => `SIA tests its own copy of the project, made from ${s.home?.local === false ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
+/** Whether SIA tried the tests of a project and did not see them pass, which waits for the person. That nobody has tried them yet is news for its own page. */
+export const triedInVain = ({ tests }) => tests?.passed === false || (tests?.passed === null && tests.says !== "");
 /** Whether something is left to do about the tests of a project before SIA merges anything for it. */
 export const lacksTests = (p) => Boolean(p.tests && !p.tests.trying && !p.tests.passed);
 /**
@@ -223,6 +225,14 @@ export function toBring({ bring }) {
 export const lastClick = (ui, p) => (ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {});
 /** What that click did, where a card says it: "left" out is a change, and that can be undone there, or all that fits "came" in. "" else. */
 export const didOf = ({ act, all, undoes }) => ((act === "leaveOut" && all) || undoes ? "left" : act === "bring" && all ? "came" : "");
+/** Said once work came in that nobody tested together with what else is in the folder. */
+export const TRIES_NOW = "SIA tries the tests now with all of this together, and says on Today when they do not pass.";
+/** The same where that click was, and then what came of the try. SIA keeps nothing of one that broke off, so what it says of the tests is from before the click. */
+function triedTogether(last, p, i) {
+  const { trying, passed, at } = p.tests ?? {}, known = at === last.testedAt ? null : passed, more = i ? ` <a href="#/p/${esc(p.id)}">See what SIA found</a>` : "";
+  return !last.tries ? "" : `<p>${trying ? TRIES_NOW : known ? "The tests pass with all of this together."
+    : known === false ? `The tests do not pass with all of this together. What SIA finished did pass them in its own copy.${more}` : `SIA could not find out whether the tests pass with all of this together.${more}`}</p>`;
+}
 /** What SIA said in words of its own, where it names an issue by its number and the page by its title. */
 export const saidOf = (s, says) => noted(s, [says]).replace(/(?<![&\w/])#\d+/g, (key) => { const i = find(s, key); return i ? `“<a href="${link(i)}">${inline(i.title)}</a>”` : key; });
 /** One of the buttons about the finished work of a project. While SIA is at one of them, none of them can be clicked, and that one says so. */
@@ -268,7 +278,7 @@ export function bringCard(s, ui, p, i = null) {
   }
   const did = didOf(last), title = did === "left" ? "Left out" : !last.brought ? "Nothing to bring in" : branch ? `In your branch ${esc(branch)}` : "In your folder";
   const undo = did === "left" ? actsOf(does(p, last, "Undo", "Undoing…", "offer", last.run, { name: "Undo leaving it out" })) : "";
-  return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
+  return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}${triedTogether(last, p, i)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
 }
 /** What an issue is at now, as the end of a sentence. */
 export const NOW = { working: "is in work", queued: "is up next", needs: "waits for you", suggested: "is suggested", done: "is done" };

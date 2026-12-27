@@ -66,8 +66,9 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    when the person clicks "Try Again".
 5. **"Bring It In"**, on Today and on the page of a project and of a finished issue ([how](docs/design.md#work-that-is-not-in-the-persons-folder-yet)):
    `sia project bring`, which puts what is finished from SIA's copy into the person's own folder of the project. SIA itself says what it does not
-   touch there. **"Leave It Out"** is `sia project leave-out`: SIA offers that change no more, and nothing comes into the folder. "Undo", and
-   later "Bring It In…" on its page, is `sia project offer`. The page runs no git, and tells no command of git that brings work in.
+   touch there. When nobody has tested what is there then, `sia project try` runs the tests once. **"Leave It Out"** is `sia project leave-out`: SIA
+   offers that change no more, and nothing comes into the folder. "Undo", and later "Bring It In…" on its page, is `sia project offer`. The page
+   runs no git, and tells no command of git that brings work in.
 6. **"Give It a Goal…"** and **"Change the Goal…"**, on the page of a project: `sia project goal`, with the words that the person wrote.
 7. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 

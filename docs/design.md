@@ -720,8 +720,8 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
   the page says so quietly, and when. A project that is in neither list has no card, and with a SIA that has no such list no project has one.
 - The server knows which tries go on (`trying`), and the page says that for each of them. It asks SIA for the list again right after a try, a "Connect", work that was brought in or a project that was taken off
   (`anew()` in `server/doing.py`), so the page has it with the answer.
-- Today and the list of projects name a project only when its tests did not pass. That waits for the person. One that nobody has tried is news for its
-  own page.
+- Today and the list of projects name a project only when SIA tried its tests and did not see them pass, also when it could not tell. That waits for the
+  person. One that nobody has tried is news for its own page.
 
 ### Work that is not in the person's folder yet
 
@@ -741,8 +741,16 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
 
 - **One button brings in all of it.** It stands in one card on Today and on the page of the project, and in the same card on the page of each of these issues,
   which says what else comes along. It is `/api/connect/bring`, and that is `sia project bring <name> --json`, which answers
-  `{ "brought": true, "says": "…", "runs": ["a-0001"], "stuck": [] }` and ends with 0 when nothing waits any more that fits. When something does, SIA's
-  words stand in the card with their command. `ui.brought` has them, for as long as that is about what stands there and the person stays on that page.
+  `{ "brought": true, "says": "…", "runs": ["a-0001"], "stuck": [], "untested": false }` and ends with 0 when nothing waits any more that fits. When
+  something does, SIA's words stand in the card with their command. `ui.brought` has them, for as long as that is about what stands there and the person
+  stays on that page.
+- **What nobody tested together is tried at once.** `untested: true` says that work came and that SIA has not seen the tests pass on what is in the folder
+  now, as when the person has newer commits than the Run had. Then the server begins `sia project try` as it does after "Connect", and answers with
+  `tries`. When a try goes on already, another one follows it, because that one can have begun before the work came. The card and the notice say in one
+  sentence that SIA tries the tests now. Then the card says what came of that, and when they did not pass the card about the tests comes on Today. Two
+  changes can each be fine and break each other, so it also says that SIA's own passed. `ui.brought.testedAt` is when SIA had tried the tests last before
+  the click. When that is still so after the try, it broke off, and the card says that nobody knows. Nothing is tried when a Run or a try tested just these
+  files, or with an older SIA, which does not say `untested`.
 - **"Leave It Out" does only that.** It is the same request with `act: "leave-out"` and the `run`, `sia project leave-out`, and nothing comes into the
   folder with it. Each change that does not fit has it in its row, and one that fits on its own page. It asks nothing first, because "Undo" stands in its
   place right after it: `act: "offer"`, `sia project offer`, has SIA offer that change again. So has "Bring It In…" on the page of one that was left out,
@@ -950,7 +958,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
-| `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not |
+| `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says, tries? }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not. With `tries` nobody tested yet what is there now, and SIA tries the tests already |
 | `/api/connect/goal` | `{ name, text }` | `{ result }`, what SIA says once the project has this goal |
 | `/api/connect/remove` | `{ name }` | `{ result }`, what SIA says once it took the project off |
 
