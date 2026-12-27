@@ -32,7 +32,7 @@ const STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "ker
 export const line = (name, agencies, more = {}) => ({ name, copy: null, agencies, delivers: "merge", picks: false, keeper_approves: false, kernel_approves: false, triage_approves: [], purpose: "", stations: STATIONS, ...more });
 
 /** `issues`: numbers, or what issue() gave. A home with Orders 2 and 3 up next, 4 not approved, a question about 5, and 6 that failed; its server; and the page of its link. `goal`: SIA's own, as the data has it. `kept`: more of SIA's records, by the name of the file. */
-export async function open({ sia = { items: [QUESTION] }, claude = null, gh = null, mayApprove, waitMs, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, goal, kept = {}, issues = [2, 3, 4, 5, 6] } = {}) {
+export async function open({ sia = { items: [QUESTION] }, claude = null, gh = null, mayApprove, waitMs, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, goal, kept = {}, issues = [2, 3, 4, 5, 6], first = "" } = {}) {
   const root = tempDir(), bin = fakes({ sia, claude, gh }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
   /** What SIA's records say now. A test changes them under the open page. */
   const tell = { issues: (all) => put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(all.map((n) => (n.number ? [n.number, n] : [n, issue(n)]))) }),
@@ -48,6 +48,7 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, gh = nu
   s.stop = async () => { if (up) { up = false; await s.close(); } };
   closing.push(s.stop);
   const page = await browser.page();
+  if (first) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: first });
   await page.size(...size);
   await page.goto(s.link);
   await page.until(`document.querySelector("h1") && !document.querySelector(".intro[role=status]") && document.querySelector("main")`);

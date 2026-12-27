@@ -1,0 +1,102 @@
+// What a person hears of while nobody sees the page, and what stays silent. The click, the permission and the way back are in tell-page.test.js.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "../src/tell.js";
+import { whatWaits } from "../src/work.js";
+import { advice, empty, failed, issue, mayStart, project, question, review, stateOf } from "./page-state.js";
+
+const of = (...issues) => stateOf({ issues });
+/** The issues in the notice after each of these reads, and none where a read brings no notice: [state, whether the person sees the page]. */
+const told = (...reads) => {
+  let known = NOTHING_YET;
+  return reads.map(([s, isSeen = false]) => { known = whatIsNew(known, s, isSeen); return known.came.length ? known.news.map((i) => i.label) : []; });
+};
+const notice = (...news) => { const { tag, ...shown } = noticeOf(of(...news), news); return shown; };
+/** The same state while something of it could not be read, or is read for the first time. */
+const without = (what, s, soon = false) => ({ ...s, trouble: [{ what, project: null, text: "No answer.", since: null, ...(soon && { soon }) }] });
+
+test("what comes while nobody sees the page is told once, and what waited before is not", () => {
+  assert.deepEqual(told([of(question(1))], [of(question(1))], [of(question(1), failed(4))], [of(question(1), failed(4))]), [[], [], ["#4"], []], "the first read after the page was loaded tells nothing");
+  assert.deepEqual(told([of()], [of(question(1))], [of(question(1), failed(4), review(3))]), [[], ["#1"], ["#1", "#3", "#4"]], "one notice stands for all that came since the person was here");
+});
+
+test("what the person saw, or has before them, is not told", () => {
+  assert.deepEqual(told([of()], [of(question(1)), true], [of(question(1))], [of(question(1), question(2))]), [[], [], [], ["#2"]]);
+  assert.deepEqual(told([of()], [of(question(1))], [of(question(1)), true], [of(question(1), question(2))]), [[], ["#1"], [], ["#2"]], "they came back in between");
+});
+
+test("the same thing with another advice is no news, and another question about the same issue is", () => {
+  const asks = question(1), more = { ...asks, ...advice("yes"), need: { ...asks.need, why: "SIA's first opinion:\nText.", item: { ...asks.need.item, digest: "with the opinion" } } };
+  const broke = failed(4), next = { ...asks, need: { ...asks.need, whole: "Which colour?", item: { ...asks.need.item, n: 9 } } };
+  assert.deepEqual(told([of()], [of(asks, broke)], [of(more, { ...broke, ...advice("no") })], [of(next, { ...broke, begun: broke.begun + 1 })]), [[], ["#1", "#4"], [], ["#1", "#4"]]);
+  assert.deepEqual(told([of(broke)], [of({ ...broke, title: "Another", ask: "Another text.", digest: "another" })]), [[], []], "somebody wrote the issue anew: it is the same failure");
+  assert.deepEqual(told([of(broke)], [of({ ...broke, begun: broke.begun + 1 })]), [[], ["#4"]], "another try failed too");
+});
+
+test("what could not be read is neither over nor new later, and all else is told", () => {
+  const [one, two] = [question(1), question(2)], away = without("inbox", of());
+  assert.deepEqual(told([of(one)], [away], [of(one)], [of(one, two)]), [[], [], [], ["#2"]]);
+  assert.deepEqual(told([of()], [of(one)], [away], [of(one)]), [[], ["#1"], [], []]);
+  assert.deepEqual(told([without("runs", of())], [without("runs", of(one))]), [[], ["#1"]], "a record that stays broken silences nothing");
+  assert.deepEqual(told([without("runs", of(one)), true], [of(one)]), [[], []], "they saw it beside the trouble");
+  assert.deepEqual(told([away], [of(one)]), [[], ["#1"]], "nobody was shown that it waits");
+});
+
+test("before each part was looked at once nothing is told, as what comes then may wait for long", () => {
+  assert.deepEqual(told([without("issues", of(), true)], [of(failed(4))], [of(failed(4), question(1))]), [[], [], ["#1"]]);
+  assert.deepEqual(told([empty()], [stateOf({ issues: [question(1)], home: { ...empty().home, viewOnly: true } })], [stateOf({ issues: [question(1), question(2)], home: { ...empty().home, viewOnly: true } })]), [[], [], []], "SIA asks somebody else");
+});
+
+test("what is told waits for certain", () => {
+  const left = review(3), maybe = { ...left, unsure: "Whether you merged it already is not known." };
+  assert.deepEqual(told([of()], [of(maybe)], [of(left)]), [[], [], ["#3"]], "once that is known");
+  assert.deepEqual(told([of(maybe)], [of(left)]), [[], []], "it was there when the page was loaded");
+  assert.deepEqual(told([of()], [of(maybe), true], [of(left)]), [[], [], []], "they saw it");
+  assert.deepEqual(told([of()], [of(left)], [of(maybe, question(1))]), [[], ["#3"], ["#1", "#3"]], "and one that was told stays, though GitHub does not answer now");
+});
+
+test("it is over when nothing of it waits any more, or the person is back", () => {
+  const both = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(question(1), question(2)), false), left = (known) => known.news.map((i) => i.label).sort();
+  const one = whatIsNew(both, of(question(2)), false);
+  assert.deepEqual([left(both), left(one), one.came], [["#1", "#2"], ["#2"], []]);
+  assert.deepEqual(whatIsNew(one, of(question(1), question(2)), true).came, [], "what comes while they look is on the page");
+  assert.deepEqual(left(whatIsNew(one, of(), false)), []);
+  assert.deepEqual(left(whatIsNew(both, of(question(1), question(2)), true)), []);
+  const mixed = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(question(1), failed(4)), false);
+  assert.deepEqual([left(whatIsNew(mixed, without("runs", of()), false)), left(whatIsNew(mixed, without("inbox", of()), false))], [["#4"], ["#1"]], "where it could not be read whether that one still waits, it stays");
+});
+
+test("what the person saw in another open tab is not told, and what came after that is", () => {
+  const [one, two, three] = [question(1), question(2), question(3)], left = (known) => known.news.map((i) => i.label);
+  const known = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(one), false), saw = seenThere(known, [one, two].map(whatWaits));
+  assert.deepEqual([left(known), left(saw)], [["#1"], []], "its notice goes");
+  const then = whatIsNew(saw, of(one, two, three), false);
+  assert.deepEqual([left(then), then.came.map((i) => i.label)], [["#3"], ["#3"]]);
+  assert.deepEqual(whatIsNew(seenThere(NOTHING_YET, [whatWaits(one)]), of(one, two), false).came, [], "the first read of this tab tells nothing, as before");
+  const often = (next) => Array.from({ length: 9 }).reduce(next, known).waits.length;
+  assert.deepEqual([often((k) => seenThere(k, [one, two].map(whatWaits))), often((k) => whatIsNew(k, of(one, two), true))], [2, 2], "that is said every five seconds, and kept once");
+});
+
+test("a notice about one thing: what SIA asks, as Today has it, then the issue, then what it is and its project", () => {
+  assert.deepEqual(notice(question(1)), { title: "Which format?", body: "Title 1\nQuestion, my-app", goes: "#/i/%231" });
+  assert.deepEqual(notice(mayStart(2)), { title: "May SIA start this?", body: "Title 2\nQuestion, my-app", goes: "#/i/%232" });
+  assert.deepEqual(notice(review(3)), { title: "The list is sorted by date.", body: "Title 3\nReady to judge, my-app", goes: "#/i/%233" });
+  assert.deepEqual(notice(failed(4)), { title: "The check failed: 3 tests.", body: "Title 4\nDid not work, my-app", goes: "#/i/%234" });
+  assert.deepEqual(notice(failed(4, { need: { ...failed(4).need, text: null } })), { title: "Title 4", body: "Did not work, my-app", goes: "#/i/%234" }, "SIA did not say why, and the title does not stand there twice");
+});
+
+test("its texts are plain: no marks, and of a long question the first sentence", () => {
+  const long = `Should \`npm test\` go on **without** the old files? ${"There is more to say about it. ".repeat(20)}\n\nAnd more.`;
+  assert.deepEqual(notice(question(1, { text: long }, { title: "Drop `old/` **now**" })), { title: "Should npm test go on without the old files?", body: "Drop old/ now\nQuestion, my-app", goes: "#/i/%231" });
+});
+
+test("a notice about several: how many, and their titles", () => {
+  assert.deepEqual(notice(question(1), failed(4)), { title: "2 New Things Wait for You", body: "Title 1\nTitle 4", goes: "#/" });
+});
+
+test("two open tabs that have the same to tell give the notice one name, and with something more in it it is another", () => {
+  const s = of(question(1), question(2)), [one, two] = s.issues, tag = (...news) => noticeOf(s, news).tag;
+  assert.equal(tag(one, two), tag(two, one), "one tab heard of them one by one, the other of both at once");
+  assert.notEqual(tag(one), tag(one, two));
+  assert.ok(tag({ ...one, need: { ...one.need, whole: "A long question. ".repeat(999) } }).length < 300);
+});

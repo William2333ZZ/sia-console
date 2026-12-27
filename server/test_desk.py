@@ -10,7 +10,7 @@ from server.for_tests import InFolder, SaysSia, put
 from server.home import read_home
 from server.issues import Issues
 from server.records import Records
-from server.source import Heard
+from server.source import Heard, Source
 
 LIVE = {"generated_at": "2026-12-14T10:00:00+08:00", "window": {"start": "x"}, "seats": [{"id": 1, "state": "busy", "segments": [1], "current": {"a": 1}}], "runs": [{"id": "a-0002", "state": "waiting"}]}
 INBOX = {"items": [], "handed_up": []}
@@ -18,13 +18,27 @@ INBOX = {"items": [], "handed_up": []}
 
 class NoFolders:
     def __init__(self):
-        self.hurried = 0
+        self.hurried, self.looked = 0, 0
 
     def sooner(self):
         self.hurried += 1
 
-    def look(self, projects, live):
+    def look(self, projects, live, unseen=False):
+        self.looked += not unseen
         return {"my-app": Heard({"runs": [], "own": None}, 5.5)}
+
+
+class Queues(Issues):
+    """`looked`: how often it was asked for a page that somebody sees."""
+    looked = 0
+
+    def of(self, queue, unseen=False):
+        self.looked += not unseen
+        return super().of(queue, unseen)
+
+    def pulls(self, live, unseen=False):
+        self.looked += not unseen
+        return super().pulls(live, unseen)
 
 
 class Doing:
@@ -34,7 +48,7 @@ class Doing:
         self.waited, self.hurried, self.asked = [], 0, []
 
     def look(self, sia, live=None):
-        self.asked.append("look")
+        self.asked.append("look" if sia else "heard")
         return Heard({"runs": {}, "closed": None})
 
     def wait(self, seconds):
@@ -59,13 +73,17 @@ class DeskTest(InFolder):
         self.sia = SaysSia(self.home)
         self.sia.says = INBOX
         self.doing, self.folders = Doing(), NoFolders()
-        self.desk = Desk(records=Records(self.live), issues=Issues({}), orders=Orders(), folders=self.folders, doing=self.doing, may_approve=False)
+        self.desk = self.made()
+
+    def made(self, **how):
+        self.issues = Queues({})
+        return Desk(records=Records(self.live), issues=self.issues, orders=Orders(), folders=self.folders, doing=self.doing, may_approve=False, **how)
 
     def known(self, sia="there"):
         return Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."})
 
-    def parts(self, sia="there"):
-        return self.desk.parts(self.known(sia), chooser=False, trying=[])
+    def parts(self, sia="there", **how):
+        return self.desk.parts(self.known(sia), chooser=False, trying=[], **how)
 
     def test_each_part_is_there_as_it_was_read_and_a_page_gets_only_the_ones_that_it_does_not_have(self):
         parts = self.parts()
@@ -130,6 +148,30 @@ class DeskTest(InFolder):
         self.assertEqual(self.parts()["inbox"].value["handedUp"][0]["text"], "New.")
         self.parts()
         self.assertEqual(self.doing.waited, [3, 3], "the first answer after that waits too")
+
+    def test_a_page_that_nobody_sees_is_told_from_one_that_somebody_sees_wherever_github_or_a_folder_is_asked(self):
+        looked = lambda: (self.issues.looked, self.folders.looked)
+        self.parts()
+        before = looked()
+        self.assertEqual(before, (2, 1), "the issues of its one queue and the pull requests, and the folders")
+        self.parts(unseen=True)
+        self.assertEqual(looked(), before)
+
+    def test_a_page_that_nobody_sees_has_sia_asked_only_when_sia_wrote_something_and_gets_what_is_known(self):
+        self.desk = self.made(inbox=Source())  # for a page that is seen it takes no rest
+        seen = self.parts()
+        asked = lambda: (self.sia.asked.count("inbox --json"), self.doing.asked.count("look"), self.folders.looked)
+        self.assertEqual(asked(), (1, 1, 1))
+        for _ in range(3):
+            unseen = self.parts(unseen=True)
+        self.assertEqual(asked(), (2, 1, 1), "once, because nobody knows what SIA wrote before the first of them")
+        self.assertEqual({name: heard.tag for name, heard in unseen.items()}, {name: heard.tag for name, heard in seen.items()})
+        self.sia.says = {"items": [], "handed_up": [{"number": 1, "at": "", "by": "kernel", "text": "New."}]}
+        for k, wrote in enumerate(("kernel/records/events.jsonl", "kernel/channel/inbox.json")):
+            put(os.path.join(self.home, wrote), "{}")
+            for _ in range(2):
+                self.assertEqual(self.parts(unseen=True)["inbox"].value["handedUp"][0]["text"], "New.")
+            self.assertEqual(asked(), (3 + k, 1, 1), wrote)
 
     def test_without_sia_the_inbox_says_why_and_a_home_that_cannot_be_read_has_nothing_but_that(self):
         parts = self.parts(sia=None)

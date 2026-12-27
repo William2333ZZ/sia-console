@@ -19,9 +19,12 @@ const inProject = (project) => (i) => !project || i.project === project;
 const of = (state, order) => (s, project) => s.issues.filter((i) => i.state === state && inProject(project)(i)).sort(order);
 const KINDS = ["question", "review", "failed"]; // work stands still for an answer; a finished change waits; a failed one holds up nothing
 export const needsYou = of("needs", (a, b) => KINDS.indexOf(a.need.kind) - KINDS.indexOf(b.need.kind) || a.since - b.since);
-const SAYS_WHAT_WAITS = ["server", "settings", "inbox", "runs", "issues", "approvals"];
+const HOME = ["server", "settings"], ASKED = ["inbox"], WORK = ["runs", "issues", "approvals"]; // what says what waits: of all, of SIA's questions, and of its work
+const isRead = (s, ...from) => !s.trouble.some((t) => from.flat().includes(t.what));
 /** Whether all that waits for the person is known. Where one of these could not be read, an empty list is not "nothing". */
-export const knowsWaits = (s) => s.asOf !== null && !s.home?.viewOnly && !s.trouble.some((t) => SAYS_WHAT_WAITS.includes(t.what));
+export const knowsWaits = (s) => s.asOf !== null && !s.home?.viewOnly && isRead(s, HOME, ASKED, WORK);
+/** Whether this one would be among what waits if it waited still. */
+export const wouldShow = (s, i) => isRead(s, HOME, i.need.item ? ASKED : WORK);
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
@@ -35,6 +38,8 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
  * its Order. When this is another one by now, the move is not for it, whatever the number says.
  */
 export const sawOf = (i) => i.need?.item?.digest ?? (i.need ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
+/** What waits, whatever SIA advises beside it and whatever the issue's text is by now: neither makes another question or another failure of it. */
+export const whatWaits = (i) => (i.need.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.partWay].join(" "));
 /** The issue that a move is about. A question keeps its answer when SIA files it under another name. */
 export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.need?.item?.digest === m.body.digest)) || find(s, m);
 /** Whether the question that a move answers, or the text that it is for, stands there still. */

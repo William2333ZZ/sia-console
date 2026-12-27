@@ -1904,6 +1904,15 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.match(sound(over.stop(stateOf(), uiOf())), /data-do="stop"/);
 });
 
+test("the SIA menu tells you when something waits, or says that the browser does not let it", () => {
+  const of = (tell, s = stateOf()) => sound(over.POPS.app(s, uiOf("#/", { tell }))), entry = (html) => /<button[^>]*data-do="tell".*?<\/button>/s.exec(html)?.[0] ?? null;
+  for (const [tell, checked] of [["on", true], ["off", false], ["barred", false]]) assert.match(entry(of(tell)), new RegExp(`^<button type="button" role="menuitemcheckbox" aria-checked="${checked}" tabindex="-1"  data-do`), tell);
+  assert.deepEqual(["on", "off"].map((tell) => words(entry(of(tell)))), ["Tell Me When Something Waits", "Tell Me When Something Waits"]);
+  assert.equal(words(entry(of("barred"))), "Tell Me When Something Waits Your browser does not let this page show notices. You can change that in its settings for this page.");
+  assert.equal(entry(of(null)), null, "a browser without notices");
+  assert.equal(entry(of("off", stateOf({ home: { ...stateOf().home, viewOnly: true } }))), null, "SIA asks somebody else");
+});
+
 test("a menu holds only what can be done now", () => {
   const labels = (i) => [...sound(over.POPS.context(stateOf({ issues: [i] }), uiOf(), { id: i.key, whole: true })).matchAll(/<span>(.*?)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(labels(working(5)), ["Open", "Stop", "Stop and Drop"]);

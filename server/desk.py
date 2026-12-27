@@ -10,12 +10,13 @@ answer waits a moment. The parts:
   doing             what SIA says of now: what goes on, the projects of which it takes no issues, the tests to pass, and its programs without new work"""
 import os
 
-from server.files import UNREADABLE, read_file
+from server.files import UNREADABLE, read_file, which_file
 from server.inbox import read_inbox
 from server.source import Heard, Source
 
 INBOX_REST = 10
 FIRST = 3  # seconds that the first answer waits for what SIA says of its projects: a card on top that comes later pushes away what a person is about to click
+WRITES = ("kernel/records/events.jsonl", "kernel/channel/inbox.json")  # where SIA writes each step of its work, and what it asks
 NO_SIA = Heard(error="The console does not know where SIA's own program is, so it cannot read the inbox.")
 
 
@@ -31,6 +32,17 @@ def _pause(home):
     return {"since": said.get("since"), "why": said.get("why") or None}
 
 
+def _written(home):
+    """What tells whether SIA wrote something since."""
+    def which(name):
+        try:
+            return which_file(os.path.join(home, name))
+        except OSError:
+            return None
+
+    return [which(name) for name in WRITES]
+
+
 class Desk:
     """Any thread may ask."""
 
@@ -38,6 +50,7 @@ class Desk:
         self._records, self._issues, self._orders, self._folders, self._doing, self._may_approve, self._first = records, issues, orders, folders, doing, may_approve, first
         self._inbox = inbox or Source(rest=INBOX_REST)
         self._waited = False
+        self._wrote = None  # when the last page that nobody sees asked
 
     def start(self, known):
         """Asks what goes on before a page does."""
@@ -63,29 +76,34 @@ class Desk:
         """The inbox after the question that is under way: what a person has just answered must not show again."""
         return self._inbox.wait() if known.sia else NO_SIA
 
-    def parts(self, known, *, chooser, trying):
+    def parts(self, known, *, chooser, trying, unseen=False):
         """Each part by its name, as a Heard. `chooser`: whether this computer has a window for choosing a folder. `trying`: the projects whose tests
-        are tried now."""
+        are tried now. `unseen`: for a page that nobody sees, which only has to know what waits. SIA and GitHub are asked for it once SIA wrote
+        something, and else every ten minutes (source.py), as somebody can also do something on GitHub. What goes on and the folders are as they were."""
         home = known.home
         about = {**{k: home[k] for k in ("error", "local", "about", "queues")}, "places": known.places, "goalRepo": known.goal_repo, "command": known.typed, "setup": known.setup, "chooser": chooser, "trying": trying}
         if home["error"]:
             return {"home": Heard({**about, "able": self._able(known), "pause": None})}
+        if unseen:
+            before, self._wrote = self._wrote, _written(home["dir"])
+            if self._wrote != before:
+                self.sooner()
         if known.sia:
-            self._inbox.look(lambda: read_inbox(known.sia))
+            self._inbox.look(lambda: read_inbox(known.sia), unseen=unseen)
         if not self._waited:
             self._doing.wait(self._first)
             self._waited = True
         able, inbox, live = self._able(known), self._waits(known), self._records.heard()
-        folders = self._folders.look([p for q in home["queues"] for p in q["projects"]], live.value)
+        folders = self._folders.look([p for q in home["queues"] for p in q["projects"]], live.value, unseen)
         return {
             "home": Heard({**about, "able": able, "pause": _pause(home["dir"])}),
             "live": live,
-            **{f"issues:{q['name']}": self._issues.of(q) for q in home["queues"]},
+            **{f"issues:{q['name']}": self._issues.of(q, unseen) for q in home["queues"]},
             **{f"approvals:{q['name']}": self._issues.approvals(q) for q in home["queues"]},
             "inbox": inbox,
-            "pulls": self._issues.pulls(live.value),
+            "pulls": self._issues.pulls(live.value, unseen),
             **{f"folders:{name}": heard for name, heard in folders.items()},
-            "doing": self._doing.look(known.sia, live.value),
+            "doing": self._doing.look(None if unseen else known.sia, live.value),
         }
 
 

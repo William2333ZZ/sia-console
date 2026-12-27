@@ -15,7 +15,8 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
   `gh-script.json` they answer from, and put it first on `PATH`.
 - Tests use only the fakes in `test/fakes/`, never the real `claude`, `gh` or `sia`, also when the console is cloned beside
   SIA. A test that needs the server starts it with `test/start.js`, on a temporary home. No test opens a window of the computer:
-  `test/start.js` puts `test/fakes/chooser.cjs` before the programs that a person chooses a folder with.
+  `test/start.js` puts `test/fakes/chooser.cjs` before the programs that a person chooses a folder with. None gives the browser the
+  permission for notices either: `test/tell-page.test.js` puts a stand-in in place of `Notification` before the page loads.
 - `test/page.test.js` drives the page in a headless Chrome of its own, on the real server. It is skipped where there is no
   Chrome; `CHROME` names one in another place. A change to `src/main.js` is not tested without it.
 - `node tools/pictures.js <folder>` takes the pictures of SIA's README again, light and dark, on a made-up project. Look at each

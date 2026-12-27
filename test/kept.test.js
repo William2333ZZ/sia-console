@@ -1,7 +1,7 @@
 // What the browser keeps, the page on a server that can only show, and the talk with the leader: what the window needs besides the store.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cookieIn, cookieOf, hasUnsent, keepUnsent, newSince, themeIn, unsentIn, visitBefore } from "../src/kept.js";
+import { cookieIn, cookieOf, hasUnsent, keepUnsent, newSince, tellIn, themeIn, unsentIn, visitBefore } from "../src/kept.js";
 import { createLeader, request } from "../src/leader.js";
 import { stateFrom } from "../src/state.js";
 
@@ -12,6 +12,12 @@ test("a cookie is found by its whole name, and what is no choice counts as none"
   assert.deepEqual(["sia-theme=dark", "sia-theme=neon", ""].map(themeIn), ["dark", "system", "system"]);
   assert.equal(cookieOf("sia-theme", "dark"), "sia-theme=dark; Path=/; Max-Age=31536000; SameSite=Strict");
   assert.match(cookieOf("sia-theme", null), /^sia-theme=; .*Max-Age=0/);
+});
+
+test("the page tells of what waits where the person chose it and the browser lets it, and says when the browser does not", () => {
+  const on = "a=1; sia-tell=on";
+  assert.deepEqual(["granted", "default", "denied", undefined].map((lets) => tellIn(on, lets)), ["on", "off", "barred", null]);
+  assert.deepEqual(["granted", "default", "denied", undefined].map((lets) => tellIn("", lets)), ["off", "off", "barred", null]);
 });
 
 test("what was not sent comes back in the same tab, and a tab that keeps nothing or something else has none", () => {
