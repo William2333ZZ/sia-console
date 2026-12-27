@@ -510,8 +510,13 @@ test("the way back stands on the project's page, and its sheet says what stays b
   assert.doesNotMatch(of({ can: ["ask"] }).says, /Take It Off/);
   const sheet = (more = {}) => sound(over.takeOff(stateOf(), uiOf("#/p/my-app", more)));
   assert.match(words(sheet()), /^Take my-app off SIA\? .*SIA works on it no more, and it leaves this page\. Nothing is deleted\. \/home\/me\/my-app stays as it is\. .* Cancel Take It Off$/);
+  const waits = (...ns) => words(sound(over.takeOff(stateOf({ issues: ns.map((n) => done(n, { inFolder: false })), projects: [project("my-app", toBring(ns))] }), uiOf("#/p/my-app"))));
+  assert.match(waits(1), /1 finished change is not in your folder yet\. Bring it in first if you want it there\. Cancel/);
+  assert.match(waits(1, 2), /2 finished changes are not in your folder yet\. Bring them in first if you want them there\. Cancel/);
+  assert.doesNotMatch(waits(), /yet/);
   assert.match(sheet({ takeOff: { name: "my-app", going: true, said: "" } }), /disabled[^>]*>Taking It Off…/);
   assert.match(words(sheet({ takeOff: { name: "gone", going: false, said: "SIA works on gone no more. Nothing was deleted." } })), /^gone Is Off SIA .*SIA works on gone no more\. Nothing was deleted\. Done$/);
+  assert.match(sheet({ takeOff: { name: "gone", going: false, said: "Nothing was deleted. This brings that work in:\n    sia project bring gone" } }), /<div class="typed"[^>]*><code>[^<]*project bring gone<\/code>/);
   const busy = words(sheet({ wrong: { at: "takeOff", text: "Nothing changed: SIA is not finished with my.app: approved #7, Run 1 (#8). Wait for it, or take each Order back with `sia order drop <Order>`, then write this again." } }));
   assert.match(busy, /SIA is not finished with my\.app: approved #7, Run 1 \(#8\)\. Wait until they are finished, or open each one and choose “Drop” in its menu “…”\. Cancel/);
   assert.doesNotMatch(busy, /sia order|write this again/, "the page speaks of its own buttons");
