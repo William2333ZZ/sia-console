@@ -896,7 +896,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "kernel_verdict_given":
             run(a)["kernel_waiting"] = None
         elif k == "seed_version_stored":
-            version = version or int(e["version"])
+            version = int(e["version"])  # also one that came with a newer Kernel
         elif k == "version_installed":
             version = int(e["version"])
             begin(a, "land", t)
