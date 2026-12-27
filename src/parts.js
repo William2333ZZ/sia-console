@@ -212,51 +212,63 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(s)}</p>`}`;
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
-/** How much is finished and only in SIA's copy of a project, in a few words. "" when nothing is. */
+/** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
+export const waitsOutside = ({ bring }) => Boolean(bring?.changes?.length || bring?.stuck.length);
+/** The same in a few words, with how much it is. "" when nothing is. */
 export function toBring({ bring }) {
   const n = bring?.changes?.length ?? 0, stuck = bring?.stuck.length ?? 0;
   return [n && `${many(n, "finished change")} to bring in`, stuck && `${n ? `${stuck} more` : many(stuck, "finished change")} that ${stuck === 1 ? "does" : "do"} not fit`].filter(Boolean).join(", ");
 }
+/** The last click on the finished work of a project, for as long as what SIA said to it is about what stands there now. */
+export const lastClick = (ui, p) => (ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {});
+/** What SIA said in words of its own, where it names an issue by its number and the page by its title. */
+export const saidOf = (s, says) => noted(s, [says]).replace(/(?<![&\w/])#\d+/g, (key) => { const i = find(s, key); return i ? `“<a href="${link(i)}">${inline(i.title)}</a>”` : key; });
+/** One of the three buttons about the finished work of a project. While SIA is at one of them, none of them can be clicked, and that one says so. */
+const does = (p, last, label, going, act, run = "", look = {}) =>
+  button(last.going && last.act === act && last.run === run ? going : label, act, { ...look, data: `data-name="${esc(p.id)}" ${run && `data-run="${esc(run)}"`} ${last.going ? "disabled" : ""}` });
+/** Brings a change into the person's folder after all that they left out, or took out there. */
+export const bringBack = (s, ui, p, i) => (may(p, "connect") ? actsOf(does(p, lastClick(ui, p), "Bring It In", "Bringing It In…", "bringBack", i.changedBy)) : typed(sia(s, `project bring ${p.id} --with ${i.n}`)));
 /**
  * What is finished and only in SIA's copy of a project: a card with the one button that brings all of it into the person's folder, and another one with what does not
- * fit there any more, where each can be left out. What SIA said to the last click stands above the button that was clicked, or in a card of its own when it went well, for as
- * long as that is about what stands here. `i`: on the page of this issue, which has only the card that it is in. "" when there is nothing to say.
+ * fit there any more, where each can be left out. What SIA said to the last click stands where the button was, or in a card of its own. `i`: on the page of this issue,
+ * which has only the card that it is in. "" when there is nothing to say.
  */
 export function bringCard(s, ui, p, i = null) {
-  const { changes, stuck, command } = p.bring ?? {}, last = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {}, clicks = may(p, "connect");
+  const { changes, stuck = [], command, branch } = p.bring ?? {}, last = lastClick(ui, p), clicks = may(p, "connect"), mine = (list) => (list ?? []).filter((c) => !i || c.key === i.key);
+  const fit = mine(changes), apart = mine(stuck), titled = (c) => `<a href="${link(c)}">${inline(c.title)}</a>`, folder = `<code>${esc(p.target)}</code>`;
   const card = (key, sign, title, inside) => `<section class="verdict closed ${key === "came" ? "ok" : ""}" data-key="${key}${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
-  // SIA names an issue by its number, and the page by its title.
-  const said = () => noted(s, [last.says]).replace(/(?<![&\w/])#\d+/g, (key) => { const it = find(s, key); return it ? `“${titled(it)}”` : key; });
-  const no = (at) => (!last.all && at === last.left && (last.says || last.error) ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? said() : `<p>${inline(last.error)}</p>`}</div></div>` : "");
-  const does = (label, act, more = "", look = {}) => button(label, act, { ...look, data: `data-name="${esc(p.id)}" ${more} ${last.going ? "disabled" : ""}` });
-  const has = (list) => (list ?? []).filter((c) => !i || c.key === i.key).length > 0, titled = (c) => `<a href="${link(c)}">${inline(c.title)}</a>`;
+  const no = last.all || !(last.says || last.error) ? "" : `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? saidOf(s, last.says) : `<p>${inline(last.error)}</p>`}</div></div>`;
+  const at = !no ? "" : apart.some((c) => c.run === last.run) ? last.run : fit.length ? "fits" : apart.length ? "stands" : "alone"; // the row of a change that was left out is gone, and the rest can have stayed outside all the same
 
   function fits() {
-    const n = changes.length, one = n === 1, them = one ? "it" : "them", others = changes.filter((c) => !i || c.key !== i.key), named = others.filter((c) => c.key), more = others.length - named.length;
-    const list = [...named.map((c) => `<li data-key="${esc(c.key)}">${titled(c)}</li>`), more ? `<li data-key="more">${many(more, "older one")}</li>` : ""].filter(Boolean);
-    const how = `${clicks ? "One click" : "This command"} brings ${i ? "it" : them} into <code>${esc(p.target)}</code>${i && !one ? `, and with it ${others.length} more that ${others.length === 1 ? "is" : "are"} finished:` : "."}`;
-    const label = last.going && !last.left ? `Bringing ${one ? "It" : "Them"} In…` : one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`;
-    return card("bring", "bring", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${no("")}
-      ${clicks ? `<div class="acts">${does(label, "bring", "", { kind: "solid" })}</div>` : typed(sia(s, command.slice(4)))}`);
+    const n = changes.length, one = n === 1, them = one ? "it" : "them", others = changes.filter((c) => !i || c.key !== i.key), named = others.filter((c) => c.key), older = others.length - named.length;
+    const list = [...named.map((c) => `<li data-key="${esc(c.key)}">${titled(c)}</li>`), older ? `<li data-key="more">${many(older, "older one")}</li>` : ""].filter(Boolean);
+    const how = `${clicks ? "One click" : "This command"} adds ${i ? "it" : them} to ${branch ? `your branch <code>${esc(branch)}</code>` : folder}, ${i || one ? "as a commit" : "as commits"} on top of yours${i && !one ? `, and with it ${others.length} more that ${others.length === 1 ? "is" : "are"} finished:` : "."}`;
+    const later = [branch && `${folder} is not on that branch now. You see ${them} there once you switch to it.`, i && clicks && !one && "“Leave It Out” adds the others only."].filter(Boolean).map((x) => `<p>${x}</p>`).join("");
+    return card("bring", "bring", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${how}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${later}${at === "fits" ? no : ""}
+      ${clicks ? actsOf(`${does(p, last, one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`, `Bringing ${one ? "It" : "Them"} In…`, "bring", "", { kind: "solid" })}${i ? does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", i.changedBy, { tip: "You can bring it in later" }) : ""}`) : typed(sia(s, command.slice(4)))}`);
   }
   function stands() {
-    const those = stuck.filter((c) => !i || c.key === i.key), one = those.length === 1, them = one ? "it" : "them", causes = stuck.filter((c) => c.files.length), under = causes.length === 1 && causes[0].key ? causes[0] : null, files = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`));
-    const out = (c) => (clicks ? does(last.going && last.left === c.run ? "Leaving It Out…" : "Leave It Out", "leaveOut", `data-run="${esc(c.run)}"`, i ? {} : { name: `Leave out: ${c.title ?? "an older change"}` }) : typed(sia(s, c.command.slice(4))));
-    const settle = `Take over by hand what you still want of ${them}, then leave ${them} out. You can still read ${them} here.${changes.length || stuck.length > 1 ? " With that click SIA also brings in what else fits." : ""}`;
-    if (i) return card("stuck", "failed", "It does not fit your folder any more", `<p>${those[0].files.length ? `You changed or removed the same lines in ${files(those[0])} since, and SIA goes on from your files. ${settle}` : `It was made on top of another change that does not fit there any more${under ? `, ${titled(under)}` : ""}. Settle that one first, because this one may fit then.${under ? "" : ` <a href="#/p/${esc(p.id)}">See all that do not fit</a>`}`}</p>${no(those[0].run)}<div class="acts">${out(those[0])}</div>`);
-    const list = those.map((c) => `<li data-key="${esc(c.run)}"><div>${c.key ? titled(c) : "An older change"}<small>${c.files.length ? `In ${files(c)}` : "Made on top of such a change"}</small>${no(c.run)}</div>${out(c)}</li>`);
-    return card("stuck", "failed", `${many(those.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `<p>You changed or removed the same lines since, and SIA goes on from your files. ${settle}</p><ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
+    const one = apart.length === 1, them = one ? "it" : "them", where = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`)), alone = i && apart[0], [is, it] = alone?.files.length > 1 ? ["are", "they were when SIA changed them"] : ["is", "it was when SIA changed it"];
+    const out = (c) => (clicks ? does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", c.run, i ? {} : { name: `Leave out: ${c.title ?? "an older change"}` }) : typed(sia(s, c.command.slice(4))));
+    const says = `<p>${alone ? `Your ${where(alone)} ${is} not as ${it}` : "Your files are not as they were when SIA changed them"}, and SIA goes on from yours. Take over by hand what you still want of ${them}, then leave ${them} out. You can still read ${them} here, and bring ${them} in later.${changes.length || stuck.length > 1 ? " With that click SIA also brings in what else fits." : ""}</p>${at === "stands" ? no : ""}`;
+    if (i) return card("stuck", "failed", "It does not fit your folder any more", `${says}${at === alone.run ? no : ""}<div class="acts">${out(alone)}</div>`);
+    const list = apart.map((c) => `<li data-key="${esc(c.run)}"><div>${c.key ? titled(c) : "An older change"}<small>In ${where(c)}</small>${at === c.run ? no : ""}</div>${out(c)}</li>`);
+    return card("stuck", "failed", `${many(apart.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `${says}<ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
   }
-  return [last.all && card("came", "done", last.brought && !(i && last.left) ? "In your folder" : last.left ? "Left out" : "Nothing to bring in", `<div role="status">${said()}</div>`), has(changes) && fits(), has(stuck) && stands()].filter(Boolean).join("");
+  const left = last.act === "leaveOut", came = last.brought && !(i && left) ? (branch ? `In your branch ${esc(branch)}` : "In your folder") : left ? "Left out" : "Nothing to bring in";
+  return [last.all && card("came", "done", came, `<div role="status">${saidOf(s, last.says)}</div>`), at === "alone" && card("alone", "bring", !last.says ? "SIA did not finish" : left ? "Left out" : "Not in your folder", no), fit.length && fits(), apart.length && stands()].filter(Boolean).join("");
 }
 /** Chooses the folder of a project that SIA works on. "" with a SIA that cannot connect one. */
 export const chooseFolder = (p) => (may(p, "connect") ? button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` }) : "");
+/** Opens the sheet that takes a project off SIA. */
+export const takeItOff = (p) => button("Take It Off SIA…", "takeOffAsk", { data: `data-name="${esc(p.id)}"` });
 /** Where the person's folder of a project is gone, or SIA knows none or cannot read it: which of these, what nobody can tell then, and the way on. "" else. */
 export function folderCard(p) {
-  const unknown = p.bring && !p.bring.changes, moved = `SIA knows it as <code>${esc(p.target)}</code>. When you moved or renamed it, choose where it is now.`;
+  const unknown = p.bring && !p.bring.changes, moved = `SIA knows it as <code>${esc(p.target)}</code>. When you moved or renamed it, choose where it is now.`, deleted = p.folderGone && may(p, "connect");
   if (!unknown && !p.folderGone) return "";
-  const [title, more] = p.folderGone ? [`Your folder of ${esc(p.name)} is no longer there`, moved] : isFolder(p.target ?? "") ? ["SIA cannot read your folder", moved] : [`SIA does not know your folder of ${esc(p.name)}`, "Choose it, and SIA can tell."];
-  return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>${unknown ? "So nobody can tell which finished work is there. " : ""}${more}</p>${actsOf(chooseFolder(p))}</div></section>`;
+  const [title, more] = p.folderGone ? [`Your folder of ${esc(p.name)} is no longer there`, `${moved}${deleted ? " When you deleted it, take the project off SIA." : ""}`] : isFolder(p.target ?? "") ? ["SIA cannot read your folder", moved] : [`SIA does not know your folder of ${esc(p.name)}`, "Choose it, and SIA can tell."];
+  return `<section class="verdict closed care" data-key="folder${esc(p.id)}">${icon("question")}<div><h2>${title}</h2><p>${unknown ? "So nobody can tell which finished work is there. " : ""}${more}</p>${actsOf(`${chooseFolder(p)}${deleted ? takeItOff(p) : ""}`)}</div></section>`;
 }
 /** The same in a few words, where the project is named already. They lead to the rest. */
 export const closedNote = (p, words = "SIA takes no issues for it now.") => `${words} <a href="#/p/${esc(p.id)}">See why</a>`;

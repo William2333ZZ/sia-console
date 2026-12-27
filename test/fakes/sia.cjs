@@ -24,10 +24,10 @@
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
 // First it takes what is newer in the folder, as connecting does. Without an answer there the tests pass at once and print nothing. `oldTry: true` is a SIA from before it. What a try found stands in `tests_to_pass` of
 // `status --json` until one passes, and after new commits or with another command nobody has tried it; `oldTests: true` is a SIA from before that.
-// `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, stuck: [{ run, files }], no, takes }, and it is gone from
-// `to_bring_in` of `status --json` then. What is `stuck` does not come. `--without <Run>` leaves one out, and what is stuck without `files` fits once no other one is stuck. With `no`, SIA's
-// words on why it cannot, nothing changes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA from before both, and from before `tests_passed`, the projects whose last try
-// passed, with when.
+// `project bring <name> --json` brings what `bring` has for this project into the person's folder, { runs, stuck: [{ run, files }], out, branch, no, takes }, and it is gone from
+// `to_bring_in` of `status --json` then. What is `stuck` does not come. `out` is what SIA offers no more: `--without <Run>` puts one there, and `--with <Run>` brings one from there. `branch` is
+// the one that it comes into where the folder is on another one. With `no`, SIA's words on why it cannot, nothing comes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA
+// from before both, and from before `tests_passed`, the projects whose last try passed, with when.
 // `stays: <ms>` keeps `try`, `bring` and `remove` from ending so long after what they print.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
@@ -163,23 +163,22 @@ function tryOnce(name) {
 }
 /** What is finished and only in SIA's copy of a project: what the script has, without what came in or was left out since. */
 function waiting(name) {
-  const { runs = [], stuck = [] } = s.bring?.[name] ?? {}, { came, out } = load(ofProject(name, "settled"), { came: [], out: [] });
-  const still = (run) => !came.includes(run) && !out.includes(run), apart = stuck.filter((x) => still(x.run)), first = apart.some((x) => x.files.length);
-  return { runs: runs && [...runs.filter(still), ...(first ? [] : apart.map((x) => x.run))], stuck: first ? apart.map((x) => ({ ...x, command: `sia project bring ${name} --without ${Number(x.run.slice(2))}` })) : [], came, out };
+  const { runs = [], stuck = [], out: before = [] } = s.bring?.[name] ?? {}, { came, out } = load(ofProject(name, "settled"), { came: [], out: before }), still = (run) => !came.includes(run) && !out.includes(run);
+  return { runs: runs && [...runs, ...before].filter(still), stuck: stuck.filter((x) => still(x.run)).map((x) => ({ ...x, command: `sia project bring ${name} --without ${Number(x.run.slice(2))}` })), came, out };
 }
 const toBring = () => Object.keys(s.bring ?? {}).filter((name) => configNow().projects?.[name]).map((name) => {
   const { runs, stuck, out } = waiting(name);
-  return { name, runs, command: runs?.length ? `sia project bring ${name}` : "", stuck, left_out: out, why: runs ? "" : "You may not read that folder, so SIA cannot either" };
-}).filter((x) => !x.runs || x.runs.length + x.stuck.length + x.left_out.length > 0);
-function bringIn(name, _, without) {
-  const { folder } = configNow().projects?.[name] ?? {}, { no = "", takes = 0 } = s.bring?.[name] ?? {}, was = waiting(name);
+  return { name, runs, command: runs?.length ? `sia project bring ${name}` : "", branch: s.bring[name].branch ?? null, stuck, left_out: out, why: runs ? "" : "You may not read that folder, so SIA cannot either" };
+}).filter((x) => !x.runs || x.branch || x.runs.length + x.stuck.length + x.left_out.length > 0);
+function bringIn(name, how = "", run = "") {
+  const { folder } = configNow().projects?.[name] ?? {}, { no = "", takes = 0, branch } = s.bring?.[name] ?? {}, was = waiting(name), left = how === "--without" && `#${Number(run.slice(2))} is left out.`;
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, takes);
-  if (no) return [JSON.stringify({ brought: false, says: no, runs: [], stuck: was.stuck }), 1];
-  const settled = { came: was.came, out: without ? [...was.out, without] : was.out };
+  const settled = { came: was.came, out: left ? [...was.out, run] : was.out.filter((x) => x !== run) }, all = (says) => says.filter(Boolean).join("\n");
   keep(name, "settled", settled);
-  const { runs, stuck } = waiting(name), left = without && `#${Number(without.slice(2))} is left out.`, came = runs.map((run) => `#${Number(run.slice(2))}`);
+  const { runs, stuck } = waiting(name), came = runs.map((x) => `#${Number(x.slice(2))}`), those = `${[came.slice(0, -1).join(", "), came.at(-1)].filter(Boolean).join(" and ")} ${came.length === 1 ? "is" : "are"}`;
+  if (no && came.length) return [JSON.stringify({ brought: false, says: all([left, no]), runs: [], stuck }), 1];
   keep(name, "settled", { ...settled, came: [...was.came, ...runs] });
-  const says = [came.length > 0 && `${[came.slice(0, -1).join(", "), came.at(-1)].filter(Boolean).join(" and ")} ${came.length === 1 ? "is" : "are"} in ${folder} now.`, left].filter(Boolean).join("\n");
+  const says = all([came.length > 0 && (branch ? `${those} in the branch ${branch} of ${folder} now. That folder is on idea. To see it there, switch:\n    git -C ${folder} switch --no-overwrite-ignore ${branch}` : `${those} in ${folder} now.`), left]);
   return [JSON.stringify({ brought: runs.length > 0, says: says || (stuck.length ? "Nothing changed in your folder." : `There is nothing to bring in: no finished work waits for ${folder}.`), runs, stuck }), says || !stuck.length ? 0 : 1];
 }
 function removeProject(name) {
@@ -218,7 +217,7 @@ else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) 
 else if (cmd === "project" && rest[0] === "remove" && s.oldRemove) fail("usage: sia project [-h] {list,add,onboard,try} ...\nsia project: error: argument project_action: invalid choice: 'remove'", 2);
 else if (cmd === "project" && rest[0] === "bring" && s.oldBring) fail("usage: sia project [-h] {list,add,onboard,try,remove} ...\nsia project: error: argument project_action: invalid choice: 'bring'", 2);
 else if (cmd === "project" && rest[0] === "try" && rest[1] === "--help") process.stdout.write("usage: sia project try [-h] [--json] name\n");
-else if (cmd === "project" && ((["try", "bring"].includes(rest[0]) && rest.at(-1) === "--json" && (rest.length === 3 || (rest.length === 5 && rest[0] === "bring" && rest[2] === "--without"))) || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
+else if (cmd === "project" && ((["try", "bring"].includes(rest[0]) && rest.at(-1) === "--json" && (rest.length === 3 || (rest.length === 5 && rest[0] === "bring" && ["--without", "--with"].includes(rest[2])))) || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
   const [said, code] = { try: tryOnce, bring: bringIn, remove: removeProject }[rest[0]](...rest.slice(1, -1), ...(rest[0] === "remove" ? rest.slice(-1) : []));
   process.stdout.write(`${said}\n`);
   process.exitCode = code;

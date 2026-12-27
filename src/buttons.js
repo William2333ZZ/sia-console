@@ -53,7 +53,8 @@ const MOVES = {
   working: () => ({ side: [{ ...later("Stop"), tip: "Stop the work and keep the issue for later" }], more: [{ ...drop, label: "Stop and Drop" }] }),
   queued: (i) => ({ main: i.rank > 1 ? move("first", "Make It First", "f", { tip: "Start this before all others" }) : null, side: [later()], more: [drop] }),
   suggested: (i) => ({ main: orFollow(i, "yes", i.partWay !== null ? move("accept", "Go On", "a", { tip: "Go on from where it stopped" }) : move("accept", "Do It", "a", { tip: "Put it in line" })), side: [orFollow(i, "no", move("dismiss", "Dismiss", "d", { tip: "SIA does not suggest it again" }))] }),
-  done: () => ({ side: [move("takeBack", "Take Back…", "t", { tip: "Ask SIA to undo this change in the project" })] }),
+  // What is not in the person's folder is not taken back there. Its page leaves it out, or brings it in.
+  done: (i) => ({ side: i.leftOut || i.inFolder === false ? [] : [move("takeBack", "Take Back…", "t", { tip: "Ask SIA to undo this change in the project" })] }),
   dropped: () => ({ main: move("restore", "Bring Back", "b", { tip: "Put it among the suggestions" }) }),
 };
 

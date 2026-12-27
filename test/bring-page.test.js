@@ -19,6 +19,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
   await it("one click on the project's page brings all of it in, and every place says then that it is there", async () => {
     const p = await begin({ bring: { runs: ["a-0001", "a-0002"], takes: 600 } });
     await p.sees("2 finished changes are not in your folder yet");
+    await p.sees("as commits on top of yours");
     await p.click("[data-key=donemy-app] summary");
     await p.sees("Not brought in");
     assert.equal(await p.evaluate("document.title"), "my-app · SIA", "it is not counted among what waits");
@@ -56,25 +57,60 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.doesNotMatch(await p.says(), /Commit them first/);
   });
 
-  await it("a change that does not fit any more is left out with one click, and what was made on top of it comes in then", async () => {
-    const p = await begin({ bring: { runs: [], takes: 600, stuck: [{ run: "a-0001", files: ["src/list.js"] }, { run: "a-0002", files: [] }] } });
-    await p.sees("2 finished changes do not fit your folder any more");
+  await it("a change that does not fit any more is left out with one click, the others come in, and later it comes after all", async () => {
+    const p = await begin({ bring: { runs: ["a-0002"], takes: 600, stuck: [{ run: "a-0001", files: ["src/list.js"] }] } });
+    await p.sees("1 finished change does not fit your folder any more");
     await p.sees("In src/list.js");
     await p.click("[data-run=a-0001]");
     await p.sees("Leaving It Out…");
     await p.sees(`“Order 2” is in ${FOLDER} now.`);
     await p.sees("“Order 1” is left out.");
     assert.doesNotMatch(await p.says(), /not fit|not in your folder/);
-    await p.evaluate(`location.hash = "#/i/%231"`);
-    await p.sees("Not in your folder as SIA made it");
     await p.evaluate(`location.hash = "#/i/%232"`);
     await p.sees("In your folder");
-    assert.deepEqual([brought(p), p.faults], [["project bring my-app --without a-0001 --json"], []]);
+    await p.evaluate(`location.hash = "#/i/%231"`);
+    await p.sees("Not in your folder as SIA made it");
+    p.script({ items: [], bring: { "my-app": { runs: ["a-0001"], takes: 600 } } });
+    await p.click("text=Bring It In");
+    await p.sees("Bringing It In…");
+    await p.sees(`“Order 1” is in ${FOLDER} now.`);
+    assert.doesNotMatch(await p.says(), /Not in your folder/);
+    assert.deepEqual([brought(p), p.faults], [["project bring my-app --without a-0001 --json", "project bring my-app --with a-0001 --json"], []]);
+  });
+
+  await it("a change is left out and the others cannot come: why stands where the person looks", async () => {
+    const no = "Nothing changed in your folder. SIA's work touches b.js, and what you have there is in no commit.", stuck = [{ run: "a-0001", files: ["src/list.js"] }];
+    for (const hash of ["#/p/my-app", "#/i/%231"]) {
+      const p = await begin({ hash, bring: { runs: ["a-0002"], no, stuck } });
+      await p.sees("fit your folder any more");
+      await p.click("[data-do=leaveOut]");
+      await p.sees("“Order 1” is left out. Nothing changed in your folder. SIA's work touches b.js");
+      assert.doesNotMatch(await p.says(), /not fit/);
+      assert.deepEqual(p.faults, []);
+    }
+  });
+
+  await it("a change that fits is left out on its own page, and only the other one comes in", async () => {
+    const p = await begin({ hash: "#/i/%231" });
+    await p.sees("“Leave It Out” adds the others only.");
+    await p.click("text=Leave It Out");
+    await p.sees(`“Order 2” is in ${FOLDER} now. “Order 1” is left out.`);
+    assert.deepEqual(brought(p), ["project bring my-app --without a-0001 --json"]);
+  });
+
+  await it("the start of the page has the button too, and says there what came of it", async () => {
+    const p = await begin({ hash: "#/", bring: { runs: ["a-0001"], branch: "main" } });
+    await p.sees("adds it to your branch main");
+    await p.click("text=Bring It In");
+    await p.sees("In your branch main");
+    await p.evaluate(`location.hash = "#/i/%231"`);
+    await p.sees("You see the change there once you switch to it.");
+    assert.deepEqual(p.faults, []);
   });
 
   await it("on the page of the change itself the button leaves out that one alone", async () => {
     const p = await begin({ hash: "#/i/%231", bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }, { run: "a-0002", files: ["README.md"] }] } });
-    await p.sees("You changed or removed the same lines in src/list.js since");
+    await p.sees("Your src/list.js is not as it was when SIA changed it");
     await p.click("text=Leave It Out");
     await p.sees("“Order 1” is left out.");
     await p.evaluate(`location.hash = "#/p/my-app"`);

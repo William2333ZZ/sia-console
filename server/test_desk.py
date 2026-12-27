@@ -31,16 +31,19 @@ class Doing:
     """What goes on, which is never heard."""
 
     def __init__(self):
-        self.waited, self.hurried = [], 0
+        self.waited, self.hurried, self.asked = [], 0, []
 
     def look(self, sia, live=None):
+        self.asked.append("look")
         return Heard({"runs": {}, "closed": None})
 
     def wait(self, seconds):
         self.waited.append(seconds)
+        self.asked.append("wait")
 
     def sooner(self):
         self.hurried += 1
+        self.asked.append("sooner")
 
 
 class Orders:
@@ -123,6 +126,7 @@ class DeskTest(InFolder):
         self.sia.says = {"items": [], "handed_up": [{"number": 1, "at": "", "by": "kernel", "text": "New."}]}
         self.desk.back(self.known())
         self.assertEqual((self.doing.hurried, self.folders.hurried), (1, 1))
+        self.assertEqual(self.doing.asked[-1], "look", "it is asked at once, so there is an answer to wait for")
         self.assertEqual(self.parts()["inbox"].value["handedUp"][0]["text"], "New.")
         self.parts()
         self.assertEqual(self.doing.waited, [3, 3], "the first answer after that waits too")

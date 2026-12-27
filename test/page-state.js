@@ -15,9 +15,9 @@ export const project = (id, more = {}) => ({
 export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false, passed, says, notes: [], at: min(12), ...more } });
 export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
-/** A project that is a folder of the person's, with these finished issues that are not in it yet. */
-export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), stuck: [], command: "sia project bring my-app", ...more } });
-/** One of those that do not fit that folder any more. Without files it was made on top of such a one. */
+/** A project that is a folder of the person's, with these finished issues that are not in it yet. `branch`: the one that they come into where that folder is on another one. */
+export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), stuck: [], branch: null, command: "sia project bring my-app", ...more } });
+/** One of those that do not fit that folder any more, and where. */
 export const stuck = (n, ...files) => ({ key: `#${n}`, title: `Title ${n}`, run: `a-000${n}`, files, command: `sia project bring my-app --without ${n}` });
 
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */

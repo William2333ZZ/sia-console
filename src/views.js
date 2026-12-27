@@ -2,7 +2,7 @@
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand, wouldSay, answersTo } from "./parts.js";
+import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand, wouldSay, answersTo, lastClick, bringBack, waitsOutside, takeItOff } from "./parts.js";
 import { kindOf, movesOf, closedFor, advised, together, canFollow, may, brief, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -34,9 +34,9 @@ export function today(s, ui) {
   const facts = [n.finished.length && jump("sAlsoNew", `${n.finished.length} finished`, "k-done"), n.failed.length && jump(n.failed[0].key, `${n.failed.length} did not work`, "k-failed"), alone && jump("sDecidedbySIAAlone", `${alone} decided by SIA`)].filter(Boolean).join(", ");
   const nothing = ui.first && knowsWork(s) ? "" : `${knowsWork(s) ? "Nothing" : "Not known what is"} new ${lower(from)}.`; // on the first day there is no visit before it to count from
   const sub = n.finished.length || n.failed.length ? `${from}: ${facts}.` : `${alone ? `${from}, SIA ${jump("sDecidedbySIAAlone", `decided ${many(alone, "thing")} alone`)}.` : nothing}${ui.first ? "" : older}`;
-  const inTheWay = s.projects.flatMap((p) => [p.closed?.settledBy && closedCard(s, p), p.tests?.passed === false && testsCard(s, p, { short: true })]).filter(Boolean);
+  const inTheWay = s.projects.flatMap((p) => [p.closed?.settledBy && closedCard(s, p), p.tests?.passed === false && testsCard(s, p, { short: true })]).filter(Boolean), outside = s.projects.map((p) => bringCard(s, ui, p)).join("");
   return { title: "Today", sub: last ? sub : "", body: `<div class="cols today"><div class="head">
-    ${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", needs.map((i) => waitRow(s, ui, i)), 8)}</ul>`, { kind: "waiting", act: all + follow }) : inTheWay.length ? "" : calm(s, going)}
+    ${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", needs.map((i) => waitRow(s, ui, i)), 8)}</ul>`, { kind: "waiting", act: all + follow }) : inTheWay.length || outside ? "" : calm(s, going)}${outside}
     ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite"><p>SIA works only on itself here.</p>${connectNew(s)}</div>`)}</div>
     <aside>${happened(s, ui, n)}</aside>
     <div class="tail">${sec(going.length ? "In Work" : "Projects", connected(s).map((p) => standing(s, p)).join(""), { kind: "inwork", note: going.length ? "" : knowsWork(s) ? "Nothing is in work" : "Not known what is in work" })}</div></div>` };
@@ -81,7 +81,7 @@ export function evidence(s, i) {
 /** How a project stands: its goal, and where its issues are. */
 function standing(s, p) {
   const going = working(s, p.id), next = queued(s, p.id)[0], asked = needsYou(s, p.id).length, ideas = suggested(s, p.id).length;
-  const far = [asked && waits(waitWords(asked)), ideas && many(ideas, "suggestion"), toBring(p)].filter(Boolean).join(", ");
+  const far = [asked && waits(waitWords(asked)), ideas && many(ideas, "suggestion")].filter(Boolean).join(", ");
   return `<section class="group" data-key="${esc(p.id)}" data-glide="g${esc(p.id)}"><header><h3><a href="#/p/${esc(p.id)}">${esc(p.name)}</a></h3><p>${goalWords(p)}</p><small class="met">${far}</small></header>
     ${going.length ? list(going.map((i) => workRow(s, i, { sym: false }))) : ""}${p.closed ? `<p class="none">${closedNote(p)}</p>` : !going.length && (next || working(s).length) ? `<p class="none">${knowsWork(s) ? "Nothing in work." : "Not known what is in work."}${next ? ` Next is <a href="${link(next)}">${inline(next.title)}</a>, number ${next.rank} in line.` : ""}</p>` : ""}</section>`;
 }
@@ -95,7 +95,7 @@ function calm(s, going) {
 
 function happened(s, ui, n) {
   const line = (i, text) => `<li data-key="n${esc(i.key)}" data-glide="n${esc(i.key)}"><a href="${link(i)}">${inline(i.title)}</a><small>${text}</small></li>`;
-  return `${decided(s, ui, s.decided, "alone")}${sec("Also New", n.finished.length || n.suggested.length ? `<ul class="news">${cut(ui, "finished", n.finished.map((i) => line(i, `<b class="k-done">Finished</b> ${ago(s, i.doneAt)}, ${esc(project(s, i.project).name)}${i.inFolder === false ? ", not brought in" : ""}`)), 5)}
+  return `${decided(s, ui, s.decided, "alone")}${sec("Also New", n.finished.length || n.suggested.length ? `<ul class="news">${cut(ui, "finished", n.finished.map((i) => line(i, `<b class="k-done">Finished</b> ${ago(s, i.doneAt)}, ${esc(project(s, i.project).name)}${i.leftOut ? ", not in your folder" : i.inFolder === false ? ", not brought in" : ""}`)), 5)}
     ${n.suggested.length ? `<li data-key="ideas"><a href="#/next">${many(n.suggested.length, "new suggestion")} from SIA</a></li>` : ""}</ul>` : "")}`;
 }
 const NOT_ON_RECORD = "What SIA decided alone could not be read.";
@@ -136,21 +136,21 @@ export function projectPage(s, ui, id) {
   const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (get, st, most = 99) => list([cut(ui, `${st}${id}`, rows(get(s, id), st), most)].filter(Boolean));
   const facts = asked.length ? `${waits(`${waitWords(asked.length, "issue")}.`)} ` : "", bare = !s.issues.some((i) => i.project === id);
   const first = bare && p.whole !== null && !p.closed && may(p, "ask"); // right after it was connected, the next step is to ask for something
-  const brings = p.bring?.changes?.length > 0;
+  const brings = p.bring?.changes?.length > 0, folded = first || waitsOutside(p); // the goal can wait then
   const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`)), noGoal = goal && `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>`;
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
     body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>
-      ${first ? "" : noGoal}${howFar(s, p)}<div class="goalmeta"><span>${facts}${p.closed ? "" : levelSays(p)}</span></div></div>
+      ${folded ? "" : noGoal}${howFar(s, p)}<div class="goalmeta"><span>${facts}${p.closed ? "" : levelSays(p)}</span></div></div>
     <div class="cols"><div class="head">
       ${closedCard(s, p)}${testsCard(s, p, { kind: brings ? "" : "solid" })}${bringCard(s, ui, p)}${folderCard(p)}${sec("Waiting for You", of(needsYou, "needs"), { kind: "waiting" })}${conditions(s, ui, p)}${sec("In Work", of(working, "working"))}${sec("Up Next", of(queued, "queued"))}${sec("Suggested", of(suggested, "suggested", 5))}
-      ${first ? `<div class="invite"><p>Nothing here yet. Ask for something, and it stands here.</p>${button("Ask for Something…", "ask", { kind: brings || lacksTests(p) ? "" : "solid" })}</div>${noGoal && disclose(`goal${id}`, "Give It a Goal", "", noGoal)}` : !bare ? "" : `<p class="none">${p.whole === null ? "Its issues could not be read." : `Nothing here yet.${may(p, "ask") ? " Ask for something, and it stands here." : ""}`}</p>`}
+      ${first ? `<div class="invite"><p>Nothing here yet. Ask for something, and it stands here.</p>${button("Ask for Something…", "ask", { kind: brings || lacksTests(p) ? "" : "solid" })}</div>` : !bare ? "" : `<p class="none">${p.whole === null ? "Its issues could not be read." : `Nothing here yet.${may(p, "ask") ? " Ask for something, and it stands here." : ""}`}</p>`}${folded && noGoal ? disclose(`goal${id}`, "Give It a Goal", "", noGoal) : ""}
       ${past.length ? disclose(`done${id}`, "Done", p.closedSince ? `${past.length} since ${day(p.closedSince)}` : past.length, list(rows(past, "done"))) : ""}${gone.length ? disclose(`gone${id}`, "Dropped", gone.length, list(rows(gone, "dropped"))) : ""}
       ${[!bare && p.whole === null && "Only what SIA works on is here. The other issues could not be read.", p.whole === false && "Only the open issues that changed last are here.", p.outside && `${many(p.outside, "issue")} ${p.outside === 1 ? "is" : "are"} left out, because SIA does not trust who wrote ${p.outside === 1 ? "it" : "them"}.`].filter(Boolean).map((x) => `<p class="note">${x}</p>`).join("")}</div>
     <aside>${alone.length ? decided(s, ui, alone, `alone${id}`, false) : ""}${worktrees(s, ui, p)}${connection(p)}</aside></div>` };
 }
 /** What SIA works on here, how it tests that, and the way back: as easy to find as the way in. */
 const connection = (p) => !may(p, "connect") ? "" : sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>
-  <div class="acts">${p.target ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${button("Take It Off SIA…", "takeOffAsk", { data: `data-name="${esc(p.id)}"` })}</div>`, { kind: "connection" });
+  <div class="acts">${p.target ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${takeItOff(p)}</div>`, { kind: "connection" });
 
 // ---- How far a goal is, by its conditions: what is so once it is reached. SIA records them only for its own goal, and of a goal without them nothing is said.
 function howFar(s, p) {
@@ -240,9 +240,12 @@ const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.
 /** Where the change itself is: a pull request, or the version of SIA that it became. */
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
 /** Where a finished change is, by what is known of the person's folder. One that is not there yet has a card of its own. */
-const whereNote = (ui, i, p) => (i.inFolder && !ui.brought?.all ? verdict("done", "ok", "In your folder", `<p><code>${esc(p.target)}</code></p>`)
-  : i.leftOut && !ui.brought?.all ? verdict("dropped", "", "Not in your folder as SIA made it", "<p>You left it out, or you changed or removed it there since. SIA offers it no more.</p>")
-  : i.changedBy && p.bring && !p.bring.changes ? verdict("question", "", "In SIA’s own copy", `<p>Whether it is in your folder too is not known. <a href="#/p/${esc(p.id)}">See why</a></p>`) : outNote(i));
+function whereNote(s, ui, i, p) {
+  const branch = esc(p.bring?.branch ?? ""), folder = `<code>${esc(p.target)}</code>`, said = lastClick(ui, p).all; // then a card of its own says it
+  if (i.inFolder && !said) return verdict("done", "ok", branch ? `In your branch ${branch}` : "In your folder", `<p>${folder}${branch ? " is not on that branch now. You see the change there once you switch to it." : ""}</p>`);
+  if (i.leftOut && !said) return verdict("dropped", "", "Not in your folder as SIA made it", `<p>You left it out, or you changed or removed it there since. SIA does not offer it any more, and you can bring it in all the same.</p>${bringBack(s, ui, p, i)}`);
+  return i.changedBy && p.bring && !p.bring.changes ? verdict("question", "", "In SIA’s own copy", `<p>Whether it is in your folder too is not known. <a href="#/p/${esc(p.id)}">See why</a></p>`) : outNote(i);
+}
 /** The text of an issue. With a title it stands closed under that. The copy that SIA adds for its programs stands by itself under it: nobody has to read that, and everybody can. */
 function textOf(ui, key, whole, most, title = "") {
   const { text, copy } = copyOf(whole);
@@ -363,9 +366,12 @@ const aroundIt = ({ own }) => (own.length ? verdict("write", "", "About Your Ans
 const atEnd = (i, p) => { const says = p.closed ? closedNote(p, `SIA takes no issues for ${esc(p.name)} now, so this does not go in yet.`) : i.touches ? `It touches ${esc(i.touches)}, so it waits for you.` : mergesSay(p); return says ? verdict(p.closed ? "lock" : "review", p.closed?.settledBy ? "care" : "", "At the end", `<p>${says}</p>`) : ""; };
 /** Which station a question holds up. */
 const stoodStill = (s, i) => { const { name } = stepNow(s, i); return i.begun === null || !name ? "" : verdict("working", "", `${esc(name)} stands still`, `<p>On ${onLine(lineOf(s, i), esc(lineName(lineOf(s, i))))}${i.since === null ? "" : `, for ${age(s, i.since)}`}.</p>`); };
+/** What keeps every change of a project from being finished, whatever it changes: its tests do not pass without it either. */
+const testsFirst = (p) => (!lacksTests(p) ? "" : verdict("failed", "closed care", p.tests.passed === false ? `The tests of ${esc(p.name)} do not pass without this change either` : `Nobody has seen the tests of ${esc(p.name)} pass yet`,
+  `<p>SIA finishes nothing for ${esc(p.name)} until they pass, and the test command can be the cause. <a href="#/p/${esc(p.id)}">See what SIA found, or change the command</a></p>`));
 function failed(s, ui, i, p) {
   const q = i.need, way = itsWay(s, i, p);
-  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${choices(s, ui, i, "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
+  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${testsFirst(p)}${choices(s, ui, i, "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
     side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a worktree of its own.</p>` : "<p>Nothing of this went in.</p>")}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${files(i)}${past(s, i, !q.tried?.length && !way)}` };
 }
 function inWork(s, ui, i, p) {
@@ -375,8 +381,8 @@ function inWork(s, ui, i, p) {
 }
 function finished(s, ui, i, p) {
   const r = i.result, d = decisionOn(s, i);
-  return { head: `${i.inFolder === false || ui.brought?.all ? bringCard(s, ui, p, i) : ""}${summary(s, i)}${r?.says ? "" : asked(ui, i)}`,
-    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${whereNote(ui, i, p)}`, tail: `${changed(ui, i)}${tryIt(ui, i)}${r?.says ? asked(ui, i) : ""}${itsWay(s, i, p)}${r?.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
+  return { head: `${bringCard(s, ui, p, i)}${summary(s, i)}${r?.says ? "" : asked(ui, i)}`,
+    side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${whereNote(s, ui, i, p)}`, tail: `${changed(ui, i)}${tryIt(ui, i)}${r?.says ? asked(ui, i) : ""}${itsWay(s, i, p)}${r?.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i, p) {

@@ -76,7 +76,7 @@ class Connector:
                      then asks with `goesOn` gets the end of it, and never begins another
       remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
       bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it, but for the Run `without`, which it offers no
-                     more. Gives { status, all, brought, says } or { status, error }. `all`: nothing waits any more that fits. Else `says` is why not. With
+                     more, and with the Run `with`, which it did not offer any more. Gives { status, all, brought, says } or { status, error }. `all`: nothing waits any more that fits. Else `says` is why not. With
                      `unsure` nobody knows whether something was changed there
       trying         the names of the projects whose tests are tried now
     look(), connect(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
@@ -198,10 +198,10 @@ class Connector:
         refused = self._refused(known, given)
         if refused:
             return refused
-        left = given.get("without")
-        if left is not None and not (text(left) and RUN.fullmatch(left)):
+        named = [(option, given[option]) for option in ("without", "with") if given.get(option) is not None]
+        if not all(text(run) and RUN.fullmatch(run) for _, run in named):
             return {"status": 400, "error": "SIA has no change of this name."}
-        printed, e = self._answer(known.sia, ["project", "bring", given["name"], *(["--without", left] if left else []), "--json"], SECONDS)
+        printed, e = self._answer(known.sia, ["project", "bring", given["name"], *(word for option, run in named for word in (f"--{option}", run)), "--json"], SECONDS)
         said = None if e.late else _object_in(printed, BROUGHT)
         if said is None and e.code == UNKNOWN:
             return {"status": 409, "error": NO_BRING}

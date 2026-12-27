@@ -5,7 +5,7 @@ import math
 import re
 import time
 
-from server.shape import Maybe, fits, is_real, list_of, number, one_of, read_json, seconds_of, text, texts
+from server.shape import Maybe, fits, is_real, list_of, number, one_of, read_json, seconds_of, text, text_or_null, texts
 from server.sia import UNKNOWN, OncePerKernel, SiaFailed
 from server.source import Heard, Source, Unread, in_background
 
@@ -39,7 +39,7 @@ STATUS = {
     "closed_projects": Maybe(list_of({"name": text, "repo": text, "since": _seconds, "why": text, "settled_by": _command})),
     "tests_to_pass": Maybe(list_of({"name": text, "passed": one_of(True, False, None), "says": text, "notes": texts, "at": _seconds})),
     "tests_passed": Maybe(list_of({"name": text, "at": _seconds})),
-    "to_bring_in": Maybe(list_of({"name": text, "runs": _texts_or_null, "command": _command, "stuck": list_of({"run": text, "files": texts, "command": _command}), "left_out": texts})),
+    "to_bring_in": Maybe(list_of({"name": text, "runs": _texts_or_null, "command": _command, "branch": text_or_null, "stuck": list_of({"run": text, "files": texts, "command": _command}), "left_out": texts})),
     "held_programs": Maybe(list_of({"name": text, "kind": text, "why": text, "until": _seconds_or_null, "settled_by": _command})),
 }
 
@@ -65,7 +65,7 @@ def _typed(entry):
 def heard_from(printed):
     """{ runs, closed, tests, held, bring }, as docs/design.md has them. `runs` by Run: { steps, going, last, since, todo }, without the Runs of which nothing
     is known. `closed`: [{ name, repo, since, why, settledBy }], empty for a SIA that has no such list. `tests`: [{ name, passed, says, notes, at }], those that passed last,
-    `held`: [{ name, kind, why, until, settledBy }], and `bring`: [{ name, runs, stuck: [{ run, files, command }], leftOut, command }], None for a SIA that has no such list."""
+    `held`: [{ name, kind, why, until, settledBy }], and `bring`: [{ name, runs, branch, stuck: [{ run, files, command }], leftOut, command }], None for a SIA that has no such list."""
     said = read_json(printed)
     if not fits(said, STATUS):
         raise Unread("sia status --json answered with something this console cannot read.")
@@ -79,7 +79,7 @@ def heard_from(printed):
         "closed": [{"name": c["name"], "repo": c["repo"], "since": _ms(c["since"]), "why": _reason(c["why"], c["settled_by"]), "settledBy": _typed(c)} for c in said.get("closed_projects", [])],
         "tests": tests and [{"name": t["name"], "passed": t["passed"], "says": t["says"], "notes": t["notes"], "at": _ms(t["at"])} for t in tests],
         "held": held and [{"name": h["name"], "kind": h["kind"], "why": h["why"], "until": _ms(h["until"]), "settledBy": _typed(h)} for h in held],
-        "bring": bring and [{"name": b["name"], "runs": b["runs"], "stuck": [{k: x[k] for k in ("run", "files", "command")} for x in b["stuck"]], "leftOut": b["left_out"], "command": b["command"]} for b in bring],
+        "bring": bring and [{"name": b["name"], "runs": b["runs"], "branch": b["branch"], "stuck": [{k: x[k] for k in ("run", "files", "command")} for x in b["stuck"]], "leftOut": b["left_out"], "command": b["command"]} for b in bring],
     }
 
 
