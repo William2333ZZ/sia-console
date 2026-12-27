@@ -1772,13 +1772,17 @@ const cardOf = (html) => html.split('<section class="verdict closed')[1]?.split(
 
 test("a project of which SIA takes no issues: since when, why, the command to copy and never to click, and the other way out", () => {
   const s = shut(PUBLIC, [suggested(8), queued(6), failed(4), mayStart(2), failed(5, { partWay: 315 })]);
-  for (const hash of ["#/", "#/p/my-app", "#/i/#8", "#/i/#6", "#/i/#4", "#/i/#2", "#/i/#5"]) {
+  for (const hash of ["#/p/my-app", "#/i/#8", "#/i/#6", "#/i/#4", "#/i/#2", "#/i/#5"]) {
     const { html, phone } = at(s, hash), card = cardOf(html);
     assert.match(words(`<section class="${card}`), TAKES_NONE, hash);
     assert.match(phone, TAKES_NONE, `${hash} on a phone`);
     assert.deepEqual([...card.matchAll(/data-do="([^"]*)"|data-copy="([^"]*)"/g)].map((m) => m[1] ?? m[2]), ["copy", "sia --home ~/sia-home project public my-app yes"], hash);
     assert.match(card, /<a href="https:\/\/github\.com\/someone\/my-app\/settings" target="_blank" rel="noopener noreferrer">/);
   }
+  const today = cardOf(at(s, "#/").html);
+  assert.match(words(`<section class="${today}`), /SIA takes no issues for my-app Since \d+:\d\d, 4 days ago\. someone\/my-app is a public repository, and SIA writes nothing there\. See what to do$/, "Today keeps its place for the work");
+  assert.match(today, /<a href="#\/p\/my-app">See what to do<\/a>/);
+  assert.doesNotMatch(today, /<button|<code/);
   const over = shut(PUBLIC, [done(10), dropped(11), suggested(8, { project: "other" })]);
   for (const hash of ["#/p/other", "#/i/#10", "#/i/#11", "#/i/#8"]) assert.doesNotMatch(at(over, hash).says, /takes no issues/, `${hash} has nothing to do with it`);
 });
