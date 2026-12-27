@@ -172,6 +172,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "kernel_approves": false,           // the Kernel may approve some of the Orders that SIA picked (its own Line only)
     "triage_approves": [],              // the Agencies whose follow-up Orders, the ones that a Run filed, the triage agent may
                                         // approve. It never decides an Order that the person asks for
+    "triage_waits_for_goal": [],        // those where it may do so as soon as they have a goal
     "purpose": "",                      // as the package says it
     "stations": [{ "id": "review", "station": "review",
       "by": "reviewer",                 // agent | reviewer (another agent) | kernel
@@ -516,6 +517,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // nothing, or this SIA does not say, or nothing here goes into a folder
     "lines": ["default"],
     "autopilot": false,                 // SIA may start work here that nobody approved
+    "autopilotWithGoal": false,         // it may do so as soon as this project has a goal
     "merges": "sia",                    // sia; ask: SIA leaves the pull request to the person; copy: SIA puts it into its own copy, and the person
                                         // brings it into their folder
     "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
@@ -928,6 +930,9 @@ sia project try <name> --json
 It takes the newest commits by itself, so after a repair nothing is connected again. An older SIA does not know that command. The server sees it by
 `sia project try --help`, and the page then says nothing about tests.
 
+`sia project goal <name> <text>` gives a project its goal, in place of the one that it had. It ends with 0 and says when SIA goes by it, and with 2
+and the reason when it takes none, such as one of more than 4000 characters.
+
 `sia project remove <name>` takes a project off. It deletes nothing. It ends with 0 and says what stays, and with 2 and the reason while an Order of the
 project is approved or at work. An older SIA ends with 2 too, and says on its error output that it does not know the command.
 
@@ -939,6 +944,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
 | `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not |
+| `/api/connect/goal` | `{ name, text }` | `{ result }`, what SIA says once the project has this goal |
 | `/api/connect/remove` | `{ name }` | `{ result }`, what SIA says once it took the project off |
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
@@ -998,6 +1004,10 @@ null | {
 - Where the person's folder is gone (`folderGone`), the page of the project has a card for that with "Choose Its Folder…", and every other page the same in
   one line. It opens the sheet and the window for choosing at once. After each request here the folders are looked at again without their rest.
 - The card on the page of the project has the same buttons, and leads to the same sheet.
+- "Give It a Goal…" and "Change the Goal…" open a sheet of its own. It has the goal that SIA has now, or what the person wrote in its place
+  (`ui.goals`, for each project by itself, with `had`, the goal that stood there when they began). Those words stay until SIA has them or the
+  person chooses "Cancel", also while the sheet is closed. When SIA got another goal since then, the sheet shows that one too, so nobody
+  replaces a goal that they did not see. Where only a goal is missing for SIA to start work by itself (`autopilotWithGoal`), it says so.
 - "Take It Off SIA…" is a sheet of its own (`ui.takeOff`). What SIA says of it stands there until the person closes it.
 
 ## The page
@@ -1093,13 +1103,14 @@ what is under it.
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
 that text, or when the person puts it away. When its question is gone, a banner on every page has the words, with Copy. "Ask for
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
-it. A wish with words keeps its project while that is connected. An empty one is for the project of the page that it is opened on.
+it. A wish with words keeps its project while that is connected. An empty one is for the project of the page that it is opened on. A sheet has
+"Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
 **What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
 with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
 as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
-then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the wishes and the moves
+then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the goals that were not saved, the wishes and the moves
 that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them.
 
 ## The leader

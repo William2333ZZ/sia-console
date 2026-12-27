@@ -1,5 +1,5 @@
 // What opens above the window: sheets, menus and popovers.
-import { needsYou, draft, sawOf, search } from "./work.js";
+import { needsYou, working, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
 import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, brief, sia, advised, together, shown, COMMANDS } from "./buttons.js";
@@ -13,6 +13,8 @@ const linesIn = (name, items, says, remove, add, label) => `<div class="lines-in
 
 // ---- Sheets.
 const sheet = (key, title, inside, foot = "", kind = "") => `<dialog class="sheet ${kind}" data-key="${key}" aria-labelledby="${key}h"><header><h2 id="${key}h" tabindex="-1">${title}</h2>${tool("close", "shut", "Close", { kind: "plain", key: "Esc" })}</header><div class="inside">${inside}</div>${foot ? `<footer>${foot}</footer>` : ""}</dialog>`;
+/** "Cancel", until SIA has begun with what the sheet is for: that is not cancelled any more, and the cross above still closes it. */
+const cancel = (going, act = "shut") => (going ? "" : button("Cancel", act));
 const pickOne = (name, value, options) => `<span class="select"><select data-in="${name}" data-value="${esc(value)}">${options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>${icon("pick")}</span>`;
 
 // Words that say nothing about the matter, so that two of them in common are no likeness.
@@ -121,10 +123,22 @@ export function takeOff(s, ui) {
   const why = ui.wrong?.at === "takeOff" ? ui.wrong.text : "", plainly = why.replace(BY_COMMAND, ""), n = p?.bring?.changes?.length ?? 0, stuck = p?.bring?.stuck.length ?? 0;
   const first = `${away ? "<p>Some finished work was not in your folder when SIA looked there last. SIA’s own copy has it.</p>" : ""}${n ? `<p>${many(n, "finished change")} ${n === 1 ? "is" : "are"} not in your folder yet. Bring ${n === 1 ? "it" : "them"} in first if you want ${n === 1 ? "it" : "them"} there.</p>` : ""}${stuck ? `<p>${many(stuck, "finished change")} ${stuck === 1 ? "does" : "do"} not fit your folder any more. Take over first what you want of ${stuck === 1 ? "it" : "them"}.</p>` : ""}`;
   return sheet("takeOff", `Take ${esc(name)} off SIA?`, `<div class="invite"><p>SIA works on it no more.</p><p>Nothing is deleted. ${mine}SIA keeps its own copy, the issues and all that it made. When you connect the project again, SIA goes on from there. You then give it the test command again.</p>${first}</div>${why && wrong({ wrong: { at: "takeOff", text: plainly } }, "takeOff")}${plainly !== why ? `<p class="note">Wait until they are finished, or open each one and choose “Drop” in its menu “…”.</p>` : ""}`,
-    `${button("Cancel", "shut")}${button(going ? "Taking It Off…" : "Take It Off", "takeOff", { kind: "solid", data: going ? "disabled" : "" })}`);
+    `${cancel(going)}${button(going ? "Taking It Off…" : "Take It Off", "takeOff", { kind: "solid", data: going ? "disabled" : "" })}`);
+}
+/** The goal on the sheet for it: what SIA has now, and the person's own words, where they wrote some. */
+const goalIn = (s, { goalOf: name, goals, giving }) => { const p = project(s, name), now = (p?.goal.text ?? "").trim(); return { name, now, starts: p?.autopilotWithGoal, going: giving.has(name), ...(goals[name] ?? { text: now, had: now }) }; };
+/** The goal that SIA would get now. "": there is nothing to save. */
+export const toSave = (s, ui) => { const { text, now, going } = goalIn(s, ui), words = text.trim(); return going || words === now ? "" : words; };
+/** What the person wants from a project. Their words stay here until SIA has them, or until they choose "Cancel". A goal that changed elsewhere meanwhile is said before theirs takes its place. */
+export function goal(s, ui) {
+  const { name, text, had, now, starts, going } = goalIn(s, ui), words = text.trim(), other = now && had !== now && words !== now;
+  return sheet("goal", `What do you want from ${esc(name)}?`, `<textarea rows="3" id="goalfield" data-in="goalText" data-send="goalSave" data-value="${esc(text)}" aria-labelledby="goalh" aria-describedby="goalsays" ${going ? "readonly" : ""} placeholder="What it should become, and for whom. One sentence is enough.">${esc(text)}</textarea>
+    ${other ? `<div class="note" role="status"><p>SIA has got another goal for ${esc(name)} since you began to write. “Save” puts your words in its place.</p><blockquote><p>${esc(now)}</p></blockquote></div>` : ""}
+    <p class="note" id="goalsays">SIA reads it before it works on an issue, and before it says what it thinks of one. ${starts ? "Once it has a goal, SIA also starts work here by itself, on what it finds while it works." : "A goal alone starts no work."}${working(s, name).length ? " What is in work already goes on as it began." : ""}${words || !now ? "" : " With nothing here, SIA keeps the goal that it has."}</p>${wrong(ui, "goal")}`,
+  `${cancel(going, "goalDrop")}${button(going ? "Saving…" : "Save", "goalSave", { kind: "solid", data: toSave(s, ui) ? "" : "disabled", key: "⌘↩" })}`);
 }
 /** It stops everything, so it takes a second click. */
-export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${button("Cancel", "shut")}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
+export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>All work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${cancel(ui.stopping)}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
 
 // ---- Following SIA's advice on several things at once. The sheet keeps to what it showed when it opened: what came since is not in it, and what is another one by now is gone from it.
 const asShown = (i) => `${i.key} ${sawOf(i)} ${shown(i)}`;

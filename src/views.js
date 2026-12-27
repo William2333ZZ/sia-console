@@ -137,9 +137,9 @@ export function projectPage(s, ui, id) {
   const facts = asked.length ? `${waits(`${waitWords(asked.length, "issue")}.`)} ` : "", bare = !s.issues.some((i) => i.project === id);
   const first = bare && p.whole !== null && !p.closed && may(p, "ask"); // right after it was connected, the next step is to ask for something
   const brings = p.bring?.changes?.length > 0, folded = first || waitsOutside(p); // the goal can wait then
-  const goal = p.goal.text !== "" ? "" : typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`)), noGoal = goal && `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${goal}</div>`;
+  const lacks = p.goal.text === "", clicks = may(p, "connect"), noGoal = lacks && !clicks ? `<div class="invite"><p>SIA has no goal for it yet. Say it in one sentence, in a terminal.</p>${typed(sia(s, `project goal ${p.id} "What you want from it, in one sentence"`))}</div>` : "";
   return { title: p.name, sub: esc(p.what), back: ["Projects", "#/projects"],
-    body: `<div class="goal"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${goal ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>
+    body: `<div class="goal"><div class="goalline"><p class="goaltext ${(p.goal.text ?? "").length > 160 ? "long" : ""}">${lacks ? `What do you want from ${esc(p.name)}?` : goalWords(p)}</p>${clicks ? button(lacks ? "Give It a Goal…" : "Change the Goal…", "goalAsk", { kind: "small", data: `data-name="${esc(p.id)}"` }) : ""}</div>
       ${folded ? "" : noGoal}${howFar(s, p)}<div class="goalmeta"><span>${facts}${p.closed ? "" : levelSays(p)}</span></div></div>
     <div class="cols"><div class="head">
       ${closedCard(s, p)}${testsCard(s, p, { kind: brings ? "" : "solid" })}${bringCard(s, ui, p)}${folderCard(p)}${sec("Waiting for You", of(needsYou, "needs"), { kind: "waiting" })}${conditions(s, ui, p)}${sec("In Work", of(working, "working"))}${sec("Up Next", of(queued, "queued"))}${sec("Suggested", of(suggested, "suggested", 5))}

@@ -355,7 +355,7 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
-    id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", folderGone: null, branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+    id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", folderGone: null, branch: "main", repo: null, target: null, check: null, tests: null, bring: null, lines: ["default"], autopilot: false, autopilotWithGoal: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
     worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
     outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "unpause"],
   });
@@ -364,6 +364,8 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   assert.deepEqual(levels({ delivers: "pr" }), [[false, "ask"], [true, "sia"]]);
   assert.deepEqual(levels({ delivers: "pr", triage_approves: ["my-app"] })[0], [true, "ask"]);
   assert.deepEqual(levels(null), [[null, null], [null, null]], "the settings cannot be read");
+  const waits = (lines) => stateOf({ live: liveOf({ lines }) }).projects.map((p) => p.autopilotWithGoal);
+  assert.deepEqual([waits([line({ triage_waits_for_goal: ["my-app"] })]), waits([line()]), waits(null)], [[true, null], [false, null], [null, null]], "only a goal is missing for that");
   const can = (able) => stateOf({ able }).projects.map((p) => p.can.join(" "));
   assert.deepEqual([can(ALL), can({ ...ALL, approve: false }), can({ ask: true }), can({})], [["ask later pause unpause", "pause unpause"], ["ask pause unpause", "pause unpause"], ["ask", ""], ["", ""]], "to keep something for later is a choice only where asking starts it");
 });

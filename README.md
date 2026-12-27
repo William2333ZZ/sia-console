@@ -64,9 +64,10 @@ advises nothing, and then there is no such button.
 **Connect a Project…**, on the empty page, under "All Projects" and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
 keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
 changes nothing before you click "Connect". After that it tries your tests once, which uses none of your plan, and says whether they
-pass. When they do not, the page of the project keeps what SIA found. Repair the project, commit it, and click "Try Again". **Take It
-Off SIA…**, on the same page, is the way back, and deletes nothing. An older SIA cannot connect a project from here. The page then
-shows the command to type.
+pass. When they do not, the page of the project keeps what SIA found. Repair the project, commit it, and click "Try Again". **Give It
+a Goal…**, on the same page, takes what you want from the project in your own words. SIA reads that before it works on an issue, and
+before it says what it thinks of one. **Take It Off SIA…** is the way back, and deletes nothing. An older SIA cannot connect a project
+from here. The page then shows the command to type.
 
 **Bring It In** puts finished work into your folder. SIA works on its own copy of a folder, so a finished change is only there at first.
 Today, the page of the project and the page of the issue say so, and one click adds all that is finished, each change as a commit on
@@ -89,7 +90,7 @@ It can, for a click or a key of yours:
 - answer SIA's questions, and accept or reject what it asks you to approve;
 - put an issue first, keep it for later, drop it, or bring it back;
 - resume a Run that stands still, pause SIA, stop it, and start it again in the background;
-- connect a project that you name, try its tests, bring finished work into your folder of it, and take it off again;
+- connect a project that you name, try its tests, give it a goal, bring finished work into your folder of it, and take it off again;
 - file an issue: in your home, or on GitHub if your home keeps its Orders there.
 
 A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause, start or connect.

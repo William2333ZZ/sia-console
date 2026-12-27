@@ -479,14 +479,15 @@ def approvals(cfg, own, agencies, projects):
     triage = (cfg.get("decision_maker") or {}).get("triage")
     triage = triage if isinstance(triage, dict) else {"labels": triage}
 
-    def follows_up(agency):
+    def follows_up(agency, with_goal=False):
         p = projects.get(agency)
         its_own = not own and isinstance(p, dict) and p.get("queue") == "own"
-        return triage.get("labels") == "on" and (not its_own or triage.get("projects") == "on" and bool(p.get("goal")))
+        return triage.get("labels") == "on" and (not its_own or triage.get("projects") == "on" and (with_goal or bool(p.get("goal"))))
 
     return {"keeper_approves": own and keeper.get("mode") == "on" and keeper.get("orders") == "act",
             "kernel_approves": own and all(picking.get(k) is True for k in ("enabled", "auto_approve")) and picking.get("auto_approve_per_round") != 0,
-            "triage_approves": [a for a in agencies if follows_up(a)]}
+            "triage_approves": [a for a in agencies if follows_up(a)],
+            "triage_waits_for_goal": [a for a in agencies if follows_up(a, with_goal=True) and not follows_up(a)]}
 
 
 def line_list(home: Path, cfg, runs, lines, warnings, hide):

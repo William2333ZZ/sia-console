@@ -1281,6 +1281,10 @@ class HomeLines(ExportCase):
         self.assertEqual(told({**project, "queue": "sia"}, decision_maker={"triage": "on"})[0][3], ["my-app"], "in SIA's queue its follow-ups are SIA's items")
         [line] = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "decision_maker": {"triage": both}, "projects": {"my-app": project, "other": {**project, "goal": ""}}})
         self.assertEqual((line["agencies"], line["triage_approves"]), (["my-app", "other"], ["my-app"]), "not for each project on the Line because it is so for one")
+        self.assertEqual(line["triage_waits_for_goal"], ["other"], "only a goal is missing there")
+        for triage, queue in (("on", "own"), ({"labels": "shadow", "projects": "on"}, "own"), (both, "sia")):
+            [line] = self.lines({"github": {"kind": "gh", "repo": "o/r"}, "decision_maker": {"triage": triage}, "projects": {"my-app": {**project, "queue": queue, "goal": ""}}})
+            self.assertEqual(line["triage_waits_for_goal"], [], (triage, queue))
 
     def test_a_run_is_nobodys_until_the_records_say_whose_work_it_is(self):
         start = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 [Kernel] x"},

@@ -726,6 +726,138 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.doesNotMatch(await p.says(), /not signed in/);
   });
 
+  await it("a project gets its goal on its own page: the words stay until SIA has them or the person drops them, and the page shows the goal at once", async () => {
+    const config = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER } } };
+    const p = await open({ issues: [], runs: [], config, sia: { items: [] }, hash: "#/p/my-app" }), given = () => p.asked("project").filter((a) => a.startsWith("project goal"));
+    const field = () => p.evaluate(`(({ id, value, selectionStart }) => [id, value, selectionStart])(document.activeElement)`), asks = async (label) => { await p.click(`text=${label}`); await p.until(`document.activeElement.id === "goalfield"`); await p.goOn(600); }, closed = () => p.until(`!document.querySelector("dialog")`), long = "x".repeat(4001);
+    await asks("Give It a Goal…");
+    await p.key("Meta+Enter");
+    await p.type(long);
+    await p.click("dialog [data-do=goalSave]");
+    await p.sees("must be a text of at most 4000 characters.");
+    assert.deepEqual(given().map((a) => a.length), [`project goal my-app ${long}`.length], "nothing is not sent");
+    await p.key("Escape");
+    await closed();
+    await asks("Give It a Goal…");
+    assert.deepEqual(await field(), ["goalfield", long, long.length], "who closed it without a word finds theirs again");
+    await p.click("text=Cancel");
+    await closed();
+    await asks("Give It a Goal…");
+    assert.deepEqual(await field(), ["goalfield", "", 0]);
+    await p.type("- For everybody\n- Opens at once");
+    await p.key("Meta+Enter");
+    await closed();
+    await p.sees("SIA knows what you want from my-app");
+    assert.equal(await p.evaluate(`document.querySelector(".goaltext").innerText`), "- For everybody\n- Opens at once", "in the lines in which it was written");
+    writeFileSync(join(p.home, "kernel/config.json"), JSON.stringify({ ...config, projects: { "my-app": { ...config.projects["my-app"], goal: "For my family." } } })); // in a terminal, say
+    await p.sees("For my family.");
+    await asks("Change the Goal…");
+    assert.deepEqual([await field(), given().length, p.faults.filter((f) => !/status of 409/.test(f))], [["goalfield", "For my family.", 14], 2, []]);
+  });
+
+  await it("words for a goal are kept until SIA has them: through a reload, beside those for another project, and beside a goal that came from elsewhere", async () => {
+    const with_ = (goal) => ({ github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER, ...(goal && { goal }) }, other: { repo: "local/other", branch: "main", check: ["make"], folder: "/Users/ann/other" } } });
+    const p = await open({ issues: [], runs: [], config: with_(""), sia: { items: [] }, hash: "#/p/my-app" }), given = () => p.asked("project").filter((a) => a.startsWith("project goal")), elsewhere = (goal) => writeFileSync(join(p.home, "kernel/config.json"), JSON.stringify(with_(goal))); // in a terminal, say
+    const field = () => p.evaluate(`document.querySelector("#goalfield").value`), saves = () => p.evaluate(`!document.querySelector("dialog [data-do=goalSave]").disabled`), closed = () => p.until(`!document.querySelector("dialog")`), another = (says) => /another goal/.test(says), has = (text) => p.until(`document.querySelector("#goalfield").value === ${JSON.stringify(text)}`), long = `For all. ${"x".repeat(4001)}`;
+    const asks = async (name, label = "Give It a Goal…") => { await p.evaluate(`location.hash = "#/p/${name}"`); await p.click(`text=${label}`); await p.until(`document.activeElement.id === "goalfield"`); await p.goOn(600); };
+    await asks("my-app");
+    await p.type("For my family");
+    await p.key("Escape");
+    await closed();
+    await asks("other");
+    assert.equal(await field(), "", "each has its own");
+    await p.type("For the club");
+    await p.again();
+    await asks("other");
+    assert.equal(await field(), "For the club");
+    await p.click("text=Cancel");
+    await closed();
+    await asks("my-app");
+    elsewhere("For my friends.");
+    await p.sees("SIA has got another goal for my-app since you began to write. “Save” puts your words in its place.");
+    assert.deepEqual([await field(), await p.evaluate(`document.querySelector("dialog blockquote").innerText.trim()`), given()], ["For my family", "For my friends.", []]);
+    await p.click("dialog [data-do=goalSave]");
+    await p.sees("SIA knows what you want from my-app");
+    await asks("my-app", "Change the Goal…");
+    elsewhere("For everybody.");
+    await has("For everybody."); // nobody wrote in it yet
+    assert.deepEqual([await saves(), another(await p.says())], [false, false]);
+    await p.type(" So");
+    await p.type("on.");
+    assert.deepEqual([await field(), await saves(), another(await p.says())], ["For everybody. Soon.", true, false]);
+    elsewhere("For everybody. Soon."); // the same words, so they are no draft any more
+    await p.until(`document.querySelector("dialog [data-do=goalSave]").disabled`);
+    elsewhere("For all.");
+    await has("For all.");
+    assert.equal(another(await p.says()), false);
+    await p.type(` ${"x".repeat(4001)} \n`);
+    await p.click("dialog [data-do=goalSave]");
+    await p.sees("must be a text of at most 4000 characters.");
+    elsewhere(long);
+    await p.gone("must be a text of at most 4000 characters.");
+    assert.deepEqual([await field() === long, await saves()], [true, false]);
+    await p.type(" No.");
+    await p.click("text=Cancel");
+    await closed();
+    await asks("my-app", "Change the Goal…");
+    assert.equal(await field() === long, true);
+    await p.key("Escape");
+    await closed();
+    await asks("other");
+    assert.equal(await field(), "", "what was dropped does not come back");
+    assert.deepEqual([given().map((a) => a.slice(0, 40)), p.faults.filter((f) => !/status of 409/.test(f))], [["project goal my-app For my family", "project goal my-app For all. xxxxxxxxxxxxx".slice(0, 40)], []]);
+  });
+
+  await it("a goal that SIA is getting can no longer be cancelled, and what comes of it is said wherever the person is by then", async () => {
+    const config = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER }, other: { repo: "local/other", branch: "main", check: ["make"], folder: "/Users/ann/other" } } }, long = "x".repeat(4001);
+    const p = await open({ issues: [], runs: [], config, sia: { items: [], delayMs: { project: 1500 } }, hash: "#/p/my-app" }), field = () => p.evaluate(`document.querySelector("#goalfield").value`), closed = () => p.until(`!document.querySelector("dialog")`);
+    const asks = async (name, label = "Give It a Goal…") => { await p.evaluate(`location.hash = "#/p/${name}"`); await p.click(`text=${label}`); await p.until(`document.activeElement.id === "goalfield"`); await p.goOn(600); }, saves = async (text) => { await p.type(text); await p.key("Meta+Enter"); await p.sees("Saving…"); };
+    await asks("my-app");
+    await saves(long);
+    assert.doesNotMatch(await p.says(), /Cancel/);
+    await p.key("Escape");
+    await closed();
+    await asks("other");
+    await p.type("For the club");
+    await p.sees("must be a text of at most 4000 characters.");
+    assert.equal(await p.evaluate(`document.querySelector("dialog .wrong")`), null, "it is not about the one whose sheet is open");
+    await p.key("Escape");
+    await p.key("Escape");
+    await closed();
+    await asks("my-app");
+    assert.equal(await field(), long, "SIA took none of it");
+    await p.key("Meta+Enter");
+    await p.sees("Saving…");
+    writeFileSync(join(p.home, "kernel/config.json"), JSON.stringify({ ...config, projects: { ...config.projects, "my-app": { ...config.projects["my-app"], goal: long } } }));
+    await p.sees("SIA knows what you want from my-app");
+    await closed();
+    await asks("other");
+    assert.equal(await field(), "For the club");
+    await saves(" and its guests");
+    await p.key("Escape");
+    await closed();
+    await asks("my-app", "Change the Goal…");
+    await p.type(" More.");
+    await p.sees("SIA knows what you want from other");
+    assert.equal(await field(), `${long} More.`, "its sheet is still open");
+    await p.key("Escape");
+    await p.evaluate(`location.hash = "#/p/other"`);
+    await p.sees("For the club and its guests");
+  });
+
+  await it("where the page's server does not answer, nobody claims that SIA has the goal or lacks it, and the words stay", async () => {
+    const config = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER, goal: "A calendar." } } };
+    const p = await open({ issues: [], runs: [], config, sia: { items: [] }, hash: "#/p/my-app" });
+    await p.click("text=Change the Goal…");
+    await p.until(`document.activeElement.id === "goalfield"`);
+    await p.goOn(600);
+    await p.type(" For everybody.");
+    await p.stop();
+    await p.click("dialog [data-do=goalSave]");
+    await p.sees("The page’s server does not answer. Whether SIA has the goal of my-app is not known.");
+    assert.equal(await p.evaluate(`document.querySelector("#goalfield").value`), "A calendar. For everybody.");
+  });
+
   await it("a project is taken off on its own page: what stays is said first, SIA's reason when it refuses, and the rest of the page goes on", async () => {
     const config = { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER }, other: { repo: "local/other", branch: "main", check: ["make"], folder: "/Users/ann/other" } } };
     const p = await open({ issues: [2], runs: [], config, sia: { items: [] }, hash: "#/p/my-app" }), removed = () => p.asked("project").filter((a) => a.startsWith("project remove"));

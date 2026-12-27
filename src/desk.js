@@ -186,6 +186,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       bring: bring ? { changes: bring.runs && changesOf(bring.runs.filter(isOver), out, issueOf), along: changesOf(bring.along, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x, buildsOn: changesOf(x.buildsOn, out, issueOf) })), branch: bring.branch, command: bring.command } : null,
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
+      autopilotWithGoal: line && list(line.triage_waits_for_goal).includes(id), // it has none yet, and with one SIA would start work there by itself
       merges: line && ({ pr: "ask", copy: "copy" }[line.delivers] ?? "sia"),
       goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },
       worktrees: look

@@ -1,10 +1,10 @@
-"""Connects a project that the person named, with `sia project onboard … --json`, tries its tests, brings finished work into the person's folder of it, and
-takes one off that they named, with `sia project remove`. In no other way does the console have SIA change its config, or the person's folder."""
+"""Connects a project that the person named, with `sia project onboard … --json`, tries its tests, gives it a goal, brings finished work into the person's
+folder of it, and takes it off again. In no other way does the console have SIA change its config, or the person's folder."""
 import os
 import re
 import threading
 
-from server.commands import Refused, onboard
+from server.commands import Refused, onboard, words
 from server.shape import Maybe, fits, list_of, one_of, read_json, text, text_or_null, texts, yes_or_no
 from server.sia import SECONDS, UNKNOWN, SiaFailed, said_of
 from server.source import Source, Unread
@@ -74,12 +74,13 @@ class Connector:
                      knows, and `notes` is what SIA took from the person's folder first, or why it took nothing. There is one try at a time for a
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
                      then asks with `goesOn` gets the end of it, and never begins another
-      remove         takes the project `name` off SIA, and gives { status, result } or { status, error }, both in SIA's words
+      goal           gives the project `name` this `text` as its goal, in place of the one that it had
+      remove         takes the project `name` off SIA. Both give { status, result } or { status, error }, in SIA's words. With `unsure` nobody knows
       bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it. With `act` "leave-out" and a `run` SIA
                      offers the change of that Run no more, and with "offer" again; then nothing comes into the folder. Gives { status, all, brought, says }
                      or { status, error }. `all`: SIA did it. Else `says` is why not. With `unsure` nobody knows whether something was changed there
       trying         the names of the projects whose tests are tried now
-    look(), connect(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
+    look(), connect(), goal(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
 
     `held` are the programs that end with the server: a try is one of them, and connecting is not. `changed(sia)` is called when SIA has something new
     to say of its projects, and only then the page gets its answer. `seconds`, how long each of SIA's commands may take, and `hold` are for tests."""
@@ -208,21 +209,35 @@ class Connector:
         self._changed(known.sia)
         return {"status": 200, "all": e.code is None, "brought": said["brought"], "says": said["says"]} if said else {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
 
+    def _has_it(self, sia, args, too_old=""):
+        """Has SIA do this, and gives what it said. `too_old` stands for the reason of a SIA that does not know the command: it prints none."""
+        try:
+            printed = sia.run("project", *args, seconds=self._seconds or SECONDS)
+        except SiaFailed as e:
+            if e.late:
+                return {"status": 504, "error": _why(e), "unsure": True}
+            if e.code == UNKNOWN:
+                return {"status": 409, "error": e.printed.strip() or too_old or _why(e)}
+            return {"status": 502, "error": _why(e)}
+        self._changed(sia)
+        return {"status": 200, "result": said_of(printed)}
+
+    def goal(self, known, given):
+        refused = self._refused(known, given)
+        if refused:
+            return refused
+        try:
+            return self._has_it(known.sia, ["goal", given["name"], words(given.get("text"), "The goal")])
+        except Refused as e:
+            return {"status": 400, "error": str(e)}
+
     def remove(self, known, given):
         refused = self._refused(known, given)
         if refused:
             return refused
         name = given["name"]
-        try:
-            printed = known.sia.run("project", "remove", name, seconds=self._seconds or SECONDS)
-        except SiaFailed as e:
-            if e.late:
-                return {"status": 504, "error": _why(e), "unsure": True}
-            if e.code == UNKNOWN:
-                return {"status": 409, "error": e.printed.strip() or NO_REMOVE}  # an older SIA prints nothing here, only on its error output
-            return {"status": 502, "error": _why(e)}
+        said = self._has_it(known.sia, ["remove", name], NO_REMOVE)
         with self._lock:
-            if name in self._tries and not self._tries[name].asks:
+            if said["status"] == 200 and name in self._tries and not self._tries[name].asks:
                 del self._tries[name]
-        self._changed(known.sia)
-        return {"status": 200, "result": said_of(printed)}
+        return said

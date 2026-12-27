@@ -320,6 +320,8 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 /* ---- A project */
 .goaltext { font: var(--t-goal); max-width: 42rem; text-wrap: pretty; overflow-wrap: anywhere; }
 .goal { margin-bottom: var(--s-xl); }
+.goal .goaltext { white-space: pre-line; } /* the lines of whoever wrote it */
+.goalline { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-xs) var(--s-md); }
 .goal > h2 { font: var(--t-issue); margin-top: var(--s-lg); }
 .goal > h2 + p { color: var(--ink-2); margin-top: var(--s-xxs); }
 .goalmeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-sm); margin-top: var(--s-sm); color: var(--ink-2); }

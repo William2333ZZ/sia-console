@@ -29,7 +29,8 @@
 // `leave-out` puts a Run there, and `offer` brings one from there. `branch` is
 // the one that it comes into where the folder is on another one. With `no`, SIA's words on why it cannot, nothing comes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA
 // from before both, and from before `tests_passed`, the projects whose last try passed, with when.
-// `stays: <ms>` keeps `try`, `bring` and `remove` from ending so long after what they print.
+// `stays: <ms>` keeps `try`, `goal`, `bring` and `remove` from ending so long after what they print.
+// `project goal <name> <text>` writes the goal into the config, and refuses one of more than 4000 characters.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
@@ -196,6 +197,12 @@ function bringIn(act, name, run = "") {
   if (runs.length) return answer(true, branch ? `${those} in the branch ${branch} of ${folder} now. That folder is on idea, and shows it once you switch to ${branch}.` : `${those} in ${folder} now.`, runs);
   return waiting(name).stuck.length ? answer(false, "Nothing changed in your folder.", [], 1) : answer(false, `There is nothing to bring in: no finished work waits for ${folder}.`, []);
 }
+function giveGoal(name, text) {
+  const config = configNow(), goal = text.trim();
+  if (goal.length > 4000) return [`Nothing changed: Project ${name}'s goal must be a text of at most 4000 characters.`, 2];
+  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...config.projects, [name]: { ...config.projects[name], goal } } }));
+  return [`${name}'s goal is recorded. SIA goes by it from the next Order of this project on.`, 0];
+}
 function removeProject(name) {
   const config = configNow(), { [name]: project, ...others } = config.projects ?? {};
   const approved = Object.values(queue.issues).filter((i) => i.state === "open" && items[i.number]?.approved && i.labels.includes(`project:${name}`)).map((i) => `approved #${i.number}`);
@@ -232,8 +239,8 @@ else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) 
 else if (cmd === "project" && rest[0] === "remove" && s.oldRemove) fail("usage: sia project [-h] {list,add,onboard,try} ...\nsia project: error: argument project_action: invalid choice: 'remove'", 2);
 else if (cmd === "project" && rest[0] === "bring" && s.oldBring) fail("usage: sia project [-h] {list,add,onboard,try,remove} ...\nsia project: error: argument project_action: invalid choice: 'bring'", 2);
 else if (cmd === "project" && rest[0] === "try" && rest[1] === "--help") process.stdout.write("usage: sia project try [-h] [--json] name\n");
-else if (cmd === "project" && (({ try: 3, bring: 3, "leave-out": 4, offer: 4 }[rest[0]] === rest.length && rest.at(-1) === "--json") || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
-  const [said, code] = rest[0] === "try" ? tryOnce(rest[1]) : rest[0] === "remove" ? removeProject(rest[1]) : bringIn(...rest.slice(0, -1));
+else if (cmd === "project" && (({ try: 3, bring: 3, "leave-out": 4, offer: 4 }[rest[0]] === rest.length && rest.at(-1) === "--json") || (rest[0] === "goal" && rest.length === 3) || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
+  const [said, code] = rest[0] === "try" ? tryOnce(rest[1]) : rest[0] === "goal" ? giveGoal(rest[1], rest[2]) : rest[0] === "remove" ? removeProject(rest[1]) : bringIn(...rest.slice(0, -1));
   process.stdout.write(`${said}\n`);
   process.exitCode = code;
   if (s.stays) setTimeout(() => {}, s.stays);

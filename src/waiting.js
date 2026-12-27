@@ -12,6 +12,8 @@ export const takesOf = (item) => (item.damaged ? [] : labelOf(TAKES, item.kind, 
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v) => Number.isSafeInteger(v) && v >= 0;
+/** In characters, as the server counts them. JavaScript's own number counts an emoji as two. */
+const lengthOf = (text) => [...text].length;
 const isEmpty = (v) => v === undefined || v === null || (typeof v === "string" && !v.trim());
 const ORDER = /^(?:[a-z0-9][a-z0-9-]*)?#[1-9]\d{0,8}$/;
 /** A repository on GitHub, and the name of a project. Neither can pose as an option of a command. */
@@ -24,11 +26,13 @@ export const shellWord = (text) => (/^[\w./:@%+=~-]+$/.test(text) ? text : `'${t
 /** null when the text may be handed to the command as one argument; otherwise why not. */
 function textProblem(text, what) {
   if (typeof text !== "string" || !text.trim()) return `${what} is empty.`;
-  if (text.length > TEXT_MAX) return `${what} is too long (more than ${TEXT_MAX} characters).`;
+  if (lengthOf(text) > TEXT_MAX) return `${what} is too long (more than ${TEXT_MAX} characters).`;
   if (text.includes("\0")) return `${what} contains a character that cannot be passed on.`;
   if (text.startsWith("-")) return `${what} cannot start with "-": the command line would read it as an option.`;
   return null;
 }
+/** The person's own words may begin with a dash, as a list does: with a blank before it, it is no option. */
+const asWords = (text) => (typeof text === "string" && text.startsWith("-") ? ` ${text}` : text);
 
 /**
  * The fixed set of `sia` commands the console may run. Returns { args } (an argument list, to follow
@@ -41,15 +45,16 @@ export function siaCommand(action, body) {
   const name = String(b.order).replace(/^#/, ""); // SIA's own are written without the mark, as in `sia approve 4`
   const confirmed = (what) => (b.confirm === true ? null : `${what} needs the confirmation click.`);
   const done = (error, args) => (error ? { error } : { args });
+  const words = (args, text, what, error = null) => done(error ?? textProblem(asWords(text), what), [...args, asWords(text)]);
   /** Words that may be left out: the argument list without them, or with them after `...before`. */
-  const maybe = (error, args, text, what, ...before) => (error || isEmpty(text) ? done(error, args) : done(textProblem(text, what), [...args, ...before, text]));
+  const maybe = (error, args, text, what, ...before) => (error || isEmpty(text) ? done(error, args) : words([...args, ...before], text, what));
   switch (action) {
     case "answer":
-      return done(number() ?? textProblem(b.text, "The answer"), ["answer", String(b.n), b.text]);
+      return words(["answer", String(b.n)], b.text, "The answer", number());
     case "accept":
       return maybe(number(), ["accept", String(b.n)], b.note, "The note");
     case "reject":
-      return done(number() ?? textProblem(b.reason, "The reason for rejecting"), ["reject", String(b.n), b.reason]);
+      return words(["reject", String(b.n)], b.reason, "The reason for rejecting", number());
     case "stop":
       return done(confirmed("Stop"), ["stop"]);
     case "start":
@@ -82,7 +87,7 @@ export const isOwn = (target) => target.startsWith("local/") && PROJECT.test(tar
  * have to be typed.
  */
 export function onboard(given, { local }) {
-  const { target, name, check, same } = isObj(given) ? given : {}, isIt = typeof target === "string" && (local ? isOwn(target) || (isFolder(target) && !target.includes("\0") && target.length <= TEXT_MAX) : REPO.test(target));
+  const { target, name, check, same } = isObj(given) ? given : {}, isIt = typeof target === "string" && (local ? isOwn(target) || (isFolder(target) && !target.includes("\0") && lengthOf(target) <= TEXT_MAX) : REPO.test(target));
   if (!isIt) return { error: local ? "Write the whole path of the folder. It begins with / or with ~/." : "Write the repository as owner/name." };
   if (!isEmpty(name) && !PROJECT.test(name)) return { error: "The name of a project has small letters, digits and hyphens, such as my-app." };
   const problem = isEmpty(check) ? null : textProblem(check, "The command");
@@ -104,9 +109,9 @@ export function orderRequest(body, places) {
   if (place.where !== b.where) return { moved: true, error: `Orders for ${place.name} now go to ${atPlace(place.where)}${b.where === undefined ? "" : `, not to ${atPlace(b.where)}`}. Nothing was filed; choose the project again.` };
   if (!title) return { error: "The Order needs a title." };
   if (/[\r\n]/.test(title)) return { error: "The title must be one line." };
-  if (title.length > TITLE_MAX) return { error: `The title is too long (more than ${TITLE_MAX} characters).` };
+  if (lengthOf(title) > TITLE_MAX) return { error: `The title is too long (more than ${TITLE_MAX} characters).` };
   if (!text) return { error: "The Order needs a body." };
-  if (text.length > ORDER_BODY_MAX) return { error: `The body is too long (more than ${ORDER_BODY_MAX} characters).` };
+  if (lengthOf(text) > ORDER_BODY_MAX) return { error: `The body is too long (more than ${ORDER_BODY_MAX} characters).` };
   return { repo: place.id, where: place.where, title, body: text };
 }
 

@@ -442,7 +442,7 @@ test("what cannot be done, or would be refused for its words, is said at the cli
   const p = await open();
   for (const [name, args, why] of [
     ["accept", { key: "#3" }, /SIA cannot do that now/], ["restore", { key: "#1" }, /SIA cannot do that now/], ["drop", { key: "#99" }, /no such issue any more/], ["ask", { project: "gone", title: "x" }, /no such project/], ["connect", {}, /No move is called connect/], ["toString", {}, /No move is called/],
-    ["answer", { key: "#4", text: " " }, /The answer is empty/], ["answer", { key: "#4", text: "-y" }, /cannot start with "-"/], ["answer", { key: "item:15", text: "Do not start it" }, /Write the reason/], ["answer", { key: "item:15", text: "No", reason: "" }, /reason for rejecting is empty/], ["ask", { project: "app", title: "" }, /needs a title/],
+    ["answer", { key: "#4", text: " " }, /The answer is empty/], ["answer", { key: "item:15", text: "Do not start it" }, /Write the reason/], ["answer", { key: "item:15", text: "No", reason: "" }, /reason for rejecting is empty/], ["ask", { project: "app", title: "" }, /needs a title/],
   ])
     assert.throws(() => p.store.act(name, args), why, name);
   await p.pass(UNDO_MS);
