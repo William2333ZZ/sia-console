@@ -225,7 +225,9 @@ export function toBring({ bring }) {
 export function bringCard(s, ui, p, i = null) {
   const { changes, stuck, command } = p.bring ?? {}, last = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {}, clicks = may(p, "connect");
   const card = (key, sign, title, inside) => `<section class="verdict closed ${key === "came" ? "ok" : ""}" data-key="${key}${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
-  const no = (at) => (!last.all && at === last.left && (last.says || last.error) ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? noted(s, [last.says]) : `<p>${inline(last.error)}</p>`}</div></div>` : "");
+  // SIA names an issue by its number, and the page by its title.
+  const said = () => noted(s, [last.says]).replace(/(?<!&)#\d+/g, (key) => { const it = find(s, key); return it?.project === p.id ? titled(it) : key; });
+  const no = (at) => (!last.all && at === last.left && (last.says || last.error) ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? said() : `<p>${inline(last.error)}</p>`}</div></div>` : "");
   const does = (label, act, more = "", look = {}) => button(label, act, { ...look, data: `data-name="${esc(p.id)}" ${more} ${last.going ? "disabled" : ""}` });
   const has = (list) => (list ?? []).filter((c) => !i || c.key === i.key).length > 0, titled = (c) => `<a href="${link(c)}">${inline(c.title)}</a>`;
 
@@ -245,7 +247,7 @@ export function bringCard(s, ui, p, i = null) {
     const list = those.map((c) => `<li data-key="${esc(c.run)}"><div>${c.key ? titled(c) : "An older change"}<small>${c.files.length ? `In ${files(c)}` : "Made on top of such a change"}</small>${no(c.run)}</div>${out(c)}</li>`);
     return card("stuck", "failed", `${many(those.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `<p>You changed or removed the same lines since, and SIA goes on from your files. ${settle}</p><ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
   }
-  return [last.all && card("came", "done", last.brought && !(i && last.left) ? "In your folder" : last.left ? "Left out" : "Nothing to bring in", `<div role="status">${noted(s, [last.says])}</div>`), has(changes) && fits(), has(stuck) && stands()].filter(Boolean).join("");
+  return [last.all && card("came", "done", last.brought && !(i && last.left) ? "In your folder" : last.left ? "Left out" : "Nothing to bring in", `<div role="status">${said()}</div>`), has(changes) && fits(), has(stuck) && stands()].filter(Boolean).join("");
 }
 /** Chooses the folder of a project that SIA works on. "" with a SIA that cannot connect one. */
 export const chooseFolder = (p) => (may(p, "connect") ? button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` }) : "");

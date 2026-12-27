@@ -276,7 +276,7 @@ test("finished work comes into the person's folder with one request, and the sta
   sia({ bring: { "my-app": { runs: ["a-0001", "a-0003"] } } });
   const s = await boot({ config: CONNECTED }), left = async () => (await s.desk()).projects.find((p) => p.id === "my-app").bring?.changes.length ?? 0;
   assert.equal(await left(), 2);
-  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: true, says: `2 changes of SIA are in ${FOLDER} now.` });
+  assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: true, says: `#1 and #3 are in ${FOLDER} now.` });
   assert.deepEqual([asked(), await left()], [[["bring", "my-app", "--json"]], 0]);
   assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: false, says: `There is nothing to bring in: no finished work waits for ${FOLDER}.` });
 });
@@ -287,7 +287,7 @@ test("one change is left out with one request, and what was made on top of it co
   assert.deepEqual(await stands(), [0, [["a-0001", ["src/list.js"]], ["a-0003", []]]]);
   assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: false, brought: false, says: "Nothing changed in your folder." });
   for (const without of ["", "1", "#1", "--json", "a-0001 a-0003", ["a-0001"], 1]) assert.deepEqual(await s.post("bring", { name: "my-app", without }), { status: 400, error: "SIA has no change of this name." }, String(without));
-  assert.deepEqual(await s.post("bring", { name: "my-app", without: "a-0001" }), { status: 200, all: true, brought: true, says: `1 change of SIA is in ${FOLDER} now.\n#1 is left out.` });
+  assert.deepEqual(await s.post("bring", { name: "my-app", without: "a-0001" }), { status: 200, all: true, brought: true, says: `#3 is in ${FOLDER} now.\n#1 is left out.` });
   assert.deepEqual([asked().slice(1), await stands()], [[["bring", "my-app", "--without", "a-0001", "--json"]], [0, []]]);
 });
 

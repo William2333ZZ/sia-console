@@ -177,9 +177,9 @@ function bringIn(name, _, without) {
   if (no) return [JSON.stringify({ brought: false, says: no, runs: [], stuck: was.stuck }), 1];
   const settled = { came: was.came, out: without ? [...was.out, without] : was.out };
   keep(name, "settled", settled);
-  const { runs, stuck } = waiting(name), left = without && `#${Number(without.slice(2))} is left out.`;
+  const { runs, stuck } = waiting(name), left = without && `#${Number(without.slice(2))} is left out.`, came = runs.map((run) => `#${Number(run.slice(2))}`);
   keep(name, "settled", { ...settled, came: [...was.came, ...runs] });
-  const says = [runs.length > 0 && `${runs.length} change${runs.length === 1 ? "" : "s"} of SIA ${runs.length === 1 ? "is" : "are"} in ${folder} now.`, left].filter(Boolean).join("\n");
+  const says = [came.length > 0 && `${[came.slice(0, -1).join(", "), came.at(-1)].filter(Boolean).join(" and ")} ${came.length === 1 ? "is" : "are"} in ${folder} now.`, left].filter(Boolean).join("\n");
   return [JSON.stringify({ brought: runs.length > 0, says: says || (stuck.length ? "Nothing changed in your folder." : `There is nothing to bring in: no finished work waits for ${folder}.`), runs, stuck }), says || !stuck.length ? 0 : 1];
 }
 function removeProject(name) {

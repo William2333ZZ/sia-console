@@ -136,8 +136,11 @@ function plan(s, ui, c) {
   going ? button(c.of ? "Changing…" : "Connecting…", "connectNow", { kind: "solid", data: "disabled" }) : `${other(c)}${done ? open(c) : button(c.of ? "Change It" : "Connect", "connectNow", { kind: "solid" })}`];
 }
 
-/** What is known of the tests of a project that is connected. Right after it was connected, that is said too. */
-function triesSay(c) {
+/** Whether the person chose another folder here for a project that SIA works on. */
+const isMoved = (c) => c.keeps && !c.fresh;
+/** What is known of the tests of a project that is connected. Right after it was connected, or its folder chosen, that is said too. */
+const triesSay = (c) => `${isMoved(c) ? "SIA takes your commits from this folder now, and brings its work there. " : ""}${testsSay(c)}`;
+function testsSay(c) {
   const name = nameOf(c), { fresh, tried } = c;
   if (!tried) return fresh ? `${name} is connected.` : `SIA tries the tests of ${name}.`;
   if (tried.passed) return fresh ? `${name} is connected, and its tests pass.` : `The tests of ${name} pass.`;
@@ -164,8 +167,8 @@ const TELLS = {
   connects: (c) => `SIA ${c.of ? "changes" : "connects"} ${nameOf(c)}.`,
   tries: triesSay,
 };
-/** The heading of the sheet: one that is connected already has its tests here. */
-export const titleOf = (c) => (!c?.of || c.fresh ? "Connect a Project" : c.at === "choose" && !c.said ? `Your Folder of ${esc(c.of)}` : `The Tests of ${esc(c.of)}`);
+/** The heading of the sheet: one that is connected already has its folder and its tests here. */
+export const titleOf = (c) => (!c?.of || c.fresh ? "Connect a Project" : isMoved(c) ? `Your Folder of ${esc(c.of)}` : `The Tests of ${esc(c.of)}`);
 /** What stands in the sheet, and its buttons. */
 export function connecting(s, ui) {
   const c = ui.connect ?? begin(), [inside, foot] = { choose, looks, asks, refuses: asks, plan, connects: plan, tries }[c.at](s, ui, c);

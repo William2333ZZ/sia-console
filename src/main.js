@@ -616,7 +616,7 @@ const DO = {
   connectFolder: (e) => { // on the page of a project it opens the sheet of that one first
     const id = e.dataset.name, c = ui.connects.get(id);
     if (id && isBusy(c)) return connectOf(id, c);
-    if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null });
+    if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null, keeps: true });
     if (!id || s.home?.chooser) connectFolder();
   }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
