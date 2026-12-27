@@ -281,6 +281,31 @@ test("finished work comes into the person's folder with one request, and the sta
   assert.deepEqual(await s.post("bring", { name: "my-app" }), { status: 200, all: true, brought: false, says: `There is nothing to bring in: no finished work waits for ${FOLDER}.` });
 });
 
+const theEnd = async (s) => { while ((await testsOf(s)).trying) await new Promise((ok) => setTimeout(ok, 50)); return testsOf(s); };
+
+test("what nobody tested together is tried as soon as it is in the person's folder, and what a Run tested just so is not", async () => {
+  const makes = { tries: { make: { passed: false, says: "No rule.", takes: 700 } } }, came = { status: 200, all: true, brought: true, says: `#1 is in ${FOLDER} now.` }, tried = () => asked().filter((a) => a[0] === "try");
+  sia({ bring: { "my-app": { runs: ["a-0001"], untested: true } }, ...makes });
+  const s = await boot({ config: CONNECTED });
+  assert.deepEqual([await s.post("bring", { name: "my-app" }), await testsOf(s)], [{ ...came, tries: true }, { trying: true, passed: null, says: "", notes: [] }]);
+  assert.deepEqual([await theEnd(s), tried()], [{ trying: false, passed: false, says: "No rule.", notes: [] }, [["try", "my-app", "--json"]]]);
+  assert.deepEqual([(await s.post("bring", { name: "my-app" })).tries, tried().length], [undefined, 1], "nothing came");
+  for (const untested of [false, undefined]) {
+    sia({ bring: { "my-app": { runs: ["a-0001"], untested } }, ...makes });
+    const other = await boot({ config: CONNECTED });
+    assert.deepEqual([await other.post("bring", { name: "my-app" }), await testsOf(other), tried().length], [came, {}, 1], String(untested));
+  }
+});
+
+test("a try that goes on already began before the work came, so another one follows it", async () => {
+  sia({ bring: { "my-app": { runs: ["a-0001"], untested: true } }, tries: { make: { passed: true, takes: 500 } } });
+  const s = await boot({ config: CONNECTED }), page = s.post("try", { name: "my-app" }), tried = () => asked().filter((a) => a[0] === "try").length;
+  await soon(() => tried() === 1);
+  assert.equal((await s.post("bring", { name: "my-app" })).tries, true);
+  await soon(() => tried() === 2);
+  assert.deepEqual([(await theEnd(s)).passed, tried(), (await page).status], [true, 2, 200]);
+});
+
 test("one change is left out with one request, and offered again with another one, and neither brings anything in", async () => {
   sia({ bring: { "my-app": { runs: ["a-0003"], along: ["a-0004"], stuck: [{ run: "a-0001", files: ["src/list.js"] }], branch: "main" } } });
   const s = await boot({ config: CONNECTED }), stands = async () => { const { changes, along, stuck, branch } = (await s.desk()).projects.find((p) => p.id === "my-app").bring; return [changes.length, along.length, stuck.map((x) => [x.run, x.files]), branch]; };

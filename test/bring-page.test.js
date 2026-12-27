@@ -190,6 +190,48 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.sees("What was finished for my-app is in your folder");
   });
 
+  const TRIES = "SIA tries the tests now with all of this together, and says on Today when they do not pass.", tried = (p) => p.asked("project").filter((a) => /^project try my-app/.test(a));
+  await it("what nobody tested together with the person's newer commits SIA tries by itself: the page says so, and a card on Today says that it failed", async () => {
+    const p = await begin({ hash: "#/", bring: { runs: ["a-0001"], untested: true }, sia: { tries: { make: { passed: false, says: "It did not pass: exit code 1. Its last lines:\nbread costs 2", takes: 2500 } } } });
+    await p.click("text=Bring It In");
+    await p.sees(`“Order 1” is in ${FOLDER} now. ${TRIES}`);
+    await p.sees("The Tests of my-app They did not pass when SIA tried them");
+    await p.sees("The tests do not pass with all of this together. What SIA finished did pass them in its own copy.");
+    assert.doesNotMatch(await p.says(), /SIA tries the tests now/, "that is over");
+    await p.click("text=See what SIA found");
+    await p.sees("bread costs 2");
+    assert.deepEqual([tried(p), p.faults], [["project try my-app --json"], []]);
+  });
+
+  await it("a try without a result is no pass: one that took too long waits on Today, and of one that broke off the card says so", async () => {
+    const p = await begin({ hash: "#/", bring: { runs: ["a-0001"], untested: true }, sia: { tries: { make: { passed: null, says: "It was not done after 900 seconds, and a Run gives it no more." } } } });
+    await p.click("text=Bring It In");
+    await p.sees("The Tests of my-app SIA tried them just now, and it is not known yet whether they pass.");
+    await p.sees("SIA could not find out whether the tests pass with all of this together.");
+    const other = await begin({ bring: { runs: ["a-0001"], untested: true }, sia: { tries: { make: "Traceback (most recent call last):" } }, kept: { "projects/my-app/passed.json": { check: ["make"], at: Date.now() / 1000 - 600 } } });
+    await other.sees("The tests of this project pass SIA tried them 10 min ago.");
+    await other.click("text=Bring It In");
+    await other.sees("SIA could not find out whether the tests pass with all of this together.");
+    assert.deepEqual([tried(p).length, tried(other).length, p.faults, other.faults], [1, 1, [], []]);
+  });
+
+  await it("who went on to another page meanwhile hears that in the notice", async () => {
+    const p = await begin({ bring: { runs: ["a-0001"], takes: 1500, untested: true }, sia: { tries: { make: { passed: true, takes: 60_000 } } } });
+    await p.click("text=Bring It In");
+    await p.sees("Bringing It In…");
+    await p.evaluate(`location.hash = "#/"`);
+    await p.sees(`What was finished for my-app is in your folder now ${TRIES}`);
+    assert.deepEqual(p.faults, []);
+  });
+
+  await it("what a Run tested just as it came in is not tried again, and the page says nothing of tests", async () => {
+    const p = await begin({ bring: { runs: ["a-0001"], untested: false } });
+    await p.click("text=Bring It In");
+    await p.sees(`“Order 1” is in ${FOLDER} now.`);
+    assert.doesNotMatch(await p.says(), /tries the tests/);
+    assert.deepEqual([tried(p), p.faults], [[], []]);
+  });
+
   await it("an older SIA says nothing of it, and neither does the page", async () => {
     const p = await begin({ sia: { oldBring: true } });
     for (const hash of ["#/p/my-app", "#/i/%231"]) {
