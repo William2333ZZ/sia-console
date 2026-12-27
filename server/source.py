@@ -7,6 +7,7 @@ from functools import cached_property
 from server.shape import digest_of
 
 NEVER = float("-inf")
+UNSEEN_REST = 600  # seconds, for a page that nobody sees
 
 
 class Unread(Exception):
@@ -77,10 +78,11 @@ class Source:
         self._hurry = None  # the question after which there is no rest
         self._stopped = False
 
-    def look(self, ask=None, rest=None):
-        """What is known, at once. When the rest is over it asks again, beside that."""
+    def look(self, ask=None, rest=None, unseen=False):
+        """What is known, at once. When the rest is over it asks again, beside that. For a page that is `unseen` it rests much longer, unless
+        the last question failed: until there is an answer nobody knows what waits."""
         with self._lock:
-            rest = max(self._rest if rest is None else rest, self._quiet * self._took)
+            rest = max(self._rest if rest is None else rest, self._quiet * self._took, UNSEEN_REST if unseen and not self._heard.error else 0)
             # A clock that was set back ends the rest
             rests = 0 <= self._clock() - self._answered < rest and self._hurry != self._over
             if self._begun == self._over and not rests and not self._stopped:

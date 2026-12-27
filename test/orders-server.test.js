@@ -227,11 +227,10 @@ async function page(s) {
     return { ok: status === 200, status, json: async () => said };
   };
   const later = (f, ms) => {
-    const timer = setTimeout(f, ms / 50);
+    const timer = setTimeout(f, ms / 50).unref(); // the page reads for as long as it is open
     return () => clearTimeout(timer);
   };
   const store = createStore({ ask: stateFrom(ask), later, now: () => t0 + (Date.now() - t0) * 50 });
-  closing.unshift(() => store.seen(false));
   await store.seen(true);
   const until = async (wanted) => {
     for (let i = 0; i < 400 && !wanted(store.state); i++) await new Promise((ok) => setTimeout(ok, 10));

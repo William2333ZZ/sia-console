@@ -76,8 +76,8 @@ class Issues:
     def _source(self, among, repo):
         return among.setdefault(repo, Source(rest=REST, now=self._clock, start=self._start))
 
-    def of(self, queue):
-        """What is known of the issues of one queue, at once: { issues, whole, closedSince }."""
+    def of(self, queue, unseen=False):
+        """What is known of the issues of one queue, at once: { issues, whole, closedSince }. `unseen`: for a page that nobody sees (source.py)."""
         if queue["file"]:
             try:
                 heard = self._files.read(queue["file"], lambda said: Heard({**NONE_LEFT_OUT, "issues": home_issues(said)}))
@@ -87,7 +87,7 @@ class Issues:
                 return Heard(error=f"SIA's own list of them is damaged or locked ({why_unreadable(e)})")
             return heard.still(self._clock())
         repo = queue["repo"]
-        return self._source(self._repos, repo).look(lambda: patiently(lambda: self._fetch(repo, self._env), self._again)) if repo else NO_REPO
+        return self._source(self._repos, repo).look(lambda: patiently(lambda: self._fetch(repo, self._env), self._again), unseen=unseen) if repo else NO_REPO
 
     def approvals(self, queue):
         """SIA's approvals in one queue: { items, closing }, `closing` being the Orders that are done, which SIA could not close on GitHub yet. Without
@@ -119,7 +119,7 @@ class Issues:
             before = self._approvals[queue["records"]] = all_of_them, still, Heard({"items": all_of_them, "closing": still})
         return before[2]
 
-    def pulls(self, live):
+    def pulls(self, live, unseen=False):
         """What became of the pull requests left to the person, by their address: { state, at }. One that was merged stays merged, so it is asked about
         once. What GitHub does not say is not there, and the page says that it does not know."""
         known = {}
@@ -128,7 +128,7 @@ class Issues:
             told = source.heard.value or {}
             still = sorted((n for n in numbers if told.get(n, {}).get("state") != "merged"), reverse=True)[:PULLS_MAX]
             if still:
-                source.look(lambda repo=repo, still=still, told=told: {**told, **patiently(lambda: self._fetch_pulls(repo, still, self._env), self._again)})
+                source.look(lambda repo=repo, still=still, told=told: {**told, **patiently(lambda: self._fetch_pulls(repo, still, self._env), self._again)}, unseen=unseen)
             known.update({f"https://github.com/{repo}/pull/{n}": told[n] for n in sorted(numbers) if n in told})
         return Heard(known)
 

@@ -1,0 +1,43 @@
+// What a person is told while nobody sees the page. Pure functions: src/main.js shows the notice of the browser and takes it away.
+import { needsYou, knowsWaits, whatWaits, wouldShow } from "./work.js";
+import { asks, headline, link, plain, project, wordOf } from "./parts.js";
+
+/**
+ * What the person knows of what waits for them.
+ *   waits  what they saw or were told, and what waited when the page was loaded, by whatWaits(). null: not everything was looked at yet
+ *   news   the issues among them that they were told and did not see
+ *   came   those of these that came with the last read. With none there is nothing to tell
+ */
+export const NOTHING_YET = { waits: null, news: [], came: [] };
+
+const names = (issues) => issues.map(whatWaits), once = (all) => [...new Set(all)];
+
+/**
+ * The same after another read, or once the person sees the page or sees it no more. What could not be read may wait as before, so it is neither
+ * over nor new later. An issue of which it is not known whether it waits is told once that is known.
+ */
+export function whatIsNew({ waits, news }, s, isSeen) {
+  if (s.asOf === null || s.home?.viewOnly || (!waits && s.trouble.some((t) => t.soon))) return NOTHING_YET;
+  const all = needsYou(s), there = names(all), came = isSeen || !waits ? [] : all.filter((i) => i.unsure === null && !waits.includes(whatWaits(i)));
+  const told = names([...news, ...came]), unread = news.filter((i) => !there.includes(whatWaits(i)) && !wouldShow(s, i));
+  return {
+    waits: once([...(waits ?? []).filter((w) => there.includes(w) || !knowsWaits(s)), ...(isSeen || !waits ? there : names(came))]),
+    news: isSeen ? [] : [...unread, ...all.filter((i) => told.includes(whatWaits(i)))],
+    came,
+  };
+}
+
+/** The same once the person saw these, by whatWaits(), in another open tab. */
+export const seenThere = ({ waits, news }, seen) => ({ waits: waits && once([...waits, ...seen]), news: news.filter((i) => !seen.includes(whatWaits(i))), came: [] });
+
+const bare = (text) => plain(text).replaceAll("`", "");
+/**
+ * One notice for all that is new: { title, body, goes, tag }, `goes` being the address that a click leads to. The browser shows one notice of a
+ * `tag`, so two open tabs that have the same to tell show it once.
+ */
+export function noticeOf(s, news) {
+  const [i, ...more] = news, tag = names(news).map((name) => name.slice(0, 200)).sort().join("\n");
+  if (more.length) return { title: `${news.length} New Things Wait for You`, body: news.map((x) => bare(x.title)).join("\n"), goes: "#/", tag };
+  const title = headline(bare(asks(i)), 160), of = bare(i.title);
+  return { title, body: [...(of === title ? [] : [of]), `${wordOf(i)}, ${project(s, i.project).name}`].join("\n"), goes: link(i), tag };
+}

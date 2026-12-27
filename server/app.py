@@ -278,7 +278,7 @@ class App:
         known = self._known()
         if asked.get("back") is True:
             self._desk.back(known)
-        parts = self._desk.parts(known, chooser=self._chooser.can(), trying=self._connector.trying())
+        parts = self._desk.parts(known, chooser=self._chooser.can(), trying=self._connector.trying(), unseen=asked.get("unseen") is True)
         return say(200, {
             "now": round(time.time() * 1000), "parts": told(parts, have),
             **({"became": self._ends.of(moves)} if isinstance(moves, list) else {}), **({"endsUnused": True} if self.unused else {}),

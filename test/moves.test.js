@@ -22,13 +22,14 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
   let clock = 1_000_000;
   let timers = [];
   let version = 1;
-  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, backs: [], stays: 0, endsUnused: undefined, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
+  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, backs: [], unseens: [], endsUnused: undefined, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
   const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
   async function ask(url, { body, ...how } = {}) {
     if (page.down) throw new TypeError("fetch failed");
     if (url === "/api/desk") {
       page.reads++;
       page.backs.push(body.back === true);
+      page.unseens.push(body.unseen === true);
       if (page.error) return answer(500, { error: page.error });
       const tag = `v${version}`;
       const became = body.moves && { became: Object.fromEntries(body.moves.filter((name) => name in page.became).map((name) => [name, page.became[name]])) };
@@ -36,7 +37,6 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
       await page.slow;
       return said;
     }
-    if (url === "/api/export") return page.stays++, answer(200, { enabled: true });
     const { move, ...asked } = structuredClone(body);
     page.names.push(move);
     page.got.push({ url: url.slice("/api/".length), body: asked, how });
@@ -461,36 +461,45 @@ test("the state is read while the page is seen, and what is new is told", async 
   assert.deepEqual([p.reads, p.state.now], [4, 1_015_000], "the same state, and the time of it goes on");
   p.store.seen(false);
   await p.pass(60_000);
-  assert.equal(p.reads, 5);
+  assert.equal(p.reads, 6, "the one that was due, and then one about each minute");
   p.store.act("drop", { key: "#1" });
   await p.pass(UNDO_MS + 10_000);
-  assert.ok(p.reads > 6, "a move that was sent is followed all the same");
+  assert.ok(p.reads > 7, "a move that was sent is followed all the same");
   off();
 });
 
-test("a page that nobody sees says once a minute that it is there, to a server that would end", async () => {
+test("a page that nobody sees reads about once a minute, says that, and is no look of the person", async () => {
   const p = await open();
-  p.endsUnused = true;
   await p.pass(5000);
   p.store.seen(false);
   await p.pass(5000);
-  const { reads } = p;
-  assert.equal(p.stays, 0);
+  assert.deepEqual(p.unseens.splice(0), [false, false, true]);
+  p.store.back(); // it is told with the read of a page that is seen
   await p.pass(30 * 60_000);
-  assert.deepEqual([p.stays, p.reads], [30, reads], "and reads nothing meanwhile");
+  assert.ok(p.unseens.length >= 30 && p.unseens.length <= 33 && p.unseens.every(Boolean), String(p.unseens));
+  assert.deepEqual(p.backs.splice(0).filter(Boolean), [true], "only the first one, when the page was loaded");
+  p.change("#1", { state: "needs", need: question });
+  await p.pass(60_000);
+  assert.equal(p.show("#1")[0], "needs");
   p.down = true;
   await p.pass(10 * 60_000);
   p.down = false;
   await p.pass(60_000);
-  assert.equal(p.stays, 31, "a time without an answer does not end it");
-  p.store.seen(true);
-  await p.pass(30 * 60_000);
-  assert.equal(p.stays, 31, "what a page reads that is seen says it already");
+  assert.deepEqual(p.state.trouble, [], "a time without an answer does not end it");
+  await p.store.look();
+  assert.deepEqual([p.unseens.at(-1), p.backs.at(-1)], [true, false], "what the page looks up by itself is no look of theirs either");
+  await p.store.seen(true);
+  assert.deepEqual([p.unseens.at(-1), p.backs.at(-1)], [false, true]);
+});
 
-  const q = await open();
-  q.store.seen(false);
-  await q.pass(30 * 60_000);
-  assert.equal(q.stays, 0, "a server that a terminal shows does not end");
+test("while something is on its way to SIA, a page that nobody sees reads as one that is seen", async () => {
+  const p = await open();
+  p.store.act("drop", { key: "#1" });
+  p.store.seen(false);
+  await p.pass(UNDO_MS);
+  p.unseens.length = 0;
+  await p.pass(20_000);
+  assert.deepEqual(p.unseens, [false, false, false, false]);
 });
 
 test("a page whose server has ended knows whether a click opened it", async () => {

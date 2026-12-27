@@ -59,6 +59,25 @@ class SourceTest(unittest.TestCase):
         t.look(rest=10)
         self.assertEqual(len(t.asked), 2)
 
+    def test_for_a_page_that_nobody_sees_it_asks_every_ten_minutes_or_after_sooner_and_as_always_while_the_last_answer_was_none(self):
+        t = ByHand(rest=60)
+        t.look(unseen=True)
+        t.answer()
+        t.now += 599
+        t.look(unseen=True)
+        self.assertEqual(len(t.asked), 1)
+        t.now += 1
+        t.look(unseen=True)
+        self.assertEqual(len(t.asked), 2)
+        t.answer(Unread("no route"))
+        t.now += 60
+        t.look(unseen=True)
+        self.assertEqual(len(t.asked), 3, "what waits is not known until then")
+        t.answer()
+        t.source.sooner()
+        t.look(unseen=True)
+        self.assertEqual(len(t.asked), 4)
+
     def test_after_a_question_that_took_long_it_rests_in_proportion_to_that(self):
         t = ByHand(rest=30, quiet=5)
         t.look()

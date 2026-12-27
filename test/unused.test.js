@@ -30,14 +30,14 @@ test("it ends when nobody asked for that long, and each request of the page star
   await s.ended;
 });
 
-test("the page learns that its server ends, and what it asks while nobody sees it is enough", async () => {
+test("the page learns that its server ends, and what it reads while nobody sees it is enough", async () => {
+  const read = async ({ port }, body = {}) => { const res = await request(port, { method: "POST", path: "/api/desk", headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" }, body }); assert.equal(res.status, 200); return res.json().endsUnused; };
   const s = await boot("--until-unused", "30");
-  const ends = async ({ port }) => (await request(port, { method: "POST", path: "/api/desk", headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" }, body: {} })).json().endsUnused;
-  assert.equal(await ends(s), true);
-  assert.equal(await ends(await boot()), undefined);
+  assert.equal(await read(s), true);
+  assert.equal(await read(await boot()), undefined);
   for (let hours = 0; hours < 3; hours += 1 / 60) {
     await s.awake(1);
-    assert.equal((await request(s.port, { path: "/api/export" })).status, 200);
+    await read(s, { unseen: true });
   }
 });
 

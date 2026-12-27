@@ -49,6 +49,17 @@ class ClockTest(InFolder):
         self.look()
         self.assertEqual(len(self.questions), 4)
 
+    def test_a_page_that_nobody_sees_has_github_asked_every_ten_minutes(self):
+        live = {"runs": [{"to_merge": {"url": "https://github.com/me/orders/pull/7"}}]}
+        look = lambda unseen: (self.issues.of(ORDERS, unseen), self.issues.pulls(live, unseen))
+        look(True)
+        self.answers = [NONE, {7: {"state": "open", "at": None}}]
+        self.questions.answer(0, 1)
+        for later, asked in ((599, 2), (1, 4)):
+            self.now += later
+            look(True)
+            self.assertEqual(len(self.questions), asked)
+
     def test_when_github_fails_later_the_earlier_list_stays_with_the_time_it_is_from_and_the_reason(self):
         self.look()
         self.questions.answer(0, 1)

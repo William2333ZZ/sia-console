@@ -8,8 +8,8 @@ import { after, find, issueOf, nameOf, sawOf, shows } from "./work.js";
 
 export const UNDO_MS = 9000;
 const READ_MS = 5000;
-/** After how long without a read a page says that it is there. Browsers let the timers of a page that nobody sees run about once a minute. */
-const STAY_MS = 60_000;
+/** A page that nobody sees. Browsers may look only once a minute what is due there, so this is a little less: else each read could wait for the look after it. */
+const UNSEEN_MS = 55_000;
 /** How long SIA's records may take to show a move that was sent, and one that SIA may not have. */
 const SHOWN_MS = { sent: 60_000, unsure: 20_000 };
 const isOut = (move) => Object.hasOwn(SHOWN_MS, move.phase);
@@ -31,7 +31,7 @@ const EMPTY = {
 };
 
 /**
- * Returns { state, act, seen, back, flush, forget, on }. `ask(url, { body, waits, keepalive })` is door().ask of src/key.js, `now()` the time in
+ * Returns { state, act, seen, look, back, flush, forget, on }. `ask(url, { body, waits, keepalive })` is door().ask of src/key.js, `now()` the time in
  * ms, `later(f, ms)` calls f then and returns what cancels that. `visit()` is when the person looked last, in ms. `kept` is `state.moves` of
  * the page before this one, and `arrived(move)` hears of each move that SIA has.
  *
@@ -57,7 +57,6 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   let readAgain = false;
   let cancelRead = () => {};
   let cancelSend = () => {};
-  let cancelStay = () => {};
   let endsUnused = false; // a click opened the page, and its server ends when nobody asks it any more
 
   function draw() {
@@ -74,9 +73,9 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   // ---------- reading ----------
 
   async function read() {
-    const unheard = moves.filter(isUnheard).map((m) => m.sentAs), back = cameBack;
-    cameBack = false;
-    const heard = await hear("/api/desk", { body: { visit: visit(), ...(back && { back }), ...(unheard.length && { moves: unheard }) }, waits: true });
+    const unheard = moves.filter(isUnheard).map((m) => m.sentAs), unseen = !isLooking(), back = isSeen && cameBack;
+    if (back) cameBack = false;
+    const heard = await hear("/api/desk", { body: { visit: visit(), ...(unseen && { unseen }), ...(back && { back }), ...(unheard.length && { moves: unheard }) }, waits: true });
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
     const { became = {}, endsUnused: ends = false, ...said } = heard.said;
     [base, endsUnused] = [said, ends];
@@ -119,19 +118,15 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
         readAgain = false;
         return look();
       }
-      if (isSeen || moves.some((m) => isOut(m) || isUnheard(m))) cancelRead = later(look, READ_MS);
-      stay();
+      cancelRead = later(look, isLooking() ? READ_MS : UNSEEN_MS);
     });
     return reading;
   }
 
-  /** A page that nobody sees reads nothing. So that its server does not take it for closed, it asks for what costs nothing there. */
-  function stay() {
-    cancelStay();
-    if (endsUnused) cancelStay = later(() => hear("/api/export").then(stay), STAY_MS);
-  }
+  /** Whether somebody looks at the page, or SIA's records have to show what was sent. */
+  const isLooking = () => isSeen || moves.some((m) => isOut(m) || isUnheard(m));
 
-  /** Says whether the person sees the page. Only then is it read again and again. */
+  /** Says whether the person sees the page. Else it reads about once a minute, for what waits, and tells its server that nobody looks. */
   function seen(yes) {
     isSeen = yes;
     if (yes) return look();
@@ -235,5 +230,5 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   }
 
   draw();
-  return { state, act, seen, back, flush, forget, on: (f) => (listeners.add(f), () => listeners.delete(f)) };
+  return { state, act, seen, look, back, flush, forget, on: (f) => (listeners.add(f), () => listeners.delete(f)) };
 }

@@ -43,15 +43,17 @@ class Folders:
         self._projects = {}  # name -> its Source
         self._stuck = {}  # name -> the look that would not end
 
-    def look(self, projects, live):
-        """What the last look at each saw, at once, for those that were looked at: what the script prints. Beside that it looks again after its rest."""
+    def look(self, projects, live, unseen=False):
+        """What the last look at each saw, at once, for those that were looked at: what the script prints. Beside that it looks again after its rest,
+        but not for a page that is `unseen`."""
         def ask():
             for name in projects:
                 source = self._projects.setdefault(name, Source(quiet=QUIET, now=self._clock))
                 source.look(lambda name=name: self._saw(name, live))
                 source.wait()
 
-        self._round.look(ask)
+        if not unseen:
+            self._round.look(ask)
         seen = {name: source.heard for name, source in list(self._projects.items()) if name in projects}
         return {name: heard for name, heard in seen.items() if heard.value or heard.error}
 

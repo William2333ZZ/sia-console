@@ -1,11 +1,11 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { needsYou, knowsWaits, draft, onceMore, sawOf, issueOf, standsFor } from "./work.js";
+import { needsYou, knowsWaits, draft, onceMore, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
 import { stateFrom } from "./state.js";
-import { cookieIn, cookieOf, themeIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
+import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
@@ -14,6 +14,7 @@ import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
 import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
 import { onboard } from "./waiting.js";
+import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "./tell.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
 const keep = (name, value) => { document.cookie = cookieOf(name, value); };
@@ -44,6 +45,7 @@ const ui = {
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
   goals: kept.goals, goalOf: null, giving: new Set(), // what the person wrote as the goal of a project, by its name: { text, had }, where `had` stood there when they began; whose sheet it is, and which ones SIA is getting now
   ask: kept.asks[0] ?? null, asides: kept.asks.slice(1), // what is written in Ask for Something, and what had to make room there
+  get tell() { return tellIn(document.cookie, window.Notification?.permission); },
   get connect() { return this.connects.get(this.which) ?? null; },
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
 };
@@ -58,9 +60,9 @@ function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.
 const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
 /** SIA adds its own advice to a question later. That makes another digest and not another question, so the person's words stay in its field. */
 function follow() {
-  for (const { need } of s.issues) {
-    if (!need?.item) continue;
-    const question = `${need.item.n} ${need.whole}`, now = need.item.digest, before = asked.get(question);
+  for (const i of s.issues) {
+    if (!i.need?.item) continue;
+    const question = whatWaits(i), now = sawOf(i), before = asked.get(question);
     asked.set(question, now);
     if (!before || before === now) continue;
     followed.set(before, now);
@@ -88,16 +90,38 @@ store.on(() => {
     if (s.asOf && history.state?.other !== undefined) { say("Another SIA home is at this address now", { more: history.state.other }); history.replaceState(null, ""); }
   }
   draw();
+  tellNew();
 });
+let away = null; // the buttons as the person left them: what changed since then changes for them when they are back
 /** The person looks at the page, or no longer does. Coming back after a while is a new visit. */
 function looks() {
   const yes = document.visibilityState === "visible";
+  if (yes) { away?.(); away = null; } else away ??= watch(document.body);
   if (yes) { before = visitBefore(cookieIn(document.cookie, "sia-visit"), Date.now()); since = newSince(before, Date.now()); ui.first = !before; onScreen.clear(); onScreenNow(); }
   store.seen(yes);
+  tellNew();
 }
 document.addEventListener("visibilitychange", looks);
 addEventListener("focus", () => store.back());
-addEventListener("pagehide", () => { store.flush(); remember(); });
+addEventListener("pagehide", () => { store.flush(); remember(); sign?.close(); }); // a click on it would find no page
+
+// ---- What comes while nobody sees the page. The browser shows it in a notice of its own, until the person is back or nothing of it waits any more.
+const tabs = new BroadcastChannel("sia"); // the others that are open: the one that the person sees says what stands there, so that no other one tells it
+let waited = NOTHING_YET, sign = null;
+tabs.onmessage = ({ data }) => { waited = seenThere(waited, data); unsign(); };
+function tellNew() {
+  const sees = document.visibilityState === "visible";
+  waited = whatIsNew(waited, s, sees);
+  if (sees && waited.waits) tabs.postMessage(waited.waits);
+  if (waited.came.length && ui.tell === "on") {
+    const { title, body, tag, goes } = noticeOf(s, waited.news);
+    sign?.close();
+    sign = new Notification(title, { body, tag });
+    sign.onclick = theirs(() => { window.focus(); popShut(); shut(); go(goes); });
+  }
+  unsign();
+}
+function unsign() { if (!waited.news.length) { sign?.close(); sign = null; } }
 
 // ---- How much room there is, measured in the person's own text size. So larger text gets the form for less room.
 const PAD = 1.15;
@@ -614,12 +638,12 @@ const DO = {
     say(`Filed in ${where}`);
   },
   find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), stopAsk: () => open("stop"),
-  stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.seen(true); },
+  stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.look(); },
   start: async () => {
     if (ui.start === STARTS) return;
     Object.assign(ui, { start: STARTS, refusedThen: s.settings.refused }); draw();
     const res = await ask("/api/waiting/start", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null);
-    await store.seen(true);
+    await store.look();
     ui.start = res?.ok ? null : said?.error ?? "The page’s server does not answer. Whether SIA started is not known.";
     if (res?.ok) say(said.result.split(/\.\s/)[0]); // it works, it worked already, or its start takes longer
     draw();
@@ -641,6 +665,13 @@ const DO = {
   goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
+  tell: async () => { // the browser is asked only here, for a click
+    if (ui.tell === "on") { keep("sia-tell", null); return say("SIA does not tell you any more"); }
+    const lets = await Notification.requestPermission();
+    if (lets !== "granted") return say("Not turned on", { more: lets === "denied" ? over.NOT_LET : "Your browser asked you and got no answer." });
+    keep("sia-tell", "on");
+    say("SIA tells you when something waits", { more: "It works while this page is open in a tab." });
+  },
   skip: () => document.querySelector("h1").focus(),
 };
 const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: id }); openAsk(); };
@@ -699,7 +730,7 @@ async function connectNow(c) {
     if (!shown) say(there ? `SIA works on ${name} already` : unsure ? `Whether ${name} is ${is} is not known` : `${name} is not ${is}`, { more: there ? "" : error });
     return;
   }
-  await store.seen(true);
+  await store.look();
   const shown = isShown(of), gave = { check: of.keeps ? of.gave.check : "", same: false }; // SIA has the command now, and only another one is still the person's
   const now = connected(of, { ...of, gave, said, at: "tries", tried: null, fresh: of.fresh || !of.of });
   if (tries) {
@@ -718,7 +749,7 @@ async function connectTry(c, goesOn = false) {
   do end = await answerTo("/api/connect/try", { name, goesOn: end.goesOn }); while (end.goesOn);
   const { passed = null, says, notes, error } = end, now = { ...of, tried: { passed, says: says ?? error, notes } }, shown = isShown(of);
   if (isThere(of)) ui.connects.set(name, now);
-  await store.seen(true); // its page knows it too
+  await store.look(); // its page knows it too
   if (!shown) say(passed ? `The tests of ${name} pass` : passed === false ? `The tests of ${name} did not pass` : `Not known yet whether the tests of ${name} pass`, { more: passed ? "" : passed === false ? "What SIA found stands on the page of the project." : says ?? error });
   else if (isShown(now)) { drawSheet(); const d = $("sheet").querySelector("dialog"); if (!d.contains(document.activeElement) || document.activeElement === d) toStart(d); }
 }
@@ -728,7 +759,7 @@ async function connectFolder() {
   ui.wrong = null;
   drawSheet();
   const { path, error } = await answerTo("/api/connect/folder");
-  if (error) await store.seen(true); // it says whether there is such a window at all
+  if (error) await store.look(); // it says whether there is such a window at all
   if (path === null) return;
   if (error) return isThere(of) && connectAt(of, error);
   if (!ui.dialog || ui.dialog === "connect") ui.which = id;
@@ -753,7 +784,7 @@ async function bring({ dataset: { do: act, name, run } }) {
   const last = ui.brought, { act: does, so, not, of } = BRINGS[act], mine = ui.brought = { name, act, run: run ?? "", going: true, ...(act === "offer" && last?.run === run && last.act === "leaveOut" && { undoes: true, says: last.says }) };
   draw();
   const { all = false, brought = false, says = "", error = "", unsure } = await answerTo("/api/connect/bring", { name, act: does, run });
-  await store.seen(true);
+  await store.look();
   const why = unsure ? `${error} Whether it ${so} is not known.` : error;
   if (ui.brought !== mine) return say(`${of} ${name} ${all ? so : not}`, { more: all ? "" : why || "Its page says why once you try again." });
   ui.brought = { ...mine, going: false, undoes: false, all, brought, says, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
@@ -767,7 +798,7 @@ async function giveGoal() {
   ui.giving.add(name); ui.wrong = null;
   drawSheet();
   const { error, unsure } = await answerTo("/api/connect/goal", { name, text });
-  await store.seen(true);
+  await store.look();
   ui.giving.delete(name);
   const shown = ui.dialog === "goal" && ui.goalOf === name; // the person can be at another project by now
   if (error && projectOf(name).goal?.text !== text) return sayWrong({ field: shown ? "goal" : null }, unsure ? `${error} Whether SIA has the goal of ${name} is not known.` : error);
@@ -786,7 +817,7 @@ async function takeOff() {
   ui.connects.delete(name);
   off.said = result;
   if (ui.route.view === "p" && ui.route.a === name) go("#/projects");
-  await store.seen(true);
+  await store.look();
   if (ui.dialog !== "takeOff") return say(`SIA works on ${name} no more`);
   drawSheet();
   toStart($("sheet").querySelector("dialog"));

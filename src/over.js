@@ -160,7 +160,7 @@ export function follow(s, ui) {
 }
 
 // ---- Menus. What they hold is fixed when they open, so nothing moves under the pointer.
-const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);
+const item = (x) => (x === "-" ? `<hr>` : `<button type="button" role="${x.on === undefined ? "menuitem" : x.alone ? "menuitemcheckbox" : "menuitemradio"}" ${x.on === undefined ? "" : `aria-checked="${x.on}"`} tabindex="-1" ${x.off ? "disabled" : ""} data-do="${x.act ?? "go"}" ${x.go ? `data-go="${x.go}"` : ""} ${x.data ?? ""}>${x.on === undefined ? "" : `<i class="mark">${x.on ? icon("check") : ""}</i>`}${x.sym ?? ""}<span>${x.label}${x.small ? `<small>${x.small}</small>` : ""}</span>${x.key ? `<kbd>${esc(keyText(x.key))}</kbd>` : ""}</button>`);
 const carries = (about) => Object.entries(about ?? {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
 const menu = (name, items, head = "") => `<div role="menu" aria-label="${esc(name)}" tabindex="-1">${head}${items.map(item).join("")}</div>`;
 const moveItem = (i, keys) => (m) => ({ label: inline(m.label), act: m.act, key: keys && m.key, data: `${on(i)} data-text="${esc(m.text ?? "")}" ${m.url ? `data-url="${esc(m.url)}"` : ""}` });
@@ -170,6 +170,7 @@ const card = (title, inside, kind = "") => `<div class="card ${kind}" role="dial
 const wordsCard = (ui, i, { title, note, act, label, text }) => card(title, `<p class="note">${note}</p>${ownField("reply", sawOf(i), wroteTo(ui, i), { rows: 4, more: `data-id="${esc(i.key)}" data-send="${act}" data-text="${esc(text)}" aria-label="${title}"` })}${wrong(ui, i.key)}<footer>${button("Cancel", "popShut")}${button(esc(label), act, { kind: "solid", data: `${on(i)} data-text="${esc(text)}"`, tip: "Send your words", key: "⌘↩" })}</footer>`, "reply");
 /** Why SIA wants this from a terminal, by the command. */
 const THEMES = { system: "As the System", light: "Light", dark: "Dark" };
+export const NOT_LET = "Your browser does not let this page show notices. You can change that in its settings for this page.";
 
 /** The programs that do the work, and how much of the plan is used that is used most. This is the only place that names them. */
 const runsOn = ({ programs, plan }) => { const used = plan && `${plan.used}% of its plan used, renews ${plan.resets}`, all = [...new Set([...(plan ? [plan.program] : []), ...(programs ?? [])])]; return all.map((x) => `Runs on ${x}${x === plan?.program ? `, ${used}` : ""}`); };
@@ -181,7 +182,7 @@ export const POPS = {
   waits: (s, ui) => menu("Waiting for you", needsYou(s).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), on: ui.here === i.key }))),
   app: (s, ui) => { const { stopped, paused, running } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label), data: carries(x.about) }] : []; };
     const says = running === false ? "Not running" : stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : "At work";
-    return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...by("connect"), ...by("help"), ...by("stopAsk"), ...by("start")], `<p class="status"><b>${says}</b>${runsOn(s.settings).map((x) => `<small>${esc(x)}</small>`).join("")}</p>`); },
+    return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...(ui.tell && !s.home?.viewOnly ? [{ label: "Tell Me When Something Waits", act: "tell", alone: true, on: ui.tell === "on", small: ui.tell === "barred" && NOT_LET }, "-"] : []), ...by("connect"), ...by("help"), ...by("stopAsk"), ...by("start")], `<p class="status"><b>${says}</b>${runsOn(s.settings).map((x) => `<small>${esc(x)}</small>`).join("")}</p>`); },
   why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
     `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${backButton(s, d)}</div></div>`; },
   /** It stays with the question that it was opened for. When SIA asks something else, it is gone, and the words stand above the view. */

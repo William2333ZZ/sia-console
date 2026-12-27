@@ -1,6 +1,6 @@
 // What the browser keeps for the page from one start to the next. A start of the server can have a new address, and only cookies are
 // the same on all of them. The browser also sends them to every other program on this computer, so nothing secret may be one: these are the
-// look, whether the sidebar is shown, and when the person was here.
+// look, whether the sidebar is shown, whether the page tells of what waits, and when the person was here.
 const DAY = 864e5;
 const AWAY = 30 * 60_000; // after that long a visit is over, and the next look is a new one
 
@@ -10,6 +10,10 @@ export const cookieOf = (name, value) => `${name}=${value ?? ""}; Path=/; Max-Ag
 
 /** "light" or "dark" when the person chose one, else "system". theme-init.js has the same rule, for the moment before the first paint. */
 export const themeIn = (cookies) => { const v = cookieIn(cookies, "sia-theme"); return ["light", "dark"].includes(v) ? v : "system"; };
+
+/** Whether the page tells the person of what waits while they do not see it: "on", "off", or "barred" where the browser does not let it. null: this
+ *  browser has no notices. `lets` is Notification.permission, which each address of the page has for itself. */
+export const tellIn = (cookies, lets) => (lets === undefined ? null : lets === "denied" ? "barred" : lets === "granted" && cookieIn(cookies, "sia-tell") === "on" ? "on" : "off");
 
 /** Each home has its own, because two of them can have the same address one after the other. */
 const unsentOf = (home) => (home === null ? "sia-unsent" : `sia-unsent-${home}`);

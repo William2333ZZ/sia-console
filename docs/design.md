@@ -15,7 +15,7 @@ SIA home ──(read only)──> tools/export_live.py ──> live.json ─┐
 
 `python3 server/main.py` serves the page and the API, with Python 3.10 or newer and its standard library alone. Every `exportSeconds` it runs the
 exporter, one round at a time; `GET /api/export` says how the last round went. The page asks for
-[what its state is made of](#the-whole-as-one-state) every five seconds while it is seen, and for
+[what its state is made of](#the-whole-as-one-state) every five seconds while it is seen and about once a minute while it is not, and for
 [what a finished change holds](#what-a-finished-change-holds) when a person looks at that issue.
 
 The server reads, checks and runs. It works nothing out of what it read: the page does, in `src/state.js`, so there is one place that says where an
@@ -61,9 +61,8 @@ The server prints the link on its first line, `SIA console: <link>`, and `sia op
 Ctrl+C or a SIGTERM ends it. A page that a click opened has no terminal, so SIA starts it with `--until-unused 1440`: the server then
 also ends by itself, in the same way, after a day without a request that has the key. Without the option it never ends by itself.
 
-- **A tab counts while it is open.** One that is seen asks every five seconds. One that is not reads nothing, so `/api/desk` tells it
-  with `endsUnused` that its server would end, and it asks for `/api/export` once a minute, which reads no home. A tab that is closed, or
-  that the browser froze or threw away, asks nothing.
+- **A tab counts while it is open.** One that is seen asks every five seconds, and one that is not about once a minute. A tab that is
+  closed, or that the browser froze or threw away, asks nothing. `/api/desk` says with `endsUnused` that its server would end.
 - **A request without the key does not count.** Otherwise an agent could keep the server up.
 - **Sleep does not count.** `server/unused.py` counts the ticks of a timer and never reads the clock.
 - **A page that is still there when its server has ended** says to click SIA among the apps again. One that the browser threw away and
@@ -299,7 +298,7 @@ A worktree is a folder of its own with a copy of the project. A project's page (
 unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself.
 
 Which Runs there are, and what happens in each, comes from `live.json`. What is in the folders comes from `tools/worktrees.py`, which
-the server runs while a page asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:
+the server runs while a page that is seen asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:
 that is shown to others too, and comparing folders every five seconds would be a waste. The next look at a project also waits five
 times as long as the last one took. The server names the Runs, 20 at most, so the records of the ones that are over are not read. A
 look that takes more than 20 seconds is told to end, with whatever it started, and is stopped for good 2 seconds later. It counts as
@@ -496,6 +495,12 @@ why. The answer waits for neither GitHub nor the folders of the projects: these 
 most every 30 seconds, and the part has what the last look saw. A `have` that is something else comes from a page of an older console, and gets 409 with
 what to do.
 
+A page that nobody sees sends `"unseen": true`, for its title has to say how many things wait. The answer has all parts, but SIA and GitHub are asked only
+for what can wait, the inbox and the issues, and only once SIA wrote something: `kernel/records/events.jsonl` or `kernel/channel/inbox.json` is
+another one than at the last such answer. Else they are asked every ten minutes, as somebody can also do something on GitHub alone, and at
+each read while the last question failed. `sia status` and the look at the folders wait until somebody sees the page. An answer with nothing new
+starts no program.
+
 `stateFrom()` in `src/state.js` keeps the parts and asks. `stateOf()` there makes the state of them with `desk()` in `src/desk.js`; both are pure.
 `visit` is when the person looked last. This is the state:
 
@@ -657,7 +662,7 @@ An agent's texts have parts only where they have the form that SIA asks for (`sr
 ### What goes on now
 
 `server/doing.py` asks `sia status --json`, which SIA makes of what its programs print. That takes more than a second of a processor, so it is asked once
-when the server starts, and then beside the answer to a page, only while a page asks: at most every ten seconds while a Run is at work, and once a minute
+when the server starts, and then beside the answer to a page, only while a page that is seen asks: at most every ten seconds while a Run is at work, and once a minute
 while none is. The page reads every five seconds, so it has a new step after about 15 at the latest. Once a Run ended SIA is asked without that rest, and
 the page's read waits up to three seconds for the answer: whether the change is in the folder of the person is what they look for then.
 
@@ -894,7 +899,7 @@ clicked ──9 s──▶ sending ──▶ sent ──(SIA's records show it, 
   or `null` while SIA is at it.
 - A command that does not end within a minute is no failure (504, `unsure`). When neither the server nor SIA's records show within 20
   seconds that SIA has a move, it counts as failed, and the page says that nobody knows.
-- The state is read every five seconds while the page is seen, and right after each move. When that fails, the last good one stays, and
+- The state is read every five seconds while the page is seen or a move is on its way, else about once a minute, and right after each move. When that fails, the last good one stays, and
   `trouble` has `{ "what": "server", "since": … }`, with `"clicked": true` when a click opened the page. Before the first one `asOf` is
   null, and what is empty is not known.
 
@@ -1030,6 +1035,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/files.js` | [What a finished change holds](#what-a-finished-change-holds): its files and their lines |
 | `src/parts.js` | Rows, buttons, times, texts that SIA wrote |
 | `src/now.js` | [What goes on now](#what-goes-on-now), in words |
+| `src/tell.js` | What a person hears of while they do not see the page |
 | `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
 | `src/kept.js`, `src/leader.js`, `src/read-only.js` | What the browser keeps, the talk with the leader, a server that only shows |
 
@@ -1093,7 +1099,7 @@ when `isTrusted`, and a move only when `can` has it at that moment. The finder k
 **Half a second.** The page changes by itself: SIA's advice comes, turns round or goes, and a new row pushes the others down. So a
 click, a key and Return count only for what the button did half a second before, and do nothing when they come sooner. `watch()` in
 `src/main.js` compares all buttons before and after each change that no click or key of the person made: what one does (its `data-*`)
-and where it stands. A click where a button that does the same stood until then still counts. A key answers only a question, and an
+and where it stands, and once more for all that changed while nobody saw the page. A click where a button that does the same stood until then still counts. A key answers only a question, and an
 advice beside it (`asks()`), that was on the screen for that long, so that pressing it twice does not answer the next one. When the focus
 goes elsewhere by itself, a key says nothing to what it went to, for as long. What a click changes is the person's own doing, and takes
 the next click at once. Only the second click of a double click, or tap of a double tap, does nothing anywhere: the first one changed
@@ -1106,9 +1112,19 @@ Something…" holds one wish. When something else has to stand there, the one wi
 it. A wish with words keeps its project while that is connected. An empty one is for the project of the page that it is opened on. A sheet has
 "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
+**What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its
+permission. With that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a
+read: what waits for the person now, and what they neither saw nor were told. What waited when the page was loaded is not told, and nothing
+is while the page is seen. `whatWaits()` tells one thing from another, and neither a later advice of SIA nor another text of the issue makes
+another one of it. What could not be read may wait as before, so it is neither over nor new later; all else is told meanwhile. An issue of
+which it is not known whether it waits, with `unsure`, is told once that is known. The notice stands for all that came since they saw the
+page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that the person sees tells the others over
+a `BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each address, so on a new
+one the menu says that it is off.
+
 **What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
-with a storage of its own, so what should last is in three cookies, which every port of this computer gets. Nothing in them is secret:
-`sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), and `sia-visit` (when this visit began to count
+with a storage of its own, so what should last is in four cookies, which every port of this computer gets. Nothing in them is secret:
+`sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (the page tells of what waits), and `sia-visit` (when this visit began to count
 as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
 then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the goals that were not saved, the wishes and the moves
 that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them.

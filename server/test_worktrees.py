@@ -100,6 +100,16 @@ class FoldersTest(InFolder):
         self.assertEqual(list(self.seen(folders, live, ["sia"])), ["sia"], "a project that is gone is not told about")
         self.assertEqual(len(self.calls()), 3)
 
+    def test_for_a_page_that_nobody_sees_it_looks_at_nothing_and_gives_what_it_saw(self):
+        folders = self.folders(python=self.stand_in())
+        self.go_on(1)
+        self.assertEqual((folders.look(["my-app"], None, unseen=True), self.calls()), ({}, []))
+        self.seen(folders)
+        self.now = 900
+        self.assertEqual(folders.look(["my-app"], None, unseen=True)["my-app"].value, NOTHING)
+        folders.wait()
+        self.assertEqual(len(self.calls()), 1)
+
     def test_once_something_was_done_with_a_folder_the_next_look_waits_for_nothing(self):
         folders = self.folders(python=self.stand_in())
         for n in range(1, 4):

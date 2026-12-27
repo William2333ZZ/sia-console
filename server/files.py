@@ -12,17 +12,22 @@ def read_file(path):
         return read_json(f.read())
 
 
+def which_file(path):
+    """Tells one content of a file from another, by its time, its size and its place on the disk: SIA replaces each of its files as a whole, or writes
+    more to its end."""
+    found = os.stat(path)
+    return found.st_mtime_ns, found.st_size, found.st_ino
+
+
 class FileReader:
-    """Reads a file again only when another one is there by now. SIA replaces each of its files as a whole, so the time, the size and the place on
-    the disk tell. Any thread may ask: at worst two read the same file. What it gives never changes."""
+    """Reads a file again only when another one is there by now. Any thread may ask: at worst two read the same file. What it gives never changes."""
 
     def __init__(self):
         self._read = {}  # path -> (which file it was, what was made of it)
 
     def read(self, path, make=lambda v: v):
         """What `make` makes of the JSON in it. Raises what read_file() and `make` raise."""
-        found = os.stat(path)
-        which = (found.st_mtime_ns, found.st_size, found.st_ino)
+        which = which_file(path)
         before = self._read.get(path)
         if before is None or before[0] != which:
             before = self._read[path] = (which, make(read_file(path)))

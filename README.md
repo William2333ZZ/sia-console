@@ -78,10 +78,14 @@ anew from your files as they are now, and **Leave It Out** has it offer the old 
 for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
 send it. That uses some of your Claude plan. Nothing else on the page calls a model.
 
+**Tell Me When Something Waits**, in the SIA menu, is off until you click it. Your browser then asks whether the page may show notices. From
+then on you get one when something new waits for you while you do not see the page, for as long as it is open in a tab. A click on the notice
+opens the issue. In the title of the tab stands how many things wait, with or without this.
+
 `⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause, and Stop SIA or Start SIA. The page
 is light or dark as your system is, unless you choose one there.
 
-The page reads your home again every few seconds. When something cannot be read, it says what, and since when.
+The page reads your home again every few seconds, and about once a minute in a tab that you do not look at. When something cannot be read, it says what, and since when.
 
 ## What it can and cannot do
 
@@ -128,6 +132,7 @@ It works without some programs, and says on the page what is missing:
 | `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. |
 | `What SIA does is known as of …` | Look in the terminal where the console runs. When the export failed, it has the command that says why. |
 | `SIA is not running` | Type the command that the page shows, and leave that terminal open. |
+| No notice comes when something waits | See in the SIA menu whether that is on; at a new address of the page it is off again. When it is on, look whether your computer lets the browser show notices. |
 | `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
 
 What you wrote with SIA is kept in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is
