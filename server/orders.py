@@ -5,16 +5,14 @@ import time
 from server.issues import order_name
 from server.source import Source, Unread
 
-MAY_APPROVE = False  # The owner has not said yes to it yet, so an approval is typed in a terminal
 KNOWS = ("drop", "hold", "back", "first")
 AGAIN = 10
-NO_APPROVAL = "This page does not approve Orders. Nothing was sent."
 TOO_OLD = "This SIA is too old for that. Nothing was sent. Switch the home to a newer Kernel first."
 
 
 class Orders:
-    def __init__(self, issues, may_approve, *, now=time.time):
-        self._issues, self._may_approve, self._clock = issues, may_approve, now
+    def __init__(self, issues, *, now=time.time):
+        self._issues, self._clock = issues, now
         self._asked = None, None  # which Kernel, and what it knows
 
     def able(self, sia):
@@ -34,8 +32,6 @@ class Orders:
 
     def problem(self, action, body, sia, queues):
         """Why a move on an Order cannot count, or None."""
-        if action == "approve" and not self._may_approve:
-            return NO_APPROVAL
         always = body.get("paused") is False or (action == "approve" and not body.get("note"))
         if not always and not self.able(sia):
             return TOO_OLD

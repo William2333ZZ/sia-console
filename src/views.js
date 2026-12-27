@@ -29,7 +29,7 @@ export function today(s, ui) {
   if (!hasProject(s) && !s.issues.length && !s.home?.viewOnly) return firstUse(s);
   const needs = needsYou(s), n = news(s), going = working(s), alone = n.decided.length, last = s.settings.lastVisit;
   const all = needs.length > 1 ? button(`Go Through ${needs.length === 2 ? "Both" : `All ${needs.length}`}`, "settle", { kind: canFollow(s) ? "" : "solid", tip: "Decide one after the other", key: "S" }) : "";
-  const { here, there } = together(s), follow = canFollow(s) ? button(`Follow SIA on ${here.length + there.length}…`, "followAsk", { kind: "solid", tip: "See each answer and its reason first", key: "Y" }) : "";
+  const follow = canFollow(s) ? button(`Follow SIA on ${together(s).length}…`, "followAsk", { kind: "solid", tip: "See each answer and its reason first", key: "Y" }) : "";
   const from = ui.first ? "In the last day" : `Since ${when(s, last)}`, older = needs.length && needs.every((i) => i.since !== null && i.since < last) ? ` ${jump("sWaitingforYou", "What waits for you")} is older.` : "";
   const facts = [n.finished.length && jump("sAlsoNew", `${n.finished.length} finished`, "k-done"), n.failed.length && jump(n.failed[0].key, `${n.failed.length} did not work`, "k-failed"), alone && jump("sDecidedbySIAAlone", `${alone} decided by SIA`)].filter(Boolean).join(", ");
   const nothing = ui.first && knowsWork(s) ? "" : `${knowsWork(s) ? "Nothing" : "Not known what is"} new ${lower(from)}.`; // on the first day there is no visit before it to count from
@@ -62,8 +62,8 @@ function waitRow(s, ui, i) {
 const whyNoButton = ({ alone }) => (alone ? ownLook(alone) : "It takes no yes or no here.");
 /** One thing that waits, with what SIA would answer: first what is asked, then the answer, of which the row shows all. A text that is longer than its question stands on the issue, and the row says that there is more to read. */
 function advisedRow(s, ui, i) {
-  const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = advice.alone ? null : advised(s, i), away = m?.act === "type", since = small ? age(s, i.since) : ago(s, i.since);
-  const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}${away ? "…" : ""}`, tip: away ? m.tip : m.label }, { row: true }) : "";
+  const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = advice.alone ? null : advised(s, i), since = small ? age(s, i.since) : ago(s, i.since);
+  const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}`, tip: m.label }, { row: true }) : "";
   const look = small ? "" : `<a class="btn ${say && "plain"}" href="${link(i)}" aria-label="Look at It: ${esc(i.title)}">Look at It</a>`;
   return `<li class="row wait advised" ${attrs(i)}>${icon(k, `k-${k}`)}
     <a class="main" href="${link(i)}"><span class="q">${inline(answersTo(i))}</span><span class="says"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(advice)}</small>`}
@@ -387,7 +387,7 @@ function finished(s, ui, i, p) {
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i, p) {
-  const yes = movesOf(s, i).main, typedYes = yes?.act === "type" ? verdict("question", "closed care", "It waits for your yes", byHand(s, yes)) : ""; // as soon as it has a number
+  const yes = movesOf(s, i).main, typedYes = yes?.act === "type" ? verdict("question", "closed care", "It waits for your yes", byHand(s, yes)) : "";
   const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), reason = reasonOf(i);
   const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.${waitsForStart(s, i) ? ` ${START_FIRST}` : ""}`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : goesOn(s) ? `Work goes on ${esc(goesOn(s))}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);

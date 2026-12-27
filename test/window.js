@@ -32,7 +32,7 @@ const STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "ker
 export const line = (name, agencies, more = {}) => ({ name, copy: null, agencies, delivers: "merge", picks: false, keeper_approves: false, kernel_approves: false, triage_approves: [], purpose: "", stations: STATIONS, ...more });
 
 /** `issues`: numbers, or what issue() gave. A home with Orders 2 and 3 up next, 4 not approved, a question about 5, and 6 that failed; its server; and the page of its link. `goal`: SIA's own, as the data has it. `kept`: more of SIA's records, by the name of the file. */
-export async function open({ sia = { items: [QUESTION] }, claude = null, gh = null, mayApprove, waitMs, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, goal, kept = {}, issues = [2, 3, 4, 5, 6], first = "" } = {}) {
+export async function open({ sia = { items: [QUESTION] }, claude = null, gh = null, waitMs, hash = "", runs = [run(5, 5, "waiting"), run(6, 6, "failed", { result: "The check failed: 3 tests." })], size = [1440, 900], config = {}, lines, goal, kept = {}, issues = [2, 3, 4, 5, 6], first = "" } = {}) {
   const root = tempDir(), bin = fakes({ sia, claude, gh }), records = join(root, "sia-home/kernel/state"), now = new Date().toISOString();
   /** What SIA's records say now. A test changes them under the open page. */
   const tell = { issues: (all) => put(join(records, "local-queue.json"), { next: 7, prs: {}, issues: Object.fromEntries(all.map((n) => (n.number ? [n.number, n] : [n, issue(n)]))) }),
@@ -43,7 +43,7 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, gh = nu
   for (const [name, data] of Object.entries(kept)) put(join(records, name), data);
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/usr/bin:/bin`; // the server takes it at its start
-  const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: { waitMs, ...(mayApprove !== undefined && { mayApprove }) } }).finally(() => (process.env.PATH = path));
+  const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: { waitMs } }).finally(() => (process.env.PATH = path));
   let up = true;
   s.stop = async () => { if (up) { up = false; await s.close(); } };
   closing.push(s.stop);

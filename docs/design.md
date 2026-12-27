@@ -379,7 +379,7 @@ made of it.
     "repo": "owner/name",               // null: the home keeps them itself, or its settings name no place
     "issues": [{                        // null: never read. The last change first, the open ones before the closed ones
       "order": "#4",                    // the name of an issue. In a project's own queue it is "my-app#4": there the number alone names nothing
-      "number": 4, "title": "…", "body": "…", "whole": true,   // whole: false when the body was cut, at 10,000 characters
+      "number": 4, "title": "…", "body": "…", "whole": true,   // whole: false when the body was cut, at 65,536 characters, the most that GitHub takes
       "labels": [], "author": "…",      // author: null in a home that keeps its Orders itself
       "opened": "…", "changed": "…", "closed": null,           // null: not recorded, or not closed
       "url": "…",                       // null when it has none
@@ -461,6 +461,8 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 - An answer stands in a list only when the row shows all that it depends on. On the page of the issue all words of the question or
   the request, with the advice of triage, stand above the choices. A text of more than about twenty lines is folded there, with Read
   All.
+- The row of a suggestion has "Do It" beside its title, for who knows it already. When its text is not what they read last on its page, that
+  button opens the page and sends nothing (`named` in `src/main.js`).
 - An item with `"damaged": true` is a record that SIA could not read. It is shown with SIA's text and nothing to answer it with, and
   the server sends no answer to it. In the inbox of a SIA that does not have the field, it is an item with number 0.
 - `advice` has what SIA would answer to what waits: `{item, order, answer, why, alone, at}`. With an `item` it is about that item. Without one
@@ -852,10 +854,10 @@ command that it leads to, and `sia_command()` in `server/commands.py` the same f
   after a restart of the computer it is back once the person logs in. The answer comes when SIA said how its start went, or after half a minute that it is still at it, and its own words on why it did
   not start stand in the place of the banner. A start that is refused later, or by the system's own next try, stands there too (`refused`). An older SIA does not know the command; then the page shows the one to type. The answer to a start or a stop waits for a round
   of the export that began after it, because that says whether SIA runs.
-- **The page does not approve Orders.** It shows the command to type. `MAY_APPROVE` in `server/orders.py` is the switch, and it is off: `accept` and the `retry` of a
-  failed Order are in no `can`, `ask` files an issue that waits for a yes, and the server refuses `/api/order/approve`. Going on with a
-  Run that stands part-way is no approval.
-- `ask` answers with SIA's name for the new Order, as `order`. When it was filed and not approved, the answer is an error that says so.
+- **`ask` starts the work at once**, or files an issue that waits for a yes: "Keep for Later" does that, and so does every issue of a project
+  for which SIA takes none now. The answer has SIA's name for the new Order, as `order`. When it was filed and not approved, it is an error
+  that has `order` too. The banner then leads to the issue and does not offer to ask for it once more (`filed`).
+- **A terminal alone takes** the last yes to a change of SIA's own Kernel, and `sia resume` where the page cannot start SIA. The page shows the command.
 
 ### Following SIA's advice
 
@@ -871,10 +873,8 @@ To follow the advice on an issue is one of the moves above, never a move of its 
   "Say No With Your Own Reason…".
 - **A click counts only for the advice that the button showed** (`data-text`), as well as for the question (`sawOf()`). A menu can stay open while SIA
   changes its mind. An advice that comes, turns round or goes under the pointer or the focus takes no click for half a second.
-- **A yes that only a terminal takes stands on the issue's own page as the whole command**, as soon as the issue has its number. The sheet for asking
-  names no command: what it would show then is the number of something else.
-- **`together()` says what can be followed at once**: `here` with a click, and `there` with a command in a terminal, which is a yes that is in no
-  `can`. What has `alone` is in neither, nor is a question that wants words. A suggestion is not either, as it does not stand under "Waiting for You".
+- **`together()` says what can be followed at once.** What has `alone` is not in it, nor is a question that wants words. A suggestion is not either, as
+  it does not stand under "Waiting for You".
 - **What has `alone` is answered on its page only.** Its row says why the person has to look at it and opens it, also the row of a suggestion.
   A key on the row and the row's menu do no more than that (`inRow()`).
 - **The sheet keeps what it showed when it opened** (`toFollow()` in `src/over.js`). A thing that is gone, asks something else or has other advice by
@@ -1109,11 +1109,12 @@ when `isTrusted`, and a move only when `can` has it at that moment. The finder k
 **Half a second.** The page changes by itself: SIA's advice comes, turns round or goes, and a new row pushes the others down. So a
 click, a key and Return count only for what the button did half a second before, and do nothing when they come sooner. `watch()` in
 `src/main.js` compares all buttons before and after each change that no click or key of the person made: what one does (its `data-*`)
-and where it stands, and once more for all that changed while nobody saw the page. A click where a button that does the same stood until then still counts. A key answers only a question, and an
-advice beside it (`asks()`), that was on the screen for that long, so that pressing it twice does not answer the next one. When the focus
-goes elsewhere by itself, a key says nothing to what it went to, for as long. What a click changes is the person's own doing, and takes
-the next click at once. Only the second click of a double click, or tap of a double tap, does nothing anywhere: the first one changed
-what is under it.
+and where it stands, and once more for all that changed while nobody saw the page. A click where a button that does the same stood until
+then still counts. A key does something to an issue only when that was on the screen for as long, with what it asks and what SIA advises
+(`asks()`). When the focus goes elsewhere by itself, a key says nothing to what it went to, for as long. What a click changes is the
+person's own doing, and takes the next click at once, except after a decision on an issue (`decidedAt`). Another issue can stand there
+then, so for half a second no key and no button of an issue counts, and what is pressed twice decides once. The second click of a double
+click, or tap of a double tap, does nothing anywhere: the first one changed what is under it.
 
 **The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly

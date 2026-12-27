@@ -64,8 +64,6 @@ const allowed = (s, i) => (m) => !(m.starts && closedFor(s, i)) && (m.act === "t
 
 /** How a person types `sia` for this home. Where the page does not know the program, the plain word has to do. */
 export const sia = (s, words) => `${s.home?.command ?? "sia"} ${words}`;
-/** An Order's name as an argument: SIA's own are written without the mark, and in a shell a mark inside a word needs quotes. */
-const nameIn = (label) => (label.startsWith("#") ? label.slice(1) : `'${label}'`);
 
 /** Whether it can go on here as soon as SIA runs, which a click on this page brings about. */
 export const waitsForStart = (s, i) => i.partWay !== null && s.settings.running === false && runsIt(s);
@@ -73,13 +71,10 @@ export const waitsForStart = (s, i) => i.partWay !== null && s.settings.running 
 /** Where a click cannot do it and a terminal can: the button that shows the command, and what the command does. null: no command would help. */
 function terminal(s, i) {
   if ((i.move && i.move.phase !== "failed") || closedFor(s, i)) return null;
-  const kind = kindOf(i), says = (label, tip, cmd, note) => move("type", label, "a", { tip, cmd, note });
-  if (kind === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending", "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no.");
-  if (!["suggested", "failed"].includes(kind) || may(i, "accept") || may(i, "retry")) return null;
-  if (waitsForStart(s, i)) return null;
-  if (i.partWay !== null) return says("Go On…", "Shows the command that goes on with it", `resume ${i.partWay}`, "SIA goes on with this from a terminal. The page shows it a few seconds later.");
-  const against = kind === "failed" && i.advice?.answer === "no"; // the no stands right above the command then
-  return i.label ? says(kind === "failed" ? "Try Again…" : "Do It…", "Shows the command that says yes to it", `approve ${nameIn(i.label)}`, `${against ? "To try it again all the same, type this in a terminal." : "SIA takes this yes only from a terminal."} The page shows it a few seconds later.`) : null;
+  const says = (label, tip, cmd, note) => move("type", label, "a", { tip, cmd, note });
+  if (kindOf(i) === "review" && !i.need.pull) return says("How to Decide…", "Shows the command for your terminal", "kernel-pending", "A change to SIA’s own Kernel is decided in a terminal. This shows the change, how it was checked, and the commands for a yes and a no.");
+  if (i.partWay === null || may(i, "accept") || may(i, "retry") || waitsForStart(s, i)) return null;
+  return says("Go On…", "Shows the command that goes on with it", `resume ${i.partWay}`, "SIA goes on with this from a terminal. The page shows it a few seconds later.");
 }
 
 /** Where the person has to go elsewhere, this opens the place. It is the one button when nothing can be done here. */
@@ -94,20 +89,17 @@ export function movesOf(s, i) {
 }
 export const allMoves = (s, i) => { const m = movesOf(s, i); return [m.main, ...m.answers, ...m.side, ...m.more].filter(Boolean); };
 
-/** The move that follows SIA's advice on it: one that a click makes, or the command for a terminal. null: there is none. */
+/** The move that follows SIA's advice on it. null: a click cannot. */
 export function advised(s, i) {
   if (!following(i)) return null;
   const { main, side, answers } = movesOf(s, i);
-  return [...answers, main, ...side].find((m) => m?.act === "follow") ?? (i.advice.answer === "yes" && main?.act === "type" ? main : null);
+  return [...answers, main, ...side].find((m) => m?.act === "follow") ?? null;
 }
-/** What waits and can be followed together: `here` with one click, `there` in a terminal. What needs the person's own look is in neither. */
-export function together(s) {
-  const all = needsYou(s).filter((i) => i.advice && !i.advice.alone), by = (act) => all.filter((i) => advised(s, i)?.act === act);
-  return { here: by("follow"), there: by("type") };
-}
+/** What waits and can be followed with one click. What needs the person's own look is not among it. */
+export const together = (s) => needsYou(s).filter((i) => i.advice && !i.advice.alone && advised(s, i));
 
 /** Whether there is a sheet to follow them on. One alone is followed in its row. */
-export const canFollow = (s) => { const { here, there } = together(s); return here.length + there.length > 1; };
+export const canFollow = (s) => together(s).length > 1;
 
 const bare = (x) => String(x ?? "").replace(/[\s│>]+/g, "");
 /** Whether one text says no more than another. */

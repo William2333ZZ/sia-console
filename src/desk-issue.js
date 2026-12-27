@@ -100,7 +100,7 @@ const notNow = (order) => ["accept", "retry", "first", ...(orderOf(order)?.queue
 /** The moves that this home's SIA can take on it now. Each move on an Order counts only for the text that the page shows, so without a text there is none. */
 function canDo({ order, stands, digest, closed }, need, partWay, able, off) {
   const known = Boolean(digest) && !(closed && stands.state === "needs-you");
-  const starts = partWay === null ? able.approve && known : able.resume;
+  const starts = partWay === null ? able.answer && known : able.resume;
   const ok = { accept: starts, retry: starts };
   return [...(need?.item?.takes.length && able.answer ? ["answer"] : []), ...(MOVES[stands.why] ?? MOVES[stands.state] ?? []).filter((m) => (ok[m] ?? (able.order && known)) && !(off && notNow(order).includes(m)))];
 }

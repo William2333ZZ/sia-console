@@ -92,16 +92,21 @@ The page reads your home again every few seconds, and about once a minute in a t
 It can, for a click or a key of yours:
 
 - answer SIA's questions, and accept or reject what it asks you to approve;
+- start an issue, and try one again that did not work;
 - put an issue first, keep it for later, drop it, or bring it back;
 - resume a Run that stands still, pause SIA, stop it, and start it again in the background;
 - connect a project that you name, try its tests, give it a goal, bring finished work into your folder of it, and take it off again;
-- file an issue: in your home, or on GitHub if your home keeps its Orders there.
+- ask for something. It becomes an issue, in your home, or on GitHub if your home keeps its Orders there. It starts at once, or
+  waits until you say so.
+
+What you say to an issue can be undone for nine seconds. Then it is sent, or at once when you close or reload the page before. Whoever
+controls your browser can click for you, and that includes an AI program that you let use it.
 
 A button is there only when your SIA can do it now. An older SIA cannot put first, keep, drop, bring back, pause, start or connect.
 
 It cannot:
 
-- approve an Order. The page shows the command, `sia approve <number>`, you type it in a terminal, and nothing runs before;
+- let in a change to SIA's own Kernel. The page shows the command, and you type it in a terminal;
 - say that everyone may read what SIA writes in a public repository. The page shows the command, and you type it;
 - change SIA's limits or logins, or anything else in its configuration;
 - file to a project or repository that your home does not name;
@@ -131,7 +136,7 @@ It works without some programs:
 | `What waits for you could not be read` | The text after it is SIA's own. Run `sia doctor` in a terminal. |
 | `This SIA is too old` | Follow [Upgrade](https://github.com/William2333ZZ/sia/blob/master/docs/operator-guide.md#upgrade) in SIA's operator guide. |
 | `What SIA does is known as of …` | Look in the terminal where the console runs. When the export failed, it has the command that says why. |
-| `SIA is not running` | Type the command that the page shows, and leave that terminal open. |
+| `SIA is not running` | Click `Start SIA`. It then works in the background until you stop it. |
 | No notice comes when something waits | See in the SIA menu whether that is on; at a new address of the page it is off again. When it is on, look whether your computer lets the browser show notices. |
 | `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
 

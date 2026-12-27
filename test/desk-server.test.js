@@ -35,7 +35,7 @@ test("one answer has all of it: the issues, what waits for the person, the proje
   const s = await boot({ config: { github: { kind: "local" } } });
   const state = await s.state({ visit: 5 });
   assert.deepEqual(state.issues.map((i) => [i.key, i.state, i.need.text, i.need.item.n, i.can]), [["#2", "needs", "Which name?", 14, ["answer", "drop"]]]);
-  assert.deepEqual(state.projects.map((p) => [p.id, p.goal.text, p.branch, p.can]), [["my-app", "Flags for everybody.", "main", ["ask", "pause", "unpause", "connect"]], ["sia", null, null, ["ask", "pause", "unpause"]]]);
+  assert.deepEqual(state.projects.map((p) => [p.id, p.goal.text, p.branch, p.can]), [["my-app", "Flags for everybody.", "main", ["ask", "later", "pause", "unpause", "connect"]], ["sia", null, null, ["ask", "later", "pause", "unpause"]]]);
   assert.deepEqual([state.settings.lastVisit, state.settings.atOnce, Math.abs(state.now - Date.now()) < 5000], [5, 1, true]);
   assert.deepEqual([state.home.command.endsWith(` --home ${s.home}`), state.home.setup, state.home.local, state.home.viewOnly], [true, null, true, null]);
   assert.equal((await s.state()).settings.lastVisit, null);

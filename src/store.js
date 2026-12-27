@@ -151,10 +151,10 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
     look();
   }
 
-  /** The server's answer to a move. `unsure`: SIA was asked and did not answer in time. */
+  /** The server's answer to a move. `unsure`: SIA was asked and did not answer in time. `order` says that what was asked for is filed, also where it did not start. */
   function conclude(id, { ok, said }) {
     const m = moves.find((x) => x.id === id), made = said.order ?? null;
-    if (!ok) return change(id, said.unsure ? { phase: "unsure", left: false, why: LATE, made } : { phase: "failed", why: said.error, made });
+    if (!ok) return change(id, said.unsure ? { phase: "unsure", left: false, why: LATE, made } : { phase: "failed", why: said.error, made, filed: said.order !== undefined });
     change(id, { phase: "sent", left: false, result: said.result, made });
     moves = moves.filter((x) => x.id >= id || !isSame(x, m)); // a pause and its end: the later one counts
     arrived(m);

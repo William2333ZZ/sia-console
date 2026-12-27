@@ -53,6 +53,8 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
 
   it("Undo takes back the move that it names, until that one is sent, and never ends a pause", async () => {
     const p = await open({ hash: "#/i/%232" }), notice = () => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
+    await p.sees("Text 2");
+    await p.goOn(600);
     await p.key("x");
     await p.sees("Dropped #2");
     await p.key("p");
@@ -65,6 +67,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.match(await p.says(), /You paused SIA/);
     await p.ran("pause");
     p.script({ items: [QUESTION], refuse: { order: "SIA is updating itself." } });
+    await p.goOn(600);
     await p.key("x");
     await p.hover("#notice .notice");
     assert.match(await notice(), /Dropped #2 .*Undo/);
@@ -135,12 +138,11 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.until(`document.querySelector('[data-in=cardTitle]')?.value === "Show the week number"`);
     await p.click("[data-in=cardTitle]");
     await p.type(" in the calendar");
-    await p.click("text=Send");
+    await p.click("text=Start");
     await p.click("#notice a");
     assert.match(await p.ran("order add"), /--project=my-app --title=Show the week number in the calendar/);
     await p.until(`document.querySelector(".issue")?.innerText.includes("#7")`);
-    await p.sees(`approve 7`);
-    assert.ok(!p.calls().some((c) => c.startsWith("approve")), "the page says no yes of its own");
+    assert.equal(await p.ran("approve"), "approve 7");
     assert.deepEqual(p.faults, []);
   });
 
@@ -321,7 +323,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
 
   it("on the phone the bar at the end covers nothing: the last thing of a page stands above it", async () => {
     const p = await open({ lines: LINES, config: TWO, runs: WORK, size: [375, 600] });
-    for (const [hash, last, bar] of [["#/line/default", ".stations + .btn", ".low-bar"], ["#/", "main > :last-child", ".low-bar"], ["#/i/%236", "main > :last-child", ".actions"], ["#/i/%232", "main > :last-child", ".actions"]]) {
+    for (const [hash, last, bar] of [["#/line/default", ".stations + .btn", ".low-bar"], ["#/", "main > :last-child", ".low-bar"], ["#/i/%234", "main > :last-child", ".actions"], ["#/i/%232", "main > :last-child", ".actions"]]) {
       await p.evaluate(`location.hash = "${hash}"`);
       await p.until(`document.querySelector(${JSON.stringify(last)}) && document.querySelector("${bar}")`);
       await p.evaluate("scrollTo(0, 1e6)");
@@ -329,11 +331,15 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     }
   });
 
-  it("with the page's yes switched on: Do It puts it in line, and asking starts at once", async () => {
-    const p = await open({ mayApprove: true, hash: "#/i/%234" });
+  it("Do It puts a suggestion in line and Start what is asked for, and nothing is sent while it can be undone", async () => {
+    const p = await open({ hash: "#/i/%234" });
     await p.click("text=Do It");
     await p.sees("#4 is up next");
-    assert.equal(await p.ran("approve"), "approve 4");
+    await p.click("text=Undo");
+    await p.sees("Undone:");
+    await p.click("text=Do It");
+    await p.sees("#4 is up next");
+    assert.deepEqual(p.calls(), []);
     await p.key("n");
     await p.type("Something new");
     await p.key("Tab");
@@ -341,8 +347,73 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.sees("Keep for Later");
     await p.key("Meta+Enter");
     await p.ran("order add");
-    assert.equal(await p.ran("approve 7"), "approve 7");
+    await p.ran("approve 7");
+    await p.key("n");
+    await p.type("Another day");
+    await p.click("dialog [data-do=askLater]");
+    await p.sees("saved among the suggestions");
+    await p.ran("order add --project=my-app --title=Another day");
+    await new Promise((ok) => setTimeout(ok, 500)); // a yes would come right after it
+    assert.deepEqual(p.calls().map((c) => c.replace(/ --body-file.*/, "")), ["approve 4", "order add --project=my-app --title=Something new", "approve 7", "order add --project=my-app --title=Another day"]);
     assert.deepEqual(p.faults, []);
+  });
+
+  it("what is pressed twice decides once: what stands there then takes a key or a click only half a second later", async () => {
+    const p = await open({ hash: "#/next", sia: {}, runs: [], issues: [2, 3, 4, 7, 8, 9] }), left = () => p.evaluate(`[...document.querySelectorAll("main .suggested")].map((r) => r.dataset.issue).join(" ")`);
+    await p.sees("Order 9");
+    await p.goOn(600);
+    await p.holdClock();
+    await p.evaluate(`document.querySelector('[data-issue="#7"] .main').focus()`);
+    await p.key("a");
+    assert.equal(await p.evaluate(`document.activeElement.closest("[data-row]").dataset.issue`), "#4", "the next one has the focus");
+    await p.key("a");
+    assert.equal(await left(), "#4 #8 #9");
+    await p.goOn(600);
+    await p.key("a");
+    assert.equal(await left(), "#8 #9");
+    const its = '[data-issue="#9"] [data-do=accept]', { x, y } = await p.evaluate(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector(${JSON.stringify(its)}).getBoundingClientRect())`);
+    const press = async () => { for (const type of ["mousePressed", "mouseReleased"]) await p.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+    await p.click(its);
+    await p.until(`document.elementFromPoint(${x}, ${y})?.closest('[data-issue="#8"] [data-do=accept]')`);
+    await press();
+    assert.equal(await left(), "#8");
+    await p.goOn(600);
+    await press();
+    assert.equal(await left(), "");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("Do It in the row of a suggestion that is not what the person read any more: its page opens, and nothing is sent before they say it there", async () => {
+    const p = await open({ hash: "#/i/%234", sia: {}, runs: [], issues: [4] });
+    await p.sees("Text 4");
+    await p.evaluate(`location.hash = "#/next"`);
+    p.tell.issues([issue(4, { body: "Another text" }), 8]);
+    await p.evaluate(`dispatchEvent(new Event("focus"))`);
+    await p.sees("Order 8");
+    await p.click('[data-issue="#4"] [data-do=accept]');
+    await at(p, "#/i/#4");
+    await p.sees("#4 is not what you read any more. Nothing was sent; read it again.");
+    await p.sees("Another text");
+    await p.click("text=OK");
+    await p.click("text=Do It");
+    await p.sees("#4 is up next");
+    assert.deepEqual(p.faults, []);
+  });
+
+  it("what is asked for is filed, and SIA does not start it: the page leads there and does not offer to ask for it once more", async () => {
+    const p = await open({ sia: { items: [QUESTION], refuse: { approve: "Order #7 has no goal." } } });
+    await p.key("n");
+    await p.type("Something new");
+    await p.key("Tab");
+    await p.key("m"); // the project, by its first letter
+    await p.sees("Keep for Later");
+    await p.key("Meta+Enter");
+    await p.sees("What you asked for, “Something new”, did not start. It is filed as #7, and it waits for a yes: SIA did not start it. Order #7 has no goal.");
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".banner button")].map((b) => b.innerText)`), ["Put Away"]);
+    await p.click(".banner a");
+    await at(p, "#/i/#7");
+    await p.sees("Do It");
+    assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
 
   it("only a person's click counts, and a held key does nothing twice", async () => {
@@ -609,6 +680,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     const closed_projects = [{ name: "my-app", repo: `someone/${LONG}`, since: Date.now() / 1000 - 4 * 86400, why: `someone/${LONG} is a public repository, and SIA writes nothing there.`, settled_by: "sia project public my-app yes" }];
     const p = await open({ sia: { items: [], closed_projects }, hash: "#/i/#4" });
     await p.sees("SIA takes no issues for my-app");
+    await p.goOn(600);
     await p.key("a");
     await p.click(".closed .typed .btn");
     await p.sees("Copied");

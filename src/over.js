@@ -1,8 +1,8 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, working, draft, sawOf, search } from "./work.js";
 import { streamingText } from "./chat.js";
-import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, typed, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
-import { kindOf, allMoves, movesOf, may, inRow, brief, sia, advised, together, shown, COMMANDS } from "./buttons.js";
+import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
+import { kindOf, allMoves, movesOf, may, inRow, brief, together, shown, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { wrong } from "./views.js";
 import { connecting, titleOf } from "./connect.js";
@@ -84,7 +84,7 @@ export function ask(s, ui) {
     ${place}
     ${leader(ui)}${back}${note ? noteCard(note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${NOW[like.state]}.</p>` : ""}
-    ${starts || note ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : `<p class="note">Nothing starts yet: it waits among the suggestions for your yes. You say yes in a terminal, and its own page has the command for that.</p>`}${wrong(ui, "ask")}`,
+    ${starts || note ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
   note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 
@@ -143,21 +143,15 @@ export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><
 
 // ---- Following SIA's advice on several things at once. The sheet keeps to what it showed when it opened: what came since is not in it, and what is another one by now is gone from it.
 const asShown = (i) => `${i.key} ${sawOf(i)} ${shown(i)}`;
-export const toFollow = (s) => { const { here, there } = together(s); return { shown: new Set([...here, ...there].map(asShown)), off: new Set() }; };
-/** What stands on it now: `here` with a tick or without one, and `there` what only a terminal does. */
-function onSheet(s, { shown: had, off }) {
-  const { here, there } = together(s), stands = (i) => had.has(asShown(i));
-  return { here: here.filter(stands), there: there.filter(stands), ticked: (i) => !off.has(i.key) };
-}
-export const picked = (s, ui) => { const { here, ticked } = onSheet(s, ui.follow); return here.filter(ticked); };
+export const toFollow = (s) => ({ shown: new Set(together(s).map(asShown)), off: new Set() });
+const onSheet = (s, ui) => together(s).filter((i) => ui.follow.shown.has(asShown(i)));
+export const picked = (s, ui) => onSheet(s, ui).filter((i) => !ui.follow.off.has(i.key));
 export function follow(s, ui) {
-  const { here, there, ticked } = onSheet(s, ui.follow), n = here.filter(ticked).length, of = (answer) => here.filter((i) => i.advice.answer === answer);
-  const says = (i) => `<span><b>${inline(answersTo(i))}</b>${inline(i.advice.why)}${moveSays(i) ? `<small>${inline(moveSays(i))}</small>` : ""}${brief(i) ? "" : "<small>More to read</small>"}</span>`;
-  const tick = (i) => `<button type="button" class="pick" role="checkbox" aria-checked="${ticked(i)}" data-do="tick" data-id="${esc(i.key)}"><i class="mark">${icon("check")}</i><span class="sr">Say ${i.advice.answer}. </span>${says(i)}</button>`, bare = (i) => `<div class="pick">${says(i)}</div>`;
-  const part = (title, xs, draw, inside = "") => (xs.length ? `<section class="picks" data-key="${title.replace(/\W/g, "")}"><h3>${title}</h3><ul>${xs.map((i) => `<li data-key="${esc(i.key)}">${draw(i)}</li>`).join("")}</ul>${inside}</section>` : "");
-  return sheet("follow", "Follow SIA’s Advice", `${part("SIA Would Say Yes", of("yes"), tick)}${part("SIA Would Say No", of("no"), tick)}
-    ${part("SIA Would Say Yes, in Your Terminal", there, bare, `<p class="note">SIA takes a yes to these only from a terminal. The page shows it a few seconds later.</p>${typed(there.map((i) => sia(s, advised(s, i).cmd)).join("\n"))}`)}${here.length + there.length ? "" : `<p class="none">None of these waits for you any more.</p>`}${wrong(ui, "follow")}`,
-  here.length ? `<small>You can undo all of it for a few seconds.</small>${button("Cancel", "shut")}${button(n ? `Follow SIA on ${n}` : "Follow SIA", "followAll", { kind: "solid", data: n ? "" : "disabled" })}` : "", "wide");
+  const all = onSheet(s, ui), n = picked(s, ui).length;
+  const tick = (i) => `<li data-key="${esc(i.key)}"><button type="button" class="pick" role="checkbox" aria-checked="${!ui.follow.off.has(i.key)}" data-do="tick" data-id="${esc(i.key)}"><i class="mark">${icon("check")}</i><span class="sr">Say ${i.advice.answer}. </span><span><b>${inline(answersTo(i))}</b>${inline(i.advice.why)}${moveSays(i) ? `<small>${inline(moveSays(i))}</small>` : ""}${brief(i) ? "" : "<small>More to read</small>"}</span></button></li>`;
+  const part = (title, answer) => { const xs = all.filter((i) => i.advice.answer === answer); return xs.length ? `<section class="picks" data-key="${answer}"><h3>${title}</h3><ul>${xs.map(tick).join("")}</ul></section>` : ""; };
+  return sheet("follow", "Follow SIA’s Advice", `${part("SIA Would Say Yes", "yes")}${part("SIA Would Say No", "no")}${all.length ? "" : `<p class="none">None of these waits for you any more.</p>`}${wrong(ui, "follow")}`,
+  all.length ? `<small>You can undo all of it for a few seconds.</small>${button("Cancel", "shut")}${button(n ? `Follow SIA on ${n}` : "Follow SIA", "followAll", { kind: "solid", data: n ? "" : "disabled" })}` : "", "wide");
 }
 
 // ---- Menus. What they hold is fixed when they open, so nothing moves under the pointer.
