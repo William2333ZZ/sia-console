@@ -376,7 +376,7 @@ test("Today and the list of projects name a project whose tests did not pass, an
 const broughtIn = (s, more) => ({ brought: { name: "my-app", act: "bring", run: "", going: false, all: false, brought: false, says: "", error: "", saw: JSON.stringify(s.projects[0].bring), ...more } });
 
 test("where the folder of a project is gone, its page says so with the button to choose it, and every other page has both in one line", () => {
-  const gone = (more) => stateOf({ projects: [project("my-app", { folderGone: true, ...more }), project("other")], trouble: [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }] });
+  const gone = (more) => stateOf({ issues: [done(1, { changedBy: "a-0001" })], projects: [project("my-app", { folderGone: true, ...more }), project("other")], trouble: [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }] });
   const BUTTON = /data-do="connectFolder"[^>]* data-name="my-app"/g, own = at(gone(), "#/p/my-app"), count = (html) => html.match(BUTTON)?.length ?? 0;
   assert.match(own.says, /Your folder of my-app is no longer there SIA knows it as \/home\/me\/my-app\. When you moved or renamed it, choose where it is now\. When you deleted it, take the project off SIA\. Choose Its Folder… Take It Off SIA…/);
   assert.equal(count(own.html), 1, "once, and not in a line above it too");
@@ -393,6 +393,9 @@ test("where the folder of a project is gone, its page says so with the button to
     assert.doesNotMatch(page.says, /my-app: This folder/);
     assert.equal(page.html.match(/data-do="takeOffAsk"/g).length, 1, "and one button that takes it off");
   }
+  const issue = at(gone(waits), "#/i/#1");
+  assert.match(issue.says, /Your folder of my-app is no longer there So nobody can tell/);
+  assert.equal(count(issue.html), 1, "nor does the page of such an issue say it twice");
   assert.match(at(gone(waits), "#/p/other").says, /my-app: This folder is no longer there/);
   assert.equal(count(at(gone({ can: [] }), "#/p/my-app").html) + count(at(gone({ can: [] }), "#/").html), 0, "with a SIA that cannot connect one");
   assert.doesNotMatch(at(gone({ can: [] }), "#/p/my-app").says, /deleted it, take|choose where it is now\. Take It Off/, "nor can that one take it off");
@@ -520,6 +523,7 @@ test("while SIA leaves a change out its button says so, a refusal stands at it, 
     assert.match(button(out.html, "Undo"), /data-do="offer" aria-label="Undo leaving it out" .*data-run="a-0001"/);
     assert.match(undoing.says, /Left out .* Undoing…/, "it stands until SIA has done it");
     assert.match(button(undoing.html, "Undoing…"), /disabled/);
+    assert.doesNotMatch(undoing.html, /role="alert"/, "nothing went wrong");
     for (const page of [out, undoing]) assert.doesNotMatch(page.says, /Not in your folder as SIA made it|Bring It In…/, "once");
     assert.doesNotMatch(at(over, hash, broughtIn(over, { act: "offer", run: "a-0001", all: true, says: "#1 waits for you again." })).says, /Left out|waits for you again|Undo/, "after that the change stands there again, and nothing else is to be said");
   }

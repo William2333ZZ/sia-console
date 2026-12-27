@@ -134,11 +134,12 @@ test("an issue once more: its title is the first sentence, its words follow once
   assert.deepEqual(of("Bread costs 3", "Bread costs 3. It was 2 before.\n\nDone when:\n- It does what you wrote.\n- A new test proves it."), { text: `Bread costs 3.\n\n${WHY}\n\nIt was 2 before.`, doneWhen: ["It does what you wrote.", "A new test proves it."] });
   assert.deepEqual(of("Bread costs 3", "Bread costs 3."), { text: `Bread costs 3.\n\n${WHY}`, doneWhen: null });
   assert.deepEqual(of("Is it open?", "Is it open? The shop says it."), { text: `Is it open?\n\n${WHY}\n\nThe shop says it.`, doneWhen: null });
+  assert.equal(of("Bread costs 3", "bread costs 3! Really.").text, `Bread costs 3.\n\n${WHY}\n\nReally.`);
   assert.equal(of("Bread", "Breadcrumbs go away.").text, `Bread.\n\n${WHY}\n\nBreadcrumbs go away.`, "a longer word is another one");
   assert.equal(of("Show the week", "Each week has a number.").text, `Show the week.\n\n${WHY}\n\nEach week has a number.`);
   const headed = "## Deliverable\nA list.\n\n## Done when\n* It opens.\n\n* It is\n", after = "## Done when\n- It opens.\n\n## Not included\n- Paper.";
   assert.deepEqual(of("A list", headed), { text: `A list.\n\n${WHY}\n\n## Deliverable\nA list.`, doneWhen: ["It opens.", "It is"] });
-  for (const ask of [after, "Milk.\n\nDone when: it is so.", "Milk.\n\nDone when\nit is so."]) assert.deepEqual(of("A list", ask), { text: `A list.\n\n${WHY}\n\n${ask}`, doneWhen: null }, "what is no list at its end stays where it is");
+  for (const ask of [after, "Milk.\n\nDone when: it is so.", "Milk.\n\nDone when all of this is so:\n- It opens.", "Milk.\n\nDone when\nit is so."]) assert.deepEqual(of("A list", ask), { text: `A list.\n\n${WHY}\n\n${ask}`, doneWhen: null }, "what is no list at its end stays where it is");
 });
 
 test("which issue asks for one once more: the newest of that project that was not dropped", () => {
