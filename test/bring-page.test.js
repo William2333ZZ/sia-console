@@ -78,6 +78,14 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     assert.deepEqual([brought(p), p.faults], [["project bring my-app --without a-0001 --json", "project bring my-app --with a-0001 --json"], []]);
   });
 
+  await it("what does not fit any more is asked for again with one click: its text stands in the sheet, and why", async () => {
+    const p = await begin({ bring: { runs: [], stuck: [{ run: "a-0001", files: ["src/list.js"] }] } });
+    await p.click("text=Ask for It Again…");
+    await p.sees("Ask for Something");
+    assert.equal(await p.evaluate(`document.querySelector("#sheet textarea").value`), "Order 1.\n\nSIA did this once (#1), and that change does not fit my files any more. Do it again, from the project as it is now.\n\nText 1");
+    assert.deepEqual([brought(p), p.faults], ["", []].map((x) => x || []));
+  });
+
   await it("a change is left out and the others cannot come: why stands where the person looks", async () => {
     const no = "Nothing changed in your folder. SIA's work touches b.js, and what you have there is in no commit.", stuck = [{ run: "a-0001", files: ["src/list.js"] }];
     for (const hash of ["#/p/my-app", "#/i/%231"]) {

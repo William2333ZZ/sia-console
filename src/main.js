@@ -624,12 +624,14 @@ const DO = {
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
-  bring: (e) => bring(e), leaveOut: (e) => bring(e, "without"), bringBack: (e) => bring(e, "with"),
+  bring: (e) => bring(e), leaveOut: (e) => bring(e, "without"), bringBack: (e) => bring(e, "with"), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   skip: () => document.querySelector("h1").focus(),
 };
 const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: id }); openAsk(); };
+/** Asks for something once more that SIA made from files that are not like that any more. The first sentence of the text is its title. */
+const askAgain = (i) => { const given = `${i.title.replace(/[.!]?$/, ".")}\n\nSIA did this once${i.label ? ` (${i.label})` : ""}, and that change does not fit my files any more. Do it again, from the project as it is now.\n\n${i.ask}`.trim(); newAsk({ text: given, given, project: i.project }); openAsk(); };
 
 // ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
 // of another. An answer that comes when something else stands there by now is dropped.

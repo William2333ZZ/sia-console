@@ -276,6 +276,7 @@ test("the sheet of a project that SIA works on is about its tests, and asks for 
   assert.match(asks.html, /data-value="npm test"/);
   assert.match(connectAt({ ...c, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /^Connect a Project .*my-app is connected, and its tests pass\./, "right after it was connected");
   assert.match(connectAt({ ...c, keeps: true, at: "tries", tried: { passed: true, says: "OK" } }).says, /^Your Folder of my-app SIA takes your commits from this folder now, and brings its work there\. The tests of my-app pass\./);
+  assert.match(connectAt({ ...c, keeps: true, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /SIA takes your commits from this folder now, and brings its work there\. my-app is connected, and its tests pass\./, "both, where the folder is chosen right after that");
   assert.deepEqual(given({ ...c, keeps: true }), { target: "/home/me/my-app", name: "my-app", check: "", same: false }, "with another folder SIA keeps its command");
   const why = unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."), gone = connectAt(why, stateOf({ projects: [project("my-app", { folderGone: true })] }));
   assert.match(connectAt(why).says, /There is no folder \/home\/me\/my-app\. .*Change the Command Try Again$/, "with its folder in place another one is no way on");
@@ -465,10 +466,12 @@ test("finished work waits for the person on every page: the start has it with it
 test("work that does not fit the person's folder any more stands apart, with where and a button that leaves it out, and what fits still comes with one click", () => {
   const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2, "a.js")], ...more }), ...can })] });
   const own = at(of(), "#/p/my-app");
-  assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more Your files are not as they were when SIA changed them, and SIA goes on from yours\. Take over by hand what you still want of them, then leave them out\. You can still read them here, and bring them in later\. With that click SIA also brings in what else fits\. Title 1 In src\/list\.js and README\.md Leave It Out Title 2 In a\.js Leave It Out/);
+  assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more Your files are not as they were when SIA changed them, and SIA goes on from yours\. Ask for them again, or take over by hand what you still want of them\. Then leave them out\. You can still read them here, and bring them in later\. With that click SIA also brings in what else fits\. Title 1 In src\/list\.js and README\.md Ask for It Again… Leave It Out Title 2 In a\.js Ask for It Again… Leave It Out/);
   assert.match(button(own.html, "Leave It Out"), /data-do="leaveOut" aria-label="Leave out: Title 1".* data-name="my-app" data-run="a-0001"/);
+  assert.match(button(own.html, "Ask for It Again…"), /data-do="askAgain" aria-label="Ask again for: Title 1".* data-id="#1"/);
+  assert.doesNotMatch(at(of({}, { can: ["connect"] }), "#/p/my-app").says, /Ask for It Again/, "where SIA takes no wish for it");
   const first = at(of(), "#/i/#1"), second = at(of(), "#/i/#2"), fits = at(of(), "#/i/#3");
-  assert.match(first.says, /It does not fit your folder any more Your src\/list\.js and README\.md are not as they were when SIA changed them, and SIA goes on from yours\. Take over by hand what you still want of it, then leave it out\. You can still read it here, and bring it in later\. With that click .* Leave It Out/);
+  assert.match(first.says, /It does not fit your folder any more Your src\/list\.js and README\.md are not as they were when SIA changed them, and SIA goes on from yours\. Ask for it again, or take over by hand what you still want of it\. Then leave it out\. You can still read it here, and bring it in later\. With that click .* Leave It Out/);
   assert.match(second.says, /It does not fit your folder any more Your a\.js is not as it was when SIA changed it, and SIA goes on from yours\./);
   for (const { html, says } of [first, second]) { assert.doesNotMatch(html, /data-do="bring"/); assert.doesNotMatch(says, /yet/); }
   assert.match(fits.says, /Not in your folder yet .* Bring It In/);
@@ -476,7 +479,7 @@ test("work that does not fit the person's folder any more stands apart, with whe
   assert.match(at(of(), "#/projects").says, /1 finished change to bring in, 2 more that do not fit/);
   const alone = of({ changes: [], stuck: [stuck(1, "a.js")] });
   assert.match(at(alone, "#/projects").says, /1 finished change that does not fit/);
-  assert.match(at(alone, "#/p/my-app").says, /1 finished change does not fit your folder any more .* leave it out\. You can still read it here, and bring it in later\. Title 1 In a\.js Leave It Out/);
+  assert.match(at(alone, "#/p/my-app").says, /1 finished change does not fit your folder any more .* leave it out\. You can still read it here, and bring it in later\. Title 1 In a\.js Ask for It Again… Leave It Out/);
   assert.match(at(of({ changes: [], stuck: [stuck(1, "a.js")] }, { can: [] }), "#/i/#1").says, /bring it in later\. sia --home ~\/sia-home project bring my-app --without 1 Copy/, "a page that can only show has the command");
   assert.match(at(of({ stuck: [{ ...stuck(1, "a.js"), key: null, title: null }] }), "#/p/my-app").says, /An older change In a\.js Leave It Out/);
   const more = / With that click SIA also brings in what else fits\./;
@@ -492,7 +495,7 @@ test("while SIA leaves a change out its button says so, a refusal stands at it, 
     assert.equal(going.html.match(/data-do="leaveOut"[^>]*disabled/g).length, hash === "#/i/#1" ? 1 : 2, "one after the other");
     assert.equal(going.html.match(/Leaving It Out…/g).length, 1, "the one that was clicked says so");
     if (hash === "#/p/my-app") assert.match(button(going.html, "Bring It In"), /disabled/);
-    assert.match(no.says, /not known\. Leave It Out/);
+    assert.match(no.says, /not known\. Ask for It Again… Leave It Out/);
     assert.equal(no.html.match(/role="alert"/g).length, 1);
   }
   const over = stateOf({ issues: [done(1, { leftOut: true, changedBy: "a-0001" }), done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] });

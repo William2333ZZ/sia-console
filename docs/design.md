@@ -732,8 +732,9 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
   words stand in the card with their command. `ui.brought` has them, for as long as that is about what stands there and the person stays on that page.
 - **What does not fit the folder any more stands in a card of its own**, because SIA cannot bring it in, and goes on from the person's files. The card names
   the files and has "Leave It Out" for each. That is the same request with `without`, the Run: SIA brings in what else fits, and offers this one no more. It
-  asks nothing first, because the change stays to be read here and can come later. The page tells no command of git: none of them looks first whether it
-  overwrites a file that git ignores.
+  asks nothing first, because the change stays to be read here and can come later. Before it stands "Ask for It Again…", which opens "Ask for Something"
+  with the text of that issue, and says in it that SIA did this once: who writes no code cannot take a change over by hand. The page tells no command of
+  git: none of them looks first whether it overwrites a file that git ignores.
 - **A person can leave out what fits too, and take that back.** The page of such an issue has "Leave It Out" beside the button that brings it in, and the page
   of one that was left out has "Bring It In", the same request with `with`. An issue whose change is not in the folder has no "Take Back…": there is
   nothing there to undo.

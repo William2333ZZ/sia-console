@@ -250,9 +250,11 @@ export function bringCard(s, ui, p, i = null) {
   }
   function stands() {
     const one = apart.length === 1, them = one ? "it" : "them", where = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`)), alone = i && apart[0], [is, it] = alone?.files.length > 1 ? ["are", "they were when SIA changed them"] : ["is", "it was when SIA changed it"];
-    const out = (c) => (clicks ? does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", c.run, i ? {} : { name: `Leave out: ${c.title ?? "an older change"}` }) : typed(sia(s, c.command.slice(4))));
-    const says = `<p>${alone ? `Your ${where(alone)} ${is} not as ${it}` : "Your files are not as they were when SIA changed them"}, and SIA goes on from yours. Take over by hand what you still want of ${them}, then leave ${them} out. You can still read ${them} here, and bring ${them} in later.${changes.length || stuck.length > 1 ? " With that click SIA also brings in what else fits." : ""}</p>${at === "stands" ? no : ""}`;
-    if (i) return card("stuck", "failed", "It does not fit your folder any more", `${says}${at === alone.run ? no : ""}<div class="acts">${out(alone)}</div>`);
+    const named = (c, words) => (i ? {} : { name: `${words}: ${c.title ?? "an older change"}` });
+    const again = (c) => (c.key && may(p, "ask") ? button("Ask for It Again…", "askAgain", { ...named(c, "Ask again for"), data: `data-id="${esc(c.key)}"` }) : "");
+    const out = (c) => (clicks ? actsOf(`${again(c)}${does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", c.run, named(c, "Leave out"))}`) : `${again(c) && actsOf(again(c))}${typed(sia(s, c.command.slice(4)))}`);
+    const says = `<p>${alone ? `Your ${where(alone)} ${is} not as ${it}` : "Your files are not as they were when SIA changed them"}, and SIA goes on from yours. Ask for ${them} again, or take over by hand what you still want of ${them}. Then leave ${them} out. You can still read ${them} here, and bring ${them} in later.${changes.length || stuck.length > 1 ? " With that click SIA also brings in what else fits." : ""}</p>${at === "stands" ? no : ""}`;
+    if (i) return card("stuck", "failed", "It does not fit your folder any more", `${says}${at === alone.run ? no : ""}${out(alone)}`);
     const list = apart.map((c) => `<li data-key="${esc(c.run)}"><div>${c.key ? titled(c) : "An older change"}<small>In ${where(c)}</small>${at === c.run ? no : ""}</div>${out(c)}</li>`);
     return card("stuck", "failed", `${many(apart.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `${says}<ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
   }
