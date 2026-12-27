@@ -10,7 +10,7 @@ import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
 import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -913,6 +913,50 @@ test("what SIA proposes: its reason comes first, then what a yes is for, then th
   const silent = { ...start(null), from: { ...from, says: null } }, bare = (hash) => at(stateOf({ issues: [silent] }), hash).says;
   assert.match(bare("#/"), /May SIA start this\? SIA chose it as its next work\./, "without a reason the page says how SIA came to it");
   assert.match(bare("#/i/#2"), /May SIA start this\? SIA chose it as its next work\. What SIA Would Do/);
+});
+
+test("an issue that SIA left to the person waits with the others, and its page has the reason, the text, the advice and both answers", () => {
+  const alone = "SIA looked at it before and left it to you: “Two ways are open.”.", ask = "Sort the list by date.", from = { ...FROM_SIA, who: "you" }, yes = left(8, { ask, from, ...advice("yes", { alone }) });
+  const today = (i) => at(stateOf({ issues: [i] }), "#/"), page = (i, more = {}) => at(stateOf({ issues: [i], ...more }), "#/i/#8");
+  assert.match(today(yes).says, /Waiting for You May SIA start this\? Title 8 SIA would say yes\. SIA says yes to this for a plain reason\. Needs your own look\. SIA looked at it before and left it to you: “Two ways are open\.”\. Question · my-app, 8.min ago, more to read Look at It/);
+  assert.match(today(left(8, { ask })).says, /Title 8 May SIA start this\? SIA left it to you\. Its reason: Two ways are open\. Look at It/, "before SIA has an advice on it");
+  const plain = left(8, { ask, ...advice("yes") });
+  assert.match(today(plain).says, /SIA says yes to this for a plain reason\. Needs your own look\. SIA left it to you\. Question .* Look at It/, "SIA's advice does not say so by itself");
+  assert.equal(canFollow(stateOf({ issues: [plain, left(7, advice("no"))] })), false);
+  for (const i of [yes, plain, left(8, { ask }), left(8, { ask: "" })]) {
+    assert.doesNotMatch(today(i).html, /data-do="(?:accept|dismiss|follow)"/, "its text has to be read first");
+    const menu = over.POPS.context(stateOf({ issues: [i] }), uiOf(), { id: "#8", whole: true });
+    assert.doesNotMatch(menu, /data-do="(?:accept|dismiss|follow)"/, "and so by a key or from the menu");
+    assert.match(menu, /data-do="hold"/);
+  }
+  assert.match(today(left(8, { ask, begun: min(600) })).says, /Question my-app, 8.min ago Title 8 May SIA start this\?/, "one that was begun before goes by its title too");
+  const { says, html, phone } = page(yes);
+  assert.match(says, /Title 8 May SIA start this\? SIA left it to you\. Its reason: Two ways are open\. What You Asked For Sort the list by date\. SIA would say yes\. .* Start it SIA would take this\. Do not start it/);
+  assert.equal(says.split("Two ways are open.").length, 2, "the reason stands there once");
+  assert.match(says, /Goes over Default Line/);
+  assert.match(html, /<button[^>]* class="choice "[^>]* data-do="follow"[^>]*><b>Start it<\/b>/);
+  assert.match(html, /<button[^>]* class="choice no"[^>]* data-do="dismiss"[^>]*><b>Do not start it<\/b>/);
+  assert.doesNotMatch(html, />Do It<|>Dismiss<|<textarea/, "each answer stands there once, and it takes no words");
+  assert.match(phone, /Start it SIA would take this\. Do not start it/);
+  for (const words of [says, phone]) assert.doesNotMatch(words, /Do It|Dismiss|SIA takes no answer/);
+  assert.match(over.POPS.context(stateOf({ issues: [yes] }), uiOf("#/i/#8"), { id: "#8", whole: false }), /Keep for Later/);
+  const no = page(left(8, { ask, ...advice("no", { alone }) })).html;
+  assert.match(no, /data-do="accept"[^>]*><b>Start it<\/b>[\s\S]*data-do="follow"[^>]*><b>Do not start it<\/b><small>SIA would take this, and its reason goes along/);
+  const shutNow = page(yes, { projects: [project("my-app", { closed: { since: null, repo: "me/my-app", why: "It is public.", settledBy: "" } })] });
+  assert.doesNotMatch(shutNow.html, /<b>Start it/, "a yes would do nothing now");
+  assert.match(shutNow.html, /<b>Do not start it/);
+});
+
+test("a suggestion is started from its row, but not while SIA may have left it to the person", () => {
+  const maybe = "What waits for you could not be read. SIA may have left this one to you.", row = (i) => at(stateOf({ issues: [i] }), "#/p/my-app"), takes = /data-do="(?:accept|dismiss|follow)"/;
+  assert.match(row(suggested(3)).html, takes);
+  for (const i of [suggested(3, { unsure: maybe }), suggested(3, { unsure: maybe, ...advice("yes") })]) {
+    const { html, says } = row(i);
+    assert.doesNotMatch(html, takes);
+    assert.match(says, /Title 3 What waits for you could not be read\. SIA may have left this one to you Look at It/);
+    assert.doesNotMatch(over.POPS.context(stateOf({ issues: [i] }), uiOf(), { id: "#3", whole: false }), takes);
+    assert.match(at(stateOf({ issues: [i] }), "#/i/#3").html, takes, "on its own page all of it is on the screen");
+  }
 });
 
 test("the copy for SIA's programs stands folded under the text, and nobody's reading time counts it", () => {

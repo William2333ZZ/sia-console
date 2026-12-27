@@ -358,6 +358,21 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.deepEqual(p.faults, []);
   });
 
+  it("an issue that SIA left to the person is read and started from what waits for them", async () => {
+    const left = { number: 3, at: new Date(Date.now() - 6e4).toISOString(), by: "keeper", text: "Approve this Order? #4 “Order 4”\nWhy you are asked: The keeper leaves this one to you.", marked: true, order: "#4", why: "Two ways are open." };
+    const p = await open({ sia: { items: [], handed_up: [left] }, runs: [] });
+    await p.sees("SIA left it to you. Its reason: Two ways are open.");
+    await p.click("text=Look at It");
+    await at(p, "#/i/#4");
+    await p.sees("Text 4");
+    await p.click("text=Start it");
+    await p.sees("#4 is up next");
+    assert.equal(await p.ran("approve"), "approve 4");
+    await p.click("text=Today");
+    await p.sees("Nothing Waits for You");
+    assert.deepEqual([p.calls(), p.faults], [["approve 4"], []]);
+  });
+
   it("what is pressed twice decides once: what stands there then takes a key or a click only half a second later", async () => {
     const p = await open({ hash: "#/next", sia: {}, runs: [], issues: [2, 3, 4, 7, 8, 9] }), left = () => p.evaluate(`[...document.querySelectorAll("main .suggested")].map((r) => r.dataset.issue).join(" ")`);
     await p.sees("Order 9");

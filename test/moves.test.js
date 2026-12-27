@@ -7,12 +7,12 @@ import { UNDO_MS, createStore } from "../src/store.js";
 import { find, sawOf } from "../src/work.js";
 
 const issue = (n, state, can, over = {}) => ({ key: `#${n}`, label: `#${n}`, n, project: "app", title: `T${n}`, url: null, ask: "", state, since: 0, doneAt: null, step: 0, line: "default", need: null, waitsFor: null, held: null, first: null, rank: null, partWay: null, digest: `d${n}`, serves: null, doing: null, from: { who: "you" }, can, ...over });
-const question = { kind: "question", text: "Which day?", options: ["Monday", "Sunday"], item: { n: 14, digest: "i14", takes: ["answer"], starts: false } };
-const approval = { kind: "question", text: "May SIA start this?", options: ["Start it", "Do not start it"], item: { n: 15, digest: "i15", takes: ["accept", "reject"], starts: true } };
+const question = { kind: "question", text: "Which day?", options: ["Monday", "Sunday"], starts: false, item: { n: 14, digest: "i14", takes: ["answer"] } };
+const approval = { kind: "question", text: "May SIA start this?", options: ["Start it", "Do not start it"], starts: true, item: { n: 15, digest: "i15", takes: ["accept", "reject"] } };
 const LINE = ["drop", "hold", "first"];
 const ISSUES = [
   issue(1, "queued", LINE), issue(2, "queued", LINE), issue(3, "suggested", ["dismiss"]), issue(4, "needs", ["answer", "drop"], { need: question }), issue(5, "dropped", ["restore"]),
-  issue(null, "needs", ["answer"], { key: "item:15", label: "", title: "Which plan comes first?", digest: null, need: { ...approval, item: { ...approval.item, starts: false } } }),
+  issue(null, "needs", ["answer"], { key: "item:15", label: "", title: "Which plan comes first?", digest: null, need: { ...approval, starts: false } }),
 ];
 const APP = { id: "app", name: "app", place: { id: "app", where: null }, lines: ["default"], goal: { text: null, conditions: [] }, can: ["ask", "pause", "unpause"] };
 const settled = () => new Promise((ok) => setImmediate(ok));
@@ -315,6 +315,27 @@ test("a try that failed is another one than the next that fails, and a text of a
   assert.throws(() => p.store.act("dismiss", { key: "#3", saw: three }), (e) => e.changed === true);
   p.store.act("retry", { key: "#6", saw: sawOf(find(p.state, { key: "#6" })) });
   assert.deepEqual(p.show("#6"), ["queued", "waiting"]);
+});
+
+test("an issue that SIA left to the person takes a yes, a no or later as a suggestion does, also when it was one at the click", async () => {
+  const asks = { kind: "question", starts: true, text: "May SIA start this?", options: ["Start it", "Do not start it"], item: null }, can = ["accept", "dismiss", "hold"], left = issue(9, "needs", can, { need: asks }), idea = issue(9, "suggested", can);
+  const order = { order: "#9", digest: "d9" }, sent = (p) => p.got.map(({ url, body }) => [url, body]);
+  for (const [name, now, request] of [["accept", "queued", ["order/approve", order]], ["dismiss", "dropped", ["order/drop", order]], ["hold", "suggested", ["order/hold", order]]]) {
+    const p = await open({ issues: [left] });
+    p.store.act(name, { key: "#9" });
+    assert.deepEqual([p.show("#9"), find(p.state, { key: "#9" }).need], [[now, "waiting"], null], name);
+    await p.pass(UNDO_MS);
+    assert.deepEqual(sent(p), [request]);
+    p.change("#9", { state: now, need: null, can: [] });
+    await p.pass(5000);
+    assert.deepEqual([p.show("#9"), p.state.moves], [[now, null], []]);
+  }
+  const p = await open({ issues: [idea] });
+  p.store.act("accept", { key: "#9" });
+  p.change("#9", { state: "needs", need: asks }); // SIA leaves it to the person while the nine seconds run
+  await p.pass(UNDO_MS);
+  assert.deepEqual(sent(p), [["order/approve", order]], "it is the same text, and they said yes to that");
+  assert.equal(sawOf(left), sawOf(idea));
 });
 
 test("a question keeps its answer when SIA gives it to another issue", async () => {

@@ -371,7 +371,7 @@ const told = new Set(); // keys that the person was told once
 function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).some((x) => moveOf(x)?.phase === "waiting"); }
 const moveOf = (id) => s.moves.find((m) => m.id === id);
 /** Whether SIA has something to take up after a move. A no goes to the Run that asked. Where none did, it ends the thing. */
-const goesToWork = ({ name, was }, { reason }) => ["accept", "retry"].includes(name) || (name === "answer" && (reason === undefined || (was.begun !== null && !was.need.item.starts)));
+const goesToWork = ({ name, was }, { reason }) => ["accept", "retry"].includes(name) || (name === "answer" && (reason === undefined || (was.begun !== null && !was.need.starts)));
 /** When SIA takes that up, where it is not at once. */
 const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes this up when it runs." : stopped ? `SIA goes on at ${stopped.until}.` : ""; };
 /** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all that were not sent yet. */

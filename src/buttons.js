@@ -4,12 +4,12 @@
 //   answers  the choices of a question, or what to do after a failure. They stand with the question, never in the toolbar, because they can be long.
 //   more     what the More menu holds
 // Only what SIA can do now is offered: `can` of the issue says it. What SIA takes in a terminal alone is a button that shows the command.
-import { needsYou } from "./work.js";
+import { needsYou, isLeft } from "./work.js";
 
 export const kindOf = (i) => (i.state === "needs" ? i.need.kind : i.state);
 export const may = (x, move) => x.can.includes(move);
 /** The project of an issue that SIA would not start now, whatever the person says: it takes no issues for that project. null: that is not in the way. */
-export const closedFor = (s, i) => { const p = s.projects.find((p) => p.id === i.project); return p.closed && (["suggested", "queued", "failed"].includes(kindOf(i)) || i.need?.item?.starts) ? p : null; };
+export const closedFor = (s, i) => { const p = s.projects.find((p) => p.id === i.project); return p.closed && (["suggested", "queued", "failed"].includes(kindOf(i)) || i.need?.starts) ? p : null; };
 /** Whether the page may do this for any project, such as the pause, which is about all of them. */
 export const mayAny = (s, move) => s.projects.some((p) => may(p, move));
 
@@ -23,11 +23,11 @@ const later = (label = "Keep for Later") => move("hold", label, "l", { tip: "Put
  */
 export function following(i) {
   if (!i.advice) return null;
-  const reason = `As SIA advised: ${i.advice.why}`, { options = [], item } = i.need ?? {};
+  const reason = `As SIA advised: ${i.advice.why}`, { options = [], item } = i.need ?? {}, begins = [["accept", {}], ["dismiss", { text: reason }]];
   const [yes, no] = {
-    question: item?.takes.includes("reject") ? [["answer", { text: options[0] }], ["answer", { text: options[1], reason }]] : [],
+    question: isLeft(i) ? begins : item?.takes.includes("reject") ? [["answer", { text: options[0] }], ["answer", { text: options[1], reason }]] : [],
     failed: [["retry", {}], ["drop", { text: reason }]],
-    suggested: [["accept", {}], ["dismiss", { text: reason }]],
+    suggested: begins,
   }[kindOf(i)] ?? [];
   return (i.advice.answer === "yes" ? yes : no) ?? null;
 }
@@ -39,8 +39,9 @@ const orFollow = (i, answer, m) => (following(i) && i.advice.answer === answer ?
 const MOVES = {
   // Some questions take only a yes or a no, and a no wants its reason. The record says so in `takes`.
   question: (i) => {
-    const { options, lean, item } = i.need, takes = item?.takes ?? [], no = (k) => k === 1 && takes.includes("reject");
-    const choices = options.map((o, k) => orFollow(i, k ? "no" : "yes", move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, lean: o === lean, no: no(k), starts: !k && item?.starts, tip: o === lean ? "SIA would take this" : "" })));
+    const { options, lean, item, starts } = i.need, takes = item?.takes ?? [], no = (k) => k === 1 && takes.includes("reject");
+    if (isLeft(i)) return { answers: [orFollow(i, "yes", move("accept", options[0], "1", { tip: "Put it in line", starts })), orFollow(i, "no", move("dismiss", options[1], "2", { tip: "SIA does not suggest it again", no: true }))], more: [later()] };
+    const choices = options.map((o, k) => orFollow(i, k ? "no" : "yes", move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, lean: o === lean, no: no(k), starts: !k && starts, tip: o === lean ? "SIA would take this" : "" })));
     const own = choices[1]?.act === "follow" ? [move("refuse", "Say No With Your Own Reason…", "r", { text: options[1] })] : [];
     return { answers: [...choices, ...(takes.includes("answer") ? [move("reply", options.length ? "In Your Own Words…" : "Answer…", "r", { tip: "Write your own answer" })] : [])], more: [...own, drop] };
   },
@@ -95,8 +96,10 @@ export function advised(s, i) {
   const { main, side, answers } = movesOf(s, i);
   return [...answers, main, ...side].find((m) => m?.act === "follow") ?? null;
 }
-/** What waits and can be followed with one click. What needs the person's own look is not among it. */
-export const together = (s) => needsYou(s).filter((i) => i.advice && !i.advice.alone && advised(s, i));
+/** Whether a yes or a no to it counts only on its own page, with all of it on the screen: SIA's advice says so, SIA left it to the person, or it is not known whether SIA did. */
+export const needsLook = (i) => Boolean(i.advice?.alone) || isLeft(i) || (i.state === "suggested" && i.unsure !== null);
+/** What waits and can be followed with one click. */
+export const together = (s) => needsYou(s).filter((i) => i.advice && !needsLook(i) && advised(s, i));
 
 /** Whether there is a sheet to follow them on. One alone is followed in its row. */
 export const canFollow = (s) => together(s).length > 1;
@@ -108,9 +111,9 @@ export const sameText = (a, b) => bare(b).includes(bare(a));
 export const saysMore = ({ whole, text, why, options }) => { const shown = ["Choices:", text, why, ...options].join(""); return (whole ?? "").split("\n").some((l) => !sameText(l.replace(/^[│\s]*-\s+/, ""), shown)); };
 
 /** An answer can stand in a row only when the row shows all that it depends on: the question and its reason, each in about two lines, and what a yes would start. */
-export const brief = (i) => !saysMore(i.need) && !(i.need.item?.starts && i.ask && !sameText(i.ask, i.need.why)) && [i.need.text, i.need.why].every((t) => !t || (t.length <= 160 && !/\n\s*\n/.test(t)));
-/** Whether an answer counts from a row, by a key or a menu. `whole`: the row is one of Today, which shows what the answer depends on when that is short. Where SIA advises something, the row shows that, and only what follows it counts there. What needs the person's own look takes no answer from a row at all. Else the issue is opened to answer. */
-export const inRow = (i, m, whole) => (i.advice?.alone && ["follow", "answer", "refuse", "retry", "accept", "dismiss", "drop", "type"].includes(m.act) ? false : m.act === "follow" ? i.state !== "needs" || whole : !["answer", "refuse", "retry"].includes(m.act) || (whole && !i.advice && i.need?.kind === "question" && brief(i)));
+export const brief = (i) => !saysMore(i.need) && !(i.need.starts && i.ask && !sameText(i.ask, i.need.why)) && [i.need.text, i.need.why].every((t) => !t || (t.length <= 160 && !/\n\s*\n/.test(t)));
+/** Whether an answer counts from a row, by a key or a menu. `whole`: the row is one of Today, which shows what the answer depends on when that is short. Where SIA advises something, the row shows that, and only what follows it counts there. Else the issue is opened to answer. */
+export const inRow = (i, m, whole) => (needsLook(i) && ["follow", "answer", "refuse", "retry", "accept", "dismiss", "drop", "type"].includes(m.act) ? false : m.act === "follow" ? i.state !== "needs" || whole : !["answer", "refuse", "retry"].includes(m.act) || (whole && !i.advice && i.need?.kind === "question" && brief(i)));
 /** Whether anything can be decided here. Some things that wait can only be read, or are decided elsewhere. */
 export const settles = (s, i) => { const m = movesOf(s, i); return [m.main, ...m.answers, ...m.side].some((x) => x && !["visit", "type"].includes(x.act)); };
 /** Where going through what waits leads from here: to the next one that was not looked at, then back to what can still be decided, then to nothing, which means Today. */

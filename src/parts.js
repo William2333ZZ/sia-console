@@ -1,6 +1,6 @@
 // The small parts that every view is made of: words, times, symbols, rows.
 import { NEED_WORDS, STATE_WORDS, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain } from "./work.js";
-import { kindOf, movesOf, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
+import { kindOf, movesOf, needsLook, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
@@ -64,9 +64,9 @@ export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.
 /** What a waiting issue says, in one line. SIA does not record it for every one. */
 export const asks = (i) => plain((i.need.kind === "review" && i.result?.says) || i.need.text) || i.title;
 /** Before work begins, a question is about the issue itself, and so is a request for a yes at any time. Then its title says more than the question. */
-export const isAsked = (i) => i.need?.kind === "question" && (!i.begun || Boolean(i.need.item?.takes.includes("accept"))) && asks(i) !== i.title;
+export const isAsked = (i) => i.need?.kind === "question" && (!i.begun || i.need.starts || Boolean(i.need.item?.takes.includes("accept"))) && asks(i) !== i.title;
 /** Why this is to be done: the reason that SIA wrote, or else how SIA came to it. "" for what the person asked for. A question about work that goes on has a reason of its own. */
-export const reasonOf = (i) => i.need?.why ?? (i.need && !i.need.item?.starts ? null : i.from.says ?? i.from.why) ?? "";
+export const reasonOf = (i) => i.need?.why ?? (i.need && !i.need.starts ? null : i.from.says ?? i.from.why) ?? "";
 /** SIA does not always say why. Then the page says that, and makes nothing up. */
 export const NO_REASON = "SIA gave no reason.";
 
@@ -321,12 +321,12 @@ export function issueRow(s, i, { under: said = null, name = false } = {}) {
   const k = kindOf(i), m = movesOf(s, i);
   if (k === "working") return workRow(s, i, { sym: said === null });
   const under = moveSays(i) || i.unsure || (i.advice && `${wouldSay(i.advice)} ${i.advice.why}`) || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `Number ${i.rank} in line`, suggested: () => suggestedAs(s, i), done: () => (i.inFolder === false ? "Not brought in" : "") }[k]?.()) || "";
-  const own = i.advice?.alone, part = (x) => inline(x.replace(/\.$/, ""));
+  const own = i.advice?.alone, look = needsLook(i), part = (x) => inline(x.replace(/\.$/, ""));
   const says = [name && part(project(s, i.project).name), own && ownLook(own.replace(/\.$/, "")), under && part(under)].filter(Boolean).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
   const open = (word) => `<a class="btn" href="${link(i)}" aria-label="${word}: ${esc(i.title)}">${word}</a>`;
   const here = (x, kind = "") => (x && !x.url ? moveButton(i, x, { kind, row: true }) : ""); // the row itself opens the issue, and the way out stands there
-  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => (closedFor(s, i) ? open("Why Not Now") : own ? open("Look at It") : here(m.main)) + (own ? "" : here(m.side[0], "plain")), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
-  const whole = k === "suggested" && i.advice && !own;
+  const acts = { question: () => open(m.answers.length ? "Answer" : "Look at It"), review: () => open("Look at It"), failed: () => open("Look at It"), suggested: () => (closedFor(s, i) ? open("Why Not Now") : look ? open("Look at It") : here(m.main)) + (look ? "" : here(m.side[0], "plain")), dropped: () => here(m.main, "plain") }[k]?.() ?? "";
+  const whole = k === "suggested" && i.advice && !look;
   return `<li class="row ${k} ${whole ? "whole" : ""}" ${attrs(i)}>${said === null ? state(i) : ""}<span class="cell">${main(i, word + says)}${signed(s, i)}</span>${k === "done" ? `<small class="time">${said === null ? "" : "Done "}${ago(s, i.doneAt)}</small>` : ""}${acts ? `<span class="acts">${acts}</span>` : ""}</li>`;
 }
 /** A list that shows its first ones, and the rest when it is asked for. */

@@ -201,7 +201,8 @@ test("a SIA from before `inbox --json`: the page says to update it, and no item 
 });
 
 test("an answer from `sia inbox --json` that is not what it should be is an error, never an empty inbox", async () => {
-  for (const json of ["", "Nothing is waiting", "[]", "{}", '{"items":[{"number":"1"}],"handed_up":[]}', JSON.stringify({ items: [{ ...ITEMS[0], text: null }], handed_up: [] })]) {
+  const matter = { number: 3, at: "", by: "keeper", text: "Look." };
+  for (const json of ["", "Nothing is waiting", "[]", "{}", '{"items":[{"number":"1"}],"handed_up":[]}', JSON.stringify({ items: [{ ...ITEMS[0], text: null }], handed_up: [] }), ...[{ order: 4 }, { order: "#4", why: null }].map((more) => JSON.stringify({ items: [], handed_up: [{ ...matter, ...more }] }))]) {
     fresh({ sia: { json } });
     const s = await boot();
     assert.match((await desk(s.port)).trouble.find((t) => t.what === "inbox").text, /this console cannot read/, json);

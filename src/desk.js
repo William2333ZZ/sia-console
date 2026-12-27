@@ -83,12 +83,12 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
     const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && about && runs && isFolder(targetOf(about, true) ?? "");
     return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
   };
-  const open = new Set(inbox.items ?? []);
+  const open = new Set(inbox.items ?? []), handedUp = list(inbox.handedUp), leftOf = (order) => order && handedUp.find((m) => m.order === order);
   const shown = all.map(({ project, issue }) => {
     const item = [...open].find((it) => isAbout(it, issue.order, issue.run?.id));
     open.delete(item);
     const place = placed(project);
-    return { ...issueView({ project: place.project, issue, item, runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf, off: closedOf(place.project) !== null, copy: copyOf(place.project) }), ...(place.unsure && { unsure: place.unsure }) };
+    return { ...issueView({ project: place.project, issue, item, left: leftOf(issue.order), runs, lines, facts, look: trees[project]?.answer, able: { ...able, resume: able.answer && live?.running !== false }, nameOf, off: closedOf(place.project) !== null, copy: copyOf(place.project) }), ...(place.unsure && { unsure: place.unsure }) };
   });
 
   const ofOrder = (order) => shown.find((i) => order && i.label === order) ?? null;
@@ -99,7 +99,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
       const [need, place] = [askedBy(item), placed(projectOf(item.order, item.run))];
       return waitingAlone({ can: able.answer && need.item.takes.length ? ["answer"] : [], key: `item:${item.n || `none-${k}`}`, label: item.order ?? "", n: orderOf(item.order)?.n ?? null, title: item.kind === "question" ? need.text.split("\n")[0] : item.about || need.text, since: toMs(facts?.asked?.[item.n]), need, line: lines.forProject(place.project), ...place });
     }),
-    ...list(inbox.handedUp).map((m, k) => {
+    ...handedUp.filter((m) => !all.some(({ issue }) => issue.order && issue.order === m.order && issue.stands.state !== "not-known")).map((m, k) => {
       const need = handedUpAs(m);
       return waitingAlone({ key: `matter:${m.number || `none-${k}`}:${m.at}`, title: need.text, since: toMs(m.at), need, line: lines.forProject(SIA_ITSELF), project: SIA_ITSELF });
     }),

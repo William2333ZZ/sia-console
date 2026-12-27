@@ -15,7 +15,8 @@ export function issuesOf(parts, now) {
   const live = liveOf(parts), runs = runsByOrder(live), last = (p) => p.id === SIA_ITSELF;
   const projects = queues.flatMap((queue) => {
     const list = parts[`issues:${queue.name}`], approvals = parts[`approvals:${queue.name}`];
-    return projectIssues({ queue, list: { ...(list.value ?? NO_LIST), at: iso(list.at), error: list.error }, approvals: { ...approvals.value, error: approvals.error }, inbox: inboxOf(parts).items, live, runs });
+    const { items, handedUp } = inboxOf(parts), left = handedUp && handedUp.map((m) => m.order).filter(Boolean);
+    return projectIssues({ queue, list: { ...(list.value ?? NO_LIST), at: iso(list.at), error: list.error }, approvals: { ...approvals.value, error: approvals.error }, inbox: items, left, live, runs });
   });
   return { at, home: null, runs: parts.live.error ?? (runs ? null : "SIA's records could not be read."), inbox: parts.inbox.error, projects: projects.sort((a, b) => b.connected - a.connected || last(a) - last(b) || (a.id < b.id ? -1 : 1)) };
 }

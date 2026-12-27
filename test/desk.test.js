@@ -55,7 +55,7 @@ function stateOf({ issues = [], approvals = {}, live = liveOf(), inbox = {}, hom
   const projects = projectIssues({
     queue: { name: "sia", projects: ["my-app", "sia"], registered: ["my-app"], repo: null, trusted: null, ...queue },
     list: { issues: kept(issues, authors), at: at("12:00"), error: null, whole: true, closedSince: null, ...list },
-    approvals: { items: approvals, closing: [], error: null }, inbox: box.items, live, runs: live ? runsByOrder(live) : undefined,
+    approvals: { items: approvals, closing: [], error: null }, inbox: box.items, left: (box.handedUp ?? []).map((m) => m.order).filter(Boolean), live, runs: live ? runsByOrder(live) : undefined,
   });
   // The page gets it as JSON
   return JSON.parse(JSON.stringify(desk({ issues: { at: at("12:00"), home: null, runs: live ? null : "The data is not there yet.", inbox: box.error, projects, ...said }, live, inbox: box, home: all, able: ABLE, now: NOW, ...over })));
@@ -134,7 +134,7 @@ test("a question about an issue: the question, why, the choices and what a click
     kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
     whole: "Which day starts a week?\n\nSaved lists keep theirs.\n\nChoices:\n- Monday\n- Sunday",
     why: "Saved lists keep theirs.\n\nSIA's first opinion:\nI would take Monday.",
-    item: { n: 14, digest: "d14", takes: ["answer"], starts: false },
+    starts: false, item: { n: 14, digest: "d14", takes: ["answer"] },
   });
   assert.deepEqual(one.log.at(-1), { at: ms("11:21"), who: "sia", text: "Which day starts a week?", kind: "question" });
 });
@@ -153,6 +153,30 @@ test("may SIA start this: a question with two choices, all of SIA's words, and n
   assert.deepEqual([ask({ approval: "change", change }).need.change, ask().need.change ?? null], [change, null], "what SIA says of a change goes through as it is");
   const damaged = ask({ damaged: true });
   assert.deepEqual([damaged.can, damaged.need.options, damaged.need.item.takes], [[], [], []], "SIA takes no answer to it");
+});
+
+test("an issue that SIA left to the person is one thing that waits, and takes the yes or the no itself", () => {
+  const left = (over = {}) => ({ number: 3, at: at("9:00"), by: "keeper", text: "Approve this Order? #4 “T4”\nWhy you are asked: …", marked: true, order: "#4", why: "Two ways are open.", ...over });
+  const advice = [{ item: null, order: "#4", answer: "yes", why: "It is small.", alone: "SIA looked at it before and left it to you: “Two ways are open.”.", at: at("9:05") }];
+  const look = (over = {}, more = {}) => stateOf({ issues: [issue(4)], able: ALL, inbox: { handedUp: [left(over)], advice }, ...more });
+  const s = look(), one = by(s, "#4");
+  assert.deepEqual(s.issues.map((i) => i.key), ["#4"], "it is not there a second time");
+  assert.deepEqual(pick(one, "label", "title", "project", "ask", "state", "since", "begun", "can", "digest"), { label: "#4", title: "T4", project: "my-app", ask: "B4", state: "needs", since: ms("9:00"), begun: null, can: ["accept", "dismiss", "hold"], digest: JSON.stringify(["T4", "B4"]) });
+  assert.deepEqual(pick(one.need, "kind", "starts", "text", "options", "why", "marked", "own", "item"), {
+    kind: "question", starts: true, text: "May SIA start this?", options: ["Start it", "Do not start it"], why: "SIA left it to you. Its reason:\n│ Two ways are open.", marked: true, own: [], item: null,
+  });
+  assert.deepEqual([one.advice.answer, one.advice.why, one.log.at(-1)], ["yes", "It is small.", { at: ms("9:00"), who: "sia", text: "May SIA start this?", kind: "question" }]);
+  assert.deepEqual([look({ by: "kernel", why: "It changes the Kernel." }), look({ why: "" })].map((x) => by(x, "#4").need.why), ["SIA left it to you. It changes the Kernel.", "SIA left it to you."], "SIA's own words need no border");
+
+  const state = (more, over) => { const x = look(over, more); return [by(x, "#4")?.state, x.issues.filter((i) => i.state === "needs").map((i) => i.key).join(" ")]; };
+  assert.deepEqual(state({ approvals: approve(4) }), ["queued", ""], "the person said yes a moment ago, and the inbox is older");
+  assert.deepEqual(state({ approvals: { 4: { held: at("10:00") } } }), ["suggested", ""], "they keep it for later");
+  assert.deepEqual(state({ issues: [closed(4, { state_reason: "not_planned" })] }), ["dropped", ""]);
+  assert.deepEqual(state({ approvals: approve(4), live: liveOf({ runs: [run(5, "#4", "running", ["implement 11:00"])] }) }), ["working", ""]);
+  assert.deepEqual(state({ inbox: { handedUp: [left()], items: [item(15, { kind: "approval", approval: "order", order: "#4" })] } }), ["needs", "#4"], "an item of the inbox comes first");
+  // Where the page does not know whether it was approved, or does not have the issue, or SIA is too old to name it, the question stands by itself.
+  const matter = `matter:3:${at("9:00")}`;
+  assert.deepEqual([state({ approvals: null }), state({}, { order: "#77" }), state({}, { order: null }), state({}, { order: undefined })], [["suggested", matter], ["suggested", matter], ["suggested", matter], ["suggested", matter]]);
 });
 
 test("what waits and belongs to no issue stands alone, with a name of its own", () => {

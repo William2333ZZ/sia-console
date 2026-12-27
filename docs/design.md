@@ -410,10 +410,11 @@ made of it.
 | `done` | | Closed, and its last Run succeeded |
 | `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA before `sia order` also closed as completed what the person refused |
 | `outside` | | Its author is neither the owner of the repository nor in `github.trusted_authors`. SIA acts as if it were not there |
-| `not-known` | `runs`, `inbox`, `approvals`: which of them would tell | One of them could not be read, and the state depends on it |
+| `not-known` | `runs`, `inbox`, `approvals`: which of them would tell. `left`: the inbox too, of one that nobody approved | One of them could not be read, and the state depends on it |
 | `held` | `blocked`: Orders. `source`: a Run. `project`: a name. `spec` | Approved, but an Order before it is open, the Run that filed it is not over, or its project is not registered. A spec is never taken itself, only the Orders split from it |
 | `up-next` | | Approved. SIA takes the lowest number first, and before all others what the person put first, the last one so named leading |
 | `failed` | | Not approved, and its last Run failed or it has `sia-failed` |
+| `needs-you` | `left` | Not approved, and SIA left the yes to the person: `handed_up` of its inbox names it in `order` |
 | `unsorted` | | Not approved, with `needs-triage` and no other label of triage |
 | `not-approved` | | Not approved |
 
@@ -470,6 +471,12 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
   text. `alone` says why the person has to look at this one themselves, or is `""`. It is in no digest, so an answer still counts when SIA
   changes its mind. An older SIA has no such list. An entry of another form, or one without a reason, counts as
   none: a question is never hidden because of a hint.
+- **What SIA left to the person is the issue itself.** `handed_up` has what SIA wants them to look at. With an `order` in it SIA asks for the yes that it
+  did not give itself, and `why` is its reason. The issue then stands among what waits, with `need.starts` and no `item`. Its answers are the moves of a
+  suggestion, so they go to the issue and count for its text, and there is "Keep for Later". A yes, a no or that takes it out of what waits, also while the
+  inbox is older. A yes or a no to it counts only on its own page (`needsLook` in `src/buttons.js`). So it is with each suggestion while the inbox cannot be
+  read, because any of them can be one of these. What has no `order`, as from an older SIA, or names an issue that the page does not have, or cannot say
+  whether it is approved, stands by itself, with SIA's text and nothing to answer it with.
 - SIA may refuse the answers to the others until such a record is repaired. All that SIA says when it refuses is shown.
 - What cannot be read is in `trouble`, never an empty inbox. No waiting Run is then said to have all its answers.
 - A Run with `kernel_waiting` has no item and is not answered. The page shows the command `sia kernel-pending`.
@@ -559,9 +566,10 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // "in". far: nothing changes in its part of the Order. says: SIA's words on it
       "parts": [],                      // of a request: { title, text }, what a yes is for, without the reason, which is in `why`
       "own": ["…"],                     // SIA's own lines around it: why it asks, and what an answer does
-      "item": { "n": 14, "digest": "…", "takes": ["answer"], "starts": false },   // what a click answers. ["accept", "reject"]: the
-                                        // first and the second of the options, and SIA asks for a reason to reject. []: it takes no
-                                        // answer. starts: a yes starts the work, and a no ends it
+      "starts": false,                  // a yes starts the work, and a no ends it
+      "item": { "n": 14, "digest": "…", "takes": ["answer"] },      // what a click answers. ["accept", "reject"]: the first and the second of
+                                        // the options, and SIA asks for a reason to reject. []: it takes no answer. null: no item asks this. With
+                                        // `starts` the person says yes or no to the issue itself then
       "pull": null },                   // { name, url } of a pull request left to the person
     "advice": null,                     // { answer, why, alone, at }: what SIA would answer, "yes" or "no", as in "The inbox". Only of what waits for
                                         // the person or is suggested. null: SIA advises nothing
