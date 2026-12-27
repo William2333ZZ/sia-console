@@ -226,7 +226,7 @@ export function bringCard(s, ui, p, i = null) {
   const { changes, stuck, command } = p.bring ?? {}, last = ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {}, clicks = may(p, "connect");
   const card = (key, sign, title, inside) => `<section class="verdict closed ${key === "came" ? "ok" : ""}" data-key="${key}${esc(p.id)}">${icon(sign)}<div><h2>${title}</h2>${inside}</div></section>`;
   // SIA names an issue by its number, and the page by its title.
-  const said = () => noted(s, [last.says]).replace(/(?<![&\w/])#\d+/g, (key) => { const it = find(s, key); return it?.project === p.id ? `“${titled(it)}”` : key; });
+  const said = () => noted(s, [last.says]).replace(/(?<![&\w/])#\d+/g, (key) => { const it = find(s, key); return it ? `“${titled(it)}”` : key; });
   const no = (at) => (!last.all && at === last.left && (last.says || last.error) ? `<div class="wrong" role="alert" data-key="said">${icon("failed")}<div>${last.says ? said() : `<p>${inline(last.error)}</p>`}</div></div>` : "");
   const does = (label, act, more = "", look = {}) => button(label, act, { ...look, data: `data-name="${esc(p.id)}" ${more} ${last.going ? "disabled" : ""}` });
   const has = (list) => (list ?? []).filter((c) => !i || c.key === i.key).length > 0, titled = (c) => `<a href="${link(c)}">${inline(c.title)}</a>`;
@@ -240,10 +240,10 @@ export function bringCard(s, ui, p, i = null) {
       ${clicks ? `<div class="acts">${does(label, "bring", "", { kind: "solid" })}</div>` : typed(sia(s, command.slice(4)))}`);
   }
   function stands() {
-    const those = stuck.filter((c) => !i || c.key === i.key), one = those.length === 1, them = one ? "it" : "them", under = stuck.find((c) => c.files.length && c.key), files = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`));
+    const those = stuck.filter((c) => !i || c.key === i.key), one = those.length === 1, them = one ? "it" : "them", causes = stuck.filter((c) => c.files.length), under = causes.length === 1 && causes[0].key ? causes[0] : null, files = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`));
     const out = (c) => (clicks ? does(last.going && last.left === c.run ? "Leaving It Out…" : "Leave It Out", "leaveOut", `data-run="${esc(c.run)}"`, i ? {} : { name: `Leave out: ${c.title ?? "an older change"}` }) : typed(sia(s, c.command.slice(4))));
     const settle = `Take over by hand what you still want of ${them}, then leave ${them} out. You can still read ${them} here.${changes.length || stuck.length > 1 ? " With that click SIA also brings in what else fits." : ""}`;
-    if (i) return card("stuck", "failed", "It does not fit your folder any more", `<p>${those[0].files.length ? `You changed or removed the same lines in ${files(those[0])} since, and SIA goes on from your files. ${settle}` : `It was made on top of another change that does not fit there any more${under ? `, ${titled(under)}` : ""}. Settle that one first, because this one may fit then.`}</p>${no(those[0].run)}<div class="acts">${out(those[0])}</div>`);
+    if (i) return card("stuck", "failed", "It does not fit your folder any more", `<p>${those[0].files.length ? `You changed or removed the same lines in ${files(those[0])} since, and SIA goes on from your files. ${settle}` : `It was made on top of another change that does not fit there any more${under ? `, ${titled(under)}` : ""}. Settle that one first, because this one may fit then.${under ? "" : ` <a href="#/p/${esc(p.id)}">See all that do not fit</a>`}`}</p>${no(those[0].run)}<div class="acts">${out(those[0])}</div>`);
     const list = those.map((c) => `<li data-key="${esc(c.run)}"><div>${c.key ? titled(c) : "An older change"}<small>${c.files.length ? `In ${files(c)}` : "Made on top of such a change"}</small>${no(c.run)}</div>${out(c)}</li>`);
     return card("stuck", "failed", `${many(those.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `<p>You changed or removed the same lines since, and SIA goes on from your files. ${settle}</p><ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
   }
