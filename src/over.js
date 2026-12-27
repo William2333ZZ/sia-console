@@ -119,7 +119,7 @@ const BY_COMMAND = /\s[^.]*`sia order drop\b[^`]*`[^.]*\./;
 export function takeOff(s, ui) {
   const { name, going, said } = ui.takeOff, p = s.projects.find((x) => x.id === name), mine = p?.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code> stays as it is. ` : "";
   if (said) return sheet("takeOff", `${esc(name)} Is Off SIA`, `<div class="invite">${noted(s, [said])}</div>`, button("Done", "shut", { kind: "solid" }));
-  const why = ui.wrong?.at === "takeOff" ? ui.wrong.text : "", plainly = why.replace(BY_COMMAND, ""), n = p?.bring?.changes.length ?? 0;
+  const why = ui.wrong?.at === "takeOff" ? ui.wrong.text : "", plainly = why.replace(BY_COMMAND, ""), n = p?.bring?.changes?.length ?? 0;
   const first = n ? `<p>${many(n, "finished change")} ${n === 1 ? "is" : "are"} not in your folder yet. Bring ${n === 1 ? "it" : "them"} in first if you want ${n === 1 ? "it" : "them"} there.</p>` : "";
   return sheet("takeOff", `Take ${esc(name)} off SIA?`, `<div class="invite"><p>SIA works on it no more, and it leaves this page.</p><p>Nothing is deleted. ${mine}SIA keeps its own copy, the issues and all that it made. When you connect the project again, SIA goes on from there. You then give it the test command again.</p>${first}</div>${why && wrong({ wrong: { at: "takeOff", text: plainly } }, "takeOff")}${plainly !== why ? `<p class="note">Wait until they are finished, or open each one and choose “Drop” in its menu “…”.</p>` : ""}`,
     `${button("Cancel", "shut")}${button(going ? "Taking It Off…" : "Take It Off", "takeOff", { kind: "solid", data: going ? "disabled" : "" })}`);
