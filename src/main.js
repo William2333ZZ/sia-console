@@ -246,6 +246,9 @@ function draw() {
   then?.();
 }
 
+// All marks of work beat as one, also one that came later: each of them as if it had begun with the page.
+document.addEventListener("animationstart", (e) => { if (e.animationName === "beat") for (const a of e.target.getAnimations({ subtree: true })) if (a.animationName === "beat") a.startTime = 0; });
+
 // ---- What a finished issue changed. SIA is asked when a person looks at the issue, and once for each Run.
 const CHANGES_KEPT = 20, LONG = 400, looking = new Set();
 async function lookUp(i, moved) {

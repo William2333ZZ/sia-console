@@ -1,7 +1,7 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
 import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
-import { esc, inline, link, find, project, connected, chooseFolder, hasFolderCard, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
+import { esc, inline, link, find, project, connected, chooseFolder, hasFolderCard, plain, icon, tool, button, typed, sentence, ownField, many, when, isLive } from "./parts.js";
 import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
@@ -96,7 +96,7 @@ export function shell(s, ui) {
   ${has && room !== "phone" && ui.side ? `${mac ? "" : `<div class="veil" data-do="side"></div>`}${sidebar(s, ui)}` : ""}
   <div class="window ${!has ? "alone" : mac && ui.side ? "beside" : ""}" data-key="window">
     <header class="toolbar"><div class="lead">${toggle}${backTo}${name}</div>${room === "pad" && has && r.view !== "i" ? tabs("top") : ""}<div class="tools">${v.tools ?? ""}${reach}</div></header>
-    <main id="main" data-view="${esc(r.view || "today")}">${!mac && !v.own ? `<header class="big" data-key="big"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<p>${v.sub}</p>` : ""}</header>` : ""}${banners(s, ui)}${ui.notice?.inside ? notice(ui.notice) : ""}${v.body}</main>
+    <main id="main" data-view="${esc(r.view || "today")}" ${isLive(s) ? "data-live" : ""}>${!mac && !v.own ? `<header class="big" data-key="big"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<p>${v.sub}</p>` : ""}</header>` : ""}${banners(s, ui)}${ui.notice?.inside ? notice(ui.notice) : ""}${v.body}</main>
   </div>
   ${room !== "phone" || !has ? "" : v.bottom ? `<div class="actions" role="group" aria-label="Your answer">${v.bottom}</div>` : r.view === "i" ? "" : `<div class="low-bar">${tabs("low")}<button type="button" class="btn tool search" data-do="find" aria-label="Find">${icon("find")}</button></div>`}`;
 }
