@@ -96,7 +96,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     assert.deepEqual(await told(p, 4), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
     await p.key("Meta+z");
     await p.sees("Too late to undo");
-    assert.match(await notice(), /^Too late to undo (1 is on its way to SIA\. SIA has 1 already|SIA has 2 already|2 are on their way to SIA)\.$/);
+    assert.match(await notice(), /^Too late to undo (SIA has 1 already\. 1 is on its way to SIA|SIA has 2 already)\.$/);
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
 
