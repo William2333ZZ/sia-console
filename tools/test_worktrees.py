@@ -81,6 +81,12 @@ class SiasCopies(Case):
         put(copy, files)
         baseline.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(copy, baseline, symlinks=True)
+        # What a test writes from here on is later than the baseline. The times of files on Linux move on only every few milliseconds, and no Run is as fast
+        clock = self.tmp / "clock"
+        clock.touch()
+        while clock.stat().st_ctime_ns <= baseline.stat().st_ctime_ns:
+            time.sleep(0.001)
+            clock.touch()
         put(copy, {".git/HEAD": "ref: refs/heads/main\n", ".sia/note": "x"})
         record = {"id": run, "status": "running", "workspace": str(copy.parent), "base_version": 12}
         if project != "sia":
@@ -110,7 +116,6 @@ class SiasCopies(Case):
     def test_a_change_that_hides_behind_the_same_size_and_time_is_found(self):
         copy = self.run_at("a-0001", {"a.py": "a = 1\n", "touched": "t"})
         was = (copy / "a.py").stat()
-        time.sleep(0.02)
         put(copy, {"a.py": "a = 2\n"})
         os.utime(copy / "a.py", ns=(was.st_atime_ns, was.st_mtime_ns))
         os.utime(copy / "touched")
