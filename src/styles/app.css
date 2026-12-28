@@ -204,6 +204,8 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .track i.wait { background: var(--wait-edge); }
 .track i.failed { background: var(--bad); }
 .track.still i.now { background: var(--ink-2); }
+.track .goes { position: relative; pointer-events: none; } /* above the link of its row */
+.track .goes::after { inset: -.1875rem -.0625rem -.1875rem auto; width: .1875rem; background: var(--ink); }
 .late { color: var(--ink); }
 
 /* What waits */
@@ -407,7 +409,8 @@ a.count:hover { background: linear-gradient(var(--fill-2) 0 0), var(--canvas); }
 .end small { display: block; }
 .pieces { display: grid; gap: var(--s-snug); grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); align-items: start; }
 .stop .pieces { margin-top: var(--s-xs); }
-.piece { border-radius: var(--r-sm); background: var(--pale); }
+.piece { position: relative; border-radius: var(--r-sm); background: var(--pale); }
+.piece.goes::after { inset-block: -.125rem; right: -.25rem; width: .5rem; background: var(--ink); }
 .still .piece:not(.lit) { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--edge); }
 .piece.lit:has(.k-failed), .bands .stood.on.failed { box-shadow: inset 0 0 0 1px var(--bad); }
 .piece .main { display: block; padding: var(--s-snug) var(--s-sm) var(--s-sm); border-radius: var(--r-sm); }
@@ -478,6 +481,7 @@ a.count:hover { background: linear-gradient(var(--fill-2) 0 0), var(--canvas); }
 .bands .on { background: var(--way); box-shadow: none; color: var(--canvas); border-start-end-radius: 0; border-end-end-radius: 0; }
 .bands .stood:is(:not(.on), .idle) { background: linear-gradient(var(--edge) 0 0) center / 100% .125rem no-repeat; box-shadow: none; } /* over, or it waits for a place and not for the person */
 .still .bands .on:not(.stood) { background: linear-gradient(var(--fill-2) 0 0), var(--canvas); box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
+.bands .goes::after { inset-block: calc((var(--bar) - var(--lane)) / 2 + 1px); right: -.3125rem; width: .5rem; background: var(--ink); } /* on the line of now, like a cursor, and as high as its lane */
 .bands .failed:not(.on) { box-shadow: inset -.1875rem 0 0 var(--bad), inset 0 0 0 1px var(--way); }
 .bands .before { border-start-start-radius: 0; border-end-start-radius: 0; }
 @container (min-width: 1.25rem) { .bands ol .icon { display: block; } }
@@ -659,6 +663,7 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .steps .now > .icon { color: var(--way); }
 .steps .held :is([class*=k-]) { color: var(--wait); }
 .steps .held .k-failed { color: var(--bad); }
+.steps .goes::after { inset: calc(var(--z-icon) * .3125) auto auto calc(var(--z-icon) * .3125); width: calc(var(--z-icon) * .375); aspect-ratio: 1; background: var(--ink); } /* in the middle of its sign */
 .steps.still .now > .icon { color: var(--ink-2); }
 /* What goes on at the station now, what is to do there, and the last steps */
 .now-here h3 { font: var(--t-small); font-weight: 500; margin: var(--s-md) 0 var(--s-xxs); }
@@ -810,6 +815,9 @@ main > .notice { max-width: none; margin-bottom: var(--s-lg); background: var(--
 .notice .btn { border-radius: var(--r-full); }
 /* While a card asks for words, its own button is the filled one. */
 :root:has(.pop .reply) #app .btn.solid { background: var(--fill); color: var(--ink); }
+/* Work goes on here: this mark comes and goes over what stands there without it. */
+[data-live] .goes::after { content: ""; position: absolute; pointer-events: none; border-radius: var(--r-full); animation: beat 2s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: 1; } 62.5%, 87.5% { opacity: 0; } }
 @keyframes rise { from { opacity: 0; translate: 0 .75rem; } }
 #tip { position: fixed; inset: auto; margin: 0; z-index: 9; max-width: 18rem; border: 0; padding: var(--s-xs) var(--s-sm); border-radius: var(--r-xs); background: var(--raised); color: var(--ink); font: var(--t-small); box-shadow: var(--float), 0 0 0 1px var(--hairline); pointer-events: none; }
 #tip:not([hidden]) { display: flex; gap: var(--s-md); }
@@ -831,4 +839,4 @@ main > .notice { max-width: none; margin-bottom: var(--s-lg); background: var(--
 @media (prefers-reduced-transparency: reduce) { .toolbar::before, .low-bar > *, .actions, .notice { backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 @media (prefers-contrast: more) { .btn, .choice, .box { box-shadow: inset 0 0 0 1px var(--edge); } }
-@media (forced-colors: active) { :is(.track i, .lamp, .count, .bands :is(a, .bar), .joins i, .took i) { border: 1px solid; } }
+@media (forced-colors: active) { :is(.track i, .lamp, .count, .bands :is(a, .bar), .joins i, .took i) { border: 1px solid; } [data-live] .goes::after { background: CanvasText; } }

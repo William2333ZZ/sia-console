@@ -60,7 +60,7 @@ try {
   await p.send("Emulation.setDeviceMetricsOverride", { width: 760, height: 900, deviceScaleFactor: 2, mobile: false });
   await p.goto(server.link);
   for (const look of ["light", "dark"]) for (const [name, hash, section, above, width] of PICTURES) {
-    await p.look(look);
+    await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: look }, { name: "prefers-reduced-motion", value: "reduce" }] }); // so that each mark of work is there in full
     await p.until(`document.querySelector("h1")`);
     await p.evaluate(`location.hash = ${JSON.stringify(hash)}`);
     const { top, bottom } = await p.until(`(() => { const r = document.querySelector('[data-key="${section}"]')?.getBoundingClientRect(); return r && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity) ? { top: r.top + scrollY, bottom: r.bottom + scrollY } : null; })()`);
