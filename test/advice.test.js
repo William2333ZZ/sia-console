@@ -27,15 +27,12 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     const p = await home();
     await p.click("text=Follow SIA on 4…");
     await p.until(sheet);
-    await p.sees("Follow SIA on 3"); // 8 is for a terminal
-    assert.match(await p.evaluate(`${sheet}.querySelector("code").innerText`), /sia --home \S+ approve 8$/);
     await p.click("dialog [data-do=followAll]");
     await p.until(`!${sheet}`);
-    await p.sees("Followed SIA on 3");
-    for (const key of ["#4", "#7", "#9"]) assert.equal(await row(p, key), null, `${key} waits no more`);
-    assert.match(await row(p, "#8"), /^Try it again\? .* SIA would say yes\. .* Say Yes… Look at It$/, "what goes in a terminal still waits");
+    await p.sees("Followed SIA on 4");
+    for (const key of ["#4", "#7", "#8", "#9"]) assert.equal(await row(p, key), null, `${key} waits no more`);
     assert.deepEqual(p.calls(), [], "it can still be undone");
-    assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
+    assert.deepEqual(await told(p, 4), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
     assert.deepEqual(p.faults, []);
   });
 
@@ -46,34 +43,34 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.until(sheet);
     await p.evaluate(`document.querySelector('${tick("#7")}').focus()`);
     await p.key(" ");
-    await p.sees("Follow SIA on 2");
+    await p.sees("Follow SIA on 3");
     assert.deepEqual(await p.evaluate(`[document.activeElement.dataset.id, document.activeElement.getAttribute("role"), document.activeElement.getAttribute("aria-checked")]`), ["#7", "checkbox", "false"], "the keyboard stays where it was");
     await p.key(" ");
-    await p.sees("Follow SIA on 3");
+    await p.gone("Follow SIA on 3");
     await p.click(tick("#7"));
-    await p.sees("Follow SIA on 2");
+    await p.sees("Follow SIA on 3");
     await p.evaluate(`document.querySelector("dialog [data-do=followAll]").focus()`);
     await p.key("Enter");
-    await p.sees("Followed SIA on 2");
-    assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+    await p.sees("Followed SIA on 3");
+    assert.deepEqual(await told(p, 3), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more."]);
     assert.match(await row(p, "#7"), / SIA would say no\./);
     await wait(1500);
-    assert.deepEqual([p.calls().length, p.faults], [2, []]);
+    assert.deepEqual([p.calls().length, p.faults], [3, []]);
   });
 
   it("one Undo takes back all of them, and Redo does all of them again", async () => {
     const p = await home();
     await p.key("y");
     await p.click("dialog [data-do=followAll]");
-    await p.sees("Followed SIA on 3");
+    await p.sees("Followed SIA on 4");
     await p.click("text=Undo");
-    await p.sees("Undone: Followed SIA on 3");
-    for (const key of ["#4", "#7", "#9"]) assert.match(await row(p, key), / SIA would say/, `${key} waits again`);
+    await p.sees("Undone: Followed SIA on 4");
+    for (const key of ["#4", "#7", "#8", "#9"]) assert.match(await row(p, key), / SIA would say/, `${key} waits again`);
     await wait(9500);
     assert.deepEqual(p.calls(), []);
     await p.key("Shift+Meta+z");
-    await p.sees("Followed SIA on 3");
-    assert.equal((await told(p, 3)).length, 3);
+    await p.sees("Followed SIA on 4");
+    assert.equal((await told(p, 4)).length, 4);
     await p.key("Meta+z");
     await p.sees("Too late to undo");
     assert.deepEqual(p.faults, []);
@@ -84,22 +81,22 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.key("y");
     await p.click("dialog [data-do=followAll]");
     await p.sees("Your answer on #7 did not reach SIA."); // the first one. The second one is on its way by then
-    assert.match(await notice(), /^Followed SIA on 3 .*Undo$/, "one of them still waits");
+    assert.match(await notice(), /^Followed SIA on 4 .*Undo$/, "two of them still wait");
     await p.key("Meta+z");
-    await p.sees("Undone: 1 of 3");
-    assert.equal(await notice(), "Undone: 1 of 3 1 is on its way to SIA. 1 did not reach SIA.");
+    await p.sees("Undone: 2 of 4");
+    assert.equal(await notice(), "Undone: 2 of 4 1 is on its way to SIA. 1 did not reach SIA.");
     await p.ran("accept 24");
     await wait(3000);
-    assert.deepEqual(p.calls(), ["reject 27 As SIA advised: Another change did that.", "accept 24"], "the third one stays here");
-    assert.match(await row(p, "#9"), / SIA would say no\./);
+    assert.deepEqual(p.calls(), ["reject 27 As SIA advised: Another change did that.", "accept 24"], "the other two stay here");
+    for (const key of ["#8", "#9"]) assert.match(await row(p, key), / SIA would say /);
     await p.key("Meta+z");
     await p.sees("Nothing to undo");
     await p.key("Shift+Meta+z");
-    await p.sees("Followed SIA on 1");
-    assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
+    await p.sees("Followed SIA on 2");
+    assert.deepEqual(await told(p, 4), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
     await p.key("Meta+z");
     await p.sees("Too late to undo");
-    assert.match(await notice(), /^Too late to undo (1 is on its way to SIA|SIA has 1 already)\.$/);
+    assert.match(await notice(), /^Too late to undo (1 is on its way to SIA\. SIA has 1 already|SIA has 2 already|2 are on their way to SIA)\.$/);
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
   });
 
@@ -108,8 +105,10 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.sees("Needs your own look. It changes who may approve.");
     await wait(600);
     await p.evaluate(`document.querySelector('[data-issue="#4"] .main').focus()`);
+    await p.holdClock();
     await p.key("d");
     await p.sees("What You Asked For");
+    await p.key("d"); // pressed twice
     await p.goOn(600);
     assert.deepEqual([await p.evaluate(`document.querySelector("#notice").innerText.trim()`), p.calls()], ["", []]);
     await p.key("d");
@@ -123,25 +122,25 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     await p.key("y");
     await p.click("dialog [data-do=followAll]");
     await p.click("text=Undo");
-    await p.sees("Undone: Followed SIA on 3");
+    await p.sees("Undone: Followed SIA on 4");
     const saw = `document.querySelector('.wait[data-issue="#7"]')?.dataset.saw`, before = await p.evaluate(saw);
     p.script({ items: [ITEMS[0], { ...ITEMS[1], text: "SIA wants to start Order 7 in another way." }], advice: ADVICE });
     await p.until(`${saw} !== ${JSON.stringify(before)}`);
     await p.key("Shift+Meta+z");
-    await p.sees("Followed SIA on 2");
+    await p.sees("Followed SIA on 3");
     await p.sees("1 changed meanwhile, and nothing was sent for it.");
-    assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+    assert.deepEqual(await told(p, 3), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more."]);
   });
 
   it("a reason that is too long to send is told as that, with the name of its issue", async () => {
     const p = await home({ advice: ADVICE.map((a) => (a.item === 27 ? { ...a, why: "word ".repeat(1700) } : a)) });
     await p.key("y");
     await p.click("dialog [data-do=followAll]");
-    await p.sees("Followed SIA on 2");
+    await p.sees("Followed SIA on 3");
     const notice = await p.evaluate(`document.querySelector("#notice").innerText`), title = await p.evaluate(`document.querySelector('.wait[data-issue="#7"] [data-do=follow]').getAttribute("aria-label").replace("Say No: ", "")`);
     assert.ok(notice.includes(`Nothing was sent for “${title}”.`) && /too long/.test(notice), notice);
     assert.doesNotMatch(notice, /changed meanwhile/);
-    assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+    assert.deepEqual(await told(p, 3), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more."]);
   });
 
   it("while SIA does not run, the notice says that it takes up a yes later, and a no to a Run, and says nothing like it after a no that ends the thing", async () => {
@@ -155,7 +154,7 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
       const p = await off(await home({ advice }));
       await p.key("y");
       await p.click("dialog [data-do=followAll]");
-      await p.sees(says ? "Followed SIA on 3" : "Followed SIA on 2");
+      await p.sees(says ? "Followed SIA on 4" : "Followed SIA on 2");
       assert.equal((await notice(p)).includes(later), says);
       await p.key("Meta+z");
       await p.sees("Undone");
@@ -169,21 +168,11 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
     const p = await home({ refuse: { reject: "Item 27 is closed already." } });
     await p.key("y");
     await p.click("dialog [data-do=followAll]");
-    assert.deepEqual(await told(p, 3), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
+    assert.deepEqual(await told(p, 4), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
     await p.until(`document.querySelector('.wait[data-issue="#7"]')?.innerText.includes("Item 27 is closed already.")`);
     assert.match(await row(p, "#7"), / SIA would say no\. Another change did that\. This did not reach SIA: Item 27 is closed already\. /);
-    for (const key of ["#4", "#9"]) assert.equal(await row(p, key), null);
+    for (const key of ["#4", "#8", "#9"]) assert.equal(await row(p, key), null);
     assert.deepEqual(p.faults.filter((f) => !/status of 502/.test(f)), []);
-  });
-
-  it("with the page's yes switched on, to try again is one of them, and no command stands in the sheet", async () => {
-    const p = await home({}, { mayApprove: true });
-    await p.click("text=Follow SIA on 4…");
-    await p.until(sheet);
-    assert.equal(await p.evaluate(`${sheet}.querySelectorAll("code").length`), 0);
-    await p.click("dialog [data-do=followAll]");
-    await p.sees("Followed SIA on 4");
-    assert.deepEqual(await told(p, 4), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more.", "reject 27 As SIA advised: Another change did that."]);
   });
 
   it("from its row and from its page one click follows the advice on one thing", async () => {
@@ -318,12 +307,12 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
   it("while the sheet is open, what changed goes from it and what is new does not come in", async () => {
     const p = await home({ items: [ITEMS[0], ITEMS[1]] });
     await p.key("y");
-    await p.sees("Follow SIA on 3");
+    await p.sees("Follow SIA on 4");
     p.script({ items: [...ITEMS, { ...QUESTION, number: 30, order: null, run: null, kind: "approval", approval: "spec", text: "Is this spec right?" }], advice: [ADVICE[0], says(27, "yes", "It is needed after all."), ...ADVICE.slice(2), says(30, "yes", "The plan is clear.")] });
-    await p.sees("Follow SIA on 2");
+    await p.sees("Follow SIA on 3");
     assert.doesNotMatch(await p.evaluate(`${sheet}.innerText`), /Another change did that|It is needed after all|The plan is clear/);
     await p.click("dialog [data-do=followAll]");
-    assert.deepEqual(await told(p, 2), ["accept 24", "order drop 9 As SIA advised: Nothing is missing any more."]);
+    assert.deepEqual(await told(p, 3), ["accept 24", "approve 8", "order drop 9 As SIA advised: Nothing is missing any more."]);
   });
 
   it("at every width and in both looks nothing goes over the edge, each control has a name and its size, and the text is dark enough to read", async () => {

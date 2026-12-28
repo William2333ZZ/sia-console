@@ -46,6 +46,13 @@ test("what could not be read is said with since when, and what was known of it b
   assert.deepEqual([inbox.issues[0].need, troubles(inbox)], [null, [["inbox", NOW - 5000]]], "it can be answered by now");
 });
 
+test("what SIA left to the person is known to the list of issues and to the page, and without the inbox each suggestion may be one of these", () => {
+  const left = { number: 3, at: new Date(NOW).toISOString(), by: "keeper", text: "Approve this Order?", marked: true, order: "#2", why: "Two ways are open." };
+  const free = { live: part({ ...PARTS.live.value, runs: [], orders: [] }), "approvals:sia": part({ items: {}, closing: [] }) };
+  const waits = (handedUp, more) => of({ ...free, inbox: part({ items: [], handedUp, advice: [] }, more) }).issues.map((i) => [i.key, i.state, i.unsure]), maybe = "What waits for you could not be read. SIA may have left this one to you.";
+  assert.deepEqual([waits([left]), waits([]), waits([left], { error: "disk full" })], [[["#2", "needs", null]], [["#2", "suggested", null]], [["#2", "suggested", maybe]]]);
+});
+
 test("a home that cannot be read has no projects and says why", () => {
   const state = stateOf({ home: part({ ...PARTS.home.value, error: "There is no SIA home at /h" }) }, { visit: null, now: NOW });
   assert.deepEqual([state.projects, state.issues, state.trouble], [[], [], [{ what: "settings", project: null, text: "There is no SIA home at /h.", since: null }]]);

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { start } from "./start.js";
-import { QUESTION, at, browser, issue, open } from "./window.js";
+import { QUESTION, at, browser, issue, open, run } from "./window.js";
 import { asSiaAsks } from "./page-state.js";
 
 const OLD = { ...QUESTION, number: 15, text: asSiaAsks("Which day may the old calendars be deleted?\n\nThey cannot be brought back.\n\nChoices:\n- Never\n- Monday") };
@@ -246,13 +246,13 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     assert.deepEqual([p.calls(), p.faults], [[], []]);
   });
 
-  it("Try Again… in the menu of a failed row shows its command", async () => {
-    const p = await open({ mayApprove: false }); // where the page may approve, the row has no such entry
-    await p.click(".row.failed .main", { button: "right" });
+  it("How to Decide… in the menu of a row shows its command", async () => {
+    const p = await open({ runs: [run(6, 6, "waiting", { kernel_waiting: "Waits for your yes" })] });
+    await p.click('.row.wait[data-issue="#6"] .main', { button: "right" });
     await p.until(`document.querySelector("#pop [role=menu]")`);
     await p.click("#pop [data-do=type]");
-    await p.until(`/approve 6/.test(document.querySelector("#pop .card")?.innerText)`);
-    const [card, row] = await p.evaluate(`["#pop .pop", ".row.failed"].map((css) => { const r = document.querySelector(css).getBoundingClientRect(); return [r.top, r.bottom]; })`);
+    await p.until(`/kernel-pending/.test(document.querySelector("#pop .card")?.innerText)`);
+    const [card, row] = await p.evaluate(`["#pop .pop", '.row.wait[data-issue="#6"]'].map((css) => { const r = document.querySelector(css).getBoundingClientRect(); return [r.top, r.bottom]; })`);
     assert.ok(Math.abs(card[0] - row[1]) < 40 || Math.abs(card[1] - row[0]) < 40, `the card stands at its row: ${card}, ${row}`);
   });
 
@@ -286,13 +286,13 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
   });
 
   it("a draft of SIA's comes to the wish that it was written for, and each of two wishes is sent once", async () => {
-    const p = await open({ mayApprove: false, claude: { reply: card(WEEKS), delayMs: 700 } });
+    const p = await open({ claude: { reply: card(WEEKS), delayMs: 700 } });
     await sheet(p);
     await p.type("week numbers");
     await choose(p);
     await p.click("text=Let SIA Write It");
     await p.sees("SIA is writing");
-    await p.click("[data-do=askSend]");
+    await p.click("[data-do=askLater]");
     await p.sees("saved among the suggestions");
     await sheet(p);
     await p.type("A red button that prints the month");

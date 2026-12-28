@@ -83,7 +83,7 @@ def fetch_open_issues(repo, env):
 
 # Anybody may have written an issue, so its size has a limit here, whatever the source allows
 TITLE_MAX = 300
-BODY_MAX = 10000
+BODY_MAX = 65536  # the longest that GitHub takes: who starts an issue with a click has all of it before them
 LABEL_MAX = 100
 LABELS_MAX = 100
 # How many issues of one repository are asked for: the ones that changed last. The page lists as many of one project (src/issues.js)

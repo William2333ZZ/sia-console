@@ -46,8 +46,8 @@ def _written(home):
 class Desk:
     """Any thread may ask."""
 
-    def __init__(self, *, records, issues, orders, folders, doing, may_approve, inbox=None, first=FIRST):
-        self._records, self._issues, self._orders, self._folders, self._doing, self._may_approve, self._first = records, issues, orders, folders, doing, may_approve, first
+    def __init__(self, *, records, issues, orders, folders, doing, inbox=None, first=FIRST):
+        self._records, self._issues, self._orders, self._folders, self._doing, self._first = records, issues, orders, folders, doing, first
         self._inbox = inbox or Source(rest=INBOX_REST)
         self._waited = False
         self._wrote = None  # when the last page that nobody sees asked
@@ -70,7 +70,7 @@ class Desk:
         self._waited = False
 
     def _able(self, known):
-        return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "approve": self._may_approve, "connect": True} if known.sia else {"ask": True}
+        return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "connect": True} if known.sia else {"ask": True}
 
     def _waits(self, known):
         """The inbox after the question that is under way: what a person has just answered must not show again."""

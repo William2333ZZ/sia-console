@@ -28,7 +28,7 @@ const FILES = {
 const LOCAL = { github: { kind: "local" } };
 const GITHUB = { github: { kind: "gh", repo: "me/orders" } };
 
-async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayApprove, waitMs } = {}) {
+async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, waitMs } = {}) {
   const root = tempDir();
   const script = (next) => put(join(BIN, "sia-script.json"), next);
   script(sia);
@@ -36,7 +36,7 @@ async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, mayAppro
   for (const f of ["sia-calls.jsonl", "sia-orders.jsonl", "gh-calls.jsonl"]) rmSync(join(BIN, f), { force: true });
   put(join(root, "live.json"), LIVE);
   for (const [file, content] of Object.entries(files)) put(join(root, "sia-home/kernel/state", file), content);
-  const s = await start({ root, config: { parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app" } }, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN, "sia") }, more: { ...(mayApprove !== undefined && { mayApprove }), ...(waitMs && { waitMs }) } });
+  const s = await start({ root, config: { parallel_attempts: 2, projects: { "my-app": { repo: "me/my-app" } }, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(BIN, "sia") }, more: { ...(waitMs && { waitMs }) } });
   closing.push(s.close);
   const post = async (path, body = {}) => {
     const r = await request(s.port, { method: "POST", path: `/api/${path}`, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
@@ -61,11 +61,11 @@ test("each move runs its one command, and the next state shows it", async () => 
   assert.deepEqual([went.status, went.result], [200, "#3: first."]);
   assert.deepEqual([(await stands(3))[1], (await stands(2))[1]], [1, 2]);
   assert.equal((await s.click("hold", 3)).status, 200);
-  assert.deepEqual(await stands(3), ["suggested", null, true, "dismiss"]);
+  assert.deepEqual(await stands(3), ["suggested", null, true, "accept dismiss"]);
   assert.equal((await s.click("drop", 3, { reason: "$(id) `x`" })).status, 200);
   assert.deepEqual(await stands(3), ["dropped", null, false, "restore"]);
   assert.equal((await s.click("back", 3)).status, 200);
-  assert.deepEqual(await stands(3), ["suggested", null, false, "dismiss"]);
+  assert.deepEqual(await stands(3), ["suggested", null, false, "accept dismiss"]);
   assert.deepEqual(s.ran(), [["order", "first", "3"], ["order", "hold", "3"], ["order", "drop", "3", "$(id) `x`"], ["order", "back", "3"]]);
 });
 
@@ -117,7 +117,7 @@ test("a refusal of SIA's comes back in its own words", async () => {
 
 test("a SIA from before the moves is asked once what it knows, and again when another Kernel answers for the home", async () => {
   const s = await boot({ sia: { oldOrders: true } });
-  assert.deepEqual([(await s.one(2)).can, (await s.desk()).projects[0].can], [[], ["ask", "unpause", "connect"]]);
+  assert.deepEqual([(await s.one(2)).can, (await s.desk()).projects[0].can], [[], ["ask", "later", "unpause", "connect"]]);
   for (const [path, body] of [["order/drop", { order: "#2", digest: (await s.one(2)).digest }], ["pause", { paused: true }]]) assert.match((await s.post(path, body)).error, /^This SIA is too old for that/);
   assert.equal((await s.post("pause", { paused: false })).status, 200, "every SIA knows `sia unpause`");
   assert.deepEqual([s.ran(), s.calls().filter((a) => a[0] === "order").length], [[["unpause"]], 1]);
@@ -165,18 +165,8 @@ test("an Order whose text cannot be written for SIA did not reach it, and the pa
   assert.deepEqual(readdirSync(s.state).filter((f) => f.startsWith("order-")), [], "and SIA has the text now, so the file is gone");
 });
 
-test("the switch is off: the page approves nothing, and what is asked for waits for a yes", async () => {
+test("a yes approves with the person's note, and what is asked for is approved as it was filed, or waits for a yes", async () => {
   const s = await boot();
-  assert.deepEqual([(await s.one(4)).can, (await s.desk()).projects[0].can], [["dismiss"], ["ask", "pause", "unpause", "connect"]]);
-  assert.deepEqual(await s.click("approve", 4), { status: 409, error: "This page does not approve Orders. Nothing was sent." });
-  assert.deepEqual(await s.post("waiting/order", { ...ORDER, approve: true }), { status: 409, error: "This page does not approve Orders. Nothing was filed." });
-  assert.deepEqual(s.ran(), []);
-  assert.equal((await s.post("waiting/order", ORDER)).order, "#7");
-  assert.equal((await s.one(7)).state, "suggested");
-});
-
-test("the switch is on: a yes approves with the person's note, and what is asked for is approved as it was filed", async () => {
-  const s = await boot({ mayApprove: true });
   assert.deepEqual([(await s.one(4)).can, (await s.desk()).projects[0].can], [["accept", "dismiss"], ["ask", "later", "pause", "unpause", "connect"]]);
   assert.equal((await s.click("approve", 4, { note: "Only on phones." })).status, 200);
   assert.equal((await s.one(4)).state, "queued");
@@ -189,10 +179,12 @@ test("the switch is on: a yes approves with the person's note, and what is asked
   const half = await s.post("waiting/order", { ...ORDER, approve: true });
   assert.deepEqual(half, { status: 502, order: "#8", error: "It is filed as #8, and it waits for a yes: SIA did not start it. Order #8 has no \"Done when\"." });
   assert.equal((await s.one(8)).state, "suggested");
+  assert.equal((await s.post("waiting/order", ORDER)).order, "#9");
+  assert.deepEqual([(await s.one(9)).state, s.ran().at(-1)[0]], ["suggested", "order"], "kept for later, it asks SIA for no yes");
 });
 
 test("an older SIA approves, but knows no note: it is refused, so that no words are lost", async () => {
-  const s = await boot({ sia: { oldOrders: true }, mayApprove: true });
+  const s = await boot({ sia: { oldOrders: true } });
   assert.match((await s.click("approve", 4, { note: "Only on phones." })).error, /too old/);
   assert.equal((await s.click("approve", 4)).status, 200);
   assert.deepEqual(s.ran(), [["approve", "4"]]);
@@ -269,7 +261,7 @@ test("the page and the server together: click, undo, click, sent, refused, asked
   p.store.act("first", { project: "my-app", n: 3 });
   assert.deepEqual([p.one(2).state, p.one(3).rank], ["suggested", 1]);
   await p.until((state) => !state.moves.length);
-  assert.deepEqual([s.ran(), p.one(2).state, p.one(2).held !== null, p.one(2).can, p.one(3).rank], [[["order", "hold", "2"], ["order", "first", "3"]], "suggested", true, ["dismiss"], 1]);
+  assert.deepEqual([s.ran(), p.one(2).state, p.one(2).held !== null, p.one(2).can, p.one(3).rank], [[["order", "hold", "2"], ["order", "first", "3"]], "suggested", true, ["accept", "dismiss"], 1]);
 
   p.store.act("dismiss", { project: "my-app", n: 4, text: "Not this year" });
   put(join(s.home, "kernel/state/local-queue.json"), { ...FILES["local-queue.json"], issues: { ...FILES["local-queue.json"].issues, 4: issue(4, { body: "Another text" }) } });
@@ -281,7 +273,7 @@ test("the page and the server together: click, undo, click, sent, refused, asked
 
   p.store.act("ask", { project: "my-app", title: "Print a list", ask: "On paper." });
   await p.until((state) => !state.moves.length);
-  assert.deepEqual([p.one(7).title, p.one(7).state], ["Print a list", "suggested"]);
+  assert.deepEqual([p.one(7).title, p.one(7).state], ["Print a list", "queued"]);
 
   const { undo } = p.store.act("pause", { text: "Holidays" });
   await p.until((state) => !state.moves.length);

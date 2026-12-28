@@ -77,7 +77,7 @@ class DeskTest(InFolder):
 
     def made(self, **how):
         self.issues = Queues({})
-        return Desk(records=Records(self.live), issues=self.issues, orders=Orders(), folders=self.folders, doing=self.doing, may_approve=False, **how)
+        return Desk(records=Records(self.live), issues=self.issues, orders=Orders(), folders=self.folders, doing=self.doing, **how)
 
     def known(self, sia="there"):
         return Known(read_home(self.home), self.sia if sia else None, "sia --home h", None, [], None if sia else {"text": "It lacks SIA."})
@@ -89,7 +89,7 @@ class DeskTest(InFolder):
         parts = self.parts()
         self.assertEqual(list(parts), ["home", "live", "issues:sia", "approvals:sia", "inbox", "pulls", "folders:my-app", "doing"])
         self.assertEqual({name: heard.error for name, heard in parts.items() if heard.error}, {})
-        self.assertEqual((parts["home"].value["able"], parts["home"].value["pause"], parts["home"].value["chooser"]), ({"ask": True, "answer": True, "order": True, "approve": False, "connect": True}, None, False))
+        self.assertEqual((parts["home"].value["able"], parts["home"].value["pause"], parts["home"].value["chooser"]), ({"ask": True, "answer": True, "order": True, "connect": True}, None, False))
         first = told(parts, {})
         self.assertTrue(all({"tag", "at", "value", "error"} == set(part) for part in first.values()))
         self.assertEqual(first["folders:my-app"]["at"], 5500)

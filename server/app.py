@@ -25,7 +25,7 @@ from server.home import read_home, setup_needed
 from server.inbox import OldSia, click_problem, read_inbox
 from server.issues import Issues, order_name, why_unreadable
 from server.leader import leader_args, run_leader
-from server.orders import MAY_APPROVE, Orders
+from server.orders import Orders
 from server.programs import Held, child_env, has_program
 from server.records import Records
 from server.shape import as_json, digest_of, text
@@ -154,12 +154,12 @@ def _failed(e):
 
 
 class App:
-    """`options` are what start_options() gives. `beside`: where a clone of SIA may be (see read_home). `may_approve`, `seconds`, how long one of SIA's
-    commands may take, `hold`, how long a request waits for a try of a project's tests, and `platform` are for tests. `ends` is called when nobody
-    asked for as long as `untilUnused` says."""
+    """`options` are what start_options() gives. `beside`: where a clone of SIA may be (see read_home). `seconds`, how long one of SIA's commands may take,
+    `hold`, how long a request waits for a try of a project's tests, and `platform` are for tests. `ends` is called when nobody asked for as long as
+    `untilUnused` says."""
 
-    def __init__(self, options, *, env, beside=None, may_approve=MAY_APPROVE, seconds=None, hold=HOLD, platform=sys.platform, ends=lambda: None):
-        self._options, self._beside, self._may_approve, self._seconds = options, beside, may_approve, seconds or SECONDS
+    def __init__(self, options, *, env, beside=None, seconds=None, hold=HOLD, platform=sys.platform, ends=lambda: None):
+        self._options, self._beside, self._seconds = options, beside, seconds or SECONDS
         self._home, self._state = options["home"], options["stateDir"]
         self._env = child_env(env, options["proxy"])
         self._leader_dir = os.path.join(self._state, "leader")
@@ -171,10 +171,10 @@ class App:
         self._held = Held()
         self._records = Records(options["liveJson"])
         self._issues = Issues(self._env)
-        self._orders = Orders(self._issues, may_approve)
+        self._orders = Orders(self._issues)
         doing = Doing(self._held)
         self._folders = Folders(self._home, self._env, self._held)
-        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=self._folders, doing=doing, may_approve=may_approve)
+        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=self._folders, doing=doing)
         self._changes = Changes()
         self._chooser = Chooser(self._env, self._held, screen=env, platform=platform)
         self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), self._held, doing.anew, seconds=seconds, hold=hold)
@@ -426,8 +426,6 @@ class App:
         except Refused as e:
             return {"status": e.status, "error": str(e)}
         place, starts = asked["place"], body.get("approve") is True
-        if starts and not self._may_approve:
-            return {"status": 409, "error": "This page does not approve Orders. Nothing was filed."}
         if (place["where"] is None or starts) and known.setup:
             return {"status": 409, "error": f"{known.setup['text']} {known.setup['command']}"}
         digest = digest_of([asked["title"], asked["body"]])

@@ -1,9 +1,9 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
+import { needsYou, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
 import { knowsWork, wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, triedInVain, toBring, workRow, issueRow, cut, fold, lasts, headline, dots, md, byHand, wouldSay, answersTo, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff } from "./parts.js";
-import { kindOf, movesOf, closedFor, advised, together, canFollow, may, brief, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
+import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, isAsked, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, workRow, issueRow, cut, fold, lasts, headline, md, byHand, wouldSay, answersTo, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain } from "./parts.js";
+import { kindOf, movesOf, closedFor, advised, needsLook, together, canFollow, may, brief, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
@@ -29,7 +29,7 @@ export function today(s, ui) {
   if (!hasProject(s) && !s.issues.length && !s.home?.viewOnly) return firstUse(s);
   const needs = needsYou(s), n = news(s), going = working(s), alone = n.decided.length, last = s.settings.lastVisit;
   const all = needs.length > 1 ? button(`Go Through ${needs.length === 2 ? "Both" : `All ${needs.length}`}`, "settle", { kind: canFollow(s) ? "" : "solid", tip: "Decide one after the other", key: "S" }) : "";
-  const { here, there } = together(s), follow = canFollow(s) ? button(`Follow SIA on ${here.length + there.length}…`, "followAsk", { kind: "solid", tip: "See each answer and its reason first", key: "Y" }) : "";
+  const follow = canFollow(s) ? button(`Follow SIA on ${together(s).length}…`, "followAsk", { kind: "solid", tip: "See each answer and its reason first", key: "Y" }) : "";
   const from = ui.first ? "In the last day" : `Since ${when(s, last)}`, older = needs.length && needs.every((i) => i.since !== null && i.since < last) ? ` ${jump("sWaitingforYou", "What waits for you")} is older.` : "";
   const facts = [n.finished.length && jump("sAlsoNew", `${n.finished.length} finished`, "k-done"), n.failed.length && jump(n.failed[0].key, `${n.failed.length} did not work`, "k-failed"), alone && jump("sDecidedbySIAAlone", `${alone} decided by SIA`)].filter(Boolean).join(", ");
   const nothing = ui.first && knowsWork(s) ? "" : `${knowsWork(s) ? "Nothing" : "Not known what is"} new ${lower(from)}.`; // on the first day there is no visit before it to count from
@@ -59,14 +59,14 @@ function waitRow(s, ui, i) {
     ${acts ? `<span class="acts">${acts}</span>` : icon("go", "goto")}</li>`;
 }
 /** Why a person has to look at it themselves: SIA says so, or it wants an answer in words. */
-const whyNoButton = ({ alone }) => (alone ? ownLook(alone) : "It takes no yes or no here.");
+const whyNoButton = (i) => (needsLook(i) ? ownLook(i.advice.alone || "SIA left it to you.") : "It takes no yes or no here.");
 /** One thing that waits, with what SIA would answer: first what is asked, then the answer, of which the row shows all. A text that is longer than its question stands on the issue, and the row says that there is more to read. */
 function advisedRow(s, ui, i) {
-  const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = advice.alone ? null : advised(s, i), away = m?.act === "type", since = small ? age(s, i.since) : ago(s, i.since);
-  const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}${away ? "…" : ""}`, tip: away ? m.tip : m.label }, { row: true }) : "";
+  const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = needsLook(i) ? null : advised(s, i), since = small ? age(s, i.since) : ago(s, i.since);
+  const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}`, tip: m.label }, { row: true }) : "";
   const look = small ? "" : `<a class="btn ${say && "plain"}" href="${link(i)}" aria-label="Look at It: ${esc(i.title)}">Look at It</a>`;
   return `<li class="row wait advised" ${attrs(i)}>${icon(k, `k-${k}`)}
-    <a class="main" href="${link(i)}"><span class="q">${inline(answersTo(i))}</span><span class="says"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(advice)}</small>`}
+    <a class="main" href="${link(i)}"><span class="q">${inline(answersTo(i))}</span><span class="says"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(i)}</small>`}
       <small class="under one"><b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), since, brief(i) ? "" : "more to read"].filter(Boolean).join(", ")}</small></a>
     ${say || look ? `<span class="acts">${say}${look}</span>` : icon("go", "goto")}</li>`;
 }
@@ -327,8 +327,8 @@ function review(s, ui, i, p) {
     side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(s, i)}${testNote(i)}${outNote(i)}`,
     tail: `${changed(ui, i)}${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
-/** What SIA would answer and why, signed. It stands right above what the person can answer. */
-const adviceCard = (s, { advice: a }) => (a ? `<section class="advice signed" data-key="advice"><h2>${wouldSay(a)}</h2><p>${inline(a.why)}</p>${a.alone ? `<p class="note">${ownLook(a.alone)}</p>` : ""}<div class="foot"><span class="name" aria-label="SIA">SIA</span><small>${ago(s, a.at)}</small></div></section>` : "");
+/** What SIA would answer and why, signed. It stands right above what the person can answer. Why SIA left an issue to them stands with the question already. */
+const adviceCard = (s, i) => { const a = i.advice, own = isLeft(i) ? "" : a?.alone; return a ? `<section class="advice signed" data-key="advice"><h2>${wouldSay(a)}</h2><p>${inline(a.why)}</p>${own ? `<p class="note">${ownLook(own)}</p>` : ""}<div class="foot"><span class="name" aria-label="SIA">SIA</span><small>${ago(s, a.at)}</small></div></section>` : ""; };
 /** The choices stand with what they answer, on every width, and the person's own words under them. Those of another question are other buttons and another field, so that no click and no word that was meant for one lands in the next. */
 function choices(s, ui, i, says, send, act) {
   const { main, answers: all } = movesOf(s, i), xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length, saw = esc(sawOf(i));
@@ -351,7 +351,7 @@ const AFTER = "The whole Order after the change";
 const PARTS = { [AFTER]: "The Order After the Change", "SIA's note on that round": "SIA’s Note on That Round", "The whole spec": "The Whole Spec" };
 /** All that an answer depends on stands above the choices: the reason, and then what a yes is for. The whole question stands there where it says more than its first words, the reason and the choices, and with it what of the advice it does not have. */
 function question(s, ui, i, p, said) {
-  const q = i.need, id = i.key, why = reasonOf(i), starts = q.item?.starts;
+  const q = i.need, id = i.key, why = reasonOf(i), { starts } = q;
   const whole = !q.parts.length && saysMore(q) && [q.whole, ...why.split(/\n\s*\n/).filter((x) => !sameText(x, q.whole))].join("\n\n");
   // Above a change the reason is short, because the person decides on what changes.
   const reason = !why || whole ? "" : q.change ? fold(ui, `y${id}`, why, "why", ui.room === "phone" ? 180 : 400, q.marked, 4) : fold(ui, `y${id}`, why, "", OPEN, q.marked);
@@ -359,8 +359,10 @@ function question(s, ui, i, p, said) {
   const parts = q.parts.map((x, k) => after(x) && isCompared(q.change) ? textOf(ui, `w${id}.${k}`, x.text, OPEN, PARTS[AFTER]) : sec(starts && !k ? "What SIA Would Do" : esc(labelOf(PARTS, x.title, x.title ?? "What You Would Accept")), textOf(ui, `w${id}.${k}`, x.text, after(x) ? Infinity : OPEN))).join("");
   return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${reason}${q.change ? changeOf(ui, id, q.change) : ""}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : parts}${starts ? asked(ui, i) : ""}
       ${choices(s, ui, i, "Your answer", "Answer", "answerText")}`,
-    side: `${stoodStill(s, i)}${p.closed && !starts ? atEnd(i, p) : ""}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
+    side: `${starts ? goesOver(s, i) : ""}${stoodStill(s, i)}${p.closed && !starts ? atEnd(i, p) : ""}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
 }
+/** The stations that lie before it, once it begins. */
+const goesOver = (s, i) => { const l = lineOf(s, i), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "); return steps ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""; };
 /** What SIA itself says around a question. */
 const aroundIt = ({ own }) => (own.length ? verdict("write", "", "About Your Answer", own.map((l) => `<p>${inline(l)}</p>`).join("")) : "");
 /** What comes after the last station of one that is in work. */
@@ -387,11 +389,11 @@ function finished(s, ui, i, p) {
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */
 function waitingIdea(s, ui, i, p) {
-  const yes = movesOf(s, i).main, typedYes = yes?.act === "type" ? verdict("question", "closed care", "It waits for your yes", byHand(s, yes)) : ""; // as soon as it has a number
-  const l = lineOf(s, i), way = itsWay(s, i, p), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "), reason = reasonOf(i);
+  const yes = movesOf(s, i).main, typedYes = yes?.act === "type" ? verdict("question", "closed care", "It waits for your yes", byHand(s, yes)) : "";
+  const way = itsWay(s, i, p), reason = reasonOf(i);
   const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.${waitsForStart(s, i) ? ` ${START_FIRST}` : ""}`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : goesOn(s) ? `Work goes on ${esc(goesOn(s))}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);
-  return { head: `${adviceCard(s, i)}${closedFor(s, i) ? closedCard(s, p) : ""}${typedYes}${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${treeNote(s, i)}${steps && i.state !== "dropped" ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
+  return { head: `${adviceCard(s, i)}${closedFor(s, i) ? closedCard(s, p) : ""}${typedYes}${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${treeNote(s, i)}${i.state !== "dropped" ? goesOver(s, i) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
 }
 
 /** Why the last click there did nothing. It stands where the click was, and the words stay in the field. */

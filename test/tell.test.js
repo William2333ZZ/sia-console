@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "../src/tell.js";
 import { whatWaits } from "../src/work.js";
-import { advice, empty, failed, issue, mayStart, project, question, review, stateOf } from "./page-state.js";
+import { advice, empty, failed, issue, left as leftTo, mayStart, project, question, review, stateOf } from "./page-state.js";
 
 const of = (...issues) => stateOf({ issues });
 /** The issues in the notice after each of these reads, and none where a read brings no notice: [state, whether the person sees the page]. */
@@ -62,8 +62,8 @@ test("it is over when nothing of it waits any more, or the person is back", () =
   assert.deepEqual(whatIsNew(one, of(question(1), question(2)), true).came, [], "what comes while they look is on the page");
   assert.deepEqual(left(whatIsNew(one, of(), false)), []);
   assert.deepEqual(left(whatIsNew(both, of(question(1), question(2)), true)), []);
-  const mixed = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(question(1), failed(4)), false);
-  assert.deepEqual([left(whatIsNew(mixed, without("runs", of()), false)), left(whatIsNew(mixed, without("inbox", of()), false))], [["#4"], ["#1"]], "where it could not be read whether that one still waits, it stays");
+  const mixed = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(question(1), failed(4), leftTo(8)), false);
+  assert.deepEqual([left(whatIsNew(mixed, without("runs", of()), false)), left(whatIsNew(mixed, without("inbox", of()), false))], [["#4", "#8"], ["#1", "#8"]], "where it could not be read whether that one still waits, it stays");
 });
 
 test("what the person saw in another open tab is not told, and what came after that is", () => {

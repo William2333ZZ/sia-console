@@ -41,7 +41,7 @@ def _is_compared(v):
 CHANGE = _some(_is_compared)
 INBOX = {
     "items": list_of({"number": number, "kind": text, "run": text_or_null, "order": text_or_null, "about": text, "text": text, "triage": text, "approval": Maybe(text_or_null), "damaged": Maybe(yes_or_no), "change": Maybe(lambda v: v is None or CHANGE(v))}),
-    "handed_up": list_of({"number": number, "at": text, "by": text, "text": text}),
+    "handed_up": list_of({"number": number, "at": text, "by": text, "text": text, "order": Maybe(text_or_null), "why": Maybe(text)}),
 }
 ADVICE = {"item": lambda n: n is None or number(n), "order": text_or_null, "answer": one_of("yes", "no"), "why": lambda t: text(t) and t.strip() != "", "alone": text, "at": text}
 
@@ -63,7 +63,8 @@ def read_inbox(sia):
     `approval` is what an approval is for, in SIA's own word: "order", "follow_up" and others; None for a question, and from a SIA that does not
     say it. `change` is what a request to change an Order does to its text, as _is_compared() has it; None for the others, and from a SIA that does
     not say it. `damaged` is a record that SIA could not read. It comes before the others, because SIA may take no answer until it is repaired. A SIA
-    that does not say so of its items gives one of them away by the number 0. `advice` is what SIA would answer: [{ item, order, answer, why, alone,
+    that does not say so of its items gives one of them away by the number 0. `handedUp` is as SIA gives it: `order` names the issue that SIA left to
+    the person, with `why`, and an older SIA has neither. `advice` is what SIA would answer: [{ item, order, answer, why, alone,
     at }], as SIA gives it, without what _is_advice() leaves out, and [] from a SIA that gives none. It is in no digest, so a click still counts when
     SIA changes its mind.
     Raises Unread when SIA fails or answers with something else, and OldSia."""

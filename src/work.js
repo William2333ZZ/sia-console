@@ -23,8 +23,10 @@ const HOME = ["server", "settings"], ASKED = ["inbox"], WORK = ["runs", "issues"
 const isRead = (s, ...from) => !s.trouble.some((t) => from.flat().includes(t.what));
 /** Whether all that waits for the person is known. Where one of these could not be read, an empty list is not "nothing". */
 export const knowsWaits = (s) => s.asOf !== null && !s.home?.viewOnly && isRead(s, HOME, ASKED, WORK);
+/** SIA left it to the person whether this begins. It waits for them, and what they do with it is what they do with a suggestion. */
+export const isLeft = (i) => Boolean(i.need?.starts) && !i.need.item;
 /** Whether this one would be among what waits if it waited still. */
-export const wouldShow = (s, i) => isRead(s, HOME, i.need.item ? ASKED : WORK);
+export const wouldShow = (s, i) => isRead(s, HOME, i.need.item || isLeft(i) ? ASKED : [], i.need.item ? [] : WORK);
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
@@ -37,7 +39,7 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
  * What of an issue a move is about, as the person saw it: the question that waits, the try that failed or was finished, or else the text of
  * its Order. When this is another one by now, the move is not for it, whatever the number says.
  */
-export const sawOf = (i) => i.need?.item?.digest ?? (i.need ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
+export const sawOf = (i) => i.need?.item?.digest ?? (i.need && !isLeft(i) ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
 /** What waits, whatever SIA advises beside it and whatever the issue's text is by now: neither makes another question or another failure of it. */
 export const whatWaits = (i) => (i.need.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.partWay].join(" "));
 /** The issue that a move is about. A question keeps its answer when SIA files it under another name. */
@@ -155,12 +157,12 @@ const drop = to("dropped");
  * no entry any more. `m.was` is the issue as the person saw it when they clicked.
  */
 const EFFECTS = {
-  answer: [(i, m) => i.need?.item?.digest === m.body.digest, (i, m) => (i.key.startsWith("item:") ? null : !m.was.need.item.starts ? atWork(i, m) : m.url.endsWith("/accept") ? inLine(i, m) : drop(i, m))],
-  accept: [(i, m) => i.state === "suggested" || standsStill(i, m), goesOn],
+  answer: [(i, m) => i.need?.item?.digest === m.body.digest, (i, m) => (i.key.startsWith("item:") ? null : !m.was.need.starts ? atWork(i, m) : m.url.endsWith("/accept") ? inLine(i, m) : drop(i, m))],
+  accept: [(i, m) => i.state === "suggested" || isLeft(i) || standsStill(i, m), goesOn],
   retry: [(i) => i.state === "needs", goesOn],
   dismiss: [(i) => !["done", "dropped"].includes(i.state), drop],
   drop: [(i) => !["done", "dropped"].includes(i.state), drop],
-  hold: [(i) => ["queued", "working"].includes(i.state), (i, m) => to("suggested", { held: m.at })(i, m)],
+  hold: [(i) => ["queued", "working"].includes(i.state) || isLeft(i), (i, m) => to("suggested", { held: m.at })(i, m)],
   restore: [(i) => i.state === "dropped", to("suggested")],
   first: [(i, m) => i.state === "queued" && i.first === m.was.first, (i, m) => ({ ...i, first: m.at })],
 };

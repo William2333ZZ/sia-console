@@ -44,8 +44,9 @@ function ofWork(run, items) {
  *   onHold    the person said that SIA leaves it alone until they say so (`sia order hold`)
  *   run       its newest Run: { state, carriesOn, kernelChange, justEnded }; null when it had none, undefined when that is not known
  *   items     the open inbox items about it: [{ n, kind }]; null when it is not known whether there are any
+ *   left      SIA did not say yes or no to it, and left that to the person; null when that is not known
  */
-export function standing({ open, closedAs, labels, seen, approval, held, onHold, run, items }) {
+export function standing({ open, closedAs, labels, seen, approval, held, onHold, run, items, left }) {
   if (items?.length) return says("needs-you", items[0].kind, items.map((it) => it.n));
   const work = run ? ofWork(run, items) : null;
   if (open && onHold && (run?.state === "stopped" || (!work && approval !== "approved"))) return says("on-hold");
@@ -60,6 +61,8 @@ export function standing({ open, closedAs, labels, seen, approval, held, onHold,
   if (approval === "approved") return held ? says("held", held.why, held.on) : says("up-next");
   if (labels.includes(FAILED) || run?.state === "failed") return says("failed");
   if (approval === "locked" && labels.includes(SPEC)) return says("held", "spec");
+  if (left === null) return says("not-known", "left");
+  if (left) return says("needs-you", "left");
   if (labels.includes(UNSORTED) && !labels.some((l) => SORTED.includes(l))) return says("unsorted");
   return says("not-approved");
 }
@@ -105,9 +108,10 @@ function projectOf(issue, approval, queue) {
  *   approvals  { items, closing, error }: SIA's approvals by number, and the numbers that it still has to close on GitHub
  *   runs       runsByOrder()
  *   inbox      the open items, or null when they are not known
+ *   left       the names of the Orders that SIA left to the person, or null when they are not known
  *   live       live.json, or null
  */
-export function projectIssues({ queue, list, approvals, runs, inbox, live }) {
+export function projectIssues({ queue, list, approvals, runs, inbox, left = [], live }) {
   const describe = (issue) => {
     const order = orderName(queue, issue.number);
     const approval = approvals.items && Object.hasOwn(approvals.items, issue.number) ? approvals.items[issue.number] : null;
@@ -124,6 +128,7 @@ export function projectIssues({ queue, list, approvals, runs, inbox, live }) {
       run: run && { state: run.state, carriesOn: run.carries_on, kernelChange: isKernelChange(run), justEnded: approvals.closing.includes(issue.number) || ms(list.at) < ms(run.ended) + SETTLE_MS },
       // An item that does not name its Run may be about any of them
       items: about?.length || inbox?.every((it) => it.run !== null) ? about : null,
+      left: left && left.includes(order),
     });
     const { blockedBy, open, closedAs, ...said } = issue;
     return {

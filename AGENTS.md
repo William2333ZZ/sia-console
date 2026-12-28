@@ -72,10 +72,10 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 6. **"Give It a Goal…"** and **"Change the Goal…"**, on the page of a project: `sia project goal`, with the words that the person wrote.
 7. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
-- **The console never approves an Order**: `MAY_APPROVE` in `server/orders.py` is off, and only the owner's yes turns it
-  on. Where it takes a yes, the page shows the command to type. The page has to be right with the switch on too. The console
-  changes the Kernel's config only by connecting a project that the person named, by giving it the goal that they wrote, and by
-  taking one off that they clicked on. It never changes limits, credentials or a repository's visibility.
+- **Only the person's own click or key approves an Order**, and only the text that the page showed them. The last yes to a change
+  of SIA's own Kernel is not given here: the page shows the command to type. The console changes the Kernel's config only by
+  connecting a project that the person named, by giving it the goal that they wrote, and by taking one off that they clicked on.
+  It never changes limits, credentials or a repository's visibility.
 - The inbox comes from `sia inbox --json` (`server/inbox.py`); never parse printed text.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
   leader escaped, inside `<context>`.
@@ -113,8 +113,8 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 - Everything can be done with the keyboard alone. A key does the same as its button, a held key does nothing twice, and the
   focus is kept or handed on when a click removes what had it (`src/morph.js`).
 - A click or a key counts only for what the button did half a second ago, and the second click of a double click for nothing.
-  What changes by itself is watched in `src/main.js`. In a test, `click()` is a click of somebody who saw the button, and
-  `holdClock()` and `goOn()` are for the half second.
+  After a decision no issue takes one for as long. What changes by itself is watched in `src/main.js`. In a test, `click()` is
+  a click of somebody who saw the button, and `holdClock()` and `goOn()` are for the half second.
 - Nothing goes over the edge at 1440, 1024, 768 and 375 px.
 - English throughout, short, in the person's words: issue, project, Line, station, "up next", "needs you". SIA's own words, such
   as Order, Run, Seat and Kernel, stay in the code and in texts that SIA wrote. A test checks that there is no Chinese.

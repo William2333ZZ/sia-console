@@ -22,6 +22,19 @@ test("needs you: a question, an approval, a change to the Kernel, and a Run that
   assert.equal(stands({ approval: "approved", run: { state: "stopped", carriesOn: false } }), "needs-you stopped");
 });
 
+test("needs you: SIA left the yes to the person, until there is a yes, a no or a try", () => {
+  assert.deepEqual([stands({ left: true }), stands({ left: true, labels: ["needs-triage"] })], ["needs-you left", "needs-you left"]);
+  assert.equal(stands({ left: true, items: [{ n: 15, kind: "approval" }] }), "needs-you approval 15");
+  assert.deepEqual([stands({ left: true, approval: "approved" }), stands({ left: true, onHold: true }), stands({ left: true, open: false, closedAs: "not_planned" }), stands({ left: true, run: over("failed") }), stands({ left: true, approval: null })],
+    ["up-next", "on-hold", "closed not_planned", "failed", "not-known approvals"]);
+});
+
+test("whether SIA left it to the person is not known without the inbox, and matters only as long as nobody decided", () => {
+  assert.deepEqual([stands({ left: null }), stands({ left: null, labels: ["needs-triage"] })], ["not-known left", "not-known left"]);
+  assert.deepEqual([stands({ left: null, approval: "approved" }), stands({ left: null, onHold: true }), stands({ left: null, run: over("failed") }), stands({ left: null, approval: "approved", run: running })],
+    ["up-next", "on-hold", "failed", "in-progress"]);
+});
+
 test("in progress: at work, and standing still for a while without needing anybody", () => {
   assert.equal(stands({ approval: "approved", run: running }), "in-progress");
   assert.equal(stands({ approval: "approved", run: waiting }), "in-progress answered");

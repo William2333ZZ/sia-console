@@ -34,10 +34,10 @@ function sidebar(s, ui) {
 const DID = { answer: "Your answer", accept: "Your yes", retry: "Your yes", dismiss: "Your no", drop: "Your no", hold: "Your stop", restore: "Your change", first: "Your change", ask: "What you asked for", pause: "The pause", unpause: "The end of the pause" };
 /** What a person did and SIA did not get, or nobody knows. It stands on every page until they try again or put it away. */
 function moveBanner(s, ui, m) {
-  const i = issueOf(s, m), about = i ? ` on <a href="${link(i)}">${inline(nameOf(i))}</a>` : m.title ? `, “${inline(m.title)}”,` : "", failed = m.phase === "failed";
+  const i = issueOf(s, m), title = m.title && (m.made ? `<a href="${link({ key: m.made })}">${inline(m.title)}</a>` : inline(m.title)), about = i ? ` on <a href="${link(i)}">${inline(nameOf(i))}</a>` : title ? `, “${title}”,` : "", failed = m.phase === "failed";
   const again = m.name === "ask" || !m.was || (standsFor(i, m) && i.can.includes(m.name)), wrote = again || (m.wrote && ui.drafts[sawOf(m.was)]) ? "" : m.body?.text ?? m.body?.reason; // where they stand in a field, they are not said here
-  const acts = failed ? `<span class="acts">${again ? button(m.name === "ask" ? "Open It Again…" : "Try Again", "again", { data: `data-m="${m.id}"` }) : ""}${button("Put Away", "forget", { kind: "plain", data: `data-m="${m.id}"` })}</span>` : "";
-  return one(`m${m.id}`, failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${!failed ? "may not have reached SIA" : m.unknown ? "is not in SIA’s records" : "did not reach SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts);
+  const acts = failed ? `<span class="acts">${again && !m.filed ? button(m.name === "ask" ? "Open It Again…" : "Try Again", "again", { data: `data-m="${m.id}"` }) : ""}${button("Put Away", "forget", { kind: "plain", data: `data-m="${m.id}"` })}</span>` : "";
+  return one(`m${m.id}`, failed ? "failed" : "question", `<b>${DID[m.name]}${about} ${!failed ? "may not have reached SIA" : m.unknown ? "is not in SIA’s records" : m.filed ? "did not start" : "did not reach SIA"}.</b> ${esc(m.why)}${failed && wrote ? ` It said: “${inline(wrote)}”` : ""}`, acts);
 }
 /** Whether the person's words to it have a place on its page. */
 const takesWords = (s, i) => movesOf(s, i).answers.some((m) => ["reply", "refuse"].includes(m.act));

@@ -79,12 +79,13 @@ const one = (s, key) => s.issues.find((i) => i.key === key);
 const pick = (o, ...names) => Object.fromEntries(names.map((n) => [n, o[n]]));
 
 test("what each move makes of an issue, until SIA's records show it", () => {
-  const item = (takes, starts = false) => ({ need: { kind: "question", item: { n: 14, digest: "d", takes, starts } }, step: 1 });
+  const item = (takes, starts = false) => ({ need: { kind: "question", starts, item: { n: 14, digest: "d", takes } }, step: 1 }), left = { need: { kind: "question", starts: true, item: null } };
   const cases = [
     ["accept", issue(1, "suggested"), "queued"], ["accept", issue(1, "suggested", { held: 5, partWay: 3 }), "working"],
     ["retry", issue(1, "needs", { need: { kind: "failed" } }), "queued"], ["retry", issue(1, "needs", { need: { kind: "failed" }, partWay: 3 }), "working"],
     ["dismiss", issue(1, "suggested"), "dropped"], ["drop", issue(1, "working"), "dropped"], ["drop", issue(1, "needs", { need: { kind: "failed" } }), "dropped"],
     ["hold", issue(1, "queued"), "suggested"], ["hold", issue(1, "working"), "suggested"], ["restore", issue(1, "dropped"), "suggested"], ["first", issue(1, "queued"), "queued"],
+    ["accept", issue(1, "needs", left), "queued"], ["dismiss", issue(1, "needs", left), "dropped"], ["hold", issue(1, "needs", left), "suggested"],
     ["answer", issue(1, "needs", item(["answer"])), "working"], ["answer", issue(1, "needs", item(["accept", "reject"], true)), "queued", "/api/waiting/accept"], ["answer", issue(1, "needs", item(["accept", "reject"], true)), "dropped", "/api/waiting/reject"], ["answer", issue(1, "needs", item(["accept", "reject"])), "working", "/api/waiting/accept"],
   ];
   for (const [name, before, state, url = ""] of cases) {
@@ -119,7 +120,7 @@ test("the line after a move: to the front, out of it, and into it", () => {
 });
 
 test("a question that belongs to no issue is gone once it is answered", () => {
-  const alone = issue(null, "needs", { key: "item:16", label: "", need: { kind: "question", item: { n: 16, digest: "d", takes: ["answer"], starts: false } } });
+  const alone = issue(null, "needs", { key: "item:16", label: "", need: { kind: "question", starts: false, item: { n: 16, digest: "d", takes: ["answer"] } } });
   assert.deepEqual(after(stateOf([alone]), [move("answer", "item:16", { body: { digest: "d" }, was: alone })]).issues, []);
 });
 

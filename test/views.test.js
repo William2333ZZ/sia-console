@@ -10,7 +10,7 @@ import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
 import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -405,7 +405,7 @@ test("where the folder of a project is gone, its page says so with the button to
 
 test("a project that was taken off keeps its issues under its name, and nothing is offered there that cannot work", () => {
   const off = project("my-app", { connected: false, closed: { since: null, repo: null, why: null, settledBy: "" }, lines: [], target: null, check: null, can: [] });
-  const s = stateOf({ issues: [suggested(1), done(2), suggested(3, { project: "sia" }), mayStart(4)], projects: [project("sia"), off] }), says = (hash) => at(s, hash).says;
+  const s = stateOf({ issues: [suggested(1, { can: ["dismiss"] }), done(2), suggested(3, { project: "sia" }), mayStart(4)], projects: [project("sia"), off] }), says = (hash) => at(s, hash).says;
   for (const hash of ["#/p/my-app", "#/i/#1", "#/i/#4"]) {
     assert.match(says(hash), /my-app is not connected any more SIA starts nothing for it\. .* Connect a Project…/);
     assert.doesNotMatch(says(hash), /approve \d|Do It|Start it|Type this|Take It Off|Change the Command/);
@@ -796,10 +796,10 @@ test("a row asks first, and then says what SIA would answer and why", () => {
   assert.match(row(7).says, /^Try it again\? Title 7 SIA would say yes\. .* Did not work · my-app, [^,]* ago Say Yes Look at It$/);
   assert.match(row(1).html, /<button[^>]*data-do="follow" aria-label="Say Yes: Title 1"[^>]*>/);
   assert.match(row(1).html, /<a class="btn plain" href="#\/i\/%231" aria-label="Look at It: Title 1">/);
-  assert.deepEqual([1, 2, 3, 4, 7].map((n) => row(n).does), [{ follow: "Say Yes" }, { follow: "Say No" }, { type: "Say Yes…" }, { follow: "Say No" }, { follow: "Say Yes" }], "a yes that the page may not give shows its command");
+  assert.deepEqual([1, 2, 3, 4, 7].map((n) => row(n).does), [{ follow: "Say Yes" }, { follow: "Say No" }, { follow: "Say Yes" }, { follow: "Say No" }, { follow: "Say Yes" }]);
   assert.deepEqual(row(1, "phone").does, { follow: "Say Yes" }, "on a phone the row itself opens it");
   assert.match(row(9).says, /^Ready to judge /, "what has no advice is as it was");
-  assert.match(at(s, "#/next").says, /Title 8 SIA would say no\. SIA says no to this for a plain reason Do It… Dismiss/, "a suggestion too");
+  assert.match(at(s, "#/next").says, /Title 8 SIA would say no\. SIA says no to this for a plain reason Do It Dismiss/, "a suggestion too");
 });
 
 test("what SIA wants the person to look at, and what is decided elsewhere, is only opened from its row, and the row says why", () => {
@@ -861,25 +861,15 @@ function sheetOf(s, follow) {
 
 test("the sheet lists each thing with its answer, its reason and a tick, and its button counts those that are ticked", () => {
   const s = stateOf({ issues: ADVISED }), follow = over.toFollow(s), all = sheetOf(s, follow);
-  assert.deepEqual(all.parts, { "SIA Would Say Yes": [["#1", "true"], ["#7", "true"]], "SIA Would Say No": [["#2", "true"], ["#4", "true"]], "SIA Would Say Yes, in Your Terminal": [["#3", null]] });
+  assert.deepEqual(all.parts, { "SIA Would Say Yes": [["#1", "true"], ["#7", "true"], ["#3", "true"]], "SIA Would Say No": [["#2", "true"], ["#4", "true"]] });
   assert.match(all.says, /Say yes\. May SIA start this\? Title 1 SIA says yes to this for a plain reason\. More to read .*Say no\. May SIA start this\? Title 2 SIA says no to this for a plain reason\. More to read .*Say no\. Try it again\? Title 4 SIA says no to this for a plain reason\. /, "a screen reader hears the answer with each tick");
-  assert.match(all.says, /You can undo all of it for a few seconds\. Cancel Follow SIA on 4$/);
-  assert.equal(all.code, "sia --home ~/sia-home approve 3");
+  assert.match(all.says, /You can undo all of it for a few seconds\. Cancel Follow SIA on 5$/);
   follow.off.add("#2");
-  assert.deepEqual([sheetOf(s, follow).parts["SIA Would Say No"], over.picked(s, { follow }).map((i) => i.key).sort()], [[["#2", "false"], ["#4", "true"]], ["#1", "#4", "#7"]]);
-  assert.match(sheetOf(s, follow).says, /Follow SIA on 3$/);
-  for (const n of ["#1", "#4", "#7"]) follow.off.add(n);
+  assert.deepEqual([sheetOf(s, follow).parts["SIA Would Say No"], over.picked(s, { follow }).map((i) => i.key).sort()], [[["#2", "false"], ["#4", "true"]], ["#1", "#3", "#4", "#7"]]);
+  assert.match(sheetOf(s, follow).says, /Follow SIA on 4$/);
+  for (const n of ["#1", "#3", "#4", "#7"]) follow.off.add(n);
   assert.match(sheetOf(s, follow).last, / disabled/, "with no tick there is nothing to send");
   assert.doesNotMatch(all.last, / disabled/);
-});
-
-test("a yes that the page may not give stands apart with one block of commands; when it may, it is like the others", () => {
-  const of = (more) => stateOf({ issues: [failed(3, { ...advice("yes"), ...more }), failed(4, { ...advice("yes"), partWay: 315, ...more }), mayStart(1, advice("yes"))] }), sheet = (s) => sheetOf(s, over.toFollow(s));
-  const off = sheet(of({})), on = sheet(of({ can: ["retry", "drop"] }));
-  assert.deepEqual([off.code.split("\n").sort(), off.html.match(/<code/g).length], [["sia --home ~/sia-home approve 3", "sia --home ~/sia-home resume 315"], 1]);
-  assert.deepEqual(Object.values(off.parts).map((p) => p.length), [1, 2]);
-  assert.match(off.says, /Follow SIA on 1$/, "what goes in a terminal is not in the number that a click sends");
-  assert.deepEqual([Object.keys(on.parts), Object.values(on.parts)[0].length, on.code], [["SIA Would Say Yes"], 3, null]);
 });
 
 test("the sheet keeps to what it showed: nothing new comes in with a tick, and what is another one by now is gone from it", () => {
@@ -896,8 +886,8 @@ test("on its page the advice stands signed right above the choices, and the choi
   const s = stateOf({ issues: ADVISED }), page = (n) => at(s, `#/i/#${n}`);
   assert.match(page(1).says, /SIA would say yes\. SIA says yes to this for a plain reason\. SIA 3 min ago Start it SIA would take this\. Do not start it…/);
   assert.match(page(2).says, /SIA would say no\. .* SIA 3 min ago Start it Do not start it SIA would take this, and its reason goes along\./);
-  assert.match(page(3).says, /SIA would say yes\. .* SIA takes this yes only from a terminal\. .* sia --home ~\/sia-home approve 3 Copy/);
-  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Drop SIA would take this, and its reason goes along\. To try it again all the same, type this in a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 4 Copy/, "following a no stands among the choices");
+  assert.match(page(3).says, /SIA would say yes\. .* SIA 3 min ago Try Again SIA would take this\. Or in your own words/);
+  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Try Again Drop SIA would take this, and its reason goes along\. Or in your own words/, "following a no stands among the choices");
   assert.match(page(5).says, /SIA would say yes\. .* Needs your own look\. It changes who may approve\. SIA 3 min ago Start it SIA would take this\./, "here the person looks, so here a click follows");
   assert.doesNotMatch(page(6).html, /data-do="follow"/);
   assert.match(page(8).says, /SIA would say no\. .* SIA 3 min ago/);
@@ -923,6 +913,50 @@ test("what SIA proposes: its reason comes first, then what a yes is for, then th
   const silent = { ...start(null), from: { ...from, says: null } }, bare = (hash) => at(stateOf({ issues: [silent] }), hash).says;
   assert.match(bare("#/"), /May SIA start this\? SIA chose it as its next work\./, "without a reason the page says how SIA came to it");
   assert.match(bare("#/i/#2"), /May SIA start this\? SIA chose it as its next work\. What SIA Would Do/);
+});
+
+test("an issue that SIA left to the person waits with the others, and its page has the reason, the text, the advice and both answers", () => {
+  const alone = "SIA looked at it before and left it to you: “Two ways are open.”.", ask = "Sort the list by date.", from = { ...FROM_SIA, who: "you" }, yes = left(8, { ask, from, ...advice("yes", { alone }) });
+  const today = (i) => at(stateOf({ issues: [i] }), "#/"), page = (i, more = {}) => at(stateOf({ issues: [i], ...more }), "#/i/#8");
+  assert.match(today(yes).says, /Waiting for You May SIA start this\? Title 8 SIA would say yes\. SIA says yes to this for a plain reason\. Needs your own look\. SIA looked at it before and left it to you: “Two ways are open\.”\. Question · my-app, 8.min ago, more to read Look at It/);
+  assert.match(today(left(8, { ask })).says, /Title 8 May SIA start this\? SIA left it to you\. Its reason: Two ways are open\. Look at It/, "before SIA has an advice on it");
+  const plain = left(8, { ask, ...advice("yes") });
+  assert.match(today(plain).says, /SIA says yes to this for a plain reason\. Needs your own look\. SIA left it to you\. Question .* Look at It/, "SIA's advice does not say so by itself");
+  assert.equal(canFollow(stateOf({ issues: [plain, left(7, advice("no"))] })), false);
+  for (const i of [yes, plain, left(8, { ask }), left(8, { ask: "" })]) {
+    assert.doesNotMatch(today(i).html, /data-do="(?:accept|dismiss|follow)"/, "its text has to be read first");
+    const menu = over.POPS.context(stateOf({ issues: [i] }), uiOf(), { id: "#8", whole: true });
+    assert.doesNotMatch(menu, /data-do="(?:accept|dismiss|follow)"/, "and so by a key or from the menu");
+    assert.match(menu, /data-do="hold"/);
+  }
+  assert.match(today(left(8, { ask, begun: min(600) })).says, /Question my-app, 8.min ago Title 8 May SIA start this\?/, "one that was begun before goes by its title too");
+  const { says, html, phone } = page(yes);
+  assert.match(says, /Title 8 May SIA start this\? SIA left it to you\. Its reason: Two ways are open\. What You Asked For Sort the list by date\. SIA would say yes\. .* Start it SIA would take this\. Do not start it/);
+  assert.equal(says.split("Two ways are open.").length, 2, "the reason stands there once");
+  assert.match(says, /Goes over Default Line/);
+  assert.match(html, /<button[^>]* class="choice "[^>]* data-do="follow"[^>]*><b>Start it<\/b>/);
+  assert.match(html, /<button[^>]* class="choice no"[^>]* data-do="dismiss"[^>]*><b>Do not start it<\/b>/);
+  assert.doesNotMatch(html, />Do It<|>Dismiss<|<textarea/, "each answer stands there once, and it takes no words");
+  assert.match(phone, /Start it SIA would take this\. Do not start it/);
+  for (const words of [says, phone]) assert.doesNotMatch(words, /Do It|Dismiss|SIA takes no answer/);
+  assert.match(over.POPS.context(stateOf({ issues: [yes] }), uiOf("#/i/#8"), { id: "#8", whole: false }), /Keep for Later/);
+  const no = page(left(8, { ask, ...advice("no", { alone }) })).html;
+  assert.match(no, /data-do="accept"[^>]*><b>Start it<\/b>[\s\S]*data-do="follow"[^>]*><b>Do not start it<\/b><small>SIA would take this, and its reason goes along/);
+  const shutNow = page(yes, { projects: [project("my-app", { closed: { since: null, repo: "me/my-app", why: "It is public.", settledBy: "" } })] });
+  assert.doesNotMatch(shutNow.html, /<b>Start it/, "a yes would do nothing now");
+  assert.match(shutNow.html, /<b>Do not start it/);
+});
+
+test("a suggestion is started from its row, but not while SIA may have left it to the person", () => {
+  const maybe = "What waits for you could not be read. SIA may have left this one to you.", row = (i) => at(stateOf({ issues: [i] }), "#/p/my-app"), takes = /data-do="(?:accept|dismiss|follow)"/;
+  assert.match(row(suggested(3)).html, takes);
+  for (const i of [suggested(3, { unsure: maybe }), suggested(3, { unsure: maybe, ...advice("yes") })]) {
+    const { html, says } = row(i);
+    assert.doesNotMatch(html, takes);
+    assert.match(says, /Title 3 What waits for you could not be read\. SIA may have left this one to you Look at It/);
+    assert.doesNotMatch(over.POPS.context(stateOf({ issues: [i] }), uiOf(), { id: "#3", whole: false }), takes);
+    assert.match(at(stateOf({ issues: [i] }), "#/i/#3").html, takes, "on its own page all of it is on the screen");
+  }
 });
 
 test("the copy for SIA's programs stands folded under the text, and nobody's reading time counts it", () => {
@@ -1490,16 +1524,11 @@ test("a change to SIA itself is decided in a terminal, and one button shows the 
   assert.match(sound(over.POPS.type(s, uiOf(), { id: "#3" })), /<code>sia --home ~\/sia-home kernel-pending<\/code>/);
 });
 
-test("with the page's yes switched off the command stands there; with it on, the button", () => {
-  const off = stateOf({ issues: [suggested(8), failed(4)] }), on = stateOf({ issues: [suggested(8, { can: ["accept", "dismiss"] }), failed(4, { can: ["retry", "drop"] })] });
-  assert.ok(button(at(off, "#/i/#8").html, "Do It…"));
-  assert.match(over.POPS.type(off, uiOf(), { id: "#8" }), /<code>sia --home ~\/sia-home approve 8<\/code>/);
-  assert.match(at(off, "#/i/#8").says, /It waits for your yes SIA takes this yes only from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 8 Copy/, "all of it, on its own page");
-  assert.doesNotMatch(at(on, "#/i/#8").says, /your yes|terminal/);
-  assert.doesNotMatch(at(stateOf({ issues: [suggested(8, { move: { phase: "sending" } })] }), "#/i/#8").says, /your yes/, "SIA does not have it yet");
-  assert.match(at(off, "#/i/#4").says, /SIA takes this yes only from a terminal\. The page shows it a few seconds later\. sia --home ~\/sia-home approve 4 Copy/, "in sight, not behind a button");
-  assert.match(button(at(on, "#/i/#8").html, "Do It"), /data-do="accept"/);
-  assert.match(at(on, "#/i/#4").says, /Try Again Or in your own words Try This/);
+test("a yes to a suggestion and another try take one click", () => {
+  const s = stateOf({ issues: [suggested(8), failed(4)] }), page = (n) => at(s, `#/i/#${n}`);
+  assert.match(button(page(8).html, "Do It"), /data-do="accept"/);
+  assert.match(page(4).says, /Try Again Or in your own words Try This/);
+  for (const n of [4, 8]) assert.doesNotMatch(page(n).says, /terminal/);
 });
 
 test("a Run that stands part-way is stopped, and goes on without words or by its command", () => {
@@ -1520,20 +1549,15 @@ test("while SIA does not run, a Run that stands part-way asks for the start, and
     assert.doesNotMatch(says, /terminal|resume 315|Go On/);
     assert.match(at(still(i, { viewOnly: "It belongs to somebody else." }), "#/i/#4").says, /resume 315/, "here nothing starts it");
   }
-  const over = at(still(failed(4, { can: ["drop"] })), "#/i/#4").says;
-  assert.match(over, /approve 4 Copy/, "one that ended is tried again whether SIA runs or not");
-  assert.doesNotMatch(over, /Start SIA first/);
+  const ended = at(still(failed(4)), "#/i/#4").says;
+  assert.match(ended, /Try Again/, "one that ended is tried again whether SIA runs or not");
+  assert.doesNotMatch(ended, /Start SIA first/);
 });
 
 test("what is just so says so, and never asks to wait a moment", () => {
   const s = stateOf({ issues: [question(1, { options: [], item: null }, { can: [], since: stateOf().now - 5000 })] });
   assert.match(at(s, "#/i/#1").says, /waits for under a minute/);
   assert.match(at(s, "#/").says, /just now/);
-});
-
-test("an Order in the queue of its own project is typed with quotes, as the shell wants it", () => {
-  const i = suggested(8, { key: "my-app#4", label: "my-app#4", n: 4 });
-  assert.match(over.POPS.type(stateOf({ issues: [i] }), uiOf(), { id: "my-app#4" }), /approve &#39;my-app#4&#39;<\/code>/);
 });
 
 test("why SIA proposes something stands under its title, and is not said again below", () => {
@@ -1799,16 +1823,16 @@ test("a project of which SIA takes no issues: since when, why, the command to co
 });
 
 test("nothing of such a project offers what SIA would refuse, and what stood there leads to the reason", () => {
-  const issues = [suggested(8, advice("yes")), failed(4, advice("yes")), failed(5, { ...advice("no"), partWay: 315 }), mayStart(2, advice("yes")), mayStart(3)];
+  const asOf = (closed) => [suggested(8, { ...advice("yes"), ...(closed && { can: ["dismiss"] }) }), failed(4, { ...advice("yes"), ...(closed && { can: ["drop"] }) }), failed(5, { ...advice("no"), partWay: 315, can: ["drop"] }), mayStart(2, advice("yes")), mayStart(3)], issues = asOf(null);
   /** What each click there does, on the pages, in the menus and in the finder: "answer Start it". */
   const offers = (s) => { const html = [...["#/", "#/p/my-app", "#/next", ...issues.map((i) => `#/i/${i.key}`)].map((h) => at(s, h).html), ...issues.flatMap((i) => [over.POPS.menu(s, uiOf(), { id: i.key }), over.POPS.context(s, uiOf(), { id: i.key, whole: true }), over.finder(s, uiOf("#/", { here: i.key }))])].join("");
-    return ["Do It…", "Try Again…", "Go On…", "Say Yes", "Say Yes…", "Start it"].filter((label) => html.includes(`>${label}<`) || html.includes(`>${label}</b>`)); };
-  assert.deepEqual(offers(shut(null, issues)), ["Do It…", "Try Again…", "Go On…", "Say Yes", "Say Yes…", "Start it"]);
+    return ["Do It", "Try Again", "Go On…", "Say Yes", "Start it"].filter((label) => html.includes(`>${label}<`) || html.includes(`>${label}</b>`)); };
+  assert.deepEqual(offers(shut(null, issues)), ["Do It", "Try Again", "Go On…", "Say Yes", "Start it"]);
   for (const closed of [PUBLIC, SILENT]) {
-    const s = shut(closed, issues), rows = at(s, "#/p/my-app").html;
+    const s = shut(closed, asOf(closed)), rows = at(s, "#/p/my-app").html;
     assert.deepEqual(offers(s), []);
     assert.doesNotMatch(issues.map((i) => at(s, `#/i/${i.key}`).says).join(" "), /approve|resume|takes no answer to this here/);
-    assert.deepEqual([sheetOf(s, over.toFollow(s)).code, over.POPS.type(s, uiOf(), { id: "#8" })], [null, ""], "nor for several at once");
+    assert.deepEqual([over.picked(s, { follow: over.toFollow(s) }).map((i) => i.key), over.POPS.type(s, uiOf(), { id: "#5" })], [["#5"], ""], "nor for several at once, but for a no");
     assert.match(button(rows, "Why Not Now"), /<a class="btn" href="#\/i\/%238" aria-label="Why Not Now: Title 8">/);
     assert.match(waitOf(s, "#4").says, / SIA would say yes\. .* SIA takes no issues for my-app now\. .* Look at It$/);
     assert.match(at(s, "#/i/#3").says, /Do not start it…/, "a no is taken as ever");
@@ -1873,14 +1897,6 @@ test("a wish that repeats an open issue names it, the closest one, and two words
   assert.equal(says("Put the whole bill onto one page"), "The bill is on one page");
   assert.equal(says("A new page tells what the shop is, and its total number of visitors last month"), null, "it shares “total”, “last” and “month” with the third");
   assert.equal(says("Print the address label"), null, "that one is done, and the other is about another project");
-});
-
-test("where asking starts nothing, the sheet says that it waits for a yes and where the command for it stands", () => {
-  const says = (can) => words(over.ask(stateOf({ projects: [project("my-app", { can })] }), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
-  assert.match(says(["ask"]), /Nothing starts yet: it waits among the suggestions for your yes\. You say yes in a terminal, and its own page has the command for that\. .*Send$/);
-  assert.doesNotMatch(says(["ask"]), /approve/, "its number is not known before it is sent, and a wrong one is a yes to something else");
-  assert.match(says(["ask", "later"]), /Keep for Later Start$/);
-  assert.doesNotMatch(says(["ask", "later"]), /terminal/);
 });
 
 test("the leader: offered only where it is there; its draft and its question are in the sheet", () => {

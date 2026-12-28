@@ -1,6 +1,6 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { needsYou, knowsWaits, draft, onceMore, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
+import { needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, request } from "./leader.js";
 import { door } from "./key.js";
@@ -162,13 +162,14 @@ function hold() {
 const READ_AFTER = 500, isNew = (at) => performance.now() - at < READ_AFTER;
 /** What a person reads before they decide on an issue: where it stands, what it asks, and what SIA would answer. */
 const asks = (i) => `${i.state} ${sawOf(i)} ${i.advice ? shown(i) : ""}`;
-/** Each issue on the page with what it asks, and since when. Another view of a question shows more, so there it counts anew. What is no question counts anew once it changes by itself. */
+/** Each issue on the page with what it asks, and since when. Another view shows more of it, so there it counts anew. */
 let onScreen = new Map();
-const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map((e) => find(s, e.dataset.issue ?? e.dataset.id)).filter(Boolean).map((i) => { const was = onScreen.get(i.key), now = asks(i); return [i.key, was?.asks === now ? was : { asks: now, at: i.need || (was && !acting) ? performance.now() : -Infinity }]; })); };
+const onScreenNow = () => { onScreen = new Map(all("main [data-saw]").map((e) => find(s, e.dataset.issue ?? e.dataset.id)).filter(Boolean).map((i) => { const was = onScreen.get(i.key), now = asks(i); return [i.key, was?.asks === now ? was : { asks: now, at: performance.now() }]; })); };
+/** When the person last decided on an issue. Another one can stand there since, and what was pressed twice was meant for the first. */
 let decidedAt = -Infinity;
 /** When the focus went elsewhere, and when it did so by itself. */
 let changedAt = -Infinity, cameAt = -Infinity;
-const isRead = (i) => { const { at } = onScreen.get(i.key) ?? { at: i.need ? Infinity : -Infinity }; return !isNew(Math.max(at, cameAt, i.need ? decidedAt : -Infinity)); };
+const isRead = (i) => { const { at } = onScreen.get(i.key) ?? { at: i.need ? Infinity : -Infinity }; return !isNew(Math.max(at, cameAt, decidedAt)); };
 /** Each button that came, moved or does something else since a moment ago, by itself: { at, was }. `was` has where one that does the same stood until then. */
 const changed = new WeakMap();
 const buttons = (root) => all("[data-do], a[href^='#']", root).map((e) => { const { tip, keyhint, ...does } = e.dataset; return { e, does: JSON.stringify([e.getAttribute("href"), does, does.saw && e.textContent]), box: e.getBoundingClientRect() }; });
@@ -370,7 +371,7 @@ const told = new Set(); // keys that the person was told once
 function isWaiting(id) { return (ui.undos.find((u) => u.id === id)?.ids ?? [id]).some((x) => moveOf(x)?.phase === "waiting"); }
 const moveOf = (id) => s.moves.find((m) => m.id === id);
 /** Whether SIA has something to take up after a move. A no goes to the Run that asked. Where none did, it ends the thing. */
-const goesToWork = ({ name, was }, { reason }) => ["accept", "retry"].includes(name) || (name === "answer" && (reason === undefined || (was.begun !== null && !was.need.item.starts)));
+const goesToWork = ({ name, was }, { reason }) => ["accept", "retry"].includes(name) || (name === "answer" && (reason === undefined || (was.begun !== null && !was.need.starts)));
 /** When SIA takes that up, where it is not at once. */
 const takenUp = () => { const { stopped, running } = s.settings; return running === false ? "SIA takes this up when it runs." : stopped ? `SIA goes on at ${stopped.until}.` : ""; };
 /** Does several moves that the person made with one click. Each is checked and sent by itself, and one Undo takes back all that were not sent yet. */
@@ -489,6 +490,7 @@ function decide(e, name, { said, wrote, ...more } = {}) {
   const row = mains().findIndex((m) => m.closest("[data-row]").dataset.issue === key), was = mains()[row]?.closest("[data-row]"), had = row >= 0 && (document.activeElement === document.body || !!document.activeElement.closest("[data-row], #pop"));
   const at = { el: ui.pop && anchorOf(ui.pop.anchor) || e, field: key };
   if (!wrote) popShut();
+  if (name === "accept" && i && !inside && (named.get(key) ?? saw) !== saw) return showNew(key, `${nameOf(i)} is not what you read any more. Nothing was sent; read it again.`); // a row does not show that its text is another one
   if (!act(name, { key, saw, ...more }, { said, wrote, at })) return;
   decidedAt = performance.now();
   popShut();
@@ -843,7 +845,7 @@ addEventListener("click", theirs((e) => {
   tipHide();
   if ((el ?? a) && !isMeant(el ?? a, e)) return e.preventDefault();
   if (el && !el.disabled) {
-    if (e.detail === 0 && el.dataset.saw && isNew(changedAt)) return;
+    if (el.dataset.saw && isNew(e.detail ? decidedAt : Math.max(changedAt, decidedAt))) return;
     if (el.tagName === "A") e.preventDefault();
     byMouse = e.detail > 0 && el.dataset.keyhint?.length === 1 ? el.dataset.keyhint : "";
     if (el.matches("[role^=menuitem]")) popShut(true); // a chosen menu item always closes its menu

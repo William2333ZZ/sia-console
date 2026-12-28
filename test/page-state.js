@@ -26,17 +26,19 @@ export const builtOn = (n, ...ns) => ({ ...stuck(n, "a.js"), buildsOn: ns.map((x
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
 export const asSiaAsks = (words, run = "Run 5", about = "#5") => [`Answer this question about ${about}? “${words.split("\n")[0]}”`, `Why you are asked: ${run} cannot go on without your answer.`, `If you answer: ${run} goes on with your words.`,
   `Until you answer: ${run} waits. Waiting uses no time and no plan usage.`, "", "The whole question. The text with a border was written by AI, not by the Kernel.", ...words.split("\n").map((l) => `│ ${l}`)].join("\n");
-const need = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const need = { starts: false, text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 /** What waits, one of each kind. */
-export const question = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(30), can: ["answer", "drop"], ...i, need: { ...need, kind: "question", text: "Which format?", options: ["Text", "JSON"], lean: "Text", why: "Both are easy.", whole: "Which format?\n\nBoth are easy.\n\nChoices:\n- Text\n- JSON", item: { n, digest: `i${n}`, takes: ["answer"], starts: false }, ...more } });
-export const mayStart = (n, i = {}) => question(n, { text: "May SIA start this?", options: ["Start it", "Do not start it"], lean: null, why: "Why you are asked: SIA proposed it.", whole: "Why you are asked: SIA proposed it.", item: { n, digest: `i${n}`, takes: ["accept", "reject"], starts: true } }, { begun: null, ...i });
+export const question = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(30), can: ["answer", "drop"], ...i, need: { ...need, kind: "question", text: "Which format?", options: ["Text", "JSON"], lean: "Text", why: "Both are easy.", whole: "Which format?\n\nBoth are easy.\n\nChoices:\n- Text\n- JSON", item: { n, digest: `i${n}`, takes: ["answer"] }, ...more } });
+export const mayStart = (n, i = {}) => question(n, { starts: true, text: "May SIA start this?", options: ["Start it", "Do not start it"], lean: null, why: "Why you are asked: SIA proposed it.", whole: "Why you are asked: SIA proposed it.", item: { n, digest: `i${n}`, takes: ["accept", "reject"] } }, { begun: null, ...i });
+/** One that SIA left to the person, who says yes or no to the issue itself. */
+export const left = (n, i = {}) => issue(n, "needs", { begun: null, can: ["accept", "dismiss", "hold"], need: { ...need, kind: "question", starts: true, text: "May SIA start this?", options: ["Start it", "Do not start it"], why: "SIA left it to you. Its reason:\n│ Two ways are open.", marked: true }, ...i });
 export const review = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(50), step: 2, can: ["drop"], review: { says: null, rounds: 1 }, result: { says: "The list is sorted by date.", tests: { passed: 12, failed: 0, added: 1 }, try: "Open the list.", care: "", note: "## What changed\nThe list is sorted by date.", notice: null, look: null, link: null }, need: { ...need, kind: "review", text: "SIA left the pull request to you.", pull: { name: "Pull request 7", url: "https://github.com/me/my-app/pull/7" }, ...more }, ...i });
-export const failed = (n, i = {}) => issue(n, "needs", { begun: min(80), step: 1, can: ["drop"], tries: 2, need: { ...need, kind: "failed", text: "The check failed: 3 tests.", tried: ["The first try ran out of time."] }, ...i });
+export const failed = (n, i = {}) => issue(n, "needs", { begun: min(80), step: 1, can: ["retry", "drop"], tries: 2, need: { ...need, kind: "failed", text: "The check failed: 3 tests.", tried: ["The first try ran out of time."] }, ...i });
 /** What SIA would answer to one of them: failed(4, advice("yes")). */
 export const advice = (answer, more = {}) => ({ advice: { answer, why: `SIA says ${answer} to this for a plain reason.`, alone: "", at: min(3), ...more } });
 export const working = (n, i = {}) => issue(n, "working", { begun: min(8), since: min(8), can: ["drop", "hold"], files: [{ path: "src/list.js", kind: "changed", plus: null, minus: null, what: null, diff: null }], log: [{ at: min(8), who: null, text: "Began", kind: "step" }], ...i });
 export const queued = (n, i = {}) => issue(n, "queued", { can: ["drop", "hold", "first"], ...i });
-export const suggested = (n, i = {}) => issue(n, "suggested", { can: ["dismiss"], ...i });
+export const suggested = (n, i = {}) => issue(n, "suggested", { can: ["accept", "dismiss"], ...i });
 export const done = (n, i = {}) => issue(n, "done", { step: 3, doneAt: min(n), begun: min(n + 20), result: review(n).result, review: { says: null, rounds: 1 }, ...i });
 export const dropped = (n, i = {}) => issue(n, "dropped", { can: ["restore"], ...i });
 

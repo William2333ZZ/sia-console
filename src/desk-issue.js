@@ -19,6 +19,7 @@ const STATES = { "needs-you": "needs", "in-progress": "working", done: "done", c
 function guessed({ why }, atWork) {
   if (why === "inbox") return ["needs", "What waits for you could not be read. It has a question of SIA's for you, or your answer already."];
   if (why === "approvals") return ["suggested", "Whether it is approved could not be read."];
+  if (why === "left") return ["suggested", "What waits for you could not be read. SIA may have left this one to you."];
   return atWork ? ["working", "Whether SIA goes on with it by itself is not known."] : ["suggested", "What SIA did for it could not be read. It may be in work, or approved."];
 }
 
@@ -44,7 +45,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { starts: false, text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
@@ -53,11 +54,13 @@ function asksIn({ about, order, n }) {
   return asks && named === order ? asks : about || `Item ${n}`;
 }
 
+const MAY_START = { text: "May SIA start this?", options: ["Start it", "Do not start it"] };
+
 /** An open item of the inbox. A click answers all of it: `whole` is all of its text but for what SIA itself says around it, which is in `own`. `why` keeps every line break. */
 export function askedBy(item) {
   const takes = takesOf(item);
   const starts = STARTS_WORK.includes(item.approval);
-  const need = { ...NO_NEED, kind: "question", whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes, starts } };
+  const need = { ...NO_NEED, kind: "question", starts, whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes } };
   if (!takes.length) return { ...handedUpAs(item), item: need.item };
   const advice = item.triage && `SIA's first opinion:\n${item.triage}`;
   if (item.kind === "question") {
@@ -65,7 +68,7 @@ export function askedBy(item) {
     return { ...need, ...asks, marked: false, why: paragraphs([asks.why, advice]) };
   }
   const asks = requestOf(item);
-  return { ...need, ...asks, change: item.change, marked: item.marked && !asks.own.length, text: starts ? "May SIA start this?" : asksIn(item), options: starts ? ["Start it", "Do not start it"] : ["Accept", "Reject"], why: paragraphs([asks.why, advice]) };
+  return { ...need, ...asks, change: item.change, marked: item.marked && !asks.own.length, text: starts ? MAY_START.text : asksIn(item), options: starts ? MAY_START.options : ["Accept", "Reject"], why: paragraphs([asks.why, advice]) };
 }
 
 /** A matter that SIA handed up to the person, or an item that it could not read. There is nothing to answer it with. */
@@ -73,6 +76,9 @@ export function handedUpAs({ text, marked }) {
   const [first, ...rest] = text.split("\n");
   return { ...NO_NEED, kind: "question", text: first, why: orNull(rest.join("\n").trim()), whole: text, marked: marked === true };
 }
+
+/** Of an issue that SIA left to the person: whether it may start, and why SIA did not say so itself. The reason is an agent's when the keeper gave it. */
+const leftToYou = ({ by, why }) => ({ ...NO_NEED, ...MAY_START, kind: "question", starts: true, why: !why ? "SIA left it to you." : by === "keeper" ? `SIA left it to you. Its reason:\n│ ${why}` : `SIA left it to you. ${why}`, marked: true });
 
 /** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. */
 function askedByRun({ state, why }, run, tried) {
@@ -90,7 +96,7 @@ const MOVES = {
   unsorted: ["accept", "dismiss"], "not-approved": ["accept", "dismiss"], "on-hold": ["accept", "dismiss"],
   "up-next": ["drop", "hold", "first"], held: ["drop", "hold"], spec: ["drop"],
   "in-progress": ["drop", "hold"],
-  "needs-you": ["drop"], stopped: ["retry", "drop"], failed: ["retry", "drop"],
+  "needs-you": ["drop"], left: ["accept", "dismiss", "hold"], stopped: ["retry", "drop"], failed: ["retry", "drop"],
   not_planned: ["restore"],
 };
 
@@ -100,7 +106,7 @@ const notNow = (order) => ["accept", "retry", "first", ...(orderOf(order)?.queue
 /** The moves that this home's SIA can take on it now. Each move on an Order counts only for the text that the page shows, so without a text there is none. */
 function canDo({ order, stands, digest, closed }, need, partWay, able, off) {
   const known = Boolean(digest) && !(closed && stands.state === "needs-you");
-  const starts = partWay === null ? able.approve && known : able.resume;
+  const starts = partWay === null ? able.answer && known : able.resume;
   const ok = { accept: starts, retry: starts };
   return [...(need?.item?.takes.length && able.answer ? ["answer"] : []), ...(MOVES[stands.why] ?? MOVES[stands.state] ?? []).filter((m) => (ok[m] ?? (able.order && known)) && !(off && notNow(order).includes(m)))];
 }
@@ -178,7 +184,7 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copy), "state");
     if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
   }
-  if (need?.item) add(need.asked, "sia", need.text, "question");
+  if (need?.item || need?.starts) add(need.asked, "sia", need.text, "question");
   add(toMs(issue.closed), state === "done" ? "sia" : null, "Closed.", "state");
   return out.sort((a, b) => a.at - b.at);
 }
@@ -186,11 +192,12 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
 const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carries it on by itself." };
 
 /**
- * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined. Of the whole: `runs` by id,
+ * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined, and `left` what the inbox says of an
+ * issue that SIA left to the person. Of the whole: `runs` by id,
  * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`,
  * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, out } of desk(), or null.
  */
-export function issueView({ project, issue, item, runs, lines, facts, look, able, nameOf, off, copy }) {
+export function issueView({ project, issue, item, left, runs, lines, facts, look, able, nameOf, off, copy }) {
   const { stands } = issue;
   const run = runs.get(issue.run?.id) ?? null;
   const [state, unsure] = stateOf(issue, run, item);
@@ -200,8 +207,9 @@ export function issueView({ project, issue, item, runs, lines, facts, look, able
   const tries = facts && issue.order ? Object.values(facts.whose).filter((order) => order === issue.order).length : null;
   const earlier = mine.filter((r) => r !== run);
   const tried = tries !== null && earlier.length === tries - 1 ? earlier.map((r) => r.result) : null; // a page must not show some of them as all
-  const asked = item ? toMs(facts?.asked?.[item.n]) : null;
-  const need = state !== "needs" ? null : item ? askedBy(item) : askedByRun(stands, run, tried);
+  const isLeft = state === "needs" && !item && stands.why === "left";
+  const asked = item ? toMs(facts?.asked?.[item.n]) : isLeft ? toMs(left.at) : null;
+  const need = state !== "needs" ? null : item ? askedBy(item) : isLeft ? leftToYou(left) : askedByRun(stands, run, tried);
   const partWay = partWayOf(stands, issue.run);
 
   const from = originOf(issue, facts?.whose, nameOf);
