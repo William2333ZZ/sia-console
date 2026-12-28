@@ -8,9 +8,9 @@ const ago = (min) => new Date(Date.now() - min * 6e4).toISOString();
 const visits = (...all) => ({ started: ago(all[0][1]), stations: all.map(([station, from, to]) => ({ station, start: ago(from), end: to === undefined ? null : ago(to) })) });
 const inWork = (n, ...all) => run(n, n, "running", { ...visits(...all), ended: null });
 const RUNS = [inWork(2, ["implement", 40, 9], ["review", 9]), inWork(3, ["implement", 12]), inWork(7, ["land", 20, 5]), // between two stations: it stands still by itself
-  // These wait for the person, at the station where 3 is in work
-  run(5, 5, "waiting", visits(["implement", 50, 21], ["wait", 21])), run(6, 6, "failed", visits(["implement", 45, 35])), run(8, 8, "succeeded", visits(["implement", 55, 41], ["land", 41, 40]))];
-const HOME = { issues: [2, 3, 4, 5, 6, 7, 8], runs: RUNS, lines: [line("default", ["my-app"]), line("docs", ["docs"])], config: { projects: { "my-app": { repo: "me/my-app" }, docs: { repo: "me/docs" } } } };
+  // These wait for the person at the station where 3 is in work, more of them than are shown there
+  run(5, 5, "waiting", visits(["implement", 50, 21], ["wait", 21])), ...[6, 9, 10, 11].map((n) => run(n, n, "failed", visits(["implement", 45, 35]))), run(8, 8, "succeeded", visits(["implement", 55, 41], ["land", 41, 40]))];
+const HOME = { issues: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], runs: RUNS, lines: [line("default", ["my-app"]), line("docs", ["docs"])], config: { projects: { "my-app": { repo: "me/my-app" }, docs: { repo: "me/docs" } } } };
 
 /** Whose marks blink now, by the issue or its station, and how far each is in its beat. */
 const BEATS = `document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime === Infinity).map((a) => { const e = a.effect.target, of = e.closest("[data-of], [data-issue], .steps > li"); return { of: of?.dataset.of ?? of?.dataset.issue ?? of?.querySelector("h2, h3").firstChild.data ?? e.outerHTML.slice(0, 80), at: a.effect.getComputedTiming().progress }; })`;

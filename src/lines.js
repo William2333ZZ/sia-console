@@ -84,7 +84,7 @@ const lostOnes = (c, ys) => { const lost = ys.filter((y) => y.k === null); retur
 const byStation = (c, ys, beside = () => false) => [...c.l.steps.entries()].map(([k, x]) => [k, x, ys.filter((y) => y.k === k)]).filter(([, , at]) => at.length)
   .map(([k, x, at]) => `<div class="standing" data-key="at${k}"><h3>${beside(k) ? "Also at" : "At"} ${esc(x.name)}</h3>${pieces(c, at)}</div>`).join("") + lostOnes(c, ys);
 function station(c, x, k, where) {
-  const here = c.floor.here.filter((y) => y.k === k), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, lit = forYou(here);
+  const here = c.floor.here.filter((y) => y.k === k).sort((a, b) => !!roundNow(c.s, b.i) - !!roundNow(c.s, a.i)), forYou = (ys) => ys.filter((y) => y.i.state === "needs").length, lit = forYou(here);
   const key = `at${c.l.id}/${k}`, most = x === ON_LINE ? 12 : 4, all = c.ui.open.has(key) || here.length <= most, rest = all ? [] : here.slice(most - 1), more = forYou(rest);
   const show = rest.length ? `<li class="rest" data-key="rest"><button type="button" class="btn plain small" data-do="open" data-open="${esc(key)}">${more === rest.length ? waits(`${more} more for you`) : `${rest.length} more${more ? `, ${waits(`${more} for you`)}` : ""}`}</button></li>` : "";
   return `<li class="stop ${here.length ? "busy" : ""} ${lit ? "lit" : ""}" ${where} data-key="s${k}"><h3>${esc(x.name)}${lit ? ` ${waits(waitWords(lit))}` : ""}</h3><i class="lamp"></i>${here.length ? pieces(c, here.slice(0, here.length - rest.length), show) : `<span class="sr">Nothing here</span>`}</li>`;
