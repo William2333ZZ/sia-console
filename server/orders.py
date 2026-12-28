@@ -42,12 +42,13 @@ class Orders:
         queue = next((q for q in queues if order_name(q, n) == order), None)
         if queue is None:
             return f"This home has no queue for {order}. Nothing was sent."
+        # The text matters to what is begun. What only stops work must not wait for GitHub
+        stops = action in ("drop", "hold")
         try:
-            shown = self._issues.digest_now(queue, n)
+            shown = self._issues.digest_now(queue, n, patient=not stops)
         except Exception as e:
-            # The text matters to what is begun. What only stops work must not wait for GitHub
             why = str(e) if isinstance(e, Unread) else "the answer is not what it should be"
-            return None if action in ("drop", "hold") else f"{order} could not be read again: {why}. Nothing was sent."
+            return None if stops else f"{order} could not be read again: {why}. Nothing was sent."
         if shown is None:
             return f"{order} is not there any more. Nothing was sent."
         return None if shown == body.get("digest") else f"{order} is not what this page showed. Nothing was sent; read it again."

@@ -125,15 +125,15 @@ test("a question about an issue: the question, why, the choices and what a click
   const s = stateOf({
     issues: [issue(5)], approvals: approve(5),
     live: liveOf({ runs: [run(5, "#5", "waiting", ["implement 11:00 11:20", "wait 11:20"])], desk: { asked: { 14: at("11:21") } } }),
-    inbox: { items: [item(14, { run: "a-0005", order: "#5", text, marked: true, triage: "I would take Monday." })] },
+    inbox: { items: [item(14, { run: "a-0005", order: "#5", text, marked: true, triage: "SIA would say: Monday. Most lists do." })] },
   });
   assert.equal(s.issues.length, 1, "it is not there a second time");
   const one = by(s, "#5");
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
-    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], lean: "Monday", tried: null, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
+    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], tried: null, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
     whole: "Which day starts a week?\n\nSaved lists keep theirs.\n\nChoices:\n- Monday\n- Sunday",
-    why: "Saved lists keep theirs.\n\nSIA's first opinion:\nI would take Monday.",
+    why: "Saved lists keep theirs.\n\nSIA would say: Monday. Most lists do.",
     starts: false, item: { n: 14, digest: "d14", takes: ["answer"] },
   });
   assert.deepEqual(one.log.at(-1), { at: ms("11:21"), who: "sia", text: "Which day starts a week?", kind: "question" });
@@ -141,10 +141,10 @@ test("a question about an issue: the question, why, the choices and what a click
 
 test("may SIA start this: a question with two choices, all of SIA's words, and no guess of what is better", () => {
   const ask = (over) => by(stateOf({ issues: [issue(2)], inbox: { items: [item(15, { kind: "approval", approval: "order", order: "#2", about: "Order #2", text: "SIA wants to start #2.\n\nIt changes one file.", ...over })] } }), "#2");
-  assert.deepEqual(pick(ask().need, "kind", "text", "options", "lean", "why"), { kind: "question", text: "May SIA start this?", options: ["Start it", "Do not start it"], lean: null, why: "SIA wants to start #2.\n\nIt changes one file." });
+  assert.deepEqual(pick(ask().need, "kind", "text", "options", "why"), { kind: "question", text: "May SIA start this?", options: ["Start it", "Do not start it"], why: "SIA wants to start #2.\n\nIt changes one file." });
   assert.deepEqual([ask().need.item.takes, ask().can], [["accept", "reject"], ["answer"]], "in the order of the choices");
   const marked = ask({ marked: true, triage: "Yes, it is small.", text: "Why you are asked: SIA proposed it.\n\nThe whole Order.\n│ ## Why\n│ It is slow.\n│ \n│ ## Deliverable\n│ A list." }).need;
-  assert.deepEqual(pick(marked, "text", "why", "parts", "own", "marked"), { text: "May SIA start this?", why: "It is slow.\n\nSIA's first opinion:\nYes, it is small.", parts: [{ title: "The whole Order", text: "## Deliverable\nA list." }], own: ["Why you are asked: SIA proposed it."], marked: false });
+  assert.deepEqual(pick(marked, "text", "why", "parts", "own", "marked"), { text: "May SIA start this?", why: "It is slow.\n\nYes, it is small.", parts: [{ title: "The whole Order", text: "## Deliverable\nA list." }], own: ["Why you are asked: SIA proposed it."], marked: false });
   const asks = (about, order = "#2") => ask({ approval: "change", about, order }).need.text;
   assert.deepEqual([asks("Change this approved Order? #2 “A list?”"), asks("Approve this Order, split from spec #2? #4 “A list”")], ["Change this approved Order?", "Approve this Order, split from spec #2? #4 “A list”"], "the page names the Order itself, but no other one");
   assert.deepEqual(pick(ask({ approval: "spec", about: "a spec" }).need, "text", "options"), { text: "a spec", options: ["Accept", "Reject"] });

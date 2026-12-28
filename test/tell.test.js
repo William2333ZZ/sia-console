@@ -26,7 +26,7 @@ test("what the person saw, or has before them, is not told", () => {
 });
 
 test("the same thing with another advice is no news, and another question about the same issue is", () => {
-  const asks = question(1), more = { ...asks, ...advice("yes"), need: { ...asks.need, why: "SIA's first opinion:\nText.", item: { ...asks.need.item, digest: "with the opinion" } } };
+  const asks = question(1), more = { ...asks, ...advice("yes"), need: { ...asks.need, why: "SIA would say: Text.", item: { ...asks.need.item, digest: "with the opinion" } } };
   const broke = failed(4), next = { ...asks, need: { ...asks.need, whole: "Which colour?", item: { ...asks.need.item, n: 9 } } };
   assert.deepEqual(told([of()], [of(asks, broke)], [of(more, { ...broke, ...advice("no") })], [of(next, { ...broke, begun: broke.begun + 1 })]), [[], ["#1", "#4"], [], ["#1", "#4"]]);
   assert.deepEqual(told([of(broke)], [of({ ...broke, title: "Another", ask: "Another text.", digest: "another" })]), [[], []], "somebody wrote the issue anew: it is the same failure");

@@ -100,8 +100,8 @@ test("on GitHub the issue is read again before a move, and to stop work does not
   for (let i = 0; i < 200 && !digest; i++) ({ digest } = (await s.one(2)) ?? {});
   put(join(BIN, "gh-script.json"), { repos: { "me/orders": { open: [{ number: 2, body: "Another" }] } } });
   assert.equal((await s.post("order/drop", { order: "#2", digest })).error, "#2 is not what this page showed. Nothing was sent; read it again.");
-  put(join(BIN, "gh-script.json"), { repos: { "me/orders": { error: "HTTP 502: Bad Gateway" } } });
-  assert.equal((await s.post("order/first", { order: "#2", digest })).error, "#2 could not be read again: HTTP 502: Bad Gateway. Nothing was sent.");
+  put(join(BIN, "gh-script.json"), { repos: { "me/orders": { error: "HTTP 401: Bad credentials" } } });
+  assert.equal((await s.post("order/first", { order: "#2", digest })).error, "#2 could not be read again: HTTP 401: Bad credentials. Nothing was sent.");
   assert.deepEqual(s.ran(), []);
   await s.post("order/hold", { order: "#2", digest });
   assert.deepEqual(s.ran(), [["order", "hold", "2"]]);

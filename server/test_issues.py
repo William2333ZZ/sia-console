@@ -1,9 +1,12 @@
 """How often GitHub is asked, by the clock, and what stays when it does not answer. With the fake `gh` it is in test/issues-server.test.js."""
 import os
+from types import SimpleNamespace
+from unittest import mock
 
 from server.for_tests import Hand, InFolder, put
 from server.github import GitHubFailed, fetch_issues, new_issue
 from server.issues import Issues, home_issues, pulls_left
+from server.orders import KNOWS, Orders
 from server.shape import as_json
 from server.source import Unread
 
@@ -22,7 +25,7 @@ class ClockTest(InFolder):
 
     def setUp(self):
         self.now, self.questions, self.asked, self.answers = 1000, Hand(), [], []
-        self.issues = Issues({}, now=lambda: self.now, start=self.questions, fetch=self.fetch, pulls=self.fetch, again=[0, 0, 0])
+        self.issues = Issues({}, now=lambda: self.now, start=self.questions, fetch=self.fetch, pulls=self.fetch, digest=self.fetch, again=[0, 0, 0])
 
     def fetch(self, repo, *what):
         self.asked.append((repo, *what[:-1]))
@@ -79,6 +82,35 @@ class ClockTest(InFolder):
             heard = self.issues.of(OWN)
             self.assertEqual((len(self.asked), (heard.at, heard.error)), (asked, known))
             self.now += 60
+
+    def test_a_press_waits_out_such_a_break_too_and_what_only_stops_work_does_not_wait(self):
+        broke, said_no = GitHubFailed("no route", passes=True), GitHubFailed("no such issue")
+        orders, sia = Orders(self.issues), SimpleNamespace(run=lambda *_: " ".join(KNOWS), kernel=lambda: "k1")
+        unread = "#4 could not be read again: {}. Nothing was sent.".format
+        for action, answers, asked, problem in [("approve", [broke, broke, "D"], 3, None), ("approve", [broke] * 4, 4, unread("no route")), ("approve", [said_no], 1, unread("no such issue")),
+                                                ("drop", [broke], 1, None), ("hold", [broke], 1, None)]:
+            with self.subTest(action=action, answers=answers):
+                self.asked.clear()
+                self.answers = answers
+                self.assertEqual(orders.problem(action, {"order": "#4", "digest": "D"}, sia, [ORDERS]), problem)
+                self.assertEqual(self.asked, [("me/orders", 4)] * asked)
+
+    def test_a_break_in_which_each_try_takes_long_is_waited_out_for_twenty_seconds_and_no_longer(self):
+        for takes, began in ((0, [0, 1, 4, 10]), (3, [0, 4, 10, 19]), (5, [0, 6, 14]), (29, [0])):
+            now, tries = [0], []
+
+            def goes_by(seconds):
+                now[0] += seconds
+
+            def ask(*_):
+                tries.append(now[0])
+                goes_by(takes)
+                raise GitHubFailed("no route", passes=True)
+
+            with self.subTest(takes=takes), mock.patch("server.github.time", SimpleNamespace(sleep=goes_by, monotonic=lambda: now[0])):
+                with self.assertRaisesRegex(GitHubFailed, "no route"):
+                    Issues({}, digest=ask).digest_now(ORDERS, 4)
+                self.assertEqual(tries, began)
 
     def test_something_done_while_a_question_is_under_way_is_asked_for_again_when_the_answer_is_in(self):
         self.look()

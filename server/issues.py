@@ -67,8 +67,8 @@ def pulls_left(live):
 class Issues:
     """Any thread may ask. The rest that it takes is for tests."""
 
-    def __init__(self, env, *, now=time.time, start=in_background, fetch=fetch_issues, pulls=fetch_pulls, again=AGAIN):
-        self._env, self._clock, self._start, self._fetch, self._fetch_pulls, self._again = env, now, start, fetch, pulls, again
+    def __init__(self, env, *, now=time.time, start=in_background, fetch=fetch_issues, pulls=fetch_pulls, digest=fetch_digest, again=AGAIN):
+        self._env, self._clock, self._start, self._fetch, self._fetch_pulls, self._fetch_digest, self._again = env, now, start, fetch, pulls, digest, again
         self._files = FileReader()
         self._repos, self._pulls = {}, {}  # repository -> its Source
         self._approvals = {}  # folder -> (items, closing, what approvals() made of them)
@@ -132,10 +132,10 @@ class Issues:
             known.update({f"https://github.com/{repo}/pull/{n}": told[n] for n in sorted(numbers) if n in told})
         return Heard(known)
 
-    def digest_now(self, queue, n):
+    def digest_now(self, queue, n, *, patient=True):
         """The digest of one issue, read again: None when it is not there. Raises with the reason."""
         if not queue["file"]:
-            return fetch_digest(queue["repo"], n, self._env)
+            return patiently(lambda: self._fetch_digest(queue["repo"], n, self._env), self._again if patient else ())
         return next((i["digest"] for i in self._at_home(queue) if i["number"] == n), None)
 
     def name_of(self, queue, digest):

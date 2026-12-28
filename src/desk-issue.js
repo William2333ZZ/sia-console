@@ -45,7 +45,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { starts: false, text: null, options: [], lean: null, why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
@@ -62,13 +62,12 @@ export function askedBy(item) {
   const starts = STARTS_WORK.includes(item.approval);
   const need = { ...NO_NEED, kind: "question", starts, whole: item.text, marked: item.marked, item: { n: item.n, digest: item.digest, takes } };
   if (!takes.length) return { ...handedUpAs(item), item: need.item };
-  const advice = item.triage && `SIA's first opinion:\n${item.triage}`;
   if (item.kind === "question") {
     const asks = questionOf(item);
-    return { ...need, ...asks, marked: false, why: paragraphs([asks.why, advice]) };
+    return { ...need, ...asks, marked: false, why: paragraphs([asks.why, item.triage]) };
   }
   const asks = requestOf(item);
-  return { ...need, ...asks, change: item.change, marked: item.marked && !asks.own.length, text: starts ? MAY_START.text : asksIn(item), options: starts ? MAY_START.options : ["Accept", "Reject"], why: paragraphs([asks.why, advice]) };
+  return { ...need, ...asks, change: item.change, marked: item.marked && !asks.own.length, text: starts ? MAY_START.text : asksIn(item), options: starts ? MAY_START.options : ["Accept", "Reject"], why: paragraphs([asks.why, item.triage]) };
 }
 
 /** A matter that SIA handed up to the person, or an item that it could not read. There is nothing to answer it with. */
