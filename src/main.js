@@ -7,7 +7,7 @@ import { door } from "./key.js";
 import { stateFrom } from "./state.js";
 import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
 import { morph } from "./morph.js";
-import { esc, link, find, keyOf, short, TRIES_NOW } from "./parts.js";
+import { esc, link, find, keyOf, short, isLive, TRIES_NOW } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -232,6 +232,7 @@ function draw() {
   if (ui.here) { ui.seen.add(ui.here); named.set(ui.here, sawOf(find(s, ui.here))); } else if (r.view !== "i") ui.seen.clear(); // what was looked at on the way through what waits
   if (ui.lock) ui.dialog = ui.pop = null;
   const keep = holdFocus();
+  root.toggleAttribute("data-live", isLive(s));
   morph($("app"), ui.lock ? locked(ui.lock) : shell(s, ui), moved ? {} : { moving: true, hold: () => { const still = hold(), seen = watch($("app")); return () => { still(); seen(); }; } });
   const n = ui.lock ? 0 : needsYou(s).length;
   document.title = `${n ? `(${n}) ` : ""}${document.querySelector("h1")?.textContent ?? "Today"} · SIA`;

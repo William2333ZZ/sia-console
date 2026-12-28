@@ -126,6 +126,9 @@ main:has(> .banner) { padding-top: 0; }
 .tabs.top a { display: flex; align-items: center; gap: var(--s-xs); min-height: 1.75rem; padding: 0 var(--s-md); border-radius: var(--r-full); position: relative; }
 .tabs.top a::before { content: ""; position: absolute; inset: -.375rem 0; }
 .tabs.top a[aria-current] { background: var(--knob); font-weight: 500; box-shadow: 0 1px 3px var(--veil); }
+.sidebar nav .goes { flex: none; }
+:is(.sidebar, .tabs) .goes { position: relative; }
+:is(.sidebar, .tabs) .goes::after { inset: 0 -.625rem 0 auto; width: .5rem; background: var(--ink); } /* right after the word, like a cursor */
 /* A bar that floats over the work grows only a little with the text, or it would cover what it leads to. */
 .low-bar { position: sticky; z-index: 3; bottom: max(var(--s-lg), env(safe-area-inset-bottom)); margin: 0 min(var(--s-lg), 16px) max(var(--s-lg), env(safe-area-inset-bottom)); --z-icon: min(1.25rem, 24px); --t-tiny: 500 min(.8125rem, 14px)/1.35 var(--sans); display: flex; justify-content: space-between; gap: var(--s-sm); }
 .low-bar > * { background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--r-full); box-shadow: var(--float), inset 0 0 0 1px var(--hairline); }

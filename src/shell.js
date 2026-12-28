@@ -1,7 +1,8 @@
 // The window around a view: a sidebar and a toolbar, or a tab bar where there is less room. Above the view stands what is true of all of SIA:
 // that it is paused, what could not be read, and what of the person's own did not arrive. Pure functions from the state to HTML.
-import { needsYou, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
-import { esc, inline, link, find, project, connected, chooseFolder, hasFolderCard, plain, icon, tool, button, typed, sentence, ownField, many, when, isLive } from "./parts.js";
+import { needsYou, working, queued, nameOf, issueOf, sawOf, standsFor } from "./work.js";
+import { esc, inline, link, find, project, connected, chooseFolder, hasFolderCard, plain, icon, tool, button, typed, sentence, ownField, many, when } from "./parts.js";
+import { roundNow } from "./floor.js";
 import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
@@ -24,8 +25,13 @@ export function nameAt(s, hash) {
 const PLACES = [["#/", "Today", "today", ""], ["#/projects", "Projects", "projects", "projects"], ["#/next", "Up Next", "next", "next"], ["#/lines", "Lines", "lines", "lines"]];
 const isHere = ({ view }, v) => view === v || (v === "projects" && view === "p") || (v === "lines" && view === "line");
 const badge = (n, says) => (n ? `<b class="badge" aria-label="${n} ${says}">${n}</b>` : "");
+/** The word of a place. "Lines" has a mark of work: a view can have its own far below the edge, and the navigation is always in sight. */
+function word(s, label) {
+  const all = label === "Lines" ? working(s) : [];
+  return `<span ${all.some((i) => roundNow(s, i)) ? `class="goes"` : ""}>${label}${all.length ? `<span class="sr">, ${all.length} in work</span>` : ""}</span>`;
+}
 function sidebar(s, ui) {
-  const r = ui.route, row = (hash, label, sym, on, end = "") => `<a href="${hash}" ${on ? `aria-current="page"` : ""}>${icon(sym)}<span>${label}</span>${end}</a>`;
+  const r = ui.route, row = (hash, label, sym, on, end = "") => `<a href="${hash}" ${on ? `aria-current="page"` : ""}>${icon(sym)}${word(s, label)}${end}</a>`;
   return `<aside class="sidebar" id="sidebar" data-scroll aria-label="Sidebar"><button type="button" class="brand" data-do="app" data-anchor="app" aria-haspopup="menu" aria-label="SIA, menu"><span class="name">SIA</span>${icon("pick")}</button>
     <nav aria-label="Main">${row("#/", "Today", "today", r.view === "", badge(needsYou(s).length, "wait for you"))}${row("#/next", "Up Next", "next", r.view === "next", queued(s).length ? `<small>${queued(s).length}</small>` : "")}${row("#/lines", "Lines", "lines", isHere(r, "lines"))}</nav>
     <nav aria-label="Projects"><h2>Projects</h2>${row("#/projects", "All Projects", "projects", r.view === "projects")}${connected(s).map((p) => `<a data-key="${esc(p.id)}" class="sub" href="#/p/${esc(p.id)}" ${r.view === "p" && r.a === p.id ? `aria-current="page"` : ""}><span>${esc(p.name)}</span>${badge(needsYou(s, p.id).length, "wait for you")}</a>`).join("")}</nav></aside>`;
@@ -86,7 +92,7 @@ export function banners(s, ui) {
 
 export function shell(s, ui) {
   const v = viewOf(s, ui), has = s.projects.length > 0 && !(v.own && ui.route.view !== "i"), { room, route: r } = ui, mac = room === "mac", w = needsYou(s).length, asks = mayAny(s, "ask");
-  const tabs = (kind) => `<nav class="tabs ${kind}" aria-label="Main">${PLACES.map(([hash, label, sym, x]) => `<a href="${hash}" ${isHere(r, x) ? `aria-current="page"` : ""}>${kind === "low" ? icon(sym) : ""}<span>${label}</span>${x === "" ? badge(w, "wait for you") : ""}</a>`).join("")}</nav>`;
+  const tabs = (kind) => `<nav class="tabs ${kind}" aria-label="Main">${PLACES.map(([hash, label, sym, x]) => `<a href="${hash}" ${isHere(r, x) ? `aria-current="page"` : ""}>${kind === "low" ? icon(sym) : ""}${word(s, label)}${x === "" ? badge(w, "wait for you") : ""}</a>`).join("")}</nav>`;
   const toggle = has && room !== "phone" ? tool("sidebar", "side", ui.side ? "Hide Sidebar" : "Show Sidebar", { key: "⌃⌘S", kind: "plain" }) : "";
   const [backName, backHash] = (v.back && (ui.behind ?? v.back)) || [], backTo = v.back ? `<button type="button" class="btn tool plain" data-do="back0" data-go="${esc(backHash)}" aria-label="Back to ${esc(backName)}" data-tip="Back to ${esc(backName)}" data-keyhint="Esc">${icon("back")}</button>` : "";
   const name = !v.own && mac ? `<div class="title"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<small>${v.sub}</small>` : ""}</div>` : v.own || room === "phone" ? `<span class="barname" aria-hidden="true">${esc(v.title)}</span>` : "";
@@ -96,7 +102,7 @@ export function shell(s, ui) {
   ${has && room !== "phone" && ui.side ? `${mac ? "" : `<div class="veil" data-do="side"></div>`}${sidebar(s, ui)}` : ""}
   <div class="window ${!has ? "alone" : mac && ui.side ? "beside" : ""}" data-key="window">
     <header class="toolbar"><div class="lead">${toggle}${backTo}${name}</div>${room === "pad" && has && r.view !== "i" ? tabs("top") : ""}<div class="tools">${v.tools ?? ""}${reach}</div></header>
-    <main id="main" data-view="${esc(r.view || "today")}" ${isLive(s) ? "data-live" : ""}>${!mac && !v.own ? `<header class="big" data-key="big"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<p>${v.sub}</p>` : ""}</header>` : ""}${banners(s, ui)}${ui.notice?.inside ? notice(ui.notice) : ""}${v.body}</main>
+    <main id="main" data-view="${esc(r.view || "today")}">${!mac && !v.own ? `<header class="big" data-key="big"><h1 tabindex="-1">${esc(v.title)}</h1>${v.sub ? `<p>${v.sub}</p>` : ""}</header>` : ""}${banners(s, ui)}${ui.notice?.inside ? notice(ui.notice) : ""}${v.body}</main>
   </div>
   ${room !== "phone" || !has ? "" : v.bottom ? `<div class="actions" role="group" aria-label="Your answer">${v.bottom}</div>` : r.view === "i" ? "" : `<div class="low-bar">${tabs("low")}<button type="button" class="btn tool search" data-do="find" aria-label="Find">${icon("find")}</button></div>`}`;
 }
