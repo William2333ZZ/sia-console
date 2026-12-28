@@ -30,6 +30,15 @@ async function orders(p, many = 1) {
 test("words and answers in a browser", { skip: !CHROME && "there is no Chrome here", concurrency: 5, timeout: 110_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
+  it("a row shows the title of a question and what it asks, and on its page a bold word in a choice stays in its line", async () => {
+    const p = await open({ sia: { items: [{ ...QUESTION, text: asSiaAsks("# The word for nothing\n\nShall it say **Nothing** or **None**?\n\nChoices:\n- The word **Nothing**, as people say it\n- None") }] } });
+    await p.sees("The word for nothing Shall it say Nothing or None?");
+    await p.evaluate(`location.hash = "#/i/%235"`);
+    await p.until(`document.querySelector(".choice b b")`);
+    const [before, bold] = await p.evaluate(`(() => { const b = document.querySelector(".choice b b"), text = document.createRange(); text.selectNode(b.previousSibling); return [text, b].map((x) => x.getBoundingClientRect()).map((r) => ({ top: r.top, right: r.right, left: r.left })); })()`);
+    assert.ok(Math.abs(before.top - bold.top) < 2 && bold.left >= before.right - 1, JSON.stringify([before, bold]));
+  });
+
   it("Try Again never sends an old answer to a new question; the answer stands with what became of it", async () => {
     const p = await open({ sia: { items: [QUESTION], refuse: { answer: "Not now." } } });
     await p.click("text=Monday");

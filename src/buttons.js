@@ -39,9 +39,9 @@ const orFollow = (i, answer, m) => (following(i) && i.advice.answer === answer ?
 const MOVES = {
   // Some questions take only a yes or a no, and a no wants its reason. The record says so in `takes`.
   question: (i) => {
-    const { options, lean, item, starts } = i.need, takes = item?.takes ?? [], no = (k) => k === 1 && takes.includes("reject");
+    const { options, item, starts } = i.need, takes = item?.takes ?? [], no = (k) => k === 1 && takes.includes("reject");
     if (isLeft(i)) return { answers: [orFollow(i, "yes", move("accept", options[0], "1", { tip: "Put it in line", starts })), orFollow(i, "no", move("dismiss", options[1], "2", { tip: "SIA does not suggest it again", no: true }))], more: [later()] };
-    const choices = options.map((o, k) => orFollow(i, k ? "no" : "yes", move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, lean: o === lean, no: no(k), starts: !k && starts, tip: o === lean ? "SIA would take this" : "" })));
+    const choices = options.map((o, k) => orFollow(i, k ? "no" : "yes", move(no(k) ? "refuse" : "answer", no(k) ? `${o}…` : o, String(k + 1), { text: o, no: no(k), starts: !k && starts })));
     const own = choices[1]?.act === "follow" ? [move("refuse", "Say No With Your Own Reason…", "r", { text: options[1] })] : [];
     return { answers: [...choices, ...(takes.includes("answer") ? [move("reply", options.length ? "In Your Own Words…" : "Answer…", "r", { tip: "Write your own answer" })] : [])], more: [...own, drop] };
   },
@@ -108,7 +108,7 @@ const bare = (x) => String(x ?? "").replace(/[\s│>]+/g, "");
 /** Whether one text says no more than another. */
 export const sameText = (a, b) => bare(b).includes(bare(a));
 /** Whether the whole text of a question says more than its parts, which a page shows by themselves. */
-export const saysMore = ({ whole, text, why, options }) => { const shown = ["Choices:", text, why, ...options].join(""); return (whole ?? "").split("\n").some((l) => !sameText(l.replace(/^[│\s]*-\s+/, ""), shown)); };
+export const saysMore = ({ whole, text, why, options }) => { const shown = ["Choices:", text, why, ...options].join(""); return (whole ?? "").split("\n").some((l) => !sameText(l.replace(/^[│\s]*(?:-|#+)\s+/, ""), shown)); };
 
 /** An answer can stand in a row only when the row shows all that it depends on: the question and its reason, each in about two lines, and what a yes would start. */
 export const brief = (i) => !saysMore(i.need) && !(i.need.starts && i.ask && !sameText(i.ask, i.need.why)) && [i.need.text, i.need.why].every((t) => !t || (t.length <= 160 && !/\n\s*\n/.test(t)));

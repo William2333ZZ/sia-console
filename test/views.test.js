@@ -65,7 +65,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const s = stateOf({
     here: { "#5": news({ going: [step("searches", 2, bad), step("runs", 1, bad)], last: ["reads", "changes", "runs", "waits", "searches"].map((does) => step(does, 3, bad)), todo: [{ text: bad, state: "now" }] }) },
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
-    issues: [question(1, { text: bad, why: bad, options: [bad, "B"], lean: bad, whole: bad, marked: true }, i), mayStart(2, { ...i, ...advice("yes", { why: bad }) }), mayStart(12, { ...i, ...advice("no", { why: bad }) }), mayStart(13, { ...i, ...advice("yes", { why: bad, alone: bad }) }), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, ...advice("yes", { why: bad }), need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, { ...i, ...advice("no", { why: bad }) }), done(10, i), dropped(11, i)],
+    issues: [question(1, { text: bad, why: bad, options: [bad, "B"], whole: bad, marked: true }, i), mayStart(2, { ...i, ...advice("yes", { why: bad }) }), mayStart(12, { ...i, ...advice("no", { why: bad }) }), mayStart(13, { ...i, ...advice("yes", { why: bad, alone: bad }) }), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, ...advice("yes", { why: bad }), need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, { ...i, ...advice("no", { why: bad }) }), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
@@ -973,7 +973,7 @@ test("the copy for SIA's programs stands folded under the text, and nobody's rea
 const AFTER = `## Deliverable\n${"It makes the list faster. ".repeat(200)}`;
 const EXAMPLES = JSON.parse(readFileSync(new URL("./change-examples.json", import.meta.url), "utf8"));
 /** The page of a request to change an Order, with what SIA says of the change. */
-const changing = (change, more = {}, ui = {}) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], lean: null, whole: `Names repeat.\n\n${AFTER}`, parts: [{ title: "The whole Order after the change", text: AFTER }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, change, ...more })] }), "#/i/#1", ui);
+const changing = (change, more = {}, ui = {}) => at(stateOf({ issues: [question(1, { text: "Change this approved Order?", why: "Names repeat.", options: ["Accept", "Reject"], whole: `Names repeat.\n\n${AFTER}`, parts: [{ title: "The whole Order after the change", text: AFTER }], item: { n: 1, digest: "i1", takes: ["accept", "reject"], starts: false }, change, ...more })] }), "#/i/#1", ui);
 /** One comparison. A line is a text that stays, or its pieces as [how, text]; `far` are the numbers of those that may fold. */
 const lined = (lines, far = []) => [{ of: "approved", says: [], lines: lines.map((x, k) => ({ far: far.includes(k), pieces: (typeof x === "string" ? [["stays", x]] : x).map(([how, text]) => ({ how, text })) })) }];
 /** The words from the title of the change to the choices. */
@@ -1493,9 +1493,9 @@ test("no agent, no reviewer and no program stands in a text, but the programs on
 
 // ---------- an issue ----------
 
-test("a question: its choices in full, the one SIA would take, and own words only where SIA takes them", () => {
+test("a question: its choices in full, and own words only where SIA takes them", () => {
   const page = at(stateOf(), "#/i/#1");
-  assert.match(page.says, /Which format\? Both are easy\. Text SIA would take this\. JSON Or in your own words Answer/);
+  assert.match(page.says, /Which format\? Both are easy\. Text JSON Or in your own words Answer/);
   const yesNo = at(stateOf(), "#/i/#2");
   assert.match(yesNo.html, /data-do="refuse"[^>]*><b>Do not start it…/);
   assert.doesNotMatch(yesNo.html, /id="own"/);
@@ -1617,7 +1617,7 @@ test("only an issue that is in work and moves has news of its station", () => {
 });
 
 test("very long texts fold or step down, and are never cut where somebody decides", () => {
-  const long = `${"Everybody who has many entries waits for the list. ".repeat(60)}The end.`, i = question(1, { text: long, options: [long, "No"], lean: null, why: long, whole: `${long}\n${long}` }, { title: long, ask: long });
+  const long = `${"Everybody who has many entries waits for the list. ".repeat(60)}The end.`, i = question(1, { text: long, options: [long, "No"], why: long, whole: `${long}\n${long}` }, { title: long, ask: long });
   const { html, says } = at(stateOf({ issues: [i] }), "#/i/#1");
   assert.match(html, /<h1 tabindex="-1" class="long">/);
   assert.equal(says.match(/The end\./g).length >= 4, true, "all of each text is on the page, folded or not");
@@ -1665,16 +1665,24 @@ test("everything that a question says stands above its choices", () => {
   assert.match(marked.rest, /About Your Answer Why you are asked: Run 712 cannot go on without your answer\. If you answer: .* Until you answer: Run 712 waits\. Waiting uses no time and no plan usage\./);
   assert.doesNotMatch(marked.head + marked.rest, /written by AI|Answer this question/, "the page has the title and the question already");
   const row = (triage) => words(at(stateOf({ issues: [question(1, fromSia({ triage, text: text.replace(/│ The old files are deleted\.\n│ \n/, "") }))] }), "#/").html.split('class="row wait')[1].split("</li>")[0]);
-  assert.match(row(""), /Which format\? Both are easy\. SIA would take “Text”\. Text JSON$/, "a short one is answered in its row");
+  assert.match(row(""), /Which format\? Both are easy\. Text JSON$/, "a short one is answered in its row");
   assert.match(row("I would take Text.\n\nJSON cannot be undone."), /Look at It$/);
   const plainer = above({ why: "Both are easy.\n\nThe old files are deleted.", whole: "Which format?\n\nBoth are easy.\n\nThe old files are deleted.\n\nChoices:\n- Text\n- JSON" });
   assert.match(plainer.head, /Both are easy\. The old files are deleted\./);
   assert.doesNotMatch(plainer.rest, /Both are easy/, "it is not there twice");
-  assert.match(plainer.rest, /Text SIA would take this\. JSON/);
+  assert.match(plainer.rest, /^.{0,200}Text JSON/);
   assert.match(above({ whole: "Which format?\n\nBoth are easy.\n\nThis deletes the old files:\n\nChoices:\n- Text\n- JSON" }).head, /This deletes the old files:/, "a line that ends like a heading says something too");
   assert.match(above({}, { ask: "The text of the Order." }).rest, /The text of the Order\./);
   const start = at(stateOf({ issues: [mayStart(2, { ask: `Why you are asked: SIA proposed it.${" Because it is slow.".repeat(12)} It deletes the old list.` })] }), "#/i/#2").html;
   assert.match(words(start.split('<div class="choices"')[0]), /What SIA Proposed .* It deletes the old list\./, "a yes starts all of it");
+});
+
+test("a question with a title has it as its headline, and nothing of the question is lost or stands there twice", () => {
+  const said = '# Which word for nothing\n\nThe issue leaves one thing to you:\n\n- When a list is empty, shall it say **"Nothing"** or **"None"**?\n\nIt goes into the guide.\n\nChoices:\n- **"Nothing"**, as people say it\n- The word "None"';
+  const { html } = at(stateOf({ issues: [question(1, askedBy({ n: 1, kind: "question", approval: null, marked: true, damaged: false, digest: "i1", triage: "", text: asSiaAsks(said) }))] }), "#/i/#1");
+  const page = words(html.split("About Your Answer")[0]), places = said.split(/\n+/).filter((l) => l !== "Choices:").map((l) => plain(l)).map((x) => { assert.equal(page.split(x).length, 2, `once: ${x}`); return page.indexOf(x); });
+  assert.deepEqual(places, places.toSorted((x, y) => x - y), "as it was written");
+  assert.doesNotMatch(words(html), /The Whole Question/);
 });
 
 test("a text of about twenty lines stands whole above the choices, a longer one is folded with Read All above them", () => {

@@ -33,10 +33,13 @@ function choicesIn(lines) {
   return options.length ? { options, before: lines.slice(0, at), after: lines.slice(end) } : null;
 }
 
-/** The question itself, the first paragraph or only its first question, and what stands after it. */
+/** Without a title that only says that it is a question, which the page says itself. */
+const untitled = (lines) => { const at = lines.findIndex((l) => l.trim()); return /^#+\s+questions?\s*[:.]?\s*$/i.test(lines[at]) ? lines.slice(at + 1) : lines; };
+
+/** How a question begins, and what stands after that. It begins with its title, or else with its first paragraph or only the first question in it. */
 function split(lines) {
-  let from = lines.findIndex((l) => l.trim() && !HEADING.test(l));
-  if (from < 0) from = 0;
+  const from = Math.max(0, lines.findIndex((l) => l.trim())), title = HEADING.exec(lines[from]);
+  if (title) return [title[1].trim(), joined(lines.slice(from + 1))];
   const ends = lines.findIndex((l, i) => i > from && (!l.trim() || l.startsWith("Why: "))); // the second is how SIA's picking writes one
   const first = joined(lines.slice(from, ends < 0 ? undefined : ends));
   const rest = ends < 0 ? "" : joined(lines.slice(ends));
@@ -45,15 +48,14 @@ function split(lines) {
 }
 
 /**
- * A question of the inbox: { text, why, options, lean, whole, own }. `lean` is what the agent would take, the first of its choices, and
- * `whole` is all of its words. Without an agent's words in it, the text is SIA's first line. A question that gives no choices has none:
- * options is []. `own` is what SIA itself says around it, line by line.
+ * A question of the inbox: { text, why, options, whole, own }. `whole` is all of the agent's words. Without any in it, the text is SIA's
+ * first line. A question that gives no choices has none: options is []. Which one the agent would take is not known, unless its words say
+ * so. `own` is what SIA itself says around it, line by line.
  */
 export function questionOf(item) {
-  const { said, own } = voicesIn(item);
-  const choices = choicesIn(said);
+  const voices = voicesIn(item), said = untitled(voices.said), choices = choicesIn(said);
   const [text, why] = split(choices?.before ?? said);
-  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], lean: choices?.options[0] ?? null, whole: joined(said), own };
+  return { text: text || `Item ${item.n}`, why: orNull(joined([why, "", ...(choices?.after ?? [])])), options: choices?.options ?? [], whole: joined(said), own: voices.own };
 }
 
 const SAYS_MARKED = /\s*The text with a border [^│]*$/;

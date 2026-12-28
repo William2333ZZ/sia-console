@@ -6,13 +6,12 @@ import { asSiaAsks } from "./page-state.js";
 
 const asked = (words, more = {}) => ({ n: 7, kind: "question", marked: true, text: asSiaAsks(words), ...more });
 
-test("a question in its form: the question, what decides it, the choices with the agent's own first, and what SIA says around it", () => {
+test("a question in its form: the question, what decides it, the choices, and what SIA says around it", () => {
   const words = "Should a week start on Monday, or on the day somebody opens the list?\n\nSaved lists keep their first day, so this is hard to change later.\n\nChoices:\n- Monday\n- The day it is opened";
   assert.deepEqual(questionOf(asked(words)), {
     text: "Should a week start on Monday, or on the day somebody opens the list?",
     why: "Saved lists keep their first day, so this is hard to change later.",
     options: ["Monday", "The day it is opened"],
-    lean: "Monday",
     whole: words,
     own: ["Why you are asked: Run 5 cannot go on without your answer.", "If you answer: Run 5 goes on with your words.", "Until you answer: Run 5 waits. Waiting uses no time and no plan usage."],
   });
@@ -26,7 +25,7 @@ test("what decides it keeps its lines, a long choice is one choice, and words af
 test("choices are never read out of other words", () => {
   for (const words of ["Which one?\n\n- Monday\n- Sunday", "Which one?\n\nThe choices: Monday, Sunday", "Which one?\n\nChoices: Monday or Sunday", "Which one?\n\nChoices:\nMonday", "Which one?\n\nChoices:"]) {
     const got = questionOf(asked(words));
-    assert.deepEqual([got.text, got.options, got.lean], ["Which one?", [], null], words);
+    assert.deepEqual([got.text, got.options], ["Which one?", []], words);
     assert.equal(`${got.text}\n\n${got.why}`, words, "all of it is there");
   }
 });
@@ -38,16 +37,26 @@ test("the way SIA's picking writes a question, a heading before it, and only a q
   assert.deepEqual(of("Say how\nto go on."), ["Say how\nto go on.", null]);
 });
 
+test("a question begins with its title, all else stays in its order, and a title that only says Question is left out", () => {
+  const of = (words) => { const { text, why, whole } = questionOf(asked(words)); return [text, why, whole]; };
+  const words = "# Which word for nothing\n\nThe issue leaves one thing to you:\n\n- Shall an empty list say **Nothing**, or **None**?\n\nIt goes into the guide.";
+  assert.deepEqual(of(words), ["Which word for nothing", words.slice(words.indexOf("The issue")), words]);
+  assert.deepEqual(of("## Cut it? Or fold it?\nIt has 900 rows."), ["Cut it? Or fold it?", "It has 900 rows.", "## Cut it? Or fold it?\nIt has 900 rows."]);
+  for (const title of ["# Question", "# Questions:", "## QUESTION"]) assert.deepEqual(of(`${title}\n\nWhich one? It has to be one.`), ["Which one?", "It has to be one.", "Which one? It has to be one."], title);
+  assert.deepEqual(of("# Question\n\n## Which one?"), ["Which one?", null, "## Which one?"]);
+  assert.deepEqual(of("The change is done.\n\n## Which file wins?"), ["The change is done.", "## Which file wins?", "The change is done.\n\n## Which file wins?"], "a heading further down is no title");
+});
+
 test("SIA's texts by station and the ones from before are read alike", () => {
   const SAYS = "│ Which one?\n│\n│ Choices:\n│ - This\n│ - That", item = (why, border) => ({ n: 7, kind: "question", marked: true, text: `Answer this question? Which one?\n\nWhy you are asked: ${why}\n\nThe whole question. ${border}\n${SAYS}` });
   const [now, before] = [item("Run 5 cannot go on without your answer.", "The text with a border was written by AI, not by the Kernel."), item("An agent in Run 5 cannot go on without your answer.", "The text with a border is an agent's words, not the Kernel's.")].map(questionOf);
-  assert.deepEqual(now, { text: "Which one?", why: null, options: ["This", "That"], lean: "This", whole: "Which one?\n\nChoices:\n- This\n- That", own: ["Why you are asked: Run 5 cannot go on without your answer."] });
+  assert.deepEqual(now, { text: "Which one?", why: null, options: ["This", "That"], whole: "Which one?\n\nChoices:\n- This\n- That", own: ["Why you are asked: Run 5 cannot go on without your answer."] });
   assert.deepEqual({ ...before, own: now.own }, now);
 });
 
 test("where SIA did not mark the agent's words, a border proves nothing and all of the text counts", () => {
   const old = questionOf({ n: 3, kind: "question", marked: false, text: "\nBlue or red?\n│ Choices:\n│ - Pay now" });
-  assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], lean: null, whole: "Blue or red?\n│ Choices:\n│ - Pay now", own: [] });
+  assert.deepEqual(old, { text: "Blue or red?", why: "│ Choices:\n│ - Pay now", options: [], whole: "Blue or red?\n│ Choices:\n│ - Pay now", own: [] });
   assert.equal(questionOf({ n: 3, marked: true, text: "" }).text, "Item 3");
 });
 

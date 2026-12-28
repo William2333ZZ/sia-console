@@ -427,7 +427,9 @@ made of it.
 - What the home holds is read again on every ask, and `sia inbox` runs at most every ten seconds. GitHub gets one request for each
   repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
   something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
-  needs no request, as it is in the home.
+  needs no request, as it is in the home. Where the way to GitHub breaks off, the server asks again after 1, 3 and 6 seconds, both for
+  the list and before a move, and no try begins later than 20 seconds after the first. What only stops work, `drop` and `hold`, asks
+  once, and is done also without an answer.
 - Who comes back to the page's window was in a terminal perhaps, and did what the page named. So the page says `back` with its next
   request. The server then asks what this computer knows without a rest, and waits up to three seconds for what `sia status --json` says.
 - What became of the pull requests that SIA left to the person is asked in the same way, with one request for each repository that has
@@ -558,7 +560,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "need": {                           // only when it needs the person
       "kind": "question",               // question | review (a finished change) | failed
       "text": "…", "why": "…",
-      "options": ["…"], "lean": "…",    // lean: what SIA would take
+      "options": ["…"],
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
       "change": null,                   // of a request to change an Order: [{ of, says, lines }], with the text "approved" and the one
@@ -661,8 +663,10 @@ could not be read, a list without any work is not known and not `[]`.
 
 An agent's texts have parts only where they have the form that SIA asks for (`src/forms.js`). Nothing is read out of other words.
 
-- **A question** in the inbox: the first paragraph, or its first question, is `text`, the rest is `why`. The `- ` lines after a line
-  `Choices:` are the `options`, and the first is `lean`. `why` is what decides it. It stands under the question, not with SIA's pick.
+- **A question** in the inbox: `text` is how it begins, with its title, or else with its first paragraph or the first question in that.
+  `why` is all the rest, in its order. A title that says no more than "Question" is left out. The `- ` lines after a line `Choices:`
+  are the `options`. Where the text asks further down, the page does not look for it: of 146 real questions a search by question marks
+  found a better headline for three and a worse one for five.
 - **A change note**: the first line under `## What changed` is `says`. `tests` comes from the first line under `## What ran`, only
   when it plainly says how many passed. `care` is what stands under `## What did not run`, in SIA's own notes, or under
   `## What was not done`, in those of a project, and `""` when that is nothing. `try` is what stands under `## How to try it`.
