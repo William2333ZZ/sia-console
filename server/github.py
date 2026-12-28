@@ -12,6 +12,7 @@ BROKE = re.compile(r'^\w+ "https://[^"]*": ')  # the way to GitHub broke, and `g
 STUMBLED = re.compile(r"\bHTTP 50[0234]\b")  # GitHub's own servers
 SIGN_IN = "gh auth login"
 AGAIN = (1, 3, 6)  # the waits of SIA's Kernel, before it says that GitHub could not be read
+IN_ALL = 20  # no try begins later than so many seconds after the first, as a person can be waiting for it
 
 
 class GitHubFailed(Unread):
@@ -39,11 +40,12 @@ def gh(*args, env, most=8 * MB):
 
 def patiently(ask, again):
     """Asks GitHub, and once more after each wait while it fails in a way that passes. So a hiccup is no news on the page."""
+    last = time.monotonic() + IN_ALL
     for wait in again:
         try:
             return ask()
         except GitHubFailed as e:
-            if not e.passes:
+            if not e.passes or time.monotonic() + wait > last:
                 raise
         time.sleep(wait)
     return ask()
