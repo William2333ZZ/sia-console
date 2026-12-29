@@ -54,7 +54,7 @@ async function boot(config, { path = pathWith(BIN), sia = SIA, settings = null }
 }
 const post = (port, path, body = {}) => request(port, { method: "POST", path, body, headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" } });
 const desk = (s) => stateOn(s.port);
-const say = async (s, text) => JSON.parse((await post(s.port, "/api/chat", { text })).text.trim().split("\n").at(-1)).message;
+const say = async (s, text, project) => JSON.parse((await post(s.port, "/api/chat", { text, project })).text.trim().split("\n").at(-1)).message;
 
 test("a home from sia start needs no settings file: its inbox and its projects are there, and GitHub is never asked", async () => {
   fresh();
@@ -103,7 +103,39 @@ test("the leader on such a home is told where Orders can go, and its card is fil
   assert.deepEqual(ghCalls(), []);
 
   fresh({ reply: block({ kind: "note", title: "t", body: "b" }) });
-  assert.match((await say(s, "note this")).proposals[0].reason, /no goal repository/);
+  assert.match((await say(s, "note this")).proposals[0].reason, /nothing about a project on this computer goes there/);
+});
+
+test("nothing that a person wants from a folder reaches GitHub by way of the leader, and the talk about it is another one than the talk about GitHub", async () => {
+  const [HERE, THERE] = ["11111111-2222-4333-8444-555555555555", "22222222-2222-4333-8444-555555555555"], now = new Date().toISOString();
+  const live = join(realpathSync(mkdtempSync(join(tmpdir(), "sia-live-"))), "live.json"), runs = [["garden", "Water the tomatoes"], ["my-app", "Show the weather"]];
+  writeFileSync(live, JSON.stringify({ generated_at: now, seats: runs.map(([agency, title], k) => ({ id: String(k), agency, state: "busy", current: { order: `${agency}#1`, title } })), deliverables: runs.map(([agency, title]) => ({ at: now, agency, kind: "merge", summary: `${title} is done` })) }));
+  fresh();
+  const s = await boot({ ...GITHUB, projects: { ...GITHUB.projects, garden: { repo: "local/garden", queue: "own" } } }, { settings: { liveJson: live, exportSeconds: 0 } });
+  const says = async (sessionId, card, project) => { writeFileSync(join(BIN, "claude-script.json"), JSON.stringify({ sessionId, reply: block(card), exitCode: 0 })); return (await say(s, `Plant tomatoes, for ${project ?? "I did not say what"}`, project)).proposals[0]; };
+  const note = { kind: "note", title: "Tomatoes", body: "Plant them in the garden" }, called = () => leaderCalls().at(-1).argv, after = (flag, argv = called()) => argv[argv.indexOf(flag) + 1];
+
+  for (const [card, project] of [[note, "garden"], [{ ...note, kind: "goal" }, "garden"], [{ ...note, kind: "order", repo: "my-app" }, "garden"], [note], [{ ...note, kind: "goal" }], [note, "taken-off"]]) {
+    const { id, status, reason } = await says(HERE, card, project);
+    assert.deepEqual([status, /on GitHub/.test(reason)], ["invalid", true], `${card.kind} for ${project}: ${reason}`);
+    assert.equal((await post(s.port, `/api/proposals/${id}/file`)).status, 409);
+    assert.doesNotMatch(called().join(" "), /GOAL\.md|from-owner|<goal|<open-issues|me\/goal/);
+  }
+  assert.deepEqual(ghCalls().filter((a) => /goal/.test(a.join(" "))), [], "nobody read the goal and its issues for these");
+  assert.equal((await says(HERE, { ...note, kind: "order", repo: "garden" }, "garden")).status, "open", "an issue of the folder's own is what it can write");
+  assert.equal(after("--resume"), HERE);
+
+  const theirs = await says(THERE, { kind: "note", title: "Weather", body: "Show it first" }, "my-app"), heard = called().join(" ");
+  assert.ok(!called().includes("--resume"), "what was said about the folder is not in this talk");
+  assert.match(heard, /<goal repo="me\/goal"[^]*Show the weather[^]*my-app merged: Show the weather is done/);
+  assert.doesNotMatch(heard, /garden|tomatoes are|Water the/);
+  assert.equal((await post(s.port, `/api/proposals/${theirs.id}/file`)).status, 200);
+  await says(HERE, note, "garden");
+  assert.equal(after("--resume"), HERE);
+  await says(THERE, note, "my-app");
+  assert.equal(after("--resume"), THERE);
+  assert.match(JSON.stringify(ghCalls()), /Weather/);
+  assert.doesNotMatch(JSON.stringify(ghCalls()), /garden|tomato/i);
 });
 
 test("half an emoji in a card of the leader is “�” in the Order that the home keeps", async () => {

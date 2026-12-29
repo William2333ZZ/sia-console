@@ -227,6 +227,8 @@ test("a finished change: what came of it from its note, and null for what no not
   assert.deepEqual(pick(one, "state", "doneAt", "since", "step", "tries", "review", "files"), { state: "done", doneAt: ms("10:16"), since: ms("10:16"), step: 4, tries: 2, review: { says: null, rounds: 1 }, files: null });
   assert.deepEqual(one.log.map((l) => l.text), ["Asked for this.", "Started.", "Implement: 10 min.", "The tests failed.", "Started.", "Implement: 10 min.", "Review: 5 min.", "Check: 1 min.", "Delivered.", "Closed."]);
   assert.deepEqual([other.result.says, other.result.note, other.result.tests, other.review], ["It was there already.", null, null, null]);
+  const untested = (desk) => by(stateOf({ issues: [closed(8)], live: liveOf({ runs: [runs[2]], desk }) }), "#8").untested;
+  assert.deepEqual([untested({ untested: ["a-0008"] }), untested({ untested: [] }), untested({})], [true, false, false]);
   const rounds = (...visits) => by(stateOf({ issues: [closed(7)], live: liveOf({ runs: [run(7, "#7", "succeeded", visits)] }) }), "#7").review.rounds;
   assert.equal(rounds("implement 9:00 9:10", "review 9:10 9:15", "implement 9:15 9:20", "review 9:20 9:25", "wait 9:25 9:40", "review 9:40 9:45", "review 11:00 11:05"), 2, "a question or a stop in the middle of a review is no new one");
   const two = line({ stations: [["implement", "agent"], ["review", "reviewer"], ["taste", "reviewer"], ["land", "kernel"]].map(([id, by]) => ({ id, station: id, by, back: null })) });
@@ -398,6 +400,8 @@ test("the tests of a project that did not pass yet, for every page alike, and wh
   assert.deepEqual([of({}, [])[0].tests, of({}, null)[0].tests, of()[1].tests], [null, null, null], "nobody tried them, this SIA does not say, and SIA itself is not connected");
   assert.deepEqual(of({}, [], { trying: ["my-app"] })[0].tests, { trying: true, passed: null, says: "", notes: [], at: null }, "SIA tries them for the first time");
   assert.equal(of({}, [FOUND], { trying: ["my-app"] })[0].tests.trying, true);
+  const none = of({}, [{ ...FOUND, passed: true }], { about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder: "/me/my-app", check: "true" } } })[0];
+  assert.deepEqual([none.tests, none.check], [null, "true"], "an older SIA says that this passed, and it is no test");
   assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
   assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
 });
@@ -437,7 +441,17 @@ test("finished work that is only in SIA's copy: what it is, what does not fit th
   assert.deepEqual([asked(ms("9:30") + 999)["#2"], asked(ms("9:30") + 1000)["#2"]], [null, true], "the records have the second of the end, and it can have been its last moment");
   assert.deepEqual(["#1", "#2", "#3", "#4"].map((key) => [by(s, key).nothing, by(s, key).changedBy]), [[false, "a-0001"], [false, "a-0002"], [true, null], [false, null]], "what a Run without a change did is nowhere to be found");
   assert.deepEqual(new Set(lies(at([], { about: { folder: null } }))), new Set([null]), "SIA knows no folder of it");
-  assert.deepEqual([at([entry()], { home: { local: false } }).projects[0].bring, new Set(lies(at([], { home: { local: false } })))], [null, new Set([null])], "on GitHub nothing changes in a folder");
+  const github = { home: { local: false }, about: { repo: "ann/my-app" } };
+  assert.deepEqual([at([entry()], github).projects[0].bring, new Set(lies(at([], github)))], [null, new Set([null])], "of a repository on GitHub nothing changes in a folder");
+});
+
+test("in a home on GitHub each project says itself where it is: the work of a folder waits to be brought in, and that of a repository is merged there", () => {
+  const about = { shop: { goal: null, branch: "main", repo: "local/shop", folder: "/home/ann/shop", check: "make" }, "my-app": { goal: null, branch: "main", repo: "ann/my-app", folder: "/home/ann/my-app", check: "make" } };
+  const waits = (name) => ({ name, runs: ["a-0001"], branch: null, along: [], stuck: [], leftOut: [], command: "" });
+  const s = stateOf({ issues: [closed(1)], live: liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"])], lines: [line({ agencies: ["my-app", "shop"] }), line({ agencies: ["sia"], delivers: "version" })] }),
+    queue: { projects: ["shop", "my-app", "sia"], registered: ["shop", "my-app"] }, home: { local: false, about }, doing: { at: null, runs: {}, closed: [], tests: null, held: null, bring: [waits("shop"), waits("my-app")], heard: NOW } });
+  const of = (id) => { const p = s.projects.find((x) => x.id === id); return [p.target, p.merges, p.bring !== null]; };
+  assert.deepEqual([of("shop"), of("my-app")], [["/home/ann/shop", "copy", true], ["ann/my-app", "sia", false]]);
 });
 
 test("where SIA cannot tell what is in the person's folder, the project says so and no issue is in it or not in it", () => {

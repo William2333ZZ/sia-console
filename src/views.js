@@ -9,7 +9,7 @@ import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
 import { copyOf, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
-import { isOwn } from "./waiting.js";
+import { NO_TESTS, isFolder, isOwn, shellWord } from "./waiting.js";
 
 /** A part of a view under a heading of its own. */
 export const sec = (title, inside, { act = "", kind = "", note = "" } = {}) => (title && inside ? `<section class="sec ${kind}" data-key="s${title.replace(/\W/g, "")}"><header><h2 tabindex="-1">${title}</h2>${note ? `<small>${note}</small>` : ""}${act}</header>${inside}</section>` : "");
@@ -109,9 +109,9 @@ export function unread(s, title) {
   const away = s.trouble.find((t) => t.what === "server");
   return { title, body: !away ? `<p class="intro" role="status">Reading what SIA is doing…</p>` : `<section class="calm"><h2>${inline(away.text)}</h2><p>${again(away)}</p></section>` };
 }
-/** The one command that connects a project, for a SIA that a page cannot have it done by. Which one it is depends on where the home keeps its Orders. */
-export const connectSays = (s) => (s.home?.local === false
-  ? `<p>In a terminal, name the repository of your project and the command that runs its tests.</p>${typed(sia(s, 'project onboard owner/repository --check "npm test"'))}`
+/** The one command that connects a project, for a SIA that a page cannot have it done by. Where the home keeps its own Orders, SIA asks for the folder. */
+export const connectSays = (s, target = "") => (s.home?.local === false
+  ? `<p>In a terminal, name the ${isFolder(target) ? "folder" : "repository"} of your project and the command that runs its tests.</p>${typed(sia(s, `project onboard ${isFolder(target) ? shellWord(target) : "owner/repository"} --check "npm test"`))}`
   : `<p>Type this in a terminal. SIA asks for your project’s folder, says what it will change, and starts nothing by itself.</p>${typed(sia(s, "start"))}`);
 /** A home without a project: what SIA is for, and the one button that helps. A home that is not set up says what is missing first. */
 function firstUse(s) {
@@ -148,9 +148,9 @@ export function projectPage(s, ui, id) {
       ${[!bare && p.whole === null && "Only what SIA works on is here. The other issues could not be read.", p.whole === false && "Only the open issues that changed last are here.", p.outside && `${many(p.outside, "issue")} ${p.outside === 1 ? "is" : "are"} left out, because SIA does not trust who wrote ${p.outside === 1 ? "it" : "them"}.`].filter(Boolean).map((x) => `<p class="note">${x}</p>`).join("")}</div>
     <aside>${alone.length ? decided(s, ui, alone, `alone${id}`, false) : ""}${worktrees(s, ui, p)}${connection(p)}</aside></div>` };
 }
-/** What SIA works on here, how it tests that, and the way back: as easy to find as the way in. */
-const connection = (p) => !may(p, "connect") ? "" : sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>
-  <div class="acts">${p.target ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${p.folderGone ? "" : takeItOff(p)}</div>`, { kind: "connection" }); // the card about a folder that is gone has that button
+/** What SIA works on here, how it tests that, and the way back: as easy to find as the way in. That it has no tests is said by a card of its own. */
+const connection = (p, tested = p.check !== NO_TESTS) => !may(p, "connect") ? "" : sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check && tested ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>
+  <div class="acts">${p.target && tested ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${p.folderGone ? "" : takeItOff(p)}</div>`, { kind: "connection" }); // the card about a folder that is gone has that button
 
 // ---- How far a goal is, by its conditions: what is so once it is reached. SIA records them only for its own goal, and of a goal without them nothing is said.
 function howFar(s, p) {
@@ -305,7 +305,7 @@ const AT = { done: ["done", "passed"], now: ["working", "now"], todo: ["none", "
 function stationsOf(s, i, p, h = "h3", now = "") {
   const known = wayOf(s, i), way = known.length ? known : i.state === "working" ? progress(s, i).map((x) => ({ ...x, rounds: [] })) : [];
   return !way.length ? "" : `<ol class="steps ${goesOn(s) ? "still" : ""}">${way.map((x, k) => {
-    const held = i.state === "needs" && i.step !== null && k === Math.min(i.step, way.length - 1), lacks = known.length > 0 && x.state === "done" && !held && !x.rounds.length, none = i.nothing ? "not needed" : "not on record", [sign, says] = held ? [kindOf(i), "stands still"] : lacks ? ["none", none] : AT[x.state] ?? AT.todo;
+    const held = i.state === "needs" && i.step !== null && k === Math.min(i.step, way.length - 1), untested = i.untested && x.id === "check" && x.rounds.length > 0, lacks = known.length > 0 && x.state === "done" && !held && (untested || !x.rounds.length), none = untested ? "no tests to run" : i.nothing ? "not needed" : "not on record", [sign, says] = held ? [kindOf(i), "stands still"] : lacks ? ["none", none] : AT[x.state] ?? AT.todo;
     const time = lacks ? none : tookThere(s, i, x);
     return `<li class="${held ? "held" : lacks ? "todo" : x.state} ${x.state === "now" && roundNow(s, i) ? "goes" : ""}" data-key="s${k}" ${place(k, way.length)} ${x.state === "now" ? `aria-current="step"` : ""}>${icon(sign, held ? `k-${sign}` : "")}<div><${h}>${esc(x.name)}${lacks ? "" : `<span class="sr">, ${says}</span>`}${time ? ` <small>${time}</small>` : ""}</${h}>${happenedAt(s, i, p, x, { held, isLast: k === way.length - 1 })}${x.state === "now" ? now : ""}</div></li>`; }).join("")}</ol>${i.step === null ? `<p class="note">At which station it stands now is not known.</p>` : ""}`;
 }

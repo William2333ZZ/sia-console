@@ -35,9 +35,15 @@ def is_project(v):
     return text(v) and PROJECT.fullmatch(v) is not None
 
 
+def is_here(repo):
+    """Whether a project with this `repo` in its settings is a folder on this computer. SIA has the same rule (its kernel/desks.py), and nothing about
+    such a project goes to GitHub."""
+    return text(repo) and repo.lower().startswith("local/")
+
+
 def is_own(v):
-    """Whether this is what a home that keeps its own issues calls a project of which it knows no folder."""
-    return text(v) and v.startswith("local/") and is_project(v.removeprefix("local/"))
+    """Whether this is what SIA calls a project that is a folder on this computer."""
+    return is_here(v) and is_project(v.removeprefix("local/"))
 
 
 def shell_word(word):
@@ -115,20 +121,35 @@ def sia_command(action, body):
     raise Refused("Not a command the console runs.")
 
 
+NO_TESTS = "true"  # the command of a project that has no tests yet
+
+
+def _is_folder(v):
+    return text(v) and v.startswith(("/", "~/")) and "\0" not in v and len(v) <= TEXT_MAX
+
+
 def onboard(given, local):
-    """The arguments to connect a project that the person named. `target` is its folder in a home that keeps its own issues (`local`), or SIA's own
-    name for one that it has, and else its repository on GitHub. `name`, `check` and `same` are what the person answered."""
+    """The arguments to connect a project that the person named. `target` is its folder, or SIA's own name for one that it has, or its repository on GitHub,
+    which a home that keeps its own issues (`local`) cannot take. With `from` "folder" it is a folder and nothing else, so that nobody looks for its name on
+    GitHub. `name`, `check` and `same` are what the person answered."""
     g = given if isinstance(given, dict) else {}
-    target, name, check = g.get("target"), g.get("name"), g.get("check")
-    folder = text(target) and target.startswith(("/", "~/")) and "\0" not in target and len(target) <= TEXT_MAX
-    if not (folder or is_own(target) if local else is_repo(target)):
-        raise Refused("Write the whole path of the folder. It begins with / or with ~/." if local else "Write the repository as owner/name.")
+    target, folder, name, check = g.get("target"), g.get("from") == "folder", g.get("name"), g.get("check")
+    if not (_is_folder(target) or (not folder and (is_own(target) or (not local and is_repo(target) and not is_here(target))))):
+        raise Refused(f"Write the whole path of the folder. It begins with / or with ~/.{'' if local or folder else ' A repository on GitHub is written as owner/name.'}")
     if not _empty(name) and not is_project(name):
         raise Refused("The name of a project has small letters, digits and hyphens, such as my-app.")
     options = [] if _empty(name) else [f"--name={name}"]
     if not _empty(check):
         options.append(f"--check={argument(check, 'The command')}")
     return ["project", "onboard", target, *options, *(["--same"] if g.get("same") is True else [])]
+
+
+def first_commit(given):
+    """The arguments to save the first version of the folder that the person named."""
+    target = given.get("target") if isinstance(given, dict) else None
+    if not _is_folder(target):
+        raise Refused("Write the whole path of the folder. It begins with / or with ~/.")
+    return ["project", "first-commit", target]
 
 
 def _at(where):

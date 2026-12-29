@@ -24,6 +24,7 @@ const telling = (t) => new Set((t.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filt
 const saysAgain = (title, wish) => { const own = telling(title), n = [...own].filter((w) => wish.has(w)).length; return n > 1 && n * 3 >= own.size * 2 ? n : 0; };
 /** The projects that can take an ask. */
 export const takers = (s) => s.projects.filter((p) => may(p, "ask"));
+const takerOf = (s, a) => takers(s).find((p) => p.id === a.project);
 
 // What a person asks for, while it is written: { id, text, project, title, doneWhen, … }. `card` is what SIA's leader wrote of it, `note` what
 // it wrote for the home's own planning, and `own` says that the person's words are sent in their place. `asked` is the text that the leader
@@ -44,7 +45,7 @@ const titled = (a, title) => (a.line ? `${a.line.name}: ${unnamed(a, title)}` : 
 const inShort = (a, name, title) => `<div class="field"><span>In short</span><div>${a.line ? `<b>${esc(a.line.name)}:</b>` : ""}${fits(name, unnamed(a, title), undefined, "In short")}</div></div>`;
 /** What would be sent now: the draft that SIA wrote, or the words as they are with what the page makes of them. null: something is missing still. */
 export function asking(s, a) {
-  const p = project(s, a.project);
+  const p = takerOf(s, a);
   if (a.card && !a.own) {
     const title = a.card.title.trim(), body = a.card.body.trim(), since = wroteSince(a);
     return title && body && p ? { project: p.id, title: titled(a, title), ask: since ? `${body}\n\n## In my own words\n\n${since}` : body, doneWhen: [] } : null;
@@ -67,10 +68,10 @@ function leader(ui) {
 }
 const mineInstead = button("Use My Own Words Instead", "askOwn", { kind: "plain small" });
 /** What the draft of the leader is, where it is no issue for a project but a note for the home's own planning. */
-const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)}.</small>${mineInstead}</div></section>`;
+const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)} on GitHub.</small>${mineInstead}</div></section>`;
 
 export function ask(s, ui) {
-  const a = ui.ask, note = a.own ? null : a.note, p = project(s, a.project), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
+  const a = ui.ask, note = a.own ? null : a.note, p = takerOf(s, a), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
   const wish = now && telling(`${now.title} ${a.text}`), near = (i) => saysAgain(i.title, wish);
   const like = now && s.issues.filter((i) => i.project === p.id && NOW[i.state] && i.state !== "done" && near(i)).sort((x, y) => near(y) - near(x))[0];
   const c = offered(ui), earlier = c ? `<p class="like" data-key="earlier">You did not send what SIA wrote for you earlier, “${inline(c.title)}”. ${button("Open It", "cardUse", { kind: "small", data: `data-c="${esc(c.id)}"` })}${button("Throw It Away", "cardDrop", { kind: "plain small", data: `data-c="${esc(c.id)}"` })}</p>` : "";
@@ -79,13 +80,13 @@ export function ask(s, ui) {
   const reading = a.card && !a.own ? `<section class="reading" data-key="card"><h3>SIA Wrote This</h3>${inShort(a, "cardTitle", a.card.title)}<div class="field"><span>The issue</span>${fits("cardBody", a.card.body, undefined, "The issue", 6)}</div>${since ? `<p class="note">You changed your own words after SIA wrote this. They go along, below the issue.</p>` : ""}${mineInstead}</section>`
     : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3>${inShort(a, "askTitle", a.title ?? now.title)}<div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
   const [title, says, how] = a.line ? [`Ask for a Change to “${esc(a.line.name)}”`, "What should this Line do better?", "What should this Line do better?"] : ["Ask for Something", "What do you want?", "Say it in your own words, as you would to a colleague."], over = p && s.lines.find((l) => l.id === p.lines[0]);
-  const place = a.line ? `<div class="field"><span>For</span><p><b>${esc(p?.name ?? "SIA itself")}</b>${over ? ` <small>The change goes over ${esc(lineName(over))}, like any other.</small>` : ""}</p></div>` : `<label class="field"><span>Project</span>${pickOne("askProject", a.project, [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>`;
+  const place = a.line ? `<div class="field"><span>For</span><p><b>${esc(p?.name ?? "SIA itself")}</b>${over ? ` <small>The change goes over ${esc(lineName(over))}, like any other.</small>` : ""}</p></div>` : `<label class="field"><span>Project</span>${pickOne("askProject", p?.id ?? "", [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>`;
   return sheet("ask", title, `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="${says}" placeholder="${how}">${esc(a.text)}</textarea>${earlier}${asides}
     ${place}
     ${leader(ui)}${back}${note ? noteCard(note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${NOW[like.state]}.</p>` : ""}
     ${starts || note ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
-  note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
+  note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)} on GitHub.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 
 /** What fits the typed words, in groups. The `id` of a hit says what it does, so that the one that was chosen stays chosen while the list changes. */

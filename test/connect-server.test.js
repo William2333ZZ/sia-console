@@ -59,7 +59,7 @@ test("to look at a project SIA gets the person's words, each as one argument, an
 test("what SIA needs first comes back by its name, with SIA's own sentence", async () => {
   const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/other", check: ["make"] } } } });
   const needs = async (given, script = {}) => { sia({ onboard: script }); const { said } = await s.post("look", given); assert.deepEqual(said.steps, []); return [said.needs, said.says]; };
-  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: SIA tests each change with one command of yours, in a sandbox/);
+  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: SIA tests each change with one command of yours, and takes the change only when/);
   assert.match((await needs({ target: "/p/my-app", check: "make" })).join(": "), /^name: The project name my-app is already registered for local\/other/);
   assert.match((await needs({ target: "/p/new", check: "make" }, { parted: true })).join(": "), /^same: SIA already has a project named new/);
   assert.match((await needs({ target: "/p/new", check: "a; b" })).join(": "), /^check: With ;, a test that fails would not count/);
@@ -77,6 +77,49 @@ test("a folder without a commit comes back with the one line that makes it; a SI
   const s = await boot(), look = async (onboard) => { sia({ onboard }); const { said } = await s.post("look", GIVEN); return [said.needs, said.command]; };
   assert.deepEqual(await look({ empty: true }), ["commit", `cd '${FOLDER}' && git init && git add -A && git commit --allow-empty -m 'First commit'`]);
   assert.deepEqual(await look({ answers: [{ needs: "commit", says: "It has no commit.", command: undefined }, 2] }), ["commit", ""]);
+});
+
+/** What the first version of a folder would hold, as SIA says it. */
+const HOLDS = { files: 34, bytes: 1_234_567, out: [{ path: ".env", why: "secret" }, { path: "node_modules/", why: "made" }], more: 0 };
+
+test("a folder without a first version comes back with what one would hold, one request saves it, and the next look asks for the command that SIA found", async () => {
+  const s = await boot(), found = { check: "npm ci && npm test", where: "package.json" }, given = { target: "~/My App", holds: HOLDS }, folder = join(s.root, "My App");
+  sia({ onboard: { holds: HOLDS, found } });
+  const { said } = await s.post("look", given);
+  assert.deepEqual([said.needs, said.holds, said.found], ["commit", HOLDS, null]);
+  assert.deepEqual(asked().map((a) => a[0]), ["onboard"], "to look saves nothing");
+  assert.deepEqual(await s.post("commit", given), { status: 200, made: true, says: `The first commit of ${folder} has 34 files. .env and node_modules/ stayed out, and .gitignore names them.` });
+  assert.deepEqual(asked().at(-1), ["first-commit", folder, "--json"]);
+  const next = (await s.post("look", given)).said;
+  assert.deepEqual([next.needs, next.holds, next.found], ["check", null, found]);
+  assert.deepEqual([(await s.post("commit", given)).made, (await s.post("commit", given)).status], [false, 200], "one that has a first version already is no trouble");
+});
+
+test("a first version is saved only as the page showed it: with a file that came in since then the page gets the new list, and nothing is saved. One that only grew is no other file", async () => {
+  const s = await boot(), more = { ...HOLDS, files: 35 }, saves = () => asked().filter((a) => a[0] === "first-commit").length;
+  sia({ onboard: { holds: more } });
+  const { status, said, error } = await s.post("commit", { target: FOLDER, holds: HOLDS });
+  assert.deepEqual([status, said.holds, error, saves()], [409, more, "What goes in is not what this page showed any more. Nothing was saved; read it again.", 0]);
+  assert.deepEqual([(await s.post("commit", { target: FOLDER })).status, saves()], [409, 0], "a page that does not say what it showed");
+  assert.deepEqual([(await s.post("commit", { target: FOLDER, holds: { ...said.holds, bytes: said.holds.bytes - 30 } })).made, saves()], [true, 1]);
+});
+
+test("why no first version was saved is said in SIA's words, and what is not known is not called a failure", async () => {
+  const s = await boot({ more: { waitMs: 1500 } }), save = async (onboard, target = FOLDER) => { sia({ onboard: { holds: HOLDS, ...onboard } }); const { status, error, unsure } = await s.post("commit", { target, holds: HOLDS }); return [status, error, unsure]; };
+  assert.deepEqual(await save({ cannot: "Something else is at work in that folder. Do this again." }), [502, "Something else is at work in that folder. Do this again.", undefined]);
+  assert.deepEqual(await save({ saves: 4000 }), [504, "SIA did not answer in time.", true]);
+  const before = asked().length;
+  for (const target of ["my-app", "ann/shop", "local/my-app", "--help", "/p\0q", null]) assert.equal((await save({}, target))[0], 400, target);
+  assert.equal(asked().length, before);
+});
+
+test("a server that ends while SIA saves the first version of a folder lets it finish", async () => {
+  sia({ onboard: { holds: HOLDS, saves: 900 } });
+  const s = await boot(), made = join(s.home, "kernel/state/first.json");
+  s.post("commit", { target: FOLDER, holds: HOLDS }).catch(() => {});
+  await soon(() => asked().length === 2);
+  await s.close();
+  await soon(() => existsSync(made));
 });
 
 test("only a whole path is a target, no word can pose as an option, and nothing else reaches SIA", async () => {
@@ -98,11 +141,15 @@ test("a path that begins with ~/ is in the person's own folder, and SIA gets all
   assert.equal(asked()[0][1], join(s.root, "My App"));
 });
 
-test("where the issues are on GitHub only owner/name is a project", async () => {
+test("where the issues are on GitHub a project is a folder on this computer or a repository there", async () => {
   const s = await boot({ config: ON_GITHUB });
-  for (const target of [FOLDER, "~/app", "https://github.com/ann/shop"]) assert.deepEqual(await s.post("look", { target, check: "make" }), { status: 400, error: "Write the repository as owner/name." });
+  assert.deepEqual(await s.post("look", { target: "https://github.com/ann/shop", check: "make" }), { status: 400, error: "Write the whole path of the folder. It begins with / or with ~/. A repository on GitHub is written as owner/name." });
   assert.deepEqual(asked(), []);
-  assert.equal((await s.post("look", { target: "ann/my-app", check: "make" })).status, 200);
+  assert.equal((await s.post("look", { target: "ann/site", check: "make" })).status, 200);
+  const given = { target: "/home/ann/shop", check: "make" }, { said } = await s.post("look", given);
+  assert.match(said.steps.map((x) => x.text).join("\n"), /Its Orders are kept on this computer, and not on GitHub\. The first one is shop#1/);
+  assert.equal((await s.post("", { ...given, steps: said.steps })).status, 200);
+  assert.deepEqual([s.projects().shop.repo, s.projects().shop.queue], ["local/shop", "own"]);
 });
 
 test("Connect does what the page showed: SIA is asked again right before, and then connects the project", async () => {
@@ -205,6 +252,15 @@ test("SIA tries the tests right after it connected a project, whether or not a p
   assert.deepEqual(await testsOf(s), { trying: false, passed: false, says: "No rule.", notes: [] });
   assert.deepEqual(await s.post("try", { name: "my-app", goesOn: true }), { status: 200, passed: false, says: "No rule.", notes: [] }, "a page that asks what came of it starts no other one");
   assert.equal(asked().filter((a) => a[0] === "try" && a[2] === "--json").length, 1);
+});
+
+test("of a project without tests nothing is tried: not after connecting, and the state says nothing of its tests", async () => {
+  const s = await boot(), given = { ...GIVEN, check: "true" }, { said, tries } = await s.post("look", given);
+  assert.match(said.steps.map((x) => x.text).join("\n"), /takes each change that passes Review, as the project has no tests yet/);
+  assert.deepEqual([tries, (await s.post("", { ...given, steps: said.steps })).tries], [false, false]);
+  assert.equal((await s.post("look", { target: FOLDER, name: "my-app" })).tries, false, "SIA has the command, and the page does not send it");
+  assert.deepEqual([await testsOf(s), asked().filter((a) => a[0] === "try")], [{}, []]);
+  assert.equal((await s.post("look", { ...given, check: "make" })).tries, true, "until it gets some");
 });
 
 test("two pages that try at once get the answer of one try, and a long one is told as going on", async () => {

@@ -1,11 +1,11 @@
-"""Connects a project that the person named, with `sia project onboard … --json`, tries its tests, gives it a goal, brings finished work into the person's
+"""Connects a project that the person named, with `sia project onboard … --json`, saves the first version of a folder that has none, tries its tests, gives it a goal, brings finished work into the person's
 folder of it, and takes it off again. In no other way does the console have SIA change its config, or the person's folder."""
 import os
 import re
 import threading
 
-from server.commands import Refused, onboard, words
-from server.shape import Maybe, fits, list_of, one_of, read_json, text, text_or_null, texts, yes_or_no
+from server.commands import NO_TESTS, Refused, first_commit, onboard, words
+from server.shape import Maybe, fits, list_of, number, one_of, read_json, text, text_or_null, texts, yes_or_no
 from server.sia import SECONDS, UNKNOWN, SiaFailed, said_of
 from server.source import Source, Unread, in_background
 
@@ -17,13 +17,17 @@ TRY_STOPPED = "The try was stopped after an hour, and nobody knows whether they 
 HOLD = 20  # seconds that one request waits for the end of a try. Some browsers give up on one that says nothing for a minute
 # What the page can ask the person for. SIA's own words for a thing that it does not know are shown as a reason why not
 NEEDS = {"check", "name", "same", "public", "commit"}
-SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text)}
+HOLDS = {"files": number, "bytes": number, "out": list_of({"path": text, "why": text}), "more": number}
+FOUND = {"check": text, "where": text}
+SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text), "holds": Maybe(lambda v: fits(v, HOLDS)), "found": Maybe(lambda v: v is None or fits(v, FOUND))}
 RUN = re.compile(r"a-\d{4,9}", re.ASCII)
 BROUGHT = {"brought": yes_or_no, "says": text, "runs": texts, "untested": Maybe(yes_or_no)}
+MADE = {"made": yes_or_no, "says": text}
 TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts)}
 # `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command
 TOO_OLD = {"name": "", "repo": "", "connected": False, "steps": [], "needs": "terminal", "says": "This SIA is too old to connect a project from this page.", "command": ""}
 OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing was changed; read it again."
+OTHER_FILES = "What goes in is not what this page showed any more. Nothing was saved; read it again."
 NO_REASON = "SIA cannot connect this project, and did not say why."
 NO_BRING = "This SIA is too old to bring finished work into your folder from this page. Nothing was changed."
 NO_REMOVE = "This SIA is too old to take a project off from this page. Nothing was changed."
@@ -47,8 +51,13 @@ def _heard_from(printed):
         return None
     return {
         "name": said["name"] or "", "repo": said["repo"] or "", "connected": said["connected"], "steps": [{k: s[k] for k in ("text", "change", "undo", "note")} for s in said["steps"]],
-        "needs": said["needs"] if said["needs"] in NEEDS else "", "says": said["says"], "command": said.get("command", ""),
+        "needs": said["needs"] if said["needs"] in NEEDS else "", "says": said["says"], "command": said.get("command", ""), "holds": said.get("holds"), "found": said.get("found"),
     }
+
+
+def _files_of(holds):
+    """What a first version would hold, but for its size: a program that writes in the folder, such as a server, changes that all the time."""
+    return {k: v for k, v in holds.items() if k != "bytes"} if isinstance(holds, dict) else None
 
 
 def _in_full(given, user_home):
@@ -66,10 +75,14 @@ def _not_ready(setup):
 
 
 class Connector:
-    """The first four take what the server knows of its home and what the page sent.
+    """All but trying() take what the server knows of its home and what the page sent.
       look, connect  get what the person gave, { target, name, check, same }, and give { status, said, tries }, { status, error } or all of it. `said`
                      is SIA's answer. look() changes nothing. connect() takes the `steps` that the page showed too, and connects only when SIA would
-                     still do just these. With `unsure` nobody knows whether it did. `tries`: SIA can try the tests, and right after connecting it does
+                     still do just these. With `unsure` nobody knows whether it did. `tries`: SIA can try the tests, and right after connecting it does. Not
+                     so where the project has none
+      commit         gets the same with `holds`, what the page showed of the first version of the folder `target`, and saves it only while it would hold
+                     just that. Else it gives { status, said, error }, as connect() does. It gives { status, made, says }, or { status, error }. `made`: false
+                     when the folder has one
       try_tests      tries the tests of the project `name` and gives { status, passed, says, notes } or { status, error }. `passed` is None when nobody
                      knows, and `notes` is what SIA took from the person's folder first, or why it took nothing. There is one try at a time for a
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
@@ -81,10 +94,11 @@ class Connector:
                      or { status, error }. `all`: SIA did it. Else `says` is why not. With `unsure` nobody knows whether something was changed there.
                      `tries`: nobody tested yet what is there now, so SIA tries the tests
       trying         the names of the projects whose tests are tried now
-    look(), connect(), goal(), bring() and remove() come one after the other (app.py). The other two may come at any time, from any thread.
+    A try and trying() may come at any time, from any thread. All others come one after the other (app.py).
 
-    `held` are the programs that end with the server: a try is one of them, and connecting is not. `changed(sia)` is called when SIA has something new
-    to say of its projects, and only then the page gets its answer. `seconds`, how long each of SIA's commands may take, and `hold` are for tests."""
+    `held` are the programs that end with the server: a try is one of them. What changes something in the home or in a person's folder is not.
+    `changed(sia)` is called when SIA has something new to say of its projects, and only then the page gets its answer. `seconds`, how long each of
+    SIA's commands may take, and `hold` are for tests."""
 
     def __init__(self, user_home, held, changed, *, seconds=None, hold=HOLD):
         self._user_home, self._held, self._changed, self._seconds, self._hold = user_home, held, changed, seconds, hold
@@ -129,7 +143,8 @@ class Connector:
         said["says"] = said["says"] or NO_REASON if said["needs"] or e.code else ""  # so without `needs`, `says` is always why not
         if e.code and not dry:
             return {"status": 502, "said": said, "error": said["says"]}
-        return {"status": 200, "said": said, "tries": bool(said["steps"]) and self._can_try(known.sia)}
+        check = given.get("check") or known.home["about"].get(said["name"], {}).get("check")
+        return {"status": 200, "said": said, "tries": bool(said["steps"]) and check != NO_TESTS and self._can_try(known.sia)}
 
     def look(self, known, given):
         return self._ask(known, given, dry=True)
@@ -148,6 +163,25 @@ class Connector:
             self._begin(known.sia, done["said"]["name"])  # now, so that it does not matter whether the page is still there
         self._changed(known.sia)
         return done
+
+    def commit(self, known, given):
+        if known.setup:
+            return _not_ready(known.setup)
+        try:
+            args = first_commit(_in_full(given, self._user_home))
+        except Refused as e:
+            return {"status": 400, "error": str(e)}
+        now = self.look(known, given)
+        said = now.get("said")
+        if not said:
+            return now
+        if said["needs"] == "commit" and _files_of(said["holds"]) != _files_of(given.get("holds")):
+            return {"status": 409, "said": said, "error": OTHER_FILES}
+        printed, e = self._answer(known.sia, [*args, "--json"], CONNECT_SECONDS)
+        said = None if e.late else _object_in(printed, MADE)
+        if said is None:
+            return {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
+        return {"status": 200, "made": said["made"], "says": said["says"]} if e.code is None else {"status": 502, "error": said["says"] or f"{NO_ANSWER}."}
 
     # ---------- a connected project ----------
 

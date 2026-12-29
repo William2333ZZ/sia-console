@@ -257,6 +257,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     inFolder: !copy?.left || !changedBy || leftOut ? null : copy.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= copy.heard || null,
     leftOut,
     nothing,
+    untested: Boolean(run?.untested),
     review: run && (state === "done" || judged) ? reviewOf(run, line, reviews) : null,
     result: run && (state === "done" || judged) ? resultOf(run, facts?.notes) : null,
     log: logOf({ issue, state, from, runs: mine.filter(Boolean), need: need && { ...need, asked }, line, reviews, copy }),

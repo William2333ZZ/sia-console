@@ -183,6 +183,16 @@ test("a yes approves with the person's note, and what is asked for is approved a
   assert.deepEqual([(await s.one(9)).state, s.ran().at(-1)[0]], ["suggested", "order"], "kept for later, it asks SIA for no yes");
 });
 
+test("in a home on GitHub nothing that is asked for a folder on this computer goes there, also when the settings name no queue for it", async () => {
+  const s = await boot({ config: { ...GITHUB, projects: { shop: { repo: "local/shop", folder: "/home/ann/shop" } } }, files: {}, gh: { issues: [] } });
+  assert.deepEqual(await s.post("waiting/order", { ...ORDER, repo: "shop", where: null, approve: true }), { status: 200, result: "Approved: shop#1.", order: "shop#1" });
+  const [i] = (await s.desk()).issues.filter((x) => x.project === "shop");
+  assert.deepEqual([i.label, i.state, i.title, i.url ?? null], ["shop#1", "queued", ORDER.title, null]);
+  assert.equal((await s.post("order/hold", { order: "shop#1", digest: i.digest })).status, 200);
+  assert.deepEqual(s.ran().map((a) => a.filter((x) => !x.startsWith("--body-file"))), [["order", "add", "--project=shop", `--title=${ORDER.title}`], ["approve", "shop#1"], ["order", "hold", "shop#1"]]);
+  assert.doesNotMatch(readFileSync(join(BIN, "gh-calls.jsonl"), "utf8"), /"create"|shop|Add a flag/, "others may read what is there");
+});
+
 test("an older SIA approves, but knows no note: it is refused, so that no words are lost", async () => {
   const s = await boot({ sia: { oldOrders: true } });
   assert.match((await s.click("approve", 4, { note: "Only on phones." })).error, /too old/);

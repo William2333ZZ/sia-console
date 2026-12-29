@@ -164,8 +164,10 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
   "lines": [{                           // the way of an Order, see below. null: the settings cannot be read
     "name": "default", "copy": null,    // copy: the number of the installed package; null for SIA's own Line
     "agencies": ["my-app"],             // who is on it now; empty: only an older Run was
-    "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
-                                        // pr (a pull request, left to a person) | version (SIA's own)
+    "delivers": "copy",                 // copy (into SIA's copy of a folder on this computer) | merge (a pull request,
+                                        // merged) | pr (a pull request, left to a person) | version (SIA's own)
+    "copies": false,                    // some of its agencies are such folders and others are not: "delivers" is about the others.
+                                        // The page of the Line then says both, and an issue what is so for its project
     "picks": false,                     // SIA picks its next work itself and writes the Orders (its own Line only)
     "keeper_approves": false,           // the keeper may approve its Orders for the person (SIA's own Line only)
     "kernel_approves": false,           // the Kernel may approve some of the Orders that SIA picked (its own Line only)
@@ -218,7 +220,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "opened": "…", "changed": "…" }],   // these two, and the Orders without a Run, only in a home that keeps its Orders itself.
                                         // null: not recorded
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
-                                        // kind: version | pr | merge (into the local home's copy). A pull request that SIA
+                                        // kind: version | pr | merge (into SIA's copy). A pull request that SIA
                                         // left to the person has "left": true. The newest 60: that many are not a total
   "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
   "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
@@ -241,6 +243,8 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
     "sent_back": { "a-0315": ["…", null] },       // what the reviewer said each time that it did not pass the work, in order. null: nothing.
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
+    "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
+                                        // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
       "text": "…",                      // the first paragraph of the goal in `GOAL.md`, as SIA read it last. "": there is none
       "groups": [{ "id": "B1", "text": "…" }],
@@ -588,6 +592,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // pull request for the person
     "inFolder": null,                   // of a finished one: whether its change is in the person's folder. null: not known, or there is no such folder
     "leftOut": false, "nothing": false, // of a finished one: SIA offers its change no more; its work changed nothing
+    "untested": false,                  // its project had no tests when the Run began, so Check says "no tests to run" and not that it passed
     "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person
@@ -632,7 +637,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
     "setup": null,                      // { text, command }: why SIA can do nothing here yet, and what helps
-    "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
+    "local": true,                      // the home keeps SIA's own Orders itself, and not on GitHub. Each project says of its own where
+                                        // they are (`place`, `target`). null: not known
     "chooser": true,                    // this computer has a window for choosing a folder. Without one the page takes the path
     "viewOnly": null },                 // on a page that can only show: why
   "found": [],
@@ -726,6 +732,8 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
    "at": 1798305790.4 }]                                  // at: in seconds
 ```
 
+- A project with the command `true` has no tests yet. An older SIA runs that and says that it passed, but the page takes no result for it. It says that
+  only Review looks at each change, and offers "Give It a Command…".
 - `passed: false`: they did not pass when SIA tried them. `passed: null`: nobody knows, and `says` has why. With `says: ""` nobody has tried them yet.
 - `notes` is what SIA said beside the result: why a repair in the person's folder did not reach its copy, or what a project on Linux needs before its
   tests can install packages. A command in a note has a line of its own that begins with four spaces. The page shows it with "Copy", and one of SIA's
@@ -739,7 +747,7 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 
 ### Work that is not in the person's folder yet
 
-In a home that keeps its own issues SIA works on its own copy of a project, and never by itself in the person's folder. So a finished change is only in
+Of a project that is a folder on this computer SIA works on its own copy, and never by itself in the person's folder. So a finished change is only in
 that copy at first. The same answer of `sia status --json` lists what is, as `to_bring_in`:
 
 ```jsonc
@@ -937,8 +945,15 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
   "steps": [{ "text": "…", "change": true, "undo": "…", "note": false }],     // what it changes, in SIA's words. []: something is missing
   "needs": "check",                     // check | name | same | public | commit: what SIA has to have first. "": nothing, or nobody can give it
   "says": "…",                          // SIA's sentence for that, or for why what it was given does not do, or for why it cannot be done. The server gives "" when it can
-  "command": "git …" }                  // the line that makes the commit. "" for all else, and when SIA gives none
+  "command": "git …",                   // the line that makes the commit. "" for all else, and when SIA gives none
+  "holds": { "files": 34, "bytes": 123456, "more": 0,      // with "commit": what a first commit would hold,
+             "out": [{ "path": ".env", "why": "secret" }] },   // and what stays out: secret | made | large. `more` are not named here
+  "found": { "check": "npm ci && npm test", "where": "package.json" } }   // with "check", and of a project without tests: what seems to test it, and which
+                                        // file says so. null: nothing
 ```
+
+An older SIA has no `holds` and no `found`, or has `found` only with "check". `sia project first-commit <folder> --json` makes that commit, and prints `{ "made": true, "says": "…" }`. It
+ends with 0, also when there is a commit already (`made` is false then), and with 2 and the reason when SIA refuses.
 
 It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboard()` in `src/waiting.js` makes the arguments, and
 `server/connect.py` reads the answer. An older SIA ends with 2 and prints no object. For that one the console itself says
@@ -967,7 +982,8 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
-| `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
+| `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
+| `/api/connect/commit` | the same with `holds` | `{ made, says }`, once SIA made the first commit of the folder |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
 | `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says, tries? }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not. With `tries` nobody tested yet what is there now, and SIA tries the tests already |
@@ -976,12 +992,16 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
   is connected, or the folder was changed: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
-- `target` is a folder in a home that keeps its own issues, and `owner/name` in one on GitHub. A folder is a whole path, or one that begins
+- `target` is a folder, or `owner/name` too in a home that has its own issues on GitHub. A folder is a whole path, or one that begins
   with `~/`, for which the server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
+- **What the person says is a folder is never looked for on GitHub.** With `from: "folder"` only such a path will do, so `code/staged` in the field for
+  a path is refused by the page, and by the server too. A path that is written for a project that SIA works on is sent with it as well.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
-  nothing is connected (409), and the page gets the new steps.
+  nothing is connected (409), and the page gets the new steps. "Save First Version" counts in the same way for the `holds` that the page showed,
+  but for `bytes`: a program that writes in the folder changes its size all the time.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
-  commands of [the moves](#moves) do not wait for either, and nothing waits for a try. Bringing work in and taking a project off wait like a look.
+  commands of [the moves](#moves) do not wait for either, and nothing waits for a try. The first commit, bringing work in and taking a project
+  off wait like a look, and none of them ends with the server.
 - **A try belongs to the server and not to the page that asked.** Right after connecting the server begins it by itself, so a page that is
   loaded again loses nothing. There is one for a project at a time, and whoever asks meanwhile gets the end of that one. No request waits
   longer than 20 seconds, because some browsers give up on one that says nothing. The page then asks again with `goesOn`, which never
@@ -997,9 +1017,11 @@ shows, and `ui.connect` its value. There is no flag beside it, and nothing of it
 null | {
   of: "",                                           // the project's name once SIA works on it
   target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
+  from: "",                                         // folder | github: the way that they took. "": the sheet asks for it, where there are two
+  typed: {},                                        // what they wrote for each way before "Back", so that it is there again
   gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
   keeps: false,                                     // SIA keeps the command that it has: only its folder is another one
-  at: "plan",                                       // choose | looks | asks | refuses | plan | connects | tries
+  at: "plan",                                       // choose | looks | asks | saves | refuses | plan | connects | tries | connected
   said: null | { … },                               // SIA's object for exactly this target and these answers
   tries: true,                                      // SIA can try its tests, so the plan names that too
   tried: null | { passed, says, notes },            // what came of the tests, once SIA tried them
@@ -1010,11 +1032,25 @@ null | {
 
 - Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
   comes, the answer is dropped.
-- `home.local` decides between a folder and a repository, and `home.chooser` between the window and a field for the path.
+- A home with its own issues here takes a folder. One on GitHub takes a repository too, so there `choose` asks first where the project is. The answer
+  "In a Folder on This Computer…" opens the window at once. `home.chooser` decides between that window and a field for the path. "Back" leads to that
+  question from each way, also when SIA refused what was chosen.
+- While the sheet says why a step failed, its status line is empty, so a screen reader hears only the alert.
 - `refuses` is `asks` once more: SIA said why what the person gave does not do (`no`), and the field has it still, until the sheet is closed.
   "Change the Command…" begins with the command that SIA has then. From the plan and from every
   refusal "Change the Command" and "Change the Name" lead back to `asks`.
-- For `needs: "commit"` the page shows the line to type, and "Look Again".
+- For `needs: "commit"` with `holds` the page says what goes in and what stays out, and "Save First Version" goes by `saves` to the next look. With
+  "Look Again" there the person sees the list anew once they took something out. When it is another list by the click, for a file that came
+  since, nothing is saved and the page shows that one. Without `holds` the page shows the line to type, and "Look Again".
+- With `found` the field for the command has that one, and SIA's sentence on how to write one is left out. The command is not the person's own until
+  they change it, so it does not outlive the sheet.
+- **Without `found` the first question is whether there are tests at all.** It stands at `asks` with `needs: "tests"`, which is the page's own word. "It
+  Has No Tests Yet" goes on at once. "It Has Tests" leads to the field, and only there stands SIA's sentence on what the command needs.
+- **A command that SIA found is not lost by "It Has No Tests Yet".** "Give It a Command" in the plan has it in the field again. "Give It a Command…" on
+  the page of a project without tests, and in its sheet, asks SIA first and has what SIA finds there by then. SIA's answer without `found` gives
+  an empty field.
+- **A project without tests has the command `true`** (`NO_TESTS`), which "It Has No Tests Yet" gives. Nothing is tried then, and the sheet ends at
+  `connected`.
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
 - Of a project that SIA works on, `name`, `commit` and `same` all mean that another folder was chosen, or can have been. So they lead back to
   `choose`: "This is not the folder of my-app, as far as SIA can see." with SIA's reason and "Choose Its Folder…". Nothing there makes a new project.
@@ -1023,8 +1059,9 @@ null | {
 - **"Connect a Project…" begins anew** (`next`), and an old refusal does not come back. Two things stay when the sheet is closed: what the page waits
   for, and what the person wrote and SIA did not refuse. It stands on the page of all projects, in the menu of SIA, and on Today as long as there is no
   project.
-- After "Connect" the page reads the home again and stands at `tries`: `tried` is null while SIA tries the tests. "Open my-app" is there at
-  once. Whoever left the sheet hears by a notice what became of it. With a SIA that cannot try them the project's own page opens instead.
+- After "Connect" the page reads the home again and stands at `tries`: `tried` is null while SIA tries the tests. "Open my-app" and "Ask for
+  Something…", which begins an issue for it, are there at once. Whoever left the sheet hears by a notice what became of it. With a SIA that
+  cannot try them the project's own page opens instead.
 - When the tests did not pass, "Try Again" tries once more and asks nothing. `notes` stand there too, because one of them can be why a
   repair did not arrive. "Change the Command…" goes by `asks`, `looks` and `plan`, and its button is "Change It". "Choose Its Folder…" is there only
   when the folder that SIA knows is gone, or it knows none. It asks SIA with the new folder, and since the project is connected already, nothing is left to ask: SIA does what it has to, and tries.
@@ -1132,8 +1169,8 @@ click, or tap of a double tap, does nothing anywhere: the first one changed what
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
 that text, or when the person puts it away. When its question is gone, a banner on every page has the words, with Copy. "Ask for
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
-it. A wish with words keeps its project while that is connected. An empty one is for the project of the page that it is opened on. A sheet has
-"Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
+it. A wish keeps its project, and when that is gone the person chooses another ([The leader](#the-leader) says why). An empty one is for the
+project of the page that it is opened on. A sheet has "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
 **What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its
 permission. With that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a
@@ -1161,14 +1198,28 @@ can always be sent instead. A reply comes to the wish that it was asked for, and
 repository with `POST /api/proposals/<id>/file`. A draft that was not sent is offered again when the page is opened again.
 
 One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
-CLAUDE.md. It resumes the same session. The server builds the context of a turn: the goal and the open issues if there is
+CLAUDE.md. The server builds the context of a turn: the goal and the open issues if there is
 a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `server/chat.py` parses it
 and refuses a place the home does not name. A turn is stopped after 10 minutes.
+
+**What a person says of a project on this computer does not reach GitHub.** The page sends with each wish the `project` that it is for. When that one
+keeps its issues here (`where` is null in the home's places), and when no project is named and the home has such a one, the wish stays here
+(`kept_here` in `server/chat.py`). In such a turn the leader has no goal repository and no place on GitHub, and a note, a goal or an order for GitHub
+that it writes all the same cannot be used. In every other turn it hears of no project on this computer: its places and the summary leave those out.
+
+Each kind has its own Claude session, which its turns resume: `hereSessionId` for what stays here, and `sessionId` for the rest. `last` names the one
+that had the last turn. With an answer to the leader the page also sends `whole`, all of the talk so far. The server gives the leader that in its place
+when the session is another one than in the turn before, as after the person chose another project or connected a folder. A `chat.json` from before has
+one session for both, in which a folder can stand, so the next turn begins a new one.
+
+**The page never gives a wish to another project by itself.** A new one is for the project of the open page, or for the only one there is. From then on
+only the person changes that, and the leader's draft where nobody chose one. When its project is gone, "Choose a project" stands there and the wish waits.
+A draft of an earlier visit is for the project that the leader wrote it for, whichever page is open.
 
 The talk is in `chat.json`, which is written after each change. When the disk does not take it, a message is refused and no turn begins. A
 reply, and what became of a card, is there by then: the page gets it, and it is written with the next change.
 
-If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
+If Claude Code lost a session, remove `sessionId` and `hereSessionId` from the home's `chat.json`.
 
 ## A read-only page for others
 

@@ -61,13 +61,14 @@ also when SIA asks something else by then, or when you load the page again.
 differently, and one more click answers the rest. Where SIA wants you to look yourself, it says so and leaves that one out. An older SIA
 advises nothing, and then there is no such button.
 
-**Connect a Project…**, on the empty page, under "All Projects" and in the SIA menu, takes a folder on your computer, or a repository of yours if your home
-keeps its Orders on GitHub. SIA asks for what it has to know, such as the command that runs your tests. It lists what it will do, and
-changes nothing before you click "Connect". After that it tries your tests once, which uses none of your plan, and says whether they
-pass. When they do not, the page of the project keeps what SIA found. Repair the project, commit it, and click "Try Again". **Give It
-a Goal…**, on the same page, takes what you want from the project in your own words. SIA reads that before it works on an issue, and
-before it says what it thinks of one. **Take It Off SIA…** is the way back, and deletes nothing. An older SIA cannot connect a project
-from here. The page then shows the command to type.
+**Connect a Project…**, on the empty page, under "All Projects" and in the SIA menu, takes a folder on your computer, and a repository
+of yours too if your home keeps its Orders on GitHub. SIA starts from a commit. A folder without one gets it by a click, after the page
+said what goes in and what stays out, such as a file that may hold a password. SIA asks for what it has to know, such as the command
+that runs your tests, or that there are none yet. It lists what it will do, and changes nothing before you click "Connect". After that
+it tries your tests once, which uses none of your plan, and says whether they pass. When they do not, the page of the project keeps
+what SIA found. Repair the project, commit it, and click "Try Again". **Give It a Goal…**, on the same page, takes what you want from
+the project in your own words. SIA reads that before it works on an issue, and before it says what it thinks of one. **Take It Off
+SIA…** is the way back, and deletes nothing. An older SIA cannot connect a project from here. The page then shows the command to type.
 
 **Bring It In** puts finished work into your folder. SIA works on its own copy of a folder, so a finished change is only there at first.
 Today, the page of the project and the page of the issue say so, and one click adds all that is finished, each change as a commit on

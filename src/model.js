@@ -76,12 +76,15 @@ export const NO_DELIVERY = {
   already: { run: "The same change was already in place, so there was nothing to deliver.", home: "SIA did the work, but the same change was already in place, so there was nothing to deliver." },
 };
 /** How the work reaches the person, by the data's `delivers`. */
-const DELIVER_DOES = {
+export const DELIVER_DOES = {
   copy: "Merges it into SIA's copy of the project. Your own folder stays as it is until you bring the change in.",
   merge: "Opens a pull request on GitHub and merges it.",
   pr: "Opens a pull request on GitHub and leaves the merge to you.",
   version: "Puts it in place as SIA's next version. The one before is kept, so it can be put back.",
 };
+
+/** The same for the data's `copies`: the Line is also that of a folder on this computer. */
+const COPIES = "Of a project that is a folder on this computer, it merges the change into SIA's copy instead, and you bring it in from there.";
 
 /**
  * The Lines of the home, from `lines`: { name, copy, own, label, purpose, error, stations: [{ id, who, name, does }] }. null: the data does
@@ -101,7 +104,7 @@ export function buildLines(raw) {
       label: str(l.name) ? labelOf(LINE_LABELS, l.name) : "Line not known",
       purpose: str(l.purpose),
       error,
-      stations: error ? [] : rows.map((s) => ({ id: str(s.id), who: str(s.by), name: str(s.label) || stationLabel(s.id), does: does(s) })),
+      stations: error ? [] : rows.map((s) => ({ id: str(s.id), who: str(s.by), name: str(s.label) || stationLabel(s.id), does: does(s) + (s.id === "land" && l.copies ? ` ${COPIES}` : "") })),
     };
   });
 }

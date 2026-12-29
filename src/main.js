@@ -2,7 +2,7 @@
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
 import { needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
-import { createLeader, request } from "./leader.js";
+import { createLeader, isFor, request } from "./leader.js";
 import { door } from "./key.js";
 import { stateFrom } from "./state.js";
 import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
@@ -12,8 +12,8 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
-import { onboard } from "./waiting.js";
+import { answered, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
+import { NO_TESTS, onboard } from "./waiting.js";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "./tell.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -509,9 +509,9 @@ const withWords = (name, args = (text) => ({ text })) => (e) => {
 
 /** The project that a wish is for, where that is plain: the one on the page, or the only one of the person's own. */
 const meant = () => { const r = ui.route, can = over.takers(s), own = can.filter((p) => p.id !== SIA_ITSELF), few = own.length ? own : can; return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (few.length === 1 ? few[0].id : ""); };
-/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. A form keeps its project for as long as that is connected. */
+/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. A form keeps its project. When that is gone, the
+ *  person chooses another: words about a folder on this computer would else go to GitHub without a word. */
 function takeUp(form) {
-  if (!form.line && !over.takers(s).some((p) => p.id === form.project)) form.project = meant();
   ui.asides = ui.asides.filter((f) => f.id !== form.id);
   if (ui.ask && ui.ask.id !== form.id && over.hasWords(ui.ask)) ui.asides.push(ui.ask);
   ui.ask = form;
@@ -550,9 +550,10 @@ function askSend(later) {
   ui.ask = null;
   shut(); draw();
 }
-function write(text) {
+function write(text, whole) {
   for (const f of forms()) f.talks = f.waits = f === ui.ask;
-  leader.write(text);
+  ui.ask.askedFor = ui.ask.project;
+  leader.write(text, ui.ask.project, whole);
 }
 const redraw = (f) => (e) => { f(e); ui.dialog ? drawSheet() : draw(); };
 const last = (css) => all(css).pop()?.focus();
@@ -630,13 +631,13 @@ const DO = {
   whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
   write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project, ui.ask.line?.name)); },
   writeReply: () => {
-    const { reply, card } = ui.ask, told = ui.ask.told = reply?.trim();
+    const { reply, card, asked, askedFor, project, line } = ui.ask, told = ui.ask.told = reply?.trim();
     if (!told) return $("answer")?.focus();
-    const mine = over.isEdited(card) ? `\n\nI changed your draft. It reads now:\n\n# ${card.title}\n\n${card.body}` : "";
+    const draft = card ? `\n\nThe draft reads now:\n\n# ${card.title}\n\n${card.body}` : "", mine = over.isEdited(card) ? draft : "";
     if (mine) card.was = { title: card.title, body: card.body };
-    write(told + mine);
+    write(`${project === askedFor ? "" : isFor(project)}${told}${mine}`, request(`${asked}\n\n${told}`, project, line?.name) + draft);
   },
-  cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
+  cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "", project: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
   fileNote: async (e) => {
     const a = ui.ask, { id, where } = a.note;
     try { await leader.file(id); } catch (x) { return sayWrong({ el: e, field: "ask" }, x.message); }
@@ -661,11 +662,16 @@ const DO = {
     if (id && isBusy(c)) return connectOf(id, c);
     if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null, keeps: true });
     if (!id || s.home?.chooser) connectFolder();
-  }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
-  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
-  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite(known(projectOf(id), written(c) || projectOf(id).check || ""), "check")); },
+  }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo, "github", ui.connect.typed)), connectOther: () => connectAt(begin("", ui.connect.from, ui.connect.typed)),
+  connectFrom: (e) => { const c = ui.connect, typed = { ...c.typed, [c.from]: c.target }, { from } = e.dataset; connectAt(begin(typed[from], from, typed)); }, connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS, wrote: ui.connect.gave.check } }),
+  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(answered(ui.connect, "name")), connectHasTests: () => connectAt(answered(ui.connect, "check")), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
+  connectChange: (e) => {
+    const id = e.dataset.name ?? ui.which, c = ui.connects.get(id), now = known(projectOf(id), written(c) || projectOf(id).check || "");
+    if (isOpen(c)) connectOf(id, c); else if (now.gave.check === NO_TESTS) connectFind(now); else connectOf(id, rewrite(now, "check"));
+  },
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
+  connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); openAsk(); },
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
   bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
   goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
@@ -722,9 +728,24 @@ async function connectLook(c, alone = false) {
   if (!isThere(of)) return;
   const is = { ...(said ? saidOf(of, said) : unheard(of, why)), tries };
   const goesOn = isDone(is) ? c.of || c.said?.needs === "public" : c.of && !alone;
-  if (is.at !== "plan" || !said.connected || !goesOn || !tries) return connectAt({ ...is, took: takes(s, is) });
+  if (is.at !== "plan" || !said.connected || !goesOn || !(tries || isUntested(s, is))) return connectAt({ ...is, took: takes(s, is) });
   const mine = connected(of, { ...is, fresh: c.fresh || !c.of });
-  if (isDone(mine)) connectTry(mine); else connectNow(mine);
+  if (!isDone(mine)) connectNow(mine); else if (tries) connectTry(mine); else connectAt({ ...mine, at: "connected" });
+}
+/** The field for the command of a project without tests, with the one that SIA finds there by now. */
+async function connectFind(c) {
+  const of = { ...c, at: "looks" };
+  connectOf(c.of, of);
+  const { said } = await answerTo("/api/connect/look", given(c));
+  if (isThere(of)) connectAt(rewrite({ ...c, said: { ...c.said, found: said?.found } }, "check"));
+}
+/** SIA saves the first version of a folder when it would still hold what the page showed, and looks at the folder again. */
+async function connectCommit(c) {
+  const of = { ...c, at: "saves" };
+  connectAt(of);
+  const { said, error, unsure } = await answerTo("/api/connect/commit", { ...given(of), holds: of.said.holds });
+  if (!isThere(of)) return;
+  if (error) connectAt(said ? saidOf(of, said) : c, unsure ? `${error} Whether the first version was saved is not known.` : error); else connectLook(of);
 }
 async function connectNow(c) {
   const of = { ...c, at: "connects" }, { name, steps } = of.said, is = of.of ? "changed" : "connected";
@@ -742,6 +763,10 @@ async function connectNow(c) {
   if (tries) {
     if (!shown) say(`${name} is ${is}`);
     return connectTry(now, true);
+  }
+  if (isUntested(s, now)) {
+    if (!shown) say(`${name} is ${is}`);
+    return connectAt({ ...now, at: "connected" });
   }
   ui.connects.delete(name);
   if (shown) { shut(); go(`#/p/${name}`); }
@@ -767,9 +792,9 @@ async function connectFolder() {
   const { path, error } = await answerTo("/api/connect/folder");
   if (error) await store.look(); // it says whether there is such a window at all
   if (path === null) return;
-  if (error) return isThere(of) && connectAt(of, error);
+  if (error) return isThere(of) && connectAt(s.home?.chooser ? of : { ...of, from: "folder" }, error);
   if (!ui.dialog || ui.dialog === "connect") ui.which = id;
-  const c = id ? { ...(ui.connects.get(id) ?? known(projectOf(id))), target: path } : path === ui.connect?.target ? ui.connect : begin(path);
+  const c = id ? { ...(ui.connects.get(id) ?? known(projectOf(id))), target: path } : path === ui.connect?.target ? ui.connect : begin(path, "folder", ui.connect?.typed);
   ui.connects.set(id, c);
   if (!ui.dialog) open("connect"); // the person closed it while they chose
   connectLook({ ...c, keeps: Boolean(id) });
@@ -865,7 +890,7 @@ addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
-    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
+    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value, from: "folder" } : begin(t.value, ui.connect.from, ui.connect.typed)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
 

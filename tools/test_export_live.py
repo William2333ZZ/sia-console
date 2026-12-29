@@ -173,6 +173,29 @@ class LocalHome(ExportCase):
         self.assertEqual([(s["name"], s["harness"]) for s in self.d["seats"]], [("Seat 1 · OpenCode", "opencode")])
 
 
+class FolderInAHomeOnGitHub(ExportCase):
+    """A home whose own Orders are on GitHub, with one project that is a folder on this computer and one that is a repository."""
+
+    def test_what_becomes_of_a_run_is_what_its_own_project_says(self):
+        def its(n, project, repo, order, pr):
+            e = {"attempt": f"a-000{n}", "project": project}
+            return [{**e, "time": T(12, 5), "event": "order_opened", "attempt": None, "ref": order},
+                    {**e, "time": T(12, 10), "event": "attempt_started", "request": f"{order} Add a flag", "ref": order},
+                    {**e, "time": T(12, 10), "event": "project_started", "repo": repo},
+                    {**e, "time": T(12, 20), "event": "project_pr_opened", "pr": pr},
+                    {**e, "time": T(12, 21), "event": "project_pr_merged", "pr": pr},
+                    {**e, "time": T(12, 22), "event": "attempt_ended", "status": "succeeded", "reason": LOCAL_REASON}]
+        projects = {"shop": {"repo": "local/shop", "queue": "own"}, "site": {"repo": "ann/site", "queue": "own"}}
+        d = self.build(config={"github": {"kind": "gh", "repo": "ann/orders"}, "projects": projects}, events=[*its(1, "shop", "local/shop", "shop#1", 1001), *its(2, "site", "ann/site", "site#7", 12)])
+        self.assertEqual({x["agency"]: (x["kind"], x["number"]) for x in d["deliverables"]}, {"shop": ("merge", None), "site": ("pr", 12)})
+        shop, site = d["runs"]
+        self.assertEqual((shop["ref"], shop["link"], shop["result"]), (None, None, LOCAL_REASON), "no address on GitHub, which it never saw")
+        self.assertEqual(site["ref"], "https://github.com/ann/site/issues/7")
+        self.assertEqual(d["orders"], [{"order": "shop#1", "run": "a-0001", "state": "succeeded", "opened": T(12, 5), "changed": T(12, 22)},
+                                       {"order": "site#7", "run": "a-0002", "state": "succeeded"}], "nobody else knows when the first was filed")
+        self.assertEqual([(x["agencies"], x["delivers"], x["copies"]) for x in d["lines"]], [(["shop", "site"], "merge", True)])
+
+
 class OrderRecords(ExportCase):
     """`orders`: what the records say of each Order, and `carries_on` of a Run that stopped."""
 
@@ -656,7 +679,7 @@ class Desk(ExportCase):
         self.assertNotIn("desk", self.build())
 
     def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
-        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "untested": [], "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
         new = self.home(events=None)
         self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
         (new / "kernel/records").mkdir()
@@ -695,6 +718,15 @@ class Desk(ExportCase):
         self.assertEqual(self.desk(*done(3, 9, status="failed"), attempts={"a-0003": {"history": [said("fail", why="Too slow.")]}})["sent_back"], {"a-0003": ["Too slow."]}, "its Line has no way back")
         long = self.desk(*again, attempts={"a-0001": {"history": [said("fail", why="Long. " * 99)]}})["sent_back"]["a-0001"][0]
         self.assertEqual((len(long), long[-3:]), (300, "g.…"))
+
+    def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
+        of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}
+        records = {"a-0004": of("true"), "a-0005": of("true"), "a-0006": of("npm", "test"), "a-0007": {"project": "my-app"}, "a-0008": of("true")}
+        runs = [*done(4, 11), *done(5, 7), *done(6, 8), *done(7, 10), *done(8, 11, status="failed"), *done(9, 12)]
+        self.assertEqual(sorted(self.desk(*runs, attempts=records)["untested"]), ["a-0005", "a-0008"],
+                         "one without a record is not said to have had none, and an Order goes by its newest Run")
+        self.assertEqual(sorted(self.desk(*runs, attempts={**records, "a-0001": of("true"), "a-0002": of("make"), "a-0003": of("true")})["untested"]),
+                         ["a-0001", "a-0003", "a-0005", "a-0008"], "and one that is not over is asked too, as its Check says so already")
 
     def test_a_note_and_a_reason_go_through_the_filter_for_secrets(self):
         config = {**CONFIG, "projects": {"console": {"check": ["env", "TOKEN=abc123def", "make"]}}}
@@ -1242,10 +1274,11 @@ class HomeLines(ExportCase):
         self.assertEqual([s["station"] for s in self.d["runs"][0]["stations"]], ["page-port check", "check"])
 
     def test_what_happens_at_the_end_is_what_the_settings_say(self):
-        gh = {"github": {"kind": "gh", "repo": "o/r"}}
+        gh = {"github": {"kind": "gh", "repo": "o/r"}, "projects": {"my-app": {"repo": "me/my-app"}}}
         self.assertEqual(self.lines(self.on(**gh))[0]["delivers"], "merge")
         self.assertEqual(self.lines(self.on(merge_projects=False, **gh))[0]["delivers"], "pr")
         self.assertEqual(self.lines(self.on(merge_projects=False))[0]["delivers"], "copy", "a home without GitHub always merges into its copy")
+        self.assertEqual(self.lines(self.on(**{**gh, "projects": self.on()["projects"]}))[0]["delivers"], "copy", "and so does each home for a folder on this computer")
 
     def test_sias_own_line_is_there_when_it_works_on_itself(self):
         start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}

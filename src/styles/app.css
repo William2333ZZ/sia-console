@@ -735,7 +735,7 @@ dialog::backdrop { background: var(--veil); }
 /* A small button is hit in the height of a full one. */
 :is([data-room=phone], [data-room=pad]) .btn.small { position: relative; }
 :is([data-room=phone], [data-room=pad]) .btn.small::after { content: ""; position: absolute; inset: calc((var(--z-small-control) - 2.75rem) / 2) 0; }
-[data-room=phone] .sheet > footer .btn { flex: 1; }
+[data-room=phone] .sheet > footer .btn { flex: auto; }
 [data-room=phone] .sheet > footer [data-do=shut]:not(.solid) { display: none; }
 .field { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s-sm) var(--s-md); align-items: baseline; margin-bottom: var(--s-md); }
 .field > span:first-child { color: var(--ink-2); text-align: right; }
@@ -750,6 +750,7 @@ dialog::backdrop { background: var(--veil); }
 .like .btn { margin-inline: var(--s-xs) 0; }
 .writes { margin-block: var(--s-md); }
 .writes .note { display: flex; align-items: center; gap: var(--s-snug); }
+.writes .note > span { min-width: 0; } /* a long command breaks */
 .writes .text { margin-top: var(--s-sm); }
 .send { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-sm) var(--s-md); }
 /* Connecting a project: which one, then the one thing that this step is about */

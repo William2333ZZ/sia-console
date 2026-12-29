@@ -50,6 +50,13 @@ test("where an issue is on its Line, and what happens to it there", () => {
   assert.equal(doingNow(s, issue(1, "working", { doing: { 0: ["one", "two"] }, stepSince: NOW - 15_000 })), "two");
 });
 
+test("of an issue for a folder on this computer no station says that it goes to GitHub, also where the Line has projects there", () => {
+  const steps = LINE.steps.map((x) => (x.id === "land" ? { ...x, does: "Opens a pull request on GitHub." } : x));
+  const s = stateOf([], { lines: [{ ...LINE, steps }], projects: [{ id: "app", merges: "ask" }, { id: "garden", merges: "copy" }] }), says = (project) => doingNow(s, issue(1, "working", { step: 2, project }));
+  assert.deepEqual([says("app"), says("gone"), says("garden")], [steps[2].does, steps[2].does, "Merges it into SIA's copy of the project. Your own folder stays as it is until you bring the change in."]);
+  assert.equal(doingNow(s, issue(1, "working", { step: 1, project: "garden" })), "Reads it.");
+});
+
 test("words find projects and issues, and what somebody typed becomes an issue that serves the goal", () => {
   const goal = { text: "Lists for everybody.", conditions: [{ id: "c1", text: "Lists open quickly", met: true }, { id: "c2", text: "Lists can be printed", met: false }] };
   const s = stateOf([issue(1, "done", { title: "Print a list", serves: "c2" }), issue(2, "needs", { title: "Print in colour", need: { kind: "question" } }), issue(3, "dropped", { serves: "c2" })]);

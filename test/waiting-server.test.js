@@ -86,6 +86,7 @@ const ROUTES = {
   "connect/folder": {},
   "connect/repositories": {},
   "connect/look": { target: "/p/my-app", check: "true" },
+  "connect/commit": { target: "/p/my-app" },
   "connect/try": { name: "my-app" },
   "connect/bring": { name: "my-app" },
   "connect/goal": { name: "my-app", text: "x" },

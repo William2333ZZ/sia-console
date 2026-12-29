@@ -61,7 +61,8 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 3. **Stop SIA**, in the SIA menu, behind a second click, and **Start SIA**, there and where the page says that it does not run. A start
    approves nothing, and SIA itself refuses it after an emergency stop.
 4. **"Connect a Project…"** ([how](docs/design.md#connecting-a-project)): `onboard()` in `src/waiting.js` has the command, and
-   `server/connect.py` runs it. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
+   `server/connect.py` runs it. "Save First Version" is `sia project first-commit`: it makes the first commit in a folder that has none, after the
+   page said what goes in and what stays out. "Connect" counts only for the steps that the page showed. The word that everyone may read what SIA
    writes in a public repository is never given here. Once it is connected, `sia project try` runs its tests one time, and again
    when the person clicks "Try Again".
 5. **"Bring It In"**, on Today and on the page of a project and of a finished issue ([how](docs/design.md#work-that-is-not-in-the-persons-folder-yet)):

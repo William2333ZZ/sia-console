@@ -1,5 +1,7 @@
 // What an issue is, what a page asks of the state that src/desk.js makes, and what a move makes of that state. Pure functions.
 // null is "not known"; [] and "" are "none". docs/design.md has the shape of the state and the life of a move.
+import { DELIVER_DOES } from "./model.js";
+import { NO_TESTS } from "./waiting.js";
 
 export const STATE_WORDS = { suggested: "Suggested", queued: "Up next", working: "In work", needs: "Needs you", done: "Done", dropped: "Dropped" };
 /** Why an issue needs the person. Each has its own evidence and its own answers. */
@@ -8,7 +10,7 @@ export const NEED_WORDS = { question: "Question", review: "Ready to judge", fail
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
   label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, advice: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
-  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, leftOut: false, nothing: false, review: null, result: null, log: [],
+  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, leftOut: false, nothing: false, untested: false, review: null, result: null, log: [],
 };
 
 const MIN = 60_000;
@@ -53,7 +55,11 @@ export const startOf = (text, n) => { const start = upTo(n, text); return start 
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${startOf(i.title, 40)}”`;
 
-export const stepsOf = (s, i) => s.lines.find((l) => l.id === i.line)?.steps ?? [];
+/** The stations that an issue goes over. A Line can have projects on GitHub and folders on this computer, so what Deliver does with an issue goes by its project. */
+export const stepsOf = (s, i) => {
+  const steps = s.lines.find((l) => l.id === i.line)?.steps ?? [];
+  return s.projects.find((p) => p.id === i.project)?.merges === "copy" ? steps.map((x) => (x.id === "land" ? { ...x, does: DELIVER_DOES.copy } : x)) : steps;
+};
 
 function stepState(i, k) {
   if (i.state === "done" || (i.step !== null && k < i.step)) return "done";
@@ -110,7 +116,7 @@ export function draft(s, project, text) {
   const line = upTo(80, said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
   const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
-  return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: OWN_WHEN.test(text) ? [] : ["It does what you wrote.", "A new test proves it, and all others still pass."], serves: best?.[1] ? best[0].id : null };
+  return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: OWN_WHEN.test(text) ? [] : ["It does what you wrote.", ...(s.projects.find((p) => p.id === project).check === NO_TESTS ? [] : ["A new test proves it, and all others still pass."])], serves: best?.[1] ? best[0].id : null };
 }
 
 /** "4 min", "3 h", "2 d" since then; "now" under a minute. null: not known. */

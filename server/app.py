@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from server import chat as chats
 from server.changes import Changes, is_run
 from server.chooser import Chooser
-from server.commands import ON_ITEM, ON_ORDER, Refused, order_request, shell_word, sia_command
+from server.commands import ON_ITEM, ON_ORDER, ORDER_BODY_MAX, TEXT_MAX, Refused, order_request, shell_word, sia_command
 from server.connect import HOLD, Connector
 from server.context import status_text, system_prompt, turn_prompt
 from server.desk import Desk, told
@@ -38,7 +38,7 @@ from server.worktrees import Folders
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TURN_SECONDS = 10 * 60
-TEXT_MAX = 8000
+TALK_MAX = 2 * TEXT_MAX + ORDER_BODY_MAX  # a wish, an answer to the leader, and its draft
 ENDS_KEPT = 500
 
 NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works."
@@ -49,7 +49,7 @@ REFUSED = {"invalid": "This card is malformed and cannot be filed.", "discarded"
 PAGE_FILE = re.compile(r"/src/(?:styles/)?[a-z0-9-]+\.(?:js|css)")
 CARD = re.compile(r"/api/proposals/(p-[0-9a-f-]{36})/(file|discard)")
 COMMAND = re.compile(r"/api/(?:waiting/(answer|accept|reject|stop|start|resume|order)|order/(approve|drop|hold|back|first)|(pause))")
-CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|try|goal|bring|remove))?")
+CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|commit|try|goal|bring|remove))?")
 JSON_TYPE = re.compile(r"application/json\b")
 
 
@@ -129,9 +129,10 @@ class Chat:
             self.turn = turn
             return True
 
-    def end(self, message, session_id):
+    def end(self, message, session):
+        """`session` is what this turn went on in, as { key of the chat: name }, or {} when Claude named none."""
         with self._lock:
-            self._set({**self._with(message), "sessionId": session_id or self._chat["sessionId"]}, done=True)
+            self._set({**self._with(message), **session}, done=True)
             self.turn = None
 
     def card(self, id):
@@ -287,9 +288,10 @@ class App:
     # ---------- the leader ----------
 
     def _turn(self, body):
-        words = body["text"].strip() if isinstance(body, dict) and text(body.get("text")) else ""
-        if not words or len(words) > TEXT_MAX:
-            return say(400, {"error": f"Say something ({TEXT_MAX} characters at most)."})
+        words, whole = (body[key].strip() if isinstance(body, dict) and text(body.get(key)) else "" for key in ("text", "whole"))
+        if not words or max(len(words), len(whole)) > TALK_MAX:
+            return say(400, {"error": f"Say something ({TALK_MAX} characters at most)."})
+        project = body["project"] if text(body.get("project")) else ""
         events = queue.SimpleQueue()
         owner = {"id": chats.new_id("m"), "role": "owner", "at": chats.local_iso(), "text": words}
         events.put({"type": "owner", "message": owner})
@@ -300,11 +302,11 @@ class App:
                 events.put({"type": "delta", "text": piece})
 
             try:
-                message, session_id = self._reply(words, heard)
+                message, session = self._reply(words, whole, project, heard)
             except Exception:
                 log_fault()
-                message, session_id = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, None
-            self._chat.end(message, session_id)
+                message, session = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, {}
+            self._chat.end(message, session)
             events.put({"type": "done", "message": message})
 
         def pieces():
@@ -318,16 +320,23 @@ class App:
             return say(409, {"error": "SIA is still writing. Send this when it has finished."})
         return Answer(200, pieces(), {"Content-Type": TYPES[".ndjson"]})
 
-    def _reply(self, words, heard):
-        """The leader's message, and the name of its talk, if it said one."""
+    def _reply(self, words, whole, project, heard):
+        """The leader's message, and the session that it is in. What stays on this computer has one of its own, in which the leader has no planning
+        repository and no place on GitHub. In the other one it hears of no project on this computer. It gets the whole talk in place of the words where
+        its session is not the one of the turn before, and so never heard how the talk began."""
         known = self._known()
-        repo = known.goal_repo
+        stays = chats.kept_here(project, known.places)
+        repo, session = (None, "hereSessionId") if stays else (known.goal_repo, "sessionId")
+        places = [p for p in known.places if (p["where"] is None) == bool(stays)]
+        named = None if stays else [p["id"] for p in known.home["places"] if p["where"] is not None]
         goal, issues = self._both(lambda: {"text": fetch_goal(repo, self._env)}, lambda: {"list": fetch_open_issues(repo, self._env)}) if repo else (None, None)
-        args = leader_args(prompt=turn_prompt(at=chats.local_iso(), goal_repo=repo, goal=goal, issues=issues, status=self._status(), words=words), system=system_prompt(repo, known.places),
-                           session_id=self._chat.now["sessionId"], model=self._options["model"], read_dirs=self._options["readDirs"])
+        chat = self._chat.now
+        words = words if chat.get(session) and chat.get("last") == session else whole or words
+        args = leader_args(prompt=turn_prompt(at=chats.local_iso(), goal_repo=repo, goal=goal, issues=issues, status=self._status(named), words=words), system=system_prompt(repo, places),
+                           session_id=chat.get(session), model=self._options["model"], read_dirs=self._options["readDirs"])
         said = run_leader(args, cwd=self._leader_dir, env=self._env, seconds=TURN_SECONDS, heard=heard)
-        shown, cards = chats.parse_reply(said["text"], repo, known.places)
-        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, said["session_id"]
+        shown, cards = chats.parse_reply(said["text"], repo, known.places, stays)
+        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, {session: said["session_id"], "last": session} if said["session_id"] else {}
 
     @staticmethod
     def _both(*reads):
@@ -347,9 +356,9 @@ class App:
             t.join()
         return got
 
-    def _status(self):
+    def _status(self, named):
         try:
-            return {"text": status_text(read_file(self._options["liveJson"]), time.time())}
+            return {"text": status_text(read_file(self._options["liveJson"]), time.time(), named)}
         except FileNotFoundError:
             return {"error": f"no {self._options['liveJson']}"}
         except UNREADABLE as e:
@@ -491,7 +500,7 @@ class App:
         elif what == "try":
             said = self._connector.try_tests(self._known(), body)  # it can take minutes, and the next project does not wait for it
         else:
-            do = {"look": self._connector.look, "connect": self._connector.connect, "goal": self._connector.goal, "bring": self._connector.bring, "remove": self._connector.remove}[what]
+            do = {"look": self._connector.look, "commit": self._connector.commit, "connect": self._connector.connect, "goal": self._connector.goal, "bring": self._connector.bring, "remove": self._connector.remove}[what]
             said = self._at_projects.run(lambda: do(self._known(), body))
         self._folders.sooner()  # the person repaired something there, or SIA knows another one now
         return say(said["status"], {k: v for k, v in said.items() if k != "status"})

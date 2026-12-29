@@ -148,9 +148,13 @@ def _in_order(seat):
     return [(0, int(part), "") if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", _say(seat.get("id"))) if part]
 
 
-def status_text(live, now):
-    """A few plain lines about the factory, from the console's data/live.json. `now` in seconds."""
+def status_text(live, now, named=None):
+    """A few plain lines about the factory, from the console's data/live.json. `now` in seconds. `named` are the projects whose names and work the leader
+    may hear of; None: all."""
     data, lines = _object(live), []
+
+    def may(x):
+        return named is None or x.get("agency") in named
     made = seconds_of(data.get("generated_at"))
     if made is None:
         lines.append("Data as of: unknown")
@@ -169,9 +173,9 @@ def status_text(live, now):
     plans = _objects(data.get("capacity"))
     if plans:
         lines.append(f"Plan usage: {'; '.join(map(_capacity, plans))}")
-    seats = sorted(_objects(data.get("seats")), key=_in_order)
+    seats = sorted((s if may(s) else {**s, "agency": None, "current": None} for s in _objects(data.get("seats"))), key=_in_order)
     lines += ["Seats:", *map(_seat, seats)] if seats else ["Seats: none"]
-    done = sorted(_objects(data.get("deliverables")), key=lambda d: seconds_of(d.get("at")) or 0, reverse=True)[:DELIVERIES_MAX]
+    done = sorted(filter(may, _objects(data.get("deliverables"))), key=lambda d: seconds_of(d.get("at")) or 0, reverse=True)[:DELIVERIES_MAX]
     if done:
         lines += ["Recent deliverables:", *map(_delivery, done)]
     warnings = data.get("warnings")
