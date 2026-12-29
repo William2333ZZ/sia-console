@@ -24,7 +24,10 @@ let acting = false; // while the person does something, what changes is their ow
 const theirs = (f) => (e) => { acting = true; try { f(e); } finally { queueMicrotask(() => (acting = false)); } }; // the store tells its news in a microtask
 
 // ---- The server. The key comes with the link and leaves the address before anything else happens.
-const { ask, take, home } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); }, onOther });
+const { ask: askServer, take, home } = door({ fetch: fetch.bind(globalThis), storage: () => localStorage, pause: () => new Promise((ok) => setTimeout(ok, 1000)), onLock: (lock) => { ui.lock = lock; draw(); }, onOther });
+let asking = 0; // how many requests are under way that do something
+let touched = 0; // when the person last did something, or was answered: what came of a request is said only after one more read
+const ask = (url, options) => { if (!options?.body || options.waits) return askServer(url, options); asking++; return askServer(url, options).finally(() => { asking--; touched = performance.now(); }); };
 const takeKey = () => { if (take(location.hash)) history.replaceState(history.state, "", "#/"); };
 /** Another home of SIA has this address now. This tab becomes a page of that one from the start, and what was not sent stays with the first (`remember`). */
 function onOther(key) {
@@ -35,12 +38,14 @@ function onOther(key) {
 takeKey();
 const later = (f, ms) => { const id = setTimeout(f, ms); return () => clearTimeout(id); };
 
+const { was = null, ...entry } = history.state ?? {}; // `was`: how this tab stood before it loaded itself again (`renew`)
+if (was) history.replaceState(entry, "");
 let before = 0, since = 0; // when the visit before this one ended, and since when something is new
 const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, at: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, saves: null, undos: [], redos: [],
+  open: new Set(was?.open), seen: new Set(was?.seen), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, at: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, saves: null, undos: [], redos: [],
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
@@ -92,6 +97,7 @@ store.on(() => {
   }
   draw();
   tellNew();
+  if (s.isOutdated && isCalm()) renew();
 });
 let away = null; // the buttons as the person left them: what changed since then changes for them when they are back
 /** The person looks at the page, or no longer does. Coming back after a while is a new visit. */
@@ -106,9 +112,25 @@ document.addEventListener("visibilitychange", looks);
 addEventListener("focus", () => store.back());
 addEventListener("pagehide", () => { store.flush(); remember(); sign?.close(); }); // a click on it would find no page
 
+// ---- SIA was updated, and the server has another page by now. The tab loads that by itself, once nobody is at anything here. What was written stays (`remember`).
+const CALM = { visible: 300_000, hidden: 30_000 }; // for how long nobody did anything: somebody can read for minutes and touch nothing, or be in another tab for a moment
+let spot = was?.spot ?? 0; // where the view goes back to, once it is long enough and unless the person did something
+for (const name of ["pointermove", "pointerdown", "wheel", "keydown", "input", "visibilitychange", "hashchange"]) addEventListener(name, () => { touched = performance.now(); }, { capture: true, passive: true });
+/**
+ * Loading the page again takes nothing from the person: no sheet that is open, no step that is under way, no word on why a click did nothing, and no
+ * notice that they did not see yet. Nor are they in a field, where they write on when they are back: without the field each key would be a command.
+ */
+const isCalm = () => ![ui.dialog, ui.pop, asking, document.querySelector("[role=alert]"), ui.start, sign].some(Boolean)
+  && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && s.moves.every((m) => m.phase === "failed") && ![...ui.connects.values()].some(isOpen)
+  && performance.now() - touched > CALM[document.visibilityState];
+function renew() {
+  history.replaceState({ ...history.state, was: { spot: scrollY, open: [...ui.open], seen: [...ui.seen], waits: waited.waits } }, "");
+  location.reload();
+}
+
 // ---- What comes while nobody sees the page. The browser shows it in a notice of its own, until the person is back or nothing of it waits any more.
 const tabs = new BroadcastChannel("sia"); // the others that are open: the one that the person sees says what stands there, so that no other one tells it
-let waited = NOTHING_YET, sign = null;
+let waited = { ...NOTHING_YET, waits: was?.waits ?? null }, sign = null;
 tabs.onmessage = ({ data }) => { waited = seenThere(waited, data); unsign(); };
 function tellNew() {
   const sees = document.visibilityState === "visible";
@@ -244,6 +266,7 @@ function draw() {
   if (moved) { arrive(hash); onScreen.clear(); } else keep();
   onScreenNow();
   drawn = hash;
+  if (spot && !touched) { scrollTo(0, spot); if (scrollY >= spot) spot = 0; }
   remember();
   lookUp(find(s, ui.here), moved);
   const then = arriving;

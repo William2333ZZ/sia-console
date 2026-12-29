@@ -31,7 +31,8 @@ SIA's agents run on this computer, in a sandbox. On macOS two things get out of 
 own addresses carries an agent's requests to the page, and an agent may listen on a port itself. So a request that comes from
 this computer is not yet the person's.
 
-- **The key.** Each start makes 32 random bytes, held in memory and written after what stands for the home. The server answers with the empty page to anybody, and with
+- **The key.** Each start makes 32 random bytes, held in memory and written after what stands for the home. Only a page that takes the place of
+  another one has the key of that one ([when SIA was updated](#when-sia-was-updated)). The server answers with the empty page to anybody, and with
   the state, the talk with the leader and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
   says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
   address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
@@ -70,6 +71,25 @@ also ends by itself, in the same way, after a day without a request that has the
 - **A try of a project's tests ends with the server.** It can last an hour, and nobody waits for it any more. SIA ends the tests when it is told to end,
   and the page of the project then says what SIA knew of them before. The server ends no command that changes something, such as
   the one that connects a project.
+
+## When SIA was updated
+
+Each version of SIA names one commit of the page. A tab can stay open for weeks, and SIA is updated meanwhile. So a page that a click
+opened goes over to the one of the new SIA by itself, in two steps.
+
+1. **The server.** Every five seconds it looks which SIA answers for its home (`server/renew.py`). When that is another one, it runs
+   `sia open --renew`. SIA gets the newer page first, ends this server, and starts the newer one at the same address with the same key. It
+   writes the key to the standard input (`--keep-key`), because an agent can read a command line. The server does this only while a tab is
+   open, no click came to it for a minute, no reply of the leader is on its way and no tests of a project run: all that would break off.
+2. **Each tab.** `/api/desk` says with `page` which files the page is made of. When those are others than at the first read, the tab loads
+   itself again (`renew` in `src/main.js`): one that nobody sees half a minute after the person left it, and one in view once nobody
+   touched it for five minutes. It waits while a sheet is open or holds a half connected project, the cursor is in a field, a step is under
+   way, the view says why a click did nothing, a notice is on the screen, or the server does not answer. What only the tab knew goes along
+   in its entry of the browser's history: what was unfolded, the place in the view, the way through what waits, and what the person was told
+   already. So what came meanwhile is told. What was written is kept anyway ("What the browser keeps").
+
+A tab that asks in the second between the two servers asks once more after two seconds, before it says that the server does not answer.
+A page in a terminal never does this. It ends with its command, and the person starts it anew.
 
 ## What a home says
 
@@ -495,6 +515,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
 
 ```jsonc
 { "now": 1797220800000,
+  "page": "9c1f…",                      // stands for the files of the page itself ("When SIA was updated")
   "parts": {
     "home": { "tag": "…",               // stands for value and error, and not for the time
       "at": 1797220799000,              // when that was asked for, in ms. null: never yet, or it has no time. Of `live`: when it was exported

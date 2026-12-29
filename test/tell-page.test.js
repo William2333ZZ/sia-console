@@ -1,28 +1,12 @@
 // The browser tells the person of what waits while they do not see the page: the click that turns it on, the notice and the way back. What is
-// told and what stays silent is in tell.test.js. No test gives the browser the permission, or a notice would stand on the screen of whoever
-// works at this computer: STAND_IN has the place of the browser's notices before the page loads.
+// told and what stays silent is in tell.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { put } from "./start.js";
-import { QUESTION, at, open, run } from "./window.js";
+import { AWAY, QUESTION, at, open, run } from "./window.js";
 
-/** `told` has each notice that the page asked for, `answers` what the person says to the browser, `seen(yes)` shows and hides the tab. A page that nobody sees reads about once a minute, and here `often`, five times a second. `other` is another open tab, and `heard` what this one said to it. */
-const STAND_IN = `{
-  let lets = "default", sees = true;
-  const later = setTimeout;
-  window.setTimeout = (f, ms, ...more) => later(f, ms === 55_000 ? often : ms, ...more);
-  Object.assign(window, { often: 200, other: new BroadcastChannel("sia"), heard: [], told: [], answers: "granted", asked: 0, seen: (yes) => { sees = yes; document.dispatchEvent(new Event("visibilitychange")); }, focus: () => seen(true) });
-  other.onmessage = ({ data }) => heard.push(data);
-  Object.defineProperty(document, "visibilityState", { get: () => (sees ? "visible" : "hidden") });
-  window.Notification = class {
-    static get permission() { return lets; }
-    static async requestPermission() { asked++; return (lets = answers); }
-    constructor(title, more) { if (lets !== "granted") throw new Error("not allowed"); told.push(Object.assign(this, { title, ...more, open: true })); }
-    close() { this.open = false; }
-  };
-}`;
 const START = { number: 15, kind: "approval", approval: "follow_up", run: null, order: "#4", about: "Order 4", text: "SIA wants to start Order 4: add a week view.", triage: "" };
 const HANDED = [{ number: 1, at: "2026-12-14T09:00:00+08:00", by: "keeper", text: "Two programs stand still." }];
 const told = (p) => p.evaluate("told.map(({ title, body, open }) => [title, body, open])"), see = (p, yes) => p.evaluate(`seen(${yes})`), title = (p) => p.evaluate("document.title");
@@ -35,7 +19,7 @@ const turn = async (p) => { await p.click("[data-do=app]"); await p.click("[data
 test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome here", concurrency: 4, timeout: 110_000 }, async (t) => {
   await Promise.all([
     t.test("off until a click, then one notice for what is new, and a click on it opens the issue", async () => {
-      const p = await open({ first: STAND_IN });
+      const p = await open({ first: AWAY });
       assert.equal(await title(p), "(2) Today · SIA");
       await see(p, false);
       says(p, { items: [QUESTION, START] });
@@ -63,7 +47,7 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       assert.equal(await p.evaluate("document.visibilityState"), "visible");
     }),
     t.test("another one while they are away makes one notice of both, and it goes when nothing of it waits any more", async () => {
-      const p = await open({ first: STAND_IN });
+      const p = await open({ first: AWAY });
       await turn(p);
       await p.sees("SIA tells you when something waits");
       await p.key("n");
@@ -89,7 +73,7 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       assert.equal(await p.evaluate(`dispatchEvent(new Event("pagehide")), told[3].open`), false, "no page is left that a click could lead to");
     }),
     t.test("of two open tabs none tells what the person saw in the other", async () => {
-      const p = await open({ first: STAND_IN }), saw = (what) => p.evaluate(`other.postMessage(${JSON.stringify(what)})`);
+      const p = await open({ first: AWAY }), saw = (what) => p.evaluate(`other.postMessage(${JSON.stringify(what)})`);
       await turn(p);
       await p.sees("SIA tells you when something waits");
       assert.deepEqual(await p.evaluate("[...new Set(heard.map((waits) => waits?.length))]"), [2], "it says what stands there, and nothing before it knows that");
@@ -111,7 +95,7 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       await p.until("!told[0].open");
     }),
     t.test("what they answered in a terminal is no news, although its Run waits for a moment yet", async () => {
-      const p = await open({ first: STAND_IN });
+      const p = await open({ first: AWAY });
       says(p, { items: [QUESTION, START] });
       await p.until(`document.title === "(3) Today · SIA"`);
       await turn(p);
@@ -124,7 +108,7 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       assert.deepEqual([await told(p), await title(p)], [[], "(3) Today · SIA"], "it may wait, so it is on the page, and that is no reason to call anybody");
     }),
     t.test("a second click turns it off, the browser keeps the choice, and where the browser says no the menu says so", async () => {
-      const p = await open({ first: STAND_IN }), mark = async () => { await p.click("[data-do=app]"); const is = await p.evaluate(`document.querySelector("[data-do=tell]").ariaChecked`); await p.key("Escape"); return is; };
+      const p = await open({ first: AWAY }), mark = async () => { await p.click("[data-do=app]"); const is = await p.evaluate(`document.querySelector("[data-do=tell]").ariaChecked`); await p.key("Escape"); return is; };
       assert.equal(await mark(), "false");
       await p.evaluate(`answers = "default"`);
       await turn(p);
@@ -147,7 +131,7 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       assert.deepEqual(await told(p), []);
     }),
     t.test("what changed while nobody saw the page takes no click in the first half second after they are back", async () => {
-      const p = await open({ first: STAND_IN, hash: "#/i/%233" }), button = `document.querySelector(".toolbar [data-do=hold]")`;
+      const p = await open({ first: AWAY, hash: "#/i/%233" }), button = `document.querySelector(".toolbar [data-do=hold]")`;
       await p.until(`${button}?.innerText === "Keep for Later"`);
       await see(p, false);
       p.tell.runs([run(3, 3, "running")]);

@@ -1,4 +1,6 @@
 """The page's server without its socket: every address of it, what each one checks, and what it answers. docs/design.md has the shapes."""
+import glob
+import hashlib
 import os
 import queue
 import re
@@ -8,7 +10,7 @@ import threading
 import time
 from base64 import urlsafe_b64encode
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from server import chat as chats
 from server.changes import Changes, is_run
@@ -29,6 +31,7 @@ from server.meters import Meters
 from server.orders import Orders
 from server.programs import Held, child_env, has_program
 from server.records import Records
+from server.renew import CALM, OPEN, Acts, Renewal
 from server.shape import as_json, digest_of, text
 from server.sia import SECONDS, UNKNOWN, Sia, SiaFailed, said_of
 from server.source import Line, Unread, in_background
@@ -157,20 +160,30 @@ def _failed(e):
     return {"status": 504 if late else 502, "error": str(e), **({"unsure": True} if late else {})}
 
 
-class App:
-    """`options` are what start_options() gives. `beside`: where a clone of SIA may be (see read_home). `seconds`, how long one of SIA's commands may take,
-    `hold`, how long a request waits for a try of a project's tests, `platform` and `machine` (machine.py) are for tests. `ends` is called when nobody asked
-    for as long as `untilUnused` says."""
+def _page_now():
+    """Stands for the files that a tab is made of. A tab that hears of others than its own loads itself again (src/main.js)."""
+    made = hashlib.sha256()
+    for file in ["index.html", *sorted(glob.glob("src/**/*.*", root_dir=ROOT, recursive=True))]:
+        with open(os.path.join(ROOT, file), "rb") as f:
+            made.update(f"{file}\0".encode() + f.read() + b"\0")
+    return made.hexdigest()[:16]
 
-    def __init__(self, options, *, env, beside=None, seconds=None, hold=HOLD, platform=sys.platform, machine=None, ends=lambda: None):
+
+class App:
+    """`options` are what start_options() gives. `key`: the one of the page whose place this one takes. `beside`: where a clone of SIA may be (see
+    read_home). `seconds`, how long one of SIA's commands may take, `hold`, how long a request waits for a try of a project's tests, `platform`,
+    `machine` (machine.py) and `clock` are for tests. `ends` is called when nobody asked for as long as `untilUnused` says."""
+
+    def __init__(self, options, *, env, key="", beside=None, seconds=None, hold=HOLD, platform=sys.platform, machine=None, clock=time.monotonic, ends=lambda: None):
         self._options, self._beside, self._seconds = options, beside, seconds or SECONDS
         self._home, self._state = options["home"], options["stateDir"]
-        self._env = child_env(env, options["proxy"])
+        self._env, self._started_with = child_env(env, options["proxy"]), env
         self._leader_dir = os.path.join(self._state, "leader")
         private_folder(self._leader_dir)
         self._chat = Chat(os.path.join(self._state, "chat.json"))
         # The server has it in memory only; AGENTS.md says who else keeps it. It begins with what stands for this home (src/key.js)
-        self.key = f"{digest_of(os.path.realpath(self._home))[:12]}-{urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip('=')}"
+        ours = digest_of(os.path.realpath(self._home))[:12]
+        self.key = key if re.fullmatch(f"{ours}-[A-Za-z0-9_-]{{43}}", key) else f"{ours}-{urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip('=')}"
         self.port = 0
         self._held = Held()
         self._records = Records(options["liveJson"])
@@ -188,13 +201,17 @@ class App:
         self._ends = Ends()
         every = options["exportSeconds"]
         self._exporter = Exporter(self._home, options["liveJson"], every, options["exportArgs"], self._env, self._held, written=self._records.heard) if every > 0 else None
+        self._page = _page_now()
+        self._acts = Acts(clock)
         self.unused = Unused(options["untilUnused"], ends) if options["untilUnused"] else None
+        self.renewal = Renewal(self._version, self._is_calm, self._renew) if self.unused else None
 
     def start(self):
         if self._exporter:
             self._exporter.start()
         if self.unused:
             self.unused.start()
+            self.renewal.start()
         self._meters.start()
         self._desk.start(self._known())
 
@@ -204,6 +221,19 @@ class App:
             self._exporter.stop()
         self._meters.stop()
         self._held.end()
+
+    def _version(self):
+        sia = self._known().sia
+        return sia and sia.kernel()
+
+    def _is_calm(self):
+        """The server can end now, and cuts nothing off. A tab is open, or the next page would live on for nobody."""
+        return self._acts.rest() > CALM and self.unused.seconds() < OPEN and self._chat.turn is None and not self._connector.trying()
+
+    def _renew(self):
+        """With what this page was started with: the next one gets it from there."""
+        sia = self._known().sia
+        return sia and replace(sia, env=self._started_with).renew()
 
     def _known(self):
         home = read_home(self._home, self._beside)
@@ -263,18 +293,19 @@ class App:
             body = asked.json()
         except ValueError:
             return say(400, {"error": "The request is not valid JSON."})
-        if command:
-            return self._command(command[1] or command[2] or command[3], body)
-        if connect:
-            return self._connect(connect[2] or connect[1], body, asked.gone)
-        if card:
-            return self._file(card[1]) if card[2] == "file" else self._discard(card[1])
         if path == "/api/desk":
             return self._whole(body)
         if path == "/api/changes":
             run = body.get("run") if isinstance(body, dict) else None
             return say(200, self._changes.read(self._known().sia, run)) if is_run(run) else say(400, {"error": "Name a Run, such as a-0012."})
-        return self._turn(body)
+        with self._acts:
+            if command:
+                return self._command(command[1] or command[2] or command[3], body)
+            if connect:
+                return self._connect(connect[2] or connect[1], body, asked.gone)
+            if card:
+                return self._file(card[1]) if card[2] == "file" else self._discard(card[1])
+            return self._turn(body)
 
     def _whole(self, body):
         """Everything that the page makes its state of (desk.py). The page says what it has of that already."""
@@ -287,7 +318,7 @@ class App:
             self._desk.back(known)
         parts = self._desk.parts(known, chooser=self._chooser.can(), trying=self._connector.trying(), unseen=asked.get("unseen") is True)
         return say(200, {
-            "now": round(time.time() * 1000), "parts": told(parts, have),
+            "now": round(time.time() * 1000), "page": self._page, "parts": told(parts, have),
             **({"became": self._ends.of(moves)} if isinstance(moves, list) else {}), **({"endsUnused": True} if self.unused else {}),
         })
 

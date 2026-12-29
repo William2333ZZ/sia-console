@@ -104,6 +104,11 @@ def run(args, *, env, cwd=None, seconds, most=8 * MB):
     return Program(args, env=env, cwd=cwd).read(seconds, most)
 
 
+def outlives(args, *, env):
+    """The exit code of a program that may end this server and go on. So it has a session of its own, and what it prints goes nowhere."""
+    return subprocess.Popen([_argument(a) for a in args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).wait()
+
+
 def why_not_started(e, name):
     return f"the {name} program is not on this computer" if isinstance(e, FileNotFoundError) else e.strerror or type(e).__name__
 

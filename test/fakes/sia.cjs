@@ -38,6 +38,7 @@
 // `project saves <name> yes|no` writes into the config whether SIA saves a version of the person's folder before it uses it, and refuses a repository on
 // GitHub. Connecting settles it with a yes for a folder that has its first version from SIA. Of other folders this SIA says nothing. `oldSaves: true` is a
 // SIA from before all of that.
+// `open --renew` ends with `renew`, as SIA does: 0, the page that asks is its own; 3, the newer one is on this computer now; any other, it could not be done.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
 // Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldSaves, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
@@ -311,6 +312,8 @@ else if (cmd === "order" && !s.oldOrders && Object.hasOwn(MOVES, rest[0]) && (re
   const [n, own = ""] = rest[0].split("#").reverse();
   change(rest[0], {}, { approved: true, held: undefined, lock: { project: own || queueOf("").queue.issues[n]?.labels.find((l) => l.startsWith("project:"))?.slice(8), locked_at: now } });
   process.stdout.write(`Approved: ${numbered(rest[0])}.\n`);
+} else if (cmd === "open" && rest.join(" ") === "--renew") {
+  process.exit(s.renew ?? 0);
 } else if (cmd === "pause" && !s.oldOrders && rest.length < 2) {
   store("paused.json", { since: now, why: rest[0] ?? "" });
   process.stdout.write("Paused.\n");

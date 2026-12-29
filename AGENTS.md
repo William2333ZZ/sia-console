@@ -96,8 +96,9 @@ Only by a real click or key (`isTrusted`), and only in these ways:
 - It listens on 127.0.0.1 only, on a new random port at each start unless a port is named.
 - **Only the empty page is served without the key** ([why](docs/design.md#the-key-and-the-address)). The server has the key
   in memory and prints it in the link, after `#`. Two others keep it: the page, in this address's `localStorage`, and
-  `sia open`, in a file that SIA's sandbox hides from the agents. It never goes into an answer, a cookie, a log, a command
-  line or a program's environment, and the console writes it to no file. In the page every request goes through `ask()`. A
+  `sia open`, in a file that SIA's sandbox hides from the agents. A server that takes the place of another one gets it from
+  `sia open` on its standard input. It never goes into an answer, a cookie, a log, a command line or a program's
+  environment, and the console writes it to no file. In the page every request goes through `ask()`. A
   new endpoint joins the list in `test/key.test.js`.
 - Every request also passes `is_own` in `server/web.py`: the Host is this port on this computer, and a POST has this page's Origin and a
   JSON body. Every endpoint that runs a command is a POST. A new one needs its own test without an Origin

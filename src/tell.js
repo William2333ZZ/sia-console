@@ -17,7 +17,7 @@ const names = (issues) => issues.map(whatWaits), once = (all) => [...new Set(all
  * over nor new later. An issue of which it is not known whether it waits is told once that is known.
  */
 export function whatIsNew({ waits, news }, s, isSeen) {
-  if (s.asOf === null || s.home?.viewOnly || (!waits && s.trouble.some((t) => t.soon))) return NOTHING_YET;
+  if (s.asOf === null || s.home?.viewOnly || (!waits && s.trouble.some((t) => t.soon))) return { waits, news, came: [] };
   const all = needsYou(s), there = names(all), came = isSeen || !waits ? [] : all.filter((i) => i.unsure === null && !waits.includes(whatWaits(i)));
   const told = names([...news, ...came]), unread = news.filter((i) => !there.includes(whatWaits(i)) && !wouldShow(s, i));
   return {

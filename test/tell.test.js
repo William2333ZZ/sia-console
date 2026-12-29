@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "../src/tell.js";
 import { whatWaits } from "../src/work.js";
-import { advice, empty, failed, issue, left as leftTo, mayStart, project, question, review, stateOf } from "./page-state.js";
+import { advice, empty, failed, issue, left as leftTo, mayStart, project, question, review, stateOf, unread } from "./page-state.js";
 
 const of = (...issues) => stateOf({ issues });
 /** The issues in the notice after each of these reads, and none where a read brings no notice: [state, whether the person sees the page]. */
@@ -18,6 +18,11 @@ const without = (what, s, soon = false) => ({ ...s, trouble: [{ what, project: n
 test("what comes while nobody sees the page is told once, and what waited before is not", () => {
   assert.deepEqual(told([of(question(1))], [of(question(1))], [of(question(1), failed(4))], [of(question(1), failed(4))]), [[], [], ["#4"], []], "the first read after the page was loaded tells nothing");
   assert.deepEqual(told([of()], [of(question(1))], [of(question(1), failed(4), review(3))]), [[], ["#1"], ["#1", "#3", "#4"]], "one notice stands for all that came since the person was here");
+});
+
+test("a tab that loaded itself again goes on with what it knew, and tells what came meanwhile", () => {
+  const begun = whatIsNew({ ...NOTHING_YET, waits: [whatWaits(question(1))] }, unread(), false);
+  assert.deepEqual(whatIsNew(begun, of(question(1), question(2)), false).came.map((i) => i.label), ["#2"]);
 });
 
 test("what the person saw, or has before them, is not told", () => {

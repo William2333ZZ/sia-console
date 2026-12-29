@@ -62,4 +62,26 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, gh = nu
   const ran = async (command) => { for (const end = Date.now() + 15000; !calls().some((c) => c.startsWith(command)); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error(`sia did not get "${command}", only ${JSON.stringify(calls())}`); return calls().find((c) => c.startsWith(command)); };
   return { ...s, ...page, page, bin, records, says, sees, gone, calls, asked, ran, tell, script: (next) => put(join(bin, "sia-script.json"), next) };
 }
+/**
+ * What `first` is for a page that the person goes away from. No test gives the browser the permission for notices, or one would stand on the screen of whoever works
+ * at this computer. So this has their place. `told` has each notice that the page asked for, `answers` what the person says to the browser,
+ * `seen(yes)` shows and hides the tab. A page that nobody sees reads about once a minute, and here `often`, five times a second. `other` is another open tab, and `heard`
+ * what this one said to it.
+ */
+export const AWAY = `{
+  let { lets, sees } = JSON.parse(window.name || '{ "lets": "default", "sees": true }');
+  const keep = () => { window.name = JSON.stringify({ lets, sees }); }; // a browser knows both when the page is loaded again
+  const later = setTimeout;
+  window.setTimeout = (f, ms, ...more) => later(f, ms === 55_000 ? often : ms, ...more);
+  Object.assign(window, { often: 200, other: new BroadcastChannel("sia"), heard: [], told: [], answers: "granted", asked: 0, seen: (yes) => { sees = yes; keep(); document.dispatchEvent(new Event("visibilitychange")); }, focus: () => seen(true) });
+  other.onmessage = ({ data }) => heard.push(data);
+  Object.defineProperty(document, "visibilityState", { get: () => (sees ? "visible" : "hidden") });
+  window.Notification = class {
+    static get permission() { return lets; }
+    static async requestPermission() { asked++; lets = answers; keep(); return lets; }
+    constructor(title, more) { if (lets !== "granted") throw new Error("not allowed"); told.push(Object.assign(this, { title, ...more, open: true })); }
+    close() { this.open = false; }
+  };
+}`;
+
 export const at = (p, hash) => p.until(`decodeURIComponent(location.hash) === ${JSON.stringify(hash)}`);
