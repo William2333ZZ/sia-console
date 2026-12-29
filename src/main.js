@@ -844,7 +844,7 @@ async function bring({ dataset: { do: act, name, run } }) {
 /** Has SIA save versions of the person's folder of a project, or no more. What is so then stands where the click was, and a notice says it to whoever went on to another page. */
 async function saves({ dataset: { name, at, on } }) {
   if (ui.saves?.going) return;
-  const mine = ui.saves = { name, at, on: Boolean(on), going: true };
+  const mine = ui.saves = { at, on: Boolean(on), going: true };
   draw();
   const { error, unsure } = await answerTo("/api/connect/saves", { name, on: mine.on });
   await store.look();

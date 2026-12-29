@@ -83,7 +83,7 @@ function connection(ui, p) {
 /** Whether SIA saves a version of the person's folder each time before it uses it, and the button that turns this on or off. It stands in one place at a time: beside the changes that SIA does not see, or under what SIA is connected to
  *  when it saves them. After a click it stays where that was. Nothing is said while nobody knows, and while SIA saves nothing and nothing is unsaved. */
 function saves(ui, p, at, unsaved = 0) {
-  const last = ui.saves?.name === p.id ? ui.saves : null;
+  const last = ui.saves;
   if (p.saves === null || !may(p, "connect") || at !== (last?.at ?? (p.saves ? "connection" : "trees")) || !(p.saves || unsaved || last)) return ["", ""];
   const says = p.saves ? "SIA saves a version of your folder each time before it uses the folder, so that it always works on what is there now."
     : unsaved ? "SIA does not see these changes. It works from the last saved version of this folder, and can save a new one itself each time before it uses the folder."

@@ -1129,7 +1129,7 @@ uses what is there, until the person ends that (`saves` of a project, which `ser
 | null | | nothing, because not known is not off |
 
 - That folder is the one of the person's that has SIA's branch open. In one that is on another branch SIA saves nothing, so the page offers nothing there.
-- After a click both the sentence and the button stay in the place where it was until the person goes to another page (`ui.saves`, `{ name, at, on, going, error }`), so
+- After a click both the sentence and the button stay in the place where it was until the person goes to another page (`ui.saves`, `{ at, on, going, error }`), so
   the way back is where they look. There is no question before it, because the same button takes it back and no version is deleted.
 - Why SIA did not do it stands there in its words. Whoever went on to another page gets a notice.
 - With `saves` a repair of the project reaches SIA by itself, so what the page says of tests that did not pass asks for no commit.
