@@ -152,14 +152,14 @@ function drawn(c, h, last, today = false) {
   const end = `<li class="${left ? same(left) : ""}" ${left ? mine(left) : ""} style="${at(h.lanes - 1, l.steps.length)}" data-key="out">${small("Finished", "at")}<div>${left ? `${named(s, left)} <span class="state-line">${small(`${h.out.length ? "" : "The last one, "}${ago(s, left.at)}`)}${today ? "" : of(left.project)}</span>` : small(s.workWhole ? "Nothing yet" : "Nothing lately")}</div></li>`;
   const phone = ui.room === "phone", longest = Math.max(...l.steps.map((x) => x.name.length)), apart = phone || longest > BESIDE, rows = Math.ceil(longest / (phone ? 40 : 80)), stops = l.steps.length + 1;
   return { over: apart ? stops * (rows * 1.125 + 0.25) : 0, rest: byStation(c, rest, (k) => placed[k].length > 0), stairs: `<div class="hours ${apart ? "apart" : ""} ${ui.trace ? "tracing" : ""} ${goesOn(s) ? "still" : ""}" style="--lanes:${h.lanes};--stops:${stops};--rows:${rows}">
-    <div class="plot">${axis(s, h, phone)}
+    <div class="plot">${axis(s, h)}
       <div class="joins" aria-hidden="true">${h.joins.map((j) => { const up = j.a > j.b, [a, ka, b, kb] = up ? [j.b, j.kb, j.a, j.ka] : [j.a, j.ka, j.b, j.kb]; return `<i class="${j.back ? "back" : ""} ${same(j.way)}" ${mine(j.way)} data-key="${esc(`${j.way.id} ${j.j}`)}" style="left:${j.x.toFixed(2)}%;--a:${a};--ka:${ka};--b:${b};--kb:${kb}"></i>`; }).join("")}</div>
       <ol class="bands">${h.bands.map((b, k) => `<li ${place(k, h.bands.length)} data-key="s${k}" style="${at(b.top, k)};--n:${b.lanes}"><h3>${esc(b.step.name)}</h3><ol>${b.pieces.map(bar).join("")}${b.more ? `<li class="stood on ${b.more.x ? "" : "before"}" data-key="more" style="--l:1;left:${b.more.x.toFixed(2)}%;width:${(100 - b.more.x).toFixed(2)}%"><span class="bar" role="img" aria-label="${moreAt(k)} here"></span></li>` : ""}</ol></li>`).join("")}
         <li data-key="out" style="${at(h.lanes - 1, l.steps.length)};--n:1"><h3>Finished</h3><ol>${h.out.map(({ way, x }) => `<li class="came ${same(way)}" ${mine(way)} data-key="${esc(way.id)}" style="--l:0;left:${x.toFixed(2)}%"><span class="bar" role="img" aria-label="${esc(`Finished at ${clock(way.at)}: ${way.title ?? "Without a title"}`)}">${icon("check")}</span></li>`).join("")}</ol></li></ol></div>
     <ul class="nows" aria-label="On it now">${now}${end}</ul></div>` };
 }
-/** The words of the clock above the hours, each with a line down through them. */
-export const axis = (s, h, phone = false) => `<div class="axis" aria-hidden="true">${ticks(h, s.now, phone ? 77 : 90).map(([x, t]) => `<i style="left:${x.toFixed(2)}%">${t}</i>`).join("")}<b>Now</b></div>`;
+/** The words of the clock above the hours, each with a line down through them. One that has no room before "Now" is only its line (src/styles/app.css). */
+export const axis = (s, h) => `<div class="axis" aria-hidden="true">${ticks(h, s.now).map(([x, t]) => `<i style="left:${x.toFixed(2)}%"><span>${t}</span></i>`).join("")}<b>Now</b></div>`;
 /** What goes on at the station right now, and how long the issue still takes, as far as both are known. */
 function goesOnThere(s, i) {
   const news = newsOf(s, i), left = timing(s, i), bare = (html) => html.replace(/<[^>]*>/g, "");
@@ -185,9 +185,10 @@ export function lineToday(s, ui, l) {
   return { lanes: h?.lanes ?? 0, over, html: `<section class="line-today ${h ? "" : "at-rest"}" data-key="line${esc(l.id)}"><header><h2><a href="#/line/${esc(l.id)}">${esc(l.name)}${icon("go", "goto")}</a></h2>${marks(r)}${h && r.ended.length > 3 ? small(`${r.straight.length} of the last ${r.ended.length} went straight through`) : ""}<small class="facts">${facts}</small></header>${stairs}${rest}</section>` };
 }
 /** Round times of the clock. They move with the hours. After `most` percent there is no room for one before "Now". */
-function ticks({ hours }, now, most) {
+const LAST = 90; // percent: a line further on would run through the word "Now"
+function ticks({ hours }, now) {
   const from = now - hours * 60 * MIN, by = { 1: 15, 3: 30, 8: 120, 24: 360 }[hours] * MIN, out = [];
-  for (let t = new Date(from).setHours(0, 0, 0, 0); t < now; t += by) { const x = ((t - from) / (now - from)) * 100; if (x >= 0 && x < most) out.push([x, clock(t)]); }
+  for (let t = new Date(from).setHours(0, 0, 0, 0); t < now; t += by) { const x = ((t - from) / (now - from)) * 100; if (x >= 0 && x < LAST) out.push([x, clock(t)]); }
   return out;
 }
 

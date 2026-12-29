@@ -130,6 +130,18 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
     await p.until(`document.querySelector(".sidebar")`);
   });
 
+  await t.test("a time on the axis never runs into the word Now, whatever the clock says, shows wherever it has room, and has its line down through the hours", async () => {
+    for (const [width, height] of [[1920, 810], [1440, 900], [1240, 800], [390, 844]]) {
+      await fits(width, height);
+      const seen = await p.evaluate(`(() => { const axis = [...document.querySelectorAll(".axis")].find((e) => e.checkVisibility() && e.querySelector("i")), i = axis.querySelector("i"), was = i.style.left, now = axis.querySelector("b").getBoundingClientRect(), out = { over: [], shown: [], room: [] };
+        for (let x = 0; x < 90; x += 0.5) { i.style.left = x + "%"; const words = i.querySelector("span"), r = words.getBoundingClientRect(), from = i.getBoundingClientRect().left; if (r.width) out.shown.push(x); if (r.width && r.right > now.left - 2) out.over.push(x); if (now.left - from > 48) out.room.push(x); }
+        i.style.left = was; return { ...out, line: parseFloat(getComputedStyle(i, "::before").height), hours: axis.parentElement.querySelector(".bands").getBoundingClientRect().bottom - axis.getBoundingClientRect().top }; })()`);
+      assert.deepEqual(seen.over, [], `at ${width}`);
+      assert.ok(seen.room.length > 100 && seen.room.every((x) => seen.shown.includes(x)), `at ${width} it shows up to ${seen.shown.at(-1)}%, and has room up to ${seen.room.at(-1)}%`);
+      assert.ok(seen.line >= seen.hours - 1 && seen.hours > 90, `at ${width} the line is ${seen.line} high, the hours ${seen.hours}`);
+    }
+  });
+
   await t.test("in a narrow window each Line has its own axis, and nothing is wider than the window", async () => {
     for (const [width, height, room] of [[1100, 900, "mac"], [800, 900, "pad"], [390, 844, "phone"]]) {
       await fits(width, height);
