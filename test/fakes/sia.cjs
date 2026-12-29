@@ -102,7 +102,7 @@ const WHAT_TESTS_IT = "SIA tests each change with one command of yours, and take
 const WHAT_IT_WRITES = "its commits and pull requests, with the Order's title, what changed and why, your check command, the programs that did the work and the name of the repository with your Orders; on issues there, the Orders that SIA writes or changes, its questions, your answers and its reasons";
 const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home. The copy starts from your last commit and takes your newer ones before each piece of work, so commit what it should have. SIA writes in your folder only when you say so, and only finished work. The AI that works on it reads all of the copy and can reach the internet. What it cannot do is in /opt/sia/SECURITY.md";
 const SAVES = "SIA saves a version of your folder, as a commit there, each time before it uses what is in it";
-const WHAT_IT_DOES_THEN = WHAT_IT_DOES.replace(/The copy starts .* only finished work/, `${SAVES}. It works from the newest version. Your files change only when you say so, and only by finished work`);
+const WHAT_IT_DOES_THEN = WHAT_IT_DOES.replace(/\. The copy starts .* only finished work/, ", and starts from the newest version of your folder. Your files change only when you say so, and only by finished work");
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
 const keep = (name, what, data) => store(ofProject(name, what), data);
@@ -137,11 +137,11 @@ function onboard([target, ...options]) {
   const step = (text, change = false, undo = "", note = false) => ({ text, change, undo: undo && `Undo: ${undo}`, note }), copy = `${argv[1]}/kernel/state/projects/${name}/local.git`;
   const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, branch = before?.branch ?? said.branch ?? "main", another = !before || written(before.check) !== written(check), theirs = (!said.moved && before?.folder) || (folder && target);
   const whose = said.aside ? `the branch ${branch} of ${target}` : target, aside = said.aside ? [step(`${target} is on the branch ${said.aside} now. SIA works on ${branch}, and takes only what your ${branch} has`, false, "", true)] : [];
+  const first = !s.oldSaves && !before && load("first.json", []).includes(target), saves = first || before?.saves;
   const copied = said.behind ? [step(`SIA's copy of the project is at commit 111111111111, and ${whose} is at 222222222222. Orders start from SIA's copy, and it was left as it is. To bring the two together:\n    git -C '${target}' pull --no-rebase --no-edit ${copy} ${branch}\n    git -C '${target}' push ${copy} HEAD:${branch}`, false, "", true), ...aside]
     : newer ? [step(`SIA takes the newer commits of ${whose} into its own copy of the project: it is at ${has}, and your folder at ${head}`, true, `\`git -C ${copy} update-ref refs/heads/${branch} ${has} ${head}\``), ...aside]
     : has ? [step(`SIA has its own copy of the project: branch ${branch}, at the last commit of ${whose} (${head})`), ...aside]
-    : [step(`SIA makes its own copy of the project: branch ${branch}, from the last commit of ${whose} (${head})`, true, `by hand, delete that copy, ${copy}`), ...aside];
-  const first = !s.oldSaves && !before && load("first.json", []).includes(target), saves = first || before?.saves;
+    : [step(`SIA makes its own copy of the project: branch ${branch}, from the last ${first ? "version" : "commit"} of ${whose} (${head})`, true, `by hand, delete that copy, ${copy}`), ...aside];
   const steps = [
     ...(before ? [] : [step(first ? WHAT_IT_DOES_THEN : WHAT_IT_DOES, false, "", true)]),
     ...(folder || own ? [] : [step(`${repo} can be reached and is a ${said.public ? "public" : "private"} repo`)]),
@@ -152,7 +152,7 @@ function onboard([target, ...options]) {
     ...(apart ? [step(`Its Orders are kept on this computer, and not on GitHub. The first one is ${name}#1`, before?.queue !== "own")] : []),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),
-    ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it, so that its page lists your git worktrees`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
+    ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it${saves ? "" : ", so that its page lists your git worktrees"}`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
     ...(folder && saves ? [step(SAVES, first, `\`sia project saves ${name} no\``)] : []),
   ];
   const tested = written(check) === "true" && "found" in said ? { found: said.found } : {};

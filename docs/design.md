@@ -531,8 +531,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
     "folderGone": false,                // that folder is not there any more. null: not known
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
-    "saves": null,                      // whether SIA saves a version of that folder each time before it uses it ("Versions of the person's folder"). null: this SIA
-                                        // never said, or the project is no folder
+    "saves": null,                      // whether SIA saves a version of that folder each time before it uses it ("Versions of the person's folder"). false also
+                                        // for a folder that was connected before SIA could do that. null: the project is no folder, or the settings cannot be read
     "tests": null,                      // { trying, passed, says, notes, at }: whether SIA has seen them pass, and when ("The tests of a project").
                                         // null: nobody tried them, or this SIA does not say
     "bring": null,                      // { changes: [{ key, title }], along: [{ key, title }], stuck: [{ key, title, run, files, buildsOn: [{ key, title }], command }], branch, command }:

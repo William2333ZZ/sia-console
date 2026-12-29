@@ -426,12 +426,12 @@ test("a goal that SIA cannot take changes nothing, and what is not known is not 
 const PRINTED = {
   first: {"name": "", "repo": "", "connected": false, "steps": [], "needs": "commit", "says": "/home/ann/shop is not a git repository. SIA starts from a git commit, and the AI reads every file in it.", "command": "sia project first-commit /home/ann/shop", "holds": {"files": 3, "bytes": 214, "more": 0, "out": [{"path": ".env", "why": "secret"}, {"path": "film.mov", "why": "large"}, {"path": "photos", "why": "link"}, {"path": "words", "why": "link"}, {"path": "node_modules/", "why": "made"}]}},
   plan: { name: "shop", repo: "local/shop", connected: false, steps: [
-    {"text": "SIA works on its own copy of the project, inside its home. SIA saves a version of your folder, as a commit there, each time before it uses what is in it. It works from the newest version. Your files change only when you say so, and only by finished work. The AI that works on it reads all of the copy and reaches nothing outside but its model. What it cannot do is in /opt/sia/SECURITY.md", "change": false, "undo": "", "note": true},
-    {"text": "SIA makes its own copy of the project, from the last commit of /home/ann/shop (e8f12d103027)", "change": true, "undo": "Undo: by hand, delete that copy, /home/ann/sia-home/kernel/state/projects/shop/local.git", "note": false},
+    {"text": "SIA works on its own copy of the project, inside its home, and starts from the newest version of your folder. Your files change only when you say so, and only by finished work. The AI that works on it reads all of the copy and reaches nothing outside but its model. What it cannot do is in /opt/sia/SECURITY.md", "change": false, "undo": "", "note": true},
+    {"text": "SIA makes its own copy of the project, from the last version of /home/ann/shop (e8f12d103027)", "change": true, "undo": "Undo: by hand, delete that copy, /home/ann/sia-home/kernel/state/projects/shop/local.git", "note": false},
     {"text": "SIA takes each change that passes Review, as the project has no tests yet", "change": true, "undo": "Undo: `sia project remove shop`", "note": false},
     {"text": "Its Orders use the Line that comes with SIA: one station builds a change, and another reviews it", "change": false, "undo": "", "note": false},
     {"text": "It shares SIA's seats with everything else (a seat does one Run at a time)", "change": false, "undo": "", "note": false},
-    {"text": "SIA remembers /home/ann/shop as your own folder of it, and takes your newer commits from there", "change": true, "undo": "Undo: `sia project folder shop`", "note": false},
+    {"text": "SIA remembers /home/ann/shop as your own folder of it", "change": true, "undo": "Undo: `sia project folder shop`", "note": false},
     {"text": "SIA saves a version of your folder, as a commit there, each time before it uses what is in it", "change": true, "undo": "Undo: `sia project saves shop no`", "note": false}],
     needs: "", says: "", command: "", found: null },
   yes: "SIA saves a version of your folder, as a commit there, each time before it uses what is in it. To end that: `sia project saves shop no`.",

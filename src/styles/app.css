@@ -154,6 +154,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .sec > header:has(.btn ~ .btn) > h2 { flex-basis: 100%; }
 .cols { display: grid; gap: 0 var(--s-xxl); grid-template-columns: minmax(0, 1fr); }
 .cols > * { min-width: 0; }
+.head:has(+ aside:not(.proof)) > :last-child { margin-bottom: var(--s-xl); } /* what stands beside it comes below it where there is one column */
 @container (min-width: 60rem) { .cols { grid-template-columns: minmax(0, 1fr) var(--z-aside); } }
 .rows > li { position: relative; }
 /* A row fills a little beyond its text when the pointer is on it. So the row hangs out, and its text stands under the heading. */

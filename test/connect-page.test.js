@@ -473,6 +473,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.command("make");
     await p.key("Enter");
     await p.click("[data-do=connectNow]");
+    await p.sees("app-2 is connected, and its tests pass."); // until then the button below it moves
     await p.click("text=Open app-2");
     await at(p, "#/p/app-2");
     assert.equal(p.looked().at(-1), `${FOLDER} --name=app-2 --check=make --json`);
