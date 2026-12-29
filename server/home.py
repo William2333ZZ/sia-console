@@ -3,7 +3,7 @@ It is read again on every use, so a project connected later shows up by itself, 
 import os
 import re
 
-from server.commands import is_own, is_project, is_repo, shell_word
+from server.commands import is_here, is_project, is_repo, shell_word
 from server.files import UNREADABLE, read_file
 from server.shape import text
 
@@ -62,11 +62,6 @@ def _about(p):
     return {"goal": words.get("goal"), "branch": words.get("branch", "main"), "repo": _repo(p.get("repo")), "folder": words.get("folder"), "check": _command(p.get("check"))}  # main is SIA's own default
 
 
-def _is_here(p):
-    """Whether the settings of a project name a folder on this computer and no repository on GitHub. Its Orders are in the home then, wherever SIA's own are."""
-    return is_own(p.get("repo"))
-
-
 def _places(config):
     """The places an Order can go to, and so the whole list of what may be written to: { id, name, where, labels }. `where` is the GitHub
     repository SIA reads that project's Orders from, or None when the home keeps them itself."""
@@ -75,7 +70,7 @@ def _places(config):
     shared = _repo(github.get("repo")) if on_github else None
     places = []
     for name, p in sorted(_projects(config), key=lambda x: x[0]):
-        here, own = local or (on_github and _is_here(p)), on_github and p.get("queue") == "own"
+        here, own = local or (on_github and is_here(p.get("repo"))), on_github and p.get("queue") == "own"
         where = None if here else _repo(p.get("repo")) if own else shared
         if here or where:
             places.append({"id": name, "name": name, "where": where, "labels": [] if here or own else [f"project:{name}"]})
@@ -84,7 +79,7 @@ def _places(config):
 
 def _queues(home, config):
     """SIA's queues, as the Kernel keeps them (its kernel/desks.py): its own, shared by the projects, and one for each project that has its Orders
-    in a queue of its own. { name, projects, registered, repo, file, records, trusted }: `projects` are the ones whose issues are in it,
+    in a queue of its own. One that is a folder on this computer has that in each home on GitHub, whatever else its settings say. { name, projects, registered, repo, file, records, trusted }: `projects` are the ones whose issues are in it,
     `registered` are all of the home. The issues are in the GitHub repository `repo` or, where the home keeps them itself, in `file`; when the
     settings name neither, both are None. `records` is the folder of SIA's approvals. `trusted` are the accounts whose issues SIA takes, in
     lower case; None: everybody's."""
@@ -95,17 +90,17 @@ def _queues(home, config):
     others = github["trusted_authors"] if isinstance(github.get("trusted_authors"), list) else []
 
     def queue(name, of, at, folder, records, *, here):
-        repo = _repo(at) if github.get("kind") == "gh" and not here else None
+        repo = _repo(at) if on_github and not here else None
         trusted = [str(a).lower() for a in [repo.split("/")[0], *others]] if repo else None
         return {"name": name, "projects": of, "registered": registered, "repo": repo, "file": os.path.join(folder, "local-queue.json") if here else None, "records": records, "trusted": trusted}
 
-    local = github.get("kind") == "local"
-    own = [(name, p) for name, p in projects if p.get("queue") == "own"]
+    local, on_github = github.get("kind") == "local", github.get("kind") == "gh"
+    own = [(name, p) for name, p in projects if p.get("queue") == "own" or (on_github and is_here(p.get("repo")))]
     shared = [name for name in registered if name not in {o for o, _ in own}]
     queues = []
     for name, p in own:
         folder = os.path.join(state, "projects", name)
-        queues.append(queue(name, [name], p.get("repo"), folder, os.path.join(folder, "queue", (_repo(p.get("repo")) or "").lower()), here=local or _is_here(p)))
+        queues.append(queue(name, [name], p.get("repo"), folder, os.path.join(folder, "queue", (_repo(p.get("repo")) or "").lower()), here=local or is_here(p.get("repo"))))
     return [*queues, queue("sia", [*shared, "sia"], github.get("repo"), state, state, here=local)]
 
 

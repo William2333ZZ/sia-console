@@ -35,9 +35,15 @@ def is_project(v):
     return text(v) and PROJECT.fullmatch(v) is not None
 
 
+def is_here(repo):
+    """Whether a project with this `repo` in its settings is a folder on this computer. SIA has the same rule (its kernel/desks.py), and nothing about
+    such a project goes to GitHub."""
+    return text(repo) and repo.lower().startswith("local/")
+
+
 def is_own(v):
     """Whether this is what SIA calls a project that is a folder on this computer."""
-    return text(v) and v.startswith("local/") and is_project(v.removeprefix("local/"))
+    return is_here(v) and is_project(v.removeprefix("local/"))
 
 
 def shell_word(word):
@@ -121,7 +127,7 @@ def onboard(given, local):
     g = given if isinstance(given, dict) else {}
     target, name, check = g.get("target"), g.get("name"), g.get("check")
     folder = text(target) and target.startswith(("/", "~/")) and "\0" not in target and len(target) <= TEXT_MAX
-    if not (folder or is_own(target) or (not local and is_repo(target))):
+    if not (folder or is_own(target) or (not local and is_repo(target) and not is_here(target))):
         raise Refused(f"Write the whole path of the folder. It begins with / or with ~/.{'' if local else ' A repository on GitHub is written as owner/name.'}")
     if not _empty(name) and not is_project(name):
         raise Refused("The name of a project has small letters, digits and hyphens, such as my-app.")

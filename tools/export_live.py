@@ -149,7 +149,7 @@ def is_local(cfg):
 
 def is_here(cfg, repo):
     """The project with this `repo` is a folder on this computer: its Orders are in the home, and SIA merges into its own copy of it."""
-    return is_local(cfg) or str(repo or "").startswith("local/")
+    return is_local(cfg) or str(repo or "").lower().startswith("local/")
 
 
 def ticket_url(cfg, agency, item):

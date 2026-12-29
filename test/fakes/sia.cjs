@@ -69,9 +69,9 @@ const store = (f, data) => {
 };
 const now = new Date().toISOString();
 const CONFIG = path.join(argv[1], "kernel/config.json"), configNow = () => JSON.parse(fs.readFileSync(CONFIG, "utf8"));
-/** The files of the queue that a project's Orders are in: its own one, or for "" and all others the shared one. */
+/** The files of the queue that a project's Orders are in: its own one, or for "" and all others the shared one. In a home on GitHub a folder has its own. */
 const queueOf = (project) => {
-  const own = project && configNow().projects?.[project]?.queue === "own", at = own ? `projects/${project}/` : "", list = `${at}local-queue.json`, approvals = own ? `${at}queue/local/${project}/items.json` : "items.json";
+  const { github, projects } = configNow(), p = projects?.[project], own = p && (p.queue === "own" || (github?.kind === "gh" && p.repo.startsWith("local/"))), at = own ? `projects/${project}/` : "", list = `${at}local-queue.json`, approvals = own ? `${at}queue/local/${project}/items.json` : "items.json";
   return { own, list, approvals, queue: load(list, { next: own ? 1 : 7, prs: {}, issues: {} }), items: load(approvals, {}) };
 };
 const change = (name, issue, item) => {

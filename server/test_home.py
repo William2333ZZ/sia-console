@@ -54,9 +54,11 @@ class Home(InFolder):
         ])
 
     def test_a_project_that_is_a_folder_keeps_its_orders_in_the_home_also_where_sias_own_are_on_github(self):
-        folder = self.home_with({"github": {"kind": "gh", "repo": "ann/orders", "trusted_authors": ["Jane"]}, "projects": {"shop": {"repo": "local/shop", "queue": "own", "folder": "/home/ann/shop"}, "site": {"repo": "ann/site"}}})
+        folder = self.home_with({"github": {"kind": "gh", "repo": "ann/orders", "trusted_authors": ["Jane"]}, "projects": {"shop": {"repo": "local/shop", "folder": "/home/ann/shop"}, "site": {"repo": "ann/site"}}})
         h, state = read_home(folder), join(folder, "kernel/state")
         self.assertEqual([(p["id"], p["where"], p["labels"]) for p in h["places"]], [("shop", None, []), ("site", "ann/orders", ["project:site"]), ("sia", "ann/orders", [])], "nothing about it goes to GitHub")
+        odd = read_home(self.home_with({"github": {"kind": "gh", "repo": "ann/orders"}, "projects": {"shop": {"repo": "Local/Shop"}}}))
+        self.assertEqual([(q["name"], q["repo"]) for q in odd["queues"]], [("shop", None), ("sia", "ann/orders")])
         both = {"registered": ["shop", "site"]}
         self.assertEqual(h["queues"], [
             {**both, "name": "shop", "projects": ["shop"], "repo": None, "file": f"{state}/projects/shop/local-queue.json", "records": f"{state}/projects/shop/queue/local/shop", "trusted": None},

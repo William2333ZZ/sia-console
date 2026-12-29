@@ -8,7 +8,7 @@ import { KERNEL_LINE, NO_LINE, OVER, linesOf, runsIn, viewOf, visitsOf } from ".
 import { and, askedBy, handedUpAs, issueView, waitingAlone } from "./desk-issue.js";
 import { DOES } from "./now.js";
 import { orderOf, ranked } from "./work.js";
-import { isFolder, isOwn } from "./waiting.js";
+import { isFolder, isHere, isOwn } from "./waiting.js";
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const orNull = (text) => text || null;
@@ -79,7 +79,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
    *  made it, and SIA offers it no more. null: it goes elsewhere. */
   const copyOf = (id) => {
     const about = home.about?.[id];
-    if (id === SIA_ITSELF || !isHere(about, home.local)) return null;
+    if (id === SIA_ITSELF || !(home.local || isHere(about?.repo ?? ""))) return null;
     const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && about && runs && isFolder(targetOf(about, true) ?? "");
     return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
   };
@@ -153,10 +153,9 @@ const hereOf = ({ at, runs }, issueOf) => Object.fromEntries(Object.entries(runs
 /** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */
 const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?.groups ?? null, conditions: goal?.conditions?.map(({ by_a_run, ...c }) => ({ ...c, byRun: by_a_run })) ?? null });
 
-/** Whether a project is a folder on this computer. In a home that keeps its own issues (`local`) each one is. */
-const isHere = (about, local) => local || isOwn(about?.repo ?? "");
-/** What SIA is asked with to connect a project again: its repository on GitHub, or for a folder on this computer the folder, or SIA's own name for it. */
-const targetOf = ({ folder, repo }, here) => (here ? folder ?? (isOwn(repo ?? "") ? repo : null) : repo) ?? null;
+/** What SIA is asked with to connect a project again: its repository on GitHub, or for a folder on this computer the folder, or SIA's own name for it. In a
+ *  home that keeps its own issues (`local`) each one is such a folder. */
+const targetOf = ({ folder, repo }, local) => (local || isHere(repo ?? "") ? folder ?? (isOwn(repo ?? "") ? repo : null) : repo) ?? null;
 
 /** The issues that these Runs did, each once: [{ key, title }]. Of a Run that the page has no more both are null. */
 function changesOf(runs, out, issueOf) {
@@ -181,7 +180,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       folderGone: look?.own && look.own.folder === (about?.folder ?? null) ? look.own.gone === true : null, // a look at the one from before says nothing
       branch: about?.branch ?? null,
       repo: read?.repo ?? null,
-      target: about ? targetOf(about, isHere(about, home.local)) : null,
+      target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
       tests: tests || trying ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
       // the records can say a few seconds longer that a Run is at work: until they know better its change stands there, and not here too
@@ -189,7 +188,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       autopilotWithGoal: line && list(line.triage_waits_for_goal).includes(id), // it has none yet, and with one SIA would start work there by itself
-      merges: line && (isOwn(about?.repo ?? "") ? "copy" : { pr: "ask", copy: "copy" }[line.delivers] ?? "sia"), // a Line can have projects of both kinds
+      merges: line && (isHere(about?.repo ?? "") ? "copy" : { pr: "ask", copy: "copy" }[line.delivers] ?? "sia"), // a Line can have projects of both kinds
       goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },
       worktrees: look
         ? [

@@ -79,10 +79,12 @@ export function siaCommand(action, body) {
 
 /** Whether this names a folder: by its whole path, or from the person's own folder on. */
 export const isFolder = (target) => /^~?\//.test(target);
+/** Whether a project with this `repo` in its settings is a folder on this computer. Nothing about such a project goes to GitHub. */
+export const isHere = (repo) => /^local\//i.test(repo);
 /** What SIA calls a project that is a folder on this computer. */
 export const isOwn = (target) => target.startsWith("local/") && PROJECT.test(target.slice(6));
 /** Whether this names a repository on GitHub. */
-export const isRepo = (target) => REPO.test(target) && !isOwn(target);
+export const isRepo = (target) => REPO.test(target) && !isHere(target);
 /**
  * What `sia` is asked with to connect a project that the person named: { args } or { error }. `target` is its folder, or SIA's own name for one that it
  * has, or its repository on GitHub, which a home that keeps its own issues (`local`) cannot take. `name`, `check` and `same` are what the person answered.
