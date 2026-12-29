@@ -12,10 +12,7 @@ const GITHUB = { github: { kind: "gh", repo: "me/orders" }, parallel_attempts: 2
 const NO_RUNS = { records: "none", runs: [], older_runs: [], orders: [] };
 
 const closing = [];
-after(async () => {
-  await Promise.all(closing.map((close) => close()));
-  for (const dir of Object.values(BIN)) rmSync(dir, { recursive: true, force: true }); // the answers of the fake `gh` are big
-});
+after(() => Promise.all(closing.map((close) => close())));
 
 // The programs a server may find, each in a folder of its own. macOS looks at a new program for a second or two before it runs, so all
 // tests here share them.

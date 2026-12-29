@@ -1,16 +1,15 @@
 // The console on somebody else's SIA home: started with the home alone, no settings file. Fake `sia`, `gh` and `claude` only.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { request, stateOn } from "./request.js";
-import { start } from "./start.js";
+import { start, tempDir } from "./start.js";
 
-const NODE_DIR = realpathSync(mkdtempSync(join(tmpdir(), "sia-node-")));
+const NODE_DIR = tempDir("sia-node-");
 writeFileSync(join(NODE_DIR, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
-const BIN = realpathSync(mkdtempSync(join(tmpdir(), "sia-fakes-")));
-const SIA_DIR = realpathSync(mkdtempSync(join(tmpdir(), "sia-clone-")));
+const BIN = tempDir("sia-fakes-");
+const SIA_DIR = tempDir("sia-clone-");
 const install = (name, dir) => {
   copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(dir, name));
   chmodSync(join(dir, name), 0o755);
@@ -108,7 +107,7 @@ test("the leader on such a home is told where Orders can go, and its card is fil
 
 test("nothing that a person wants from a folder reaches GitHub by way of the leader, and the talk about it is another one than the talk about GitHub", async () => {
   const [HERE, THERE] = ["11111111-2222-4333-8444-555555555555", "22222222-2222-4333-8444-555555555555"], now = new Date().toISOString();
-  const live = join(realpathSync(mkdtempSync(join(tmpdir(), "sia-live-"))), "live.json"), runs = [["garden", "Water the tomatoes"], ["my-app", "Show the weather"]];
+  const live = join(tempDir("sia-live-"), "live.json"), runs = [["garden", "Water the tomatoes"], ["my-app", "Show the weather"]];
   writeFileSync(live, JSON.stringify({ generated_at: now, seats: runs.map(([agency, title], k) => ({ id: String(k), agency, state: "busy", current: { order: `${agency}#1`, title } })), deliverables: runs.map(([agency, title]) => ({ at: now, agency, kind: "merge", summary: `${title} is done` })) }));
   fresh();
   const s = await boot({ ...GITHUB, projects: { ...GITHUB.projects, garden: { repo: "local/garden", queue: "own" } } }, { settings: { liveJson: live, exportSeconds: 0 } });

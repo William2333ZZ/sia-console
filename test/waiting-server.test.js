@@ -1,8 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inPython } from "./python.js";
 import { request, stateOn } from "./request.js";
@@ -12,7 +11,7 @@ import { shell } from "../src/shell.js";
 import { after as drawn } from "../src/work.js";
 
 // Fake `sia`, `gh` and `claude` only. `gh` and `claude` go first on PATH; `sia` is reached through the settings file.
-const BIN = realpathSync(mkdtempSync(join(tmpdir(), "sia-fakes-")));
+const BIN = tempDir("sia-fakes-");
 for (const name of ["claude", "gh", "sia"]) {
   copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN, name));
   chmodSync(join(BIN, name), 0o755);

@@ -8,7 +8,13 @@ import { createInterface } from "node:readline";
 import { PYTHON, ROOT } from "./python.js";
 import { register } from "./request.js";
 
-export const tempDir = (name = "sia-test-") => realpathSync(mkdtempSync(join(tmpdir(), name)));
+const made = [];
+process.on("exit", () => { for (const dir of made) try { rmSync(dir, { recursive: true, force: true }); } catch { /* a test closed a folder in it */ } });
+/** A new folder, there for as long as this program runs. */
+export function tempDir(name = "sia-test-") {
+  made.push(realpathSync(mkdtempSync(join(tmpdir(), name))));
+  return made.at(-1);
+}
 
 /** Writes a file with its folders; an object as JSON. Returns the path. */
 export function put(file, content) {

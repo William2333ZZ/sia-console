@@ -76,7 +76,7 @@ class TokensTest(InFolder):
         self.says(line(T, T + 1, 5))
         self.tokens.read(T)
         self.assertTrue(self.tokens.known)
-        os.rename(self.folder, self.folder + "-gone")
+        os.rename(self.folder, os.path.join(self.temp(), "gone"))
         self.tokens.read(T)
         self.assertFalse(self.tokens.known)
         put(os.path.join(self.folder, "2026-12-29.jsonl", "a-folder"), "")
