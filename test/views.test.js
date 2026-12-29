@@ -867,7 +867,7 @@ test("an answer stands in a row only when the row shows all that it is about", (
 });
 
 test("the first sentence says whether SIA runs well, and then what is in work and what waits", () => {
-  const set = (more) => ({ settings: { ...stateOf().settings, ...more } }), quiet = { issues: [done(9)], work: [] }, short = (more) => ({ meters: meters(more) });
+  const set = (more) => ({ settings: { ...stateOf().settings, ...more } }), quiet = { issues: [done(9)], work: [] }, short = (more) => ({ meters: meters(more) }), slow = { lines: [line("default", { steps: STEPS.map((x) => ({ ...x, usual: 5, long: 9 })) })] };
   const says = (more) => /<p class="stands">.*?<\/p>/s.exec(at(stateOf(more), "#/").html)[0], work = "1 issue is in work, and 4 things wait for you.";
   for (const [more, sentence, sign] of [
     [{}, `SIA runs well. ${work}`, "k-done"],
@@ -883,6 +883,8 @@ test("the first sentence says whether SIA runs well, and then what is in work an
     [{ trouble: [{ what: "meters", project: null, text: "Some of it could not be read.", since: null }] }, `Not all of SIA is known now. ${work}`, "k-failed"],
     [{ trouble: [{ what: "server", project: null, text: "This page has lost its server.", since: min(5) }] }, `Not known how SIA does now. ${work}`, "k-failed"],
     [{ issues: [], work: null, workWhole: null }, "SIA has nothing to do. Not known what is in work, and nothing waits for you.", ""],
+    [{ ...slow, issues: [working(5)], work: wayOf(5, ["0 30 now"]) }, "SIA runs well. 1 issue is in work, for longer than usual, and nothing waits for you.", "k-done"],
+    [{ ...slow, issues: [working(5), working(6)], work: works(wayOf(5, ["0 30 now"]), wayOf(6, ["0 4 now"])) }, "SIA runs well. 2 issues are in work, 1 of them for longer than usual, and nothing waits for you.", "k-done"],
   ]) { const html = says(more); assert.equal(words(html), sentence); assert.equal(/class="icon ([^"]*)"/.exec(html)[1].trim(), sign, sentence); }
 });
 
@@ -927,6 +929,13 @@ test("what is in work on a Line at rest stands still only where that is known: a
   assert.equal(says([old(5), old(6)], works(long(5), long(6))), "2 in work stand still.");
   assert.equal(says([old(5), working(6, { step: null })], long(5)), "2 in work, 1 of them stands still.");
   assert.equal(says([working(5, { step: null })], [], { settings: { ...stateOf().settings, running: false } }), "1 in work stands still.", "SIA does not run");
+});
+
+test("what is in work on a Line that SIA's data does not describe is listed under the others, and no other issue is", () => {
+  const { html } = at(stateOf({ lines: [line("default")], issues: [working(5), working(6, { line: "gone" })], work: wayOf(5, ["0 8 now"]) }), "#/"), part = html.split('data-key="sInWork"');
+  assert.equal(part.length, 2);
+  assert.deepEqual(words(part[1].split("</section>")[0]).match(/Title \d/g), ["Title 6"]);
+  assert.doesNotMatch(at(stateOf(), "#/").html, /data-key="sInWork"/);
 });
 
 test("how the last issues went over a Line is a mark for each, the oldest first, and the words are there for who cannot see them", () => {

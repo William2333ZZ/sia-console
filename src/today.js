@@ -69,7 +69,7 @@ function room(ui, atRest, rows, above, cards) {
   const need = (rows.length > few ? LINE : 0) + 4 * FOLD, limit = atRest ? all - need : all / 2; // while work goes on, what is new gets a share too
   let takes = few * LINE, whole = 0;
   for (; whole < few; whole++) { const more = tall(rows[whole], per, isBroad ? 0 : undefined) - LINE; if (whole && takes + more > limit) break; takes += more; }
-  const isOpen = ui.open.has("waits"), over = takes + need - all, most = isOpen ? rows.length : Math.max(Math.min(few, LEAST - (above > ABOVE ? 1 : 0)), few - Math.max(0, Math.ceil(over / LINE)));
+  const over = takes + need - all, most = Math.max(Math.min(few, LEAST - (above > ABOVE ? 1 : 0)), few - Math.max(0, Math.ceil(over / LINE)));
   return { whole, most, rest: all - takes - (most - few) * LINE - (rows.length > most + 1 ? LINE : 0) };
 }
 /** What is good to know, one part after the other. A part that has no room now is one line, and a click opens it. */

@@ -66,7 +66,7 @@ test("of the disk only how much is free is said, and below 10 GB what that means
   const disk = (free) => { const s = page({ disk: { free: free * GB, size: 994 * GB } }); return [channel(s, "Memory").says.split("by itself. ").pop().split("for more. ").pop(), isShort(s)]; };
   assert.deepEqual(disk(212), ["Disk: 212 GB free of 994 GB", []]);
   assert.deepEqual(disk(6.4), ["Little room on the disk: 6.4 GB free. SIA needs room to copy and test projects.", ["room on the disk"]]);
-  assert.deepEqual(isShort(page({ memory: { used: 1, size: 2, level: 2, all: [] } })), ["memory"]);
+  assert.deepEqual([0, 1, 2].map((level) => isShort(page({ memory: { used: 1, size: 2, level, all: [] } }))), [[], [], ["memory"]], "a memory that is fairly full is no trouble: on many computers it is that every day");
   assert.deepEqual([stateOf({ meters: null }), page({ memory: null, disk: null })].map(isShort), [[], []]);
 });
 
