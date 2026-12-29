@@ -66,7 +66,9 @@ of yours too if your home keeps its Orders on GitHub. SIA starts from a commit. 
 said what goes in and what stays out, such as a file that may hold a password. SIA asks for what it has to know, such as the command
 that runs your tests, or that there are none yet. It lists what it will do, and changes nothing before you click "Connect". After that
 it tries your tests once, which uses none of your plan, and says whether they pass. When they do not, the page of the project keeps
-what SIA found. Repair the project, commit it, and click "Try Again". **Give It a Goal…**, on the same page, takes what you want from
+what SIA found, and says how a repair comes to SIA. Then click "Try Again". Of a folder that got its first version from SIA it saves a new
+one each time before it works on what is there, so you need no git. The page of the project says so, with **Stop Saving Versions**. Where
+SIA does not do that and does not see what you changed, **Let SIA Save Versions** stands beside it. **Give It a Goal…**, on the same page, takes what you want from
 the project in your own words. SIA reads that before it works on an issue, and before it says what it thinks of one. **Take It Off
 SIA…** is the way back, and deletes nothing. An older SIA cannot connect a project from here. The page then shows the command to type.
 
