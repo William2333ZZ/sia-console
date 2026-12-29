@@ -243,6 +243,20 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual([await p.evaluate(`document.querySelectorAll("dialog .choice").length`), p.looked()], [2, ["/Users/ann/other --json --dry-run"]]);
   });
 
+  await it("what a person writes as the path of a folder is never looked for on GitHub, also for a project that SIA works on", async () => {
+    const p = await begin({ config: { ...ON_GITHUB, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], queue: "own", folder: `${tempDir("moved-")}-before` } } }, gh: REPOS, hash: "#/p/my-app" });
+    const writes = async (path) => { await p.rewrite(path); await p.key("Enter"); await p.sees("Write the whole path of the folder. It begins with / or with ~/."); assert.equal(await p.field(), path); };
+    chooser.does({ fails: "no window server" });
+    await p.click("[data-do=connectFolder]");
+    await writes("code/staged");
+    assert.doesNotMatch(await p.says(), /owner\/name/, "here it cannot be a repository");
+    await p.shut();
+    await p.click("main [data-do=connectFolder]");
+    await p.sees("The path of its folder");
+    await writes("code/planted");
+    assert.deepEqual(p.looked(), [], "SIA is asked for neither");
+  });
+
   await it("a project without tests gets a command from its page once it has some, and SIA tries that", async () => {
     const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["true"], folder: FOLDER } } }, hash: "#/p/my-app" });
     await p.shut();

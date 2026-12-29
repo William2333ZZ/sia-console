@@ -9,15 +9,15 @@ import { NO_TESTS, isFolder, isOwn, isRepo, onboard, shellWord } from "./waiting
 /** Whether the home has its issues on GitHub. There a project can also be a repository, and else it is a folder. */
 export const onGitHub = (s) => s.home?.local === false;
 /** The project that somebody means with this: a folder as it stands there, and a repository as owner/name, also from its address. */
-const meant = (text, t = text.trim()) => (isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
+const meant = ({ target, from }, t = target.trim()) => (from === "folder" || isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
 
 /** The start with a project, or with none yet. `from` is where the person said that it is, "folder" or "github", and "" while the sheet asks that. `no` is
  *  what SIA refused of `gave`. What was answered for another one does not come along. */
 export const begin = (target = "", from = "") => ({ of: "", target, from, gave: { name: "", check: "", same: false }, keeps: false, no: "", at: "choose", said: null, tried: null, fresh: false });
 /** The start with a project that SIA works on, as the state has it. `check` is what the person wrote for it as another command. */
 export const known = ({ id, target, repo }, check = "") => ({ ...begin(target ?? ""), of: id, gave: { name: id, check, same: false }, said: { name: id, repo: repo ?? "", connected: true, steps: [], needs: "", says: "", command: "" } });
-/** What the server is asked with. `keeps`: without the command that the person wrote, so SIA keeps the one that it has. */
-export const given = ({ target, gave, keeps }) => ({ target: meant(target), name: gave.name.trim(), check: keeps ? "" : gave.check.trim(), same: gave.same });
+/** What the server is asked with. `from`: what the person says is a folder is taken for nothing else. `keeps`: without the command that the person wrote, so SIA keeps the one that it has. */
+export const given = ({ target, from, gave, keeps }) => ({ target: meant({ target, from }), from, name: gave.name.trim(), check: keeps ? "" : gave.check.trim(), same: gave.same });
 /** What SIA asks for where a folder is another project than the named one, has no commit, or parted from SIA's copy. Of a project that SIA works on, the question is then which folder is its own. */
 const WHICH = ["name", "commit", "same"];
 /** SIA said this: it asks for something, or refuses what it was given for that, or says why not and the person chooses again, or it has a plan. Where it
@@ -89,9 +89,9 @@ function rewrites({ of, gave, said }) {
   return all.length ? `<div class="acts">${all.map((needs) => button(needs === "check" && gave.check === NO_TESTS ? "Give It a Command" : REWRITES[needs], "connectRewrite", { kind: "plain", data: `data-needs="${needs}"` })).join("")}</div>` : "";
 }
 
-function repositories(s, ui, { target }) {
+function repositories(s, ui, c) {
   if (!ui.repositories) return waits("Reading your repositories…");
-  const { all, why, command } = ui.repositories, name = meant(target), words = name.toLowerCase().split(/\s+/), fit = all.filter((r) => words.every((w) => r.name.toLowerCase().includes(w)));
+  const { all, why, command } = ui.repositories, name = meant(c), words = name.toLowerCase().split(/\s+/), fit = all.filter((r) => words.every((w) => r.name.toLowerCase().includes(w)));
   if (why) return `<p class="wrong" role="alert">${icon("failed")}<span>${inline(why)} You can still write owner/name.</span></p>${command ? `<div><p>Type this in a terminal, and then try again:</p>${typed(command)}</div>` : ""}<div class="acts">${button("Try Again", "connectRepositories")}</div>`;
   const row = (r, t = ago(s, r.changed)) => `<li data-key="r${esc(r.name)}">${r.project
     ? `<a class="pick" href="#/p/${esc(r.project)}" data-do="shut">${icon("done")}<span>${esc(r.name)}<small>SIA works on it already</small></span></a>`
@@ -111,9 +111,9 @@ const where = (s, chooser = s.home?.chooser) => [`<p id="connectwhere">Where is 
 function choose(s, ui, c) {
   const { target, said, from } = c, back = onGitHub(s) && from ? button("Back", "connectFrom") : "", chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${c.of ? notIts(c) : refused(c)}${said ? rewrites(c) : ""}`;
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
-  if (c.of && isRepo(target)) return [`${which(c)}${no}`, goOn("Try Again")];
+  if (c.of && isRepo(target) && from !== "folder") return [`${which(c)}${no}`, goOn("Try Again")];
   if (onGitHub(s) && !c.of && !from && !target) return where(s);
-  if (from === "github") return [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, `${back}${goOn("Continue", !isRepo(meant(target)))}`];
+  if (from === "github") return [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, `${back}${goOn("Continue", !isRepo(meant(c)))}`];
   if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
   const wrongOne = lacksFolder(s, c) || WHICH.includes(said?.needs) || target !== s.projects.find((p) => p.id === c.of)?.target; // the last: the person chose another one than SIA knows
   if (c.of) return chooser ? [`${which(c)}${no}`, `${wrongOne ? button("Choose Its Folder…", "connectFolder") : ""}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
@@ -212,5 +212,5 @@ export const titleOf = (c) => (!c?.of || c.fresh ? "Connect a Project" : c.keeps
 /** What stands in the sheet, and its buttons. */
 export function connecting(s, ui) {
   const c = ui.connect ?? begin(), [inside, foot] = { choose, looks, asks, refuses: asks, saves: asks, plan, connects: plan, tries, connected: untried }[c.at](s, ui, c);
-  return [`<p class="sr" role="status" data-key="tells">${TELLS[c.at]?.(c) ?? ""}</p><div class="connect" data-key="at${c.at}${c.said?.needs ?? c.from}">${inside}${wrong(ui, "connect")}</div>`, foot];
+  return [`<p class="sr" role="status" data-key="tells">${TELLS[c.at]?.(c) ?? ""}</p><div class="connect" data-key="at${c.at}${c.said?.needs ?? (c.of ? "" : c.from)}">${inside}${wrong(ui, "connect")}</div>`, foot];
 }

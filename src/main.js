@@ -879,7 +879,7 @@ addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
-    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value, ui.connect.from)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
+    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value, from: "folder" } : begin(t.value, ui.connect.from)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
 

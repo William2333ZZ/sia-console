@@ -89,12 +89,14 @@ export const isRepo = (target) => REPO.test(target) && !isHere(target);
 export const NO_TESTS = "true";
 /**
  * What `sia` is asked with to connect a project that the person named: { args } or { error }. `target` is its folder, or SIA's own name for one that it
- * has, or its repository on GitHub, which a home that keeps its own issues (`local`) cannot take. `name`, `check` and `same` are what the person answered.
+ * has, or its repository on GitHub, which a home that keeps its own issues (`local`) cannot take. With `from: "folder"` it is a folder and nothing else, so
+ * that nobody looks for its name on GitHub. `name`, `check` and `same` are what the person answered.
  * A page shows the same words where they have to be typed.
  */
 export function onboard(given, { local }) {
-  const { target, name, check, same } = isObj(given) ? given : {}, isIt = typeof target === "string" && (isOwn(target) || (isFolder(target) && !target.includes("\0") && lengthOf(target) <= TEXT_MAX) || (!local && isRepo(target)));
-  if (!isIt) return { error: `Write the whole path of the folder. It begins with / or with ~/.${local ? "" : " A repository on GitHub is written as owner/name."}` };
+  const { target, from, name, check, same } = isObj(given) ? given : {}, folder = from === "folder";
+  const isIt = typeof target === "string" && ((isFolder(target) && !target.includes("\0") && lengthOf(target) <= TEXT_MAX) || (!folder && (isOwn(target) || (!local && isRepo(target)))));
+  if (!isIt) return { error: `Write the whole path of the folder. It begins with / or with ~/.${local || folder ? "" : " A repository on GitHub is written as owner/name."}` };
   if (!isEmpty(name) && !PROJECT.test(name)) return { error: "The name of a project has small letters, digits and hyphens, such as my-app." };
   const problem = isEmpty(check) ? null : textProblem(check, "The command");
   return problem ? { error: problem } : { args: ["project", "onboard", target, ...(isEmpty(name) ? [] : [`--name=${name}`]), ...(isEmpty(check) ? [] : [`--check=${check}`]), ...(same === true ? ["--same"] : [])] };

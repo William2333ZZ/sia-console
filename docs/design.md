@@ -977,7 +977,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
-| `/api/connect/look` | `{ target, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
+| `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
 | `/api/connect/commit` | `{ target }` | `{ made, says }`, once SIA made the first commit of the folder |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
@@ -989,6 +989,8 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
   is connected, or the folder was changed: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
 - `target` is a folder, or `owner/name` too in a home that has its own issues on GitHub. A folder is a whole path, or one that begins
   with `~/`, for which the server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
+- **What the person says is a folder is never looked for on GitHub.** With `from: "folder"` only such a path will do, so `code/staged` in the field for
+  a path is refused by the page, and by the server too. A path that is written for a project that SIA works on is sent with it as well.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
   nothing is connected (409), and the page gets the new steps.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The

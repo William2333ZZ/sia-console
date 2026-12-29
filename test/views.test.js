@@ -337,7 +337,7 @@ test("the sheet of a project that SIA works on is about its tests, and asks for 
   assert.match(connectAt({ ...c, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /^Connect a Project .*my-app is connected, and its tests pass\./, "right after it was connected");
   assert.match(connectAt({ ...c, keeps: true, at: "tries", tried: { passed: true, says: "OK" } }).says, /^Your Folder of my-app SIA takes your commits from this folder now, and brings its work there\. The tests of my-app pass\./);
   assert.match(connectAt({ ...c, keeps: true, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /SIA takes your commits from this folder now, and brings its work there\. my-app is connected, and its tests pass\./, "both, where the folder is chosen right after that");
-  assert.deepEqual(given({ ...c, keeps: true }), { target: "/home/me/my-app", name: "my-app", check: "", same: false }, "with another folder SIA keeps its command");
+  assert.equal(given({ ...c, keeps: true }).check, "", "with another folder SIA keeps its command");
   const why = unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."), gone = connectAt(why, stateOf({ projects: [project("my-app", { folderGone: true })] }));
   assert.match(connectAt(why).says, /There is no folder \/home\/me\/my-app\. .*Change the Command Try Again$/, "with its folder in place another one is no way on");
   assert.match(connectAt({ ...why, target: "/home/me/other" }).says, /Choose Its Folder… Try Again$/, "another one was chosen already");
