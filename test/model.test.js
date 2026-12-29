@@ -52,6 +52,7 @@ test("a Line: its steps with what each does, in the Line's own words where it ha
   const lines = buildLines([{ name: "default", delivers: "pr", stations }, { name: "default", copy: 2, delivers: "version", stations }, { name: "odd", error: "its file cannot be read", stations }, { name: "", stations: [] }, 5]);
   assert.deepEqual(lines[0].stations.map((s) => [s.name, s.who, s.does]), [["Implement", "agent", "Makes the change in a sandbox, on its own copy of the project."], ["Polish", "agent", "Makes it shine."], ["Deliver", "kernel", "Opens a pull request on GitHub and leaves the merge to you."]]);
   assert.match(lines[1].stations[0].does, /on a copy of SIA itself/);
+  assert.deepEqual(buildLines([{ name: "default", delivers: "merge", copies: true, stations }])[0].stations.map((s) => s.does.includes("folder on this computer")), [false, false, true], "a Line of both kinds of project says both ways out");
   assert.deepEqual(lines.slice(2).map((l) => [l.label, l.error, l.stations.length]), [["odd", "its file cannot be read", 0], ["Line not known", "The data has no Stations for it", 0]]);
   assert.equal(lineOfRun(one({}), lines), lines[0]);
   assert.equal(lineOfRun(one({ agency: "sia", line_copy: 2 }), lines), lines[1]);

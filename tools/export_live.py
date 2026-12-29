@@ -143,18 +143,23 @@ RUN_STATES = ("running", "waiting", "succeeded", "stopped")
 
 
 def is_local(cfg):
-    """The home keeps its Orders and merges in its own folder, without GitHub."""
+    """The home keeps its own Orders, without GitHub."""
     return (cfg.get("github") or {}).get("kind") == "local"
+
+
+def is_here(cfg, repo):
+    """The project with this `repo` is a folder on this computer: its Orders are in the home, and SIA merges into its own copy of it."""
+    return is_local(cfg) or str(repo or "").startswith("local/")
 
 
 def ticket_url(cfg, agency, item):
     """Order link: the repo the Agency's Orders are in, or None when the config names none or keeps Orders in the home.
     A project's Orders are in its own repo only with queue "own"; else they share github.repo.
     SIA's own: projects.sia.repo first, then --sia-repo (cfg["_sia_repo"]), then top-level sia_repo, then github.repo."""
-    if item is None or is_local(cfg):
-        return None
     proj = (cfg.get("projects") or {}).get(agency)
     proj = proj if isinstance(proj, dict) else {}
+    if item is None or is_here(cfg, proj.get("repo")):
+        return None
     shared = (cfg.get("github") or {}).get("repo")
     if agency == "sia":
         repo = proj.get("repo") or cfg.get("_sia_repo") or cfg.get("sia_repo") or shared
@@ -164,7 +169,7 @@ def ticket_url(cfg, agency, item):
 
 
 def open_orders(home: Path, cfg, warnings):
-    """The open Orders of the home's own queue, oldest first: `approved` or not; `failed` when a Run of it failed, which SIA then
+    """The open Orders of SIA's own queue, oldest first: `approved` or not; `failed` when a Run of it failed, which SIA then
     labels. None when they are not known: Orders live on GitHub, or the queue cannot be read."""
     if not is_local(cfg):
         return None
@@ -237,9 +242,9 @@ def order_list(cfg, ev, runs):
             o["opened"] = e["time"]
         if e["event"] == "attempt_started" and turn:
             o["run"], o["state"] = r["id"], r["state"]
-    if is_local(cfg):
-        return list(out.values())
-    return [{k: o[k] for k in ("order", "run", "state")} for o in out.values() if o["run"]]
+    repos = {name: p.get("repo") for name, p in (cfg.get("projects") or {}).items() if isinstance(p, dict)}
+    here = {name for name in out if is_here(cfg, repos.get(name.partition("#")[0]))}
+    return [o if name in here else {k: o[k] for k in ("order", "run", "state")} for name, o in out.items() if o["run"] or name in here]
 
 
 def seat_programs(cfg):
@@ -515,8 +520,9 @@ def line_list(home: Path, cfg, runs, lines, warnings, hide):
     hand_backs = number_in(kernel / f"kernels/{store}/kernel/landing.py", "MAX_HAND_BACKS")
     out = []
     for (name, copy, own), agencies in wanted.items():
-        entry = {"name": name, "copy": copy, "agencies": agencies,
-                 "delivers": "version" if own else "copy" if is_local(cfg) else "pr" if cfg.get("merge_projects") is False else "merge",
+        here = [a for a in agencies if isinstance(projects.get(a), dict) and is_here(cfg, projects[a].get("repo"))]
+        entry = {"name": name, "copy": copy, "agencies": agencies, "copies": 0 < len(here) < len(agencies),
+                 "delivers": "version" if own else "copy" if is_local(cfg) or (here and here == agencies) else "pr" if cfg.get("merge_projects") is False else "merge",
                  "picks": own and picks, **approvals(cfg, own, agencies, projects)}
         try:
             if name == "default":
@@ -581,7 +587,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
             result = ""
         elif state == "stopped" and r["by_person"]:  # SIA writes its reason in Chinese, so that an older Kernel can read it
             result = "You stopped it. What was changed so far is kept."
-        elif r["reason"] and is_local(cfg):  # says where the change is and how to bring it in: worthless when cut
+        elif r["reason"] and is_here(cfg, r["repo"]):  # says where the change is and how to bring it in: worthless when cut
             result = r["reason"]
         elif r["reason"] and (none or state in ("failed", "abandoned")):  # why nothing came of it
             result = short(r["reason"], 600)
@@ -764,7 +770,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             del cfg[key]
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
-    slots, local = seat_programs(cfg), is_local(cfg)
+    slots = seat_programs(cfg)
     hide, reason = tellers(cfg)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
@@ -916,9 +922,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "project_pr_opened":
             begin(a, "land", t)
             open_seg[a]["done"] = True
-            run(a)["left"] = None if local else left_pull(e, run(a))  # unless SIA merges it next
+            run(a)["left"] = None if is_here(cfg, run(a)["repo"]) else left_pull(e, run(a))  # unless SIA merges it next
         elif k == "project_pr_merged":
             r = run(a)
+            local = is_here(cfg, r["repo"])
             r["left"] = None
             r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url")
             link = str(first_of(e, "pr_url", "url", "link") or "")

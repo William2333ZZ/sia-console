@@ -164,8 +164,9 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
   "lines": [{                           // the way of an Order, see below. null: the settings cannot be read
     "name": "default", "copy": null,    // copy: the number of the installed package; null for SIA's own Line
     "agencies": ["my-app"],             // who is on it now; empty: only an older Run was
-    "delivers": "copy",                 // copy (into SIA's copy of a local project) | merge (a pull request, merged) |
-                                        // pr (a pull request, left to a person) | version (SIA's own)
+    "delivers": "copy",                 // copy (into SIA's copy of a folder on this computer) | merge (a pull request,
+                                        // merged) | pr (a pull request, left to a person) | version (SIA's own)
+    "copies": false,                    // some of its agencies are such folders and others are not: "delivers" is about the others
     "picks": false,                     // SIA picks its next work itself and writes the Orders (its own Line only)
     "keeper_approves": false,           // the keeper may approve its Orders for the person (SIA's own Line only)
     "kernel_approves": false,           // the Kernel may approve some of the Orders that SIA picked (its own Line only)
@@ -218,7 +219,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "opened": "…", "changed": "…" }],   // these two, and the Orders without a Run, only in a home that keeps its Orders itself.
                                         // null: not recorded
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
-                                        // kind: version | pr | merge (into the local home's copy). A pull request that SIA
+                                        // kind: version | pr | merge (into SIA's copy). A pull request that SIA
                                         // left to the person has "left": true. The newest 60: that many are not a total
   "releases": [{ "version": 203, "at": "…", "summary": "…", "run": "a-0295", "seat": 1 }],
   "decisions": [{ "at": "…", "kind": "approved", "subject": "…", "reason": "…", "waited_seconds": 12 }],
@@ -632,7 +633,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "lastVisit": 0, "plan": { "used": 40, "resets": "18:00", "program": "Cursor" } },
   "home": { "command": "~/sia/bin/sia --home ~/sia-home",         // what a person types where a text says `sia`. null: the program is not known
     "setup": null,                      // { text, command }: why SIA can do nothing here yet, and what helps
-    "local": true,                      // the home keeps its Orders itself, and not on GitHub. null: not known
+    "local": true,                      // the home keeps SIA's own Orders itself, and not on GitHub. Each project says of its own where
+                                        // they are (`place`, `target`). null: not known
     "chooser": true,                    // this computer has a window for choosing a folder. Without one the page takes the path
     "viewOnly": null },                 // on a page that can only show: why
   "found": [],
@@ -739,7 +741,7 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 
 ### Work that is not in the person's folder yet
 
-In a home that keeps its own issues SIA works on its own copy of a project, and never by itself in the person's folder. So a finished change is only in
+Of a project that is a folder on this computer SIA works on its own copy, and never by itself in the person's folder. So a finished change is only in
 that copy at first. The same answer of `sia status --json` lists what is, as `to_bring_in`:
 
 ```jsonc

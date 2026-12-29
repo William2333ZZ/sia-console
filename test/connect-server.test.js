@@ -98,11 +98,15 @@ test("a path that begins with ~/ is in the person's own folder, and SIA gets all
   assert.equal(asked()[0][1], join(s.root, "My App"));
 });
 
-test("where the issues are on GitHub only owner/name is a project", async () => {
+test("where the issues are on GitHub a project is a folder on this computer or a repository there", async () => {
   const s = await boot({ config: ON_GITHUB });
-  for (const target of [FOLDER, "~/app", "https://github.com/ann/shop"]) assert.deepEqual(await s.post("look", { target, check: "make" }), { status: 400, error: "Write the repository as owner/name." });
+  assert.deepEqual(await s.post("look", { target: "https://github.com/ann/shop", check: "make" }), { status: 400, error: "Write the whole path of the folder. It begins with / or with ~/. A repository on GitHub is written as owner/name." });
   assert.deepEqual(asked(), []);
-  assert.equal((await s.post("look", { target: "ann/my-app", check: "make" })).status, 200);
+  assert.equal((await s.post("look", { target: "ann/site", check: "make" })).status, 200);
+  const given = { target: "/home/ann/shop", check: "make" }, { said } = await s.post("look", given);
+  assert.match(said.steps.map((x) => x.text).join("\n"), /Its Orders are kept on this computer, and not on GitHub\. The first one is shop#1/);
+  assert.equal((await s.post("", { ...given, steps: said.steps })).status, 200);
+  assert.deepEqual([s.projects().shop.repo, s.projects().shop.queue], ["local/shop", "own"]);
 });
 
 test("Connect does what the page showed: SIA is asked again right before, and then connects the project", async () => {

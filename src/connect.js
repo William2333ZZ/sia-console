@@ -3,9 +3,9 @@
 import { ago, button, esc, found, icon, inline, noted, repairSays, typed } from "./parts.js";
 import { sia } from "./buttons.js";
 import { connectSays, disclose, wrong } from "./views.js";
-import { REPO, isFolder, isOwn, onboard, shellWord } from "./waiting.js";
+import { isFolder, isOwn, isRepo, onboard, shellWord } from "./waiting.js";
 
-/** Whether the home has its issues on GitHub. There a project is a repository, and else it is a folder. */
+/** Whether the home has its issues on GitHub. There a project can also be a repository, and else it is a folder. */
 export const onGitHub = (s) => s.home?.local === false;
 /** The project that somebody means with this: a folder as it stands there, and a repository as owner/name, also from its address. */
 const meant = (text, t = text.trim()) => (isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
@@ -45,7 +45,7 @@ export const written = (c) => (!c || c.gave.check === c.no ? "" : c.gave.check);
 export const takes = (s, c) => s.projects.some((p) => !p.closed && p.target?.toLowerCase() === given(c).target.toLowerCase());
 
 /** Whether another folder can be what a project that SIA works on lacks: the one that SIA knows is gone, or it knows none. */
-const lacksFolder = (s, c) => !onGitHub(s) && (!isFolder(c.target) || s.projects.find((p) => p.id === c.of)?.folderGone === true);
+const lacksFolder = (s, c) => !isRepo(c.target) && (!isFolder(c.target) || s.projects.find((p) => p.id === c.of)?.folderGone === true);
 
 const MOST = 30;
 const other = (c) => (c.of ? "" : button("Choose Another", "connectOther"));
@@ -87,7 +87,7 @@ function repositories(s, ui, { target }) {
   const row = (r, t = ago(s, r.changed)) => `<li data-key="r${esc(r.name)}">${r.project
     ? `<a class="pick" href="#/p/${esc(r.project)}" data-do="shut">${icon("done")}<span>${esc(r.name)}<small>SIA works on it already</small></span></a>`
     : `<button type="button" class="pick" data-do="connectPick" data-repo="${esc(r.name)}">${icon(r.private ? "lock" : "projects")}<span>${esc(r.name)}<small>${r.private ? "Private. " : ""}${t && `Changed ${t}`}</small></span></button>`}</li>`;
-  if (!fit.length && REPO.test(name)) return `<p class="none">That one is not in your list. SIA looks for it on GitHub.</p>`;
+  if (!fit.length && isRepo(name)) return `<p class="none">That one is not in your list. SIA looks for it on GitHub.</p>`;
   if (!fit.length) return `<p class="none">${all.length ? "None of your repositories has that in its name." : "You have no repository on GitHub yet."} For one of somebody else, write owner/name.</p>`;
   return `<ul class="picks" aria-label="Your repositories">${fit.slice(0, MOST).map((r) => row(r)).join("")}</ul>${fit.length > MOST ? `<p class="note">${fit.length - MOST} more. Write a part of its name.</p>` : ""}`;
 }
@@ -96,7 +96,8 @@ function repositories(s, ui, { target }) {
 function choose(s, ui, c) {
   const { target, said } = c, chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${c.of ? notIts(c) : refused(c)}${said ? rewrites(c) : ""}`;
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
-  if (onGitHub(s)) return c.of ? [`${which(c)}${no}`, goOn("Try Again")] : [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, goOn("Continue", !REPO.test(meant(target)))];
+  if (c.of && isRepo(target)) return [`${which(c)}${no}`, goOn("Try Again")];
+  if (onGitHub(s) && !c.of) return [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, goOn("Continue", !isRepo(meant(target)))];
   if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
   const wrongOne = lacksFolder(s, c) || WHICH.includes(said?.needs) || target !== s.projects.find((p) => p.id === c.of)?.target; // the last: the person chose another one than SIA knows
   if (c.of) return chooser ? [`${which(c)}${no}`, `${wrongOne ? button("Choose Its Folder…", "connectFolder") : ""}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
@@ -119,7 +120,7 @@ const ASKS = {
   commit: (s, c) => [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.
   public: (s, c) => [`<section class="verdict closed care" data-key="public">${icon("question")}<div><h2>Everyone Can Read This Repository</h2><p>${inline(c.said.says)}</p><p>Type this in a terminal to say that they may, and this page goes on by itself:</p>${typed(sia(s, [...onboard(given(c), { local: false }).args, "--public"].map(shellWord).join(" ")))}<p>Or make it private in <a href="https://github.com/${esc(given(c).target)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>, and then look again.</p></div></section>`, goOn("Look Again")],
-  terminal: (s, c) => [`<div class="invite">${says(c)}${connectSays(s)}<p class="note">The project shows up here a few seconds after that.</p></div>`, ""],
+  terminal: (s, c) => [`<div class="invite">${says(c)}${connectSays(s, c.target)}<p class="note">The project shows up here a few seconds after that.</p></div>`, ""],
 };
 function asks(s, ui, c) {
   const [inside, foot] = ASKS[c.said.needs](s, c);
@@ -152,8 +153,8 @@ function tries(s, ui, c) {
   if (!c.tried) return [`${top}${waits(`SIA now tries ${what} once on its copy.`, "This uses none of your plan. You do not have to wait for it.")}`, here ? "" : open(c)];
   const { passed, says, notes = [] } = c.tried, [said, lines] = found(says);
   if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div>`, `${change}${here ? button("Done", "connectOpen", { kind: "solid" }) : open(c)}`];
-  const lost = !onGitHub(s) && !isFolder(c.target), chooses = s.home?.chooser && lacksFolder(s, c);
-  const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(s);
+  const lost = !isRepo(c.target) && !isFolder(c.target), chooses = s.home?.chooser && lacksFolder(s, c);
+  const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(c.target);
   return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${noted(s, notes)}<p>${how}</p></div>`,
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];
 }

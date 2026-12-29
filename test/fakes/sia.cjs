@@ -10,8 +10,8 @@
 // has no other Run. `oldChanges: true` is a SIA from before it. `oldService: true` is one from before `service start`,
 // which else prints `startSays`.
 // `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
-// The moves on an Order, the pause and an approval change the home's records as SIA's do, in its shared queue only. `oldOrders: true` is
-// a SIA from before the moves and the pause.
+// The moves on an Order, the pause and an approval change the home's records as SIA's do: "4" in its shared queue, and "shop#4" in the one that the
+// project shop has for itself. `oldOrders: true` is a SIA from before the moves and the pause.
 // `project onboard … --json` answers in the words of the real one: it says what it would do, or what it needs first, and without --dry-run it writes the
 // project into the home's config. What it needs: a check command, and one whose failure counts; another name, when a project of the home has this one or
 // no project can have it; `onboard.empty`, a first commit; `onboard.parted`, whether it is the same project; `onboard.public`, the word that everyone may
@@ -64,20 +64,24 @@ const handle = (said) => {
 const records = (f) => path.join(argv[1], "kernel/state", f);
 const load = (f, none) => (fs.existsSync(records(f)) ? JSON.parse(fs.readFileSync(records(f), "utf8")) : none);
 const store = (f, data) => {
-  fs.mkdirSync(records("."), { recursive: true });
+  fs.mkdirSync(path.dirname(records(f)), { recursive: true });
   fs.writeFileSync(records(f), JSON.stringify(data));
 };
 const now = new Date().toISOString();
-const queue = load("local-queue.json", { next: 7, prs: {}, issues: {} });
-const items = load("items.json", {});
-const change = (n, issue, item) => {
-  if (!queue.issues[n]) fail(`error: there is no Order #${n}`);
+const CONFIG = path.join(argv[1], "kernel/config.json"), configNow = () => JSON.parse(fs.readFileSync(CONFIG, "utf8"));
+/** The files of the queue that a project's Orders are in: its own one, or for "" and all others the shared one. */
+const queueOf = (project) => {
+  const own = project && configNow().projects?.[project]?.queue === "own", at = own ? `projects/${project}/` : "", list = `${at}local-queue.json`, approvals = own ? `${at}queue/local/${project}/items.json` : "items.json";
+  return { own, list, approvals, queue: load(list, { next: own ? 1 : 7, prs: {}, issues: {} }), items: load(approvals, {}) };
+};
+const change = (name, issue, item) => {
+  const [n, project = ""] = name.split("#").reverse(), { list, approvals, queue, items } = queueOf(project);
+  if (!queue.issues[n]) fail(`error: there is no Order ${project}#${n}`);
   Object.assign(queue.issues[n], issue);
   items[n] = { ...items[n], ...item };
-  store("local-queue.json", queue);
-  store("items.json", items);
+  store(list, queue);
+  store(approvals, items);
 };
-const CONFIG = path.join(argv[1], "kernel/config.json"), configNow = () => JSON.parse(fs.readFileSync(CONFIG, "utf8"));
 /** A test command as SIA keeps it, and as the person typed it. */
 const wordsOf = (text) => (/&&|[<>]|^\w+=/.test(text) ? ["sh", "-c", text] : [...text.matchAll(/'([^']*)'|\S+/g)].map((m) => m[1] ?? m[0]));
 const written = (check) => (check[1] === "-c" ? check[2] : check.join(" "));
@@ -92,7 +96,7 @@ const WHAT_IT_WRITES = "its commits and pull requests, with the Order's title, w
 const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home. It never writes in your folder: you bring finished work in yourself, with one git command. The copy starts from the last commit, so commit first what it should have. The AI that works on it reads all of the copy and can reach the internet. What it cannot do is in /opt/sia/SECURITY.md";
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
-const keep = (name, what, data) => { fs.mkdirSync(records(path.join("projects", name)), { recursive: true }); store(ofProject(name, what), data); };
+const keep = (name, what, data) => store(ofProject(name, what), data);
 const found = (name, check, passed, says, notes = []) => { const [now, before] = passed ? ["passed", "tests"] : ["tests", "passed"]; fs.rmSync(records(ofProject(name, before)), { force: true }); keep(name, now, { check, passed, says, notes, at: Date.now() / 1000 }); };
 /** The projects whose tests did not pass yet, with the command that they have now. */
 const toPass = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "tests"), null); return said && String(said.check) === String(p.check) ? [{ name, passed: said.passed, says: said.says, notes: said.notes, at: said.at }] : []; });
@@ -103,7 +107,7 @@ const havePassed = () => Object.entries(configNow().projects ?? {}).flatMap(([na
 /** What connecting this project would do, or what is missing: the object that SIA prints, with the exit code. */
 function onboard([target, ...options]) {
   const of = (name) => options.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3), said = s.onboard ?? {}, config = configNow(), known = config.projects ?? {};
-  const folder = target.startsWith("/"), own = target.startsWith("local/"), slug = path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
+  const folder = target.startsWith("/"), own = target.startsWith("local/"), apart = (folder || own) && config.github?.kind === "gh", slug = path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
   const name = of("name") ?? Object.keys(known).find((id) => (folder ? known[id].folder === target : known[id].repo === target)) ?? slug, before = known[name], repo = folder ? `local/${name}` : target;
   const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", command: "", ...more }, code], no = (needs, says, command = "") => answer({ name: "", repo: "", needs, says, command }, 2);
   if (said.answers) return answer(...said.answers);
@@ -133,6 +137,7 @@ function onboard([target, ...options]) {
     ...(folder ? copied : []),
     step(`SIA works on branch ${branch}${folder || own ? "" : ` of ${repo}`}, and tests each change with \`${written(check)}\``, another, before ? `connect it again with branch ${branch} and check command \`${written(before.check)}\`` : `\`sia project remove ${name}\``),
     ...(folder || own ? [] : [step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`), step(`SIA's repo has the label project:${name} (add it when you file an Order, and the Order belongs to ${name})`, !before)]),
+    ...(apart ? [step(`Its Orders are kept on this computer, and not on GitHub. The first one is ${name}#1`, before?.queue !== "own")] : []),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),
     ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it, so that its page lists your git worktrees`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
@@ -140,7 +145,7 @@ function onboard([target, ...options]) {
   if (options.includes("--dry-run")) return answer({ connected: !another, steps }, 0);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, said.takes ?? 0);
   if (said.breaks) return answer({ steps, says: `Not fully connected: ${said.breaks}. What was done stays, and is not done twice when you connect it again.` }, 1);
-  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch, ...before, check, ...(theirs && { folder: theirs }), ...(said.public && { public: repo }) } } }));
+  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch, ...before, check, ...(apart && { queue: "own" }), ...(theirs && { folder: theirs }), ...(said.public && { public: repo }) } } }));
   if (folder && !said.behind) keep(name, "copy", { head });
   if (another || newer) found(name, check, null, "");
   return answer({ connected: true, steps }, 0);
@@ -204,13 +209,15 @@ function giveGoal(name, text) {
   return [`${name}'s goal is recorded. SIA goes by it from the next Order of this project on.`, 0];
 }
 function removeProject(name) {
-  const config = configNow(), { [name]: project, ...others } = config.projects ?? {};
-  const approved = Object.values(queue.issues).filter((i) => i.state === "open" && items[i.number]?.approved && i.labels.includes(`project:${name}`)).map((i) => `approved #${i.number}`);
+  const config = configNow(), { [name]: project, ...others } = config.projects ?? {}, { own, queue, items } = queueOf(name);
+  const approved = Object.values(queue.issues).filter((i) => i.state === "open" && items[i.number]?.approved && (own || i.labels.includes(`project:${name}`))).map((i) => `approved ${own ? name : ""}#${i.number}`);
   if (!project) return [`SIA has no project named ${name}.${Object.keys(others).length ? ` It has ${Object.keys(others).sort().join(", ")}.` : ""}`, 2];
   if (approved.length) return [`Nothing changed: SIA is not finished with ${name}: ${approved.join(", ")}. Wait for it, or take each Order back with \`sia order drop <Order>\`, then write this again.`, 2];
   fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: others }));
   return [`SIA works on ${name} no more. Nothing was deleted: SIA's copy of it, its Orders and what its Runs made stay. Connecting it again goes on from there, and asks for its test command. A goal or a Line of its own you then give it anew.`, 0];
 }
+/** An Order as SIA writes it: "#4", or "shop#4" from the queue of a project. */
+const numbered = (name) => (name.includes("#") ? name : `#${name}`);
 const MOVES = {
   drop: (n) => change(n, { state: "closed", state_reason: "not_planned", closed_at: now }, { approved: false, held: undefined, first: undefined }),
   hold: (n) => change(n, {}, { approved: false, held: now, first: undefined }),
@@ -257,17 +264,18 @@ else if (cmd === "order" && rest[0] === "add") {
   const file = of("body-file");
   const order = { project: of("project"), title: of("title"), body: fs.readFileSync(file, "utf8") };
   fs.appendFileSync(here("sia-orders.jsonl"), JSON.stringify({ ...order, file, mode: fs.statSync(file).mode & 0o777 }) + "\n");
-  const n = queue.next++;
-  queue.issues[n] = { number: n, title: order.title, body: order.body, labels: order.project ? [`project:${order.project}`] : [], state: "open", blocked_by: [], opened: now };
-  store("local-queue.json", queue);
-  process.stdout.write(`Opened: #${n}. It is not approved yet; to approve it, write \`sia approve ${n}\`.\n`);
+  const { own, list, queue } = queueOf(order.project), n = queue.next++, name = `${own ? order.project : ""}#${n}`;
+  queue.issues[n] = { number: n, title: order.title, body: order.body, labels: order.project && !own ? [`project:${order.project}`] : [], state: "open", blocked_by: [], opened: now };
+  store(list, queue);
+  process.stdout.write(`Opened: ${name}. It is not approved yet; to approve it, write \`sia approve ${name.replace(/^#/, "")}\`.\n`);
 } else if (cmd === "order" && rest[0] === "--help") process.stdout.write(`usage: sia order [-h] {add,list${s.oldOrders ? "" : ",drop,hold,back,first"}} ...\n`);
 else if (cmd === "order" && !s.oldOrders && Object.hasOwn(MOVES, rest[0]) && (rest.length === 2 || (rest[0] === "drop" && rest.length === 3))) {
   MOVES[rest[0]](rest[1]);
-  process.stdout.write(`#${rest[1]}: ${rest[0]}.\n`);
+  process.stdout.write(`${numbered(rest[1])}: ${rest[0]}.\n`);
 } else if (cmd === "approve" && (rest.length === 1 || (!s.oldOrders && rest.length === 3 && rest[1] === "--note"))) {
-  change(rest[0], {}, { approved: true, held: undefined, lock: { project: queue.issues[rest[0]]?.labels.find((l) => l.startsWith("project:"))?.slice(8), locked_at: now } });
-  process.stdout.write(`Approved: #${rest[0]}.\n`);
+  const [n, own = ""] = rest[0].split("#").reverse();
+  change(rest[0], {}, { approved: true, held: undefined, lock: { project: own || queueOf("").queue.issues[n]?.labels.find((l) => l.startsWith("project:"))?.slice(8), locked_at: now } });
+  process.stdout.write(`Approved: ${numbered(rest[0])}.\n`);
 } else if (cmd === "pause" && !s.oldOrders && rest.length < 2) {
   store("paused.json", { since: now, why: rest[0] ?? "" });
   process.stdout.write("Paused.\n");

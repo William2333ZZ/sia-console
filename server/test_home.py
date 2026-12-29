@@ -53,6 +53,16 @@ class Home(InFolder):
             {**both, "name": "sia", "projects": ["shared", "sia"], "repo": None, "file": "local-queue.json", "records": records, "trusted": None},
         ])
 
+    def test_a_project_that_is_a_folder_keeps_its_orders_in_the_home_also_where_sias_own_are_on_github(self):
+        folder = self.home_with({"github": {"kind": "gh", "repo": "ann/orders", "trusted_authors": ["Jane"]}, "projects": {"shop": {"repo": "local/shop", "queue": "own", "folder": "/home/ann/shop"}, "site": {"repo": "ann/site"}}})
+        h, state = read_home(folder), join(folder, "kernel/state")
+        self.assertEqual([(p["id"], p["where"], p["labels"]) for p in h["places"]], [("shop", None, []), ("site", "ann/orders", ["project:site"]), ("sia", "ann/orders", [])], "nothing about it goes to GitHub")
+        both = {"registered": ["shop", "site"]}
+        self.assertEqual(h["queues"], [
+            {**both, "name": "shop", "projects": ["shop"], "repo": None, "file": f"{state}/projects/shop/local-queue.json", "records": f"{state}/projects/shop/queue/local/shop", "trusted": None},
+            {**both, "name": "sia", "projects": ["site", "sia"], "repo": "ann/orders", "file": None, "records": state, "trusted": ["ann", "jane"]},
+        ])
+
     def test_a_home_whose_settings_name_no_usable_place_offers_none_instead_of_somebody_elses_repository(self):
         for config in [{}, {"github": {"kind": "gh"}}, {"github": {"kind": "gh", "repo": "--repo=x/y"}}, {"github": {"kind": "gh", "repo": "a/b\n"}}, {"github": {"kind": "fake", "repo": "a/b"}}, {"github": "local"}, {"github": {"kind": "gh", "repo": "a b/c"}, "picking": {"goal_repo": 5}}]:
             h = read_home(self.home_with(config))

@@ -209,7 +209,9 @@ test("the word that everyone may read there is only shown as a command, and so i
   assert.deepEqual([takes(shop(), c), takes(shop({ closed: { since: NOW, repo: "ann/shop", why: "", settledBy: "x" } }), c), takes(GITHUB, c)], [true, false, false], "it goes on once SIA takes issues for it");
   const old = (s) => connectAt(heard(FOLDER, SAID({ needs: "terminal", says: "This SIA is too old." })), s);
   assert.match(old().html, /<p id="connectsays">This SIA is too old\.<\/p>.*<code>sia --home ~\/sia-home start<\/code>/s);
-  assert.match(old(GITHUB).html, /<code>sia --home ~\/sia-home project onboard owner\/repository --check &#34;npm test&#34;<\/code>/);
+  const typed = (target) => connectAt(heard(begin(target), SAID({ needs: "terminal", says: "This SIA is too old." })), GITHUB).says;
+  assert.match(typed("ann/shop"), /name the repository of your project .* sia --home ~\/sia-home project onboard owner\/repository --check "npm test"/);
+  assert.match(typed("/Users/ann/My App"), /name the folder of your project .* sia --home ~\/sia-home project onboard '\/Users\/ann\/My App' --check "npm test"/);
 });
 
 test("the plan says what SIA changes, what is so already and where to take it back, and only its button connects", () => {
@@ -248,7 +250,9 @@ test("while SIA tries the tests, and after that, the sheet says that the project
   assert.match(no.html, /but its tests did not pass\..*role="alert".*Exit code 1\. The last lines:.*<pre class="printed">not ok 3\n  at list\.js<\/pre>/s);
   assert.match(no.says, /SIA tests its own copy of the project, made from your last commit\. When you have repaired something, commit it, and then try again\. Change the Command… Try Again$/);
   assert.deepEqual([no.solid, no.html.includes("<input")], [["Try Again"], false], "the same command can be tried again");
-  assert.match(connectAt({ ...c, tried: { passed: false, says: "x" } }, GITHUB).says, /made from what is on GitHub\. When you have repaired something, commit it and push it, and then try again\./);
+  const said = (target) => connectAt({ ...c, target, tried: { passed: false, says: "x" } }, GITHUB).says;
+  assert.match(said("/home/ann/shop"), /made from your last commit\./, "in a home on GitHub a folder is a folder too");
+  assert.match(said("ann/shop"), /made from what is on GitHub\. When you have repaired something, commit it and push it, and then try again\./);
   const change = (at) => connectAt({ ...c, at });
   assert.deepEqual([change("plan").solid, change("connects").off, change("connects").says.includes("SIA changes my-app…")], [["Change It"], ["Changing…"], true]);
 });

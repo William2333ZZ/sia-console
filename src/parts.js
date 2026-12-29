@@ -5,7 +5,7 @@ import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
 import { and } from "./desk-issue.js";
-import { isFolder } from "./waiting.js";
+import { isFolder, isRepo } from "./waiting.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -195,8 +195,8 @@ export function found(says) {
   const at = says.indexOf("\n");
   return at < 0 ? [inline(says), ""] : [inline(says.slice(0, at)), `<pre class="printed">${esc(says.slice(at + 1))}</pre>`];
 }
-/** How a repair comes to SIA. */
-export const repairSays = (s) => `SIA tests its own copy of the project, made from ${s.home?.local === false ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
+/** How a repair comes to SIA, for the project that this names. */
+export const repairSays = (target) => `SIA tests its own copy of the project, made from ${isRepo(target ?? "") ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
 /** Whether SIA tried the tests of a project and did not see them pass, which waits for the person. That nobody has tried them yet is news for its own page. */
 export const triedInVain = ({ tests }) => tests?.passed === false || (tests?.passed === null && tests.says !== "");
 /** Whether something is left to do about the tests of a project before SIA merges anything for it. */
@@ -213,7 +213,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   if (trying) return card("working", "", `<p role="status">SIA tries them now, in its own copy of the project. This uses none of your plan, and it can take some minutes.</p>`);
   if (passed) return `<section class="verdict ok" data-key="tests${esc(p.id)}">${icon("done")}<div><h2>The tests of this project pass</h2><p>SIA tried them ${ago(s, at)}.</p></div></section>`;
   const tells = untried ? "Nobody has tried them yet. SIA merges nothing until they pass." : failed ? `They did not pass when SIA tried them ${ago(s, at)}. It merges nothing until they do.` : `SIA tried them ${ago(s, at)}, and it is not known yet whether they pass. It merges nothing until they do.`;
-  const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(s)}</p>`}`;
+  const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(p.target)}</p>`}`;
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */

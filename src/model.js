@@ -83,6 +83,9 @@ const DELIVER_DOES = {
   version: "Puts it in place as SIA's next version. The one before is kept, so it can be put back.",
 };
 
+/** The same for the data's `copies`: the Line is also that of a folder on this computer. */
+const COPIES = "Of a project that is a folder on this computer, it merges the change into SIA's copy instead, and you bring it in from there.";
+
 /**
  * The Lines of the home, from `lines`: { name, copy, own, label, purpose, error, stations: [{ id, who, name, does }] }. null: the data does
  * not say which there are. `own` is one that SIA's own versions go over. What the home does not say is an empty text.
@@ -101,7 +104,7 @@ export function buildLines(raw) {
       label: str(l.name) ? labelOf(LINE_LABELS, l.name) : "Line not known",
       purpose: str(l.purpose),
       error,
-      stations: error ? [] : rows.map((s) => ({ id: str(s.id), who: str(s.by), name: str(s.label) || stationLabel(s.id), does: does(s) })),
+      stations: error ? [] : rows.map((s) => ({ id: str(s.id), who: str(s.by), name: str(s.label) || stationLabel(s.id), does: does(s) + (s.id === "land" && l.copies ? ` ${COPIES}` : "") })),
     };
   });
 }
