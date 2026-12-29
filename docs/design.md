@@ -1013,6 +1013,7 @@ null | {
   of: "",                                           // the project's name once SIA works on it
   target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
   from: "",                                         // folder | github: the way that they took. "": the sheet asks for it, where there are two
+  typed: {},                                        // what they wrote for each way before "Back", so that it is there again
   gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
   keeps: false,                                     // SIA keeps the command that it has: only its folder is another one
   at: "plan",                                       // choose | looks | asks | saves | refuses | plan | connects | tries | connected
@@ -1027,7 +1028,9 @@ null | {
 - Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
   comes, the answer is dropped.
 - A home with its own issues here takes a folder. One on GitHub takes a repository too, so there `choose` asks first where the project is. The answer
-  "In a Folder on This Computer…" opens the window at once. `home.chooser` decides between that window and a field for the path.
+  "In a Folder on This Computer…" opens the window at once. `home.chooser` decides between that window and a field for the path. "Back" leads to that
+  question from each way, also when SIA refused what was chosen.
+- While the sheet says why a step failed, its status line is empty, so a screen reader hears only the alert.
 - `refuses` is `asks` once more: SIA said why what the person gave does not do (`no`), and the field has it still, until the sheet is closed.
   "Change the Command…" begins with the command that SIA has then. From the plan and from every
   refusal "Change the Command" and "Change the Name" lead back to `asks`.

@@ -234,12 +234,19 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("SIA saves the first version of My App…");
     assert.match(await p.evaluate(`document.querySelector("dialog [role=status]").innerText`), /SIA saves the first version/);
     await p.sees("SIA did not answer in time. Whether the first version was saved is not known.");
+    const told = () => p.evaluate(`document.querySelector("dialog [role=status]").innerText`);
+    assert.doesNotMatch(await told(), /Nothing was changed/, "a screen reader does not hear the opposite");
     p.does({ onboard: { holds: HOLDS, found: { check: "npm ci && npm test", where: "package.json" } } });
     await p.click("text=Save First Version");
     await p.sees("SIA found it in package.json.");
     assert.equal(await p.field(), "npm ci && npm test");
     await p.click("[data-do=connectLook]");
     await p.sees("Then it runs npm ci && npm test once in its copy");
+    assert.match(await told(), /Nothing was changed yet/);
+    p.does({ onboard: { takes: 6000 } });
+    await p.click("[data-do=connectNow]");
+    await p.sees("SIA did not answer in time. Whether the project is connected is not known.");
+    assert.doesNotMatch(await told(), /Nothing was changed/);
   });
 
   await it("where SIA's own issues are on GitHub both ways lead back to the question, and a computer without a window for choosing has a field", async () => {
@@ -259,6 +266,29 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.until(`document.activeElement.id === "connectfield"`);
     await p.click("text=Back");
     assert.deepEqual([await p.evaluate(`document.querySelectorAll("dialog .choice").length`), p.looked()], [2, ["/Users/ann/other --json --dry-run"]]);
+  });
+
+  await it("Back is there for a folder that SIA refuses too, and what was written for each way is there again", async () => {
+    const p = await begin({ config: ON_GITHUB, gh: REPOS, sia: { onboard: { why: "It has a part that is another project" } } });
+    const back = async () => { await p.click("text=Back"); await p.sees("Where is your project?"); }, folder = (does) => p.click(`[data-do=${does}][data-from=folder]`), stands = async (text) => { await p.until(`document.activeElement.id === "connectfield"`); assert.equal(await p.field(), text); };
+    await p.choose();
+    await p.sees("It has a part that is another project");
+    await back();
+    await p.onGitHub();
+    await p.sees("ann/calendar");
+    await p.write("ann/ca");
+    await back();
+    chooser.does({ fails: "no window server" });
+    await folder("connectFolder");
+    await p.write("/Users/ann/other");
+    await back();
+    await p.onGitHub();
+    await stands("ann/ca");
+    await p.gone("ann/shop");
+    await back();
+    await folder("connectFrom");
+    await stands("/Users/ann/other");
+    assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`], "and nothing was asked for that the person did not send");
   });
 
   await it("what a person writes as the path of a folder is never looked for on GitHub, also for a project that SIA works on", async () => {
