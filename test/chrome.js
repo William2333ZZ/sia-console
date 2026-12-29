@@ -86,7 +86,8 @@ export async function chrome(ms = 20_000) {
       return result.value;
     };
     /** Waits until this is true on the page, and gives its value. */
-    async function until(expression, ms = 20_000) {
+    // The page asks SIA anew every 10 to 15 seconds, and a busy computer takes longer
+    async function until(expression, ms = 40_000) {
       for (const end = Date.now() + ms; ; await new Promise((ok) => setTimeout(ok, 40))) {
         const value = await evaluate(expression).catch(() => null); // while a page loads there may be nothing to ask yet
         if (value) return value;
