@@ -7,19 +7,19 @@ import { issue, line, open, run } from "./window.js";
 const ago = (min) => new Date(Date.now() - min * 6e4), iso = (min) => ago(min).toISOString();
 const visits = (all) => ({ started: iso(all[0][1]), stations: all.map(([station, from, to]) => ({ station, start: iso(from), end: to === undefined ? null : iso(to) })) });
 const on = (name, n, state, ...all) => run(n, n, state, { agency: name, line: name, ...visits(all), ended: state === "running" ? null : iso(all.at(-1)[2] ?? 0) });
-const NAMES = ["tea-shop", "holiday-planner", "invoice-reader"];
+const NAMES = ["tea-shop", "holiday-planner", "invoice-reader"], FOURTH = "walking-club"; // nothing goes over the Line of the fourth
 /** Three Lines, on each of which one issue came off, one is at the second station and one at the first. */
 const RUNS = NAMES.flatMap((name, k) => [on(name, 10 * k + 11, "running", ["implement", 14 - k]), on(name, 10 * k + 12, "running", ["implement", 30, 7], ["review", 7]), on(name, 10 * k + 13, "succeeded", ["implement", 55, 40], ["review", 40, 33], ["check", 33, 32], ["land", 32, 25])]);
 const waits = [run(50, 14, "failed", { result: "The check failed: 3 tests.", agency: "tea-shop", line: "tea-shop" }), run(51, 24, "failed", { result: "The check failed.", agency: "holiday-planner", line: "holiday-planner" })];
 const answers = Array.from({ length: 300 }, (_, k) => ({ from: (Date.now() - (300 - k) * 12_000) / 1000 - 11, to: (Date.now() - (300 - k) * 12_000) / 1000, run: "a-0011", role: "implementer", input: 0, cache_read: 9000, cache_write: 0, output: 400 + (k % 7) * 300 }));
 const HOME = {
   issues: NAMES.flatMap((name, k) => [1, 2, 3, 4, 5].map((n) => issue(10 * k + 10 + n, { title: `The ${name} says how long it is open on a holiday, part ${n}`, labels: [`project:${name}`], state: n === 3 ? "closed" : "open" }))),
-  runs: [...RUNS, ...waits], lines: NAMES.map((name) => line(name, [name])), config: { projects: Object.fromEntries(NAMES.map((name) => [name, { repo: `me/${name}`, goal: "It answers in a minute." }])) }, sia: { items: [] },
+  runs: [...RUNS, ...waits], lines: [...NAMES, FOURTH].map((name) => line(name, [name])), config: { projects: Object.fromEntries([...NAMES, FOURTH].map((name) => [name, { repo: `me/${name}`, goal: "It answers in a minute." }])) }, sia: { items: [] },
   machine: { processor: [80, 100], memory: [22 * 2 ** 30, 32 * 2 ** 30, 1], disk: [212e9, 994e9] },
   hour: Array.from({ length: 340 }, (_, k) => [20 + (k % 50), 10 + (k % 40), 65]),
   kept: { [`token-log/${new Date().toLocaleDateString("en-CA")}.jsonl`]: answers.map((a) => JSON.stringify(a)).join("\n") },
 };
-/** Much to do: one Line of the three is at rest, SIA takes no issues for a project, and eleven things wait, the first of them with a long reason. */
+/** Much to do: two Lines of the four are at rest, SIA takes no issues for a project, and eleven things wait, the first of them with a long reason. */
 const WHY = "It changes how every order is counted, and the shop has counted them by hand until now. The two numbers do not agree for the last three months. Somebody who knows the shop has to say which of them is right, and what becomes of the old orders.";
 const LATELY = Array.from({ length: 20 }, (_, k) => on("tea-shop", 80 + k, "succeeded", ["implement", 300 + 9 * k, 292 + 9 * k], ["land", 292 + 9 * k, 291 + 9 * k]));
 const failures = Array.from({ length: 10 }, (_, k) => run(60 + k, 60 + k, "failed", { result: "The check failed: 3 tests.", agency: NAMES[k % 2], line: NAMES[k % 2] }));
@@ -46,7 +46,7 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
   /** Gives the window this size, and comes back once the page is drawn for it and what it moved has come to rest. */
   const fits = async (width, height) => { await p.size(width, height); await p.until(`innerWidth === ${width} && innerHeight === ${height}`); await p.evaluate(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))`); await p.until(`!document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity)`); };
 
-  await t.test("with three Lines at work all of it is in sight on a screen of 1920 by 1080, in a window and in full screen, in the dark and in the light", async () => {
+  await t.test("with three Lines at work and one at rest all of it is in sight on a screen of 1920 by 1080, in a window and in full screen, in the dark and in the light", async () => {
     assert.equal(await p.evaluate(`document.querySelectorAll(".rec .bands .goes").length`), 6, "two issues are in work on each Line");
     for (const [look, height] of [["dark", 810], ["light", 1080], ["light", 810]]) {
       await p.look(look);
@@ -155,7 +155,7 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
 test("Today of a home with much to do", { skip: !CHROME && "there is no Chrome here", timeout: 60_000 }, async () => {
   const p = await open({ ...MUCH, size: [1920, 810] }), column = `(() => { const lines = [...document.querySelectorAll(".you .waits-on")], of = (q) => [...document.querySelectorAll(q)]; return { end: Math.max(...of(".you, .also, .also > *").map((e) => e.getBoundingClientRect().bottom)), lines: lines.length, more: document.querySelector(".you .rest")?.innerText ?? "", parts: of(".also > *").map((e) => e.innerText.split("\\n")[0].trim()), all: of(".you [data-issue]").length }; })()`;
   await p.until(`document.querySelectorAll(".channel").length === 3 && document.querySelector(".you .closed") && document.querySelector(".you .look")`);
-  assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".line-today")].map((e) => [e.innerText.split("\\n")[0], e.classList.contains("at-rest")])`), [["tea-shop", false], ["holiday-planner", false], ["invoice-reader", true]]);
+  assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".line-today")].map((e) => [e.innerText.split("\\n")[0], e.classList.contains("at-rest")])`), [["tea-shop", false], ["holiday-planner", false], ["invoice-reader", true], ["walking-club", true]]);
   for (const [height, least] of [[810, 3], [1080, 7]]) {
     await p.size(1920, height);
     await p.until(`innerHeight === ${height} && ${column}.lines >= ${least}`);

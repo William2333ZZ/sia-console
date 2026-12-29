@@ -359,7 +359,7 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
   .line-today.at-rest { border-top: 1px solid var(--hairline); }
   .channels { flex: 1; display: flex; flex-direction: column; }
   .channels > header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .channel { flex: 3 1 4.375rem; position: relative; gap: 0; margin: 0; grid-template-columns: var(--names) minmax(0, 1fr) var(--right); }
+  .channel { flex: 3 1 4rem; position: relative; gap: 0; margin: 0; grid-template-columns: var(--names) minmax(0, 1fr) var(--right); }
   .channel.low { flex-grow: 2; }
   .channel.alone { flex: none; }
   .channel > h3 { grid-area: 1 / 1; align-self: center; }
