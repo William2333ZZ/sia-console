@@ -223,8 +223,8 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
 function untested(s, p) {
   const i = testsAsked(s, p), data = `data-name="${esc(p.id)}"`, asks = !i && may(p, "ask"), gives = may(p, "connect") && p.target;
   const acts = `${asks ? button("Ask SIA for Tests…", "askTests", { data }) : ""}${gives ? button("Give It a Command…", "connectChange", { kind: asks ? "plain" : "", data }) : ""}`;
-  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? " Once they are in your project, give SIA their command, and it runs them on each change." : ""}</p>` : "";
-  return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>This project has no tests yet</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
+  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? ` ${i.inFolder ? "They are in your folder now. Give" : "Once they are in your project, give"} SIA their command, and it runs them on each change.` : ""}</p>` : "";
+  return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>${i?.inFolder ? "SIA does not run this project’s tests yet" : "This project has no tests yet"}</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
 export const waitsOutside = ({ bring }) => Boolean(bring?.changes?.length || bring?.stuck.length);

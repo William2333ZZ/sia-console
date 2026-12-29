@@ -273,6 +273,7 @@ test("once SIA was asked for the first tests, the card says where they are and w
   const card = (issues, more) => words(at(stateOf({ projects: [project("my-app", { check: "true", ...more })], issues }), "#/p/my-app").html.match(/<section[^>]* data-key="testsmy-app">.*?<\/section>/s)[0]);
   assert.equal(card([queued(5, ask)]), `${LOOKS} You asked SIA for the first ones: Title 5, which is up next. Give It a Command…`);
   assert.equal(card([done(5, ask)]), `${LOOKS} You asked SIA for the first ones: Title 5, which is done. Once they are in your project, give SIA their command, and it runs them on each change. Give It a Command…`);
+  assert.equal(card([done(5, { ...ask, inFolder: true })]), "SIA does not run this project’s tests yet Only Review looks at each change before it goes in. You asked SIA for the first ones: Title 5, which is done. They are in your folder now. Give SIA their command, and it runs them on each change. Give It a Command…");
   assert.equal(card([done(5, { ...ask, leftOut: true })]), `${LOOKS} Ask SIA for Tests… Give It a Command…`);
   assert.equal(card([], { can: ["ask"] }), `${LOOKS} Ask SIA for Tests…`, "a SIA that cannot connect a project takes no command here");
   assert.equal(card([], { can: [] }), LOOKS, "nor is there a button where SIA takes no issue for it");
