@@ -1182,7 +1182,7 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   From 960 px of content the axis of each Line gives way to one axis for all of them and for the meters. That is only a matter of styles: the
   HTML is the same for every width.
 - A Line without a visit in this hour is one row. An issue that stood still all the time does not count as one that moved.
-- How much of the second column is open depends on `ui.high` and `ui.wide`, the window in the person's text size. `room()` in `src/today.js`
+- How much of the second column is open depends on `ui.high` and `ui.across`, the window in the person's text size. `room()` in `src/today.js`
   says how many of the things that wait say all and how many are a line, and `beside()` which parts below them are open. Both go by a rough
   height, which `tall()` takes from the texts of a row. When it is wrong, the page scrolls, and nothing is cut.
 - The hour is as high as what is left of the window below the banners (`--above`), and stays in sight while the second column is scrolled.

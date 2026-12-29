@@ -63,10 +63,10 @@ function tall(html, per, acts = 1.8) {
 /** { whole, most, rest }: how many of those that wait say all and take their answer in their row, how many are shown, and how much height is left below them. On a narrow page all of them say all, and it scrolls. `cards` stand in the same column. */
 function room(ui, atRest, rows, above, cards) {
   if (ui.room !== "mac") return { whole: rows.length, most: MOST, rest: Infinity };
-  const main = ui.wide - (ui.side ? 14.5 : 0) - 3, isBroad = atRest && main >= 90, column = isBroad ? 0.43 * main : Math.min(28, Math.max(20, 0.275 * main)), per = Math.round((column - 3.25) * 2.4); // as wide as src/styles/app.css makes it
+  const main = ui.across - (ui.side ? 14.5 : 0) - 3, isBroad = atRest && main >= 90, column = isBroad ? 0.43 * main : Math.min(28, Math.max(20, 0.275 * main)), per = Math.round((column - 3.25) * 2.4); // as wide as src/styles/app.css makes it
   // In a narrow column the two buttons of the title take two rows.
   const all = ui.high - above - cards.reduce((n, card) => n + tall(card, per) + CARD, 0) - (rows.length ? HEAD + (column < 26 ? 1.75 : 0) : 5) - GAP, few = Math.min(rows.length, MOST);
-  const need = (rows.length > few ? LINE : 0) + 4 * FOLD, limit = isBroad ? all - need : all / 2; // while work goes on, what is new gets a share too
+  const need = (rows.length > few ? LINE : 0) + 4 * FOLD, limit = atRest ? all - need : all / 2; // while work goes on, what is new gets a share too
   let takes = few * LINE, whole = 0;
   for (; whole < few; whole++) { const more = tall(rows[whole], per, isBroad ? 0 : undefined) - LINE; if (whole && takes + more > limit) break; takes += more; }
   const isOpen = ui.open.has("waits"), over = takes + need - all, most = isOpen ? rows.length : Math.max(Math.min(few, LEAST - (above > ABOVE ? 1 : 0)), few - Math.max(0, Math.ceil(over / LINE)));

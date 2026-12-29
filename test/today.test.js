@@ -112,6 +112,23 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
     assert.equal(await p.evaluate(isOpen), true);
   });
 
+  await t.test("a navigation that the person folded away stays away when the page is drawn again and after a reload, and Today takes its room", async () => {
+    const at = `({ nav: Boolean(document.querySelector(".sidebar")), left: document.querySelector(".rec")?.getBoundingClientRect().left, right: document.querySelector(".you")?.getBoundingClientRect().right })`;
+    await fits(1920, 1080);
+    const before = await p.evaluate(at);
+    assert.ok(before.nav && before.left > 224);
+    await p.click("[data-do=side]");
+    await p.until(`!document.querySelector(".sidebar")`);
+    const isAway = async (when) => { const { nav, left, right } = await p.evaluate(at); assert.deepEqual([nav, left < 40, right > 1880], [false, true, true], `${when}: from ${left} to ${right}`); };
+    await fits(1919, 1080);
+    await isAway("drawn again");
+    await p.evaluate(`{ window.old = true; location.reload(); }`);
+    await p.until(`!window.old && document.querySelector(".rec")`);
+    await isAway("after a reload");
+    await p.click("[data-do=side]");
+    await p.until(`document.querySelector(".sidebar")`);
+  });
+
   await t.test("in a narrow window each Line has its own axis, and nothing is wider than the window", async () => {
     for (const [width, height, room] of [[1100, 900, "mac"], [800, 900, "pad"], [390, 844, "phone"]]) {
       await fits(width, height);

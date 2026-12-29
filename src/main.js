@@ -130,7 +130,7 @@ function measure() {
   const text = parseFloat(getComputedStyle(root).fontSize) / (root.dataset.room === "pad" ? PAD : 1), w = root.clientWidth / (text / 16); // not innerWidth: a phone makes that as wide as the widest thing on the page
   ui.room = w < 600 ? "phone" : w < 1000 ? "pad" : "mac";
   ui.high = Math.round(innerHeight / text);
-  ui.wide = Math.round(w / 16);
+  ui.across = Math.round(w / 16);
   root.dataset.room = ui.room;
 }
 addEventListener("resize", theirs(() => { popShut(); draw(); }));

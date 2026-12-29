@@ -228,8 +228,8 @@ test("following SIA's advice in a browser", { skip: !CHROME && "there is no Chro
   });
 
   it("a new row that pushes the others down is not answered by a hand that stayed where it was", async () => {
-    const p = await home({ items: [ITEMS[0]], advice: ADVICE }), button = (key) => `.wait[data-issue="${key}"] [data-do=follow]`;
-    await p.until(`document.querySelector('${button("#4")}')`);
+    const p = await home({ items: [ITEMS[0]], advice: ADVICE }, { size: [1920, 1080] }), button = (key) => `.wait[data-issue="${key}"] [data-do=follow]`;
+    await p.until(`document.querySelector('${button("#4")}')`); // in so wide a window the answers stand beside the text, so those of the new row come to the same place
     await p.goOn(600);
     const hand = await middle(p, button("#4"));
     await p.holdClock();
