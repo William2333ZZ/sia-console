@@ -509,9 +509,9 @@ const withWords = (name, args = (text) => ({ text })) => (e) => {
 
 /** The project that a wish is for, where that is plain: the one on the page, or the only one of the person's own. */
 const meant = () => { const r = ui.route, can = over.takers(s), own = can.filter((p) => p.id !== SIA_ITSELF), few = own.length ? own : can; return (r.view === "p" && can.find((p) => p.id === r.a)?.id) || (few.length === 1 ? few[0].id : ""); };
-/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. A form keeps its project for as long as that is connected. */
+/** Makes this what stands in the sheet. What the person wrote there until now is set aside, and the sheet offers it. A form keeps its project. When that is gone, the
+ *  person chooses another: words about a folder on this computer would else go to GitHub without a word. */
 function takeUp(form) {
-  if (!form.line && !over.takers(s).some((p) => p.id === form.project)) form.project = meant();
   ui.asides = ui.asides.filter((f) => f.id !== form.id);
   if (ui.ask && ui.ask.id !== form.id && over.hasWords(ui.ask)) ui.asides.push(ui.ask);
   ui.ask = form;
@@ -637,7 +637,7 @@ const DO = {
     if (mine) card.was = { title: card.title, body: card.body };
     write((moved ? request(`${asked}\n\n${told}`, project) : told) + mine);
   },
-  cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
+  cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "", project: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
   fileNote: async (e) => {
     const a = ui.ask, { id, where } = a.note;
     try { await leader.file(id); } catch (x) { return sayWrong({ el: e, field: "ask" }, x.message); }

@@ -1166,8 +1166,8 @@ click, or tap of a double tap, does nothing anywhere: the first one changed what
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
 that text, or when the person puts it away. When its question is gone, a banner on every page has the words, with Copy. "Ask for
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
-it. A wish with words keeps its project while that is connected. An empty one is for the project of the page that it is opened on. A sheet has
-"Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
+it. A wish keeps its project, and when that is gone the person chooses another ([The leader](#the-leader) says why). An empty one is for the
+project of the page that it is opened on. A sheet has "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
 **What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its
 permission. With that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a

@@ -2010,6 +2010,15 @@ test("what would be sent: the draft that SIA wrote, or the person's words with w
   for (const a of [{ text: "x", project: "" }, { text: " ", project: "my-app" }, { text: "x", project: "my-app", card: { title: "", body: "b" } }]) assert.equal(over.asking(s, a), null);
 });
 
+test("a wish for a project that is gone, or takes none any more, waits until the person chooses another one, and is shown as nobody's", () => {
+  for (const projects of [[project("shop")], [project("my-app", { can: ["pause"] }), project("shop")]]) {
+    const s = stateOf({ projects }), a = { text: "Sort the list.", project: "my-app" }, sheet = over.ask(s, uiOf("#/", { ask: a }));
+    assert.deepEqual([over.asking(s, a), over.asking(s, { ...a, project: "shop" }).project], [null, "shop"]);
+    assert.match(sheet, /data-in="askProject" data-value=""><option value="">Choose a project<\/option><option value="shop">/);
+    assert.match(sheet, /<button[^>]*data-do="askSend"[^>]*disabled/);
+  }
+});
+
 test("what the person and SIA wrote for a wish is all there: words since the draft, their own ones, and what made room", () => {
   const s = stateOf(), card = { id: "p", title: "Sort by date", body: "All of it" }, a = { id: "a", text: "Sort it, please", asked: "Sort it", project: "my-app", card };
   assert.equal(over.asking(s, a).ask, "All of it\n\n## In my own words\n\nSort it, please");
