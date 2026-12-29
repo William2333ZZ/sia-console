@@ -121,13 +121,19 @@ def sia_command(action, body):
     raise Refused("Not a command the console runs.")
 
 
+NO_TESTS = "true"  # the command of a project that has no tests yet
+
+
+def _is_folder(v):
+    return text(v) and v.startswith(("/", "~/")) and "\0" not in v and len(v) <= TEXT_MAX
+
+
 def onboard(given, local):
     """The arguments to connect a project that the person named. `target` is its folder, or SIA's own name for one that it has, or its repository on GitHub,
     which a home that keeps its own issues (`local`) cannot take. `name`, `check` and `same` are what the person answered."""
     g = given if isinstance(given, dict) else {}
     target, name, check = g.get("target"), g.get("name"), g.get("check")
-    folder = text(target) and target.startswith(("/", "~/")) and "\0" not in target and len(target) <= TEXT_MAX
-    if not (folder or is_own(target) or (not local and is_repo(target) and not is_here(target))):
+    if not (_is_folder(target) or is_own(target) or (not local and is_repo(target) and not is_here(target))):
         raise Refused(f"Write the whole path of the folder. It begins with / or with ~/.{'' if local else ' A repository on GitHub is written as owner/name.'}")
     if not _empty(name) and not is_project(name):
         raise Refused("The name of a project has small letters, digits and hyphens, such as my-app.")
@@ -135,6 +141,14 @@ def onboard(given, local):
     if not _empty(check):
         options.append(f"--check={argument(check, 'The command')}")
     return ["project", "onboard", target, *options, *(["--same"] if g.get("same") is True else [])]
+
+
+def first_commit(given):
+    """The arguments to save the first version of the folder that the person named."""
+    target = given.get("target") if isinstance(given, dict) else None
+    if not _is_folder(target):
+        raise Refused("Write the whole path of the folder. It begins with / or with ~/.")
+    return ["project", "first-commit", target]
 
 
 def _at(where):

@@ -19,6 +19,9 @@
 // `onboard.moved`: the folder that it was connected from is gone, so the one that is named is the person's own from now on. `onboard.branch` is the branch
 // that the folder is on when it is connected, and `onboard.aside` the one that it is on now. `onboard.strange` is a folder that has nothing in common with
 // SIA's copy of the project it is named for.
+// `onboard.holds` is what the first commit of the person's folder would hold, which has none until `project first-commit <folder> --json` made it, in
+// `onboard.saves` ms or not at all because of `onboard.cannot`. `onboard.found` is the command that seems to test the project, { check, where }.
+// With the command `true` a project has no tests: nothing is tried, and SIA says nothing of its tests.
 // `onboard.behind` adds the note that the two parted, `onboard.why` is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is
 // done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
 // `project try <name> --json` answers what `tries` has for the command that this project is connected with: { passed, says, takes }, or a text verbatim.
@@ -98,25 +101,27 @@ const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home.
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
 const keep = (name, what, data) => store(ofProject(name, what), data);
 const found = (name, check, passed, says, notes = []) => { const [now, before] = passed ? ["passed", "tests"] : ["tests", "passed"]; fs.rmSync(records(ofProject(name, before)), { force: true }); keep(name, now, { check, passed, says, notes, at: Date.now() / 1000 }); };
+const withTests = () => Object.entries(configNow().projects ?? {}).filter(([, p]) => String(p.check) !== "true");
 /** The projects whose tests did not pass yet, with the command that they have now. */
-const toPass = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "tests"), null); return said && String(said.check) === String(p.check) ? [{ name, passed: said.passed, says: said.says, notes: said.notes, at: said.at }] : []; });
+const toPass = () => withTests().flatMap(([name, p]) => { const said = load(ofProject(name, "tests"), null); return said && String(said.check) === String(p.check) ? [{ name, passed: said.passed, says: said.says, notes: said.notes, at: said.at }] : []; });
 
 /** The projects whose tests passed with the command that they have now. */
-const havePassed = () => Object.entries(configNow().projects ?? {}).flatMap(([name, p]) => { const said = load(ofProject(name, "passed"), null); return said && String(said.check) === String(p.check) ? [{ name, at: said.at }] : []; });
+const havePassed = () => withTests().flatMap(([name, p]) => { const said = load(ofProject(name, "passed"), null); return said && String(said.check) === String(p.check) ? [{ name, at: said.at }] : []; });
 
 /** What connecting this project would do, or what is missing: the object that SIA prints, with the exit code. */
 function onboard([target, ...options]) {
   const of = (name) => options.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3), said = s.onboard ?? {}, config = configNow(), known = config.projects ?? {};
   const folder = target.startsWith("/"), own = target.startsWith("local/"), apart = (folder || own) && config.github?.kind === "gh", slug = path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
   const name = of("name") ?? Object.keys(known).find((id) => (folder ? known[id].folder === target : known[id].repo === target)) ?? slug, before = known[name], repo = folder ? `local/${name}` : target;
-  const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", command: "", ...more }, code], no = (needs, says, command = "") => answer({ name: "", repo: "", needs, says, command }, 2);
+  const answer = (more, code) => [{ name, repo, connected: false, steps: [], needs: "", says: "", command: "", ...more }, code], no = (needs, says, more = {}) => answer({ name: "", repo: "", needs, says, ...more }, 2);
   if (said.answers) return answer(...said.answers);
   if (said.why) return no("", said.why);
   if (name === "sia") return no("name", "A project cannot be called sia (that name is SIA's own).");
   if (name.length > 40) return no("name", `The project name '${name}' is not valid (lowercase letters, digits and hyphens, at most 40 characters).`);
-  if (said.empty) return no("commit", `${target} has no commit yet. SIA starts from a git commit, and the AI reads every file in it. So first name what it should not read, such as .env, in a file .gitignore.`, `cd '${target}' && git init && git add -A && git commit --allow-empty -m 'First commit'`);
+  if (said.empty) return no("commit", `${target} has no commit yet. SIA starts from a git commit, and the AI reads every file in it. So first name what it should not read, such as .env, in a file .gitignore.`, { command: `cd '${target}' && git init && git add -A && git commit --allow-empty -m 'First commit'` });
+  if (said.holds && !load("first.json", []).includes(target)) return no("commit", `${target} is not a git repository. SIA starts from a git commit, and the AI reads every file in it.`, { command: `sia project first-commit '${target}'`, holds: said.holds });
   if (before && before.repo !== repo) return no("name", `The project name ${name} is already registered for ${before.repo}.`);
-  if (of("check") === undefined && !before) return no("check", WHAT_TESTS_IT);
+  if (of("check") === undefined && !before) return no("check", WHAT_TESTS_IT, "found" in said ? { found: said.found } : {});
   const check = of("check") === undefined ? before.check : wordsOf(of("check")), wrong = noTest(of("check") ?? "");
   if (wrong) return no("check", wrong);
   const word = before?.public === repo || options.includes("--public");
@@ -135,7 +140,7 @@ function onboard([target, ...options]) {
     ...(folder || own ? [] : [step(`${repo} can be reached and is a ${said.public ? "public" : "private"} repo`)]),
     ...(said.public ? [step(`Everyone may read what SIA writes in ${repo}, as you said`, before?.public !== repo, `\`sia project public ${name} no\``)] : []),
     ...(folder ? copied : []),
-    step(`SIA works on branch ${branch}${folder || own ? "" : ` of ${repo}`}, and tests each change with \`${written(check)}\``, another, before ? `connect it again with branch ${branch} and check command \`${written(before.check)}\`` : `\`sia project remove ${name}\``),
+    step(`SIA works on branch ${branch}${folder || own ? "" : ` of ${repo}`}, and ${written(check) === "true" ? "takes each change that passes Review, as the project has no tests yet" : `tests each change with \`${written(check)}\``}`, another, before ? `connect it again with branch ${branch} and check command \`${written(before.check)}\`` : `\`sia project remove ${name}\``),
     ...(folder || own ? [] : [step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`), step(`SIA's repo has the label project:${name} (add it when you file an Order, and the Order belongs to ${name})`, !before)]),
     ...(apart ? [step(`Its Orders are kept on this computer, and not on GitHub. The first one is ${name}#1`, before?.queue !== "own")] : []),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
@@ -149,6 +154,15 @@ function onboard([target, ...options]) {
   if (folder && !said.behind) keep(name, "copy", { head });
   if (another || newer) found(name, check, null, "");
   return answer({ connected: true, steps }, 0);
+}
+/** `sia project first-commit <folder> --json`. */
+function firstCommit(folder) {
+  const { holds, saves = 0, cannot } = s.onboard ?? {}, all = load("first.json", []), out = holds?.out.map((x) => x.path) ?? [];
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, saves);
+  if (cannot) return [JSON.stringify({ made: false, says: cannot }), 2];
+  if (!holds || all.includes(folder)) return [JSON.stringify({ made: false, says: `${folder} has a commit already, so there is nothing to make.` }), 0];
+  store("first.json", [...all, folder]);
+  return [JSON.stringify({ made: true, says: `The first commit of ${folder} has ${holds.files} files.${out.length ? ` ${out.join(" and ")} stayed out, and .gitignore names them.` : ""}` }), 0];
 }
 /** What SIA takes from the person's folder before a try, or why it takes nothing. */
 function taken(name, { folder }) {
@@ -241,6 +255,10 @@ else if (cmd === "changes" && rest.length === 2 && rest[1] === "--json") {
 else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) {
   const [said, code] = onboard(rest.slice(1));
   process.stdout.write(`${JSON.stringify(said)}\n`);
+  process.exitCode = code;
+} else if (cmd === "project" && rest[0] === "first-commit" && rest.length === 3 && rest[2] === "--json") {
+  const [said, code] = firstCommit(rest[1]);
+  process.stdout.write(`${said}\n`);
   process.exitCode = code;
 } else if (cmd === "project" && rest[0] === "try" && s.oldTry) fail("usage: sia project [-h] {list,add,onboard} ...\nsia project: error: argument project_action: invalid choice: 'try'", 2);
 else if (cmd === "project" && rest[0] === "remove" && s.oldRemove) fail("usage: sia project [-h] {list,add,onboard,try} ...\nsia project: error: argument project_action: invalid choice: 'remove'", 2);

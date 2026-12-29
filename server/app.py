@@ -49,7 +49,7 @@ REFUSED = {"invalid": "This card is malformed and cannot be filed.", "discarded"
 PAGE_FILE = re.compile(r"/src/(?:styles/)?[a-z0-9-]+\.(?:js|css)")
 CARD = re.compile(r"/api/proposals/(p-[0-9a-f-]{36})/(file|discard)")
 COMMAND = re.compile(r"/api/(?:waiting/(answer|accept|reject|stop|start|resume|order)|order/(approve|drop|hold|back|first)|(pause))")
-CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|try|goal|bring|remove))?")
+CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|commit|try|goal|bring|remove))?")
 JSON_TYPE = re.compile(r"application/json\b")
 
 
@@ -491,7 +491,7 @@ class App:
         elif what == "try":
             said = self._connector.try_tests(self._known(), body)  # it can take minutes, and the next project does not wait for it
         else:
-            do = {"look": self._connector.look, "connect": self._connector.connect, "goal": self._connector.goal, "bring": self._connector.bring, "remove": self._connector.remove}[what]
+            do = {"look": self._connector.look, "commit": self._connector.commit, "connect": self._connector.connect, "goal": self._connector.goal, "bring": self._connector.bring, "remove": self._connector.remove}[what]
             said = self._at_projects.run(lambda: do(self._known(), body))
         self._folders.sooner()  # the person repaired something there, or SIA knows another one now
         return say(said["status"], {k: v for k, v in said.items() if k != "status"})
