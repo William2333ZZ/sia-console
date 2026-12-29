@@ -55,6 +55,11 @@ def _heard_from(printed):
     }
 
 
+def _files_of(holds):
+    """What a first version would hold, but for its size: a program that writes in the folder, such as a server, changes that all the time."""
+    return {k: v for k, v in holds.items() if k != "bytes"} if isinstance(holds, dict) else None
+
+
 def _in_full(given, user_home):
     """A path that begins with ~/ goes on in the person's own folder. No shell is there to know that."""
     target = given.get("target") if isinstance(given, dict) else None
@@ -170,7 +175,7 @@ class Connector:
         said = now.get("said")
         if not said:
             return now
-        if said["needs"] == "commit" and said["holds"] != given.get("holds"):
+        if said["needs"] == "commit" and _files_of(said["holds"]) != _files_of(given.get("holds")):
             return {"status": 409, "said": said, "error": OTHER_FILES}
         printed, e = self._answer(known.sia, [*args, "--json"], CONNECT_SECONDS)
         said = None if e.late else _object_in(printed, MADE)

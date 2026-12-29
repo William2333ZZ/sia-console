@@ -995,7 +995,8 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 - **What the person says is a folder is never looked for on GitHub.** With `from: "folder"` only such a path will do, so `code/staged` in the field for
   a path is refused by the page, and by the server too. A path that is written for a project that SIA works on is sent with it as well.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
-  nothing is connected (409), and the page gets the new steps. "Save First Version" counts in the same way for the `holds` that the page showed.
+  nothing is connected (409), and the page gets the new steps. "Save First Version" counts in the same way for the `holds` that the page showed,
+  but for `bytes`: a program that writes in the folder changes its size all the time.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
   commands of [the moves](#moves) do not wait for either, and nothing waits for a try. The first commit, bringing work in and taking a project
   off wait like a look, and none of them ends with the server.

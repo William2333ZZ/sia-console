@@ -663,7 +663,7 @@ const DO = {
     if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null, keeps: true });
     if (!id || s.home?.chooser) connectFolder();
   }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo, "github", ui.connect.typed)), connectOther: () => connectAt(begin("", ui.connect.from, ui.connect.typed)),
-  connectFrom: (e) => { const c = ui.connect, typed = { ...c.typed, [c.from]: c.target }, { from } = e.dataset; connectAt(begin(typed[from], from, typed)); }, connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS } }),
+  connectFrom: (e) => { const c = ui.connect, typed = { ...c.typed, [c.from]: c.target }, { from } = e.dataset; connectAt(begin(typed[from], from, typed)); }, connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS, wrote: ui.connect.gave.check } }),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(answered(ui.connect, "name")), connectHasTests: () => connectAt(answered(ui.connect, "check")), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
   connectChange: (e) => {
     const id = e.dataset.name ?? ui.which, c = ui.connects.get(id), now = known(projectOf(id), written(c) || projectOf(id).check || "");

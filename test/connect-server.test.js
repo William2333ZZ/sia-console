@@ -95,13 +95,13 @@ test("a folder without a first version comes back with what one would hold, one 
   assert.deepEqual([(await s.post("commit", given)).made, (await s.post("commit", given)).status], [false, 200], "one that has a first version already is no trouble");
 });
 
-test("a first version is saved only as the page showed it: with a file that came in since then the page gets the new list, and nothing is saved", async () => {
+test("a first version is saved only as the page showed it: with a file that came in since then the page gets the new list, and nothing is saved. One that only grew is no other file", async () => {
   const s = await boot(), more = { ...HOLDS, files: 35 }, saves = () => asked().filter((a) => a[0] === "first-commit").length;
   sia({ onboard: { holds: more } });
   const { status, said, error } = await s.post("commit", { target: FOLDER, holds: HOLDS });
   assert.deepEqual([status, said.holds, error, saves()], [409, more, "What goes in is not what this page showed any more. Nothing was saved; read it again.", 0]);
   assert.deepEqual([(await s.post("commit", { target: FOLDER })).status, saves()], [409, 0], "a page that does not say what it showed");
-  assert.deepEqual([(await s.post("commit", { target: FOLDER, holds: said.holds })).made, saves()], [true, 1]);
+  assert.deepEqual([(await s.post("commit", { target: FOLDER, holds: { ...said.holds, bytes: said.holds.bytes - 30 } })).made, saves()], [true, 1]);
 });
 
 test("why no first version was saved is said in SIA's words, and what is not known is not called a failure", async () => {

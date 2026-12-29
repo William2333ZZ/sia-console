@@ -30,8 +30,8 @@ export const heard = (c, said) => {
 };
 /** SIA said nothing, and this is why. */
 export const unheard = (c, says) => heard(c, { name: "", repo: "", connected: false, steps: [], needs: "", says });
-/** From a plan, a refusal or a try to a field, with what the person wrote in it. That there are no tests is no command to go on with, so then it is the one that SIA found. */
-export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", gave: needs === "check" && c.gave.check === NO_TESTS ? { ...c.gave, check: c.said?.found?.check ?? "" } : c.gave, said: { ...c.said, needs, says: "" } });
+/** From a plan, a refusal or a try to a field, with what the person wrote in it. That there are no tests is no command to go on with. Then it is what they wrote there before they said so, or else the one that SIA found. */
+export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", gave: needs === "check" && c.gave.check === NO_TESTS ? { ...c.gave, check: c.gave.wrote || (c.said?.found?.check ?? "") } : c.gave, said: { ...c.said, needs, says: "" } });
 /** An answer that leads to a field: another project needs a name of its own, and one with tests the command that runs them. */
 export const answered = (c, needs) => ({ ...c, said: { ...c.said, needs } });
 /** Whether SIA works on it already, so that there is nothing to do. */
@@ -39,7 +39,7 @@ export const isDone = ({ said }) => Boolean(said?.connected) && !said.steps.some
 /** Whether the page waits for SIA there, and what stands in it is not the person's to change. */
 export const isBusy = (c) => ["looks", "saves", "connects"].includes(c?.at) || (c?.at === "tries" && !c.tried);
 /** Whether the person wrote something there that SIA did not refuse: a path or a command that it does not have yet, or what its plan is made with. */
-const wrote = ({ at, target, gave, said, no }) => Boolean({ choose: !said && target, asks: gave[said?.needs] && gave[said.needs] !== said.found?.check, refuses: gave[said?.needs] !== no, plan: !isDone({ said }) && (gave.name || gave.check) }[at]);
+const wrote = ({ at, target, typed, gave, said, no }) => Boolean({ choose: !said && (target || Object.values(typed).some(Boolean)), asks: gave[said?.needs] && gave[said.needs] !== said.found?.check, refuses: gave[said?.needs] !== no, plan: !isDone({ said }) && (gave.name || gave.check) }[at]);
 /** Where connecting a project begins: anew, and where the page waits for SIA or something of the person's stands, there. */
 export const next = (c) => (c && (isBusy(c) || wrote(c)) ? c : begin());
 /** Whether something of the person's stands there: a command that they write, or a question that they answer. */

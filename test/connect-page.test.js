@@ -53,7 +53,7 @@ async function begin({ sia = {}, ...more } = {}) {
   });
 }
 
-test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome here", timeout: 300_000 }, async (t) => {
+test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome here", timeout: 600_000 }, async (t) => {
   const it = (name, f) => t.test(name, f);
 
   await it("a folder, the question about tests, the plan, Connect, and the first thing to ask for on the project's own page", async () => {
@@ -292,6 +292,13 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await back();
     await folder("connectFrom");
     await stands("/Users/ann/other");
+    await back();
+    await p.shut();
+    await p.click("[data-do=app]");
+    await p.click("[role=menuitem][data-do=connect]");
+    await p.sees("Where is your project?");
+    await folder("connectFrom");
+    await stands("/Users/ann/other");
     assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`], "and nothing was asked for that the person did not send");
   });
 
@@ -344,6 +351,11 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("as the project has no tests yet");
     await p.click("text=Give It a Command");
     assert.equal(await p.field(), "npm test");
+    await p.rewrite("make mine");
+    await p.click("[data-do=connectNoTests]");
+    await p.sees("as the project has no tests yet");
+    await p.click("text=Give It a Command");
+    assert.equal(await p.field(), "make mine", "what the person wrote is there again");
     await p.click("[data-do=connectNoTests]");
     await p.sees("as the project has no tests yet");
     await p.click("[data-do=connectNow]");
