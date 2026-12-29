@@ -243,6 +243,7 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
     "sent_back": { "a-0315": ["…", null] },       // what the reviewer said each time that it did not pass the work, in order. null: nothing.
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
+    "handed_on": ["a-0315"],            // Runs of the lists that failed after the reviewer had judged their change. SIA hands that on to a new try
     "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
                                         // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
@@ -569,6 +570,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "text": "…", "why": "…",
       "options": ["…"],
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
+      "handsOn": false,                 // of one that did not work: a new try begins with its change (`handed_on`)
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
       "change": null,                   // of a request to change an Order: [{ of, says, lines }], with the text "approved" and the one
                                         // "now". lines: { far, pieces: [{ how, text }] }. how: the words "stays", go "out" or come

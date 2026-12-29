@@ -1740,6 +1740,12 @@ test("a yes to a suggestion and another try take one click", () => {
   for (const n of [4, 8]) assert.doesNotMatch(page(n).says, /terminal/);
 });
 
+test("one that did not work says that a new try begins with its change, once Review had judged that", () => {
+  const says = (need) => at(stateOf({ issues: [failed(4, { files: null, filesWhole: null, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
+  assert.match(says({ handsOn: true }), /Nothing of this went in\. SIA kept the change, and a new try begins with it\. /);
+  assert.match(says({}), /Nothing of this went in\. (?!SIA kept)/);
+});
+
 test("a Run that stands part-way is stopped, and goes on without words or by its command", () => {
   const can = failed(4, { can: ["retry", "drop"], partWay: 315 }), not = failed(4, { can: ["drop"], partWay: 315 });
   assert.match(at(stateOf({ issues: [can] }), "#/i/#4").says, /Stopped my-app.*The check failed: 3 tests\. Go On /);
