@@ -894,12 +894,12 @@ test("with little room the first of what waits says all, and each of the others 
   assert.deepEqual(low.slice(1).map((r) => r.says), ["Which format? Question · my-app, 1 min ago", "Title 3 Ready to judge · my-app, 3 min ago", "Title 4 Did not work · my-app, 4 min ago"]);
   for (const r of low.slice(1)) { assert.match(r.html, /<a class="main" href="#\/i\//); assert.doesNotMatch(r.html, /<button/, "it does not show what an answer depends on"); }
   const advised = stateOf({ issues: [1, 2, 3, 4].map((n) => failed(n, advice("yes"))) });
-  assert.match(of(30, advised).find((r) => !r.all).says, /^Title \d Did not work · my-app, \d min ago, SIA would say yes$/);
+  assert.match(of(30, advised).find((r) => !r.all).says, /^Title \d Did not work · SIA would say yes · my-app, \d min ago$/);
   assert.doesNotMatch(shell(s, uiOf("#/", { high: 44, room: "phone" })), /class="row waits-on/, "a phone scrolls anyway, and there each one says all");
 });
 
 test("a part that has no room is folded to its title and its number, and none is left out", () => {
-  const s = stateOf(), parts = (high) => [...at(s, "#/", { high }).html.split('<div class="beside">')[1].matchAll(/<(section|details) class="(?:sec|fold)[^"]*" data-key="(\w+)"/g)].map((m) => `${m[2]}${m[1] === "details" ? " folded" : ""}`);
+  const s = stateOf(), parts = (high) => [...at(s, "#/", { high }).html.split('<div class="also">')[1].matchAll(/<(section|details) class="(?:sec|fold)[^"]*" data-key="(\w+)"/g)].map((m) => `${m[2]}${m[1] === "details" ? " folded" : ""}`);
   assert.deepEqual(parts(120), ["sDecidedbySIAAlone", "sAlsoNew", "sUpNext", "sProjects"]);
   assert.deepEqual(parts(20), ["sDecidedbySIAAlone folded", "sAlsoNew folded", "sUpNext folded", "sProjects folded"]);
   assert.match(at(s, "#/", { high: 20 }).says, /Decided by SIA Alone 1 Approved Title 6/);

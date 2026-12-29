@@ -267,11 +267,11 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 .stands .icon { width: 1.25rem; height: 1.25rem; margin-top: calc((1lh - 1.25rem) / 2); }
 .stands .icon:not(.k-failed) { padding: .1875rem; border-radius: var(--r-full); background: var(--fill-2); }
 .stands .icon.k-done { background: var(--ok); color: var(--canvas); stroke-width: 2; }
-.beside > .sec, .you > .sec { margin-bottom: var(--s-md); }
+.also > .sec, .you > .sec { margin-bottom: var(--s-md); }
 .you .wait.advised .q { display: block; } /* what is answered here is read here, all of it */
 .waits-on { align-items: flex-start; gap: var(--s-sm); padding-block: var(--s-xs); min-height: 0; }
 .waits-on > .icon { margin-top: 1px; }
-.waits-on .t { -webkit-line-clamp: 1; }
+.waits-on :is(.t, .one) { -webkit-line-clamp: 1; }
 .waits-on .under b { font-weight: 500; }
 
 /* The stations of each Line, and then what the work uses. */
@@ -334,9 +334,11 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
   .monitor { grid-template-columns: minmax(0, 1fr) clamp(20rem, 27.5%, 28rem); grid-template-rows: auto auto 1fr; }
   .stands { grid-column: 1 / -1; }
   .you { grid-area: 2 / 2; }
-  .beside { grid-area: 3 / 2; }
-  .monitor:not(.at-rest) .wait.advised { flex-wrap: wrap; }
-  .monitor:not(.at-rest) .wait .acts { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(var(--z-icon) + var(--s-md)); } /* beside the hour a row is narrow, so its answers stand below its text */
+  .also { grid-area: 3 / 2; }
+  .also .fold:not([open]) { padding-block: var(--s-xxs); }
+  .you .look .says { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } /* it takes no answer here, so one reads the rest on the issue */
+  .monitor .you .wait.advised { flex-wrap: wrap; }
+  .monitor .wait .acts { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(var(--z-icon) + var(--s-md)); } /* beside the hour a row is narrow, so its answers stand below its text */
   .rec { --nows: clamp(13rem, 26cqi, 28rem); --axis: 1.375rem; --row: clamp(1.25rem, calc((100dvh - 22.5rem - var(--above) - var(--over)) / var(--lanes)), 2rem); --right: calc(var(--nows) + var(--s-md)); grid-area: 2 / 1 / 4 / 2; position: sticky; top: calc(var(--z-toolbar) + var(--s-sm)); align-self: start; display: flex; flex-direction: column; min-height: min-content; height: calc(100dvh - var(--above)); padding-top: var(--axis); } /* as high as the window, also beside a longer column */
   .rec > :is(.axis, .moment) { display: block; position: absolute; height: auto; inset: 0 var(--right) 0 var(--names); }
   .rec > .axis i { inset-block: 0; }
@@ -362,7 +364,11 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
   .strip { grid-area: 1 / 2; margin-top: var(--s-sm); min-height: 0; }
   .channel > .reads { grid-area: 1 / 3; align-self: center; padding-left: var(--s-md); }
 }
-@container (min-width: 90rem) { .monitor.at-rest { grid-template-columns: minmax(0, 1fr) 43%; } }
+@container (min-width: 90rem) {
+  .monitor.at-rest { grid-template-columns: minmax(0, 1fr) 43%; }
+  .monitor.at-rest .wait.advised { flex-wrap: nowrap; }
+  .monitor.at-rest .wait:not(.long) .acts { flex: none; justify-content: flex-end; padding-left: 0; }
+}
 
 /* What is in work */
 .group { padding: var(--s-sm) 0; }

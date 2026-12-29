@@ -19,13 +19,19 @@ const HOME = {
   hour: Array.from({ length: 340 }, (_, k) => [20 + (k % 50), 10 + (k % 40), 65]),
   kept: { [`token-log/${new Date().toLocaleDateString("en-CA")}.jsonl`]: answers.map((a) => JSON.stringify(a)).join("\n") },
 };
+/** Much to do: one Line of the three is at rest, SIA takes no issues for a project, and eleven things wait, the first of them with a long reason. */
+const WHY = "It changes how every order is counted, and the shop has counted them by hand until now. The two numbers do not agree for the last three months. Somebody who knows the shop has to say which of them is right, and what becomes of the old orders.";
+const failures = Array.from({ length: 10 }, (_, k) => run(60 + k, 60 + k, "failed", { result: "The check failed: 3 tests.", agency: NAMES[k % 2], line: NAMES[k % 2] }));
+const MUCH = { ...HOME, runs: [...RUNS.filter((r) => r.line !== "invoice-reader"), ...failures], issues: [...HOME.issues, ...failures.map((r) => issue(Number(r.order.slice(1)), { labels: [`project:${r.agency}`] })), issue(70, { labels: ["project:tea-shop"] })],
+  kept: { ...HOME.kept, "items.json": { 14: { approved: true, lock: { project: "tea-shop", locked_at: iso(90) } } } },
+  sia: { items: [{ number: 114, kind: "approval", approval: "follow_up", run: null, order: "#70", about: "Count the orders by the till", text: "SIA wants to start Order 70: count the orders by the till and no longer by hand.", triage: "" }], advice: [{ item: 114, order: null, answer: "yes", why: WHY, alone: "It touches money.", at: iso(9) }], closed_projects: [{ name: "invoice-reader", repo: "me/invoice-reader", since: Date.now() / 1000 - 4 * 86400, why: "me/invoice-reader is a public repository, and SIA writes nothing there.", settled_by: "sia project public invoice-reader yes" }] } };
 /** What of Today is cut or lies over something else, by its words. */
 const CUT = `(() => {
   const text = (e) => e.textContent.trim().slice(0, 40), box = (q) => document.querySelector(q).getBoundingClientRect(), all = (q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility());
   const wide = all(".stands, .line-today header > *, .rec .bands h3, .channel h3, .reads p, .reads span, .scale small, .you .btn").filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map(text);
   const parts = all(".line-today, .channel"), over = parts.filter((e, k) => k && e.getBoundingClientRect().top < parts[k - 1].getBoundingClientRect().bottom - 1).map(text);
   const tall = all(".channel").filter((e) => e.querySelector(".reads").offsetHeight > e.offsetHeight + 1).map(text);
-  const under = [".rec", ".you", ".beside"].filter((q) => box(q).bottom > innerHeight);
+  const under = [".rec", ".you", ".also"].filter((q) => box(q).bottom > innerHeight);
   const small = all("main *").filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).map(text);
   return { wide, over, tall, under, small, scrolls: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth };
 })()`;
@@ -88,11 +94,11 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
     await fits(1920, 900);
     p.tell.runs([...RUNS, ...waits], false);
     await p.until(`document.querySelector(".stands").innerText.startsWith("SIA stands still.")`);
-    await p.evaluate(`document.querySelectorAll(".beside details").forEach((e) => { e.open = true; })`);
-    const { column, hour, high } = await p.evaluate(`({ column: document.querySelector(".beside").getBoundingClientRect().bottom, hour: document.querySelector(".rec").getBoundingClientRect().bottom, high: innerHeight })`);
+    await p.evaluate(`document.querySelectorAll(".also details").forEach((e) => { e.open = true; })`);
+    const { column, hour, high } = await p.evaluate(`({ column: document.querySelector(".also").getBoundingClientRect().bottom, hour: document.querySelector(".rec").getBoundingClientRect().bottom, high: innerHeight })`);
     assert.ok(column > high, `the column ends at ${column}`);
     assert.ok(hour <= high, `the hour ends at ${hour}`);
-    await p.evaluate(`document.querySelectorAll(".beside details").forEach((e) => { e.open = false; })`);
+    await p.evaluate(`document.querySelectorAll(".also details").forEach((e) => { e.open = false; })`);
   });
 
   await t.test("a click on a part of the sentence opens the fold that it tells of, and new numbers leave that open", async () => {
@@ -114,4 +120,20 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
       assert.deepEqual(seen, { axes: 3, slider: false, wide: false, first: true }, `${width}`);
     }
   });
+});
+
+test("Today of a home with much to do", { skip: !CHROME && "there is no Chrome here", timeout: 60_000 }, async () => {
+  const p = await open({ ...MUCH, size: [1920, 810] }), column = `(() => { const lines = [...document.querySelectorAll(".you .waits-on")], of = (q) => [...document.querySelectorAll(q)]; return { end: Math.max(...of(".you, .also, .also > *").map((e) => e.getBoundingClientRect().bottom)), lines: lines.length, more: document.querySelector(".you .rest")?.innerText ?? "", parts: of(".also > *").map((e) => e.innerText.split("\\n")[0].trim()), all: of(".you [data-issue]").length }; })()`;
+  await p.until(`document.querySelectorAll(".channel").length === 3 && document.querySelector(".you .closed") && document.querySelector(".you .look")`);
+  assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".line-today")].map((e) => [e.innerText.split("\\n")[0], e.classList.contains("at-rest")])`), [["tea-shop", false], ["holiday-planner", false], ["invoice-reader", true]]);
+  for (const [height, least] of [[810, 3], [1080, 7]]) {
+    await p.size(1920, height);
+    await p.until(`innerHeight === ${height} && ${column}.lines >= ${least}`);
+    const { end, lines, more, parts, all } = await p.evaluate(column);
+    assert.ok(end <= height, `at ${height} the column ends at ${end}, with ${lines} lines`);
+    assert.deepEqual([parts.map((x) => x.replace(/ ?\d+$/, "")), more], [["Decided by SIA Alone", "Also New", "Up Next", "Projects"], `Show ${11 - all} More`], "nothing is left out");
+  }
+  await p.size(1920, 810);
+  await p.click(".you .rest button");
+  await p.until(`${column}.all === 11`);
 });

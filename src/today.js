@@ -17,14 +17,15 @@ export function today(s, ui) {
   const needs = needsYou(s), going = working(s), lines = linesOf(s).map((l) => lineToday(s, ui, l)), busy = lines.filter((l) => l.lanes);
   const names = Math.min(12.5, Math.max(6.75, 0.75 + 0.5 * Math.max(0, ...s.lines.flatMap((l) => l.steps.map((x) => x.name.length)).filter((n) => n <= BESIDE)))); // rem: the column of the stations' names, as wide as the longest one asks
   const inTheWay = s.projects.flatMap((p) => [p.closed?.settledBy && closedCard(s, p, { short: true }), triedInVain(p) && testsCard(s, p, { short: true })]).filter(Boolean), outside = s.projects.flatMap((p) => [bringCard(s, ui, p), awaitsFolder(p) && folderCard(p)]).filter(Boolean);
-  const atRest = !going.length && needs.length > 2, cards = inTheWay.length + outside.length, above = ABOVE + BANNER * (Math.min(3, s.trouble.length) + [goesOn(s) || s.settings.paused, s.settings.held?.length, s.home?.viewOnly, s.home?.setup].filter(Boolean).length), free = room(ui, atRest, needs, above + cards * CARD);
+  const atRest = !going.length && needs.length > 2, cards = inTheWay.length + outside.length, above = ABOVE + BANNER * (Math.min(3, s.trouble.length) + [goesOn(s) || s.settings.paused, s.settings.held?.length, s.home?.viewOnly, s.home?.setup].filter(Boolean).length);
+  const full = needs.map((i) => waitRow(s, ui, i)), free = room(ui, atRest, full, above, [...inTheWay, ...outside]);
   const lost = going.filter((i) => !s.lines.some((l) => l.id === i.line)); // on no Line that the data describes
   return { title: "Today", sub: s.settings.lastVisit ? sinceThen(s, ui, needs) : "", body: `<div class="monitor ${atRest ? "at-rest" : ""}">${howItStands(s, needs, going)}
-    <div class="you">${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", needs.map((i, k) => (k < free.whole ? waitRow(s, ui, i) : waitLine(s, i))), 8)}</ul>`, { kind: "waiting", act: answers(s, needs) }) : cards ? "" : calm(s, going)}${outside.join("")}
+    <div class="you">${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", full.map((row, k) => (k < free.whole ? row : waitLine(s, needs[k]))), free.most)}</ul>`, { kind: "waiting", act: answers(s, needs) }) : cards ? "" : calm(s, going)}${outside.join("")}
       ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite"><p>SIA works only on itself here.</p>${connectNew(s)}</div>`)}</div>
     <div class="rec" style="--above:${above}rem;--lanes:${Math.max(1, busy.reduce((n, l) => n + l.lanes, 0))};--over:${lines.reduce((n, l) => n + 1.75 + l.over, 0)}rem;--names:${names.toFixed(2)}rem">${busy.length || s.meters?.value ? `${axis(s, { hours: 1 })}<div class="moment" data-key="moment">${moment(s, ui)}</div>` : ""}
       ${[...busy, ...lines.filter((l) => !l.lanes)].map((l) => l.html).join("")}${!s.lines.length ? `<p class="none">SIA’s data does not describe its Lines.</p>` : ""}${sec("In Work", list(lost.map((i) => workRow(s, i))))}${channels(s)}</div>
-    <div class="beside">${beside(s, ui, going, free.rest)}</div></div>` };
+    <div class="also">${beside(s, ui, going, free.rest)}</div></div>` };
 }
 
 /** What happened since the person looked last, as links to where each of it stands. */
@@ -50,16 +51,26 @@ const answers = (s, needs) => {
 };
 
 // ---- How much has room beside the hour. All heights are in lines of text of the person's own size, and so only about right: what is too much, the page scrolls to.
-const HEAD = 2.2, ABOVE = 7.5, CARD = 7, BANNER = 3.75, LINE = 2.7; // rem: the title of a part; the bar, the sentence and the edges of Today; a card on what is in the way; a banner above it all; and one that waits, as a line
-/** How high one that waits is when it says all. In the narrow column its answers stand below its text. */
-const whole = (i, atRest) => (i.advice ? 6 : 3.7) + (atRest ? 0 : 2);
-/** { whole, rest }: how many of those that wait say all and take their answer in their row, and how much height is left below them. On a narrow page all of them do, and it scrolls. */
-function room(ui, atRest, needs, above) {
-  if (ui.room !== "mac") return { whole: needs.length, rest: Infinity };
-  const all = ui.high - above, shown = needs.slice(0, 8), rows = shown.map((i) => whole(i, atRest) - LINE);
-  let takes = shown.length * LINE, n = 0;
-  while (n < rows.length && (!n || takes + rows[n] < (atRest ? 0.75 : 0.45) * all)) takes += rows[n++];
-  return { whole: n, rest: all - takes - 1.5 - (needs.length ? HEAD : 5) - (needs.length > 8 ? 2.5 : 0) };
+const HEAD = 2.2, FOLD = 2.1, ABOVE = 7.5, BANNER = 3.75, CARD = 1.75, LINE = 2.7, GAP = 1.25; // rem: the title of a part; a part that is folded; the bar, the sentence and the edges of Today; a banner above it all; what a card has around it more than a row; one that waits, as a line; and the space after them
+const LOOK = 3; // lines of the reason in a row that takes no answer: one reads all of it where one answers, on the issue
+const MOST = 8, LEAST = 4; // of what waits: so many are shown before one asks for the rest, and so few where little room is left, and one less below a banner
+/** About how high a row or a card is that says all, from its own texts: `per` letters go into a line, and its answers stand below them (`acts` high) or beside them (0). */
+function tall(html, per, acts = 1.8) {
+  const most = (part) => (/^ class="(meta|under one)"/.test(part) ? 1 : part.startsWith(' class="under"') ? 2 : / class="says"/.test(part) && html.includes("wait advised look") ? LOOK : Infinity);
+  const lines = html.split(/<(?:h2|p|li|small|span(?= class="(?:q|says|acts)))\b/).slice(1).map((part) => (/^ class="acts"/.test(part) ? acts : Math.min(most(part), part.replace(/^[^>]*>|<[^>]*>/g, "").split("\n").reduce((n, l) => n + Math.ceil(l.trim().length / per), 0))));
+  return 1.4 + 1.125 * lines.reduce((a, b) => a + b, 0);
+}
+/** { whole, most, rest }: how many of those that wait say all and take their answer in their row, how many are shown, and how much height is left below them. On a narrow page all of them say all, and it scrolls. `cards` stand in the same column. */
+function room(ui, atRest, rows, above, cards) {
+  if (ui.room !== "mac") return { whole: rows.length, most: MOST, rest: Infinity };
+  const main = ui.wide - (ui.side ? 14.5 : 0) - 3, isBroad = atRest && main >= 90, column = isBroad ? 0.43 * main : Math.min(28, Math.max(20, 0.275 * main)), per = Math.round((column - 3.25) * 2.4); // as wide as src/styles/app.css makes it
+  // In a narrow column the two buttons of the title take two rows.
+  const all = ui.high - above - cards.reduce((n, card) => n + tall(card, per) + CARD, 0) - (rows.length ? HEAD + (column < 26 ? 1.75 : 0) : 5) - GAP, few = Math.min(rows.length, MOST);
+  const need = (rows.length > few ? LINE : 0) + 4 * FOLD, limit = isBroad ? all - need : all / 2; // while work goes on, what is new gets a share too
+  let takes = few * LINE, whole = 0;
+  for (; whole < few; whole++) { const more = tall(rows[whole], per, isBroad ? 0 : undefined) - LINE; if (whole && takes + more > limit) break; takes += more; }
+  const isOpen = ui.open.has("waits"), over = takes + need - all, most = isOpen ? rows.length : Math.max(Math.min(few, LEAST - (above > ABOVE ? 1 : 0)), few - Math.max(0, Math.ceil(over / LINE)));
+  return { whole, most, rest: all - takes - (most - few) * LINE - (rows.length > most + 1 ? LINE : 0) };
 }
 /** What is good to know, one part after the other. A part that has no room now is one line, and a click opens it. */
 function beside(s, ui, going, free) {
@@ -107,7 +118,7 @@ function advisedRow(s, ui, i) {
   const k = i.need.kind, { advice } = i, small = ui.room === "phone", m = needsLook(i) ? null : advised(s, i), since = small ? age(s, i.since) : ago(s, i.since);
   const say = m ? moveButton(i, { ...m, label: `Say ${advice.answer === "yes" ? "Yes" : "No"}`, tip: m.label }, { row: true }) : "";
   const look = small ? "" : `<a class="btn ${say && "plain"}" href="${link(i)}" aria-label="Look at It: ${esc(i.title)}">Look at It</a>`;
-  return `<li class="row wait advised" ${attrs(i)}>${icon(k, `k-${k}`)}
+  return `<li class="row wait advised ${m ? "" : "look"}" ${attrs(i)}>${icon(k, `k-${k}`)}
     <a class="main" href="${link(i)}"><span class="q">${inline(answersTo(i))}</span><span class="says"><b>${wouldSay(advice)}</b> ${inline(advice.why)}</span>${moveSays(i) ? `<small class="under">${inline(moveSays(i))}</small>` : ""}${m ? "" : `<small class="under">${closedFor(s, i) ? `SIA takes no issues for ${esc(closedFor(s, i).name)} now.` : whyNoButton(i)}</small>`}
       <small class="under one"><b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), since, brief(i) ? "" : "more to read"].filter(Boolean).join(", ")}</small></a>
     ${say || look ? `<span class="acts">${say}${look}</span>` : icon("go", "goto")}</li>`;
@@ -121,7 +132,7 @@ function evidence(s, i) {
 /** One that waits, in a list where the first ones say all: what is asked, and a click opens it with its answers. */
 function waitLine(s, i) {
   const k = i.need.kind, says = k === "question" && !isAsked(i) ? asks(i) : i.title;
-  return `<li class="row waits-on" ${attrs(i)}>${icon(k, `k-${k}`)}<a class="main" href="${link(i)}"><span class="t">${inline(says)}</span><small class="under one">${inline(moveSays(i)) || `<b class="k-${k}">${wordOf(i)}</b> · ${[esc(project(s, i.project).name), ago(s, i.since), i.advice && lower(wouldSay(i.advice)).replace(/^sIA/, "SIA").replace(".", "")].filter(Boolean).join(", ")}`}</small></a></li>`;
+  return `<li class="row waits-on" ${attrs(i)}>${icon(k, `k-${k}`)}<a class="main" href="${link(i)}"><span class="t">${inline(says)}</span><small class="under one">${inline(moveSays(i)) || `<b class="k-${k}">${wordOf(i)}</b> · ${i.advice ? `${wouldSay(i.advice).replace(".", "")} · ` : ""}${[esc(project(s, i.project).name), ago(s, i.since)].filter(Boolean).join(", ")}`}</small></a></li>`;
 }
 
 /** How a project stands: its goal, and where its issues are. */

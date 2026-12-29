@@ -1182,14 +1182,18 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   From 960 px of content the axis of each Line gives way to one axis for all of them and for the meters. That is only a matter of styles: the
   HTML is the same for every width.
 - A Line without a visit in this hour is one row. An issue that stood still all the time does not count as one that moved.
-- How many parts of the second column are open depends on `ui.high`, the height of the window in the person's text size. `room()` and
-  `beside()` in `src/today.js` count roughly how high each part is. When they are wrong, the page scrolls, and nothing is cut.
+- How much of the second column is open depends on `ui.high` and `ui.wide`, the window in the person's text size. `room()` in `src/today.js`
+  says how many of the things that wait say all and how many are a line, and `beside()` which parts below them are open. Both go by a rough
+  height, which `tall()` takes from the texts of a row. When it is wrong, the page scrolls, and nothing is cut.
+- The hour is as high as what is left of the window below the banners (`--above`), and stays in sight while the second column is scrolled.
 - A meter shows the mean of each half minute of the clock, because a step of ten seconds shows mostly noise. The value of now is that of the
-  last half minute too.
+  last half minute too. The bar of a half minute that still goes on, or that leaves the hour, counts only the tokens that it has. As a mean of
+  one step, a single long answer would be the highest bar for a moment, and the axis would jump with each draw.
 - The verdict on the tokens compares today with a usual day, which is the mean of the days before today, once there are three. The verdict on
-  the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard".
-- The first sentence says "SIA runs well." only when work goes on, SIA takes new work, all of the state could be read, and the computer has
-  enough memory and room on the disk.
+  the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard",
+  and "mostly for other programs" where SIA's part is less than a third.
+- The first sentence says "SIA runs well." only when work goes on, SIA takes new work and holds none of it back, all of the state could be read, and
+  the computer has enough memory and room on the disk.
 - `ui.at` is the moment that the person points at, in minutes ago. `pointAt()` in `src/main.js` draws only that part again. It is a slider for
   the keyboard: an arrow goes a minute, Page Up and Page Down go 15, Home goes to the beginning of the hour and End to now.
 - Without `meters`, on a page that has only the records, Today is the hour and the lists.
