@@ -124,16 +124,17 @@ class Hour:
         self._file = file
         self._last, self._steps = None, []  # the newest step, and a row (one number for each name) for each step up to it
 
-    def begin(self, step):
-        """With what the server before left. `step` is the one that goes on now: a file from the future says nothing."""
+    def begin(self):
+        """With what the server before left."""
         try:
             kept = read_file(self._file)
         except UNREADABLE:
             return
-        if fits(kept, KEPT) and kept["last"] < step:
+        if fits(kept, KEPT):
             self._last, self._steps = kept["last"], kept["steps"]
 
     def add(self, step, *row):
+        """The first look into a step counts. A clock that was set back begins the hour anew."""
         gap = step - self._last if self._last is not None else STEPS
         if gap == 0:
             return
@@ -167,7 +168,7 @@ class Meters:
         return self._heard
 
     def start(self):
-        self._hour.begin(self._clock() // STEP)
+        self._hour.begin()
         threading.Thread(target=self._looks, daemon=True).start()
 
     def stop(self):

@@ -1,10 +1,13 @@
 """What the page's meters show: tokens from SIA's log, and what a made-up computer says of itself, on a clock of the test's own.
 Run from the repo root: python3 -B -m unittest server.test_meters"""
+import contextlib
+import io
 import json
 import os
 
 from server.for_tests import InFolder, put
 from server.meters import STEP, STEPS, Meters, Tokens
+from server.records import Records
 
 T = 1_798_520_000  # a full step begins here
 GB = 2**30
@@ -27,13 +30,13 @@ class TokensTest(InFolder):
         self.says(line(T, T + 40, 400), line(T + 30, T + 30, 5, role="reviewer"), line(T + 5, T + 15, 100, run="a-0002"))
         self.tokens.read(T + 60)
         self.assertEqual(self.tokens.steps(T // STEP - 1, 6), [0, 150, 150, 100, 105, 0])
-        self.assertEqual((self.tokens.written(T + 10, T + 20), self.tokens.written(T + 10, T + 20, "a-0002")), (150, 50))
+        self.assertEqual([self.tokens.written(T + 10, T + 20), self.tokens.written(T + 10, T + 20, "a-0002"), self.tokens.written(T + 50, T + 60)], [150, 50, 0])
 
     def test_how_far_an_answer_is_makes_place_for_what_it_took_in_the_end(self):
         self.says(line(T, T + 10, 80), line(T, T + 20, 170))
         self.tokens.read(T + 20)
         self.assertEqual((self.tokens.hour(T + 20), self.tokens.days), ({"written": 170, "read": 0}, [{"day": "2026-12-29", "written": 170, "read": 0}]))
-        self.says(line(T, T + 25, 200, read=9000), more=True)
+        self.says(line(T, T + 25, 190, read=8000), line(T, T + 25, 200, read=9000), more=True)
         self.tokens.read(T + 30)
         self.assertEqual((self.tokens.hour(T + 30), self.tokens.days), ({"written": 200, "read": 9000}, [{"day": "2026-12-29", "written": 200, "read": 9000}]))
 
@@ -72,6 +75,17 @@ class TokensTest(InFolder):
         tokens = Tokens(os.path.join(self.folder, "none"))
         tokens.read(T)
         self.assertEqual((tokens.days, tokens.hour(T), tokens.steps(T // STEP, 2)), ([], {"written": 0, "read": 0}, [0, 0]))
+
+
+class AtWork(InFolder):
+    def test_each_run_at_work_is_named_with_the_program_of_its_seat(self):
+        runs = [{"id": "a-0001", "seat": 1, "state": "running"}, {"id": "a-0002", "seat": 3, "state": "running"}, {"id": "a-0003", "seat": 2, "state": "waiting"}, {"seat": 1, "state": "running"}]
+        live = put(os.path.join(self.temp(), "live.json"), {"seats": [{"id": 1, "harness": "cursor"}, {"id": 2, "harness": "mcode"}, {"id": 3}], "runs": runs})
+        self.assertEqual(Records(live).at_work(), ({"a-0001": "cursor", "a-0002": None}, {"cursor", "mcode"}))
+
+    def test_records_that_are_not_there_or_say_nothing_of_it_name_none(self):
+        self.assertEqual(Records(os.path.join(self.temp(), "live.json")).at_work(), ({}, set()))
+        self.assertEqual(Records(put(os.path.join(self.temp(), "live.json"), {"seats": None})).at_work(), ({}, set()))
 
 
 class Computer:
@@ -146,6 +160,35 @@ class MetersTest(InFolder):
         self.look(busy=1, p71=1)
         said = self.look(busy=20, p71=26)
         self.assertEqual((said["processor"]["all"][-1], said["processor"]["sia"][-1], said["runs"]["a-0001"]["processor"]), (20, 20, 20))
+        self.assertEqual(self.look(busy=20, p71=15, page=9)["processor"]["sia"][-1], 20)
+
+    def test_an_hour_later_the_first_step_is_gone(self):
+        self.look(0), self.look(busy=30)
+        for _ in range(STEPS - 1):
+            self.look(busy=10)
+        self.assertEqual(self.meters.heard.value["processor"]["all"], [30, *[10] * (STEPS - 1)])
+        self.assertEqual(self.look(busy=20)["processor"]["all"], [*[10] * (STEPS - 1), 20])
+        self.assertEqual({len(v) for v in self.meters.heard.value["processor"].values()}, {STEPS})
+
+    def test_a_clock_that_was_set_back_begins_the_hour_anew(self):
+        self.look(0), self.look(busy=30)
+        self.now -= 1000
+        self.assertEqual(self.look(busy=90)["processor"]["all"], [None] * STEPS)
+        self.assertEqual(self.look(busy=40)["processor"]["all"][-3:], [None, None, 40])
+
+    def test_a_look_that_fails_is_not_the_last_one(self):
+        self.now, asked = T + 9.99, []
+
+        def at_work():
+            asked.append(1)
+            return {}["none"] if len(asked) == 1 else ({}, set())
+
+        meters = Meters(self.home, self.kept, at_work, machine=self.computer, now=lambda: self.now)
+        self.addCleanup(meters.stop)
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            meters.start()
+            self.until(lambda: meters.heard.value)
+        self.assertIn("KeyError in the page's server", said.getvalue())
 
     def test_nobody_measured_while_the_computer_slept(self):
         self.look(0), self.look(busy=30)
