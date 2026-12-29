@@ -108,8 +108,20 @@ export function onceMore(i) {
   return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
 }
 const before = (i) => `SIA did this once (${i.label})`;
-/** The newest issue that asks for this one once more. null: none does, or the person changed that sentence. */
-export const askedAgain = (s, i) => s.issues.filter((x) => x.project === i.project && x.state !== "dropped" && x.ask?.includes(before(i))).sort((a, b) => b.n - a.n)[0] ?? null;
+/** What the page asks SIA for where a project has no tests: a few, and one command for them that SIA can find by itself later on. */
+export const FIRST_TESTS = {
+  text: "Write the first tests of this project. A handful is enough, for what matters most to those who use it. Rare cases can wait. One command runs them all: the usual one for such a project, or else `make test`. Nothing has to be installed for it that the project does not need anyway. Say in your note which command it is.",
+  doneWhen: ["The command passes now.", "It fails when something that it checks breaks."],
+};
+/** The newest issue of a project with these words in it. null: there is none, or the person changed them. */
+const askedWith = (s, project, words) => s.issues.filter((x) => x.project === project && x.state !== "dropped" && x.ask?.includes(words)).sort((a, b) => b.n - a.n)[0] ?? null;
+/** The issue that asks for this one once more. */
+export const askedAgain = (s, i) => askedWith(s, i.project, before(i));
+/** The issue that asks for the first tests of this project. null also when it brought none: it changed nothing, or the person left its change out. */
+export function testsAsked(s, p) {
+  const i = askedWith(s, p.id, FIRST_TESTS.text.split(".")[0]);
+  return i && !i.nothing && !i.leftOut ? i : null;
+}
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
   const said = text.trim().replace(/\s+/g, " ");

@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain, testsAsked } from "./work.js";
 import { kindOf, movesOf, needsLook, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
@@ -205,10 +205,10 @@ export const triedInVain = ({ tests }) => tests?.passed === false || (tests?.pas
 export const lacksTests = (p) => Boolean(p.tests && !p.tests.trying && !p.tests.passed);
 /**
  * The tests of a project. While SIA has not seen them pass it merges nothing for it: what it found when it tried them, when, and what the person does about
- * it. Once they passed, one line says when. "" when nobody tried them and SIA does not say so. A project without tests has a card too, which says that. `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
+ * it. Once they passed, one line says when. "" when nobody tried them and SIA does not say so. A project without tests has a card of its own (`untested`). `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
  */
 export function testsCard(s, p, { short = false, kind = "" } = {}) {
-  if (p.check === NO_TESTS && !short) return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>This project has no tests yet</h2><p>${UNTESTED}</p>${may(p, "connect") && p.target ? `<div class="acts">${button("Give It a Command…", "connectChange", { data: `data-name="${esc(p.id)}"` })}</div>` : ""}</div></section>`;
+  if (p.check === NO_TESTS && !short) return untested(s, p);
   if (!p.tests) return "";
   const { trying, passed, says, notes, at } = p.tests, name = esc(p.name), failed = passed === false, untried = passed === null && !says, [said, lines] = found(says);
   const act = (label, does, look = "") => button(label, does, { kind: look, data: `data-name="${esc(p.id)}"`, name: short ? `${label.replace("…", "")}: ${p.name}` : "" });
@@ -218,6 +218,13 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   const tells = untried ? "Nobody has tried them yet. SIA merges nothing until they pass." : failed ? `They did not pass when SIA tried them ${ago(s, at)}. It merges nothing until they do.` : `SIA tried them ${ago(s, at)}, and it is not known yet whether they pass. It merges nothing until they do.`;
   const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(p.target, p.saves)}</p>`}`;
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
+}
+/** A project without tests: SIA writes the first ones when it is asked to, and somebody who has some gives it their command. */
+function untested(s, p) {
+  const i = testsAsked(s, p), data = `data-name="${esc(p.id)}"`, asks = !i && may(p, "ask"), gives = may(p, "connect") && p.target;
+  const acts = `${asks ? button("Ask SIA for Tests…", "askTests", { data }) : ""}${gives ? button("Give It a Command…", "connectChange", { kind: asks ? "plain" : "", data }) : ""}`;
+  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? " Once they are in your project, give SIA their command, and it runs them on each change." : ""}</p>` : "";
+  return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>This project has no tests yet</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
 export const waitsOutside = ({ bring }) => Boolean(bring?.changes?.length || bring?.stuck.length);

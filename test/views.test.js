@@ -8,7 +8,7 @@ import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
-import { sawOf } from "../src/work.js";
+import { FIRST_TESTS, sawOf } from "../src/work.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
 
@@ -253,10 +253,10 @@ test("the command that SIA found stands in the field with where it was, and it i
   assert.doesNotMatch(connectAt(heard({ ...c, gave: { ...c.gave, check: "make |" } }, SAID({ needs: "check", says: "No pipe.", found: { check: "npm test", where: "x" } }))).html, /value="npm test"/, "nor does it take the place of that");
 });
 
-test("of a project without tests nothing says that they pass: it says that it has none, that only Review looks, and offers to give it a command", () => {
+test("of a project without tests nothing says that they pass: it says that it has none, that only Review looks, and offers to ask SIA for some or to give it a command", () => {
   const none = stateOf({ projects: [project("my-app", { check: "true", tests: null })], issues: [] }), LOOKS = "Only Review looks at each change before it goes in\\.";
   const page = at(none, "#/p/my-app"), sheet = connectAt({ ...known(project("my-app")), at: "connected", fresh: true }, none);
-  assert.match(page.says, new RegExp(`This project has no tests yet ${LOOKS} Give It a Command…`));
+  assert.match(page.says, new RegExp(`This project has no tests yet ${LOOKS} Ask SIA for Tests… Give It a Command…`));
   assert.match(page.says, /SIA works on its own copy of \/home\/me\/my-app\. Take It Off SIA…/, "one button for that is enough");
   assert.match(sheet.says, new RegExp(`my-app is connected\\. It has no tests yet\\. ${LOOKS} Give It a Command… Open my-app Ask for Something…$`));
   assert.match(sheet.html, /role="status" data-key="tells">my-app is connected\. It has no tests yet\./);
@@ -266,6 +266,16 @@ test("of a project without tests nothing says that they pass: it says that it ha
   assert.equal(rewrite(c, "check").gave.check, "", "true is no command that a person would go on writing");
   const asks = connectAt(rewrite(known(project("my-app", { check: "true" })), "check"), none);
   assert.deepEqual([asks.off, asks.says.includes("It Has No Tests Yet")], [["Continue"], false], "SIA has that answer already");
+});
+
+test("once SIA was asked for the first tests, the card says where they are and what comes next, and does not offer to ask again", () => {
+  const LOOKS = "This project has no tests yet Only Review looks at each change before it goes in.", ask = { ask: FIRST_TESTS.text };
+  const card = (issues, more) => words(at(stateOf({ projects: [project("my-app", { check: "true", ...more })], issues }), "#/p/my-app").html.match(/<section[^>]* data-key="testsmy-app">.*?<\/section>/s)[0]);
+  assert.equal(card([queued(5, ask)]), `${LOOKS} You asked SIA for the first ones: Title 5, which is up next. Give It a Command…`);
+  assert.equal(card([done(5, ask)]), `${LOOKS} You asked SIA for the first ones: Title 5, which is done. Once they are in your project, give SIA their command, and it runs them on each change. Give It a Command…`);
+  assert.equal(card([done(5, { ...ask, leftOut: true })]), `${LOOKS} Ask SIA for Tests… Give It a Command…`);
+  assert.equal(card([], { can: ["ask"] }), `${LOOKS} Ask SIA for Tests…`, "a SIA that cannot connect a project takes no command here");
+  assert.equal(card([], { can: [] }), LOOKS, "nor is there a button where SIA takes no issue for it");
 });
 
 test("the word that everyone may read there is only shown as a command, and so is all of it for an older SIA", () => {
