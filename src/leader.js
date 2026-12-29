@@ -4,8 +4,10 @@ const NO_SERVER = "The page’s server does not answer. Nothing was sent.";
 const BROKE_OFF = "The reply broke off, because the page’s server went away. What SIA wrote until then may still come.";
 const BUSY_MS = 1500;
 
+/** Which project a wish is for, as the leader hears it. */
+export const isFor = (project) => (project ? `This is for the project ${project}. ` : "");
 /** The person's words, as they are, after what the leader has to know about them. `line`: the name of SIA's Line that they want changed. */
-export const request = (words, project, line = "") => `${project ? `This is for the project ${project}. ` : ""}${line ? `It is about a change to SIA's Line “${line}”. Name the Line in the title. ` : ""}Write it as one order card for me to look at. If you must know something first, ask me that and write no card.\n\n${words}`;
+export const request = (words, project, line = "") => `${isFor(project)}${line ? `It is about a change to SIA's Line “${line}”. Name the Line in the title. ` : ""}Write it as one order card for me to look at. If you must know something first, ask me that and write no card.\n\n${words}`;
 
 /**
  * Returns { state, look, write, file, discard }. `ask` is door().ask of src/key.js, `later(f, ms)` calls f then, and `changed()` is called
@@ -42,12 +44,13 @@ export function createLeader({ ask, later, changed, busy = false }) {
     set({ earlier: mine ? state.earlier : openIn(last).find((c) => c.kind === "order") ?? null });
   }
 
-  /** `project` is the one that the wish is for, "" while nobody said that: by it the server keeps what is about a folder away from GitHub. */
-  async function write(text, project) {
+  /** `project` is the one that the wish is for, "" while nobody said that: by it the server keeps what is about a folder away from GitHub. `whole` is all of
+   *  the talk so far with `text` at its end, for a leader that did not hear how it began. Which one that is, the server knows. */
+  async function write(text, project, whole) {
     if (state.busy) return;
     mine = true;
     set({ busy: true, raw: "", said: null, cards: [] });
-    const res = await ask("/api/chat", { body: { text, project } }).catch(() => null);
+    const res = await ask("/api/chat", { body: { text, project, whole } }).catch(() => null);
     if (!res?.ok) return set({ busy: false, said: { text: "", error: res ? (await res.json().catch(() => null))?.error ?? `The page’s server answers ${res.status}.` : NO_SERVER } });
     try {
       const reader = res.body.getReader(), decoder = new TextDecoder();

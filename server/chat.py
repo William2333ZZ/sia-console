@@ -123,8 +123,8 @@ def step(card, event, **patch):
 
 def empty_chat():
     """`sessionId` is Claude's session for what may go to GitHub, and `hereSessionId` the one for what stays on this computer. Each hears nothing of the
-    other. A chat from before has only the first."""
-    return {"version": 1, "sessionId": None, "hereSessionId": None, "messages": []}
+    other. `last` names the one of the two that had the last turn."""
+    return {"version": 1, "sessionId": None, "hereSessionId": None, "last": None, "messages": []}
 
 
 def _is_chat(v):
@@ -149,8 +149,8 @@ def load_chat(file):
         chat = read_file(file)
     except (ValueError, RecursionError):
         chat = None
-    if _is_chat(chat):
-        return _recover(chat)
+    if _is_chat(chat):  # one from before has a single session, which can have heard of a project on this computer
+        return _recover(chat if "hereSessionId" in chat else {**chat, "sessionId": None, "hereSessionId": None})
     os.replace(file, f"{file}.bad-{int(time.time() * 1000)}")
     return empty_chat()
 

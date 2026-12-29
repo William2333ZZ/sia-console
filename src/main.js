@@ -2,7 +2,7 @@
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
 import { needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
-import { createLeader, request } from "./leader.js";
+import { createLeader, isFor, request } from "./leader.js";
 import { door } from "./key.js";
 import { stateFrom } from "./state.js";
 import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
@@ -550,10 +550,10 @@ function askSend(later) {
   ui.ask = null;
   shut(); draw();
 }
-function write(text) {
+function write(text, whole) {
   for (const f of forms()) f.talks = f.waits = f === ui.ask;
   ui.ask.askedFor = ui.ask.project;
-  leader.write(text, ui.ask.project);
+  leader.write(text, ui.ask.project, whole);
 }
 const redraw = (f) => (e) => { f(e); ui.dialog ? drawSheet() : draw(); };
 const last = (css) => all(css).pop()?.focus();
@@ -631,11 +631,11 @@ const DO = {
   whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
   write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project, ui.ask.line?.name)); },
   writeReply: () => {
-    const { reply, card, asked, askedFor, project } = ui.ask, told = ui.ask.told = reply?.trim(), moved = project !== askedFor; // the other project can have another talk, which heard nothing of this yet
+    const { reply, card, asked, askedFor, project, line } = ui.ask, told = ui.ask.told = reply?.trim();
     if (!told) return $("answer")?.focus();
-    const mine = card && (moved || over.isEdited(card)) ? `\n\nThe draft reads now:\n\n# ${card.title}\n\n${card.body}` : "";
+    const draft = card ? `\n\nThe draft reads now:\n\n# ${card.title}\n\n${card.body}` : "", mine = over.isEdited(card) ? draft : "";
     if (mine) card.was = { title: card.title, body: card.body };
-    write((moved ? request(`${asked}\n\n${told}`, project) : told) + mine);
+    write(`${project === askedFor ? "" : isFor(project)}${told}${mine}`, request(`${asked}\n\n${told}`, project, line?.name) + draft);
   },
   cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "", project: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
   fileNote: async (e) => {

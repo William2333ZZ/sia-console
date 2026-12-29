@@ -73,7 +73,7 @@ test("the server serves the page, and refuses other hosts, other origins and any
   assert.equal((await post(s.port, "/api/chat", { text: "hi" }, { Origin: "http://evil.com" })).status, 403);
   assert.equal((await post(s.port, "/api/chat", { text: "hi" }, { "Content-Type": "text/plain" })).status, 415);
   assert.equal((await request(s.port, { method: "DELETE", path: "/api/chat", headers: { Origin: `http://127.0.0.1:${s.port}` } })).status, 405);
-  for (const bad of [{}, { text: "   " }, { text: 3 }, { text: "x".repeat(8001) }, "{oops"]) assert.equal((await post(s.port, "/api/chat", bad)).status, 400, JSON.stringify(bad));
+  for (const bad of [{}, { text: "   " }, { text: 3 }, { text: "x".repeat(36_001) }, { text: "x", whole: "x".repeat(36_001) }, "{oops"]) assert.equal((await post(s.port, "/api/chat", bad)).status, 400, JSON.stringify(bad).slice(0, 80));
   assert.deepEqual(leaderCalls(), [], "refused requests never reach the leader");
 });
 

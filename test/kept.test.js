@@ -82,7 +82,7 @@ function talk(answers, more = {}) {
 test("the leader's reply comes piece by piece, and its open drafts with it", async () => {
   const t = talk({ "/api/chat": stream({ type: "owner", message: {} }, { type: "delta", text: "Here " }, { type: "delta", text: "it is." }, { type: "done", message: reply({ proposals: [card()] }) }) });
   await t.write("Sort the list", "my-app");
-  assert.deepEqual(t.sent, [["/api/chat", { text: "Sort the list", project: "my-app" }]]);
+  assert.deepEqual(t.sent, [["/api/chat", { text: "Sort the list", project: "my-app", whole: undefined }]]);
   assert.ok(t.raws.includes("Here it is."));
   assert.deepEqual([t.state.busy, t.state.said, t.state.cards.map((c) => c.id)], [false, { text: "Here it is.", error: null }, ["p-1"]]);
 });

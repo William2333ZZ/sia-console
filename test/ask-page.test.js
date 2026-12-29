@@ -121,12 +121,36 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await tells("By the wall");
     await p.until(`document.querySelector("#answer")?.value === ""`);
     assert.deepEqual([heard()[1].includes("--resume"), /Plant tomatoes/.test(heard()[1].join(" "))], [true, false], "one talk goes on without saying all of it again");
-    await p.evaluate(`{ const e = document.querySelector("[data-in=askProject]"); e.value = "garden"; e.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    await p.choose("garden");
     await p.gone("on GitHub");
     await tells("In the sun");
     await p.until(`document.querySelector("#answer")?.value === ""`);
     const [prompt] = heard()[2].slice(1);
     assert.deepEqual([heard()[2].includes("--resume"), /This is for the project garden\..*Plant tomatoes.*In the sun/s.test(prompt)], [false, true], prompt);
+    put(join(p.bin, "claude-script.json"), { sessionId: SESSION.replace("1", "2"), exitCode: 0, reply: card({ repo: "garden", title: "Tomatoes by the wall", body: "Three of them." }) });
+    await tells("Three will do");
+    await p.sees("SIA Wrote This");
+    await p.choose("shop");
+    await p.sees("on GitHub");
+    await tells("Not in the garden");
+    await p.until(`document.querySelector("#answer")?.value === ""`);
+    assert.match(heard()[4][1], /This is for the project shop\..*Plant tomatoes.*Not in the garden\s+The draft reads now:\s+# Tomatoes by the wall\s+Three of them\./s, "the draft goes along, as that talk never saw it");
+    assert.deepEqual(p.faults, []);
+  });
+
+  await it("an answer about a long draft goes on in the same talk, also when the draft was what chose the project", async () => {
+    const reply = card({ repo: "garden", title: "Tomatoes", body: "Water them. ".repeat(700) });
+    const p = await begin({ claude: { sessionId: SESSION, reply } });
+    await p.key("n");
+    await p.isFor("");
+    await p.type("Plant tomatoes");
+    await p.click("text=Let SIA Write It");
+    await p.sees("SIA Wrote This");
+    await p.isFor("garden");
+    await tell(p, "In the sun");
+    await p.until(`document.querySelector("#answer")?.value === ""`);
+    const prompt = said(p, "claude")[1][1];
+    assert.deepEqual([said(p, "claude")[1].includes("--resume"), /This is for the project garden\. In the sun\n<\/owner-message>/.test(prompt), /Water them/.test(prompt)], [true, true, false], prompt.slice(-300));
     assert.deepEqual(p.faults, []);
   });
 });

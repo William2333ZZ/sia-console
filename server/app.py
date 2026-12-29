@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from server import chat as chats
 from server.changes import Changes, is_run
 from server.chooser import Chooser
-from server.commands import ON_ITEM, ON_ORDER, Refused, order_request, shell_word, sia_command
+from server.commands import ON_ITEM, ON_ORDER, ORDER_BODY_MAX, TEXT_MAX, Refused, order_request, shell_word, sia_command
 from server.connect import HOLD, Connector
 from server.context import status_text, system_prompt, turn_prompt
 from server.desk import Desk, told
@@ -38,7 +38,7 @@ from server.worktrees import Folders
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TURN_SECONDS = 10 * 60
-TEXT_MAX = 8000
+TALK_MAX = 2 * TEXT_MAX + ORDER_BODY_MAX  # a wish, an answer to the leader, and its draft
 ENDS_KEPT = 500
 
 NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works."
@@ -288,9 +288,9 @@ class App:
     # ---------- the leader ----------
 
     def _turn(self, body):
-        words = body["text"].strip() if isinstance(body, dict) and text(body.get("text")) else ""
-        if not words or len(words) > TEXT_MAX:
-            return say(400, {"error": f"Say something ({TEXT_MAX} characters at most)."})
+        words, whole = (body[key].strip() if isinstance(body, dict) and text(body.get(key)) else "" for key in ("text", "whole"))
+        if not words or max(len(words), len(whole)) > TALK_MAX:
+            return say(400, {"error": f"Say something ({TALK_MAX} characters at most)."})
         project = body["project"] if text(body.get("project")) else ""
         events = queue.SimpleQueue()
         owner = {"id": chats.new_id("m"), "role": "owner", "at": chats.local_iso(), "text": words}
@@ -302,7 +302,7 @@ class App:
                 events.put({"type": "delta", "text": piece})
 
             try:
-                message, session = self._reply(words, project, heard)
+                message, session = self._reply(words, whole, project, heard)
             except Exception:
                 log_fault()
                 message, session = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, {}
@@ -320,20 +320,23 @@ class App:
             return say(409, {"error": "SIA is still writing. Send this when it has finished."})
         return Answer(200, pieces(), {"Content-Type": TYPES[".ndjson"]})
 
-    def _reply(self, words, project, heard):
+    def _reply(self, words, whole, project, heard):
         """The leader's message, and the session that it is in. What stays on this computer has one of its own, in which the leader has no planning
-        repository and no place on GitHub. In the other one it hears of no project on this computer."""
+        repository and no place on GitHub. In the other one it hears of no project on this computer. It gets the whole talk in place of the words where
+        its session is not the one of the turn before, and so never heard how the talk began."""
         known = self._known()
         stays = chats.kept_here(project, known.places)
         repo, session = (None, "hereSessionId") if stays else (known.goal_repo, "sessionId")
         places = [p for p in known.places if (p["where"] is None) == bool(stays)]
         named = None if stays else [p["id"] for p in known.home["places"] if p["where"] is not None]
         goal, issues = self._both(lambda: {"text": fetch_goal(repo, self._env)}, lambda: {"list": fetch_open_issues(repo, self._env)}) if repo else (None, None)
+        chat = self._chat.now
+        words = words if chat.get(session) and chat.get("last") == session else whole or words
         args = leader_args(prompt=turn_prompt(at=chats.local_iso(), goal_repo=repo, goal=goal, issues=issues, status=self._status(named), words=words), system=system_prompt(repo, places),
-                           session_id=self._chat.now.get(session), model=self._options["model"], read_dirs=self._options["readDirs"])
+                           session_id=chat.get(session), model=self._options["model"], read_dirs=self._options["readDirs"])
         said = run_leader(args, cwd=self._leader_dir, env=self._env, seconds=TURN_SECONDS, heard=heard)
         shown, cards = chats.parse_reply(said["text"], repo, known.places, stays)
-        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, {session: said["session_id"]} if said["session_id"] else {}
+        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, {session: said["session_id"], "last": session} if said["session_id"] else {}
 
     @staticmethod
     def _both(*reads):

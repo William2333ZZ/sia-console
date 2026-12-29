@@ -1204,9 +1204,14 @@ keeps its issues here (`where` is null in the home's places), and when no projec
 (`kept_here` in `server/chat.py`). In such a turn the leader has no goal repository and no place on GitHub, and a note, a goal or an order for GitHub
 that it writes all the same cannot be used. In every other turn it hears of no project on this computer: its places and the summary leave those out.
 
-Each kind has its own Claude session, which its turns resume: `hereSessionId` for what stays here, and `sessionId` for the rest. A `chat.json` from
-before has only the second. When the person chooses another project before they answer, the leader gets the whole wish again, because its other
-session never heard it.
+Each kind has its own Claude session, which its turns resume: `hereSessionId` for what stays here, and `sessionId` for the rest. `last` names the one
+that had the last turn. With an answer to the leader the page also sends `whole`, all of the talk so far. The server gives the leader that in its place
+when the session is another one than in the turn before, as after the person chose another project or connected a folder. A `chat.json` from before has
+one session for both, in which a folder can stand, so the next turn begins a new one.
+
+**The page never gives a wish to another project by itself.** A new one is for the project of the open page, or for the only one there is. From then on
+only the person changes that, and the leader's draft where nobody chose one. When its project is gone, "Choose a project" stands there and the wish waits.
+A draft of an earlier visit is for the project that the leader wrote it for, whichever page is open.
 
 The talk is in `chat.json`, which is written after each change. When the disk does not take it, a message is refused and no turn begins. A
 reply, and what became of a card, is there by then: the page gets it, and it is written with the next change.
