@@ -114,7 +114,7 @@ leaves them out for another.
 | `readDirs` | `[]` | Folders the leader's tools may also read. |
 | `exportArgs` | `[]` | More arguments for the exporter, such as `["--line", "app=my-line"]`. Not `--watch`. |
 
-The chat, the leader's empty working folder and `live.json` of the home that `siaHome` names are beside the file. Any other
+The chat, the leader's empty working folder, `live.json` and `meters.json` of the home that `siaHome` names are beside the file. Any other
 home has a folder of its own, `~/.sia-console/homes/<name>-<hash of its path>/`. When the file names no home and a chat is
 beside it, the start says where that chat is and which key brings it back.
 
@@ -501,6 +501,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
     "live": {},                         // `live.json`, without what changes with every round and nobody reads here
     "issues:sia": {}, "approvals:sia": {},      // of each queue: the list of its issues, and SIA's approvals
     "inbox": {}, "pulls": {}, "doing": {},      // pulls: what became of the pull requests that SIA left to the person
+    "meters": {},                       // what the work uses. It has news every ten seconds
     "folders:my-app": {} } }            // of each project: the last look at its worktrees
 ```
 
@@ -696,6 +697,37 @@ the page's read waits up to three seconds for the answer: whether the change is 
 - A search says the words of three letters or more that its pattern has, or which files it is after: `roundsAt\(|usualFor` is "Looking for “roundsAt” and
   “usualFor”", and `**/*.test.js` is "Looking for files like *.test.js". One with nothing to read is "Looking through the files". On the page of the
   issue the pattern follows as it was written, where the words do not say all of it.
+
+### What the work uses
+
+`server/meters.py` has a number for each ten seconds of the last hour. A thread of its own looks every ten seconds while the server runs, whether or not
+somebody sees the page, so the hour is there when it is opened. It starts no program. A look takes less than a millisecond on a Mac, and some tens of them
+on a Linux machine with many processes. The part `meters` is `null` before the first look, and then:
+
+```jsonc
+{ "at": 1798519730000, "step": 10000,                      // ms: the end of the newest step, and how long each one is
+  "processor": { "all": [null, 28, 29], "sia": [null, 3, 5] },     // percent of all processors together, 360 of each, the oldest first
+  "memory": { "used": 14825291776, "size": 17179869184, "level": 1, "all": [86, 86, 86] },    // all: percent. level: 0 enough, 1 short, 2 very short
+  "disk": { "free": 42610585600, "size": 494384795648 },          // the one that the home is on
+  "tokens": { "now": 118, "all": [900, 1210, null],               // now: written in a second. all: written in each step
+    "hour": { "written": 84200, "read": 5100000 },
+    "days": [{ "day": "2026-12-29", "written": 1050000, "read": 66000000 }],     // at most eight. A day on which nothing was asked is not there
+    "late": false },
+  "runs": { "a-0818": { "tokens": 84, "processor": 35 } } }       // each Run at work: written in a second, percent of all processors
+```
+
+- `null` in a list is a step in which nobody looked: before the server ran, while the computer slept, and for the processor also the first one of all, because
+  what it did is the difference of two looks. `processor`, `memory` or `disk` is `null` as a whole where the computer does not say it (`server/machine.py`
+  knows macOS and Linux). It is never a 0.
+- The hour is kept in `meters.json` after each look, so a new server goes on with it.
+- SIA's part of the processor is what its Runs at work take, each with all that it started, and what this server takes. SIA's dispatcher is not in it: it took
+  under one percent of a computer with ten processors when it was measured.
+- `level` is what the system itself says. macOS has a word for it; on Linux it is 1 when less than a tenth of the memory can be had, and 2 below a twentieth.
+- The tokens come from the log that SIA writes, `kernel/state/token-log/<day>.jsonl` (SIA's operator guide has its form), whether or not this server ran. An
+  answer of the model counts evenly over the time in which it came. SIA says every ten seconds how far a long one is, so `now` is the mean of the half
+  minute that ended ten seconds ago, and the newest step has no number yet.
+- Some programs ask their model without SIA, which hears of their tokens once a call is over. For a Run of such a program `tokens` is `null`, and `late` is
+  true when the home has no other one: a 0 then says nothing.
 
 ### Projects that SIA takes no issues for
 

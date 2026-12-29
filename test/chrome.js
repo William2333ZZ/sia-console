@@ -4,6 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PYTHON } from "./python.js";
 import { tempDir } from "./start.js";
 
 const PLACES = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
@@ -15,6 +16,16 @@ const HELD = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
 /** A clock of the page that tests can hold and move. What has stood there for less than half a second takes no click, and so no test waits for that or depends on how fast this computer is. */
 const CLOCK = `{ const now = performance.now.bind(performance); let held = null, more = 0; performance.now = () => (held ?? now()) + more; window.holdClock = () => void (held = now()); window.goOn = (ms) => void (more += ms); }`;
+
+// macOS shows a window when a program crashes, and a child that Chrome forks at its start sometimes does. The system hears of it through a port that
+// a process has from the one that started it. So this gives its own up and becomes Chrome.
+const SILENTLY = `import ctypes, os, sys
+lib = ctypes.CDLL(None)
+corpse_notify = 1 << 13  # EXC_MASK_CORPSE_NOTIFY in mach/exception_types.h
+lib.task_set_exception_ports(ctypes.c_uint.in_dll(lib, "mach_task_self_"), corpse_notify, 0, 1, 0)
+os.execv(sys.argv[1], sys.argv[1:])`;
+/** What starts a program so that nobody sees when it crashes: the start of a command line. */
+export const silently = (program) => (process.platform === "darwin" ? [PYTHON, "-I", "-S", "-c", SILENTLY, program] : [program]);
 
 async function connect(url, onEvent = () => {}) {
   const socket = new WebSocket(url), waiting = new Map();
@@ -40,7 +51,8 @@ function endHung(run) {
 /** One start of Chrome: { at, close }, where `at` is the address that it listens at, or null when it did not name one within `ms`. Then it is ended already. */
 async function start(ms) {
   const profile = tempDir("sia-chrome-");
-  const run = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const [program, ...before] = silently(CHROME);
+  const run = spawn(program, [...before, "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const over = new Promise((ok) => run.once("exit", ok));
   const gone = async () => { run.stderr.destroy(); await over; await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
   let said = "", clock;
