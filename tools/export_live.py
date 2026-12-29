@@ -754,7 +754,7 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
             "runs": more,
             "notes": {a: hide(n) for a, n in notes.items() if n},
             "sent_back": {a: whys for a, whys in back.items() if any(whys)},
-            "untested": [a for a in last if had_no_tests(home, a)],
+            "untested": [a for a, r in runs.items() if (a in last or not r["ended"]) and had_no_tests(home, a)],
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
 

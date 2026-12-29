@@ -242,7 +242,8 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
     "sent_back": { "a-0315": ["…", null] },       // what the reviewer said each time that it did not pass the work, in order. null: nothing.
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
-    "untested": ["a-0315"],             // the newest Runs of closed Orders whose project had no tests when they began. Their Check ran nothing
+    "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
+                                        // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
       "text": "…",                      // the first paragraph of the goal in `GOAL.md`, as SIA read it last. "": there is none
       "groups": [{ "id": "B1", "text": "…" }],
@@ -590,7 +591,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // pull request for the person
     "inFolder": null,                   // of a finished one: whether its change is in the person's folder. null: not known, or there is no such folder
     "leftOut": false, "nothing": false, // of a finished one: SIA offers its change no more; its work changed nothing
-    "untested": false,                  // of a finished one: its project had no tests then, so Check says "no tests to run" and not that it passed
+    "untested": false,                  // its project had no tests when the Run began, so Check says "no tests to run" and not that it passed
     "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
     "result": { "says": "…", "tests": null, "try": null, "care": null, "note": "…", "notice": null, "look": null, "link": null },
     "touches": null,                    // what in it always waits for the person

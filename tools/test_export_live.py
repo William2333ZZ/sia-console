@@ -721,9 +721,12 @@ class Desk(ExportCase):
 
     def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
         of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}
-        records = {"a-0005": of("true"), "a-0006": of("npm", "test"), "a-0007": {"project": "my-app"}, "a-0008": of("true")}
-        runs = [*done(5, 7), *done(6, 8), *done(7, 10), *done(8, 11, status="failed"), *done(9, 12)]
-        self.assertEqual(sorted(self.desk(*runs, attempts=records)["untested"]), ["a-0005", "a-0008"], "one without a record is not said to have had none")
+        records = {"a-0004": of("true"), "a-0005": of("true"), "a-0006": of("npm", "test"), "a-0007": {"project": "my-app"}, "a-0008": of("true")}
+        runs = [*done(4, 11), *done(5, 7), *done(6, 8), *done(7, 10), *done(8, 11, status="failed"), *done(9, 12)]
+        self.assertEqual(sorted(self.desk(*runs, attempts=records)["untested"]), ["a-0005", "a-0008"],
+                         "one without a record is not said to have had none, and an Order goes by its newest Run")
+        self.assertEqual(sorted(self.desk(*runs, attempts={**records, "a-0001": of("true"), "a-0002": of("make"), "a-0003": of("true")})["untested"]),
+                         ["a-0001", "a-0003", "a-0005", "a-0008"], "and one that is not over is asked too, as its Check says so already")
 
     def test_a_note_and_a_reason_go_through_the_filter_for_secrets(self):
         config = {**CONFIG, "projects": {"console": {"check": ["env", "TOKEN=abc123def", "make"]}}}
