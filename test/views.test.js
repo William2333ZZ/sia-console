@@ -530,6 +530,10 @@ test("finished work that is not in the person's folder yet: one card on the proj
   const page = at(of([1, 2]), "#/i/#1"), single = at(of([1]), "#/i/#1");
   assert.match(page.says, /Not in your folder yet SIA made this change in its own copy of my-app\. One click adds it to \/home\/me\/my-app, as a commit on top of yours, and with it 1 more that is finished: Title 2 Bring In Both Leave It Out/);
   assert.match(single.says, /One click adds it to \/home\/me\/my-app, as a commit on top of yours\. Bring It In Leave It Out/);
+  const saved = (ns, hash) => at(stateOf({ ...of(ns), projects: [project("my-app", { ...toBring(ns), saves: true })] }), hash).says;
+  assert.match(saved([1, 2], "#/p/my-app"), /One click adds them to \/home\/me\/my-app\. What you changed there stays\. Title 1 Title 2 Bring In Both/, "a person whose folder SIA saves needs no word of git");
+  assert.match(saved([1], "#/i/#1"), /One click adds it to \/home\/me\/my-app\. What you changed there stays\. Bring It In Leave It Out/);
+  assert.match(saved([1, 2], "#/i/#1"), /One click adds it to \/home\/me\/my-app, and with it 1 more that is finished: Title 2 Bring In Both/);
   assert.match(button(single.html, "Leave It Out"), /data-do="leaveOut" .*data-name="my-app" data-run="a-0001"/);
   assert.match(at(of([1]), "#/i/#3").says, /In your folder \/home\/me\/my-app/);
   assert.doesNotMatch(at(of([1]), "#/i/#3").html, /data-do="bring"|Merged/);
