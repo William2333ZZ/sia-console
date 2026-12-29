@@ -350,8 +350,12 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
   .rec .plot { grid-template-columns: var(--names) minmax(0, 1fr); }
   .rec :is(.plot > .axis, .plot::after, .nows .more) { display: none; } /* what more there is to know of a piece, its tooltip says */
   .line-today { margin: 0; }
-  .line-today > header { position: relative; z-index: 1; flex-wrap: nowrap; white-space: nowrap; background: linear-gradient(var(--canvas) 0 0) no-repeat 0 / calc(100% - var(--right) - 2px); }
-  .line-today .facts { flex: none; margin-bottom: 0; width: var(--nows); margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+  /* What does not fit beside the name goes to a second row, which nobody sees: the marks say the same as the words after them. */
+  .line-today > header { position: relative; z-index: 1; height: 1.75rem; padding-right: var(--right); overflow: clip; overflow-clip-margin: 3px; white-space: nowrap; background: linear-gradient(var(--canvas) 0 0) no-repeat 0 / calc(100% - var(--right) - 2px); }
+  .line-today h2 { max-width: 100%; overflow: clip; overflow-clip-margin: 3px; text-wrap: nowrap; text-overflow: ellipsis; }
+  .line-today h2 a { display: inline; }
+  .line-today > header > :not(.facts) { line-height: 1.75rem; }
+  .line-today .facts { position: absolute; right: 0; width: var(--nows); margin: 0; line-height: 1.75rem; overflow: hidden; text-overflow: ellipsis; }
   .line-today.at-rest { border-top: 1px solid var(--hairline); }
   .channels { flex: 1; display: flex; flex-direction: column; }
   .channels > header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

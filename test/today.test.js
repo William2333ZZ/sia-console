@@ -21,8 +21,9 @@ const HOME = {
 };
 /** Much to do: one Line of the three is at rest, SIA takes no issues for a project, and eleven things wait, the first of them with a long reason. */
 const WHY = "It changes how every order is counted, and the shop has counted them by hand until now. The two numbers do not agree for the last three months. Somebody who knows the shop has to say which of them is right, and what becomes of the old orders.";
+const LATELY = Array.from({ length: 20 }, (_, k) => on("tea-shop", 80 + k, "succeeded", ["implement", 300 + 9 * k, 292 + 9 * k], ["land", 292 + 9 * k, 291 + 9 * k]));
 const failures = Array.from({ length: 10 }, (_, k) => run(60 + k, 60 + k, "failed", { result: "The check failed: 3 tests.", agency: NAMES[k % 2], line: NAMES[k % 2] }));
-const MUCH = { ...HOME, runs: [...RUNS.filter((r) => r.line !== "invoice-reader"), ...failures], issues: [...HOME.issues, ...failures.map((r) => issue(Number(r.order.slice(1)), { labels: [`project:${r.agency}`] })), issue(70, { labels: ["project:tea-shop"] })],
+const MUCH = { ...HOME, runs: [...RUNS.filter((r) => r.line !== "invoice-reader"), ...LATELY, ...failures], issues: [...HOME.issues, ...failures.map((r) => issue(Number(r.order.slice(1)), { labels: [`project:${r.agency}`] })), issue(70, { labels: ["project:tea-shop"] })],
   kept: { ...HOME.kept, "items.json": { 14: { approved: true, lock: { project: "tea-shop", locked_at: iso(90) } } } },
   sia: { items: [{ number: 114, kind: "approval", approval: "follow_up", run: null, order: "#70", about: "Count the orders by the till", text: "SIA wants to start Order 70: count the orders by the till and no longer by hand.", triage: "" }], advice: [{ item: 114, order: null, answer: "yes", why: WHY, alone: "It touches money.", at: iso(9) }], closed_projects: [{ name: "invoice-reader", repo: "me/invoice-reader", since: Date.now() / 1000 - 4 * 86400, why: "me/invoice-reader is a public repository, and SIA writes nothing there.", settled_by: "sia project public invoice-reader yes" }] } };
 /** What of Today is cut or lies over something else, by its words. */
@@ -153,4 +154,18 @@ test("Today of a home with much to do", { skip: !CHROME && "there is no Chrome h
   await p.size(1920, 810);
   await p.click(".you .rest button");
   await p.until(`${column}.all === 11`);
+  assert.ok(await p.evaluate(`document.documentElement.scrollHeight - innerHeight`) > 150, "all that waits is longer than the window now");
+  await p.evaluate("scrollTo(0, document.documentElement.scrollHeight)");
+  const { top, bottom } = await p.until(`scrollY > 150 && (({ top, bottom }) => ({ top, bottom }))(document.querySelector(".rec").getBoundingClientRect())`);
+  assert.ok(top >= 0 && bottom <= 810, `at the end of it the hour is still in sight: from ${top} to ${bottom}`);
+
+  await p.evaluate("scrollTo(0, 0)");
+  const heads = `[...document.querySelectorAll(".line-today > header")].map((e) => [e.offsetHeight, [...e.children].filter((x) => { const a = x.getBoundingClientRect(), b = e.getBoundingClientRect(); return a.top < b.bottom && a.bottom > b.top; }).map((x) => x.className || x.localName)])`;
+  for (const [width, seen] of [[1920, ["h2", "marks", "small", "facts"]], [1240, ["h2", "marks", "facts"]]]) {
+    await p.size(width, 900);
+    await p.until(`innerWidth === ${width}`);
+    const [first, ...others] = await p.evaluate(heads);
+    assert.deepEqual(first, [28, seen], `at ${width} the words after the marks stand whole or not at all`);
+    assert.ok(others.every(([height]) => height === 28));
+  }
 });
