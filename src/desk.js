@@ -182,6 +182,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       repo: read?.repo ?? null,
       target: about ? targetOf(about, home.local) : null,
       check: about?.check ?? null,
+      saves: about?.saves ?? null,
       tests: about?.check !== NO_TESTS && (tests || trying) ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
       // the records can say a few seconds longer that a Run is at work: until they know better its change stands there, and not here too
       bring: bring ? { changes: bring.runs && changesOf(bring.runs.filter(isOver), out, issueOf), along: changesOf(bring.along, out, issueOf), stuck: bring.stuck.map((x) => ({ ...changesOf([x.run], out, issueOf)[0], ...x, buildsOn: changesOf(x.buildsOn, out, issueOf) })), branch: bring.branch, command: bring.command } : null,

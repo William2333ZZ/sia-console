@@ -1,5 +1,5 @@
-"""Connects a project that the person named, with `sia project onboard … --json`, saves the first version of a folder that has none, tries its tests, gives it a goal, brings finished work into the person's
-folder of it, and takes it off again. In no other way does the console have SIA change its config, or the person's folder."""
+"""Connects a project that the person named, with `sia project onboard … --json`, saves the first version of a folder that has none and says whether SIA saves the later ones, tries its tests, gives it a goal,
+brings finished work into the person's folder of it, and takes it off again. In no other way does the console have SIA change its config, or the person's folder."""
 import os
 import re
 import threading
@@ -21,6 +21,7 @@ HOLDS = {"files": number, "bytes": number, "out": list_of({"path": text, "why": 
 FOUND = {"check": text, "where": text}
 SAID = {"name": text_or_null, "repo": text_or_null, "connected": yes_or_no, "steps": list_of({"text": text, "change": yes_or_no, "undo": text, "note": yes_or_no}), "needs": text_or_null, "says": text, "command": Maybe(text), "holds": Maybe(lambda v: fits(v, HOLDS)), "found": Maybe(lambda v: v is None or fits(v, FOUND))}
 RUN = re.compile(r"a-\d{4,9}", re.ASCII)
+KNOWS_SAVES = re.compile(r"[{,]saves[,}]")  # in what `sia project` can do, as its help lists that
 BROUGHT = {"brought": yes_or_no, "says": text, "runs": texts, "untested": Maybe(yes_or_no)}
 MADE = {"made": yes_or_no, "says": text}
 TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts)}
@@ -30,6 +31,7 @@ OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing 
 OTHER_FILES = "What goes in is not what this page showed any more. Nothing was saved; read it again."
 NO_REASON = "SIA cannot connect this project, and did not say why."
 NO_BRING = "This SIA is too old to bring finished work into your folder from this page. Nothing was changed."
+NO_SAVES = "This SIA is too old to save versions of your folder. Nothing was changed."
 NO_REMOVE = "This SIA is too old to take a project off from this page. Nothing was changed."
 NOT_HERE = "SIA has no project of this name."
 NO_ANSWER = "SIA answered with something that this page does not know"
@@ -79,7 +81,7 @@ class Connector:
       look, connect  get what the person gave, { target, name, check, same }, and give { status, said, tries }, { status, error } or all of it. `said`
                      is SIA's answer. look() changes nothing. connect() takes the `steps` that the page showed too, and connects only when SIA would
                      still do just these. With `unsure` nobody knows whether it did. `tries`: SIA can try the tests, and right after connecting it does. Not
-                     so where the project has none
+                     so where the project has none. `saves`: SIA asks for a first version of the folder here, and will save the later ones by itself
       commit         gets the same with `holds`, what the page showed of the first version of the folder `target`, and saves it only while it would hold
                      just that. Else it gives { status, said, error }, as connect() does. It gives { status, made, says }, or { status, error }. `made`: false
                      when the folder has one
@@ -88,7 +90,8 @@ class Connector:
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
                      then asks with `goesOn` gets the end of it, and never begins another
       goal           gives the project `name` this `text` as its goal, in place of the one that it had
-      remove         takes the project `name` off SIA. Both give { status, result } or { status, error }, in SIA's words. With `unsure` nobody knows
+      saves          has SIA save a version of the person's folder of the project `name` each time before it uses that, or with `on` false no more
+      remove         takes the project `name` off SIA. These three give { status, result } or { status, error }, in SIA's words. With `unsure` nobody knows
       bring          has SIA bring all that is finished for the project `name` and fits the person's folder into it. With `act` "leave-out" and a `run` SIA
                      offers the change of that Run no more, and with "offer" again; then nothing comes into the folder. Gives { status, all, brought, says }
                      or { status, error }. `all`: SIA did it. Else `says` is why not. With `unsure` nobody knows whether something was changed there.
@@ -104,7 +107,7 @@ class Connector:
         self._user_home, self._held, self._changed, self._seconds, self._hold = user_home, held, changed, seconds, hold
         self._lock = threading.Lock()
         self._tries = {}  # by project a Source, which asks for the end of a try. Changed only by who holds the lock
-        self._asked = None, False  # which Kernel, and whether it can try the tests
+        self._asked = None, ""  # which Kernel, and what it says of `sia project`
 
     def _answer(self, sia, args, seconds, held=None):
         """What SIA printed, and how it failed when it did."""
@@ -113,15 +116,14 @@ class Connector:
         except SiaFailed as e:
             return e.printed, e
 
-    def _can_try(self, sia):
-        """Whether SIA can try the tests. One Kernel is asked that once."""
+    def _help(self, sia):
+        """What SIA says of `sia project`, with all that it can do there. "" when it cannot try the tests, which is older than the rest. One Kernel is asked that once."""
         kernel = sia.kernel()
         if kernel != self._asked[0]:
             try:
-                sia.run("project", "try", "--help")
-                self._asked = kernel, True
+                self._asked = kernel, sia.run("project", "try", "--help")
             except SiaFailed as e:
-                self._asked = kernel if e.code == UNKNOWN else None, False
+                self._asked = kernel if e.code == UNKNOWN else None, ""
         return self._asked[1]
 
     # ---------- connecting ----------
@@ -144,7 +146,7 @@ class Connector:
         if e.code and not dry:
             return {"status": 502, "said": said, "error": said["says"]}
         check = given.get("check") or known.home["about"].get(said["name"], {}).get("check")
-        return {"status": 200, "said": said, "tries": bool(said["steps"]) and check != NO_TESTS and self._can_try(known.sia)}
+        return {"status": 200, "said": said, "tries": bool(said["steps"] and check != NO_TESTS and self._help(known.sia)), "saves": bool(said["holds"] and KNOWS_SAVES.search(self._help(known.sia)))}
 
     def look(self, known, given):
         return self._ask(known, given, dry=True)
@@ -273,6 +275,13 @@ class Connector:
             return self._has_it(known.sia, ["goal", given["name"], words(given.get("text"), "The goal")])
         except Refused as e:
             return {"status": 400, "error": str(e)}
+
+    def saves(self, known, given):
+        refused = self._refused(known, given)
+        if refused:
+            return refused
+        on = given.get("on")
+        return self._has_it(known.sia, ["saves", given["name"], "yes" if on else "no"], NO_SAVES) if isinstance(on, bool) else {"status": 400, "error": "Say whether SIA saves versions of the folder."}
 
     def remove(self, known, given):
         refused = self._refused(known, given)
