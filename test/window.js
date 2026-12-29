@@ -1,5 +1,5 @@
 // Opens the page in a real browser on the real server; only `sia`, `gh` and `claude` are fakes. For the tests of what a click does.
-import { before, after } from "node:test";
+import * as runner from "node:test";
 import { chmodSync, copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME, chrome } from "./chrome.js";
@@ -23,9 +23,14 @@ export const QUESTION = { number: 14, kind: "question", run: "a-0005", order: "#
 export const run = (n, order, state, more = {}) => ({ id: `a-${String(n).padStart(4, "0")}`, order: `#${order}`, title: `Order ${order}`, agency: "my-app", category: "line", line: "default", seat: 1, state, started: new Date(Date.now() - 6e5).toISOString(), ended: state === "waiting" ? null : new Date(Date.now() - 3e5).toISOString(), stations: [], ...more });
 
 export let browser;
-const closing = [];
-before(async () => { if (CHROME) browser = await chrome(); });
-after(async () => { await browser?.close(); await Promise.all(closing.map((close) => close())); });
+const left = [];
+/** What a test opened goes with it: forty pages in one browser take gigabytes. A Node that does not tell which test this is keeps it until the end. */
+function untilItsEnd(close) {
+  const test = runner.getTestContext?.();
+  if (test) test.after(close); else left.push(close);
+}
+runner.before(async () => { if (CHROME) browser = await chrome(); });
+runner.after(async () => { await browser?.close(); await Promise.all(left.map((close) => close())); });
 
 const STATIONS = [["implement", "agent"], ["review", "reviewer"], ["check", "kernel"], ["land", "kernel"]].map(([id, by]) => ({ id, station: id, by, back: null }));
 /** A Line as the data has it: line("default", ["my-app"]). */
@@ -47,8 +52,9 @@ export async function open({ sia = { items: [QUESTION] }, claude = null, gh = nu
   const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia") }, more: { waitMs, machine } }).finally(() => (process.env.PATH = path));
   let up = true;
   s.stop = async () => { if (up) { up = false; await s.close(); } };
-  closing.push(s.stop);
+  untilItsEnd(s.stop);
   const page = await browser.page();
+  untilItsEnd(page.close);
   if (first) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: first });
   await page.size(...size);
   await page.goto(s.link);
