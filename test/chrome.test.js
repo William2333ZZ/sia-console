@@ -1,4 +1,4 @@
-// The tool that gives the tests their browser. A Chrome that hangs at its start must not become a test that hangs.
+// The tool that gives the tests their browser. A Chrome that hangs must not become a test that hangs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,6 +19,21 @@ test("a Chrome that hangs at its start is ended with its child, and the next one
   await browser.close();
   const child = Number(await readFile(`${program}.child`, "utf8"));
   assert.throws(() => process.kill(child, 0), { code: "ESRCH" });
+});
+
+test("a Chrome that stops at work ends the wait for it with an error, and is ended all the same", { skip: !CHROME && "there is no Chrome here" }, async () => {
+  const program = join(tempDir("sia-chrome-stops-"), "chrome");
+  await writeFile(program, `#!/bin/sh\necho $$ > "$0.pid"\nexec "${CHROME}" "$@"\n`);
+  await chmod(program, 0o755);
+  process.env.CHROME = program;
+  const { chrome } = await import("./chrome.js?one-that-stops");
+  const browser = await chrome(20_000, 2000), page = await browser.page();
+  assert.equal(await page.evaluate("1 + 1"), 2);
+  const pid = Number(await readFile(`${program}.pid`, "utf8"));
+  process.kill(pid, "SIGSTOP");
+  await assert.rejects(page.evaluate("1 + 1"), /^Error: Chrome gave no answer to Runtime\.evaluate within 2 seconds\.$/);
+  await browser.close();
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
 test("macOS does not hear of it when the tests' Chrome crashes, so it shows no window", { skip: process.platform !== "darwin" && "that window is one of macOS" }, () => {
