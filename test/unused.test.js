@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { ROOT } from "./python.js";
 import { request } from "./request.js";
 import { chooser, put, python, start, tempDir } from "./start.js";
+import { FIND_APP } from "../src/parts.js";
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
@@ -44,7 +45,7 @@ test("the page learns that its server ends, and what it reads while nobody sees 
 test("only a request with the right key counts: not the empty page, nor another program that asks", async () => {
   const s = await boot("--until-unused", "30");
   const locked = (await request(s.port, { path: "/api/chat", headers: { "X-SIA-Key": null } })).json().error;
-  assert.equal(locked, "This page opens only with its link. Click SIA among your apps, and it opens with a link that works.", "nobody has a terminal with the link");
+  assert.equal(locked, `This page opens only with its link. Click SIA among your apps, and it opens with a link that works. To find it, ${FIND_APP}.`, "nobody has a terminal with the link");
   await s.awake(29);
   for (const [path, headers, status] of [["/", {}, 200], ["/src/main.js", {}, 200], ["/api/chat", { "X-SIA-Key": null }, 401], ["/api/chat", { "X-SIA-Key": "x".repeat(43) }, 401]]) {
     assert.equal((await request(s.port, { path, headers })).status, status, path);

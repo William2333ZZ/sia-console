@@ -153,6 +153,8 @@ export function signedItem(s, ui, d, { name = true } = {}) {
 
 // ---- Controls.
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform);
+/** How a person comes to SIA among their apps. No icon of it is in the Dock unless they put it there. */
+export const FIND_APP = MAC ? "press ⌘ and Space, type SIA, and press Enter" : "open the list of your apps and type SIA";
 /** A key as this computer writes it. */
 export const keyText = (k) => (MAC ? k : k.replace("⇧⌘", "Ctrl+Shift+").replace("⌃⌘", "Ctrl+Alt+").replace("⌘", "Ctrl+").replace("⌥", "Alt+").replace("⇧", "Shift+").replace("↩", "Enter")).replace(/^[a-z]$/, (x) => x.toUpperCase());
 /** What a button tells when the pointer rests on it. Keys stand there and in menus, not on the button. */

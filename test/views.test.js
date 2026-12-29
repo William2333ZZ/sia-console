@@ -7,7 +7,7 @@ import * as over from "../src/over.js";
 import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
-import { icon, inline, md, plain } from "../src/parts.js";
+import { icon, inline, md, plain, FIND_APP } from "../src/parts.js";
 import { FIRST_TESTS, sawOf } from "../src/work.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
@@ -97,7 +97,7 @@ test("a server that does not answer: since when, what to do, and the old data st
   const { says } = at(stateOf({ trouble: [{ ...gone, since: min(3) }] }), "#/");
   assert.match(says, /does not answer\. What you see is from 11:57\. If you closed it/);
   const click = at(stateOf({ trouble: [{ ...gone, since: min(3), clicked: true }] }), "#/").says;
-  assert.match(click, /does not answer\. What you see is from 11:57\. Click SIA among your apps to open the page again\./);
+  assert.ok(click.includes(`does not answer. What you see is from 11:57. Click SIA among your apps to open the page again. To find it, ${FIND_APP}.`), click);
   assert.doesNotMatch(click, /If you closed it/, "a click has no terminal and prints no link");
   assert.match(says, /Which format\?/);
 });
