@@ -59,7 +59,7 @@ test("to look at a project SIA gets the person's words, each as one argument, an
 test("what SIA needs first comes back by its name, with SIA's own sentence", async () => {
   const s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/other", check: ["make"] } } } });
   const needs = async (given, script = {}) => { sia({ onboard: script }); const { said } = await s.post("look", given); assert.deepEqual(said.steps, []); return [said.needs, said.says]; };
-  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: SIA tests each change with one command of yours, in a sandbox/);
+  assert.match((await needs({ target: "/p/new" })).join(": "), /^check: SIA tests each change with one command of yours, and takes the change only when/);
   assert.match((await needs({ target: "/p/my-app", check: "make" })).join(": "), /^name: The project name my-app is already registered for local\/other/);
   assert.match((await needs({ target: "/p/new", check: "make" }, { parted: true })).join(": "), /^same: SIA already has a project named new/);
   assert.match((await needs({ target: "/p/new", check: "a; b" })).join(": "), /^check: With ;, a test that fails would not count/);

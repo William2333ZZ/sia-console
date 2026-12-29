@@ -94,9 +94,9 @@ const noTest = (text) => {
   if (sign) return `With ${sign}, a test that fails would not count. Join the steps with &&, or put them in a script and name it.`;
   return /^cd \S+$/.test(text) ? `cd by itself tests nothing. Write after it what tests the project, such as ${text} && npm test.` : "";
 };
-const WHAT_TESTS_IT = "SIA tests each change with one command of yours, in a sandbox. It takes the change only when the command ends without an error, with exit code 0. The command sees the files that git holds: no node_modules, no virtual environment, no program in your home folder. A project that needs packages installs them first, such as with npm ci && npm test.";
+const WHAT_TESTS_IT = "SIA tests each change with one command of yours, and takes the change only when that command ends without an error. The command runs in a sandbox and sees only the files that git holds. So a project that needs packages installs them first, such as with npm ci && npm test";
 const WHAT_IT_WRITES = "its commits and pull requests, with the Order's title, what changed and why, your check command, the programs that did the work and the name of the repository with your Orders; on issues there, the Orders that SIA writes or changes, its questions, your answers and its reasons";
-const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home. It never writes in your folder: you bring finished work in yourself, with one git command. The copy starts from the last commit, so commit first what it should have. The AI that works on it reads all of the copy and can reach the internet. What it cannot do is in /opt/sia/SECURITY.md";
+const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home. The copy starts from your last commit and takes your newer ones before each piece of work, so commit what it should have. SIA writes in your folder only when you say so, and only finished work. The AI that works on it reads all of the copy and can reach the internet. What it cannot do is in /opt/sia/SECURITY.md";
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
 const keep = (name, what, data) => store(ofProject(name, what), data);
