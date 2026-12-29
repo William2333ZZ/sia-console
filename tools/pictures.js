@@ -1,5 +1,5 @@
 // The pictures in SIA's README, taken again when the page looks different: node tools/pictures.js <folder>
-// A made-up project, light and dark, at twice the size that the README shows, so that its text stays sharp. Needs Google Chrome.
+// A made-up project, light and dark, with more points than the README shows, so that its text stays sharp. Needs Google Chrome.
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,24 @@ const BEFORE = Array.from({ length: 24 }, (_, k) => {
   return run(29 - k, ["Keep a draft when the page closes", "Search in the notes too", "Undo a deleted row", "Open a page from its link"][k % 4], "succeeded", `implement ${t + 40} ${t + 16}`, ...again, `review ${t + 8} ${t + 2}`, `check ${t + 2} ${t + 1}`, `land ${t + 1} ${t + 0.9}`);
 });
 
+/** What this work used, made up too but the same each time. Where a model works tokens are written, and Check keeps the processor busy. */
+const STEP = 10_000, wave = (k, n = 0) => (Math.sin(k * 1.7) + Math.sin(k * 0.61 + n) + 2) / 4; // from 0 to 1
+const VISITS = [...NOW_ON_IT, SENT_BACK].flatMap((r) => r.stations.map((v) => ({ ...v, run: r.id, from: Date.parse(v.start), to: v.end ? Date.parse(v.end) : NOW }))), MODELS = { implement: "implementer", review: "reviewer" };
+const ANSWERS = VISITS.filter((v) => MODELS[v.station]).flatMap((v, n) => {
+  const all = [];
+  for (let t = v.from, k = 0; t < v.to - 4000; k++) {
+    const to = Math.min(v.to, t + 5000 + 14_000 * wave(k, n));
+    all.push({ from: t / 1000, to: to / 1000, run: v.run, role: MODELS[v.station], input: 900, cache_read: 30_000 + 300 * k, cache_write: 0, output: Math.round(((to - t) / 1000) * (30 + 90 * wave(k + 3, n))), reasoning: 0 });
+    t = to + 2000 + 9000 * wave(k + 5, n);
+  }
+  return all;
+});
+const HOUR = Array.from({ length: 359 }, (_, k) => {
+  const t = NOW - (360 - k) * STEP, on = VISITS.filter((v) => v.from <= t && v.to > t), models = on.filter((v) => MODELS[v.station]).length, checks = on.filter((v) => v.station === "check").length, sia = 1 + 4 * models + checks * (48 + 14 * wave(k));
+  return [sia + 8 + 5 * wave(k, 2), sia, 54 + 2 * models + 7 * checks + wave(k, 4)].map(Math.round);
+});
+const day = (ago) => new Date(NOW - ago * 86_400_000).toLocaleDateString("en-CA"), WEEK = [2.9, 3.4, 0.4, 3.1, 3.8, 2.6]; // millions a day, the last one yesterday
+
 /** The page on a home with these Runs. SIA itself is the stand-in of the tests. */
 async function made() {
   const root = tempDir("sia-pictures-"), sia = join(root, "bin/sia"), runs = [...NOW_ON_IT, SENT_BACK], all = [...runs, ...BEFORE];
@@ -38,6 +56,10 @@ async function made() {
   chmodSync(sia, 0o755);
   put(join(root, "sia-home/kernel/state/local-queue.json"), { next: 40, prs: {}, issues: Object.fromEntries(issues.map((i) => [i.number, i])) });
   put(join(root, "sia-home/kernel/state/items.json"), Object.fromEntries(issues.map((i) => [i.number, { approved: true, lock: { project: PROJECT, locked_at: at(8000) } }])));
+  put(join(root, "state/meters.json"), { last: Math.floor(NOW / STEP) - 2, steps: HOUR });
+  const log = (name, all) => put(join(root, "sia-home/kernel/state/token-log", `${name}.jsonl`), all.map((a) => `${JSON.stringify(a)}\n`).join(""));
+  log(day(0), ANSWERS);
+  WEEK.forEach((millions, k) => { const end = NOW / 1000 - (WEEK.length - k) * 86_400; log(day(WEEK.length - k), [{ from: end - 60, to: end, run: "a-0001", role: "implementer", input: 0, cache_read: millions * 6e7, cache_write: 0, output: millions * 1e6, reasoning: 0 }]); });
   const liveJson = put(join(root, "live.json"), {
     generated_at: `${new Date(NOW + 8 * 3_600_000).toISOString().slice(0, 19)}+08:00`, records: "read", running: true, window: { start: at(60), end: at(0), minutes: 60 }, agencies: [PROJECT], warnings: [], capacity: [], paused: [], run_stats: { total: all.length, active: 3 },
     seats: [1, 2, 3].map((id) => ({ id, harness: "cursor", state: "idle", segments: [] })), runs, older_runs: BEFORE,
@@ -45,11 +67,14 @@ async function made() {
     orders: all.map((r) => ({ order: r.order, run: r.id, state: r.state, ended: r.ended, carries_on: null, kernel_waiting: null })),
     desk: { asked: { 14: at(6) }, alone: [], runs: [], notes: { [SENT_BACK.id]: NOTE }, whose: Object.fromEntries(all.map((r) => [r.id, r.order])) },
   });
-  return start({ root, config: { parallel_attempts: 3, github: { kind: "local" }, projects: { [PROJECT]: { repo: `me/${PROJECT}` } } }, settings: { liveJson, exportSeconds: 0, siaBin: sia } });
+  return start({ root, config: { parallel_attempts: 3, github: { kind: "local" }, projects: { [PROJECT]: { repo: `me/${PROJECT}` } } }, settings: { liveJson, exportSeconds: 0, siaBin: sia }, more: { machine: { processor: [30, 100], memory: [Math.round(17.9 * 2 ** 30), 32 * 2 ** 30, 0], disk: [412e9, 994e9] } } });
 }
 
-/** A picture's name, its address on the page, the section that it ends with, whether all above that is on it, and how wide it is. */
-const PICTURES = [["line", "#/lines", "sTheLastHour", true, 760], ["sent-back", `#/i/${encodeURIComponent(SENT_BACK.order)}`, "sItsWayThroughtheLine", false, 460]];
+/** A picture's name, its address on the page, the window's size, and the part that it ends with. `above`: what stands above that is on it too. `alone`: without the navigation. `wide`: only so much of the width. */
+const PICTURES = [
+  { name: "today", hash: "#/", size: [1040, 700], section: '[data-key="Memory"]', above: true, alone: true },
+  { name: "sent-back", hash: `#/i/${encodeURIComponent(SENT_BACK.order)}`, size: [760, 900], section: '[data-key="sItsWayThroughtheLine"]', above: false, wide: 460 },
+];
 
 const folder = process.argv[2];
 if (!folder) throw new Error("Name the folder for the pictures: node tools/pictures.js <folder>");
@@ -57,16 +82,18 @@ mkdirSync(folder, { recursive: true });
 const server = await made(), browser = await chrome();
 try {
   const p = await browser.page();
-  await p.send("Emulation.setDeviceMetricsOverride", { width: 760, height: 900, deviceScaleFactor: 2, mobile: false });
   await p.goto(server.link);
-  for (const look of ["light", "dark"]) for (const [name, hash, section, above, width] of PICTURES) {
+  for (const look of ["light", "dark"]) for (const { name, hash, size: [width, height], section, above, alone, wide } of PICTURES) {
+    await p.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
     await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: look }, { name: "prefers-reduced-motion", value: "reduce" }] }); // so that each mark of work is there in full
     await p.until(`document.querySelector("h1")`);
     await p.evaluate(`location.hash = ${JSON.stringify(hash)}`);
-    const { top, bottom } = await p.until(`(() => { const r = document.querySelector('[data-key="${section}"]')?.getBoundingClientRect(); return r && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity) ? { top: r.top + scrollY, bottom: r.bottom + scrollY } : null; })()`);
-    const y = above ? 0 : top - 12, clip = { x: above ? 0 : 12, y, width, height: Math.round(bottom + 20 - y), scale: 1 };
+    if (alone) await p.click("[data-do=side]");
+    const { top, bottom } = await p.until(`(() => { const r = document.querySelector(${JSON.stringify(section)})?.getBoundingClientRect(); return innerWidth === ${width} && r && !(${Boolean(alone)} && document.querySelector(".sidebar")) && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity) ? { top: r.top + scrollY, bottom: r.bottom + scrollY } : null; })()`);
+    const y = above ? 0 : top - 12, clip = { x: above ? 0 : 12, y, width: wide ?? width, height: Math.round(bottom + 20 - y), scale: 1 };
     writeFileSync(join(folder, `${name}-${look}.webp`), Buffer.from((await p.send("Page.captureScreenshot", { format: "webp", quality: 90, clip, captureBeyondViewport: true })).data, "base64"));
     console.log(`${name}-${look}.webp: ${clip.width} × ${clip.height}, twice as large in the file`);
+    if (alone) await p.click("[data-do=side]");
   }
   if (p.faults.length) throw new Error(`The page has faults: ${p.faults.join("; ")}`);
 } finally {

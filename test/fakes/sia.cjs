@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stands in for `sia` in tests. Reads sia-script.json next to itself, records each call in sia-calls.jsonl,
+// Stands in for `sia` in tests. Reads sia-script.json next to itself, records each call and when it came in sia-calls.jsonl,
 // and remembers which inbox items were handled in sia-done.json so that they leave the inbox.
 // `inbox --json` prints one object as SIA does (its docs/operator-guide.md): { items, decided, handed_up, approved_past_screen }, and what it advises as
 // `advice` when the script has that. A SIA from before that has none.
@@ -44,7 +44,7 @@ const path = require("node:path");
 const here = (f) => path.join(__dirname, f);
 const s = JSON.parse(fs.readFileSync(here("sia-script.json"), "utf8"));
 const argv = process.argv.slice(2);
-fs.appendFileSync(here("sia-calls.jsonl"), JSON.stringify({ argv }) + "\n");
+fs.appendFileSync(here("sia-calls.jsonl"), JSON.stringify({ argv, at: Date.now() }) + "\n");
 
 const fail = (msg, code = 1) => {
   process.stderr.write(msg + "\n");

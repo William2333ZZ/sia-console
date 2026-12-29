@@ -10,6 +10,7 @@ import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short, isLive, TRIES_NOW } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
 import { shell, locked, route, nameAt } from "./shell.js";
+import { moment } from "./meters.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
 import { answered, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
@@ -39,7 +40,7 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, at: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
@@ -128,6 +129,8 @@ const PAD = 1.15;
 function measure() {
   const text = parseFloat(getComputedStyle(root).fontSize) / (root.dataset.room === "pad" ? PAD : 1), w = root.clientWidth / (text / 16); // not innerWidth: a phone makes that as wide as the widest thing on the page
   ui.room = w < 600 ? "phone" : w < 1000 ? "pad" : "mac";
+  ui.high = Math.round(innerHeight / text);
+  ui.across = Math.round(w / 16);
   root.dataset.room = ui.room;
 }
 addEventListener("resize", theirs(() => { popShut(); draw(); }));
@@ -358,8 +361,24 @@ function tipHide() { clearTimeout(tipTimer); const t = $("tip"); if (!t.hidden) 
 const TIPS = "[data-tip]:not([data-tip='']), [data-keyhint]";
 /** Pointing at one piece of an issue's way over a Line shows all of it. */
 function trace(e) { const id = e.target.closest?.("[data-of]")?.dataset.of ?? null; if (id !== ui.trace) { ui.trace = id; draw(); } }
+/** A moment of the last hour on Today, in minutes ago, or null for none. It follows the pointer, so only its own place is drawn again. */
+function pointAt(at) {
+  const place = document.querySelector("main .moment");
+  if (at === ui.at) return;
+  ui.at = at;
+  if (place) morph(place, moment(s, ui));
+}
+const SCRUB = "main [role=slider]", within = (at) => Math.min(60, Math.max(0, at));
+/** The moment that the pointer is at. Away from the hour, it is the one that the keys lead along. */
+function momentUnder({ target, clientX }) {
+  const hour = target?.closest?.("[data-scrub]") && document.querySelector(SCRUB)?.getBoundingClientRect();
+  return hour?.width ? within(Math.round((1 - (clientX - hour.left) / hour.width) * 120) / 2) : document.activeElement?.matches(SCRUB) ? ui.at : null;
+}
+addEventListener("focusin", (e) => { if (e.target.matches?.(SCRUB)) pointAt(ui.at ?? 0); });
+addEventListener("focusout", (e) => { if (e.target.matches?.(SCRUB)) pointAt(null); });
 let pointer = "";
-addEventListener("pointermove", (e) => (pointer = `${e.clientX} ${e.clientY}`), { passive: true });
+addEventListener("pointermove", (e) => { pointer = `${e.clientX} ${e.clientY}`; if (e.pointerType !== "touch") pointAt(momentUnder(e)); }, { passive: true });
+document.documentElement.addEventListener("pointerleave", () => pointAt(momentUnder({})));
 addEventListener("pointerover", (e) => {
   if (e.pointerType === "touch") return;
   trace(e);
@@ -603,8 +622,8 @@ const DO = {
   onward: () => { const next = onward(s, ui, find(s, ui.here)); go(next ? link(next) : "#/", { instead: !!next }); },
   /** From a part of a sentence to the place that it tells of. The place lights up, because often it is in sight already. */
   jump: (e) => { const at = () => all("main [data-key]").find((x) => x.dataset.key === e.dataset.to); if (!at()) { ui.open.add(e.dataset.open ?? "waits"); draw(); } const to = at(); if (!to) return;
-    for (let d = to.parentElement.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
-    const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
+    for (let d = to.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    const b = to.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * .6) to.scrollIntoView({ block: "start" }); (to.querySelector(".main") ?? to.querySelector("h2, summary"))?.focus({ preventScroll: true }); to.animate([{ backgroundColor: "var(--violet-soft)" }, { backgroundColor: "transparent" }], { duration: 1400, easing: "ease-in" }); },
   /** From an issue to the condition that it serves, on the page of the project. */
   condition: (e) => { arriving = () => DO.jump(e); go(e.getAttribute("href")); },
   settle: () => { const f = needsYou(s)[0]; if (f) go(link(f)); else say(knowsWaits(s) ? "Nothing waits for you" : "Not known what waits for you"); },
@@ -933,6 +952,11 @@ addEventListener("keydown", theirs((e) => {
   if (ui.pop && key === "escape") { e.preventDefault(); return popShut(true); }
   if (ui.pop && over.isMenu(ui.pop.kind)) { if (key !== "enter" && key !== " ") menuKey(e, key); return; }
   if (ui.pop && key === "tab") { const xs = all("#pop button, #pop textarea").filter((x) => x.tabIndex >= 0), end = e.shiftKey ? xs[0] : xs.at(-1); if (t === end || !$("pop").contains(t)) { e.preventDefault(); (e.shiftKey ? xs.at(-1) : xs[0])?.focus(); } return; }
+  if (t.matches(SCRUB)) {
+    const by = { arrowleft: 1, arrowdown: 1, arrowright: -1, arrowup: -1, pagedown: 15, pageup: -15, home: 60, end: -60 }[key];
+    if (by) { e.preventDefault(); return pointAt(within((ui.at ?? 0) + by)); }
+    if (key === "escape") return t.blur();
+  }
   if (key === "escape" && !ui.dialog) { if (typing) return t.blur(); if (ui.over) return DO.side(); return back(); }
   if (ui.dialog || ui.pop || typing) return;
   if (cmd && key === "z") { e.preventDefault(); return e.shiftKey ? redoLast() : undo(); }

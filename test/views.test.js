@@ -10,7 +10,7 @@ import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -866,6 +866,86 @@ test("an answer stands in a row only when the row shows all that it is about", (
   assert.equal(inRow(mayStart(2)), false, "a yes starts an issue whose text is not in the row");
 });
 
+test("the first sentence says whether SIA runs well, and then what is in work and what waits", () => {
+  const set = (more) => ({ settings: { ...stateOf().settings, ...more } }), quiet = { issues: [done(9)], work: [] }, short = (more) => ({ meters: meters(more) }), slow = { lines: [line("default", { steps: STEPS.map((x) => ({ ...x, usual: 5, long: 9 })) })] };
+  const says = (more) => /<p class="stands">.*?<\/p>/s.exec(at(stateOf(more), "#/").html)[0], work = "1 issue is in work, and 4 things wait for you.";
+  for (const [more, sentence, sign] of [
+    [{}, `SIA runs well. ${work}`, "k-done"],
+    [quiet, "SIA has nothing to do. Nothing is in work, and nothing waits for you.", ""],
+    [{ issues: [queued(6), queued(7)], work: [] }, "SIA is at rest. Nothing is in work, 2 up next, and nothing waits for you.", ""],
+    [{ issues: [question(1)], work: [] }, "SIA waits for you. Nothing is in work, and 1 thing waits for you.", ""],
+    [set({ running: false }), "SIA stands still. 1 issue is in work and goes on when SIA runs, and 4 things wait for you.", "k-failed"],
+    [set({ stopped: { why: "The plan is used up.", until: "18:00" } }), "SIA stands still. 1 issue is in work and goes on at 18:00, and 4 things wait for you.", "k-failed"],
+    [set({ running: null }), `Not known whether SIA runs. ${work}`, ""],
+    [set({ paused: { by: "you", since: min(5), why: null } }), `SIA starts nothing new. ${work}`, ""],
+    [set({ held: [{ kind: "failures", why: "Three tries failed.", settledBy: "" }] }), `SIA works, and a part of its work is held back. ${work}`, ""],
+    [short({ disk: { free: 6e9, size: 994e9 } }), `This computer has too little room on the disk. ${work}`, "k-failed"],
+    [{ trouble: [{ what: "meters", project: null, text: "Some of it could not be read.", since: null }] }, `Not all of SIA is known now. ${work}`, "k-failed"],
+    [{ trouble: [{ what: "server", project: null, text: "This page has lost its server.", since: min(5) }] }, `Not known how SIA does now. ${work}`, "k-failed"],
+    [{ issues: [], work: null, workWhole: null }, "SIA has nothing to do. Not known what is in work, and nothing waits for you.", ""],
+    [{ ...slow, issues: [working(5)], work: wayOf(5, ["0 30 now"]) }, "SIA runs well. 1 issue is in work, for longer than usual, and nothing waits for you.", "k-done"],
+    [{ ...slow, issues: [working(5), working(6)], work: works(wayOf(5, ["0 30 now"]), wayOf(6, ["0 4 now"])) }, "SIA runs well. 2 issues are in work, 1 of them for longer than usual, and nothing waits for you.", "k-done"],
+  ]) { const html = says(more); assert.equal(words(html), sentence); assert.equal(/class="icon ([^"]*)"/.exec(html)[1].trim(), sign, sentence); }
+});
+
+test("with little room the first of what waits says all, and each of the others is a line that leads to its answers", () => {
+  const s = stateOf(), of = (high, state = s) => { const html = at(state, "#/", { high }).html.split('data-key="sWaitingforYou"')[1].split("</section>")[0]; return [...html.matchAll(/<li class="row (wait|waits-on)\b.*?<\/li>/gs)].map((m) => ({ all: m[1] === "wait", html: m[0], says: words(m[0]) })); };
+  assert.deepEqual(of(120).map((r) => r.all), [true, true, true, true]);
+  const low = of(44);
+  assert.deepEqual(low.map((r) => r.all), [true, false, false, false], "at least one can be answered where it stands");
+  assert.deepEqual(low.slice(1).map((r) => r.says), ["Which format? Question · my-app, 1 min ago", "Title 3 Ready to judge · my-app, 3 min ago", "Title 4 Did not work · my-app, 4 min ago"]);
+  for (const r of low.slice(1)) { assert.match(r.html, /<a class="main" href="#\/i\//); assert.doesNotMatch(r.html, /<button/, "it does not show what an answer depends on"); }
+  const advised = stateOf({ issues: [1, 2, 3, 4].map((n) => failed(n, advice("yes"))) });
+  assert.match(of(30, advised).find((r) => !r.all).says, /^Title \d Did not work · SIA would say yes · my-app, \d min ago$/);
+  assert.doesNotMatch(shell(s, uiOf("#/", { high: 44, room: "phone" })), /class="row waits-on/, "a phone scrolls anyway, and there each one says all");
+});
+
+test("a part that has no room is folded to its title and its number, and none is left out", () => {
+  const s = stateOf(), parts = (high) => [...at(s, "#/", { high }).html.split('<div class="also">')[1].matchAll(/<(section|details) class="(?:sec|fold)[^"]*" data-key="(\w+)"/g)].map((m) => `${m[2]}${m[1] === "details" ? " folded" : ""}`);
+  assert.deepEqual(parts(120), ["sDecidedbySIAAlone", "sAlsoNew", "sUpNext", "sProjects"]);
+  assert.deepEqual(parts(20), ["sDecidedbySIAAlone folded", "sAlsoNew folded", "sUpNext folded", "sProjects folded"]);
+  assert.match(at(s, "#/", { high: 20 }).says, /Decided by SIA Alone 1 Approved Title 6/);
+});
+
+test("what needs the person stands first when many things come together: a closed project, tests that do not pass, what waits, and finished work", () => {
+  const s = stateOf({ issues: [question(1), done(9, { inFolder: false })], projects: [project("my-app", toBring([9])), project("other", { closed: PUBLIC }), project("third", tests(false, "It broke."))] }), { says } = at(s, "#/"), order = ["SIA takes no issues for other", "The Tests of third", "Waiting for You", "is not in your folder yet", "Default Line", "Decided by SIA Alone"].map((x) => says.indexOf(x));
+  assert.ok(order.every((x, k) => x > 0 && (!k || x > order[k - 1])), `${order} in: ${says.slice(0, 1500)}`);
+});
+
+test("a Line on which nothing moved in this hour is one row, and the others stand before it", () => {
+  const s = stateOf({ projects: [project("my-app", { lines: ["default", "docs", "web"] })], lines: [line("docs", { name: "Docs Line" }), line("web", { name: "Web Line" }), line("default")], issues: [working(5), failed(7, { line: "web" }), done(8, { line: "docs", doneAt: min(170) })], work: works(wayOf(5, ["0 8 now"]), wayOf(7, ["0 300 200 failed"], { line: "web" }), wayOf(8, ["0 200 190 on", "1 190 180 on", "2 180 170 on"], { line: "docs" })) });
+  const { html } = at(s, "#/"), rows = [...html.matchAll(/<section class="line-today ([^"]*)" data-key="line(\w+)">(.*?)<\/section>/gs)].map((m) => [m[2], m[1], words(m[3])]);
+  assert.deepEqual(rows.map((r) => r.slice(0, 2)), [["default", ""], ["docs", "at-rest"], ["web", "at-rest"]]);
+  assert.match(rows[1][2], /^Docs Line Nothing on it\. The last one finished 2 h ago\.$/);
+  assert.match(rows[2][2], /^Web Line 1 waits for you\.$/);
+});
+
+test("what is in work on a Line at rest stands still only where that is known: a Run that has just begun came to no station yet", () => {
+  const says = (issues, work, more = {}) => words(/<small class="facts">(.*?)<\/small>/s.exec(at(stateOf({ lines: [line("default")], issues, work, ...more }), "#/").html)[1]), long = (n) => wayOf(n, ["0 200 120 on"]), old = (n) => working(n, { begun: min(200) });
+  assert.equal(says([working(5, { step: null })], []), "1 in work.");
+  assert.equal(says([working(5)], null), "1 in work.", "nobody knows where it is");
+  assert.equal(says([working(5)], long(5)), "1 in work.", "what stands on record is from the Run before");
+  assert.equal(says([old(5)], long(5)), "1 in work stands still.");
+  assert.equal(says([old(5), old(6)], works(long(5), long(6))), "2 in work stand still.");
+  assert.equal(says([old(5), working(6, { step: null })], long(5)), "2 in work, 1 of them stands still.");
+  assert.equal(says([working(5, { step: null })], [], { settings: { ...stateOf().settings, running: false } }), "1 in work stands still.", "SIA does not run");
+});
+
+test("what is in work on a Line that SIA's data does not describe is listed under the others, and no other issue is", () => {
+  const { html } = at(stateOf({ lines: [line("default")], issues: [working(5), working(6, { line: "gone" })], work: wayOf(5, ["0 8 now"]) }), "#/"), part = html.split('data-key="sInWork"');
+  assert.equal(part.length, 2);
+  assert.deepEqual(words(part[1].split("</section>")[0]).match(/Title \d/g), ["Title 6"]);
+  assert.doesNotMatch(at(stateOf(), "#/").html, /data-key="sInWork"/);
+});
+
+test("how the last issues went over a Line is a mark for each, the oldest first, and the words are there for who cannot see them", () => {
+  const went = [wayOf(20, ["0 80 70 on", "1 70 60 on", "2 60 50 on"]), wayOf(21, ["0 49 45 failed"]), wayOf(22, ["0 44 40 on", "1 40 36 back", "0 36 30 on", "1 30 26 on", "2 26 25 on"]), wayOf(23, ["0 24 20 on", "1 20 16 on", "2 16 15 on"])];
+  const { html } = at(stateOf({ issues: [], work: works(...went) }), "#/"), marks = /<span class="marks"[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/span>/.exec(html);
+  assert.deepEqual([...marks[2].matchAll(/<i class="(\w+)"/g)].map((m) => m[1]), ["straight", "failed", "again", "straight"]);
+  assert.equal(marks[1], "Of the last 4, 2 went straight through, 1 needed another try, and 1 did not work.");
+  assert.match(words(html), /Default Line 2 of the last 4 went straight through/);
+});
+
 /** The row of an issue on Today, its words, and what a click on its buttons does: { does: label }. */
 function waitOf(s, key, room = "mac") {
   const row = sound(shell(s, uiOf("#/", { room }))).split("<li ").find((x) => x.startsWith("class=\"row wait") && x.includes(`data-issue="${key}"`)).split("</li>")[0].replace(/^[^>]*>/, "");
@@ -1419,8 +1499,8 @@ test("not known, none yet and none lately are three things on the floor and on t
     [{ trouble: GAP }, /Not known what is on it\.$/, /What came off this Line is not known\./, /What was on this Line is not known\./],
   ]) { const [onFloor, page] = both(more); assert.match(onFloor, row); assert.match(page, record); assert.match(page, hours); }
   const today = (more) => at(floor([queued(3)], [], { settings: { ...stateOf().settings, lastVisit: min(600) }, ...more }), "#/").says;
-  assert.match(today({}), /Nothing new since .*Nothing is in work .*Nothing in work\. Next is Title 3/);
-  for (const more of [{ work: null, workWhole: null }, { trouble: GAP }]) assert.match(today(more), /Not known what is new since .*Not known what is in work .*Not known what is in work\. Next is Title 3/);
+  assert.match(today({}), /Nothing new since .*Nothing is in work, 1 up next.*Nothing in work\. Next is Title 3/);
+  for (const more of [{ work: null, workWhole: null }, { trouble: GAP }]) assert.match(today(more), /Not known what is new since .*Not known what is in work, .*Not known what is in work\. Next is Title 3/);
   const first = (more = {}) => at(stateOf({ issues: [queued(3)], decided: [], ...more }), "#/", { first: true }).says;
   assert.doesNotMatch(first(), /[Nn]ew since|last day|yesterday/, "on the first day nothing is older");
   assert.match(first({ issues: [done(1, { doneAt: min(5) })] }), /Today In the last day: 1 finished\./);
@@ -1470,7 +1550,7 @@ test("a station has the colour of its place on the Line, the same everywhere, fo
     assert.equal(ways(floor.split('data-key="other"')[0].split('class="stop out"')[0]), want, `${n} on the floor`);
     assert.equal(ways(/<ol class="bands">.*?<\/section>/s.exec(page)[0].split("<table")[0]), want, `${n} in the hours`);
     assert.equal(ways(page.split("<table")[1]), want, `${n} in the table`);
-    assert.equal(ways(/class="track.*?<\/span>/s.exec(today)[0]), want, `${n} in the track`);
+    assert.equal(ways(/<ol class="bands">.*?<\/section>/s.exec(today)[0]), want, `${n} in the hour on Today`);
     assert.equal(ways(/<ol class="steps.*?<\/ol>/s.exec(at(s, "#/i/#5").html)[0]), want, `${n} on the page of the issue`);
   }
 });
@@ -1522,11 +1602,11 @@ test("how long an issue is at its station: all of it that was worked, without th
   const steps = STEPS.map((x) => ({ ...x, usual: x.own ? 1 : 10, long: x.own ? 2 : 20, again: { usual: 2, long: 5 } })), i = working(5, { step: 0, since: min(200), begun: min(200), stepSince: min(3) });
   const page = (visits, hash) => at(stateOf({ issues: [i, queued(6)], lines: [line("default", { steps })], work: wayOf(5, visits) }), hash).says.replaceAll("\u00a0", " ");
   const asked = ["0 200 180 asked", "0w 180 3 on", "0 3 now"], quick = ["0 200 197 asked", "0w 197 3 on", "0 3 now"];
-  for (const [hash, late] of [["#/line/default", /Title 5 23 min, usually 10 min/], ["#/i/#5", /Implement, now 23 min, usually 10 min/], ["#/", /Title 5 .*Longer than usual/]]) assert.match(page(asked, hash), late, hash);
+  for (const [hash, late] of [["#/line/default", /Title 5 23 min, usually 10 min/], ["#/i/#5", /Implement, now 23 min, usually 10 min/], ["#/", /Title 5 23 min, usually 10 min/]]) assert.match(page(asked, hash), late, hash);
   for (const [hash, fine] of [["#/line/default", /Title 5 6 min/], ["#/i/#5", /Implement, now 6 min/], ["#/", /Title 5 .*About 15 min left/]]) { assert.match(page(quick, hash), fine, hash); assert.doesNotMatch(page(quick, hash), /usually|Longer than usual/, hash); }
   const over = ["0 12 now"], back = ["0 90 80 on", "1 80 70 back", "0 6 now"];
   for (const [hash, fine] of [["#/line/default", /Title 5 12 min/], ["#/i/#5", /Implement, now 12 min/], ["#/", /Title 5 .*At least 11 min left/]]) { assert.match(page(over, hash), fine, hash); assert.doesNotMatch(page(over, hash), /usually|Longer than usual/, `more than usual is not long yet: ${hash}`); }
-  for (const [hash, late] of [["#/line/default", /Title 5 .*Sent back by Review.*6 min, usually 2 min/], ["#/i/#5", /Implement, now 6 min, usually 2 min/], ["#/", /Title 5 .*Longer than usual/]]) assert.match(page(back, hash), late, `a repair is measured by repairs: ${hash}`);
+  for (const [hash, late] of [["#/line/default", /Title 5 .*Sent back by Review.*6 min, usually 2 min/], ["#/i/#5", /Implement, now 6 min, usually 2 min/], ["#/", /Title 5 .*6 min, usually 2 min/]]) assert.match(page(back, hash), late, `a repair is measured by repairs: ${hash}`);
 });
 
 test("a change to a Line is asked for as an issue of SIA itself; where the home has no place for that, it says so and offers nothing", () => {
@@ -1658,15 +1738,18 @@ test("an issue in work shows its stations, what happens at the one it is at, and
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
 });
 
-test("Today says in one line what goes on at each station, and nothing where nothing is known", () => {
-  const row = (here, i = {}) => /<li class="row work.*?<\/li>/s.exec(at(stateOf({ here, issues: [working(5, i), queued(6)] }), "#/").html)[0], says = (here, i) => words(row(here, i)), plain = "Title 5 Implement For 8 min";
-  const goes = (more) => says({ "#5": news(more) }).slice("Title 5 Implement ".length, -"For 8 min".length).trim();
+test("Today says what goes on at each station and what it uses, and nothing where nothing is known", () => {
+  const row = (here, i = {}, more = {}) => /<ul class="nows".*?<\/li>/s.exec(at(stateOf({ here, issues: [working(5, i), queued(6)], ...more }), "#/").html)[0], says = (...x) => words(row(...x)), plain = "Implement Title 5 8 min 84 tokens a second";
+  const goes = (more) => says({ "#5": news(more) }).slice("Implement Title 5 8 min 84 tokens a second ".length).trim();
   assert.deepEqual([says({}), says({ "#6": news() })], [plain, plain]);
-  assert.equal(goes(), "Running: Run the tests · 2 min");
-  assert.equal(goes({ going: [step("reads", 0, "src/app.js", "src/list.js")] }), "Reading src/app.js and 1 more", "no time under a minute");
-  assert.equal(goes({ going: [step("runs", 6, "Run the tests"), step("runs", 1, "Check the style"), step("reads", 0, "a.js")] }), "Running: Run the tests and 2 more · 6 min", "the one that began first");
-  assert.deepEqual([goes({ going: [], since: min(4) }), goes({ going: [], since: null }), goes({ going: [step("reads", null, "a.js")] })], ["Thinking for 4 min", "Thinking", "Reading a.js"]);
+  assert.equal(goes(), "Running: Run the tests · 2 min.");
+  assert.equal(goes({ going: [step("reads", 0, "src/app.js", "src/list.js")] }), "Reading src/app.js and 1 more.", "no time under a minute");
+  assert.equal(goes({ going: [step("runs", 6, "Run the tests"), step("runs", 1, "Check the style"), step("reads", 0, "a.js")] }), "Running: Run the tests and 2 more · 6 min.", "the one that began first");
+  assert.deepEqual([goes({ going: [], since: min(4) }), goes({ going: [], since: null }), goes({ going: [step("reads", null, "a.js")] })], ["Thinking for 4 min.", "Thinking.", "Reading a.js."]);
   assert.doesNotMatch(row({ "#5": news({ todo: PLAN }) }), /aria-live|role="status"|Write the failing test/);
+  const uses = (runs) => says({}, {}, { meters: meters({ runs }) }).slice("Implement Title 5 8 min".length).trim();
+  assert.deepEqual([{ "a-5": { tokens: 84, processor: 45 } }, { "a-5": { tokens: 0, processor: 12 } }, { "a-5": { tokens: 1, processor: null } }].map(uses), ["45% of the processor", "12% of the processor", "1 token a second"], "whichever says something");
+  assert.deepEqual([{}, { "a-5": { tokens: null, processor: null } }, { "a-5": { tokens: 0, processor: 1 } }].map(uses), ["", "", ""], "never a 0 for what is not known or says nothing");
 });
 
 test("an issue at work: what goes on at its station, how far its plan is, and the last steps, the newest first", () => {
@@ -1881,7 +1964,7 @@ test("a SIA that does not run is said, with the button that starts it, or why it
 
 test("while SIA does not run, or waits for its plan, nothing in work looks as if it moved, and the page says when it goes on", () => {
   const and = (more) => stateOf({ settings: { ...stateOf().settings, ...more } }), quota = { why: "The plan is used up.", until: "18:00" };
-  const looks = { "#/": /Title 5 .*Stands still Goes on @/, "#/i/#5": /Stands still.*Goes on @ Started/, "#/i/#6": /Work goes on @\./, "#/lines": /Stands still/ };
+  const looks = { "#/": /SIA stands still\. 1 issue is in work and goes on @,.*Title 5 .*Stands still/, "#/i/#5": /Stands still.*Goes on @ Started/, "#/i/#6": /Work goes on @\./, "#/lines": /Stands still/ };
   for (const [settings, goes] of [[{ running: false }, "when SIA runs"], [{ stopped: quota }, "at 18:00"], [{ running: false, stopped: quota }, "when SIA runs"], [{ loggedOut: true }, "once the login works"]])
     for (const [hash, says] of Object.entries(looks)) {
       const seen = at(and(settings), hash);

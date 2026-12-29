@@ -27,7 +27,7 @@ const notShown = (why) => `${{ [LATE]: "SIA did not answer in time", [LEFT]: "Th
 
 const EMPTY = {
   now: 0, projects: [], issues: [], here: {}, lines: [], work: null, workWhole: null, decided: [], found: [], trouble: [],
-  settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null,
+  settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null, meters: null,
 };
 
 /**

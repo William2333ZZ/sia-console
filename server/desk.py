@@ -7,7 +7,8 @@ answer waits a moment. The parts:
   inbox             what waits for the person
   pulls             what became of the pull requests that SIA left to them
   folders:<project> the last look at its worktrees
-  doing             what SIA says of now: what goes on, the projects of which it takes no issues, the tests to pass, and its programs without new work"""
+  doing             what SIA says of now: what goes on, the projects of which it takes no issues, the tests to pass, and its programs without new work
+  meters            what the work uses: tokens, and this computer's processor, memory and disk (meters.py)"""
 import os
 
 from server.files import UNREADABLE, read_file, which_file
@@ -46,8 +47,8 @@ def _written(home):
 class Desk:
     """Any thread may ask."""
 
-    def __init__(self, *, records, issues, orders, folders, doing, inbox=None, first=FIRST):
-        self._records, self._issues, self._orders, self._folders, self._doing, self._first = records, issues, orders, folders, doing, first
+    def __init__(self, *, records, issues, orders, folders, doing, meters, inbox=None, first=FIRST):
+        self._records, self._issues, self._orders, self._folders, self._doing, self._meters, self._first = records, issues, orders, folders, doing, meters, first
         self._inbox = inbox or Source(rest=INBOX_REST)
         self._waited = False
         self._wrote = None  # when the last page that nobody sees asked
@@ -104,6 +105,7 @@ class Desk:
             "pulls": self._issues.pulls(live.value, unseen),
             **{f"folders:{name}": heard for name, heard in folders.items()},
             "doing": self._doing.look(None if unseen else known.sia, live.value),
+            "meters": self._meters.heard,
         }
 
 

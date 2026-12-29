@@ -114,7 +114,7 @@ leaves them out for another.
 | `readDirs` | `[]` | Folders the leader's tools may also read. |
 | `exportArgs` | `[]` | More arguments for the exporter, such as `["--line", "app=my-line"]`. Not `--watch`. |
 
-The chat, the leader's empty working folder and `live.json` of the home that `siaHome` names are beside the file. Any other
+The chat, the leader's empty working folder, `live.json` and `meters.json` of the home that `siaHome` names are beside the file. Any other
 home has a folder of its own, `~/.sia-console/homes/<name>-<hash of its path>/`. When the file names no home and a chat is
 beside it, the start says where that chat is and which key brings it back.
 
@@ -501,6 +501,7 @@ describes it. The printed `sia inbox` is never taken apart: an agent's question 
     "live": {},                         // `live.json`, without what changes with every round and nobody reads here
     "issues:sia": {}, "approvals:sia": {},      // of each queue: the list of its issues, and SIA's approvals
     "inbox": {}, "pulls": {}, "doing": {},      // pulls: what became of the pull requests that SIA left to the person
+    "meters": {},                       // what the work uses. It has news every ten seconds
     "folders:my-app": {} } }            // of each project: the last look at its worktrees
 ```
 
@@ -641,6 +642,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // they are (`place`, `target`). null: not known
     "chooser": true,                    // this computer has a window for choosing a folder. Without one the page takes the path
     "viewOnly": null },                 // on a page that can only show: why
+  "meters": { "at": 0, "value": null, "error": null },              // what the work uses, the part as the server gave it. value: null before the first look. null: this
+                                        // page has only the records, and nobody measures anything
   "found": [],
   "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0,               // since when it is not known any more. null: it never was
     "soon": true }]                     // there only while the first look is under way: nothing failed, and the page says it without a warning
@@ -694,6 +697,38 @@ the page's read waits up to three seconds for the answer: whether the change is 
 - A search says the words of three letters or more that its pattern has, or which files it is after: `roundsAt\(|usualFor` is "Looking for “roundsAt” and
   “usualFor”", and `**/*.test.js` is "Looking for files like *.test.js". One with nothing to read is "Looking through the files". On the page of the
   issue the pattern follows as it was written, where the words do not say all of it.
+
+### What the work uses
+
+`server/meters.py` has a number for each ten seconds of the last hour. A thread of its own looks every ten seconds while the server runs, whether or not
+somebody sees the page, so the hour is there when it is opened. It starts no program. A look takes less than a millisecond on a Mac, and some tens of them
+on a Linux machine with many processes. The part `meters` is `null` before the first look, and then:
+
+```jsonc
+{ "at": 1798519730000, "step": 10000,                      // ms: the end of the newest step, and how long each one is
+  "processor": { "all": [null, 28, 29], "sia": [null, 3, 5] },     // percent of all processors together, 360 of each, the oldest first
+  "memory": { "used": 14825291776, "size": 17179869184, "level": 1, "all": [86, 86, 86] },    // all: percent. level: 0 enough, 1 short, 2 very short
+  "disk": { "free": 42610585600, "size": 494384795648 },          // the one that the home is on
+  "tokens": { "now": 118, "all": [900, 1210, null],               // now: written in a second. all: written in each step
+    "hour": { "written": 84200, "read": 5100000 },
+    "days": [{ "day": "2026-12-29", "written": 1050000, "read": 66000000 }] },    // at most eight. A day on which nothing was asked is not there
+  "runs": { "a-0818": { "tokens": 84, "processor": 35 } } }       // each Run at work: written in a second, percent of all processors
+```
+
+- `null` in a list is a step in which nobody looked: before the server ran, while the computer slept, and for the processor also the first one of all, because
+  what it did is the difference of two looks. `processor`, `memory` or `disk` is `null` as a whole where the computer does not say it (`server/machine.py`
+  knows macOS and Linux). It is never a 0.
+- The hour is kept in `meters.json` after each look, so a new server goes on with it.
+- SIA's part of the processor is what its Runs at work take, each with all that it started, and what this server takes. SIA's dispatcher is not in it: it took
+  under one percent of a computer with ten processors when it was measured.
+- `level` is what the system itself says. macOS has a word for it; on Linux it is 1 when less than a tenth of the memory can be had, and 2 below a twentieth.
+- The tokens come from the log that SIA writes, `kernel/state/token-log/<day>.jsonl` (SIA's operator guide has its form), whether or not this server ran. An
+  answer of the model counts evenly over the time in which it came. SIA says every ten seconds how far a long one is, so `now` is the mean of the half
+  minute that ended ten seconds ago, and the newest step has no number yet.
+- `tokens` is `null` where there is no such log: nothing was asked yet, or this SIA is from before it.
+- Some programs ask their model without SIA, which hears of their tokens once a call is over. For a Run of such a program `tokens` is `null`. While one is at
+  work, `now` and the steps since its call began lack what it writes.
+- A look that fails leaves what was known, with its time, and `error` says so until one goes well.
 
 ### Projects that SIA takes no issues for
 
@@ -1084,8 +1119,10 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | File | What is in it |
 |---|---|
 | `src/shell.js` | The addresses, the frame, the banners, the locked page |
-| `src/views.js` | Today, Up Next, the projects, an issue |
+| `src/today.js` | Today |
+| `src/views.js` | Up Next, the projects, an issue |
 | `src/lines.js` | All Lines, and the page of one |
+| `src/meters.js` | [What the work uses](#what-the-work-uses), as Today shows it |
 | `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
 | `src/over.js` | What lies over a view: sheets, menus, cards |
 | `src/connect.js` | The sheet that connects a project, and where that stands |
@@ -1139,6 +1176,28 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
   of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
+
+**Today.** One screen that shows the whole factory. Its order and its look are in `DESIGN.md`, under Layout.
+
+- The hour of a Line on Today comes from the same function as on its own page (`drawn()` in `src/lines.js`), with `reach` 1: always one hour.
+  From 960 px of content the axis of each Line gives way to one axis for all of them and for the meters. That is only a matter of styles: the
+  HTML is the same for every width.
+- A Line without a visit in this hour is one row. An issue that stood still all the time does not count as one that moved.
+- How much of the second column is open depends on `ui.high` and `ui.across`, the window in the person's text size. `room()` in `src/today.js`
+  says how many of the things that wait say all and how many are a line, and `beside()` which parts below them are open. Both go by a rough
+  height, which `tall()` takes from the texts of a row. When it is wrong, the page scrolls, and nothing is cut.
+- The hour is as high as what is left of the window below the banners (`--above`), and stays in sight while the second column is scrolled.
+- A meter shows the mean of each half minute of the clock, because a step of ten seconds shows mostly noise. The value of now is that of the
+  last half minute too. The bar of a half minute that still goes on, or that leaves the hour, counts only the tokens that it has. As a mean of
+  one step, a single long answer would be the highest bar for a moment, and the axis would jump with each draw.
+- The verdict on the tokens compares today with a usual day, which is the mean of the days before today, once there are three. The verdict on
+  the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard",
+  and "mostly for other programs" where SIA's part is less than a third.
+- The first sentence says "SIA runs well." only when work goes on, SIA takes new work and holds none of it back, all of the state could be read, and
+  the computer has enough memory and room on the disk.
+- `ui.at` is the moment that the person points at, in minutes ago. `pointAt()` in `src/main.js` draws only that part again. It is a slider for
+  the keyboard: an arrow goes a minute, Page Up and Page Down go 15, Home goes to the beginning of the hour and End to now.
+- Without `meters`, on a page that has only the records, Today is the hour and the lists.
 
 **How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions. Under the
 number stands first what waits for the person, because work stops there. Then come the conditions, and then the work.

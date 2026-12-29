@@ -7,5 +7,5 @@ const VIEW_ONLY = "This address has SIA’s records and nothing else, so what wa
 export function stateOfRecords(live, { visit, now }) {
   const at = live.generated_at, projects = (Array.isArray(live.agencies) ? live.agencies : []).map((id) => ({ id, repo: null, issues: null, at, error: null, whole: null, closedSince: null, approvals: null }));
   const s = desk({ issues: { at, home: null, runs: null, inbox: null, projects }, live, inbox: { items: null, handedUp: null, error: null, at: null }, home: { places: [], about: {}, goalRepo: null }, visit, now });
-  return { ...s, home: { ...s.home, viewOnly: VIEW_ONLY } };
+  return { ...s, home: { ...s.home, viewOnly: VIEW_ONLY }, meters: null };
 }
