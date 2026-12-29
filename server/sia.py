@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 
 from server.files import write_private
-from server.programs import MB, last_line, run
+from server.programs import MB, last_line, outlives, run
 from server.shape import whole
 from server.source import Unread
 
@@ -51,19 +51,23 @@ class Sia:
         why = [ended.out.strip(), last_line(ended.err)] if not ended.long else [f"sia {args[0]} printed more than this page can take"]
         raise SiaFailed("\n".join(w for w in why if w) or f"sia {args[0]} ended with code {ended.code}", code=ended.code, printed=ended.out)
 
+    def renew(self):
+        """Has SIA put its page in the place of this one, when it is another (renew.py). Its exit code, or None when it did not start."""
+        try:
+            return outlives([self.bin, "--home", self.home, "open", "--renew"], env={**self.env, "SIA_HOME": self.home})
+        except OSError:
+            return None
+
     def kernel(self):
         """Stands for the Kernel that answers for this home, so that it is asked only once what it knows. bin/sia hands each command to the one
-        that this file names; without the file it is the code beside it."""
+        that this file names. Without the file it is the code beside it, where console.py names the page."""
         try:
             with open(os.path.join(self.home, "kernel/kernels/current.json"), "rb") as f:
                 current = f.read()
         except OSError:
             current = None
-        try:
-            beside = os.stat(os.path.join(os.path.realpath(self.bin), "../../kernel/cli.py")).st_mtime_ns
-        except OSError:
-            beside = None
-        return self.bin, current, beside
+        beside = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(self.bin))), "kernel")
+        return self.bin, current, *(_changed(os.path.join(beside, name)) for name in ("cli.py", "console.py"))
 
     def add_order(self, folder, place, title, body, seconds=SECONDS):
         """Files an Order in a home that keeps its own. `sia` reads the text from a file: a private one in `folder`, gone afterwards."""
@@ -77,6 +81,13 @@ class Sia:
             return self.run("order", "add", *project, f"--title={title}", f"--body-file={file}", seconds=seconds)
         finally:
             os.remove(file)
+
+
+def _changed(file):
+    try:
+        return os.stat(file).st_mtime_ns
+    except OSError:
+        return None
 
 
 def said_of(printed):

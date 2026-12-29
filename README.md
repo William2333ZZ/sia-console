@@ -41,6 +41,7 @@ Then open the link that it prints.
 | `--port <number>` | You want the same port at each start, for a tunnel perhaps. It costs some safety: see [docs/design.md](docs/design.md#the-key-and-the-address). |
 | `--ports <first>-<last>` | No agent can listen on these ports, as SIA's sandbox sees to it for `sia open`. The page takes the same one of them at each start, so a tab that is still open works again. |
 | `--until-unused <minutes>` | No terminal shows the console, so it has to end by itself: once no tab has had the page open for that long. A tab that the browser put to sleep does not count. |
+| `--keep-key` | The page takes the place of another one of the same home whose tabs are still open. `sia open` does this after an update of SIA, and writes the key of that page to the standard input. |
 
 ## What you see
 

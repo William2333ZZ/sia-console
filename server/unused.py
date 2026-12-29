@@ -23,6 +23,10 @@ class Unused:
     def used(self):
         self._ticks = 0
 
+    def seconds(self):
+        """For how long nobody came."""
+        return self._ticks * TICK
+
     def tick(self):
         """Whether that was the last one."""
         self._ticks += 1

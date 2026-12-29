@@ -10,6 +10,8 @@ export const UNDO_MS = 9000;
 const READ_MS = 5000;
 /** A page that nobody sees. Browsers may look only once a minute what is due there, so this is a little less: else each read could wait for the look after it. */
 const UNSEEN_MS = 55_000;
+/** A server that gives no answer is asked once more after this, before the page says so: another one takes its place when SIA was updated (server/renew.py). */
+const AGAIN_MS = 2000;
 /** How long SIA's records may take to show a move that was sent, and one that SIA may not have. */
 const SHOWN_MS = { sent: 60_000, unsure: 20_000 };
 const isOut = (move) => Object.hasOwn(SHOWN_MS, move.phase);
@@ -38,6 +40,7 @@ const EMPTY = {
  * `state` is one object for good, and its parts are new after each change: what desk() makes, with the moves on top (after() in
  * src/work.js), and
  *   asOf   when it was read last; null: never, so what is empty in it is not known
+ *   isOutdated  the server has another page by now than the one that this tab is made of. false while it does not answer
  *   moves  what the person did and SIA's records do not show yet, or did not get:
  *          { id, name, key, project, title, text, at, phase, why, said, result, … }, phase: waiting | sending | sent | unsure | failed.
  *          `was` is the issue as the person saw it, `unknown` a failed one of which nobody knows whether SIA has it. act() has the rest
@@ -58,10 +61,12 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   let cancelRead = () => {};
   let cancelSend = () => {};
   let endsUnused = false; // a click opened the page, and its server ends when nobody asks it any more
+  let files = null; // stands for the files of the page that this tab is made of: those that its server had at the first read
+  let isOutdated = false; // the server has others by now
 
   function draw() {
     const trouble = lost ? [{ what: "server", project: null, text: lost, since: asOf, ...(endsUnused && { clicked: true }) }, ...base.trouble] : base.trouble;
-    Object.assign(state, after({ ...base, trouble }, moves), { asOf });
+    Object.assign(state, after({ ...base, trouble }, moves), { asOf, isOutdated: isOutdated && !lost });
     listeners.forEach((f) => queueMicrotask(() => f(state))); // a page that fails to draw must not keep a move from being sent
   }
 
@@ -75,10 +80,12 @@ export function createStore({ ask, now, later, visit = () => null, kept = [], ar
   async function read() {
     const unheard = moves.filter(isUnheard).map((m) => m.sentAs), unseen = !isLooking(), back = isSeen && cameBack;
     if (back) cameBack = false;
-    const heard = await hear("/api/desk", { body: { visit: visit(), ...(unseen && { unseen }), ...(back && { back }), ...(unheard.length && { moves: unheard }) }, waits: true });
+    const asks = () => hear("/api/desk", { body: { visit: visit(), ...(unseen && { unseen }), ...(back && { back }), ...(unheard.length && { moves: unheard }) }, waits: true });
+    const heard = (await asks()) ?? (await new Promise((ok) => later(ok, AGAIN_MS)), await asks());
     if (!heard?.ok) return void (lost = heard?.said.error ?? NO_SERVER);
-    const { became = {}, endsUnused: ends = false, ...said } = heard.said;
+    const { became = {}, endsUnused: ends = false, page = null, ...said } = heard.said;
     [base, endsUnused] = [said, ends];
+    isOutdated ||= page !== (files ??= page);
     [asOf, lost] = [now(), null];
     for (const name of unheard) learn(name, became[name]);
     settle();

@@ -2131,10 +2131,10 @@ test("the leader: offered only where it is there; its draft and its question are
   for (const can of [null, false]) assert.doesNotMatch(asks({ can }), /Let SIA|write|this computer/, "without the program nothing speaks of it: a person's own words are enough");
   assert.match(asks({ can: true }), /Let SIA Write It/);
   assert.match(asks({ can: true, busy: true, raw: "I look at it" }), /SIA is writing… I look at it/);
-  assert.match(asks({ can: true, said: { text: "By which date?", error: null } }), /By which date\? Your answer to SIA/);
-  assert.match(asks({ can: true, said: { text: "", error: "It did not reply." } }), /It did not reply\. Let SIA Write It Again/);
-  assert.match(asks({ can: true, said: { text: "Here it is.", error: null } }, { card: { id: "p", title: "Sort by date", body: "All of it" } }), /SIA Wrote This In short Sort by date The issue All of it/);
-  assert.match(asks({ can: true, said: { text: "A note.", error: null } }, { note: { id: "p", kind: "note", title: "A thought", body: "Later", where: "me/goal" } }), /A thought Later File It It becomes an issue of me\/goal on GitHub\./);
+  assert.match(asks({ can: true }, { said: { text: "By which date?", error: null } }), /By which date\? Your answer to SIA/);
+  assert.match(asks({ can: true }, { said: { text: "", error: "It did not reply." } }), /It did not reply\. Let SIA Write It Again/);
+  assert.match(asks({ can: true }, { said: { text: "Here it is.", error: null }, card: { id: "p", title: "Sort by date", body: "All of it" } }), /SIA Wrote This In short Sort by date The issue All of it/);
+  assert.match(asks({ can: true }, { said: { text: "A note.", error: null }, note: { id: "p", kind: "note", title: "A thought", body: "Later", where: "me/goal" } }), /A thought Later File It It becomes an issue of me\/goal on GitHub\./);
   assert.match(asks({ can: true, earlier: { id: "p", title: "From yesterday" } }, { text: "" }), /You did not send what SIA wrote for you earlier, “From yesterday”/);
 });
 

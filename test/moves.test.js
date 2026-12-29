@@ -22,7 +22,7 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
   let clock = 1_000_000;
   let timers = [];
   let version = 1;
-  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, backs: [], unseens: [], endsUnused: undefined, down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
+  const page = { got: [], names: [], became: {}, arrived: [], reads: 0, backs: [], unseens: [], endsUnused: undefined, files: "first", down: false, reply: () => ({ result: "Done." }), sia: { projects, issues, here: {}, lines: [], work: [], decided: [], found: [], trouble: [], settings: { atOnce: 1, paused: false, stopped: null, lastVisit: null, plan: null } } };
   const answer = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
   async function ask(url, { body, ...how } = {}) {
     if (page.down) throw new TypeError("fetch failed");
@@ -33,7 +33,7 @@ async function open({ issues = ISSUES, projects = [APP], seen = true, kept = [] 
       if (page.error) return answer(500, { error: page.error });
       const tag = `v${version}`;
       const became = body.moves && { became: Object.fromEntries(body.moves.filter((name) => name in page.became).map((name) => [name, page.became[name]])) };
-      const said = answer(200, { ...(body.have === tag ? { same: true, now: clock, here: page.sia.here } : { ...page.sia, now: clock, tag }), ...became, endsUnused: page.endsUnused });
+      const said = answer(200, { ...(body.have === tag ? { same: true, now: clock, here: page.sia.here } : { ...page.sia, now: clock, tag }), ...became, endsUnused: page.endsUnused, page: page.files });
       await page.slow;
       return said;
     }
@@ -190,14 +190,16 @@ test("the server away and back: the last state stays with since when, and a move
   const p = await open();
   const seen = p.state.asOf;
   p.down = true;
-  await p.pass(5000);
+  await p.pass(6999);
+  assert.deepEqual(p.state.trouble, [], "it is asked once more first");
+  await p.pass(1);
   assert.deepEqual([p.state.issues.length, p.state.trouble], [6, [{ what: "server", project: null, text: "The page's server does not answer.", since: seen }]]);
   p.store.act("drop", { key: "#1" });
   await p.pass(UNDO_MS);
   assert.deepEqual([p.show("#1"), p.state.moves[0].why], [["queued", "failed"], "The page's server does not answer. Nothing was sent."]);
   p.down = false;
   p.change("#2", { title: "Another" });
-  await p.pass(5000);
+  await p.pass(7000);
   assert.deepEqual([p.state.trouble, find(p.state, { key: "#2" }).title, p.state.asOf > seen, p.got], [[], "Another", true, []]);
   p.error = "The home's folder is gone.";
   await p.pass(5000);
@@ -217,7 +219,7 @@ test("an answer that SIA took while the page was not told counts as taken once t
   await p.pass(120_000);
   assert.deepEqual(p.show("#4"), ["working", "unsure"], "nothing new is known while the server is away");
   p.down = false;
-  await p.pass(5000);
+  await p.pass(7000);
   assert.deepEqual([p.show("#4"), p.state.moves, p.got.length], [["working", null], [], 1]);
 });
 
@@ -525,12 +527,41 @@ test("while something is on its way to SIA, a page that nobody sees reads as one
 
 test("a page whose server has ended knows whether a click opened it", async () => {
   const p = await open();
-  const clicked = async () => (p.down = true, await p.pass(5000), p.state.trouble.map((t) => t.clicked));
+  const clicked = async () => (p.down = true, await p.pass(7000), p.state.trouble.map((t) => t.clicked));
   assert.deepEqual(await clicked(), [undefined]);
   p.down = false;
   p.endsUnused = true;
-  await p.pass(5000);
+  await p.pass(7000);
   assert.deepEqual(await clicked(), [true]);
+});
+
+test("another server that takes the place of this one is no trouble, and the page knows when it has other files", async () => {
+  const p = await open();
+  assert.equal(p.state.isOutdated, false);
+  p.files = "newer";
+  p.down = true;
+  await p.pass(5000);
+  p.down = false;
+  await p.pass(2000);
+  assert.deepEqual([p.state.trouble, p.state.isOutdated], [[], true]);
+  p.files = "first";
+  await p.pass(5000);
+  assert.equal(p.state.isOutdated, true, "it was made of more than one of them perhaps");
+  p.down = true;
+  await p.pass(7000);
+  assert.equal(p.state.isOutdated, false, "a tab that loaded itself again now would find no page");
+  p.down = false;
+  await p.pass(7000);
+  assert.equal(p.state.isOutdated, true);
+  const same = await open();
+  same.down = true;
+  await same.pass(60_000);
+  same.down = false;
+  await same.pass(7000);
+  assert.deepEqual([same.state.trouble, same.state.isOutdated], [[], false], "the same page was started again");
+  same.files = undefined;
+  await same.pass(5000);
+  assert.equal(same.state.isOutdated, true, "an older page, which does not say it");
 });
 
 test("a read that began before SIA answered is followed by another at once", async () => {

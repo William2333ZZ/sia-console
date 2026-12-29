@@ -46,7 +46,7 @@ def main(argv, begun=lambda app: None, **only_in_tests):
         signal.signal(which, lambda *_: None)
     try:
         options = start_options(argv, env=os.environ, cwd=os.getcwd(), user_home=os.path.expanduser("~"))
-        app = App(options, env=dict(os.environ), ends=lambda: says_why.send(UNUSED), **{"beside": os.path.join(os.path.dirname(ROOT), "sia"), **only_in_tests})
+        app = App(options, env=dict(os.environ), key=sys.stdin.readline().strip() if options["keepKey"] else "", ends=lambda: says_why.send(UNUSED), **{"beside": os.path.join(os.path.dirname(ROOT), "sia"), **only_in_tests})
         link = begin(app, options["port"], options["ports"])
     except (NotStarted, NoPort, OSError) as e:
         sys.exit(f"Not started: {e}")

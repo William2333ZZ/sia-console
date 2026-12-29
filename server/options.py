@@ -28,6 +28,7 @@ def _parse(argv):
     parser = _Parser(add_help=False, allow_abbrev=False)
     for name in ("--home", "--sia", "--state", "--port", "--ports", "--until-unused"):
         parser.add_argument(name)
+    parser.add_argument("--keep-key", action="store_true")
     parser.add_argument("unexpected", nargs="*")
     return parser.parse_args(argv)
 
@@ -48,9 +49,10 @@ def _number(given, of):
 
 def start_options(argv, *, env, cwd, user_home):
     """What the server needs, by name: home, sia, stateDir, port (None: none named), ports (tried first then, in this order), untilUnused
-    (minutes, or None), liveJson, …: the settings with the command line over them, and `unused`, a line on what in the settings file's folder
-    does not count for this home, or None. The home is --home, else the settings file's, else SIA_HOME as for `sia` itself. The home the
-    settings file names has its chat and data beside that file; any other gets a folder of its own under homes/."""
+    (minutes, or None), keepKey (whether the key comes on the standard input), liveJson, …: the settings with the command line over them, and
+    `unused`, a line on what in the settings file's folder does not count for this home, or None. The home is --home, else the settings file's,
+    else SIA_HOME as for `sia` itself. The home the settings file names has its chat and data beside that file; any other gets a folder of its
+    own under homes/."""
     said = _parse(argv)
     if said.unexpected:
         raise NotStarted(f'unexpected "{said.unexpected[0]}". To name a home: python3 server/main.py --home {shell_word(said.unexpected[0])}')
@@ -92,6 +94,7 @@ def start_options(argv, *, env, cwd, user_home):
         "port": settings["port"] if port is None else port,
         "ports": [] if said.ports is None else kept_for(home, said.ports),
         "untilUnused": until_unused,
+        "keepKey": said.keep_key,
         "liveJson": settings["liveJson"] or os.path.join(state, "live.json"),
         "unused": _unused_line(base, home, its_home, left),
     }

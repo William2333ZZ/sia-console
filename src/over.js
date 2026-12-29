@@ -28,8 +28,8 @@ const takerOf = (s, a) => takers(s).find((p) => p.id === a.project);
 
 // What a person asks for, while it is written: { id, text, project, title, doneWhen, … }. `card` is what SIA's leader wrote of it, `note` what
 // it wrote for the home's own planning, and `own` says that the person's words are sent in their place. `asked` is the text that the leader
-// was given, `talks` says that its last talk was about this, and `waits` that its reply is still to come. `line` is the Line of SIA's that the
-// wish is about, { id, name }. The issue names it, so that whoever reads it knows what it changes.
+// was given, `talks` says that its last talk was about this, `waits` that its reply is still to come, and `said` is that reply, { text, error }.
+// `line` is the Line of SIA's that the wish is about, { id, name }. The issue names it, so that whoever reads it knows what it changes.
 /** Whether anything in it would be missed. `given` is a text that the page wrote, and `givenWhen` its list of when it is done. */
 export const hasWords = (a) => Boolean((a.text.trim() && a.text !== a.given) || a.card || a.note || a.title || (a.doneWhen && String(a.doneWhen) !== String(a.givenWhen)) || a.reply?.trim());
 export const isEdited = (card) => Boolean(card?.was) && (card.title !== card.was.title || card.body !== card.was.body);
@@ -57,7 +57,7 @@ export function asking(s, a) {
 
 /** SIA's leader writes the issue from the person's words. It answers with a draft, or with a question of its own. */
 function leader(ui) {
-  const a = ui.ask, { can, busy, raw } = ui.leader, said = a.talks ? ui.leader.said : null, words = a.text.trim();
+  const a = ui.ask, { can, busy, raw } = ui.leader, said = a.talks ? a.said : null, words = a.text.trim();
   if (!can) return "";
   if (busy && !a.talks) return `<p class="note">${icon("working")} SIA is still writing out something else that you asked for. After that it can write this one.</p>`;
   if (busy) return `<div class="writes" role="status" data-key="writes"><p class="note">${icon("working")} SIA is writing…</p>${raw ? `<div class="text">${md(streamingText(raw).text)}</div>` : ""}</div>`;
