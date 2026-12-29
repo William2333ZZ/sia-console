@@ -16,6 +16,16 @@ from server.source import in_background
 from server.web import BODY_MAX, HEADERS, Asked
 
 
+class Machine:
+    """A computer of which only that is known which the test says, { what: answer } as in server/machine.py. What this one does is no matter of a test."""
+
+    def __init__(self, says):
+        self._says = says
+
+    def __getattr__(self, what):
+        return lambda *_: self._says.get(what)
+
+
 def begun(app):
     def ask(given):
         body = given.get("body", "").encode()
@@ -39,4 +49,5 @@ def begun(app):
     in_background(listen)
 
 
-main(sys.argv[2:], begun, **json.loads(sys.argv[1]))
+only = json.loads(sys.argv[1])
+main(sys.argv[2:], begun, **{**only, "machine": Machine(only.get("machine", {}))})

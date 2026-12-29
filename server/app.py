@@ -25,6 +25,7 @@ from server.home import read_home, setup_needed
 from server.inbox import OldSia, click_problem, read_inbox
 from server.issues import Issues, order_name, why_unreadable
 from server.leader import leader_args, run_leader
+from server.meters import Meters
 from server.orders import Orders
 from server.programs import Held, child_env, has_program
 from server.records import Records
@@ -156,10 +157,10 @@ def _failed(e):
 
 class App:
     """`options` are what start_options() gives. `beside`: where a clone of SIA may be (see read_home). `seconds`, how long one of SIA's commands may take,
-    `hold`, how long a request waits for a try of a project's tests, and `platform` are for tests. `ends` is called when nobody asked for as long as
-    `untilUnused` says."""
+    `hold`, how long a request waits for a try of a project's tests, `platform` and `machine` (machine.py) are for tests. `ends` is called when nobody asked
+    for as long as `untilUnused` says."""
 
-    def __init__(self, options, *, env, beside=None, seconds=None, hold=HOLD, platform=sys.platform, ends=lambda: None):
+    def __init__(self, options, *, env, beside=None, seconds=None, hold=HOLD, platform=sys.platform, machine=None, ends=lambda: None):
         self._options, self._beside, self._seconds = options, beside, seconds or SECONDS
         self._home, self._state = options["home"], options["stateDir"]
         self._env = child_env(env, options["proxy"])
@@ -175,7 +176,8 @@ class App:
         self._orders = Orders(self._issues)
         doing = Doing(self._held)
         self._folders = Folders(self._home, self._env, self._held)
-        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=self._folders, doing=doing)
+        self._meters = Meters(self._home, os.path.join(self._state, "meters.json"), self._records.at_work, machine=machine)
+        self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=self._folders, doing=doing, meters=self._meters)
         self._changes = Changes()
         self._chooser = Chooser(self._env, self._held, screen=env, platform=platform)
         self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), self._held, doing.anew, seconds=seconds, hold=hold)
@@ -191,12 +193,14 @@ class App:
             self._exporter.start()
         if self.unused:
             self.unused.start()
+        self._meters.start()
         self._desk.start(self._known())
 
     def stop(self):
         """Ends the programs that must not outlive the server."""
         if self._exporter:
             self._exporter.stop()
+        self._meters.stop()
         self._held.end()
 
     def _known(self):
