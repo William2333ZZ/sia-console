@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { put } from "./start.js";
 import { issue, open } from "./window.js";
+import { FIRST_TESTS } from "../src/work.js";
 
 const PROJECTS = { shop: { repo: "local/shop" }, "my-app": { repo: "local/my-app" }, garden: { repo: "local/garden" } };
 const ON_GITHUB = { github: { kind: "gh", repo: "ann/orders" }, projects: { shop: { repo: "ann/shop" }, garden: { repo: "local/garden", queue: "own" } } }, SESSION = "11111111-2222-4333-8444-555555555555";
@@ -43,6 +44,29 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("n");
     await p.isFor("");
     assert.deepEqual([p.calls(), p.faults], [[], []]);
+  });
+
+  await it("a project without tests asks for its first ones in a click: the words are there, and once they are sent its card says so", async () => {
+    const p = await begin({ hash: "#/p/shop", config: { projects: { ...PROJECTS, shop: { repo: "local/shop", check: ["true"] } } } }), sheet = `[document.querySelector("#asktext").value, ...[...document.querySelectorAll('[data-in="askWhen"]')].map((e) => e.value)]`;
+    await p.click("text=Ask SIA for Tests…");
+    await p.isFor("shop");
+    assert.deepEqual(await p.evaluate(sheet), [FIRST_TESTS.text, ...FIRST_TESTS.doneWhen]);
+    await p.key("Escape");
+    await p.closed();
+    await p.key("n");
+    await p.isFor("shop");
+    assert.deepEqual(await p.evaluate(sheet), [""], "what the page wrote is not kept as something that was begun");
+    await p.key("Escape");
+    await p.closed();
+    await p.click("text=Ask SIA for Tests…");
+    await p.isFor("shop");
+    await p.click("[data-do=askSend]");
+    await p.closed();
+    await p.sees("You asked SIA for the first ones");
+    await p.gone("Ask SIA for Tests…");
+    await p.ran("approve 7");
+    const [sent] = p.asked("order").filter((a) => a.startsWith("order add"));
+    assert.deepEqual([/--project=shop --title=Write the first tests of this project /.test(`${sent} `), p.faults], [true, []], sent);
   });
 
   await it("a form with words keeps its own project, and waits for another one when its own is no longer connected", async () => {

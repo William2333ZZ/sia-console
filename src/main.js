@@ -1,6 +1,6 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
+import { FIRST_TESTS, needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { createLeader, isFor, request } from "./leader.js";
 import { door } from "./key.js";
@@ -692,7 +692,7 @@ const DO = {
   connectAgain: () => connectTry(ui.connect),
   connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); openAsk(); },
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
-  bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
+  bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askGiven(i.project, onceMore(i)); }, askTests: (e) => askGiven(e.dataset.name, FIRST_TESTS),
   saves: (e) => saves(e),
   goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
@@ -706,9 +706,9 @@ const DO = {
   },
   skip: () => document.querySelector("h1").focus(),
 };
-const askBack = (id, title, label) => { const given = `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.`; newAsk({ text: given, given, project: id }); openAsk(); };
-/** Asks for something once more that SIA made from files that are not like that any more. */
-const askAgain = (i) => { const { text, doneWhen } = onceMore(i); newAsk({ text, given: text, project: i.project, ...(doneWhen && { doneWhen, givenWhen: doneWhen }) }); openAsk(); };
+/** Opens the sheet for a wish with words of the page's own in it, which the person can change before they send them. */
+const askGiven = (project, { text, doneWhen = null }) => { newAsk({ text, given: text, project, ...(doneWhen && { doneWhen, givenWhen: doneWhen }) }); openAsk(); };
+const askBack = (id, title, label) => askGiven(id, { text: `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.` });
 
 // ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
 // of another. An answer that comes when something else stands there by now is dropped.

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { short } from "../src/parts.js";
-import { after, askedAgain, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, onceMore, progress, queued, search, since, suggested, working } from "../src/work.js";
+import { FIRST_TESTS, after, askedAgain, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, onceMore, progress, queued, search, since, suggested, testsAsked, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change." }, { id: "review", does: "Reads it." }, { id: "land", does: null }] };
@@ -155,4 +155,12 @@ test("which issue asks for one once more: the newest of that project that was no
   assert.deepEqual([of(), of(again(7, "dropped")), of(again(7, "queued", { project: "other" })), of(issue(7, "queued", { ask: "See #4." }))], [null, null, null, null]);
   assert.deepEqual([of(again(7, "done"), again(9, "suggested")), of(again(9, "dropped"), again(7, "working"))], ["#9", "#7"]);
   assert.equal(askedAgain(stateOf([issue(44, "done"), again(7, "queued")]), issue(44, "done")), null, "a number that begins alike");
+});
+
+test("which issue asks for the first tests of a project: what the page asks for is found again, unless it brought none", () => {
+  const { title, ask } = draft(stateOf(), "app", FIRST_TESTS.text), tests = (n, state, over) => issue(n, state, { ask, ...over }), of = (...issues) => testsAsked(stateOf(issues), { id: "app" })?.key ?? null;
+  assert.equal(title, "Write the first tests of this project");
+  assert.deepEqual([of(issue(3, "queued", { ask: "Write more tests." })), of(tests(4, "dropped")), of(tests(4, "queued", { project: "other" }))], [null, null, null]);
+  assert.deepEqual([of(tests(4, "done"), tests(5, "queued")), of(tests(4, "needs")), of(tests(4, "done", { ask: "Write the first tests of this project. One for the weather is enough." }))], ["#5", "#4", "#4"], "the person can change what follows");
+  assert.deepEqual([of(tests(4, "done", { leftOut: true })), of(tests(4, "done", { nothing: true }))], [null, null], "then the project still has none");
 });
