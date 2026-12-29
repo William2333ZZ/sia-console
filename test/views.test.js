@@ -1979,7 +1979,7 @@ test("the leader: offered only where it is there; its draft and its question are
   assert.match(asks({ can: true, said: { text: "By which date?", error: null } }), /By which date\? Your answer to SIA/);
   assert.match(asks({ can: true, said: { text: "", error: "It did not reply." } }), /It did not reply\. Let SIA Write It Again/);
   assert.match(asks({ can: true, said: { text: "Here it is.", error: null } }, { card: { id: "p", title: "Sort by date", body: "All of it" } }), /SIA Wrote This In short Sort by date The issue All of it/);
-  assert.match(asks({ can: true, said: { text: "A note.", error: null } }, { note: { id: "p", kind: "note", title: "A thought", body: "Later", where: "me/goal" } }), /A thought Later File It It becomes an issue of me\/goal\./);
+  assert.match(asks({ can: true, said: { text: "A note.", error: null } }, { note: { id: "p", kind: "note", title: "A thought", body: "Later", where: "me/goal" } }), /A thought Later File It It becomes an issue of me\/goal on GitHub\./);
   assert.match(asks({ can: true, earlier: { id: "p", title: "From yesterday" } }, { text: "" }), /You did not send what SIA wrote for you earlier, “From yesterday”/);
 });
 
@@ -1999,7 +1999,7 @@ test("what the person and SIA wrote for a wish is all there: words since the dra
   assert.match(says(a), /You changed your own words after SIA wrote this\. They go along, below the issue\. Use My Own Words Instead/);
   assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*What SIA Gets/);
   const note = { id: "n", kind: "note", title: "A thought", body: "Later", where: "me/goal" };
-  assert.match(says({ ...a, card: null, note }), /File It It becomes an issue of me\/goal\. Use My Own Words Instead/);
+  assert.match(says({ ...a, card: null, note }), /File It It becomes an issue of me\/goal on GitHub\. Use My Own Words Instead/);
   assert.match(says({ ...a, card: null, note, own: true }), /SIA wrote “A thought” for this\. Use What SIA Wrote .*Send$/);
   assert.match(says(a, { asides: [{ id: "b", text: "A red\nbutton" }] }), /You did not send “A red button” yet\. Open It Throw It Away/);
   const leader = { ...uiOf().leader, can: true, cards: [{ ...card, id: "q", title: "For another one", kind: "order" }] };

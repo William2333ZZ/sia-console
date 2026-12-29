@@ -552,7 +552,8 @@ function askSend(later) {
 }
 function write(text) {
   for (const f of forms()) f.talks = f.waits = f === ui.ask;
-  leader.write(text);
+  ui.ask.askedFor = ui.ask.project;
+  leader.write(text, ui.ask.project);
 }
 const redraw = (f) => (e) => { f(e); ui.dialog ? drawSheet() : draw(); };
 const last = (css) => all(css).pop()?.focus();
@@ -630,11 +631,11 @@ const DO = {
   whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
   write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project, ui.ask.line?.name)); },
   writeReply: () => {
-    const { reply, card } = ui.ask, told = ui.ask.told = reply?.trim();
+    const { reply, card, asked, askedFor, project } = ui.ask, told = ui.ask.told = reply?.trim(), moved = project !== askedFor; // the other project can have another talk, which heard nothing of this yet
     if (!told) return $("answer")?.focus();
-    const mine = over.isEdited(card) ? `\n\nI changed your draft. It reads now:\n\n# ${card.title}\n\n${card.body}` : "";
+    const mine = card && (moved || over.isEdited(card)) ? `\n\nThe draft reads now:\n\n# ${card.title}\n\n${card.body}` : "";
     if (mine) card.was = { title: card.title, body: card.body };
-    write(told + mine);
+    write((moved ? request(`${asked}\n\n${told}`, project) : told) + mine);
   },
   cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
   fileNote: async (e) => {

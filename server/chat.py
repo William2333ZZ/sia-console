@@ -41,7 +41,18 @@ def _as_word(v):
     return v if text(v) else "" if v is None else json.dumps(v, ensure_ascii=False)
 
 
-def _check_card(raw, goal_repo, places):
+def kept_here(project, places):
+    """Why nothing of a wish for this project may go to GitHub; None when it may. It stays on this computer when the project keeps its issues here, and
+    when nobody can tell: the wish names none and there is such a project, or it names one that is no place any more."""
+    its = [p["where"] for p in places if not project or p["id"] == project]
+    if None not in its and (its or not project):
+        return None
+    if project or not any(its):
+        return "it would become an issue on GitHub, and nothing about a project on this computer goes there"
+    return "it would become an issue on GitHub, and what you wrote can be about a project on this computer. Choose the project that it is for, and let SIA write it again"
+
+
+def _check_card(raw, goal_repo, places, stays):
     try:
         card = read_json(raw)
     except (ValueError, RecursionError):
@@ -67,21 +78,25 @@ def _check_card(raw, goal_repo, places):
     if len(body) > ORDER_BODY_MAX:
         return bad(f"the body is longer than {ORDER_BODY_MAX} characters")
     target, labels = KINDS[seen["kind"]]
+    if target == "goal" and stays:
+        return bad(stays)
     if target == "goal":
         return {**seen, "status": "open", "repo": goal_repo, "where": goal_repo, "labels": [*labels]} if goal_repo else bad("this home has no goal repository")
     repo = card["repo"] if text(card.get("repo")) else ""
     place = next((p for p in places if p["id"] == repo), None)
     if place is None:
         return {**bad(f"repo {repo} is not on the allowed list (allowed: {', '.join(p['id'] for p in places)})" if repo else "an Order must name its repo"), "repo": repo}
+    if stays and place["where"] is not None:
+        return {**bad(stays), "repo": repo}
     return {**seen, "status": "open", "repo": repo, "where": place["where"], "labels": [*labels, *place["labels"]]}
 
 
-def parse_reply(reply, goal_repo, places):
-    """A finished reply as the text shown to the owner and its cards."""
+def parse_reply(reply, goal_repo, places, stays=None):
+    """A finished reply as the text shown to the owner and its cards. `stays` is why no card of it may go to GitHub (kept_here)."""
     cards = []
 
     def take(block):
-        cards.append(_check_card(block[1], goal_repo, places))
+        cards.append(_check_card(block[1], goal_repo, places, stays))
         return ""
 
     words = BLOCK.sub(take, reply)
@@ -107,11 +122,13 @@ def step(card, event, **patch):
 
 
 def empty_chat():
-    return {"version": 1, "sessionId": None, "messages": []}
+    """`sessionId` is Claude's session for what may go to GitHub, and `hereSessionId` the one for what stays on this computer. Each hears nothing of the
+    other. A chat from before has only the first."""
+    return {"version": 1, "sessionId": None, "hereSessionId": None, "messages": []}
 
 
 def _is_chat(v):
-    return isinstance(v, dict) and isinstance(v.get("messages"), list) and "sessionId" in v and text_or_null(v["sessionId"]) and all(isinstance(m, dict) and text(m.get("id")) for m in v["messages"])
+    return isinstance(v, dict) and isinstance(v.get("messages"), list) and "sessionId" in v and text_or_null(v["sessionId"]) and text_or_null(v.get("hereSessionId")) and all(isinstance(m, dict) and text(m.get("id")) for m in v["messages"])
 
 
 def _recover(chat):

@@ -129,9 +129,10 @@ class Chat:
             self.turn = turn
             return True
 
-    def end(self, message, session_id):
+    def end(self, message, session):
+        """`session` is what this turn went on in, as { key of the chat: name }, or {} when Claude named none."""
         with self._lock:
-            self._set({**self._with(message), "sessionId": session_id or self._chat["sessionId"]}, done=True)
+            self._set({**self._with(message), **session}, done=True)
             self.turn = None
 
     def card(self, id):
@@ -290,6 +291,7 @@ class App:
         words = body["text"].strip() if isinstance(body, dict) and text(body.get("text")) else ""
         if not words or len(words) > TEXT_MAX:
             return say(400, {"error": f"Say something ({TEXT_MAX} characters at most)."})
+        project = body["project"] if text(body.get("project")) else ""
         events = queue.SimpleQueue()
         owner = {"id": chats.new_id("m"), "role": "owner", "at": chats.local_iso(), "text": words}
         events.put({"type": "owner", "message": owner})
@@ -300,11 +302,11 @@ class App:
                 events.put({"type": "delta", "text": piece})
 
             try:
-                message, session_id = self._reply(words, heard)
+                message, session = self._reply(words, project, heard)
             except Exception:
                 log_fault()
-                message, session_id = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, None
-            self._chat.end(message, session_id)
+                message, session_id = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, {}
+            self._chat.end(message, session)
             events.put({"type": "done", "message": message})
 
         def pieces():
@@ -318,16 +320,20 @@ class App:
             return say(409, {"error": "SIA is still writing. Send this when it has finished."})
         return Answer(200, pieces(), {"Content-Type": TYPES[".ndjson"]})
 
-    def _reply(self, words, heard):
-        """The leader's message, and the name of its talk, if it said one."""
+    def _reply(self, words, project, heard):
+        """The leader's message, and the session that it is in. What stays on this computer has one of its own, in which the leader has no planning
+        repository and no place on GitHub. In the other one it hears of no project on this computer."""
         known = self._known()
-        repo = known.goal_repo
+        stays = chats.kept_here(project, known.places)
+        repo, session = (None, "hereSessionId") if stays else (known.goal_repo, "sessionId")
+        places = [p for p in known.places if (p["where"] is None) == bool(stays)]
+        named = None if stays else [p["id"] for p in known.home["places"] if p["where"] is not None]
         goal, issues = self._both(lambda: {"text": fetch_goal(repo, self._env)}, lambda: {"list": fetch_open_issues(repo, self._env)}) if repo else (None, None)
-        args = leader_args(prompt=turn_prompt(at=chats.local_iso(), goal_repo=repo, goal=goal, issues=issues, status=self._status(), words=words), system=system_prompt(repo, known.places),
-                           session_id=self._chat.now["sessionId"], model=self._options["model"], read_dirs=self._options["readDirs"])
+        args = leader_args(prompt=turn_prompt(at=chats.local_iso(), goal_repo=repo, goal=goal, issues=issues, status=self._status(named), words=words), system=system_prompt(repo, places),
+                           session_id=self._chat.now.get(session), model=self._options["model"], read_dirs=self._options["readDirs"])
         said = run_leader(args, cwd=self._leader_dir, env=self._env, seconds=TURN_SECONDS, heard=heard)
-        shown, cards = chats.parse_reply(said["text"], repo, known.places)
-        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, said["session_id"]
+        shown, cards = chats.parse_reply(said["text"], repo, known.places, stays)
+        return {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": shown, "proposals": [{"id": chats.new_id("p"), **card} for card in cards], **({"error": said["error"]} if said["error"] else {})}, {session: said["session_id"]} if said["session_id"] else {}
 
     @staticmethod
     def _both(*reads):
@@ -347,9 +353,9 @@ class App:
             t.join()
         return got
 
-    def _status(self):
+    def _status(self, named):
         try:
-            return {"text": status_text(read_file(self._options["liveJson"]), time.time())}
+            return {"text": status_text(read_file(self._options["liveJson"]), time.time(), named)}
         except FileNotFoundError:
             return {"error": f"no {self._options['liveJson']}"}
         except UNREADABLE as e:

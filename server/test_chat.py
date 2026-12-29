@@ -82,7 +82,7 @@ class Kept(InFolder):
         self.file = os.path.join(self.folder, "a", "state", "chat.json")
 
     def test_no_chat_yet_is_an_empty_one_without_a_session(self):
-        self.assertEqual(load_chat(self.file), {"version": 1, "sessionId": None, "messages": []})
+        self.assertEqual(load_chat(self.file), {"version": 1, "sessionId": None, "hereSessionId": None, "messages": []})
         self.assertFalse(has_messages(self.file))
 
     def test_a_chat_loads_as_it_was_saved_and_only_its_owner_can_read_it_or_its_folder_and_nothing_else_is_left_there(self):

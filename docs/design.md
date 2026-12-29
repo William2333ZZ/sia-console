@@ -1183,14 +1183,23 @@ can always be sent instead. A reply comes to the wish that it was asked for, and
 repository with `POST /api/proposals/<id>/file`. A draft that was not sent is offered again when the page is opened again.
 
 One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
-CLAUDE.md. It resumes the same session. The server builds the context of a turn: the goal and the open issues if there is
+CLAUDE.md. The server builds the context of a turn: the goal and the open issues if there is
 a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `server/chat.py` parses it
 and refuses a place the home does not name. A turn is stopped after 10 minutes.
+
+**What a person says of a project on this computer does not reach GitHub.** The page sends with each wish the `project` that it is for. When that one
+keeps its issues here (`where` is null in the home's places), and when no project is named and the home has such a one, the wish stays here
+(`kept_here` in `server/chat.py`). In such a turn the leader has no goal repository and no place on GitHub, and a note, a goal or an order for GitHub
+that it writes all the same cannot be used. In every other turn it hears of no project on this computer: its places and the summary leave those out.
+
+Each kind has its own Claude session, which its turns resume: `hereSessionId` for what stays here, and `sessionId` for the rest. A `chat.json` from
+before has only the second. When the person chooses another project before they answer, the leader gets the whole wish again, because its other
+session never heard it.
 
 The talk is in `chat.json`, which is written after each change. When the disk does not take it, a message is refused and no turn begins. A
 reply, and what became of a card, is there by then: the page gets it, and it is written with the next change.
 
-If Claude Code lost the session, remove `sessionId` from the home's `chat.json`.
+If Claude Code lost a session, remove `sessionId` and `hereSessionId` from the home's `chat.json`.
 
 ## A read-only page for others
 

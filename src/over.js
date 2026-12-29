@@ -67,7 +67,7 @@ function leader(ui) {
 }
 const mineInstead = button("Use My Own Words Instead", "askOwn", { kind: "plain small" });
 /** What the draft of the leader is, where it is no issue for a project but a note for the home's own planning. */
-const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)}.</small>${mineInstead}</div></section>`;
+const noteCard = (c) => `<section class="reading" data-key="note"><h3>${inline(c.title)}</h3><div class="text">${md(c.body)}</div><div class="send">${button("File It", "fileNote", { kind: "solid" })}<small>It becomes an issue of ${esc(c.where)} on GitHub.</small>${mineInstead}</div></section>`;
 
 export function ask(s, ui) {
   const a = ui.ask, note = a.own ? null : a.note, p = project(s, a.project), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
@@ -85,7 +85,7 @@ export function ask(s, ui) {
     ${leader(ui)}${back}${note ? noteCard(note) : reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${NOW[like.state]}.</p>` : ""}
     ${starts || note ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
-  note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)}.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
+  note ? "" : `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)} on GitHub.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 
 /** What fits the typed words, in groups. The `id` of a hit says what it does, so that the one that was chosen stays chosen while the list changes. */

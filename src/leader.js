@@ -42,11 +42,12 @@ export function createLeader({ ask, later, changed, busy = false }) {
     set({ earlier: mine ? state.earlier : openIn(last).find((c) => c.kind === "order") ?? null });
   }
 
-  async function write(text) {
+  /** `project` is the one that the wish is for, "" while nobody said that: by it the server keeps what is about a folder away from GitHub. */
+  async function write(text, project) {
     if (state.busy) return;
     mine = true;
     set({ busy: true, raw: "", said: null, cards: [] });
-    const res = await ask("/api/chat", { body: { text } }).catch(() => null);
+    const res = await ask("/api/chat", { body: { text, project } }).catch(() => null);
     if (!res?.ok) return set({ busy: false, said: { text: "", error: res ? (await res.json().catch(() => null))?.error ?? `The page’s server answers ${res.status}.` : NO_SERVER } });
     try {
       const reader = res.body.getReader(), decoder = new TextDecoder();
