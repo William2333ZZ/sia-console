@@ -42,12 +42,12 @@ async function boot({ config = LOCAL, sia = {}, gh = {}, files = FILES, waitMs }
     const r = await request(s.port, { method: "POST", path: `/api/${path}`, body, headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" } });
     return { status: r.status, ...r.json() };
   };
-  const calls = () => (existsSync(join(BIN, "sia-calls.jsonl")) ? readFileSync(join(BIN, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(2)) : []);
+  const said = () => (existsSync(join(BIN, "sia-calls.jsonl")) ? readFileSync(join(BIN, "sia-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []), calls = () => said().map((c) => c.argv.slice(2));
   const ran = () => calls().filter((a) => !["inbox", "status"].includes(a[0]) && a.at(-1) !== "--help");
   const state = (more) => stateOn(s.port, more);
   const one = async (n) => (await state()).issues.find((i) => i.n === n);
   const click = async (move, n, more = {}) => post(`order/${move}`, { order: `#${n}`, digest: (await one(n)).digest, ...more });
-  return { ...s, post, desk: state, calls, ran, one, click, script };
+  return { ...s, post, desk: state, said, calls, ran, one, click, script };
 }
 
 test("each move runs its one command, and the next state shows it", async () => {
@@ -201,13 +201,15 @@ test("an older SIA approves, but knows no note: it is refused, so that no words 
 });
 
 test("moves that come at once are carried out one after the other, and one that fails does not hold up the next", async () => {
-  const s = await boot({ sia: { delayMs: { order: 60 }, refuse: { approve: "no" } } });
+  const s = await boot({ sia: { delayMs: { order: 60 } } });
   const digest = async (n) => (await s.one(n)).digest;
-  const [two, three] = [await digest(2), await digest(3)];
-  const answers = await Promise.all([s.post("order/first", { order: "#3", digest: three }), s.post("order/drop", { order: "#9", digest: two }), s.post("order/hold", { order: "#2", digest: two }), s.post("order/drop", { order: "#3", digest: three })]);
+  const [two, three, four] = [await digest(2), await digest(3), await digest(4)];
+  const answers = await Promise.all([s.post("order/first", { order: "#3", digest: three }), s.post("order/drop", { order: "#9", digest: two }), s.post("order/hold", { order: "#2", digest: two }), s.post("order/drop", { order: "#4", digest: four })]);
   assert.deepEqual(answers.map((r) => r.status), [200, 409, 200, 200]);
-  assert.deepEqual(s.ran().map((a) => a[1]), ["first", "hold", "drop"]);
-  assert.deepEqual([(await s.one(2)).state, (await s.one(3)).state], ["suggested", "dropped"]);
+  const began = s.said().filter((c) => c.argv[2] === "order" && c.argv.at(-1) !== "--help");
+  assert.deepEqual(began.map((c) => c.argv[3]).sort(), ["drop", "first", "hold"]);
+  assert.ok(began.every((c, k) => !k || c.at - began[k - 1].at >= 60), `each takes 60 ms, and they came at ${began.map((c) => c.at - began[0].at)}`);
+  assert.deepEqual([(await s.one(2)).state, (await s.one(4)).state], ["suggested", "dropped"]);
 });
 
 test("a page gets only the parts that are not what it has, and a page from before this server is told to load again", async () => {
