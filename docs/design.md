@@ -1041,6 +1041,8 @@ null | {
   since, nothing is saved and the page shows that one. Without `holds` the page shows the line to type, and "Look Again".
 - With `found` the field for the command has that one, and SIA's sentence on how to write one is left out. The command is not the person's own until
   they change it, so it does not outlive the sheet.
+- **Without `found` the first question is whether there are tests at all.** It stands at `asks` with `needs: "tests"`, which is the page's own word. "It
+  Has No Tests Yet" goes on at once. "It Has Tests" leads to the field, and only there stands SIA's sentence on what the command needs.
 - **A command that SIA found is not lost by "It Has No Tests Yet".** "Give It a Command" in the plan has it in the field again. "Give It a Command…" on
   the page of a project without tests, and in its sheet, asks SIA first and has what SIA finds there by then. SIA's answer without `found` gives
   an empty field.

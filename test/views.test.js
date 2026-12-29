@@ -9,7 +9,7 @@ import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain } from "../src/parts.js";
 import { sawOf } from "../src/work.js";
-import { another, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
+import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
@@ -187,7 +187,7 @@ test("while SIA looks the sheet says so, and what the computer may ask", () => {
 });
 
 test("one question at a time, with SIA's own sentence above the field", () => {
-  const asks = (needs, says = `SIA asks for the ${needs}.`, c = FOLDER) => connectAt(heard(c, SAID({ needs, says })));
+  const asks = (needs, says = `SIA asks for the ${needs}.`, c = FOLDER) => connectAt(answered(heard(c, SAID({ needs, says })), needs));
   assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests It Has No Tests Yet Choose Another Continue$/);
   assert.match(asks("check").html, /<p id="connectsays">SIA asks for the check\.<\/p>.*aria-describedby="connectsays".*placeholder="npm ci &amp;&amp; npm test"/s, "what the command is for is read with its field");
   assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Choose Another Continue$/);
@@ -208,7 +208,7 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   assert.match(asks("commit").says, /SIA asks for the commit\. Choose Another Look Again$/, "a SIA that gives no line");
   const same = asks("same");
   assert.match(same.says, /SIA asks for the same\. It Is the Same Project It Is Another Project Then it needs a name of its own\. Choose Another$/);
-  assert.deepEqual([same.solid, connectAt(another(heard(FOLDER, SAID({ needs: "same", says: "Same?" })))).says.includes("Another name for this project")], [[], true]);
+  assert.deepEqual([same.solid, connectAt(answered(heard(FOLDER, SAID({ needs: "same", says: "Same?" })), "name")).says.includes("Another name for this project")], [[], true]);
 });
 
 const HOLDS = { files: 34, bytes: 1_234_567, out: [{ path: "node_modules/", why: "made" }, { path: ".env", why: "secret" }, { path: "key.pem", why: "secret" }, { path: "film.mov", why: "large" }], more: 0 };
@@ -226,6 +226,14 @@ test("a folder without a first version: what goes in, what stays out and why, wh
   assert.match(of({ out: [{ path: "x.bin", why: "odd" }] }).says, /What Stays Out x\.bin SIA saves/, "a reason of a later SIA");
   const going = of({}, "saves");
   assert.deepEqual([going.off, /Choose Another|Look Again/.test(going.says), going.says.includes("SIA saves the first version of My App…")], [["Saving…"], false, true]);
+});
+
+test("where SIA found no command, whether there are tests is a question with two answers of one rank, and what a command needs belongs to the second", () => {
+  const c = heard(FOLDER, SAID({ needs: "check", says: "It runs in a sandbox.", found: null })), { says, html, solid } = connectAt(c), field = connectAt(answered(c, "check"));
+  assert.match(says, /\/My App Does your project have tests\? Tests are small programs that check whether your project still works\. .* It Has No Tests Yet Or none that you know of\. .* later\. It Has Tests You write the command that runs them, such as npm test\. Choose Another$/);
+  assert.deepEqual([[...html.matchAll(/class="choice([^"]*)" data-do="(\w+)"/g)].map((m) => m.slice(1)), solid, /sandbox|<input/.test(html)], [[[" no", "connectNoTests"], [" no", "connectHasTests"]], [], false]);
+  assert.match(field.says, /\/My App It runs in a sandbox\. The command that runs its tests It Has No Tests Yet Choose Another Continue$/);
+  assert.deepEqual([next(c), next({ ...answered(c, "check"), gave: { ...c.gave, check: "make" } }).gave.check], [begin(), "make"], "the question itself is nothing of the person's");
 });
 
 test("the command that SIA found stands in the field with where it was, and it is the person's once they changed it", () => {
@@ -369,7 +377,7 @@ test("a folder that is not the one of the project says so and asks for its folde
 
 test("connecting begins anew each time, but for what the person wrote and SIA did not refuse, and while the page waits for SIA", () => {
   const c = { ...FOLDER, gave: { name: "x", check: "make", same: false } }, none = { name: "", check: "", same: false };
-  for (const kept of [{ ...begin("/home/me/typed") }, { ...c, at: "looks" }, { ...c, at: "connects" }, { ...c, at: "tries" }, heard({ ...c, gave: none }, SAID({ needs: "check" })), heard(c, SAID({ steps: WILL }))]) {
+  for (const kept of [{ ...begin("/home/me/typed") }, { ...c, at: "looks" }, { ...c, at: "connects" }, { ...c, at: "tries" }, answered(heard({ ...c, gave: none }, SAID({ needs: "check" })), "check"), heard(c, SAID({ steps: WILL }))]) {
     const typed = kept.at === "asks" ? { ...kept, gave: { ...none, check: "make" } } : kept;
     assert.equal(next(typed), typed, kept.at);
   }

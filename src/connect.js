@@ -21,17 +21,19 @@ export const given = ({ target, from, gave, keeps }) => ({ target: meant({ targe
 /** What SIA asks for where a folder is another project than the named one, has no commit, or parted from SIA's copy. Of a project that SIA works on, the question is then which folder is its own. */
 const WHICH = ["name", "commit", "same"];
 /** SIA said this: it asks for something, or refuses what it was given for that, or says why not and the person chooses again, or it has a plan. Where it
- *  found the command that tests the project, that stands in the field, and what SIA says on how to write one is not needed. */
+ *  found the command that tests the project, that stands in the field, and what SIA says on how to write one is not needed. Where it found none, the
+ *  first question is whether there are tests at all. */
 export const heard = (c, said) => {
   const at = said.needs && !(c.of && WHICH.includes(said.needs)) ? (c.gave[said.needs] ? "refuses" : "asks") : said.needs || said.says ? "choose" : "plan";
-  return { ...c, at, said, no: at === "refuses" ? c.gave[said.needs] : c.no, ...(at === "asks" && said.found && { gave: { ...c.gave, check: said.found.check }, said: { ...said, says: "" } }) };
+  const more = at !== "asks" || said.needs !== "check" ? {} : said.found ? { gave: { ...c.gave, check: said.found.check }, said: { ...said, says: "" } } : { said: { ...said, needs: "tests" } };
+  return { ...c, at, said, no: at === "refuses" ? c.gave[said.needs] : c.no, ...more };
 };
 /** SIA said nothing, and this is why. */
 export const unheard = (c, says) => heard(c, { name: "", repo: "", connected: false, steps: [], needs: "", says });
 /** From a plan, a refusal or a try to a field, with what the person wrote in it. That there are no tests is no command to go on with, so then it is the one that SIA found. */
 export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", gave: needs === "check" && c.gave.check === NO_TESTS ? { ...c.gave, check: c.said?.found?.check ?? "" } : c.gave, said: { ...c.said, needs, says: "" } });
-/** The answer "it is another project" to the question whether it is the same one. Then it needs a name of its own. */
-export const another = (c) => ({ ...c, said: { ...c.said, needs: "name" } });
+/** An answer that leads to a field: another project needs a name of its own, and one with tests the command that runs them. */
+export const answered = (c, needs) => ({ ...c, said: { ...c.said, needs } });
 /** Whether SIA works on it already, so that there is nothing to do. */
 export const isDone = ({ said }) => Boolean(said?.connected) && !said.steps.some((x) => x.change);
 /** Whether the page waits for SIA there, and what stands in it is not the person's to change. */
@@ -148,6 +150,9 @@ function first(s, c) {
 }
 const ASKS = {
   check: (s, c) => [`${asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : `${c.said.found?.check === c.gave.check ? `SIA suggests this command, going by <code>${esc(c.said.found.where)}</code>. ` : ""}${CHECK_SAYS}`)}${s.projects.find((p) => p.id === c.of)?.check === NO_TESTS ? "" : `<div class="acts">${button("It Has No Tests Yet", "connectNoTests", { kind: "plain" })}</div>`}`, goOn("Continue", !c.gave.check.trim())],
+  tests: () => [`<div class="how"><p id="connecttests">Does your project have tests?</p><p class="note">Tests are small programs that check whether your project still works. SIA runs them on each change, and a change that does not pass stays out.</p></div>
+    <div class="choices" role="group" aria-labelledby="connecttests"><button type="button" class="choice no" data-do="connectNoTests"><b>It Has No Tests Yet</b><small>Or none that you know of. ${UNTESTED} You can give SIA a command later.</small></button>
+    <button type="button" class="choice no" data-do="connectHasTests"><b>It Has Tests</b><small>You write the command that runs them, such as <code>npm test</code>.</small></button></div>`, ""],
   name: (s, c, none = !hasName(c.target)) => [asked(c, "connectName", c.gave.name, `${none ? "A" : "Another"} name for this project`, none ? "my-app" : "my-app-2"), goOn("Continue", !c.gave.name.trim())],
   same: (s, c) => [`${says(c)}${isSame(c)}`, ""],
   commit: (s, c) => c.said.holds ? first(s, c) : [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
@@ -199,11 +204,11 @@ function tries(s, ui, c) {
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];
 }
 
-/** What a screen reader hears when the sheet went on. A question is not among it, because the focus goes to its field. Neither is what went wrong: that is an
+/** What a screen reader hears when the sheet went on. A question with a field is not among it, because the focus goes there. Neither is what went wrong: that is an
  *  alert, and stands alone. */
 const TELLS = {
   looks: () => "SIA looks at your project.",
-  asks: ({ said }) => (said.holds ? "SIA can save a first version of this folder. Nothing was changed yet. Read what goes in, and what stays out." : ""),
+  asks: ({ said }) => (said.needs === "tests" ? "Does your project have tests?" : said.holds ? "SIA can save a first version of this folder. Nothing was changed yet. Read what goes in, and what stays out." : ""),
   saves: (c) => `SIA saves the first version of ${nameOf(c)}.`,
   plan: (c) => (isDone(c) ? "SIA works on this project already." : "SIA has a plan. Nothing was changed yet. Read what SIA will do."),
   connects: (c) => `SIA ${c.of ? "changes" : "connects"} ${nameOf(c)}.`,

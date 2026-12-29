@@ -12,7 +12,7 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
+import { answered, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
 import { NO_TESTS, onboard } from "./waiting.js";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "./tell.js";
 
@@ -664,7 +664,7 @@ const DO = {
     if (!id || s.home?.chooser) connectFolder();
   }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo, "github", ui.connect.typed)), connectOther: () => connectAt(begin("", ui.connect.from, ui.connect.typed)),
   connectFrom: (e) => { const c = ui.connect, typed = { ...c.typed, [c.from]: c.target }, { from } = e.dataset; connectAt(begin(typed[from], from, typed)); }, connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS } }),
-  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
+  connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(answered(ui.connect, "name")), connectHasTests: () => connectAt(answered(ui.connect, "check")), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
   connectChange: (e) => {
     const id = e.dataset.name ?? ui.which, c = ui.connects.get(id), now = known(projectOf(id), written(c) || projectOf(id).check || "");
     if (isOpen(c)) connectOf(id, c); else if (now.gave.check === NO_TESTS) connectFind(now); else connectOf(id, rewrite(now, "check"));
