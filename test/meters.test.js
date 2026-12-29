@@ -45,10 +45,19 @@ test("the time that nobody measured stays empty, and the channel says since when
 
 test("each channel has one verdict in plain words, and only what needs the person has a sign and a colour", () => {
   const says = (more, shape, name) => { const c = channel(page(more, shape), name); return [/<b>([^<]*)<\/b> [^<]*<\/span><\/p>/.exec(c.html)[1], /k-failed/.test(c.html)]; };
-  for (const [now, word] of [[3, "At rest."], [30, "Normal."], [75, "Works hard."], [99, "At its limit."]]) assert.deepEqual(says({}, { processor: now, sia: 1 }, "Processor"), [word, false]);
+  for (const [now, word] of [[3, "At rest."], [30, "Normal."], [75, "Works hard."], [99, "At its limit."]]) assert.deepEqual(says({}, { processor: now, sia: now }, "Processor"), [word, false]);
   const memory = (level) => ({ memory: { used: 10 * 2 ** 30, size: 16 * 2 ** 30, level, all: Array(360).fill(62) } });
   assert.deepEqual([0, 1, 2].map((level) => says(memory(level), {}, "Memory")), [["Enough.", false], ["Fairly full.", false], ["Too full.", true]]);
   assert.match(channel(page({}, { processor: 78, sia: 68 }), "Processor").says, /78% of the processor in use Works hard\. It has room left\. SIA’s work 68% other programs 10%$/);
+});
+
+test("a processor that is busy with other programs says so before anything else", () => {
+  const says = (processor, sia) => channel(page({}, { processor, sia }), "Processor").says.split("in use ").pop();
+  assert.equal(says(100, 1.6), "At its limit, mostly for other programs. All work goes slower. SIA’s work 2% other programs 98%");
+  assert.match(says(70, 5), /^Works hard, mostly for other programs\. It has room left\./);
+  assert.match(says(98, 50), /^At its limit\. All work goes slower\. SIA’s work 50% other programs 48%$/, "of two about equal ones it names none");
+  assert.match(says(100, () => null), /^At its limit\. All work goes slower\.$/, "where nobody knows SIA’s part, nothing is said of it");
+  assert.match(says(20, 1), /^Normal\./, "whose it is matters only where it is much");
 });
 
 test("of the disk only how much is free is said, and below 10 GB what that means", () => {
@@ -72,9 +81,18 @@ test("a bar of the tokens is the mean a second of half a minute, on an axis that
   const { html, heard } = channel(page({}, { tokens: (k) => (k <= 180 ? 2000 : 4000) }), "Tokens");
   const heights = [...new Set([...html.matchAll(/100V([\d.]+)h/g)].map((m) => 100 - Number(m[1])))];
   assert.match(html, /<small>400<\/small>/);
-  assert.deepEqual(heights, [50, 100]);
+  assert.deepEqual(heights, [50, 100, 66.7], "of the newest half minute 20 seconds are known, and its bar still grows");
   assert.match(heard, /^Tokens that SIA wrote a second in the last hour\. At most 400 at \d+:\d\d\. 324 thousand written/);
   assert.match(channel(page({}, { tokens: 10 }), "Tokens").html, /<small>200<\/small>/, "a quiet hour does not look like a busy one");
+});
+
+test("the axis of the tokens stays while answers come and go: a long one at the edge of its half minute makes no higher bar for a moment", () => {
+  const START = Math.floor(min(0) / 3e4) * 3e4, wrote = [506, 243, 1562, 859, 0, 0, 5100, 0, 0, 320, 0, 0]; // tokens in ten seconds, as SIA's real answers come: short ones, and a long one now and then
+  const tops = Array.from({ length: 36 }, (_, n) => {
+    const now = START + n * 1e4, all = Array.from({ length: 360 }, (_, k) => (k === 359 ? null : wrote[(((n + k) % 12) + 12) % 12])), s = { ...page({}, {}), now };
+    return /class="scale"[^>]*><small>([^<]*)/.exec(channel({ ...s, meters: { ...s.meters, value: { ...s.meters.value, at: now, tokens: { ...s.meters.value.tokens, all } } } }, "Tokens").html)[1];
+  });
+  assert.deepEqual([...new Set(tops)], ["200"]);
 });
 
 test("a moment of the hour: which stations worked then, and every value of then", () => {
@@ -82,6 +100,8 @@ test("a moment of the hour: which stations worked then, and every value of then"
   assert.match(at(45), /45 min ago Implement Title 5 90 tokens a second Processor 20%, SIA’s work 10% Memory 60%$/);
   assert.match(at(5), /5 min ago Review Title 5 90 tokens a second Processor 80%/);
   assert.match(at(55), /No station worked/);
+  assert.match(at(0), /, now Review Title 5 90 tokens a second Processor 80%/, "now is what the channels say");
+  assert.match(words(moment(page({}, { processor: 50, sia: () => null }), { at: 5 })), /Processor 50% Memory/, "what is not known is no 0");
   const none = moment(s, { at: null });
   assert.equal(words(none), "", "nothing stands over the hour until somebody asks");
   assert.match(none, /role="slider" tabindex="0"[^>]* aria-valuenow="0" aria-valuetext="\d+:\d\d, now\. Review: Title 5\. /);

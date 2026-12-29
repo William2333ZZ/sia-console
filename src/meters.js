@@ -8,17 +8,20 @@ const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN, HALF = 30 * SEC; // half a mi
 const GIB = 2 ** 30, GB = 1e9; // memory and disks are counted as the computer itself counts them
 const LITTLE = 10 * GB;
 const isKnown = (x) => x !== null;
-const mean = (xs) => { const known = xs.filter(isKnown); return known.length ? known.reduce((a, b) => a + b, 0) / known.length : null; };
+const sum = (xs) => { const known = xs.filter(isKnown); return known.length ? known.reduce((a, b) => a + b, 0) : null; };
+const mean = (xs) => { const all = sum(xs); return all === null ? null : all / xs.filter(isKnown).length; };
 /** A large number as a person says it: 940, 9,800, 406 thousand, 1.05 million. */
 const said = (n) => (n < 9950 ? (n < 1000 ? n : Math.round(n / 100) * 100).toLocaleString("en-US") : n < 999_500 ? `${Math.round(n / 1000)} thousand` : `${Number((n / 1e6).toPrecision(3))} million`);
 const giga = (n) => (n < 10 ? n.toFixed(1).replace(".0", "") : `${Math.round(n)}`);
 
-/** The hour as half minutes of the clock, the oldest first: [{ t, v }], v being the mean of what is known of it, or null. */
-function halves({ at, step }, all) {
+/** The hour as half minutes of the clock, the oldest first: [{ t, v }], v being the mean of what is known of it (or what `of` makes of that), or null. */
+function halves({ at, step }, all, of = mean) {
   const bins = new Map();
   all.forEach((v, k) => { const t = Math.floor((at - (all.length - k) * step) / HALF) * HALF; bins.get(t)?.push(v) ?? bins.set(t, [v]); });
-  return [...bins].map(([t, vs]) => ({ t, v: mean(vs) }));
+  return [...bins].map(([t, vs]) => ({ t, v: of(vs) }));
 }
+/** The tokens of each half minute, for a second of it. The one that goes on, and the one that leaves the hour, count what they have: one long answer at their edge would else make the highest bar for a moment, and the axis would jump. */
+const written = (m) => halves(m, m.tokens.all, (steps) => { const all = sum(steps); return all === null ? null : all / (HALF / SEC); });
 /** Where a time stands on the axis of the hour, from 0 to 1000. */
 const across = (s, t) => Math.max(0, Math.min(1000, ((t - (s.now - HOUR)) / HOUR) * 1000)).toFixed(1);
 /** The stretches in which something was measured, each as the points of a line. */
@@ -59,26 +62,26 @@ const dayAt = (t) => { const d = new Date(t); return [d.getFullYear(), d.getMont
 /** Today, and what is usual for a day: the mean of those before it, once there are three. */
 const dayOf = (s, { days }) => { const before = days.filter((d) => d.day !== dayAt(s.now)); return { today: days.find((d) => d.day === dayAt(s.now))?.written ?? 0, usual: before.length < 3 ? null : mean(before.map((d) => d.written)) }; };
 function tokens(s, m) {
-  const { now, all, hour, late } = m.tokens, points = halves(m, all).map(({ t, v }) => ({ t, v: v === null ? null : v / (m.step / SEC) })), top = roundTop(Math.max(...points.map((p) => p.v ?? 0)), 200), { today, usual } = dayOf(s, m.tokens);
+  const { now, hour, late } = m.tokens, points = written(m), top = roundTop(Math.max(...points.map((p) => p.v ?? 0)), 200), { today, usual } = dayOf(s, m.tokens);
   const bars = points.filter((p) => p.v).map(({ t, v }) => { const x = Number(across(s, t)), y = (100 - (v / top) * 100).toFixed(1); return `M${x} 100V${y}h${Math.max(0, across(s, t + HALF) - x - 2).toFixed(1)}V100Z`; }).join("");
-  const isAtWork = working(s).length > 0 && !goesOn(s), written = `${said(hour.written)} written and ${said(hour.read)} read in this hour.`;
+  const isAtWork = working(s).length > 0 && !goesOn(s), inHour = `${said(hour.written)} written and ${said(hour.read)} read in this hour.`;
   const [word, why] = late && isAtWork ? ["Counted late.", "They are known only once a call is over. "] : !isAtWork && !now ? ["At rest.", ""] : usual ? [today > 1.5 * usual ? "A busy day." : today < usual / 2 ? "A quiet day so far." : "A usual day.", ""] : [now ? "Work goes on." : "A pause.", ""];
   const day = `Today ${said(today)} written${usual ? `, usually ${said(usual)} a day` : ""}.`;
-  return channel("Tokens", "written a second", top.toLocaleString("en-US"), drawing(`<path class="sum" d="${bars}"/>`), `Tokens that SIA wrote a second in the last hour.${most(points, (v) => `${Math.round(v)}`)} ${written}`,
-    `${late && isAtWork ? figure(said(hour.written), "tokens in this hour") : figure(now.toLocaleString("en-US"), `token${now === 1 ? "" : "s"} a second`)}${verdict(word, `${why}${written} ${day}`)}`);
+  return channel("Tokens", "written a second", top.toLocaleString("en-US"), drawing(`<path class="sum" d="${bars}"/>`), `Tokens that SIA wrote a second in the last hour.${most(points, (v) => `${Math.round(v)}`)} ${inHour}`,
+    `${late && isAtWork ? figure(said(hour.written), "tokens in this hour") : figure(now.toLocaleString("en-US"), `token${now === 1 ? "" : "s"} a second`)}${verdict(word, `${why}${inHour} ${day}`)}`);
 }
 
 const percent = (v) => `${Math.round(v)}%`;
-const NOW_STEPS = 3; // the value of now is that of the last half minute, as with the tokens
-const lately = (all) => mean(all.slice(-NOW_STEPS));
+const lately = ({ step }, all) => mean(all.slice(-HALF / step)); // the value of now is that of the last half minute, as with the tokens
 const unknown = figure("Not known", "at this moment");
 function processor(s, m) {
-  const { all, sia } = m.processor, points = halves(m, all), own = halves(m, sia), now = lately(all), mine = lately(sia), since = begins(s, m, all);
+  const { all, sia } = m.processor, points = halves(m, all), own = halves(m, sia), now = lately(m, all), mine = lately(m, sia), since = begins(s, m, all);
   const [word, why] = now >= 95 ? ["At its limit.", "All work goes slower."] : now >= 60 ? ["Works hard.", "It has room left."] : now >= 10 ? ["Normal.", "It has room."] : ["At rest.", "It has room."];
+  const whose = now >= 60 && mine !== null && now - mine > 2 * mine ? `${word.replace(".", "")}, mostly for other programs.` : word; // else one takes it for SIA's work, which is what this page is about
   const parts = mine === null ? "" : `<p class="tones"><span><i class="tone mine"></i>SIA’s work ${percent(mine)}</span><span><i class="tone others"></i>other programs ${Math.max(0, Math.round(now) - Math.round(mine))}%</span></p>`;
   const whole = stretches(s, points, 100), part = stretches(s, own, 100);
   return channel("Processor", "in use", "100%", `${drawing(`${filled("others", whole)}${filled("mine", part)}${line("whole", whole)}`)}${since.gap}`, `How much of the processor was in use in the last hour.${since.says}${most(points, percent)}${most(own, percent, "SIA’s work took at")}`,
-    now === null ? unknown : `${figure(percent(now), "of the processor in use")}${verdict(word, why)}${parts}`);
+    now === null ? unknown : `${figure(percent(now), "of the processor in use")}${verdict(whose, why)}${parts}`);
 }
 const LEVELS = [["Enough.", "There is room for more."], ["Fairly full.", "The computer makes room by itself."], ["Too full.", "Work gets slow and can stop. Close what you do not need."]];
 function memory(s, m, disk) {
@@ -122,8 +125,8 @@ export function week(s) {
 export function moment(s, ui) {
   const ago = ui.at ?? 0, t = s.now - ago * MIN, x = 100 - (ago / 60) * 100, m = s.meters?.value;
   const at = linesOf(s).flatMap((l) => waysOf(s, l).flatMap((way) => way.visits.filter((v) => v.step !== null && !v.wait && v.from <= t && (v.to ?? Infinity) > t).map((v) => ({ way, name: l.steps[v.step].name, where: place(v.step, l.steps.length) }))));
-  const then = (all) => (all ? halves(m, all).findLast((p) => p.t <= t)?.v ?? null : null), wrote = m && then(m.tokens.all), all = m && then(m.processor?.all), own = m && then(m.processor?.sia), full = m && then(m.memory?.all);
-  const facts = [wrote !== null && wrote !== undefined && `${Math.round(wrote / (m.step / SEC))} tokens a second`, typeof all === "number" && `Processor ${percent(all)}, SIA’s work ${percent(own ?? 0)}`, typeof full === "number" && `Memory ${percent(full)}`].filter(Boolean);
+  const then = (points) => points.findLast((p) => p.t <= t)?.v ?? null, share = (all) => (!all ? null : ago ? then(halves(m, all)) : lately(m, all)), wrote = !m ? null : ago ? then(written(m)) : m.tokens.now, /* now is what the channel says, and not a half minute that has just begun */ all = share(m?.processor?.all), own = share(m?.processor?.sia), full = share(m?.memory?.all);
+  const facts = [wrote !== null && `${Math.round(wrote)} tokens a second`, all !== null && `Processor ${percent(all)}${own === null ? "" : `, SIA’s work ${percent(own)}`}`, full !== null && `Memory ${percent(full)}`].filter(Boolean);
   const when = ago ? `${clock(t)}, ${ago} min ago` : `${clock(t)}, now`, says = [when, ...(at.length ? at.map((v) => `${v.name}: ${v.way.title ?? "Without a title"}`) : ["No station worked"]), ...facts].join(". ");
   return `<div class="scrub" role="slider" tabindex="0" data-scrub aria-label="A moment of the last hour" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="${-ago}" aria-valuetext="${esc(says)}"></div>
     ${ui.at === null || ui.at === undefined ? "" : `<i class="cross" style="left:${x.toFixed(2)}%"></i><div class="then ${x > 50 ? "before" : ""}" style="${x > 50 ? `right:${(100 - x).toFixed(2)}%` : `left:${x.toFixed(2)}%`}" aria-hidden="true"><h3>${when}</h3>${at.length ? `<ul>${at.map((v) => `<li ${v.where}><b>${esc(v.name)}</b> ${inline(v.way.title ?? "Without a title")}</li>`).join("")}</ul>` : "<p>No station worked</p>"}${facts.map((f) => `<p>${f}</p>`).join("")}</div>`}`;
