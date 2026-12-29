@@ -166,7 +166,8 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "agencies": ["my-app"],             // who is on it now; empty: only an older Run was
     "delivers": "copy",                 // copy (into SIA's copy of a folder on this computer) | merge (a pull request,
                                         // merged) | pr (a pull request, left to a person) | version (SIA's own)
-    "copies": false,                    // some of its agencies are such folders and others are not: "delivers" is about the others
+    "copies": false,                    // some of its agencies are such folders and others are not: "delivers" is about the others.
+                                        // The page of the Line then says both, and an issue what is so for its project
     "picks": false,                     // SIA picks its next work itself and writes the Orders (its own Line only)
     "keeper_approves": false,           // the keeper may approve its Orders for the person (SIA's own Line only)
     "kernel_approves": false,           // the Kernel may approve some of the Orders that SIA picked (its own Line only)

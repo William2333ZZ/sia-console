@@ -76,7 +76,7 @@ export const NO_DELIVERY = {
   already: { run: "The same change was already in place, so there was nothing to deliver.", home: "SIA did the work, but the same change was already in place, so there was nothing to deliver." },
 };
 /** How the work reaches the person, by the data's `delivers`. */
-const DELIVER_DOES = {
+export const DELIVER_DOES = {
   copy: "Merges it into SIA's copy of the project. Your own folder stays as it is until you bring the change in.",
   merge: "Opens a pull request on GitHub and merges it.",
   pr: "Opens a pull request on GitHub and leaves the merge to you.",

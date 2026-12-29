@@ -1,5 +1,6 @@
 // What an issue is, what a page asks of the state that src/desk.js makes, and what a move makes of that state. Pure functions.
 // null is "not known"; [] and "" are "none". docs/design.md has the shape of the state and the life of a move.
+import { DELIVER_DOES } from "./model.js";
 import { NO_TESTS } from "./waiting.js";
 
 export const STATE_WORDS = { suggested: "Suggested", queued: "Up next", working: "In work", needs: "Needs you", done: "Done", dropped: "Dropped" };
@@ -54,7 +55,11 @@ export const startOf = (text, n) => { const start = upTo(n, text); return start 
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${startOf(i.title, 40)}”`;
 
-export const stepsOf = (s, i) => s.lines.find((l) => l.id === i.line)?.steps ?? [];
+/** The stations that an issue goes over. A Line can have projects on GitHub and folders on this computer, so what Deliver does with an issue goes by its project. */
+export const stepsOf = (s, i) => {
+  const steps = s.lines.find((l) => l.id === i.line)?.steps ?? [];
+  return s.projects.find((p) => p.id === i.project)?.merges === "copy" ? steps.map((x) => (x.id === "land" ? { ...x, does: DELIVER_DOES.copy } : x)) : steps;
+};
 
 function stepState(i, k) {
   if (i.state === "done" || (i.step !== null && k < i.step)) return "done";
