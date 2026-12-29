@@ -200,7 +200,8 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const { stands } = issue;
   const run = runs.get(issue.run?.id) ?? null;
   const [state, unsure] = stateOf(issue, run, item);
-  const line = lines.all.find((l) => l.id === (run ? lines.forRun(run) : issue.run ? NO_LINE : lines.forProject(project)));
+  const begins = !issue.run || (run?.state === "running" && run.agency === ""); // the first seconds of a Run: its records do not say yet whose work it is
+  const line = lines.all.find((l) => l.id === (begins ? lines.forProject(project) : run ? lines.forRun(run) : NO_LINE));
 
   const mine = issue.order ? [...runs.values()].filter((r) => r.order === issue.order && !r.picking).sort((a, b) => a.startMs - b.startMs) : [run];
   const tries = facts && issue.order ? Object.values(facts.whose).filter((order) => order === issue.order).length : null;

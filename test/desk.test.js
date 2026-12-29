@@ -565,6 +565,13 @@ test("what is usual comes from the last 20 times, and what came back is measured
   assert.deepEqual(usual(upTo(5).map(repaired)), { line: 40, usual: 23, long: 25, again: { usual: 3, long: 5 } });
 });
 
+test("a Run that just started is on the Line of its project, before its records say whose work it is", () => {
+  const begun = (state) => stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(1, "#5", state, [], { agency: "" })] }) });
+  const s = begun("running");
+  assert.deepEqual([pick(by(s, "#5"), "state", "line", "step"), s.lines.some((l) => l.id === "unknown")], [{ state: "working", line: "default", step: 0 }, false]);
+  assert.equal(by(begun("abandoned"), "#5").line, "unknown", "one that ended like that never was on a Line");
+});
+
 test("every issue has a Line that is in the state, also where its own is not known", () => {
   const s = stateOf({ issues: [issue(1), closed(2)], live: liveOf({ lines: null, runs: [run(2, "#2", "succeeded", ["implement 9:00 9:10"])] }) });
   assert.deepEqual([s.issues.map((i) => [i.line, i.step]), s.lines.map((l) => [l.id, l.steps])], [[["unknown", 0], ["unknown", 0]], [["unknown", []]]]);
