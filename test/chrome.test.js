@@ -1,9 +1,11 @@
 // The tool that gives the tests their browser. A Chrome that hangs at its start must not become a test that hangs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CHROME } from "./chrome.js";
+import { CHROME, silently } from "./chrome.js";
+import { PYTHON } from "./python.js";
 import { tempDir } from "./start.js";
 
 test("a Chrome that hangs at its start is ended with its child, and the next one is taken", { skip: !CHROME && "there is no Chrome here" }, async () => {
@@ -17,4 +19,13 @@ test("a Chrome that hangs at its start is ended with its child, and the next one
   await browser.close();
   const child = Number(await readFile(`${program}.child`, "utf8"));
   assert.throws(() => process.kill(child, 0), { code: "ESRCH" });
+});
+
+test("macOS does not hear of it when the tests' Chrome crashes, so it shows no window", { skip: process.platform !== "darwin" && "that window is one of macOS" }, () => {
+  // A port of its own stands for the system's, which is not there when SIA runs the tests
+  const task = "import ctypes, subprocess, sys\nlib = ctypes.CDLL(None)\ntask = ctypes.c_uint.in_dll(lib, 'mach_task_self_')\n";
+  const hears = `${task}n = ctypes.c_uint(32)\nfour = [(ctypes.c_uint * 32)() for _ in range(4)]\nlib.task_get_exception_ports(task, 1 << 13, four[0], ctypes.byref(n), *four[1:])\nprint(any(four[1][:n.value]))`;
+  const withPort = `${task}port = ctypes.c_uint()\nassert not lib.mach_port_allocate(task, 1, ctypes.byref(port))\nassert not lib.mach_port_insert_right(task, port, port, 20)\nassert not lib.task_set_exception_ports(task, 1 << 13, port, 1, 0)\nsubprocess.run(sys.argv[1:], check=True)`;
+  const heard = (...before) => execFileSync(PYTHON, ["-I", "-S", "-c", withPort, ...before, "-I", "-S", "-c", hears], { encoding: "utf8" }).trim();
+  assert.deepEqual([heard(PYTHON), heard(...silently(PYTHON))], ["True", "False"]);
 });
