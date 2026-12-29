@@ -115,6 +115,32 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual([created(p), p.faults], [[], []]);
   });
 
+  await it("the page of a wish becomes that of its issue, also for a tab that is loaded again", async () => {
+    const p = await begin({ hash: "#/p/shop", size: [900, 300] });
+    await p.key("n");
+    await p.isFor("shop");
+    await p.type("A bill on one page");
+    await p.sees("What SIA Gets");
+    await p.click("[data-do=askSend]");
+    await p.closed();
+    await p.click(`main a[href^="#/i/ask"]`);
+    await p.sees("you asked for it");
+    await p.ran("approve 7");
+    await p.evaluate("scrollTo(0, 60)");
+    p.tell.issues([issue(2), issue(7, { title: "A bill on one page", labels: ["project:shop"] })]);
+    await p.sees("Text 7");
+    await p.evaluate(`location.hash = "#/"`);
+    await p.until("scrollY === 0");
+    await p.evaluate("history.back()");
+    await p.sees("Text 7");
+    assert.equal(await p.evaluate("scrollY"), 60, "where they were on it");
+    await p.evaluate("{ window.old = true; location.reload(); }");
+    await p.until(`!window.old && document.body.innerText.includes("Text 7")`);
+    await p.evaluate("history.back()");
+    await p.until(`document.querySelector("h1")?.innerText === "shop"`);
+    assert.deepEqual(p.faults, []);
+  });
+
   await it("what SIA wrote on an earlier visit goes to the project that it was for, on whichever page it is opened", async () => {
     const reply = card({ repo: "garden", title: "Tomatoes by the wall", body: "Three of them." });
     const p = await begin({ config: ON_GITHUB, issues: [], gh: { repos: { "ann/orders": {} } }, claude: { sessionId: SESSION, reply }, hash: "#/p/garden" });
@@ -141,6 +167,10 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("It becomes an issue of ann/orders on GitHub.");
     await p.type("Plant tomatoes");
     await p.click("text=Let SIA Write It");
+    await p.sees("Where should they stand?");
+    await p.evaluate("{ window.old = true; location.reload(); }");
+    await p.until(`!window.old && document.querySelector("h1")?.innerText === "shop"`);
+    await p.key("n");
     await p.sees("Where should they stand?");
     await tells("By the wall");
     await p.until(`document.querySelector("#answer")?.value === ""`);

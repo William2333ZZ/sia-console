@@ -142,10 +142,10 @@ function go(hash, { instead = false } = {}) {
   if (where() === hash) return draw();
   fresh = true;
   if (!instead) return void (location.hash = hash);
-  history.replaceState(history.state, "", hash);
-  trail[trail.length - 1] = hash;
+  rename(hash);
   draw();
 }
+const rename = (hash) => { history.replaceState(history.state, "", hash); trail[trail.length - 1] = hash; };
 // The history of the browser and the trail differ after a link that leads back. So each entry knows what stands before it, and only then the browser goes back.
 const back = () => { const to = document.querySelector("[data-do=back0]")?.dataset.go; if (!to) return; if (history.state?.before === to) history.back(); else go(to); };
 addEventListener("hashchange", theirs(() => { takeKey(); const h = where(); if (trail.at(-2) === h) { trail.pop(); fresh = false; } else { history.replaceState({ before: trail.at(-1) }, ""); trail.push(h); } popShut(); draw(); }));
@@ -225,8 +225,9 @@ function draw() {
   // Why it did not start is of no use once it runs, or once a later try, of the person or of the system, was refused for another reason.
   const { running, refused } = s.settings;
   if (ui.start && ui.start !== STARTS && (running || (refused && refused !== ui.refusedThen && !ui.start.includes(refused)))) ui.start = null;
-  const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
-  if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
+  const moved = where() !== drawn, r = ui.route = route(where()), behind = trail.at(-2), key = r.view !== "i" || find(s, r.a) ? null : made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key;
+  if (key) { r.a = key; spots.set(link({ key }), spots.get(where())); rename(link({ key })); } // a page that is loaded again knows only this name
+  const hash = where();
   if (moved) ui.wrong = ui.brought = ui.saves = null;
   // On a phone the notice of a decision would cover the proof of the next issue. There it stands above it in the page, until the person goes on.
   if (moved && ui.notice && ui.room === "phone") { ui.notice = ui.notice.goes ? { ...ui.notice, goes: false, inside: r.view === "i" } : null; clearTimeout(noticeTimer); tell(); if (ui.notice && !ui.notice.inside) noticeTimer = setTimeout(hush, UNDO_MS); }
@@ -553,7 +554,7 @@ function useCard(a, c) {
 function heard() {
   const { busy, said, cards: [c] } = leader.state, a = !busy && said && forms().find((f) => f.waits);
   if (!a) return;
-  a.waits = false;
+  Object.assign(a, { waits: false, said });
   if (!said.error && a.reply?.trim() === a.told) a.reply = "";
   if (c) useCard(a, c);
 }

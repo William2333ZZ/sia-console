@@ -1279,7 +1279,8 @@ with a storage of its own, so what should last is in four cookies, which every p
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (the page tells of what waits), and `sia-visit` (when this visit began to count
 as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
 then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the goals that were not saved, the wishes and the moves
-that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them.
+that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them. The last
+reply of the leader stays with its wish. The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
 
 ## The leader
 
