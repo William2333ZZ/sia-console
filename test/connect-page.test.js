@@ -179,7 +179,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
       assert.deepEqual([p.asked("project"), mine()], [[`project onboard ${FOLDER} --json --dry-run`], undefined], "nothing is saved before the click");
       await does("connectCommit");
       await p.sees("The command that runs its tests");
-      assert.deepEqual([await p.field(), p.asked("project")[1]], ["", `project first-commit ${FOLDER} --json`]);
+      assert.deepEqual([await p.field(), p.asked("project").filter((a) => a.includes("first-commit"))], ["", [`project first-commit ${FOLDER} --json`]]);
       await does("connectNoTests");
       await p.sees("as the project has no tests yet");
       assert.doesNotMatch(await p.says(), /Then it runs/);
@@ -205,6 +205,24 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
       if (config.github) assert.doesNotMatch(readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8"), /my-app|weather|My App/, "nothing about it goes to GitHub");
     });
   }
+
+  await it("what goes into the first version is what the page showed: a file that came since then is shown first, and the person can take out more and look again", async () => {
+    const p = await begin({ sia: { onboard: { holds: HOLDS } } }), saved = () => p.asked("project").filter((a) => a.startsWith("project first-commit"));
+    await p.choose();
+    await p.sees("34 files, 1.2 MB.");
+    p.does({ onboard: { holds: { ...HOLDS, files: 35 } } });
+    await p.click("[data-do=connectCommit]");
+    await p.sees("35 files, 1.2 MB.");
+    await p.sees("What goes in is not what this page showed any more. Nothing was saved; read it again.");
+    p.does({ onboard: { holds: { ...HOLDS, files: 33 } } });
+    await p.click("text=Look Again");
+    await p.sees("33 files, 1.2 MB.");
+    assert.doesNotMatch(await p.says(), /not what this page showed/);
+    assert.deepEqual(saved(), []);
+    await p.click("[data-do=connectCommit]");
+    await p.sees("The command that runs its tests");
+    assert.equal(saved().length, 1);
+  });
 
   await it("where no first version could be saved the page says why in SIA's words, and the button is there again; who does not know it is told that", async () => {
     const p = await begin({ waitMs: 2500, sia: { onboard: { holds: HOLDS, cannot: "Another program writes there now." } } });

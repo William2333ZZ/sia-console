@@ -978,7 +978,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
 | `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
-| `/api/connect/commit` | `{ target }` | `{ made, says }`, once SIA made the first commit of the folder |
+| `/api/connect/commit` | the same with `holds` | `{ made, says }`, once SIA made the first commit of the folder |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
 | `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says, tries? }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not. With `tries` nobody tested yet what is there now, and SIA tries the tests already |
@@ -992,7 +992,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 - **What the person says is a folder is never looked for on GitHub.** With `from: "folder"` only such a path will do, so `code/staged` in the field for
   a path is refused by the page, and by the server too. A path that is written for a project that SIA works on is sent with it as well.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
-  nothing is connected (409), and the page gets the new steps.
+  nothing is connected (409), and the page gets the new steps. "Save First Version" counts in the same way for the `holds` that the page showed.
 - There is one window and one look at a time. A second click on a window that is open gets 409, and a second look waits for the first. The
   commands of [the moves](#moves) do not wait for either, and nothing waits for a try. The first commit, bringing work in and taking a project
   off wait like a look, and none of them ends with the server.
@@ -1030,8 +1030,9 @@ null | {
 - `refuses` is `asks` once more: SIA said why what the person gave does not do (`no`), and the field has it still, until the sheet is closed.
   "Change the Command…" begins with the command that SIA has then. From the plan and from every
   refusal "Change the Command" and "Change the Name" lead back to `asks`.
-- For `needs: "commit"` with `holds` the page says what goes in and what stays out, and "Save First Version" goes by `saves` to the next look. SIA
-  counts anew then, so a file that came since goes in too. Without `holds` the page shows the line to type, and "Look Again".
+- For `needs: "commit"` with `holds` the page says what goes in and what stays out, and "Save First Version" goes by `saves` to the next look. With
+  "Look Again" there the person sees the list anew once they took something out. When it is another list by the click, for a file that came
+  since, nothing is saved and the page shows that one. Without `holds` the page shows the line to type, and "Look Again".
 - With `found` the field for the command has that one, and SIA's sentence on how to write one is left out. The command is not the person's own until
   they change it, so it does not outlive the sheet.
 - **A project without tests has the command `true`** (`NO_TESTS`), which "It Has No Tests Yet" gives. Nothing is tried then, and the sheet ends at

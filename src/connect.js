@@ -139,7 +139,7 @@ function first(s, c) {
     return names.length ? [`<li>${and(names)} ${OUT[why]?.[names.length === 1 ? 0 : 1] ?? ""}</li>`] : [];
   });
   return [`<p>${files || stays.length ? "SIA starts from a saved version of your project, and this folder has none yet. SIA can save the first one now." : "This folder is empty. SIA can start a new project in it, from an empty first version."}</p>
-    ${files ? `<section class="will" data-key="in"><h3>What Goes In</h3><p>${many(files, "file")}, ${size(bytes)}. The AI that works on your project reads ${all}, so take out first what it should not read.</p></section>` : ""}
+    ${files ? `<section class="will" data-key="in"><h3>What Goes In</h3><p>${many(files, "file")}, ${size(bytes)}. The AI that works on your project reads ${all}, so take out first what it should not read.</p>${going ? "" : `<div class="acts">${button("Look Again", "connectLook", { kind: "plain" })}</div>`}</section>` : ""}
     ${stays.length ? `<section class="will" data-key="out"><h3>What Stays Out</h3><ul class="dots">${stays.join("")}${more ? `<li>${more} more</li>` : ""}</ul></section>` : ""}
     <p class="note">SIA saves this version in your folder${stays.length ? ", and names what stays out in the file <code>.gitignore</code> there. It changes nothing else." : ", and changes nothing else there."}</p>${going ? waits(`SIA saves the first version of ${nameOf(c)}…`) : ""}`,
   going ? button("Saving…", "connectCommit", { kind: "solid", data: "disabled" }) : button("Save First Version", "connectCommit", { kind: "solid" })];

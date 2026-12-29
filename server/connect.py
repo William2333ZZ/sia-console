@@ -27,6 +27,7 @@ TRIED = {"passed": one_of(True, False, None), "says": text, "notes": Maybe(texts
 # `needs: "terminal"` is the console's own word: this SIA says nothing in data, so the person types the command
 TOO_OLD = {"name": "", "repo": "", "connected": False, "steps": [], "needs": "terminal", "says": "This SIA is too old to connect a project from this page.", "command": ""}
 OTHER_STEPS = "What SIA would do is not what this page showed any more. Nothing was changed; read it again."
+OTHER_FILES = "What goes in is not what this page showed any more. Nothing was saved; read it again."
 NO_REASON = "SIA cannot connect this project, and did not say why."
 NO_BRING = "This SIA is too old to bring finished work into your folder from this page. Nothing was changed."
 NO_REMOVE = "This SIA is too old to take a project off from this page. Nothing was changed."
@@ -74,7 +75,9 @@ class Connector:
                      is SIA's answer. look() changes nothing. connect() takes the `steps` that the page showed too, and connects only when SIA would
                      still do just these. With `unsure` nobody knows whether it did. `tries`: SIA can try the tests, and right after connecting it does. Not
                      so where the project has none
-      commit         saves the first version of the folder `target`, and gives { status, made, says } or { status, error }. `made`: false when it has one
+      commit         gets the same with `holds`, what the page showed of the first version of the folder `target`, and saves it only while it would hold
+                     just that. Else it gives { status, said, error }, as connect() does. It gives { status, made, says }, or { status, error }. `made`: false
+                     when the folder has one
       try_tests      tries the tests of the project `name` and gives { status, passed, says, notes } or { status, error }. `passed` is None when nobody
                      knows, and `notes` is what SIA took from the person's folder first, or why it took nothing. There is one try at a time for a
                      project, and whoever asks meanwhile gets the end of that one. { goesOn: True } says that it takes longer than `hold` seconds. Who
@@ -163,6 +166,12 @@ class Connector:
             args = first_commit(_in_full(given, self._user_home))
         except Refused as e:
             return {"status": 400, "error": str(e)}
+        now = self.look(known, given)
+        said = now.get("said")
+        if not said:
+            return now
+        if said["needs"] == "commit" and said["holds"] != given.get("holds"):
+            return {"status": 409, "said": said, "error": OTHER_FILES}
         printed, e = self._answer(known.sia, [*args, "--json"], CONNECT_SECONDS)
         said = None if e.late else _object_in(printed, MADE)
         if said is None:

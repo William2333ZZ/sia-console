@@ -211,7 +211,7 @@ const HOLDS = { files: 34, bytes: 1_234_567, out: [{ path: "node_modules/", why:
 
 test("a folder without a first version: what goes in, what stays out and why, what SIA writes there, and one button", () => {
   const of = (holds, at = "asks") => connectAt({ ...heard(FOLDER, SAID({ name: "", repo: "", needs: "commit", says: "It has no commit yet.", command: "sia project first-commit x", holds: { ...HOLDS, ...holds } })), at }), { says, solid, html } = of();
-  assert.match(says, /My App \/Users\/ann\/My App SIA starts from a saved version of your project, and this folder has none yet\. SIA can save the first one now\. What Goes In 34 files, 1\.2 MB\. The AI that works on your project reads all of them, so take out first what it should not read\. What Stays Out ?\.env and key\.pem may hold passwords or keys node_modules\/ is made anew by a tool film\.mov is very large SIA saves this version in your folder, and names what stays out in the file ?\.gitignore there\. It changes nothing else\. Choose Another Save First Version$/);
+  assert.match(says, /My App \/Users\/ann\/My App SIA starts from a saved version of your project, and this folder has none yet\. SIA can save the first one now\. What Goes In 34 files, 1\.2 MB\. The AI that works on your project reads all of them, so take out first what it should not read\. Look Again What Stays Out ?\.env and key\.pem may hold passwords or keys node_modules\/ is made anew by a tool film\.mov is very large SIA saves this version in your folder, and names what stays out in the file ?\.gitignore there\. It changes nothing else\. Choose Another Save First Version$/);
   assert.deepEqual([solid, html.includes("<input"), /\bcommit\b|terminal/i.test(says)], [["Save First Version"], false, false]);
   assert.match(html, /role="status" data-key="tells">SIA can save a first version of this folder\. Nothing was changed yet\./, "it has no field, so a screen reader would hear nothing");
   assert.match(of({ more: 3 }).says, /film\.mov is very large 3 more SIA saves/);
@@ -221,7 +221,7 @@ test("a folder without a first version: what goes in, what stays out and why, wh
   assert.match(of({ files: 0, bytes: 0, out: [] }).says, /This folder is empty\. SIA can start a new project in it, from an empty first version\. SIA saves this version/);
   assert.match(of({ out: [{ path: "x.bin", why: "odd" }] }).says, /What Stays Out x\.bin SIA saves/, "a reason of a later SIA");
   const going = of({}, "saves");
-  assert.deepEqual([going.off, going.says.includes("Choose Another"), going.says.includes("SIA saves the first version of My App…")], [["Saving…"], false, true]);
+  assert.deepEqual([going.off, /Choose Another|Look Again/.test(going.says), going.says.includes("SIA saves the first version of My App…")], [["Saving…"], false, true]);
 });
 
 test("the command that SIA found stands in the field with where it was, and it is the person's once they changed it", () => {

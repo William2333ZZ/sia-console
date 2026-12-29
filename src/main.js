@@ -729,13 +729,13 @@ async function connectLook(c, alone = false) {
   const mine = connected(of, { ...is, fresh: c.fresh || !c.of });
   if (!isDone(mine)) connectNow(mine); else if (tries) connectTry(mine); else connectAt({ ...mine, at: "connected" });
 }
-/** SIA saves the first version of a folder, and looks at it again. */
+/** SIA saves the first version of a folder when it would still hold what the page showed, and looks at the folder again. */
 async function connectCommit(c) {
   const of = { ...c, at: "saves" };
   connectAt(of);
-  const { error, unsure } = await answerTo("/api/connect/commit", { target: given(of).target });
+  const { said, error, unsure } = await answerTo("/api/connect/commit", { ...given(of), holds: of.said.holds });
   if (!isThere(of)) return;
-  if (error) connectAt(c, unsure ? `${error} Whether the first version was saved is not known.` : error); else connectLook(of);
+  if (error) connectAt(said ? saidOf(of, said) : c, unsure ? `${error} Whether the first version was saved is not known.` : error); else connectLook(of);
 }
 async function connectNow(c) {
   const of = { ...c, at: "connects" }, { name, steps } = of.said, is = of.of ? "changed" : "connected";

@@ -83,7 +83,7 @@ test("a folder without a commit comes back with the one line that makes it; a SI
 const HOLDS = { files: 34, bytes: 1_234_567, out: [{ path: ".env", why: "secret" }, { path: "node_modules/", why: "made" }], more: 0 };
 
 test("a folder without a first version comes back with what one would hold, one request saves it, and the next look asks for the command that SIA found", async () => {
-  const s = await boot(), found = { check: "npm ci && npm test", where: "package.json" }, given = { target: "~/My App" }, folder = join(s.root, "My App");
+  const s = await boot(), found = { check: "npm ci && npm test", where: "package.json" }, given = { target: "~/My App", holds: HOLDS }, folder = join(s.root, "My App");
   sia({ onboard: { holds: HOLDS, found } });
   const { said } = await s.post("look", given);
   assert.deepEqual([said.needs, said.holds, said.found], ["commit", HOLDS, null]);
@@ -95,8 +95,17 @@ test("a folder without a first version comes back with what one would hold, one 
   assert.deepEqual([(await s.post("commit", given)).made, (await s.post("commit", given)).status], [false, 200], "one that has a first version already is no trouble");
 });
 
+test("a first version is saved only as the page showed it: with a file that came in since then the page gets the new list, and nothing is saved", async () => {
+  const s = await boot(), more = { ...HOLDS, files: 35 }, saves = () => asked().filter((a) => a[0] === "first-commit").length;
+  sia({ onboard: { holds: more } });
+  const { status, said, error } = await s.post("commit", { target: FOLDER, holds: HOLDS });
+  assert.deepEqual([status, said.holds, error, saves()], [409, more, "What goes in is not what this page showed any more. Nothing was saved; read it again.", 0]);
+  assert.deepEqual([(await s.post("commit", { target: FOLDER })).status, saves()], [409, 0], "a page that does not say what it showed");
+  assert.deepEqual([(await s.post("commit", { target: FOLDER, holds: said.holds })).made, saves()], [true, 1]);
+});
+
 test("why no first version was saved is said in SIA's words, and what is not known is not called a failure", async () => {
-  const s = await boot({ more: { waitMs: 1500 } }), save = async (onboard, target = FOLDER) => { sia({ onboard: { holds: HOLDS, ...onboard } }); const { status, error, unsure } = await s.post("commit", { target }); return [status, error, unsure]; };
+  const s = await boot({ more: { waitMs: 1500 } }), save = async (onboard, target = FOLDER) => { sia({ onboard: { holds: HOLDS, ...onboard } }); const { status, error, unsure } = await s.post("commit", { target, holds: HOLDS }); return [status, error, unsure]; };
   assert.deepEqual(await save({ cannot: "Something else is at work in that folder. Do this again." }), [502, "Something else is at work in that folder. Do this again.", undefined]);
   assert.deepEqual(await save({ saves: 4000 }), [504, "SIA did not answer in time.", true]);
   const before = asked().length;
@@ -107,8 +116,8 @@ test("why no first version was saved is said in SIA's words, and what is not kno
 test("a server that ends while SIA saves the first version of a folder lets it finish", async () => {
   sia({ onboard: { holds: HOLDS, saves: 900 } });
   const s = await boot(), made = join(s.home, "kernel/state/first.json");
-  s.post("commit", { target: FOLDER }).catch(() => {});
-  await soon(() => asked().length === 1);
+  s.post("commit", { target: FOLDER, holds: HOLDS }).catch(() => {});
+  await soon(() => asked().length === 2);
   await s.close();
   await soon(() => existsSync(made));
 });
