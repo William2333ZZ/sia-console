@@ -303,6 +303,40 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual([p.tried().length, p.projects()["my-app"].folder], [1, moved], "with another folder it is still one, and nothing asks for more");
   });
 
+  await it("the command that SIA found is not lost with It Has No Tests Yet, and later on SIA looks for one again", async () => {
+    const found = (check) => ({ onboard: { found: check && { check, where: "package.json" } } }), p = await begin({ sia: found("npm test") });
+    await p.choose();
+    await p.click("[data-do=connectNoTests]");
+    await p.sees("as the project has no tests yet");
+    await p.click("text=Give It a Command");
+    assert.equal(await p.field(), "npm test");
+    await p.click("[data-do=connectNoTests]");
+    await p.sees("as the project has no tests yet");
+    await p.click("[data-do=connectNow]");
+    await p.sees("my-app is connected. It has no tests yet.");
+    p.does(found("npm run check"));
+    await p.click("dialog [data-do=connectChange]");
+    await p.until(`document.activeElement.id === "connectfield"`);
+    assert.equal(await p.field(), "npm run check", "in the sheet");
+    await p.shut();
+    await p.evaluate(`location.hash = "#/p/my-app"`);
+    await p.click("main [data-do=connectChange]");
+    assert.equal(await p.field(), "npm run check", "what it asks stays while the sheet is closed");
+    await p.again();
+    p.does(found(null));
+    await p.click("main [data-do=connectChange]");
+    await p.until(`document.activeElement.id === "connectfield"`);
+    assert.equal(await p.field(), "", "it sees no tests now");
+    await p.again();
+    p.does(found("make test"));
+    await p.click("main [data-do=connectChange]");
+    await p.until(`document.activeElement.id === "connectfield"`);
+    assert.equal(await p.field(), "make test", "on the page of the project");
+    await p.click("[data-do=connectLook]");
+    await p.sees("tests each change with make test");
+    assert.deepEqual(p.faults, []);
+  });
+
   await it("a note of SIA's keeps its lines, and each command in it is read and copied as one", async () => {
     const p = await begin({ sia: { onboard: { behind: true } } });
     await p.plan();

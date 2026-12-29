@@ -665,7 +665,10 @@ const DO = {
   }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo, "github")), connectOther: () => connectAt(begin("", ui.connect.from)),
   connectFrom: (e) => connectAt(begin("", e.dataset.from)), connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS } }),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
-  connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite(known(projectOf(id), written(c) || projectOf(id).check || ""), "check")); },
+  connectChange: (e) => {
+    const id = e.dataset.name ?? ui.which, c = ui.connects.get(id), now = known(projectOf(id), written(c) || projectOf(id).check || "");
+    if (isOpen(c)) connectOf(id, c); else if (now.gave.check === NO_TESTS) connectFind(now); else connectOf(id, rewrite(now, "check"));
+  },
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
   connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); openAsk(); },
@@ -728,6 +731,13 @@ async function connectLook(c, alone = false) {
   if (is.at !== "plan" || !said.connected || !goesOn || !(tries || isUntested(s, is))) return connectAt({ ...is, took: takes(s, is) });
   const mine = connected(of, { ...is, fresh: c.fresh || !c.of });
   if (!isDone(mine)) connectNow(mine); else if (tries) connectTry(mine); else connectAt({ ...mine, at: "connected" });
+}
+/** The field for the command of a project without tests, with the one that SIA finds there by now. */
+async function connectFind(c) {
+  const of = { ...c, at: "looks" };
+  connectOf(c.of, of);
+  const { said } = await answerTo("/api/connect/look", given(c));
+  if (isThere(of)) connectAt(rewrite({ ...c, said: { ...c.said, found: said?.found } }, "check"));
 }
 /** SIA saves the first version of a folder when it would still hold what the page showed, and looks at the folder again. */
 async function connectCommit(c) {

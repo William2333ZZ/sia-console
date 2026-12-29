@@ -28,8 +28,8 @@ export const heard = (c, said) => {
 };
 /** SIA said nothing, and this is why. */
 export const unheard = (c, says) => heard(c, { name: "", repo: "", connected: false, steps: [], needs: "", says });
-/** From a plan, a refusal or a try to a field, with what the person wrote in it. That there are no tests is no command to go on with. */
-export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", gave: needs === "check" && c.gave.check === NO_TESTS ? { ...c.gave, check: "" } : c.gave, said: { ...c.said, needs, says: "" } });
+/** From a plan, a refusal or a try to a field, with what the person wrote in it. That there are no tests is no command to go on with, so then it is the one that SIA found. */
+export const rewrite = (c, needs) => ({ ...c, keeps: false, at: "asks", gave: needs === "check" && c.gave.check === NO_TESTS ? { ...c.gave, check: c.said?.found?.check ?? "" } : c.gave, said: { ...c.said, needs, says: "" } });
 /** The answer "it is another project" to the question whether it is the same one. Then it needs a name of its own. */
 export const another = (c) => ({ ...c, said: { ...c.said, needs: "name" } });
 /** Whether SIA works on it already, so that there is nothing to do. */

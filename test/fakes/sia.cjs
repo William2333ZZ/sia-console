@@ -20,7 +20,8 @@
 // that the folder is on when it is connected, and `onboard.aside` the one that it is on now. `onboard.strange` is a folder that has nothing in common with
 // SIA's copy of the project it is named for.
 // `onboard.holds` is what the first commit of the person's folder would hold, which has none until `project first-commit <folder> --json` made it, in
-// `onboard.saves` ms or not at all because of `onboard.cannot`. `onboard.found` is the command that seems to test the project, { check, where }.
+// `onboard.saves` ms or not at all because of `onboard.cannot`. `onboard.found` is the command that seems to test the project, { check, where } or null, which SIA
+// says when it asks for one and also of a project without tests. A script without it is a SIA from before that.
 // With the command `true` a project has no tests: nothing is tried, and SIA says nothing of its tests.
 // `onboard.behind` adds the note that the two parted, `onboard.why` is a reason why it cannot be done, and `onboard.breaks` one that comes up while it is
 // done, which takes `onboard.takes` ms. `onboard.answers` is [more, exit code] to answer instead. `oldOnboard: true` is a SIA from before --json.
@@ -147,13 +148,14 @@ function onboard([target, ...options]) {
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),
     ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it, so that its page lists your git worktrees`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
   ];
-  if (options.includes("--dry-run")) return answer({ connected: !another, steps }, 0);
+  const tested = written(check) === "true" && "found" in said ? { found: said.found } : {};
+  if (options.includes("--dry-run")) return answer({ connected: !another, steps, ...tested }, 0);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, said.takes ?? 0);
   if (said.breaks) return answer({ steps, says: `Not fully connected: ${said.breaks}. What was done stays, and is not done twice when you connect it again.` }, 1);
   fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch, ...before, check, ...(apart && { queue: "own" }), ...(theirs && { folder: theirs }), ...(said.public && { public: repo }) } } }));
   if (folder && !said.behind) keep(name, "copy", { head });
   if (another || newer) found(name, check, null, "");
-  return answer({ connected: true, steps }, 0);
+  return answer({ connected: true, steps, ...tested }, 0);
 }
 /** `sia project first-commit <folder> --json`. */
 function firstCommit(folder) {

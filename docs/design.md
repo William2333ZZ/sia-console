@@ -944,10 +944,11 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
   "command": "git …",                   // the line that makes the commit. "" for all else, and when SIA gives none
   "holds": { "files": 34, "bytes": 123456, "more": 0,      // with "commit": what a first commit would hold,
              "out": [{ "path": ".env", "why": "secret" }] },   // and what stays out: secret | made | large. `more` are not named here
-  "found": { "check": "npm ci && npm test", "where": "package.json" } }   // with "check": what seems to test it, and which file says so. null: nothing
+  "found": { "check": "npm ci && npm test", "where": "package.json" } }   // with "check", and of a project without tests: what seems to test it, and which
+                                        // file says so. null: nothing
 ```
 
-An older SIA has no `holds` and no `found`. `sia project first-commit <folder> --json` makes that commit, and prints `{ "made": true, "says": "…" }`. It
+An older SIA has no `holds` and no `found`, or has `found` only with "check". `sia project first-commit <folder> --json` makes that commit, and prints `{ "made": true, "says": "…" }`. It
 ends with 0, also when there is a commit already (`made` is false then), and with 2 and the reason when SIA refuses.
 
 It ends with 0 when it is done, 1 when it failed and 2 when SIA refused. `onboard()` in `src/waiting.js` makes the arguments, and
@@ -1035,6 +1036,9 @@ null | {
   since, nothing is saved and the page shows that one. Without `holds` the page shows the line to type, and "Look Again".
 - With `found` the field for the command has that one, and SIA's sentence on how to write one is left out. The command is not the person's own until
   they change it, so it does not outlive the sheet.
+- **A command that SIA found is not lost by "It Has No Tests Yet".** "Give It a Command" in the plan has it in the field again. "Give It a Command…" on
+  the page of a project without tests, and in its sheet, asks SIA first and has what SIA finds there by then. SIA's answer without `found` gives
+  an empty field.
 - **A project without tests has the command `true`** (`NO_TESTS`), which "It Has No Tests Yet" gives. Nothing is tried then, and the sheet ends at
   `connected`.
 - When SIA asks whether it is the same project, "It Is Another Project" leads to the question for a name.
