@@ -84,6 +84,17 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
     await p.until(`!document.querySelector(".then")`);
   });
 
+  await t.test("a banner above it all makes the hour lower, and beside a column longer than the window the hour is no longer than that", async () => {
+    await fits(1920, 900);
+    p.tell.runs([...RUNS, ...waits], false);
+    await p.until(`document.querySelector(".stands").innerText.startsWith("SIA stands still.")`);
+    await p.evaluate(`document.querySelectorAll(".beside details").forEach((e) => { e.open = true; })`);
+    const { column, hour, high } = await p.evaluate(`({ column: document.querySelector(".beside").getBoundingClientRect().bottom, hour: document.querySelector(".rec").getBoundingClientRect().bottom, high: innerHeight })`);
+    assert.ok(column > high, `the column ends at ${column}`);
+    assert.ok(hour <= high, `the hour ends at ${hour}`);
+    await p.evaluate(`document.querySelectorAll(".beside details").forEach((e) => { e.open = false; })`);
+  });
+
   await t.test("a click on a part of the sentence opens the fold that it tells of, and new numbers leave that open", async () => {
     const isOpen = `document.querySelector("details[data-key=sAlsoNew]")?.open`;
     await fits(1920, 500);

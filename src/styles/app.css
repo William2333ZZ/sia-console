@@ -337,7 +337,7 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
   .beside { grid-area: 3 / 2; }
   .monitor:not(.at-rest) .wait.advised { flex-wrap: wrap; }
   .monitor:not(.at-rest) .wait .acts { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(var(--z-icon) + var(--s-md)); } /* beside the hour a row is narrow, so its answers stand below its text */
-  .rec { --nows: clamp(13rem, 26cqi, 28rem); --axis: 1.375rem; --row: clamp(1.25rem, calc((100dvh - 30rem - var(--over)) / var(--lanes)), 2rem); --right: calc(var(--nows) + var(--s-md)); grid-area: 2 / 1 / 4 / 2; position: relative; display: flex; flex-direction: column; min-height: min-content; max-height: calc(100dvh - 7.5rem); padding-top: var(--axis); }
+  .rec { --nows: clamp(13rem, 26cqi, 28rem); --axis: 1.375rem; --row: clamp(1.25rem, calc((100dvh - 22.5rem - var(--above) - var(--over)) / var(--lanes)), 2rem); --right: calc(var(--nows) + var(--s-md)); grid-area: 2 / 1 / 4 / 2; position: sticky; top: calc(var(--z-toolbar) + var(--s-sm)); align-self: start; display: flex; flex-direction: column; min-height: min-content; height: calc(100dvh - var(--above)); padding-top: var(--axis); } /* as high as the window, also beside a longer column */
   .rec > :is(.axis, .moment) { display: block; position: absolute; height: auto; inset: 0 var(--right) 0 var(--names); }
   .rec > .axis i { inset-block: 0; }
   .rec > .axis i::before { height: 100%; }

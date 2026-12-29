@@ -17,12 +17,12 @@ export function today(s, ui) {
   const needs = needsYou(s), going = working(s), lines = linesOf(s).map((l) => lineToday(s, ui, l)), busy = lines.filter((l) => l.lanes);
   const names = Math.min(12.5, Math.max(6.75, 0.75 + 0.5 * Math.max(0, ...s.lines.flatMap((l) => l.steps.map((x) => x.name.length)).filter((n) => n <= BESIDE)))); // rem: the column of the stations' names, as wide as the longest one asks
   const inTheWay = s.projects.flatMap((p) => [p.closed?.settledBy && closedCard(s, p, { short: true }), triedInVain(p) && testsCard(s, p, { short: true })]).filter(Boolean), outside = s.projects.flatMap((p) => [bringCard(s, ui, p), awaitsFolder(p) && folderCard(p)]).filter(Boolean);
-  const atRest = !going.length && needs.length > 2, cards = inTheWay.length + outside.length, told = Math.min(3, s.trouble.length) + [goesOn(s) || s.settings.paused, s.settings.held?.length, s.home?.viewOnly, s.home?.setup].filter(Boolean).length, free = room(ui, atRest, needs, cards * CARD + told * BANNER);
+  const atRest = !going.length && needs.length > 2, cards = inTheWay.length + outside.length, above = ABOVE + BANNER * (Math.min(3, s.trouble.length) + [goesOn(s) || s.settings.paused, s.settings.held?.length, s.home?.viewOnly, s.home?.setup].filter(Boolean).length), free = room(ui, atRest, needs, above + cards * CARD);
   const lost = going.filter((i) => !s.lines.some((l) => l.id === i.line)); // on no Line that the data describes
   return { title: "Today", sub: s.settings.lastVisit ? sinceThen(s, ui, needs) : "", body: `<div class="monitor ${atRest ? "at-rest" : ""}">${howItStands(s, needs, going)}
     <div class="you">${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", needs.map((i, k) => (k < free.whole ? waitRow(s, ui, i) : waitLine(s, i))), 8)}</ul>`, { kind: "waiting", act: answers(s, needs) }) : cards ? "" : calm(s, going)}${outside.join("")}
       ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite"><p>SIA works only on itself here.</p>${connectNew(s)}</div>`)}</div>
-    <div class="rec" style="--lanes:${Math.max(1, busy.reduce((n, l) => n + l.lanes, 0))};--over:${lines.reduce((n, l) => n + 1.75 + l.over, 0)}rem;--names:${names.toFixed(2)}rem">${busy.length || s.meters?.value ? `${axis(s, { hours: 1 })}<div class="moment" data-key="moment">${moment(s, ui)}</div>` : ""}
+    <div class="rec" style="--above:${above}rem;--lanes:${Math.max(1, busy.reduce((n, l) => n + l.lanes, 0))};--over:${lines.reduce((n, l) => n + 1.75 + l.over, 0)}rem;--names:${names.toFixed(2)}rem">${busy.length || s.meters?.value ? `${axis(s, { hours: 1 })}<div class="moment" data-key="moment">${moment(s, ui)}</div>` : ""}
       ${[...busy, ...lines.filter((l) => !l.lanes)].map((l) => l.html).join("")}${!s.lines.length ? `<p class="none">SIA’s data does not describe its Lines.</p>` : ""}${sec("In Work", list(lost.map((i) => workRow(s, i))))}${channels(s)}</div>
     <div class="beside">${beside(s, ui, going, free.rest)}</div></div>` };
 }
@@ -50,13 +50,13 @@ const answers = (s, needs) => {
 };
 
 // ---- How much has room beside the hour. All heights are in lines of text of the person's own size, and so only about right: what is too much, the page scrolls to.
-const HEAD = 2.2, ABOVE = 7.5, CARD = 7, BANNER = 3.5, LINE = 2.7; // rem: the title of a part; the bar, the sentence and the edges of Today; a card on what is in the way; a banner above it all; and one that waits, as a line
+const HEAD = 2.2, ABOVE = 7.5, CARD = 7, BANNER = 3.75, LINE = 2.7; // rem: the title of a part; the bar, the sentence and the edges of Today; a card on what is in the way; a banner above it all; and one that waits, as a line
 /** How high one that waits is when it says all. In the narrow column its answers stand below its text. */
 const whole = (i, atRest) => (i.advice ? 6 : 3.7) + (atRest ? 0 : 2);
 /** { whole, rest }: how many of those that wait say all and take their answer in their row, and how much height is left below them. On a narrow page all of them do, and it scrolls. */
 function room(ui, atRest, needs, above) {
   if (ui.room !== "mac") return { whole: needs.length, rest: Infinity };
-  const all = ui.high - ABOVE - above, shown = needs.slice(0, 8), rows = shown.map((i) => whole(i, atRest) - LINE);
+  const all = ui.high - above, shown = needs.slice(0, 8), rows = shown.map((i) => whole(i, atRest) - LINE);
   let takes = shown.length * LINE, n = 0;
   while (n < rows.length && (!n || takes + rows[n] < (atRest ? 0.75 : 0.45) * all)) takes += rows[n++];
   return { whole: n, rest: all - takes - 1.5 - (needs.length ? HEAD : 5) - (needs.length > 8 ? 2.5 : 0) };
