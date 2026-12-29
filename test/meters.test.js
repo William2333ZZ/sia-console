@@ -26,6 +26,8 @@ test("what this system cannot measure has no channel", () => {
   assert.deepEqual(names({ processor: null }), ["Tokens", "Memory"]);
   assert.deepEqual(names({ processor: null, memory: null }), ["Tokens", "Disk"], "the disk stands with the memory, or alone");
   assert.deepEqual(names({ processor: null, memory: null, disk: null }), ["Tokens"]);
+  assert.deepEqual(names({ tokens: null }), ["Processor", "Memory"], "a SIA that keeps no log of its tokens did not write 0 of them");
+  assert.equal(week(page({ tokens: null })), "");
 });
 
 test("the time that nobody measured stays empty, and the channel says since when it is measured", () => {
@@ -74,7 +76,10 @@ test("the tokens: what is written now, in this hour and today, and what is usual
   assert.match(says({ days: [day(2, 2e6), day(1, 4e6), day(0, 1e6)] }), /Work goes on\. .* Today 1 million written\.$/, "two days are no habit");
   for (const [today, word] of [[1e6, "A quiet day so far."], [3e6, "A usual day."], [5e6, "A busy day."]]) assert.match(says({ days: [day(3, 1e6), day(2, 3e6), day(1, 5e6), day(0, today)] }), new RegExp(`second ${word.replace(".", "\\.")} .*usually 3 million a day\\.$`));
   assert.match(says({ now: 0 }, { issues: [] }), /0 tokens a second At rest\. 324 thousand/);
-  assert.match(says({ now: 0, late: true }), /324 thousand tokens in this hour Counted late\. They are known only once a call is over\./, "0 says nothing while a station works");
+  const late = (tokens, state) => channel(page({ runs: { "a-4": { tokens: 0, processor: 3 }, "a-5": { tokens, processor: 3 } } }, {}, state), "Tokens").says;
+  assert.match(late(null), /324 thousand tokens in this hour Counted late\. Some are known only once a call is over\./, "the number of now says nothing while one of the stations does not tell its own");
+  assert.match(late(0), /90 tokens a second Work goes on\./);
+  assert.match(late(null, { issues: [] }), /90 tokens a second/, "nothing is at work any more");
 });
 
 test("a bar of the tokens is the mean a second of half a minute, on an axis that ends at a round number", () => {
@@ -102,6 +107,11 @@ test("a moment of the hour: which stations worked then, and every value of then"
   assert.match(at(55), /No station worked/);
   assert.match(at(0), /, now Review Title 5 90 tokens a second Processor 80%/, "now is what the channels say");
   assert.match(words(moment(page({}, { processor: 50, sia: () => null }), { at: 5 })), /Processor 50% Memory/, "what is not known is no 0");
+  const late = (visits, ago) => words(moment(page({ runs: { "a-5": { tokens: null, processor: 3 } } }, {}, { issues: [working(5, { step: 0 })], lines: [line("default")], work: wayOf(5, visits) }), { at: ago }));
+  for (const ago of [0, 5]) assert.match(late(["0 50 40 on", "1 40 now"], ago), /Review Title 5 Processor/, "what this station writes is known once its call is over");
+  assert.match(late(["0 50 40 on", "1 40 now"], 45), /Implement Title 5 90 tokens a second/, "and is known by now");
+  assert.match(late(["1 40 10 on", "2 10 now"], 5), /Deliver Title 5 90 tokens a second/, "a station of SIA’s own writes none");
+  assert.match(words(moment(page({ tokens: null }), { at: 0 })), /, now Implement Title 5 Processor/);
   const none = moment(s, { at: null });
   assert.equal(words(none), "", "nothing stands over the hour until somebody asks");
   assert.match(none, /role="slider" tabindex="0"[^>]* aria-valuenow="0" aria-valuetext="\d+:\d\d, now\. Review: Title 5\. /);

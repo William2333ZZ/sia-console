@@ -7,7 +7,7 @@ import math
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from server.files import UNREADABLE, read_file, write_private
 from server.machine import this_machine
@@ -20,7 +20,7 @@ STEPS = 360  # an hour
 DAYS = 8  # today and the seven before
 NOW = 3  # so many steps make what is said to be so now: an answer of the model comes in pushes
 LATE = STEP  # SIA's log says so often how far an answer is, so the newest step is not whole yet
-TELLS = {"cursor", "opencode"}  # programs that ask their model through SIA, which so hears each token. What the others wrote is known once a call is over
+TELLS = {"cursor", "opencode"}  # programs that ask their model through SIA, which so hears each token. What another one wrote is known once its call is over
 PAGE = ""  # stands for this server among the Runs
 SAID = {"from": is_real, "to": is_real, "run": text, "role": text, "output": number}
 READ = ("input", "cache_read", "cache_write")
@@ -46,10 +46,10 @@ class Answer:
 
 
 class Tokens:
-    """SIA's log, read on from where it ended the last time. One thread reads."""
+    """SIA's log, read on from where it ended the last time. One thread reads. `known`: whether there is one that could be read."""
 
     def __init__(self, folder):
-        self._folder = folder
+        self._folder, self.known = folder, False
         self._forget()
 
     def _forget(self):
@@ -58,15 +58,17 @@ class Tokens:
         self._days = {}  # day -> [written, read]
 
     def read(self, now):
+        self.known = False
         try:
             names = sorted(name for name in os.listdir(self._folder) if name.endswith(".jsonl"))[-DAYS:]
         except OSError:
-            names = []
+            return  # nothing was asked yet, or this SIA keeps no log
         if any(name not in names or os.path.getsize(os.path.join(self._folder, name)) < end for name, end in self._ends.items()):
             self._forget()  # a day went, or a file is another one now
         for name in names:
             self._read_on(name)
         self._answers = {key: a for key, a in self._answers.items() if a.until > now - (STEPS + NOW) * STEP}
+        self.known = True
 
     def _read_on(self, name):
         end = self._ends.get(name, 0)
@@ -153,8 +155,8 @@ class Hour:
 
 
 class Meters:
-    """`at_work()` gives the Runs at work, {id: its program or None}, and all the programs that SIA works with. A thread of its own looks once in each step.
-    Any other may ask what is `heard`, which never changes."""
+    """`at_work()` gives the Runs at work, {id: its program or None}. A thread of its own looks once in each step. Any other may ask what is `heard`, which
+    never changes."""
 
     def __init__(self, home, kept, at_work, *, machine=None, now=time.time):
         self._home, self._at_work, self._machine, self._clock = home, at_work, machine or this_machine(), now
@@ -179,12 +181,13 @@ class Meters:
             try:
                 self.look()
             except Exception:
-                log_fault()  # the page then has what was known before, with its time
+                log_fault()
+                self._heard = replace(self._heard, error="Server error.")  # with what was known before, and its time
             self._over.wait(STEP - self._clock() % STEP + 0.1)
 
     def look(self):
         """Measures the step that has just ended, and says anew what is known."""
-        now, (runs, programs) = self._clock(), self._at_work()
+        now, runs = self._clock(), self._at_work()
         step = int(now // STEP) - 1
         before, seen = self._before, self._read(now, runs)
         self._before = seen
@@ -195,7 +198,7 @@ class Meters:
             self._tokens.read(now)
         except OSError:
             pass  # a file went in between. The next look finds what is there
-        self._heard = Heard(self._said(step, seen, shares, runs, programs), now)
+        self._heard = Heard(self._said(step, seen, shares, runs), now)
 
     def _read(self, now, runs):
         pids = {PAGE: os.getpid()}
@@ -216,7 +219,7 @@ class Meters:
         worked = ask(lambda m: m.worked(list(pids.values()))) or {}
         return Seen(now, ask(lambda m: m.processor()), {run: worked[pid] for run, pid in pids.items() if pid in worked}, ask(lambda m: m.memory()), ask(lambda m: m.disk(self._home)))
 
-    def _said(self, step, seen, shares, runs, programs):
+    def _said(self, step, seen, shares, runs):
         end = (step + 1) * STEP
         whole = end - LATE
 
@@ -224,14 +227,15 @@ class Meters:
             return round(self._tokens.written(whole - NOW * STEP, whole, run) / (NOW * STEP))
 
         def of(run, program):
-            return {"tokens": rate(run) if program in TELLS else None, "processor": round(shares[run]) if run in shares else None}
+            tells = self._tokens.known and (program is None or program in TELLS)  # a Run that has no program yet asked nothing so far
+            return {"tokens": rate(run) if tells else None, "processor": round(shares[run]) if run in shares else None}
         return {
             "at": end * 1000, "step": STEP * 1000,
             "processor": seen.ticks and {"all": self._hour.of("processor"), "sia": self._hour.of("sia")},
             "memory": seen.memory and {**dict(zip(("used", "size", "level"), seen.memory)), "all": self._hour.of("memory")},
             "disk": seen.disk and dict(zip(("free", "size"), seen.disk)),
-            "tokens": {"now": rate(), "all": [*self._tokens.steps(step + 1 - STEPS, STEPS - 1), None], "hour": self._tokens.hour(end), "days": self._tokens.days,
-                       "late": bool(programs) and not TELLS & set(programs)},
+            "tokens": {"now": rate(), "all": [*self._tokens.steps(step + 1 - STEPS, STEPS - 1), None], "hour": self._tokens.hour(end),
+                       "days": self._tokens.days} if self._tokens.known else None,
             "runs": {run: of(run, program) for run, program in runs.items()},
         }
 

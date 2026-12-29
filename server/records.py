@@ -39,7 +39,7 @@ class Records:
             return Heard(error=f"The data about SIA's Runs could not be read: {why_unreadable(e)}")
 
     def at_work(self):
-        """The Runs at work, {id: the program it works with, or None}, and all the programs that SIA works with."""
+        """The Runs at work, {id: the program it works with, or None}."""
         live = self.heard().value or {}
         programs = {s.get("id"): s.get("harness") for s in _objects(live.get("seats")) if text(s.get("harness"))}
-        return {r["id"]: programs.get(r.get("seat")) for r in _objects(live.get("runs")) if r.get("state") == "running" and text(r.get("id"))}, set(programs.values())
+        return {r["id"]: programs.get(r.get("seat")) for r in _objects(live.get("runs")) if r.get("state") == "running" and text(r.get("id"))}

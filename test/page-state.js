@@ -63,7 +63,7 @@ export const dayBefore = (n) => { const d = new Date(NOW); d.setDate(d.getDate()
 export const meters = (more = {}, { processor = 40, sia = 30, memory = 60, tokens = 900 } = {}) => {
   const hour = (x) => Array.from({ length: 360 }, (_, k) => (typeof x === "function" ? x(k) : x));
   return { at: NOW, error: null, value: { at: NOW, step: 10_000, processor: { all: hour(processor), sia: hour(sia) }, memory: { used: 10 * 2 ** 30, size: 16 * 2 ** 30, level: 0, all: hour(memory) }, disk: { free: 212e9, size: 994e9 },
-    tokens: { now: 90, all: [...hour(tokens).slice(1), null], hour: { written: 324_000, read: 20_000_000 }, days: [{ day: dayBefore(0), written: 1_050_000, read: 60_000_000 }], late: false }, runs: {}, ...more } };
+    tokens: { now: 90, all: [...hour(tokens).slice(1), null], hour: { written: 324_000, read: 20_000_000 }, days: [{ day: dayBefore(0), written: 1_050_000, read: 60_000_000 }] }, runs: {}, ...more } };
 };
 export const EMPTY = {
   now: NOW, projects: [], issues: [], here: {}, lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,

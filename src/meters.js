@@ -62,13 +62,13 @@ const dayAt = (t) => { const d = new Date(t); return [d.getFullYear(), d.getMont
 /** Today, and what is usual for a day: the mean of those before it, once there are three. */
 const dayOf = (s, { days }) => { const before = days.filter((d) => d.day !== dayAt(s.now)); return { today: days.find((d) => d.day === dayAt(s.now))?.written ?? 0, usual: before.length < 3 ? null : mean(before.map((d) => d.written)) }; };
 function tokens(s, m) {
-  const { now, hour, late } = m.tokens, points = written(m), top = roundTop(Math.max(...points.map((p) => p.v ?? 0)), 200), { today, usual } = dayOf(s, m.tokens);
+  const { now, hour } = m.tokens, points = written(m), top = roundTop(Math.max(...points.map((p) => p.v ?? 0)), 200), { today, usual } = dayOf(s, m.tokens);
   const bars = points.filter((p) => p.v).map(({ t, v }) => { const x = Number(across(s, t)), y = (100 - (v / top) * 100).toFixed(1); return `M${x} 100V${y}h${Math.max(0, across(s, t + HALF) - x - 2).toFixed(1)}V100Z`; }).join("");
-  const isAtWork = working(s).length > 0 && !goesOn(s), inHour = `${said(hour.written)} written and ${said(hour.read)} read in this hour.`;
-  const [word, why] = late && isAtWork ? ["Counted late.", "They are known only once a call is over. "] : !isAtWork && !now ? ["At rest.", ""] : usual ? [today > 1.5 * usual ? "A busy day." : today < usual / 2 ? "A quiet day so far." : "A usual day.", ""] : [now ? "Work goes on." : "A pause.", ""];
+  const isAtWork = working(s).length > 0 && !goesOn(s), late = isAtWork && Object.values(m.runs).some((r) => r.tokens === null), inHour = `${said(hour.written)} written and ${said(hour.read)} read in this hour.`;
+  const [word, why] = late ? ["Counted late.", "Some are known only once a call is over. "] : !isAtWork && !now ? ["At rest.", ""] : usual ? [today > 1.5 * usual ? "A busy day." : today < usual / 2 ? "A quiet day so far." : "A usual day.", ""] : [now ? "Work goes on." : "A pause.", ""];
   const day = `Today ${said(today)} written${usual ? `, usually ${said(usual)} a day` : ""}.`;
   return channel("Tokens", "written a second", top.toLocaleString("en-US"), drawing(`<path class="sum" d="${bars}"/>`), `Tokens that SIA wrote a second in the last hour.${most(points, (v) => `${Math.round(v)}`)} ${inHour}`,
-    `${late && isAtWork ? figure(said(hour.written), "tokens in this hour") : figure(now.toLocaleString("en-US"), `token${now === 1 ? "" : "s"} a second`)}${verdict(word, `${why}${inHour} ${day}`)}`);
+    `${late ? figure(said(hour.written), "tokens in this hour") : figure(now.toLocaleString("en-US"), `token${now === 1 ? "" : "s"} a second`)}${verdict(word, `${why}${inHour} ${day}`)}`);
 }
 
 const percent = (v) => `${Math.round(v)}%`;
@@ -101,7 +101,7 @@ export function channels(s) {
   const { value: m, error, at } = s.meters, says = error ? `<p class="none">${m ? `This is from ${clock(at)}. Since then it could not be read: ` : "It could not be read: "}${esc(error)}</p>` : "";
   if (!m) return `<section class="channels unread" data-key="channels"><h2>What the Work Uses</h2>${says || `<p class="none" role="status">Measuring…</p>`}</section>`;
   const disk = diskOf(m);
-  return `<section class="channels" data-key="channels"><header><h2>What the Work Uses</h2><small>in the last hour</small></header>${tokens(s, m)}${m.processor ? processor(s, m) : ""}${m.memory ? memory(s, m, disk) : disk && `<section class="channel alone" data-key="Disk"><h3>Disk</h3><div class="reads">${disk}</div></section>`}${says}</section>`;
+  return `<section class="channels" data-key="channels"><header><h2>What the Work Uses</h2><small>in the last hour</small></header>${m.tokens ? tokens(s, m) : ""}${m.processor ? processor(s, m) : ""}${m.memory ? memory(s, m, disk) : disk && `<section class="channel alone" data-key="Disk"><h3>Disk</h3><div class="reads">${disk}</div></section>`}${says}</section>`;
 }
 /** What of this computer gets so little that the work suffers from it, for the first sentence of Today. */
 export const isShort = (s) => { const m = s.meters?.value; return m ? [m.memory?.level === 2 && "memory", m.disk && m.disk.free < LITTLE && "room on the disk"].filter(Boolean) : []; };
@@ -114,18 +114,19 @@ export function usesSays(s, { run }) {
 
 /** The tokens of each day of the last week, from the first one that is known. A day that is not in the data had none. "" for a single day. */
 export function week(s) {
-  const all = s.meters?.value?.tokens.days ?? [], days = Array.from({ length: 7 }, (_, k) => new Date(s.now).setHours(12, 0, 0, 0) - (6 - k) * 24 * HOUR).filter((t) => dayAt(t) >= all[0]?.day), of = (t) => all.find((d) => d.day === dayAt(t))?.written ?? 0;
+  const all = s.meters?.value?.tokens?.days ?? [], days = Array.from({ length: 7 }, (_, k) => new Date(s.now).setHours(12, 0, 0, 0) - (6 - k) * 24 * HOUR).filter((t) => dayAt(t) >= all[0]?.day), of = (t) => all.find((d) => d.day === dayAt(t))?.written ?? 0;
   if (days.length < 2) return "";
   const top = Math.max(...days.map(of)), [unit, by] = top < 1e6 ? ["thousand", 1000] : ["million", 1e6], { usual } = dayOf(s, s.meters.value.tokens), name = (t) => new Date(t).toLocaleDateString("en-GB", { weekday: "short" });
   return `<section class="sec week" data-key="week"><header><h2>Tokens of the Week</h2><small>in ${unit}s${usual ? `, usually ${said(usual)} a day` : ""}</small></header>
     <ol style="--n:${days.length}">${days.map((t, k) => `<li class="${k === days.length - 1 ? "today" : ""}"><small>${of(t) && by > 1000 ? (of(t) / by).toFixed(1) : Math.round(of(t) / by)}</small><i style="height:${((of(t) / top) * 100).toFixed(1)}%"></i><small>${k === days.length - 1 ? "Today" : name(t)}</small></li>`).join("")}</ol></section>`;
 }
 
-/** One moment of the last hour, `ui.at` minutes ago: a line through all of Today's channels, and what was so then. Arrows lead along it as a pointer does. */
+/** One moment of the last hour, `ui.at` minutes ago: a line through all of Today's channels, and what was so then. Arrows lead along it as a pointer does.
+ *  Of tokens nothing is said for a time in which a station worked that does not tell its own until it is done. */
 export function moment(s, ui) {
   const ago = ui.at ?? 0, t = s.now - ago * MIN, x = 100 - (ago / 60) * 100, m = s.meters?.value;
-  const at = linesOf(s).flatMap((l) => waysOf(s, l).flatMap((way) => way.visits.filter((v) => v.step !== null && !v.wait && v.from <= t && (v.to ?? Infinity) > t).map((v) => ({ way, name: l.steps[v.step].name, where: place(v.step, l.steps.length) }))));
-  const then = (points) => points.findLast((p) => p.t <= t)?.v ?? null, share = (all) => (!all ? null : ago ? then(halves(m, all)) : lately(m, all)), wrote = !m ? null : ago ? then(written(m)) : m.tokens.now, /* now is what the channel says, and not a half minute that has just begun */ all = share(m?.processor?.all), own = share(m?.processor?.sia), full = share(m?.memory?.all);
+  const at = linesOf(s).flatMap((l) => waysOf(s, l).flatMap((way) => way.visits.filter((v) => v.step !== null && !v.wait && v.from <= t && (v.to ?? Infinity) > t).map((v) => ({ way, name: l.steps[v.step].name, where: place(v.step, l.steps.length), isLate: v.to === null && !l.steps[v.step].own && m?.runs[v.run]?.tokens === null }))));
+  const then = (points) => points.findLast((p) => p.t <= t)?.v ?? null, share = (all) => (!all ? null : ago ? then(halves(m, all)) : lately(m, all)), wrote = !m?.tokens || at.some((v) => v.isLate) ? null : ago ? then(written(m)) : m.tokens.now, /* now is what the channel says, and not a half minute that has just begun */ all = share(m?.processor?.all), own = share(m?.processor?.sia), full = share(m?.memory?.all);
   const facts = [wrote !== null && `${Math.round(wrote)} tokens a second`, all !== null && `Processor ${percent(all)}${own === null ? "" : `, SIA’s work ${percent(own)}`}`, full !== null && `Memory ${percent(full)}`].filter(Boolean);
   const when = ago ? `${clock(t)}, ${ago} min ago` : `${clock(t)}, now`, says = [when, ...(at.length ? at.map((v) => `${v.name}: ${v.way.title ?? "Without a title"}`) : ["No station worked"]), ...facts].join(". ");
   return `<div class="scrub" role="slider" tabindex="0" data-scrub aria-label="A moment of the last hour" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="${-ago}" aria-valuetext="${esc(says)}"></div>

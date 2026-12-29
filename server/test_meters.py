@@ -71,21 +71,29 @@ class TokensTest(InFolder):
         self.tokens.read(T)
         self.assertEqual([d["written"] for d in self.tokens.days], [*range(13, 20), 0])
 
-    def test_without_a_log_nothing_was_written(self):
-        tokens = Tokens(os.path.join(self.folder, "none"))
-        tokens.read(T)
-        self.assertEqual((tokens.days, tokens.hour(T), tokens.steps(T // STEP, 2)), ([], {"written": 0, "read": 0}, [0, 0]))
+    def test_what_was_written_is_known_only_where_there_is_a_log_that_can_be_read(self):
+        self.assertFalse(self.tokens.known)
+        self.says(line(T, T + 1, 5))
+        self.tokens.read(T)
+        self.assertTrue(self.tokens.known)
+        os.rename(self.folder, self.folder + "-gone")
+        self.tokens.read(T)
+        self.assertFalse(self.tokens.known)
+        put(os.path.join(self.folder, "2026-12-29.jsonl", "a-folder"), "")
+        with self.assertRaises(OSError):
+            self.tokens.read(T)
+        self.assertFalse(self.tokens.known)
 
 
 class AtWork(InFolder):
     def test_each_run_at_work_is_named_with_the_program_of_its_seat(self):
         runs = [{"id": "a-0001", "seat": 1, "state": "running"}, {"id": "a-0002", "seat": 3, "state": "running"}, {"id": "a-0003", "seat": 2, "state": "waiting"}, {"seat": 1, "state": "running"}]
         live = put(os.path.join(self.temp(), "live.json"), {"seats": [{"id": 1, "harness": "cursor"}, {"id": 2, "harness": "mcode"}, {"id": 3}], "runs": runs})
-        self.assertEqual(Records(live).at_work(), ({"a-0001": "cursor", "a-0002": None}, {"cursor", "mcode"}))
+        self.assertEqual(Records(live).at_work(), {"a-0001": "cursor", "a-0002": None})
 
     def test_records_that_are_not_there_or_say_nothing_of_it_name_none(self):
-        self.assertEqual(Records(os.path.join(self.temp(), "live.json")).at_work(), ({}, set()))
-        self.assertEqual(Records(put(os.path.join(self.temp(), "live.json"), {"seats": None})).at_work(), ({}, set()))
+        self.assertEqual(Records(os.path.join(self.temp(), "live.json")).at_work(), {})
+        self.assertEqual(Records(put(os.path.join(self.temp(), "live.json"), {"seats": None})).at_work(), {})
 
 
 class Computer:
@@ -118,11 +126,15 @@ class Computer:
 class MetersTest(InFolder):
     def setUp(self):
         self.home, self.kept, self.now, self.computer = self.temp(), os.path.join(self.temp(), "meters.json"), T + 3.0, Computer()
-        self.runs, self.programs = {}, {"cursor"}
+        self.runs = {}
+        self.wrote("")
         self.meters = self.made()
 
     def made(self):
-        return Meters(self.home, self.kept, lambda: (self.runs, self.programs), machine=self.computer, now=lambda: self.now)
+        return Meters(self.home, self.kept, lambda: self.runs, machine=self.computer, now=lambda: self.now)
+
+    def wrote(self, lines):
+        return put(os.path.join(self.home, "kernel/state/token-log/2026-12-29.jsonl"), lines)
 
     def at_work(self, run, pid, program="cursor"):
         put(os.path.join(self.home, f"kernel/state/attempts/{run}.json"), {"id": run, "supervisor_pid": pid})
@@ -151,8 +163,8 @@ class MetersTest(InFolder):
         self.assertEqual(self.look(busy=50, p71=30)["processor"]["sia"][-1], 30)
         self.runs.clear()
         self.assertEqual((self.look(busy=50)["processor"]["sia"][-1], self.meters.heard.value["runs"]), (0, {}))
-        self.runs["a-0009"] = None  # its record is not there
-        self.assertEqual(self.look(busy=50)["runs"], {"a-0009": {"tokens": None, "processor": None}})
+        self.runs["a-0009"] = None  # it has no program yet, and its record is not there
+        self.assertEqual(self.look(busy=50)["runs"], {"a-0009": {"tokens": 0, "processor": None}})
 
     def test_sia_never_takes_more_than_all_do(self):
         self.at_work("a-0001", 71)
@@ -176,19 +188,24 @@ class MetersTest(InFolder):
         self.assertEqual(self.look(busy=90)["processor"]["all"], [None] * STEPS)
         self.assertEqual(self.look(busy=40)["processor"]["all"][-3:], [None, None, 40])
 
-    def test_a_look_that_fails_is_not_the_last_one(self):
-        self.now, asked = T + 9.99, []
+    def test_a_look_that_fails_leaves_what_was_known_and_says_so_until_one_goes_well(self):
+        self.now, fails = T + 9.99, []
 
         def at_work():
-            asked.append(1)
-            return {}["none"] if len(asked) == 1 else ({}, set())
+            return {}["none"] if fails else {}
 
         meters = Meters(self.home, self.kept, at_work, machine=self.computer, now=lambda: self.now)
         self.addCleanup(meters.stop)
         with contextlib.redirect_stderr(io.StringIO()) as said:
             meters.start()
             self.until(lambda: meters.heard.value)
+            first = meters.heard
+            fails.append(1)
+            self.until(lambda: meters.heard.error)
+        self.assertEqual((first.error, meters.heard.error, meters.heard.value, meters.heard.at), (None, "Server error.", first.value, first.at))
         self.assertIn("KeyError in the page's server", said.getvalue())
+        fails.clear()
+        self.until(lambda: not meters.heard.error)
 
     def test_nobody_measured_while_the_computer_slept(self):
         self.look(0), self.look(busy=30)
@@ -212,15 +229,19 @@ class MetersTest(InFolder):
 
     def test_what_the_model_writes_now_is_that_of_half_a_minute_which_the_log_has_whole(self):
         self.at_work("a-0001", 71), self.at_work("a-0002", 72, "claude-code"), self.at_work("a-0003", 73)
-        put(os.path.join(self.home, "kernel/state/token-log/2026-12-29.jsonl"), line(T - 30, T - 10, 600, read=50) + line(T - 30, T, 300, run="keeper"))
+        self.wrote(line(T - 30, T - 10, 600, read=50) + line(T - 30, T, 300, run="keeper"))
         said = self.look(0)
         self.assertEqual(said["at"], T * 1000)
         self.assertEqual((said["tokens"]["now"], {run: r["tokens"] for run, r in said["runs"].items()}), (27, {"a-0001": 20, "a-0002": None, "a-0003": 0}))
-        self.assertEqual((said["tokens"]["all"][-5:], said["tokens"]["hour"], said["tokens"]["late"]), ([0, 0, 400, 400, None], {"written": 900, "read": 50}, False))
-        self.programs = {"claude-code"}
-        self.assertTrue(self.look()["tokens"]["late"])
-        self.programs = set()
-        self.assertFalse(self.look()["tokens"]["late"], "it is not known what SIA works with")
+        self.assertEqual((said["tokens"]["all"][-5:], said["tokens"]["hour"]), ([0, 0, 400, 400, None], {"written": 900, "read": 50}))
+
+    def test_without_a_log_nothing_is_said_of_tokens(self):
+        self.at_work("a-0001", 71)
+        os.remove(self.wrote(""))
+        self.assertEqual(self.look()["tokens"], {"now": 0, "all": [*[0] * (STEPS - 1), None], "hour": {"written": 0, "read": 0}, "days": []})
+        os.rmdir(os.path.join(self.home, "kernel/state/token-log"))
+        said = self.look()
+        self.assertEqual((said["tokens"], said["runs"]["a-0001"]["tokens"], said["memory"]["used"]), (None, None, 8 * GB))
 
     def test_a_computer_that_does_not_say_something_is_no_hindrance_for_the_rest(self):
         self.computer.memory = lambda: {}["MemAvailable"]

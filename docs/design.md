@@ -711,8 +711,7 @@ on a Linux machine with many processes. The part `meters` is `null` before the f
   "disk": { "free": 42610585600, "size": 494384795648 },          // the one that the home is on
   "tokens": { "now": 118, "all": [900, 1210, null],               // now: written in a second. all: written in each step
     "hour": { "written": 84200, "read": 5100000 },
-    "days": [{ "day": "2026-12-29", "written": 1050000, "read": 66000000 }],     // at most eight. A day on which nothing was asked is not there
-    "late": false },
+    "days": [{ "day": "2026-12-29", "written": 1050000, "read": 66000000 }] },    // at most eight. A day on which nothing was asked is not there
   "runs": { "a-0818": { "tokens": 84, "processor": 35 } } }       // each Run at work: written in a second, percent of all processors
 ```
 
@@ -726,8 +725,10 @@ on a Linux machine with many processes. The part `meters` is `null` before the f
 - The tokens come from the log that SIA writes, `kernel/state/token-log/<day>.jsonl` (SIA's operator guide has its form), whether or not this server ran. An
   answer of the model counts evenly over the time in which it came. SIA says every ten seconds how far a long one is, so `now` is the mean of the half
   minute that ended ten seconds ago, and the newest step has no number yet.
-- Some programs ask their model without SIA, which hears of their tokens once a call is over. For a Run of such a program `tokens` is `null`, and `late` is
-  true when the home has no other one: a 0 then says nothing.
+- `tokens` is `null` where there is no such log: nothing was asked yet, or this SIA is from before it.
+- Some programs ask their model without SIA, which hears of their tokens once a call is over. For a Run of such a program `tokens` is `null`. While one is at
+  work, `now` and the steps since its call began lack what it writes.
+- A look that fails leaves what was known, with its time, and `error` says so until one goes well.
 
 ### Projects that SIA takes no issues for
 
