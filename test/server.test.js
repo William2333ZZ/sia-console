@@ -1,14 +1,13 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmdirSync, rmSync, realpathSync } from "node:fs";
+import { copyFileSync, chmodSync, writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmdirSync, rmSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "./request.js";
 import { put, start, tempDir } from "./start.js";
 
 // Fake `claude` and `gh` go first on PATH. Guard: no test may reach the real programs.
-const BIN = realpathSync(mkdtempSync(join(tmpdir(), "sia-fakes-")));
+const BIN = tempDir("sia-fakes-");
 for (const [src, name] of [["claude.cjs", "claude"], ["gh.cjs", "gh"]]) {
   copyFileSync(new URL(`./fakes/${src}`, import.meta.url), join(BIN, name));
   chmodSync(join(BIN, name), 0o755);
