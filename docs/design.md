@@ -1118,8 +1118,10 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | File | What is in it |
 |---|---|
 | `src/shell.js` | The addresses, the frame, the banners, the locked page |
-| `src/views.js` | Today, Up Next, the projects, an issue |
+| `src/today.js` | Today |
+| `src/views.js` | Up Next, the projects, an issue |
 | `src/lines.js` | All Lines, and the page of one |
+| `src/meters.js` | [What the work uses](#what-the-work-uses), as Today shows it |
 | `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
 | `src/over.js` | What lies over a view: sheets, menus, cards |
 | `src/connect.js` | The sheet that connects a project, and where that stands |
@@ -1173,6 +1175,24 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - What is empty is one of three things: not known (`work` is null, or `trouble` has `runs`), none yet (`workWhole`), and none lately.
 - "Ask for a Change to This Line…" opens the sheet of "Ask for Something…" for SIA itself, and the title of the issue begins with the name
   of the Line and a colon, whoever wrote the rest of it. The sheet shows the name before the field for the title. Where the home has no place for SIA's own work, the page says so and has no button.
+
+**Today.** One screen that shows the whole factory. Its order and its look are in `DESIGN.md`, under Layout.
+
+- The hour of a Line on Today comes from the same function as on its own page (`drawn()` in `src/lines.js`), with `reach` 1: always one hour.
+  From 960 px of content the axis of each Line gives way to one axis for all of them and for the meters. That is only a matter of styles: the
+  HTML is the same for every width.
+- A Line without a visit in this hour is one row. An issue that stood still all the time does not count as one that moved.
+- How many parts of the second column are open depends on `ui.high`, the height of the window in the person's text size. `room()` and
+  `beside()` in `src/today.js` count roughly how high each part is. When they are wrong, the page scrolls, and nothing is cut.
+- A meter shows the mean of each half minute of the clock, because a step of ten seconds shows mostly noise. The value of now is that of the
+  last half minute too.
+- The verdict on the tokens compares today with a usual day, which is the mean of the days before today, once there are three. The verdict on
+  the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard".
+- The first sentence says "SIA runs well." only when work goes on, SIA takes new work, all of the state could be read, and the computer has
+  enough memory and room on the disk.
+- `ui.at` is the moment that the person points at, in minutes ago. `pointAt()` in `src/main.js` draws only that part again. It is a slider for
+  the keyboard: an arrow goes a minute, Page Up and Page Down go 15, Home goes to the beginning of the hour and End to now.
+- Without `meters`, on a page that has only the records, Today is the hour and the lists.
 
 **How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions. Under the
 number stands first what waits for the person, because work stops there. Then come the conditions, and then the work.

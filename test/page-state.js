@@ -58,10 +58,12 @@ export const works = (...ways) => ways.flat().sort((a, b) => a.from - b.from);
 export const news = (more = {}) => ({ steps: 41, going: [step("runs", 2, "Run the tests")], last: [step("reads", 7, "src/app.js", "src/list.js"), step("changes", 4, "src/list.js")], since: min(2), todo: [], ...more });
 export const step = (does, ago, ...about) => ({ does, about, at: ago === null ? null : min(ago) });
 /** What the work uses, as the server measures it. `hour` holds what the whole hour was, or a function of the step, 0 to 359. */
+/** The day so many days before today, as SIA names it. */
+export const dayBefore = (n) => { const d = new Date(NOW); d.setDate(d.getDate() - n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-"); };
 export const meters = (more = {}, { processor = 40, sia = 30, memory = 60, tokens = 900 } = {}) => {
   const hour = (x) => Array.from({ length: 360 }, (_, k) => (typeof x === "function" ? x(k) : x));
   return { at: NOW, error: null, value: { at: NOW, step: 10_000, processor: { all: hour(processor), sia: hour(sia) }, memory: { used: 10 * 2 ** 30, size: 16 * 2 ** 30, level: 0, all: hour(memory) }, disk: { free: 212e9, size: 994e9 },
-    tokens: { now: 90, all: [...hour(tokens).slice(1), null], hour: { written: 324_000, read: 20_000_000 }, days: [], late: false }, runs: {}, ...more } };
+    tokens: { now: 90, all: [...hour(tokens).slice(1), null], hour: { written: 324_000, read: 20_000_000 }, days: [{ day: dayBefore(0), written: 1_050_000, read: 60_000_000 }], late: false }, runs: {}, ...more } };
 };
 export const EMPTY = {
   now: NOW, projects: [], issues: [], here: {}, lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
@@ -84,6 +86,6 @@ export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, wor
 
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({
-  route: { view: hash.split("/")[1] ?? "", a: hash.split("/").slice(2).join("/") }, room: "mac", side: true, theme: "system", lock: null, first: false, open: new Set(), seen: new Set(), changes: new Map(), drafts: {}, here: null, behind: null, dialog: null, pop: null, wrong: null,
+  route: { view: hash.split("/")[1] ?? "", a: hash.split("/").slice(2).join("/") }, room: "mac", high: 120, at: null, side: true, theme: "system", lock: null, first: false, open: new Set(), seen: new Set(), changes: new Map(), drafts: {}, here: null, behind: null, dialog: null, pop: null, wrong: null,
   find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "", talks: true }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, stopping: false, connect: null, brought: null, goals: {}, goalOf: "my-app", giving: new Set(), takeOff: { name: "my-app", going: false, said: "" }, repositories: null, notice: null, undo: null, redo: null, ...more,
 });

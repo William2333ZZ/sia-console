@@ -183,7 +183,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     for (const [w, h] of [[1440, 900], [1024, 768], [768, 1024], [375, 812]]) for (const hash of ["#/", "#/lines", "#/line/long", "#/line/short"]) {
       await p.size(w, h);
       await p.evaluate(`location.hash = "${hash}"`);
-      await p.until(hash.length < 8 ? `document.querySelector("${hash === "#/" ? ".way" : ".floor"}")` : `document.querySelector(".hours") && document.querySelector("h1").innerText === "${hash.slice(7)}"`);
+      await p.until(hash.length < 8 ? `document.querySelector("${hash === "#/" ? ".rec .bands" : ".floor"}")` : `document.querySelector(".hours") && document.querySelector("h1").innerText === "${hash.slice(7)}"`);
       assert.deepEqual(await p.evaluate(covered), [], `${hash} at ${w}`);
     }
     assert.deepEqual(p.faults, []);

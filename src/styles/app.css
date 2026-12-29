@@ -154,9 +154,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .sec > header:has(.btn ~ .btn) > h2 { flex-basis: 100%; }
 .cols { display: grid; gap: 0 var(--s-xxl); grid-template-columns: minmax(0, 1fr); }
 .cols > * { min-width: 0; }
-/* What is good to know comes right after what waits. With room for two columns it stands beside both. */
-.today { grid-template-rows: auto 1fr; }
-@container (min-width: 60rem) { .cols { grid-template-columns: minmax(0, 1fr) var(--z-aside); } .today > aside { grid-column: 2; grid-row: 1 / span 2; } }
+@container (min-width: 60rem) { .cols { grid-template-columns: minmax(0, 1fr) var(--z-aside); } }
 .rows > li { position: relative; }
 /* A row fills a little beyond its text when the pointer is on it. So the row hangs out, and its text stands under the heading. */
 :root:not([data-room=phone]) .rows:not(.box, .group .rows, .box .rows, dialog .rows) { margin-inline: calc(-1 * var(--s-sm)); }
@@ -259,6 +257,112 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .pick[aria-checked=true] .mark { background: var(--ink); color: var(--canvas); box-shadow: none; }
 .pick[aria-checked=false] .mark .icon { visibility: hidden; }
 .goto { align-self: center; color: var(--ink-2); width: .75rem; height: .75rem; }
+
+/* ---- Today: the whole factory on one screen. The hour takes the width, and what waits stands beside it. */
+main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; padding-bottom: var(--s-lg); }
+.monitor { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-md) var(--s-xl); align-content: start; }
+.monitor > * { min-width: 0; }
+.stands { display: flex; align-items: flex-start; gap: var(--s-sm); font: var(--t-goal); }
+.stands b:not(.waits) { font-weight: 600; }
+.stands .icon { width: 1.25rem; height: 1.25rem; margin-top: calc((1lh - 1.25rem) / 2); }
+.stands .icon:not(.k-failed) { padding: .1875rem; border-radius: var(--r-full); background: var(--fill-2); }
+.stands .icon.k-done { background: var(--ok); color: var(--canvas); stroke-width: 2; }
+.beside > .sec, .you > .sec { margin-bottom: var(--s-md); }
+.you .wait.advised .q { display: block; } /* what is answered here is read here, all of it */
+.waits-on { align-items: flex-start; gap: var(--s-sm); padding-block: var(--s-xs); min-height: 0; }
+.waits-on > .icon { margin-top: 1px; }
+.waits-on .t { -webkit-line-clamp: 1; }
+.waits-on .under b { font-weight: 500; }
+
+/* The stations of each Line, and then what the work uses. */
+.rec .bands .came { --tick: min(var(--bar), 1.125rem); top: calc(var(--cap) + (var(--lane) - var(--tick)) / 2); height: var(--tick); width: var(--tick); margin-left: calc(var(--tick) / -2); }
+.rec .bands .came .icon { display: block; width: .625rem; height: .625rem; stroke-width: 2; }
+@container (max-width: 4.5rem) { .rec .bands ol span:not(.bar) { display: none; } }
+@container (max-width: 6.75rem) { .rec .bands ol .long { display: none; } }
+.line-today { margin-bottom: var(--s-lg); }
+.line-today > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xxs) var(--s-sm); min-height: 1.75rem; }
+.line-today h2 a { display: inline-flex; align-items: center; gap: var(--s-xxs); }
+.line-today .facts { flex: 1 0 100%; margin-bottom: var(--s-xs); }
+/* How the last ones went: full is straight through, open is another try, low is what did not work. */
+.marks { display: inline-flex; align-items: flex-end; gap: 2px; height: .75rem; margin-left: var(--s-xs); }
+.marks i { width: .25rem; height: 100%; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--ink-2); }
+.marks i:is(.again, .asked) { background: none; box-shadow: inset 0 0 0 1px var(--ink-2); }
+.marks i.asked { box-shadow: inset 0 0 0 1px var(--wait-edge); }
+.marks i.failed { height: .25rem; background: var(--bad); }
+
+.channels > header { display: flex; align-items: baseline; gap: var(--s-sm); margin-bottom: var(--s-sm); }
+.channel { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-xs) var(--s-sm); margin-bottom: var(--s-lg); }
+.channel > :is(h3, .reads) { grid-column: 1 / -1; }
+.channel > :is(.scale, .strip) { order: 1; }
+.scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
+.strip { position: relative; min-height: 4rem; border-block: 1px solid var(--hairline); }
+.strip svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.strip path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.strip .sum { fill: var(--ink); }
+.strip .whole { stroke: var(--ink-2); stroke-width: 1.5; }
+.strip .mine { fill: var(--ink); fill-opacity: .45; }
+.strip .others { fill: var(--ink-2); fill-opacity: .16; }
+.strip .gap { position: absolute; bottom: 0; padding-right: var(--s-sm); white-space: nowrap; }
+.reads { color: var(--ink-2); }
+.reads b { color: var(--ink); }
+.figure b { font: var(--t-issue); margin-right: var(--s-xxs); }
+.tones { display: flex; flex-wrap: wrap; gap: 0 var(--s-md); }
+.tone { display: inline-block; width: .5rem; height: .5rem; margin-right: var(--s-xs); border-radius: var(--r-xs); }
+.tone.mine { background: var(--ink-2); }
+.tone.others { box-shadow: inset 0 0 0 1px var(--ink-2); }
+.meaning.bad, .disk { display: flex; align-items: center; gap: var(--s-snug); }
+.gauge { flex: none; width: 3.5rem; height: var(--s-xs); border-radius: var(--r-full); background: var(--fill-2); overflow: hidden; }
+.gauge i { display: block; height: 100%; background: var(--ink-2); }
+.disk.bad .gauge i { background: var(--bad); }
+[data-room=phone] .channel { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-md) var(--s-lg); margin-bottom: var(--s-md); }
+
+.week ol { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--s-sm); height: 7rem; }
+.week li { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; }
+.week i { align-self: end; width: 1.5rem; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--ink-2); }
+.week .today i { background: var(--ink); }
+.week li > :last-child { width: calc(100% + var(--s-sm)); border-top: 1px solid var(--hairline); text-align: center; }
+
+/* One moment of the hour: a line through all of it, and what was so then. */
+.rec > :is(.axis, .moment) { display: none; }
+.scrub { position: absolute; inset: 0 0 auto; height: var(--axis); border-radius: var(--r-xs); }
+.cross { position: absolute; inset: var(--axis) auto 0; width: 1px; background: var(--ink-2); }
+.then { position: absolute; top: calc(var(--axis) + var(--s-sm)); width: max-content; max-width: 22rem; margin-inline: var(--s-sm); padding: var(--s-sm) var(--s-md); border-radius: var(--r-md); background: var(--raised); box-shadow: var(--float), inset 0 0 0 1px var(--hairline); font: var(--t-small); }
+.then b { color: var(--way); font-weight: 500; }
+
+/* With the room for it, all of that stands on one axis, and what is so now to the right of the line of now. The Lines get what they need, and the meters what is left. */
+@container (min-width: 60rem) {
+  .monitor { grid-template-columns: minmax(0, 1fr) clamp(20rem, 27.5%, 28rem); grid-template-rows: auto auto 1fr; }
+  .stands { grid-column: 1 / -1; }
+  .you { grid-area: 2 / 2; }
+  .beside { grid-area: 3 / 2; }
+  .monitor:not(.at-rest) .wait.advised { flex-wrap: wrap; }
+  .monitor:not(.at-rest) .wait .acts { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(var(--z-icon) + var(--s-md)); } /* beside the hour a row is narrow, so its answers stand below its text */
+  .rec { --nows: clamp(13rem, 26cqi, 28rem); --axis: 1.375rem; --row: clamp(1.25rem, calc((100dvh - 30rem - var(--over)) / var(--lanes)), 2rem); --right: calc(var(--nows) + var(--s-md)); grid-area: 2 / 1 / 4 / 2; position: relative; display: flex; flex-direction: column; min-height: min-content; max-height: calc(100dvh - 7.5rem); padding-top: var(--axis); }
+  .rec > :is(.axis, .moment) { display: block; position: absolute; height: auto; inset: 0 var(--right) 0 var(--names); }
+  .rec > .axis i { inset-block: 0; }
+  .rec > .axis i::before { height: 100%; }
+  .rec > .axis::after { content: ""; position: absolute; inset: calc(var(--axis) - var(--s-xs)) -2px 0 auto; width: 2px; background: var(--ink); }
+  .rec > .moment { z-index: 4; pointer-events: none; }
+  .rec .scrub { pointer-events: auto; }
+  .rec .hours { --lane: var(--row); --bar: calc(var(--row) - .375rem); --top: 0rem; --nows: inherit; }
+  .rec .plot { grid-template-columns: var(--names) minmax(0, 1fr); }
+  .rec :is(.plot > .axis, .plot::after, .nows .more) { display: none; } /* what more there is to know of a piece, its tooltip says */
+  .line-today { margin: 0; }
+  .line-today > header { position: relative; z-index: 1; flex-wrap: nowrap; white-space: nowrap; background: linear-gradient(var(--canvas) 0 0) no-repeat 0 / calc(100% - var(--right) - 2px); }
+  .line-today .facts { flex: none; margin-bottom: 0; width: var(--nows); margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+  .line-today.at-rest { border-top: 1px solid var(--hairline); }
+  .channels { flex: 1; display: flex; flex-direction: column; }
+  .channels > header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .channel { flex: 3 1 4.375rem; position: relative; gap: 0; margin: 0; grid-template-columns: var(--names) minmax(0, 1fr) var(--right); }
+  .channel.low { flex-grow: 2; }
+  .channel.alone { flex: none; }
+  .channel > h3 { grid-area: 1 / 1; align-self: center; }
+  .channel h3 small { display: block; }
+  .scale { grid-area: 1 / 1; justify-self: end; padding-right: var(--s-sm); }
+  .strip { grid-area: 1 / 2; margin-top: var(--s-sm); min-height: 0; }
+  .channel > .reads { grid-area: 1 / 3; align-self: center; padding-left: var(--s-md); }
+}
+@container (min-width: 90rem) { .monitor.at-rest { grid-template-columns: minmax(0, 1fr) 43%; } }
 
 /* What is in work */
 .group { padding: var(--s-sm) 0; }

@@ -7,6 +7,7 @@ import { STARTS, mayAny, movesOf, runsIt, sia } from "./buttons.js";
 import { notice } from "./over.js";
 import * as views from "./views.js";
 import { linePage, linesPage } from "./lines.js";
+import { today } from "./today.js";
 
 /** The address "#/i/#4" as { view: "i", a: "#4" }: the view, and what it is about. */
 export const route = (hash) => { const [, view = "", a = ""] = decode(hash).match(/^#\/([^/]*)\/?(.*)$/) ?? []; return { view, a }; };
@@ -14,7 +15,7 @@ const decode = (hash) => { try { return decodeURIComponent(hash); } catch { retu
 
 export function viewOf(s, ui) {
   const { view, a } = ui.route;
-  return ({ p: () => views.projectPage(s, ui, a), projects: () => views.projectsPage(s), i: () => views.issuePage(s, ui, a), next: () => views.nextPage(s, ui), lines: () => linesPage(s, ui), line: () => linePage(s, ui, a) }[view] ?? (() => views.today(s, ui)))();
+  return ({ p: () => views.projectPage(s, ui, a), projects: () => views.projectsPage(s), i: () => views.issuePage(s, ui, a), next: () => views.nextPage(s, ui), lines: () => linesPage(s, ui), line: () => linePage(s, ui, a) }[view] ?? (() => today(s, ui)))();
 }
 /** What a view is called on the button that leads back to it. */
 export function nameAt(s, hash) {

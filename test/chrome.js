@@ -11,7 +11,7 @@ const PLACES = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/Ma
 /** The program, or null: then a test that needs it is skipped. */
 export const CHROME = PLACES.find((p) => p && existsSync(p)) ?? null;
 
-const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, F10: 121, " ": 32 };
+const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, PageUp: 33, PageDown: 34, End: 35, Home: 36, F10: 121, " ": 32 };
 const HELD = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
 /** A clock of the page that tests can hold and move. What has stood there for less than half a second takes no click, and so no test waits for that or depends on how fast this computer is. */

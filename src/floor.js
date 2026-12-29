@@ -121,14 +121,15 @@ function movesOf({ visits, end, at }, now) {
 /**
  * The last hours of a Line, as lanes for each station. They reach back to when the oldest issue in work began, or went on after it stood
  * still. With nothing in work they reach back to the start of the one that moved last. What is older comes in from the edge. null: nothing moved for a day.
+ * `reach`: so many hours, whatever is on the Line, for one of several that stand on the same axis. null: nothing moved in these.
  * { hours, from, lanes, bands: [{ step, top, lanes, pieces: [{ way, v, j, lane, x, y }], more }], joins: [{ way, j, x, a, b, ka, kb, back }], out: [{ way, x }] }
  * `j` is the place of the visit in its way, `x` and `y` are percent of the hours, `a` and `b` lanes, `ka` and `kb` stations. `more`: { x, ways }, those that wait there beside the first one, or null.
  */
-export function hoursOf(s, l, ways) {
-  const moved = ways.map((way) => ({ way, ...movesOf(way, s.now) })).filter((m) => m.to > s.now - DAY), going = moved.filter(({ way }) => way.visits.at(-1).to === null && !way.visits.at(-1).wait);
+export function hoursOf(s, l, ways, reach = null) {
+  const moved = ways.map((way) => ({ way, ...movesOf(way, s.now) })).filter((m) => m.to > s.now - (reach ?? 24) * HOUR), going = moved.filter(({ way }) => way.visits.at(-1).to === null && !way.visits.at(-1).wait);
   if (!moved.length) return null;
   const newest = moved.reduce((a, b) => (b.to > a.to ? b : a)), since = Math.min(...(going.length ? going : [newest]).map((m) => m.from));
-  const hours = REACH.find((h) => s.now - since <= h * HOUR) ?? 24, from = s.now - hours * HOUR, end = (v) => v.to ?? s.now, x = (t) => Math.max(0, ((t - from) / (s.now - from)) * 100);
+  const hours = reach ?? REACH.find((h) => s.now - since <= h * HOUR) ?? 24, from = s.now - hours * HOUR, end = (v) => v.to ?? s.now, x = (t) => Math.max(0, ((t - from) / (s.now - from)) * 100);
   const seen = ways.filter((way) => way.visits.some((v) => end(v) > from)), places = new Map(), least = (LEAST / 100) * hours * HOUR;
   let top = 0;
   const bands = l.steps.map((step, k) => {

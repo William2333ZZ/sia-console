@@ -1,0 +1,106 @@
+// Today is one screen. What only a browser can say of it: that all of it is in sight, and that one gets through its hour with the pointer and with keys.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CHROME } from "./chrome.js";
+import { issue, line, open, run } from "./window.js";
+
+const ago = (min) => new Date(Date.now() - min * 6e4), iso = (min) => ago(min).toISOString();
+const visits = (all) => ({ started: iso(all[0][1]), stations: all.map(([station, from, to]) => ({ station, start: iso(from), end: to === undefined ? null : iso(to) })) });
+const on = (name, n, state, ...all) => run(n, n, state, { agency: name, line: name, ...visits(all), ended: state === "running" ? null : iso(all.at(-1)[2] ?? 0) });
+const NAMES = ["tea-shop", "holiday-planner", "invoice-reader"];
+/** Three Lines, on each of which one issue came off, one is at the second station and one at the first. */
+const RUNS = NAMES.flatMap((name, k) => [on(name, 10 * k + 11, "running", ["implement", 14 - k]), on(name, 10 * k + 12, "running", ["implement", 30, 7], ["review", 7]), on(name, 10 * k + 13, "succeeded", ["implement", 55, 40], ["review", 40, 33], ["check", 33, 32], ["land", 32, 25])]);
+const waits = [run(50, 14, "failed", { result: "The check failed: 3 tests.", agency: "tea-shop", line: "tea-shop" }), run(51, 24, "failed", { result: "The check failed.", agency: "holiday-planner", line: "holiday-planner" })];
+const answers = Array.from({ length: 300 }, (_, k) => ({ from: (Date.now() - (300 - k) * 12_000) / 1000 - 11, to: (Date.now() - (300 - k) * 12_000) / 1000, run: "a-0011", role: "implementer", input: 0, cache_read: 9000, cache_write: 0, output: 400 + (k % 7) * 300 }));
+const HOME = {
+  issues: NAMES.flatMap((name, k) => [1, 2, 3, 4, 5].map((n) => issue(10 * k + 10 + n, { title: `The ${name} says how long it is open on a holiday, part ${n}`, labels: [`project:${name}`], state: n === 3 ? "closed" : "open" }))),
+  runs: [...RUNS, ...waits], lines: NAMES.map((name) => line(name, [name])), config: { projects: Object.fromEntries(NAMES.map((name) => [name, { repo: `me/${name}`, goal: "It answers in a minute." }])) }, sia: { items: [] },
+  machine: { processor: [80, 100], memory: [22 * 2 ** 30, 32 * 2 ** 30, 1], disk: [212e9, 994e9] },
+  hour: Array.from({ length: 340 }, (_, k) => [20 + (k % 50), 10 + (k % 40), 65]),
+  kept: { [`token-log/${new Date().toLocaleDateString("en-CA")}.jsonl`]: answers.map((a) => JSON.stringify(a)).join("\n") },
+};
+/** What of Today is cut or lies over something else, by its words. */
+const CUT = `(() => {
+  const text = (e) => e.textContent.trim().slice(0, 40), box = (q) => document.querySelector(q).getBoundingClientRect(), all = (q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility());
+  const wide = all(".stands, .line-today header > *, .rec .bands h3, .channel h3, .reads p, .reads span, .scale small, .you .btn").filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map(text);
+  const parts = all(".line-today, .channel"), over = parts.filter((e, k) => k && e.getBoundingClientRect().top < parts[k - 1].getBoundingClientRect().bottom - 1).map(text);
+  const tall = all(".channel").filter((e) => e.querySelector(".reads").offsetHeight > e.offsetHeight + 1).map(text);
+  const under = [".rec", ".you", ".beside"].filter((q) => box(q).bottom > innerHeight);
+  const small = all("main *").filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).map(text);
+  return { wide, over, tall, under, small, scrolls: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth };
+})()`;
+const FINE = { wide: [], over: [], tall: [], under: [], small: [], scrolls: false };
+const card = `document.querySelector(".then")?.innerText.replace(/\\s+/g, " ") ?? null`;
+
+test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout: 110_000 }, async (t) => {
+  const p = await open({ ...HOME, size: [1920, 810] });
+  await p.until(`document.querySelectorAll(".channel").length === 3 && document.querySelector(".strip .sum").getAttribute("d")`);
+
+  /** Gives the window this size, and comes back once the page is drawn for it and what it moved has come to rest. */
+  const fits = async (width, height) => { await p.size(width, height); await p.until(`innerWidth === ${width} && innerHeight === ${height}`); await p.evaluate(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))`); await p.until(`!document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < Infinity)`); };
+
+  await t.test("with three Lines at work all of it is in sight on a screen of 1920 by 1080, in a window and in full screen, in the dark and in the light", async () => {
+    assert.equal(await p.evaluate(`document.querySelectorAll(".rec .bands .goes").length`), 6, "two issues are in work on each Line");
+    for (const [look, height] of [["dark", 810], ["light", 1080], ["light", 810]]) {
+      await p.look(look);
+      await fits(1920, height);
+      assert.deepEqual(await p.evaluate(CUT), FINE, `${look}, ${height}`);
+    }
+    assert.ok(await p.evaluate(`[...document.querySelectorAll(".strip")].every((e) => e.offsetHeight >= 56)`), "a meter is high enough to be read");
+  });
+
+  await t.test("the stations, the meters and the times stand on one axis", async () => {
+    const edges = await p.evaluate(`[".rec > .axis", ".scrub", ".strip", ".bands ol"].flatMap((q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)].join(); }))`);
+    assert.equal(new Set(edges).size, 1, edges.join(" | "));
+  });
+
+  await t.test("the keys lead through the hour: a minute, a quarter of an hour, its beginning, and out again", async () => {
+    assert.equal(await p.evaluate(card), null, "nothing lies over the hour before somebody asks");
+    await p.evaluate(`document.querySelector("[role=slider]").focus()`);
+    await p.until(`/^\\d+:\\d\\d, now/.test(${card})`);
+    await p.key("ArrowLeft");
+    await p.until(`/ 1 min ago/.test(${card})`);
+    await p.key("PageUp"); await p.key("PageDown"); await p.key("PageDown"); await p.key("ArrowLeft"); await p.key("ArrowRight"); await p.key("ArrowLeft");
+    await p.until(`/ 31 min ago/.test(${card})`);
+    const { says, told } = await p.evaluate(`({ says: ${card}, told: document.querySelector("[role=slider]").getAttribute("aria-valuetext") })`);
+    assert.match(says, /^\d+:\d\d, 31 min ago .*Deliver The tea-shop says .* tokens a second Processor \d+%, SIA’s work \d+% Memory 65%$/);
+    assert.match(told, /31 min ago\. .*Deliver: The tea-shop says how long it is open on a holiday, part 3\. .*Memory 65%$/);
+    await p.key("Home");
+    await p.until(`/ 60 min ago/.test(${card})`);
+    await p.key("End");
+    await p.until(`/, now/.test(${card})`);
+    await p.key("Escape");
+    await p.until(`!document.querySelector(".then")`);
+    assert.equal(await p.evaluate("location.hash"), "#/", "Escape leads out of the hour, and not to another page");
+  });
+
+  await t.test("a pointer over a meter draws one line through all of it, and takes it along when it goes", async () => {
+    await p.hover(".channel .strip");
+    await p.until(`/ 30 min ago/.test(${card})`);
+    const [line, strip] = await p.evaluate(`[document.querySelector(".cross").getBoundingClientRect(), document.querySelector(".strip").getBoundingClientRect()].map((r) => ({ x: r.x, w: r.width, top: r.top, bottom: r.bottom }))`);
+    assert.ok(Math.abs(line.x - strip.x - strip.w / 2) < strip.w / 100, `${line.x} is not the middle of ${strip.x} and ${strip.w}`);
+    assert.ok(line.top < strip.top && line.bottom > strip.bottom, "it goes through more than this meter");
+    await p.hover("h1");
+    await p.until(`!document.querySelector(".then")`);
+  });
+
+  await t.test("a click on a part of the sentence opens the fold that it tells of, and new numbers leave that open", async () => {
+    const isOpen = `document.querySelector("details[data-key=sAlsoNew]")?.open`;
+    await fits(1920, 500);
+    assert.equal(await p.evaluate(isOpen), false, "with little room what is new is one line");
+    await p.click("text=3 finished");
+    await p.until(isOpen);
+    p.tell.runs([...RUNS.slice(1), ...waits]);
+    await p.until(`document.querySelectorAll(".rec .bands .goes").length === 5`);
+    assert.equal(await p.evaluate(isOpen), true);
+  });
+
+  await t.test("in a narrow window each Line has its own axis, and nothing is wider than the window", async () => {
+    for (const [width, height, room] of [[1100, 900, "mac"], [800, 900, "pad"], [390, 844, "phone"]]) {
+      await fits(width, height);
+      assert.equal(await p.evaluate("document.documentElement.dataset.room"), room);
+      const seen = await p.evaluate(`({ axes: [...document.querySelectorAll(".plot > .axis")].filter((e) => e.checkVisibility()).length, slider: document.querySelector("[role=slider]").checkVisibility(), wide: document.documentElement.scrollWidth > innerWidth, first: document.querySelector(".you").getBoundingClientRect().top < document.querySelector(".rec").getBoundingClientRect().top })`);
+      assert.deepEqual(seen, { axes: 3, slider: false, wide: false, first: true }, `${width}`);
+    }
+  });
+});

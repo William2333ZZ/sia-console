@@ -176,3 +176,11 @@ test("hundreds of finished Runs: the hours hold what moved in them, and the reco
   const all = ways(s), h = hoursOf(s, LINE, all);
   assert.deepEqual([all.length, recordOf(LINE, all).ended.length, h.hours, h.out.length], [601, 20, 1, 2]);
 });
+
+test("with a fixed reach the hours are always one, and there are none where nothing moved in it", () => {
+  const hour = (issues, work) => { const s = state(issues, work, { lines: [LINE] }); return hoursOf(s, LINE, waysOf(s, LINE), 1); };
+  const old = hour([working(5)], works(wayOf(5, ["0 300 20 on", "1 20 now"])));
+  assert.deepEqual([old.hours, old.bands[0].pieces[0].x, Math.round(old.bands[0].pieces[0].y)], [1, 0, 67], "what began before it is cut at its beginning");
+  assert.equal(hour([failed(1)], works(wayOf(1, ["0 90 80 failed"]))), null);
+  assert.equal(hours([failed(1)], works(wayOf(1, ["0 90 80 failed"]))).hours, 3, "a Line on its own page reaches back to it");
+});
