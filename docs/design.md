@@ -776,7 +776,8 @@ SIA merges nothing for a project until it has seen its tests pass. The same answ
 - **"Ask SIA for Tests…" opens "Ask for Something" with a text of the page's own** (`FIRST_TESTS` in src/work.js), which the person can change. It asks for a
   handful of tests and for one command, the usual one for such a project or else `make test`. Those are the commands that SIA finds by itself, so
   "Give It a Command…" has it in the field once the tests are in the project. The card goes by the first sentence of that text (`testsAsked`): it names
-  the issue and where it stands, and offers no second one unless the first brought nothing.
+  the issue and where it stands, and offers no second one unless the first brought nothing. Once that change is in the folder, only the command is
+  missing, and the card says so.
 - `passed: false`: they did not pass when SIA tried them. `passed: null`: nobody knows, and `says` has why. With `says: ""` nobody has tried them yet.
 - `notes` is what SIA said beside the result: why a repair in the person's folder did not reach its copy, or what a project on Linux needs before its
   tests can install packages. A command in a note has a line of its own that begins with four spaces. The page shows it with "Copy", and one of SIA's

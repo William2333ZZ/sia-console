@@ -43,7 +43,9 @@ TALK_MAX = 2 * TEXT_MAX + ORDER_BODY_MAX  # a wish, an answer to the leader, and
 ENDS_KEPT = 500
 
 NEEDS_LINK = "This page opens only with its link. The link is in the terminal where the page was started. You can also run the same command again: it shows a link that works."
-NEEDS_CLICK = "This page opens only with its link. Click SIA among your apps, and it opens with a link that works."  # no terminal shows the page that a click started
+# For a page that a click started, as no terminal shows its link. The words for finding the app are those of FIND_APP in src/parts.js
+FIND_APP = "press ⌘ and Space, type SIA, and press Enter" if sys.platform == "darwin" else "open the list of your apps and type SIA"
+NEEDS_CLICK = f"This page opens only with its link. Click SIA among your apps, and it opens with a link that works. To find it, {FIND_APP}."
 LOAD_AGAIN = "SIA's page was updated. Load it again to go on; what you wrote stays."
 REFUSED = {"invalid": "This card is malformed and cannot be filed.", "discarded": "This card was discarded.", "filing": "Filing now, wait a moment."}
 

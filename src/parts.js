@@ -153,6 +153,8 @@ export function signedItem(s, ui, d, { name = true } = {}) {
 
 // ---- Controls.
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform);
+/** How a person comes to SIA among their apps. No icon of it is in the Dock unless they put it there. */
+export const FIND_APP = MAC ? "press ⌘ and Space, type SIA, and press Enter" : "open the list of your apps and type SIA";
 /** A key as this computer writes it. */
 export const keyText = (k) => (MAC ? k : k.replace("⇧⌘", "Ctrl+Shift+").replace("⌃⌘", "Ctrl+Alt+").replace("⌘", "Ctrl+").replace("⌥", "Alt+").replace("⇧", "Shift+").replace("↩", "Enter")).replace(/^[a-z]$/, (x) => x.toUpperCase());
 /** What a button tells when the pointer rests on it. Keys stand there and in menus, not on the button. */
@@ -223,8 +225,8 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
 function untested(s, p) {
   const i = testsAsked(s, p), data = `data-name="${esc(p.id)}"`, asks = !i && may(p, "ask"), gives = may(p, "connect") && p.target;
   const acts = `${asks ? button("Ask SIA for Tests…", "askTests", { data }) : ""}${gives ? button("Give It a Command…", "connectChange", { kind: asks ? "plain" : "", data }) : ""}`;
-  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? " Once they are in your project, give SIA their command, and it runs them on each change." : ""}</p>` : "";
-  return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>This project has no tests yet</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
+  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? ` ${i.inFolder ? "They are in your folder now. Give" : "Once they are in your project, give"} SIA their command, and it runs them on each change.` : ""}</p>` : "";
+  return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>${i?.inFolder ? "SIA does not run this project’s tests yet" : "This project has no tests yet"}</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
 export const waitsOutside = ({ bring }) => Boolean(bring?.changes?.length || bring?.stuck.length);

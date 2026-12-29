@@ -7,7 +7,7 @@ import * as over from "../src/over.js";
 import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
-import { icon, inline, md, plain } from "../src/parts.js";
+import { icon, inline, md, plain, FIND_APP } from "../src/parts.js";
 import { FIRST_TESTS, sawOf } from "../src/work.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
@@ -97,7 +97,7 @@ test("a server that does not answer: since when, what to do, and the old data st
   const { says } = at(stateOf({ trouble: [{ ...gone, since: min(3) }] }), "#/");
   assert.match(says, /does not answer\. What you see is from 11:57\. If you closed it/);
   const click = at(stateOf({ trouble: [{ ...gone, since: min(3), clicked: true }] }), "#/").says;
-  assert.match(click, /does not answer\. What you see is from 11:57\. Click SIA among your apps to open the page again\./);
+  assert.ok(click.includes(`does not answer. What you see is from 11:57. Click SIA among your apps to open the page again. To find it, ${FIND_APP}.`), click);
   assert.doesNotMatch(click, /If you closed it/, "a click has no terminal and prints no link");
   assert.match(says, /Which format\?/);
 });
@@ -273,6 +273,7 @@ test("once SIA was asked for the first tests, the card says where they are and w
   const card = (issues, more) => words(at(stateOf({ projects: [project("my-app", { check: "true", ...more })], issues }), "#/p/my-app").html.match(/<section[^>]* data-key="testsmy-app">.*?<\/section>/s)[0]);
   assert.equal(card([queued(5, ask)]), `${LOOKS} You asked SIA for the first ones: Title 5, which is up next. Give It a Command…`);
   assert.equal(card([done(5, ask)]), `${LOOKS} You asked SIA for the first ones: Title 5, which is done. Once they are in your project, give SIA their command, and it runs them on each change. Give It a Command…`);
+  assert.equal(card([done(5, { ...ask, inFolder: true })]), "SIA does not run this project’s tests yet Only Review looks at each change before it goes in. You asked SIA for the first ones: Title 5, which is done. They are in your folder now. Give SIA their command, and it runs them on each change. Give It a Command…");
   assert.equal(card([done(5, { ...ask, leftOut: true })]), `${LOOKS} Ask SIA for Tests… Give It a Command…`);
   assert.equal(card([], { can: ["ask"] }), `${LOOKS} Ask SIA for Tests…`, "a SIA that cannot connect a project takes no command here");
   assert.equal(card([], { can: [] }), LOOKS, "nor is there a button where SIA takes no issue for it");
