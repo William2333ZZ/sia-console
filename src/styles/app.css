@@ -40,7 +40,7 @@ kbd { font: var(--t-tiny); color: var(--ink-2); }
 .btn.plain:not(.tool, :has(.icon)) { box-shadow: inset 0 0 0 1px var(--hairline); }
 .btn.plain:not(:disabled):hover { background: var(--fill); }
 .btn.small { min-height: var(--z-small-control); padding-inline: var(--s-sm); font: var(--t-small); }
-.btn:disabled { color: var(--ink-2); background: var(--fill); opacity: .6; }
+.btn:is(:disabled, [aria-disabled=true]) { color: var(--ink-2); background: var(--fill); opacity: .6; }
 .btn.tool { width: var(--z-control); padding: 0; flex: none; }
 .toolbar .btn, .actions .btn, [data-room=phone] .btn { border-radius: var(--r-full); }
 .stepper .icon { width: .75rem; height: .75rem; }
@@ -154,6 +154,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 [data-room=phone] .sec > header:has(.btn ~ .btn) > h2 { flex-basis: 100%; }
 .cols { display: grid; gap: 0 var(--s-xxl); grid-template-columns: minmax(0, 1fr); }
 .cols > * { min-width: 0; }
+.head:has(+ aside:not(.proof)) > :last-child { margin-bottom: var(--s-xl); } /* what stands beside it comes below it where there is one column */
 @container (min-width: 60rem) { .cols { grid-template-columns: minmax(0, 1fr) var(--z-aside); } }
 .rows > li { position: relative; }
 /* A row fills a little beyond its text when the pointer is on it. So the row hangs out, and its text stands under the heading. */
@@ -744,7 +745,8 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .closed :is(p, ul, .typed, .printed) + :is(p, ul) { margin-top: var(--s-sm); }
 .verdict .acts { margin-top: var(--s-md); }
 .projects + .acts { margin-top: var(--s-lg); }
-.connection .acts { margin-top: var(--s-md); }
+:is(.connection, .trees) .acts { margin-top: var(--s-md); }
+:is(.connection p, .trees small) + p { margin-top: var(--s-sm); }
 .verdict :is(p, li) { color: var(--ink-2); }
 .verdict p, .verdict small, .verdict ul { display: block; margin-top: var(--s-xxs); }
 [data-room=phone] .verdict p, [data-room=phone] .verdict li { font: var(--t-small); }

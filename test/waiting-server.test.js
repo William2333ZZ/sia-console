@@ -90,6 +90,7 @@ const ROUTES = {
   "connect/try": { name: "my-app" },
   "connect/bring": { name: "my-app" },
   "connect/goal": { name: "my-app", text: "x" },
+  "connect/saves": { name: "my-app", on: true },
   "connect/remove": { name: "my-app" },
   connect: { target: "/p/my-app", check: "true", steps: [] },
 };

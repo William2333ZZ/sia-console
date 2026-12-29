@@ -178,7 +178,8 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
       await does("connectFolder");
       await p.sees("What Stays Out .env may hold a password or a key node_modules/ is made anew by a tool");
       assert.match(await told(), /Nothing was changed yet/);
-      assert.deepEqual([p.asked("project"), mine()], [[`project onboard ${FOLDER} --json --dry-run`], undefined], "nothing is saved before the click");
+      await p.sees("From then on it saves a version again each time before it uses the folder, so that it always works on what is there now.");
+      assert.deepEqual([p.asked("project").filter((a) => !a.endsWith("--help")), mine()], [[`project onboard ${FOLDER} --json --dry-run`], undefined], "nothing is saved before the click");
       await does("connectCommit");
       await p.sees("Does your project have tests? Tests are small programs");
       assert.doesNotMatch(await p.says(), /sandbox|\bgit\b|packages|npm ci/, "who has none reads nothing about a command");
@@ -186,6 +187,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
       assert.deepEqual(p.asked("project").filter((a) => a.includes("first-commit")), [`project first-commit ${FOLDER} --json`]);
       await does("connectNoTests");
       await p.sees("as the project has no tests yet");
+      await p.sees("SIA saves a version of your folder, as a commit there, each time before it uses what is in it");
       assert.doesNotMatch(await p.says(), /Then it runs/);
       assert.equal(mine(), undefined);
       await does("connectNow");
@@ -205,7 +207,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
       await p.sees("In Work");
       const own = JSON.parse(readFileSync(join(p.records, config.github ? "projects/my-app/local-queue.json" : "local-queue.json"), "utf8"));
       assert.deepEqual(Object.values(own.issues).map((i) => i.title), ["Show the weather on the first page"]);
-      assert.deepEqual([mine().check, p.tried(), await p.evaluate(`/tests? pass/.test(document.body.innerText)`), p.faults], [["true"], [], false, []]);
+      assert.deepEqual([mine().check, mine().saves, p.tried(), await p.evaluate(`/tests? pass/.test(document.body.innerText)`), p.faults], [["true"], true, [], false, []]);
       if (config.github) assert.doesNotMatch(readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8"), /my-app|weather|My App/, "nothing about it goes to GitHub");
     });
   }
@@ -340,7 +342,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     writeFileSync(join(p.home, "kernel/config.json"), JSON.stringify({ github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["true"], folder: `${moved}-before` } } }));
     chooser.does({ path: moved });
     await p.click("main [data-do=connectFolder]");
-    await p.sees("SIA takes your commits from this folder now, and brings its work there. my-app has no tests yet.");
+    await p.sees("SIA works from this folder now, and brings its work there. my-app has no tests yet.");
     assert.deepEqual([p.tried().length, p.projects()["my-app"].folder], [1, moved], "with another folder it is still one, and nothing asks for more");
   });
 
@@ -471,6 +473,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.command("make");
     await p.key("Enter");
     await p.click("[data-do=connectNow]");
+    await p.sees("app-2 is connected, and its tests pass."); // until then the button below it moves
     await p.click("text=Open app-2");
     await at(p, "#/p/app-2");
     assert.equal(p.looked().at(-1), `${FOLDER} --name=app-2 --check=make --json`);

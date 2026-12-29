@@ -74,8 +74,8 @@ also ends by itself, in the same way, after a day without a request that has the
 ## What a home says
 
 `server/home.py` reads `kernel/config.json` again on every use, so a project connected later shows up by itself. The
-console never writes in a home; `sia` does, and [connecting a project and taking one off](#connecting-a-project) is the only thing
-that the page has it change in the config.
+console never writes in a home; `sia` does, and only by [what a person clicks about a project](#connecting-a-project) does the page have it
+change the config.
 
 | Question | Answer in the home |
 |---|---|
@@ -531,6 +531,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "folder": "…", "branch": "main", "repo": null,                  // folder: the person's own; null until the first look, or not recorded
     "folderGone": false,                // that folder is not there any more. null: not known
     "target": "…", "check": "npm test", // what SIA is asked with to connect it again, and the command that tests it, as a person types it
+    "saves": null,                      // whether SIA saves a version of that folder each time before it uses it ("Versions of the person's folder"). false also
+                                        // for a folder that was connected before SIA could do that. null: the project is no folder, or the settings cannot be read
     "tests": null,                      // { trying, passed, says, notes, at }: whether SIA has seen them pass, and when ("The tests of a project").
                                         // null: nobody tried them, or this SIA does not say
     "bring": null,                      // { changes: [{ key, title }], along: [{ key, title }], stuck: [{ key, title, run, files, buildsOn: [{ key, title }], command }], branch, command }:
@@ -982,7 +984,7 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
   "says": "…",                          // SIA's sentence for that, or for why what it was given does not do, or for why it cannot be done. The server gives "" when it can
   "command": "git …",                   // the line that makes the commit. "" for all else, and when SIA gives none
   "holds": { "files": 34, "bytes": 123456, "more": 0,      // with "commit": what a first commit would hold,
-             "out": [{ "path": ".env", "why": "secret" }] },   // and what stays out: secret | made | large. `more` are not named here
+             "out": [{ "path": ".env", "why": "secret" }] },   // and what stays out: secret | made | large | link. `more` are not named here
   "found": { "check": "npm ci && npm test", "where": "package.json" } }   // with "check", and of a project without tests: what seems to test it, and which
                                         // file says so. null: nothing
 ```
@@ -1010,6 +1012,9 @@ It takes the newest commits by itself, so after a repair nothing is connected ag
 `sia project goal <name> <text>` gives a project its goal, in place of the one that it had. It ends with 0 and says when SIA goes by it, and with 2
 and the reason when it takes none, such as one of more than 4000 characters.
 
+`sia project saves <name> yes|no` says whether SIA saves a version of the person's folder each time before it uses it. It ends with 0 and SIA's sentence
+for what is so now, and with 2 and the reason where the project is no folder. An older SIA does not know the command.
+
 `sia project remove <name>` takes a project off. It deletes nothing. It ends with 0 and says what stays, and with 2 and the reason while an Order of the
 project is approved or at work. An older SIA ends with 2 too, and says on its error output that it does not know the command.
 
@@ -1017,12 +1022,13 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
-| `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests |
+| `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries, saves }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests. `saves`: it asks for a first version of the folder here, and will save the later ones by itself, as `sia project try --help` names that command |
 | `/api/connect/commit` | the same with `holds` | `{ made, says }`, once SIA made the first commit of the folder |
 | `/api/connect` | the same with `steps` | the same once the project is connected. With `tries` SIA tries them already |
 | `/api/connect/try` | `{ name, goesOn? }` | `{ passed, says, notes }`, or `{ goesOn: true }` after 20 seconds. Only for a project of the home |
 | `/api/connect/bring` | `{ name, act?, run? }` | `{ all, brought, says, tries? }`, what SIA says once it brought finished work into the person's folder. With `act` "leave-out" or "offer" it offers the change of that `run` no more, or again. `all`: SIA did it, and else `says` is why not. With `tries` nobody tested yet what is there now, and SIA tries the tests already |
 | `/api/connect/goal` | `{ name, text }` | `{ result }`, what SIA says once the project has this goal |
+| `/api/connect/saves` | `{ name, on }` | `{ result }`, what SIA says once it saves versions of the person's folder, or does not |
 | `/api/connect/remove` | `{ name }` | `{ result }`, what SIA says once it took the project off |
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
@@ -1059,6 +1065,7 @@ null | {
   at: "plan",                                       // choose | looks | asks | saves | refuses | plan | connects | tries | connected
   said: null | { … },                               // SIA's object for exactly this target and these answers
   tries: true,                                      // SIA can try its tests, so the plan names that too
+  saves: false,                                     // it will save the later versions too, so "Save First Version" says that
   tried: null | { passed, says, notes },            // what came of the tests, once SIA tried them
   fresh: false }                                    // it was connected just now, and the sheet says so
 ```
@@ -1108,6 +1115,24 @@ null | {
   person chooses "Cancel", also while the sheet is closed. When SIA got another goal since then, the sheet shows that one too, so nobody
   replaces a goal that they did not see. Where only a goal is missing for SIA to start work by itself (`autopilotWithGoal`), it says so.
 - "Take It Off SIA…" is a sheet of its own (`ui.takeOff`). What SIA says of it stands there until the person closes it.
+
+### Versions of the person's folder
+
+SIA works from the last saved version of a folder, which is a commit. Of a folder in which nobody but SIA made one it saves a new one each time before it
+uses what is there, until the person ends that (`saves` of a project, which `server/home.py` reads from the config). The page of the project says so in one of two places (`saves()` in `src/views.js`):
+
+| `saves` | Where | What it says |
+|---|---|---|
+| true | under "Connected to SIA" | that SIA saves a version each time, and "Stop Saving Versions" |
+| false, and something in the folder is unsaved | in the row of that folder under "Worktrees" | that SIA does not see these changes, and "Let SIA Save Versions" |
+| false, and nothing is, or nobody knows | | nothing |
+| null | | nothing, because not known is not off |
+
+- That folder is the one of the person's that has SIA's branch open. In one that is on another branch SIA saves nothing, so the page offers nothing there.
+- After a click both the sentence and the button stay in the place where it was until the person goes to another page (`ui.saves`, `{ at, on, going, error }`), so
+  the way back is where they look. There is no question before it, because the same button takes it back and no version is deleted.
+- Why SIA did not do it stands there in its words. Whoever went on to another page gets a notice.
+- With `saves` a repair of the project reaches SIA by itself, so what the page says of tests that did not pass asks for no commit.
 
 ## The page
 

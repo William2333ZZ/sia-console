@@ -71,11 +71,27 @@ export function projectPage(s, ui, id) {
       ${first ? `<div class="invite"><p>Nothing here yet. Ask for something, and it stands here.</p>${button("Ask for Something…", "ask", { kind: brings || lacksTests(p) ? "" : "solid" })}</div>` : !bare ? "" : `<p class="none">${p.whole === null ? "Its issues could not be read." : `Nothing here yet.${may(p, "ask") ? " Ask for something, and it stands here." : ""}`}</p>`}${folded && noGoal ? disclose(`goal${id}`, "Give It a Goal", "", noGoal) : ""}
       ${past.length ? disclose(`done${id}`, "Done", p.closedSince ? `${past.length} since ${day(p.closedSince)}` : past.length, list(rows(past, "done"))) : ""}${gone.length ? disclose(`gone${id}`, "Dropped", gone.length, list(rows(gone, "dropped"))) : ""}
       ${[!bare && p.whole === null && "Only what SIA works on is here. The other issues could not be read.", p.whole === false && "Only the open issues that changed last are here.", p.outside && `${many(p.outside, "issue")} ${p.outside === 1 ? "is" : "are"} left out, because SIA does not trust who wrote ${p.outside === 1 ? "it" : "them"}.`].filter(Boolean).map((x) => `<p class="note">${x}</p>`).join("")}</div>
-    <aside>${alone.length ? sec("Decided by SIA Alone", signeds(s, ui, alone, `alone${id}`, { name: false })) : ""}${worktrees(s, ui, p)}${connection(p)}</aside></div>` };
+    <aside>${alone.length ? sec("Decided by SIA Alone", signeds(s, ui, alone, `alone${id}`, { name: false })) : ""}${worktrees(s, ui, p)}${connection(ui, p)}</aside></div>` };
 }
 /** What SIA works on here, how it tests that, and the way back: as easy to find as the way in. That it has no tests is said by a card of its own. */
-const connection = (p, tested = p.check !== NO_TESTS) => !may(p, "connect") ? "" : sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check && tested ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>
-  <div class="acts">${p.target && tested ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${p.folderGone ? "" : takeItOff(p)}</div>`, { kind: "connection" }); // the card about a folder that is gone has that button
+function connection(ui, p) {
+  if (!may(p, "connect")) return "";
+  const tested = p.check !== NO_TESTS, [so, turn] = isFolder(p.target ?? "") && !p.folderGone ? saves(ui, p, "connection") : ["", ""];
+  return sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check && tested ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>${so}
+  <div class="acts">${p.target && tested ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${turn}${p.folderGone ? "" : takeItOff(p)}</div>`, { kind: "connection" }); // the card about a folder that is gone has that button
+}
+/** Whether SIA saves a version of the person's folder each time before it uses it, and the button that turns this on or off. It stands in one place at a time: beside the changes that SIA does not see, or under what SIA is connected to
+ *  when it saves them. After a click it stays where that was. Nothing is said while nobody knows, and while SIA saves nothing and nothing is unsaved. */
+function saves(ui, p, at, unsaved = 0) {
+  const last = ui.saves;
+  if (p.saves === null || !may(p, "connect") || at !== (last?.at ?? (p.saves ? "connection" : "trees")) || !(p.saves || unsaved || last)) return ["", ""];
+  const says = p.saves ? "SIA saves a version of your folder each time before it uses the folder, so that it always works on what is there now."
+    : unsaved ? "SIA does not see these changes. It works from the last saved version of this folder, and can save a new one itself each time before it uses the folder."
+    : "SIA saves no new versions of your folder now, and works from the last one that is there. The saved ones stay.";
+  const label = last?.going ? (last.on ? "Turning It On…" : "Turning It Off…") : p.saves ? "Stop Saving Versions" : "Let SIA Save Versions";
+  return [`<p role="status" data-key="saves">${says}</p>${last?.error ? `<p class="wrong" role="alert" data-key="savesNot">${icon("failed")}<span>${inline(last.error)}</span></p>` : ""}`,
+    button(label, "saves", { data: `data-name="${esc(p.id)}" data-at="${at}" data-on="${p.saves ? "" : "yes"}" ${last?.going ? `aria-disabled="true"` : ""}` })]; // a button that is disabled loses the focus
+}
 
 // ---- How far a goal is, by its conditions: what is so once it is reached. SIA records them only for its own goal, and of a goal without them nothing is said.
 function howFar(s, p) {
@@ -120,8 +136,8 @@ export const disclose = (key, title, count, inside, open = false) => `<details c
 /** SIA's records name the issue that a worktree is for. The branch is not known before SIA looked at the folder. */
 function worktrees(s, ui, p) {
   const changed = (n) => (n === null ? "" : n ? `, ${many(n, "file")} changed` : ", no changes");
-  const rows = (p.worktrees ?? []).map((w) => { const i = w.issue && find(s, w.issue);
-    return `<li data-key="${esc(w.folder)}">${i ? `<a href="${link(i)}">${inline(i.title)}</a>` : `<code>${esc(w.branch ?? w.folder.split("/").pop())}</code>`}<small>${w.yours ? "Yours" : "SIA’s"}${changed(w.changed)}. ${esc(w.folder)}</small></li>`; });
+  const rows = (p.worktrees ?? []).map((w) => { const i = w.issue && find(s, w.issue), [so, turn] = w.yours && w.branch === p.branch ? saves(ui, p, "trees", w.changed) : ["", ""]; // SIA saves only what is on its branch
+    return `<li data-key="${esc(w.folder)}">${i ? `<a href="${link(i)}">${inline(i.title)}</a>` : `<code>${esc(w.branch ?? w.folder.split("/").pop())}</code>`}<small>${w.yours ? "Yours" : "SIA’s"}${changed(w.changed)}. ${esc(w.folder)}</small>${so}${turn && `<div class="acts">${turn}</div>`}</li>`; });
   return sec("Worktrees", rows.length ? `<ul class="trees">${cut(ui, `trees${p.id}`, rows, 6)}</ul><p class="note">SIA works on each issue in a copy of the project of its own, so your folder stays as it is${p.merges === "copy" ? " until you bring in what is finished" : ""}.${(p.worktrees ?? []).some((w) => !w.yours) ? " Read what is in SIA’s folders, but start nothing there, and no git either: what is in them could run as you." : ""}</p>` : "");
 }
 

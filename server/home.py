@@ -58,8 +58,9 @@ def _command(check):
 
 
 def _about(p):
-    words = {key: p[key].strip() for key in ("goal", "branch", "folder") if text(p.get(key)) and p[key].strip()}
-    return {"goal": words.get("goal"), "branch": words.get("branch", "main"), "repo": _repo(p.get("repo")), "folder": words.get("folder"), "check": _command(p.get("check"))}  # main is SIA's own default
+    words, saves = {key: p[key].strip() for key in ("goal", "branch", "folder") if text(p.get(key)) and p[key].strip()}, p.get("saves", False)
+    return {"goal": words.get("goal"), "branch": words.get("branch", "main"), "repo": _repo(p.get("repo")), "folder": words.get("folder"), "check": _command(p.get("check")),  # main is SIA's own default
+            "saves": saves if isinstance(saves, bool) and is_here(p.get("repo")) else None}  # whether SIA saves a version of that folder before it uses it. One that was connected before SIA could do that has no word on it, and SIA does not
 
 
 def _places(config):

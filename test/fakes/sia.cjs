@@ -33,10 +33,13 @@
 // `leave-out` puts a Run there, and `offer` brings one from there. `branch` is
 // the one that it comes into where the folder is on another one. With `no`, SIA's words on why it cannot, nothing comes. With `runs: null` it cannot read the folder. `oldBring: true` is a SIA
 // from before both, and from before `tests_passed`, the projects whose last try passed, with when.
-// `stays: <ms>` keeps `try`, `goal`, `bring` and `remove` from ending so long after what they print.
+// `stays: <ms>` keeps `try`, `goal`, `saves`, `bring` and `remove` from ending so long after what they print.
 // `project goal <name> <text>` writes the goal into the config, and refuses one of more than 4000 characters.
+// `project saves <name> yes|no` writes into the config whether SIA saves a version of the person's folder before it uses it, and refuses a repository on
+// GitHub. Connecting settles it with a yes for a folder that has its first version from SIA. Of other folders this SIA says nothing. `oldSaves: true` is a
+// SIA from before all of that.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
-// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
+// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldSaves, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -98,6 +101,8 @@ const noTest = (text) => {
 const WHAT_TESTS_IT = "SIA tests each change with one command of yours, and takes the change only when that command ends without an error. The command runs in a sandbox and sees only the files that git holds. So a project that needs packages installs them first, such as with npm ci && npm test";
 const WHAT_IT_WRITES = "its commits and pull requests, with the Order's title, what changed and why, your check command, the programs that did the work and the name of the repository with your Orders; on issues there, the Orders that SIA writes or changes, its questions, your answers and its reasons";
 const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home. The copy starts from your last commit and takes your newer ones before each piece of work, so commit what it should have. SIA writes in your folder only when you say so, and only finished work. The AI that works on it reads all of the copy and can reach the internet. What it cannot do is in /opt/sia/SECURITY.md";
+const SAVES = "SIA saves a version of your folder, as a commit there, each time before it uses what is in it";
+const WHAT_IT_DOES_THEN = WHAT_IT_DOES.replace(/\. The copy starts .* only finished work/, ", and starts from the newest version of your folder. Your files change only when you say so, and only by finished work");
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
 const ofProject = (name, what) => path.join("projects", name, `${what}.json`);
 const keep = (name, what, data) => store(ofProject(name, what), data);
@@ -132,12 +137,13 @@ function onboard([target, ...options]) {
   const step = (text, change = false, undo = "", note = false) => ({ text, change, undo: undo && `Undo: ${undo}`, note }), copy = `${argv[1]}/kernel/state/projects/${name}/local.git`;
   const head = said.head ?? "0a1b2c3d4e5f", has = load(ofProject(name, "copy"), null)?.head ?? (before && head), newer = folder && has && has !== head && !said.behind, branch = before?.branch ?? said.branch ?? "main", another = !before || written(before.check) !== written(check), theirs = (!said.moved && before?.folder) || (folder && target);
   const whose = said.aside ? `the branch ${branch} of ${target}` : target, aside = said.aside ? [step(`${target} is on the branch ${said.aside} now. SIA works on ${branch}, and takes only what your ${branch} has`, false, "", true)] : [];
+  const first = !s.oldSaves && !before && load("first.json", []).includes(target), saves = first || before?.saves;
   const copied = said.behind ? [step(`SIA's copy of the project is at commit 111111111111, and ${whose} is at 222222222222. Orders start from SIA's copy, and it was left as it is. To bring the two together:\n    git -C '${target}' pull --no-rebase --no-edit ${copy} ${branch}\n    git -C '${target}' push ${copy} HEAD:${branch}`, false, "", true), ...aside]
     : newer ? [step(`SIA takes the newer commits of ${whose} into its own copy of the project: it is at ${has}, and your folder at ${head}`, true, `\`git -C ${copy} update-ref refs/heads/${branch} ${has} ${head}\``), ...aside]
     : has ? [step(`SIA has its own copy of the project: branch ${branch}, at the last commit of ${whose} (${head})`), ...aside]
-    : [step(`SIA makes its own copy of the project: branch ${branch}, from the last commit of ${whose} (${head})`, true, `by hand, delete that copy, ${copy}`), ...aside];
+    : [step(`SIA makes its own copy of the project: branch ${branch}, from the last ${first ? "version" : "commit"} of ${whose} (${head})`, true, `by hand, delete that copy, ${copy}`), ...aside];
   const steps = [
-    ...(before ? [] : [step(WHAT_IT_DOES, false, "", true)]),
+    ...(before ? [] : [step(first ? WHAT_IT_DOES_THEN : WHAT_IT_DOES, false, "", true)]),
     ...(folder || own ? [] : [step(`${repo} can be reached and is a ${said.public ? "public" : "private"} repo`)]),
     ...(said.public ? [step(`Everyone may read what SIA writes in ${repo}, as you said`, before?.public !== repo, `\`sia project public ${name} no\``)] : []),
     ...(folder ? copied : []),
@@ -146,13 +152,14 @@ function onboard([target, ...options]) {
     ...(apart ? [step(`Its Orders are kept on this computer, and not on GitHub. The first one is ${name}#1`, before?.queue !== "own")] : []),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),
-    ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it, so that its page lists your git worktrees`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
+    ...(theirs ? [step(`SIA remembers ${theirs} as your own folder of it${saves ? "" : ", so that its page lists your git worktrees"}`, before?.folder !== theirs, `\`sia project folder ${name}${before?.folder ? ` '${before.folder}'` : ""}\``)] : []),
+    ...(folder && saves ? [step(SAVES, first, `\`sia project saves ${name} no\``)] : []),
   ];
   const tested = written(check) === "true" && "found" in said ? { found: said.found } : {};
   if (options.includes("--dry-run")) return answer({ connected: !another, steps, ...tested }, 0);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, said.takes ?? 0);
   if (said.breaks) return answer({ steps, says: `Not fully connected: ${said.breaks}. What was done stays, and is not done twice when you connect it again.` }, 1);
-  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch, ...before, check, ...(apart && { queue: "own" }), ...(theirs && { folder: theirs }), ...(said.public && { public: repo }) } } }));
+  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...known, [name]: { repo, branch, ...before, check, ...(apart && { queue: "own" }), ...(theirs && { folder: theirs }), ...(first && { saves }), ...(said.public && { public: repo }) } } }));
   if (folder && !said.behind) keep(name, "copy", { head });
   if (another || newer) found(name, check, null, "");
   return answer({ connected: true, steps, ...tested }, 0);
@@ -224,6 +231,13 @@ function giveGoal(name, text) {
   fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...config.projects, [name]: { ...config.projects[name], goal } } }));
   return [`${name}'s goal is recorded. SIA goes by it from the next Order of this project on.`, 0];
 }
+function saveFolder(name, word) {
+  const config = configNow(), project = config.projects?.[name], saves = word === "yes";
+  if (!project) return [`Nothing changed: project ${name} is not registered (run \`sia project onboard\` first).`, 2];
+  if (!project.repo.startsWith("local/")) return [`Nothing changed: ${project.repo} is a repository on GitHub, and SIA saves only a folder on this computer.`, 2];
+  fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: { ...config.projects, [name]: { ...project, saves } } }));
+  return [saves ? `${SAVES}. To end that: \`sia project saves ${name} no\`.` : `SIA saves no version of your folder of ${name} any more, and works from what you commit there. The versions that it saved stay.`, 0];
+}
 function removeProject(name) {
   const config = configNow(), { [name]: project, ...others } = config.projects ?? {}, { own, queue, items } = queueOf(name);
   const approved = Object.values(queue.issues).filter((i) => i.state === "open" && items[i.number]?.approved && (own || i.labels.includes(`project:${name}`))).map((i) => `approved ${own ? name : ""}#${i.number}`);
@@ -265,9 +279,10 @@ else if (cmd === "project" && rest[0] === "onboard" && rest.includes("--json")) 
 } else if (cmd === "project" && rest[0] === "try" && s.oldTry) fail("usage: sia project [-h] {list,add,onboard} ...\nsia project: error: argument project_action: invalid choice: 'try'", 2);
 else if (cmd === "project" && rest[0] === "remove" && s.oldRemove) fail("usage: sia project [-h] {list,add,onboard,try} ...\nsia project: error: argument project_action: invalid choice: 'remove'", 2);
 else if (cmd === "project" && rest[0] === "bring" && s.oldBring) fail("usage: sia project [-h] {list,add,onboard,try,remove} ...\nsia project: error: argument project_action: invalid choice: 'bring'", 2);
-else if (cmd === "project" && rest[0] === "try" && rest[1] === "--help") process.stdout.write("usage: sia project try [-h] [--json] name\n");
-else if (cmd === "project" && (({ try: 3, bring: 3, "leave-out": 4, offer: 4 }[rest[0]] === rest.length && rest.at(-1) === "--json") || (rest[0] === "goal" && rest.length === 3) || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
-  const [said, code] = rest[0] === "try" ? tryOnce(rest[1]) : rest[0] === "goal" ? giveGoal(rest[1], rest[2]) : rest[0] === "remove" ? removeProject(rest[1]) : bringIn(...rest.slice(0, -1));
+else if (cmd === "project" && rest[0] === "saves" && s.oldSaves) fail("usage: sia project [-h] {list,add,onboard,try,bring,remove} ...\nsia project: error: argument action: invalid choice: 'saves'", 2);
+else if (cmd === "project" && rest[0] === "try" && rest[1] === "--help") process.stdout.write(`usage: sia project [-h] [--check CHECK] [--dry-run] [--json]\n                   {add,list,${s.oldSaves ? "" : "saves,"}goal,folder,onboard,first-commit,try,bring,leave-out,offer,remove}\n                   [name] [repo]\n`);
+else if (cmd === "project" && (({ try: 3, bring: 3, "leave-out": 4, offer: 4 }[rest[0]] === rest.length && rest.at(-1) === "--json") || (rest[0] === "goal" && rest.length === 3) || (rest[0] === "saves" && rest.length === 3 && ["yes", "no"].includes(rest[2])) || (rest[0] === "remove" && rest.length === 2 && !s.oldRemove))) {
+  const [said, code] = rest[0] === "try" ? tryOnce(rest[1]) : rest[0] === "goal" ? giveGoal(rest[1], rest[2]) : rest[0] === "saves" ? saveFolder(rest[1], rest[2]) : rest[0] === "remove" ? removeProject(rest[1]) : bringIn(...rest.slice(0, -1));
   process.stdout.write(`${said}\n`);
   process.exitCode = code;
   if (s.stays) setTimeout(() => {}, s.stays);

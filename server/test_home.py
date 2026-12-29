@@ -73,6 +73,12 @@ class Home(InFolder):
         self.assertEqual([p["id"] for p in odd["places"]], ["ok", "sia"], "a project name that cannot be one is not offered")
         self.assertEqual((list(odd["about"]), read_home("/nowhere")["about"]), (["ok"], {}))
 
+    def test_whether_sia_saves_versions_of_a_persons_folder_is_yes_no_or_not_known(self):
+        projects = {name: {"repo": repo, **more} for name, repo, more in [
+            ("on", "local/on", {"saves": True}), ("off", "local/off", {"saves": False}), ("older", "local/older", {}), ("odd", "local/odd", {"saves": "no"}), ("site", "ann/site", {"saves": True}), ("bare", None, {"saves": True})]}
+        about = read_home(self.home_with({"github": {"kind": "local"}, "projects": projects}))["about"]
+        self.assertEqual({name: p["saves"] for name, p in about.items()}, {"on": True, "off": False, "older": False, "odd": None, "site": None, "bare": None})
+
     def test_a_folder_that_is_no_home_or_one_whose_settings_cannot_be_read_says_so(self):
         folder = self.temp()
         self.assertFalse(is_home(folder))

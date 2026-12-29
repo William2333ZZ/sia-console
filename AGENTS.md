@@ -70,12 +70,15 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    touch there. When nobody has tested what is there then, `sia project try` runs the tests once. **"Leave It Out"** is `sia project leave-out`: SIA
    offers that change no more, and nothing comes into the folder. "Undo", and later "Bring It In…" on its page, is `sia project offer`. The page
    runs no git, and tells no command of git that brings work in.
-6. **"Give It a Goal…"** and **"Change the Goal…"**, on the page of a project: `sia project goal`, with the words that the person wrote.
-7. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
+6. **"Let SIA Save Versions"** and **"Stop Saving Versions"**, on the page of a project ([how](docs/design.md#versions-of-the-persons-folder)):
+   `sia project saves <name> yes|no`. SIA then makes a commit in the person's own folder each time before it uses what is there, or makes none.
+7. **"Give It a Goal…"** and **"Change the Goal…"**, on the page of a project: `sia project goal`, with the words that the person wrote.
+8. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
 
 - **Only the person's own click or key approves an Order**, and only the text that the page showed them. The last yes to a change
   of SIA's own Kernel is not given here: the page shows the command to type. The console changes the Kernel's config only by
-  connecting a project that the person named, by giving it the goal that they wrote, and by taking one off that they clicked on.
+  connecting a project that the person named, by giving it the goal that they wrote, by saying whether SIA saves versions of
+  its folder, and by taking one off that they clicked on.
   It never changes limits, credentials or a repository's visibility.
 - The inbox comes from `sia inbox --json` (`server/inbox.py`); never parse printed text.
 - Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the

@@ -214,7 +214,7 @@ test("one question at a time, with SIA's own sentence above the field", () => {
 const HOLDS = { files: 34, bytes: 1_234_567, out: [{ path: "node_modules/", why: "made" }, { path: ".env", why: "secret" }, { path: "key.pem", why: "secret" }, { path: "film.mov", why: "large" }], more: 0 };
 
 test("a folder without a first version: what goes in, what stays out and why, what SIA writes there, and one button", () => {
-  const of = (holds, at = "asks") => connectAt({ ...heard(FOLDER, SAID({ name: "", repo: "", needs: "commit", says: "It has no commit yet.", command: "sia project first-commit x", holds: { ...HOLDS, ...holds } })), at }), { says, solid, html } = of();
+  const of = (holds, at = "asks", more = {}) => connectAt({ ...heard(FOLDER, SAID({ name: "", repo: "", needs: "commit", says: "It has no commit yet.", command: "sia project first-commit x", holds: { ...HOLDS, ...holds } })), at, ...more }), { says, solid, html } = of();
   assert.match(says, /My App \/Users\/ann\/My App SIA starts from a saved version of your project, and this folder has none yet\. SIA can save the first one now\. What Goes In 34 files, 1\.2 MB\. The AI that works on your project reads all of them, so take out first what it should not read\. Look Again What Stays Out ?\.env and key\.pem may hold passwords or keys node_modules\/ is made anew by a tool film\.mov is very large SIA saves this version in your folder, and names what stays out in the file ?\.gitignore there\. It changes nothing else\. Choose Another Save First Version$/);
   assert.deepEqual([solid, html.includes("<input"), /\bcommit\b|terminal/i.test(says)], [["Save First Version"], false, false]);
   assert.match(html, /role="status" data-key="tells">SIA can save a first version of this folder\. Nothing was changed yet\./, "it has no field, so a screen reader would hear nothing");
@@ -224,6 +224,12 @@ test("a folder without a first version: what goes in, what stays out and why, wh
   assert.doesNotMatch(all, /What Stays Out|\.gitignore/, "nothing is said that SIA does not do");
   assert.match(of({ files: 0, bytes: 0, out: [] }).says, /This folder is empty\. SIA can start a new project in it, from an empty first version\. SIA saves this version/);
   assert.match(of({ out: [{ path: "x.bin", why: "odd" }] }).says, /What Stays Out x\.bin SIA saves/, "a reason of a later SIA");
+  assert.match(of({ out: [{ path: "photos", why: "link" }] }).says, /photos is a link to something outside its folder SIA saves/);
+  assert.match(of({ out: ["photos", "words"].map((path) => ({ path, why: "link" })) }).says, /photos and words are links to something outside their folders SIA saves/);
+  const again = /It changes nothing else\. From then on it saves a version again each time before it uses the folder, so that it always works on what is there now\. Choose/;
+  assert.match(of({}, "asks", { saves: true }).says, again);
+  assert.match(of({ files: 0, bytes: 0, out: [] }, "asks", { saves: true }).says, /changes nothing else there\. From then on it saves a version again/);
+  assert.doesNotMatch(of({}, "asks", { saves: false }).says, /again each time/, "a SIA that saves only the first one");
   const going = of({}, "saves");
   assert.deepEqual([going.off, /Choose Another|Look Again/.test(going.says), going.says.includes("SIA saves the first version of My App…")], [["Saving…"], false, true]);
 });
@@ -321,6 +327,7 @@ test("while SIA tries the tests, and after that, the sheet says that the project
   const said = (target) => connectAt({ ...c, target, tried: { passed: false, says: "x" } }, GITHUB).says;
   assert.match(said("/home/ann/shop"), /made from your last commit\./, "in a home on GitHub a folder is a folder too");
   assert.match(said("ann/shop"), /made from what is on GitHub\. When you have repaired something, commit it and push it, and then try again\./);
+  assert.match(connectAt({ ...c, tried: { passed: false, says: "x" } }, stateOf({ projects: [project("my-app", { saves: true })] })).says, /made from what is in your folder\. When you have repaired something, try again\. Change the Command…/, "SIA saves it, so nothing else is to be done");
   const change = (at) => connectAt({ ...c, at });
   assert.deepEqual([change("plan").solid, change("connects").off, change("connects").says.includes("SIA changes my-app…")], [["Change It"], ["Changing…"], true]);
 });
@@ -347,8 +354,8 @@ test("the sheet of a project that SIA works on is about its tests, and asks for 
   assert.doesNotMatch(asks.says, /Choose Another|Connect a Project/);
   assert.match(asks.html, /data-value="npm test"/);
   assert.match(connectAt({ ...c, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /^Connect a Project .*my-app is connected, and its tests pass\./, "right after it was connected");
-  assert.match(connectAt({ ...c, keeps: true, at: "tries", tried: { passed: true, says: "OK" } }).says, /^Your Folder of my-app SIA takes your commits from this folder now, and brings its work there\. The tests of my-app pass\./);
-  assert.match(connectAt({ ...c, keeps: true, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /SIA takes your commits from this folder now, and brings its work there\. my-app is connected, and its tests pass\./, "both, where the folder is chosen right after that");
+  assert.match(connectAt({ ...c, keeps: true, at: "tries", tried: { passed: true, says: "OK" } }).says, /^Your Folder of my-app SIA works from this folder now, and brings its work there\. The tests of my-app pass\./);
+  assert.match(connectAt({ ...c, keeps: true, at: "tries", fresh: true, tried: { passed: true, says: "OK" } }).says, /SIA works from this folder now, and brings its work there\. my-app is connected, and its tests pass\./, "both, where the folder is chosen right after that");
   assert.equal(given({ ...c, keeps: true }).check, "", "with another folder SIA keeps its command");
   const why = unheard({ ...c, keeps: true }, "There is no folder /home/me/my-app."), gone = connectAt(why, stateOf({ projects: [project("my-app", { folderGone: true })] }));
   assert.match(connectAt(why).says, /There is no folder \/home\/me\/my-app\. .*Change the Command Try Again$/, "with its folder in place another one is no way on");
@@ -401,6 +408,7 @@ test("another project can be connected from the page of all projects, and from T
 test("a project whose tests did not pass says so on its page, with what SIA found, when, and what to do", () => {
   const of = (more, hash = "#/p/my-app") => at(stateOf({ issues: [], projects: [project("my-app", more), project("shop")] }), hash);
   const no = of(tests(false, "Exit code 1. The last lines:\nnot ok 3 <b>"));
+  assert.match(of({ ...tests(false, "x"), saves: true }).says, /made from what is in your folder\. When you have repaired something, try again\. Try Again/);
   assert.match(no.says, /The Tests of This Project They did not pass when SIA tried them 12 min ago\. It merges nothing until they do\. Exit code 1\. The last lines: not ok 3 <b> SIA tests its own copy of the project, made from your last commit\. .* Try Again Change the Command…/);
   assert.match(button(no.html, "Try Again"), /class="btn solid" data-do="connectTry" +data-name="my-app"/);
   assert.match(button(no.html, "Change the Command…"), /data-do="connectChange" +data-name="my-app"/);
@@ -522,6 +530,10 @@ test("finished work that is not in the person's folder yet: one card on the proj
   const page = at(of([1, 2]), "#/i/#1"), single = at(of([1]), "#/i/#1");
   assert.match(page.says, /Not in your folder yet SIA made this change in its own copy of my-app\. One click adds it to \/home\/me\/my-app, as a commit on top of yours, and with it 1 more that is finished: Title 2 Bring In Both Leave It Out/);
   assert.match(single.says, /One click adds it to \/home\/me\/my-app, as a commit on top of yours\. Bring It In Leave It Out/);
+  const saved = (ns, hash) => at(stateOf({ ...of(ns), projects: [project("my-app", { ...toBring(ns), saves: true })] }), hash).says;
+  assert.match(saved([1, 2], "#/p/my-app"), /One click adds them to \/home\/me\/my-app\. What you changed there stays\. Title 1 Title 2 Bring In Both/, "a person whose folder SIA saves needs no word of git");
+  assert.match(saved([1], "#/i/#1"), /One click adds it to \/home\/me\/my-app\. What you changed there stays\. Bring It In Leave It Out/);
+  assert.match(saved([1, 2], "#/i/#1"), /One click adds it to \/home\/me\/my-app, and with it 1 more that is finished: Title 2 Bring In Both/);
   assert.match(button(single.html, "Leave It Out"), /data-do="leaveOut" .*data-name="my-app" data-run="a-0001"/);
   assert.match(at(of([1]), "#/i/#3").says, /In your folder \/home\/me\/my-app/);
   assert.doesNotMatch(at(of([1]), "#/i/#3").html, /data-do="bring"|Merged/);
@@ -1290,6 +1302,30 @@ test("a project's worktrees: whose each is, for which issue, and what not to do 
     /Worktrees main Yours, no changes\. \/me\/my-app Title 5 SIA’s, 2 files changed\. \/h\/work\/a-0005\/impl impl SIA’s\. \/h\/work\/a-0009\/impl .*start nothing there, and no git either/);
   assert.doesNotMatch(page([tree()]), /start nothing there/);
   for (const none of [[], null]) assert.doesNotMatch(page(none), /Worktrees/);
+});
+
+test("whether SIA saves versions of the person's folder stands in one place, with the way to change it, and nothing is said where nobody knows", () => {
+  const tree = (more) => ({ branch: "main", folder: "/home/me/my-app", changed: 2, yours: true, issue: null, ...more }), of = (more, last = null) => at(stateOf({ projects: [project("my-app", { worktrees: [tree()], ...more })] }), "#/p/my-app", { saves: last });
+  const ON = "SIA saves a version of your folder each time before it uses the folder, so that it always works on what is there now.", UNSEEN = "SIA does not see these changes. It works from the last saved version of this folder, and can save a new one itself each time before it uses the folder.";
+  const OFF = "SIA saves no new versions of your folder now, and works from the last one that is there. The saved ones stay.", said = ({ says }) => [ON, UNSEEN, OFF].flatMap((x) => says.split(x).slice(1).map(() => x)), turns = ({ html }) => [...html.matchAll(/<button[^>]* data-do="saves"[^>]*>/g)].map(([b]) => b);
+  const on = of({ saves: true }), off = of({ saves: false });
+  assert.ok(on.says.includes(`tests each change with npm test. ${ON} Change the Command… Stop Saving Versions Take It Off SIA…`), on.says);
+  assert.ok(off.says.includes(`main Yours, 2 files changed. /home/me/my-app ${UNSEEN} Let SIA Save Versions SIA works on each issue`), off.says);
+  assert.deepEqual([said(on), turns(on).length, said(off), turns(off).length], [[ON], 1, [UNSEEN], 1]);
+  assert.match(turns(on)[0], /data-name="my-app" data-at="connection" data-on="" *>/);
+  assert.match(turns(off)[0], /data-name="my-app" data-at="trees" data-on="yes" *>/);
+  for (const [why, more] of Object.entries({ "nobody knows": { saves: null }, "nothing is unsaved": { saves: false, worktrees: [tree({ changed: 0 })] }, "nobody can tell what is": { saves: false, worktrees: [tree({ changed: null })] }, "it is SIA's folder": { saves: false, worktrees: [tree({ yours: false })] },
+    "SIA goes by another branch": { saves: false, worktrees: [tree({ branch: "idea" }), tree({ branch: null, folder: "/home/me/old" })] }, "SIA has not looked there yet": { saves: false, worktrees: null }, "the page can only be looked at": { saves: false, can: ["ask"] }, "the folder is gone": { saves: true, folderGone: true }, "SIA knows no folder": { saves: true, target: null } }))
+    assert.deepEqual([said(of(more)), turns(of(more))], [[], []], why);
+  const click = (more) => ({ at: "trees", on: true, going: false, error: "", ...more });
+  for (const [last, saves, says] of [[click(), true, ON], [click({ on: false }), false, UNSEEN], [click({ at: "connection", on: false }), false, OFF], [click({ at: "connection" }), true, ON]]) assert.deepEqual([said(of({ saves }, last)), turns(of({ saves }, last)).length], [[says], 1], JSON.stringify(last));
+  assert.match(turns(of({ saves: true }, click()))[0], /data-at="trees" data-on=""/, "the way back stands where the click was");
+  assert.deepEqual(said(of({ saves: false, worktrees: [tree({ changed: 0 })] }, click({ on: false }))), [OFF], "also once nothing is unsaved there");
+  for (const [last, saves, label] of [[click({ going: true }), false, "Turning It On…"], [click({ at: "connection", on: false, going: true }), true, "Turning It Off…"]]) { const [b] = turns(of({ saves }, last)); assert.ok(b.includes(`aria-disabled="true"`) && of({ saves }, last).says.includes(label), label); }
+  const no = of({ saves: false }, click({ error: "OSError: <b> broken." }));
+  assert.ok(no.says.includes(`${UNSEEN} OSError: <b> broken. Let SIA Save Versions`), no.says);
+  assert.match(no.html, /class="wrong" role="alert" data-key="savesNot"/);
+  of({ saves: false, worktrees: [tree({ folder: `/home/me/${"x".repeat(4000)}`, changed: 9_999_999 })] }, click({ error: "x".repeat(4000) }));
 });
 
 test("a project: its goal, or what gives it one", () => {

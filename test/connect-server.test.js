@@ -422,6 +422,60 @@ test("a goal that SIA cannot take changes nothing, and what is not known is not 
   assert.equal(s.projects()["my-app"].goal, undefined);
 });
 
+/** What SIA itself printed for a folder without git, word for word but for the paths: for `project onboard … --json --dry-run` before and after its first version, and for `project saves`. */
+const PRINTED = {
+  first: {"name": "", "repo": "", "connected": false, "steps": [], "needs": "commit", "says": "/home/ann/shop is not a git repository. SIA starts from a git commit, and the AI reads every file in it.", "command": "sia project first-commit /home/ann/shop", "holds": {"files": 3, "bytes": 214, "more": 0, "out": [{"path": ".env", "why": "secret"}, {"path": "film.mov", "why": "large"}, {"path": "photos", "why": "link"}, {"path": "words", "why": "link"}, {"path": "node_modules/", "why": "made"}]}},
+  plan: { name: "shop", repo: "local/shop", connected: false, steps: [
+    {"text": "SIA works on its own copy of the project, inside its home, and starts from the newest version of your folder. Your files change only when you say so, and only by finished work. The AI that works on it reads all of the copy and reaches nothing outside but its model. What it cannot do is in /opt/sia/SECURITY.md", "change": false, "undo": "", "note": true},
+    {"text": "SIA makes its own copy of the project, from the last version of /home/ann/shop (e8f12d103027)", "change": true, "undo": "Undo: by hand, delete that copy, /home/ann/sia-home/kernel/state/projects/shop/local.git", "note": false},
+    {"text": "SIA takes each change that passes Review, as the project has no tests yet", "change": true, "undo": "Undo: `sia project remove shop`", "note": false},
+    {"text": "Its Orders use the Line that comes with SIA: one station builds a change, and another reviews it", "change": false, "undo": "", "note": false},
+    {"text": "It shares SIA's seats with everything else (a seat does one Run at a time)", "change": false, "undo": "", "note": false},
+    {"text": "SIA remembers /home/ann/shop as your own folder of it", "change": true, "undo": "Undo: `sia project folder shop`", "note": false},
+    {"text": "SIA saves a version of your folder, as a commit there, each time before it uses what is in it", "change": true, "undo": "Undo: `sia project saves shop no`", "note": false}],
+    needs: "", says: "", command: "", found: null },
+  yes: "SIA saves a version of your folder, as a commit there, each time before it uses what is in it. To end that: `sia project saves shop no`.",
+  no: "SIA saves no version of your folder of shop any more, and works from what you commit there. The versions that it saved stay.",
+};
+
+test("what SIA itself prints about a folder whose versions it saves reaches the page whole: what stays out with each reason, the plan, and its sentence for each click", async () => {
+  const project = { repo: "local/shop", branch: "main", saves: true, check: ["true"], folder: "/home/ann/shop" }, s = await boot({ config: { github: { kind: "local" }, projects: { shop: project } } });
+  sia({ onboard: { answers: [PRINTED.first, 2] } });
+  const { said, saves } = await s.post("look", { target: "/home/ann/shop" });
+  assert.deepEqual([said.needs, said.holds, said.command, saves], ["commit", PRINTED.first.holds, "sia project first-commit /home/ann/shop", true]);
+  sia({ onboard: { answers: [PRINTED.plan, 0] } });
+  assert.deepEqual((await s.post("look", { target: "/home/ann/shop", check: "true" })).said, { ...PRINTED.plan, holds: null });
+  const there = async () => [s.projects().shop.saves, (await s.desk()).projects.find((p) => p.id === "shop").saves];
+  assert.deepEqual(await there(), [true, true]);
+  for (const [on, printed] of [[false, PRINTED.no], [true, PRINTED.yes]]) {
+    assert.deepEqual(await s.post("saves", { name: "shop", on }), { status: 200, result: printed });
+    assert.deepEqual([asked().at(-1), await there()], [["saves", "shop", on ? "yes" : "no"], [on, on]], "and the page has it at once");
+  }
+});
+
+test("why SIA does not save versions of a folder is said in its words, an older one is told apart, and what is not known is not called a failure", async () => {
+  const s = await boot({ config: { ...CONNECTED, projects: { ...CONNECTED.projects, site: { repo: "ann/site", check: ["make"] } } }, more: { waitMs: 1500 } }), turn = async (more = {}) => { const { status, error, unsure } = await s.post("saves", { name: "my-app", on: true, ...more }); return [status, error, unsure]; };
+  for (const on of [undefined, null, "no", 0]) assert.deepEqual(await turn({ on }), [400, "Say whether SIA saves versions of the folder.", undefined], String(on));
+  for (const name of [undefined, "", "sia", "other", "--help", ["my-app"]]) assert.equal((await turn({ name }))[0], 409, String(name));
+  assert.deepEqual(asked(), [], "and SIA is not asked");
+  assert.deepEqual(await turn({ name: "site" }), [409, "Nothing changed: ann/site is a repository on GitHub, and SIA saves only a folder on this computer.", undefined]);
+  sia({ oldSaves: true });
+  assert.deepEqual(await turn(), [409, "This SIA is too old to save versions of your folder. Nothing was changed.", undefined]);
+  sia({ fail: { project: "Traceback\nOSError: broken" } });
+  assert.deepEqual(await turn(), [502, "OSError: broken.", undefined]);
+  sia({ delayMs: { project: 3000 } });
+  assert.deepEqual(await turn(), [504, "SIA did not answer in time.", true]);
+  assert.equal(s.projects()["my-app"].saves, undefined);
+});
+
+test("that SIA saves the later versions too is known where it asks for the first one, and not of a SIA from before that", async () => {
+  for (const [old, saves] of [[{}, true], [{ oldSaves: true }, false], [{ oldTry: true }, false]]) {
+    const s = await boot();
+    sia({ onboard: { holds: HOLDS }, ...old });
+    assert.equal((await s.post("look", { target: FOLDER })).saves, saves, JSON.stringify(old));
+  }
+});
+
 test("a project is taken off SIA by its name, and SIA's sentence comes back", async () => {
   const s = await boot({ config: CONNECTED }), looked = () => calls("sia-calls.jsonl").filter((a) => a[2] === "status").length;
   await s.desk();

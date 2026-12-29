@@ -195,8 +195,8 @@ export function found(says) {
   const at = says.indexOf("\n");
   return at < 0 ? [inline(says), ""] : [inline(says.slice(0, at)), `<pre class="printed">${esc(says.slice(at + 1))}</pre>`];
 }
-/** How a repair comes to SIA, for the project that this names. */
-export const repairSays = (target) => `SIA tests its own copy of the project, made from ${isRepo(target ?? "") ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
+/** How a repair comes to SIA, for the project that this names. `saves`: SIA saves what is in that folder by itself. */
+export const repairSays = (target, saves) => `SIA tests its own copy of the project, made from ${isRepo(target ?? "") ? "what is on GitHub. When you have repaired something, commit it and push it, and then" : saves ? "what is in your folder. When you have repaired something," : "your last commit. When you have repaired something, commit it, and then"} try again.`;
 /** What follows for a project that has no tests yet. */
 export const UNTESTED = "Only Review looks at each change before it goes in.";
 /** Whether SIA tried the tests of a project and did not see them pass, which waits for the person. That nobody has tried them yet is news for its own page. */
@@ -216,7 +216,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
   if (trying) return card("working", "", `<p role="status">SIA tries them now, in its own copy of the project. This uses none of your plan, and it can take some minutes.</p>`);
   if (passed) return `<section class="verdict ok" data-key="tests${esc(p.id)}">${icon("done")}<div><h2>The tests of this project pass</h2><p>SIA tried them ${ago(s, at)}.</p></div></section>`;
   const tells = untried ? "Nobody has tried them yet. SIA merges nothing until they pass." : failed ? `They did not pass when SIA tried them ${ago(s, at)}. It merges nothing until they do.` : `SIA tried them ${ago(s, at)}, and it is not known yet whether they pass. It merges nothing until they do.`;
-  const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(p.target)}</p>`}`;
+  const rest = short ? `<p><a href="#/p/${esc(p.id)}">See what SIA found</a></p>` : `${said ? `<p>${said}</p>` : ""}${lines}${noted(s, notes)}${untried ? "" : `<p>${repairSays(p.target, p.saves)}</p>`}`;
   return card(failed ? "failed" : "question", failed ? "care bad" : "care", `<p>${tells}</p>${rest}${may(p, "connect") ? `<div class="acts">${act(untried ? "Try Them" : "Try Again", "connectTry", kind)}${short || !p.target ? "" : act("Change the Command…", "connectChange", "plain")}</div>` : ""}`);
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
@@ -262,7 +262,7 @@ export function bringCard(s, ui, p, i = null) {
     const list = [...named.map((c) => `<li data-key="${esc(c.key)}">${titled(c)}</li>`), older ? `<li data-key="more">${many(older, "older one")}</li>` : ""].filter(Boolean);
     const where = branch ? `your branch <code>${esc(branch)}</code>` : folder, adds = `${clicks ? "One click" : "This command"} adds`, more = `${others.length} more that ${others.length === 1 ? "is" : "are"} finished`;
     const says = same ? `Another finished change does the same, so this one is in your folder once that one is. ${adds} ${one ? "that one" : n === 2 ? "both" : `all ${n}`} to ${where}:`
-      : `${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${adds} ${i ? "it" : them} to ${where}, ${i || one ? "as a commit" : "as commits"} on top of yours${i && !one ? `, and with it ${more}:` : "."}`;
+      : `${i ? "SIA made this change" : `SIA made ${them}`} in its own copy of ${esc(p.name)}. ${adds} ${i ? "it" : them} to ${where}${p.saves ? "" : `, ${i || one ? "as a commit" : "as commits"} on top of yours`}${i && !one ? `, and with it ${more}:` : p.saves ? ". What you changed there stays." : "."}`; // who lets SIA save the folder needs no word of git
     return card("bring", "bring", i ? "Not in your folder yet" : `${many(n, "finished change")} ${one ? "is" : "are"} not in your folder yet`, `<p>${says}</p>${list.length ? `<ul class="dots">${cut(ui, `bring${p.id}`, list, 5)}</ul>` : ""}${branch ? `<p>${folder} is not on that branch now. You see ${them} there once you switch to it.</p>` : ""}${at === "fits" ? no : ""}
       ${clicks ? actsOf(`${does(p, last, one ? "Bring It In" : n === 2 ? "Bring In Both" : `Bring In All ${n}`, `Bringing ${one ? "It" : "Them"} In…`, "bring", "", { kind: "solid" })}${i && !same ? does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", i.changedBy, { tip: "SIA does not offer it any more" }) : ""}`) : typed(sia(s, command.slice(4)))}`);
   }
