@@ -8,7 +8,7 @@ const YOU = { who: "you", why: null, run: null, issue: null, name: null };
 const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 
 export const project = (id, more = {}) => ({
-  id, name: id, connected: true, what: null, folder: `/home/me/${id}`, folderGone: false, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", tests: null, bring: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
+  id, name: id, connected: true, what: null, folder: `/home/me/${id}`, folderGone: false, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", saves: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
   worktrees: [{ branch: "main", folder: `/home/me/${id}`, changed: 2, yours: true, issue: null }, { branch: null, folder: `/work/${id}/a-0005`, changed: 1, yours: false, issue: "#5" }],
   outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause", ...(id === SIA_ITSELF ? [] : ["connect"])], ...more,
 });
@@ -87,5 +87,5 @@ export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, wor
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({
   route: { view: hash.split("/")[1] ?? "", a: hash.split("/").slice(2).join("/") }, room: "mac", high: 120, across: 120, at: null, side: true, theme: "system", lock: null, first: false, open: new Set(), seen: new Set(), changes: new Map(), drafts: {}, here: null, behind: null, dialog: null, pop: null, wrong: null,
-  find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "", talks: true }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, stopping: false, connect: null, brought: null, goals: {}, goalOf: "my-app", giving: new Set(), takeOff: { name: "my-app", going: false, said: "" }, repositories: null, notice: null, undo: null, redo: null, ...more,
+  find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "", talks: true }, leader: { can: null, busy: false, raw: "", said: null, cards: [], earlier: null }, stopping: false, connect: null, brought: null, saves: null, goals: {}, goalOf: "my-app", giving: new Set(), takeOff: { name: "my-app", going: false, said: "" }, repositories: null, notice: null, undo: null, redo: null, ...more,
 });

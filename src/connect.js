@@ -134,7 +134,7 @@ const asked = (c, name, value, label, like, why) => `${c.at === "refuses" ? refu
 const CHECK_SAYS = "SIA runs it in a fresh copy of your project, so it also installs what the tests need. SIA merges nothing until it passes.";
 const size = (n) => (n < 1e3 ? many(n, "byte") : n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 /** Why SIA leaves something out of the first version: of one, and of more. */
-const OUT = { secret: ["may hold a password or a key", "may hold passwords or keys"], made: ["is made anew by a tool", "are made anew by tools"], large: ["is very large", "are very large"] };
+const OUT = { secret: ["may hold a password or a key", "may hold passwords or keys"], made: ["is made anew by a tool", "are made anew by tools"], large: ["is very large", "are very large"], link: ["is a link to something outside its folder", "are links to something outside their folders"] };
 /** A folder without a first version, which SIA starts from: what it would hold and what not, and what SIA writes there. */
 function first(s, c) {
   const { files, bytes, out, more } = c.said.holds, going = c.at === "saves", all = files === 1 ? "it" : "all of them";
@@ -145,7 +145,7 @@ function first(s, c) {
   return [`<p>${files || stays.length ? "SIA starts from a saved version of your project, and this folder has none yet. SIA can save the first one now." : "This folder is empty. SIA can start a new project in it, from an empty first version."}</p>
     ${files ? `<section class="will" data-key="in"><h3>What Goes In</h3><p>${many(files, "file")}, ${size(bytes)}. The AI that works on your project reads ${all}, so take out first what it should not read.</p>${going ? "" : `<div class="acts">${button("Look Again", "connectLook", { kind: "plain" })}</div>`}</section>` : ""}
     ${stays.length ? `<section class="will" data-key="out"><h3>What Stays Out</h3><ul class="dots">${stays.join("")}${more ? `<li>${more} more</li>` : ""}</ul></section>` : ""}
-    <p class="note">SIA saves this version in your folder${stays.length ? ", and names what stays out in the file <code>.gitignore</code> there. It changes nothing else." : ", and changes nothing else there."}</p>${going ? waits(`SIA saves the first version of ${nameOf(c)}…`) : ""}`,
+    <p class="note">SIA saves this version in your folder${stays.length ? ", and names what stays out in the file <code>.gitignore</code> there. It changes nothing else." : ", and changes nothing else there."}${c.saves ? " From then on it saves a version again each time before it uses the folder, so that it always works on what is there now." : ""}</p>${going ? waits(`SIA saves the first version of ${nameOf(c)}…`) : ""}`,
   going ? button("Saving…", "connectCommit", { kind: "solid", data: "disabled" }) : button("Save First Version", "connectCommit", { kind: "solid" })];
 }
 const ASKS = {
@@ -180,7 +180,7 @@ function plan(s, ui, c) {
 }
 
 /** What is known of the tests of a project that is connected. Right after it was connected, or another folder chosen for it (`keeps`), that is said too. */
-const triesSay = (c) => `${c.keeps ? "SIA takes your commits from this folder now, and brings its work there. " : ""}${testsSay(c)}`;
+const triesSay = (c) => `${c.keeps ? "SIA works from this folder now, and brings its work there. " : ""}${testsSay(c)}`;
 function testsSay(c) {
   const name = nameOf(c), { fresh, tried } = c;
   if (c.at === "connected") return `${fresh ? `${name} is connected. It` : name} has no tests yet. ${UNTESTED}`;
@@ -199,7 +199,7 @@ function tries(s, ui, c) {
   const { passed, says, notes = [] } = c.tried, [said, lines] = found(says);
   if (passed) return [`${top}<div class="note how">${said ? `<p>${said}</p>` : ""}${lines && `${lines}<p>A command that finds no tests can pass too. When these are not your tests, change the command.</p>`}</div><div class="acts">${change}</div>`, onward(s, ui, c)];
   const lost = !isRepo(c.target) && !isFolder(c.target), chooses = s.home?.chooser && lacksFolder(s, c);
-  const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(c.target);
+  const how = lost ? `SIA does not know your folder of it, so a repair there does not reach its copy.${chooses ? " Choose the folder, and it does." : ""}` : repairSays(c.target, s.projects.find((p) => p.id === c.of)?.saves);
   return [`${top}${passed === null ? (said ? `<p>${said}</p>` : "") : `<p class="wrong" role="alert">${icon("failed")}<span>${said}</span></p>`}${lines}<div class="how">${noted(s, notes)}<p>${how}</p></div>`,
     `${c.target ? change : ""}${chooses ? button("Choose Its Folder…", "connectFolder") : ""}${button("Try Again", "connectAgain", { kind: "solid" })}`];
 }

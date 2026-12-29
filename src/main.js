@@ -40,7 +40,7 @@ const kept = unsentIn(() => sessionStorage, home());
 const store = createStore({ ask: stateFrom(ask), now: Date.now, later, visit: () => since, kept: kept.moves, arrived }), s = store.state;
 const ui = {
   room: "mac", route: route(where()), wide: cookieIn(document.cookie, "sia-side") !== "hidden", over: false, theme: themeIn(document.cookie), lock: null,
-  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, at: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, undos: [], redos: [],
+  open: new Set(), seen: new Set(), here: null, dialog: null, pop: null, wrong: null, find: { text: "", pick: null }, trace: null, at: null, stopping: false, start: null, first: true, repositories: null, takeOff: null, brought: null, saves: null, undos: [], redos: [],
   connects: new Map(), which: "", // where the sheet that connects a project stands: for the next one under "", and for one that SIA works on under its name
   changes: new Map(), // what finished issues changed, by Run: SIA's answer, or null while it takes long
   drafts: kept.drafts, // what the person wrote to a question or a failed try, by what they saw then: { text, name, asks }
@@ -227,7 +227,7 @@ function draw() {
   if (ui.start && ui.start !== STARTS && (running || (refused && refused !== ui.refusedThen && !ui.start.includes(refused)))) ui.start = null;
   const hash = where(), moved = hash !== drawn, r = ui.route = route(hash), behind = trail.at(-2);
   if (r.view === "i" && !find(s, r.a)) r.a = made.get(r.a) ?? s.issues.find((i) => i.need && sawOf(i) === named.get(r.a))?.key ?? r.a;
-  if (moved) ui.wrong = ui.brought = null;
+  if (moved) ui.wrong = ui.brought = ui.saves = null;
   // On a phone the notice of a decision would cover the proof of the next issue. There it stands above it in the page, until the person goes on.
   if (moved && ui.notice && ui.room === "phone") { ui.notice = ui.notice.goes ? { ...ui.notice, goes: false, inside: r.view === "i" } : null; clearTimeout(noticeTimer); tell(); if (ui.notice && !ui.notice.inside) noticeTimer = setTimeout(hush, UNDO_MS); }
   ui.here = r.view === "i" && find(s, r.a) ? r.a : null;
@@ -693,6 +693,7 @@ const DO = {
   connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); openAsk(); },
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
   bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
+  saves: (e) => saves(e),
   goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
@@ -743,9 +744,9 @@ async function connectLook(c, alone = false) {
   const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null, tried: null };
   if (error) return connectAt(c, error);
   connectAt(of);
-  const { said, tries, error: why } = await answerTo("/api/connect/look", now);
+  const { said, tries, saves, error: why } = await answerTo("/api/connect/look", now);
   if (!isThere(of)) return;
-  const is = { ...(said ? saidOf(of, said) : unheard(of, why)), tries };
+  const is = { ...(said ? saidOf(of, said) : unheard(of, why)), tries, saves };
   const goesOn = isDone(is) ? c.of || c.said?.needs === "public" : c.of && !alone;
   if (is.at !== "plan" || !said.connected || !goesOn || !(tries || isUntested(s, is))) return connectAt({ ...is, took: takes(s, is) });
   const mine = connected(of, { ...is, fresh: c.fresh || !c.of });
@@ -838,6 +839,18 @@ async function bring({ dataset: { do: act, name, run } }) {
   const why = unsure ? `${error} Whether it ${so} is not known.` : error;
   if (ui.brought !== mine) return say(`${of} ${name} ${all ? so : not}`, { more: tries ? TRIES_NOW : all ? "" : why || "Its page says why once you try again." });
   ui.brought = { ...mine, going: false, undoes: false, all, brought, says, tries, error: why, saw: JSON.stringify(s.projects.find((p) => p.id === name)?.bring ?? null) };
+  draw();
+}
+/** Has SIA save versions of the person's folder of a project, or no more. What is so then stands where the click was, and a notice says it to whoever went on to another page. */
+async function saves({ dataset: { name, at, on } }) {
+  if (ui.saves?.going) return;
+  const mine = ui.saves = { name, at, on: Boolean(on), going: true };
+  draw();
+  const { error, unsure } = await answerTo("/api/connect/saves", { name, on: mine.on });
+  await store.look();
+  const why = unsure ? `${error} Whether SIA saves versions of your folder now is not known.` : error ?? "";
+  if (ui.saves !== mine) return say(why ? `Your folder of ${name}` : `SIA saves ${mine.on ? "versions" : "no new versions"} of your folder of ${name}`, { more: why });
+  ui.saves = { ...mine, going: false, error: why };
   draw();
 }
 /** Gives a project the goal that the person wrote. */
