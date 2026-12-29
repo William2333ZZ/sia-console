@@ -305,7 +305,7 @@ class App:
                 message, session = self._reply(words, project, heard)
             except Exception:
                 log_fault()
-                message, session_id = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, {}
+                message, session = {"id": chats.new_id("m"), "role": "leader", "at": chats.local_iso(), "text": "", "proposals": [], "error": "Server error."}, {}
             self._chat.end(message, session)
             events.put({"type": "done", "message": message})
 
