@@ -332,7 +332,7 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
   });
 
   it("a note of SIA's does not keep the person from sending their own words", async () => {
-    const p = await open({ config: { picking: { goal_repo: "me/goal" } }, claude: { reply: card({ kind: "note", title: "Which calendar?", body: "Ask it." }) } });
+    const p = await open({ config: { github: { kind: "gh", repo: "me/orders" }, picking: { goal_repo: "me/goal" }, projects: { "my-app": { repo: "me/my-app" } } }, issues: [], gh: { repos: { "me/orders": {}, "me/goal": {} } }, claude: { reply: card({ kind: "note", title: "Which calendar?", body: "Ask it." }) } });
     await sheet(p);
     await p.type("my own words");
     await choose(p);
@@ -341,6 +341,8 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     await p.click("text=Use My Own Words Instead");
     await p.sees("SIA wrote “Which calendar?” for this. Use What SIA Wrote");
     await p.click("[data-do=askSend]");
-    assert.equal((await orders(p))[0].title, "My own words");
+    const filed = () => readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv).find((a) => a[1] === "create");
+    for (const end = Date.now() + 25_000; !filed() && Date.now() < end;) await wait(50);
+    assert.deepEqual(filed()?.slice(2, 4), ["--repo=me/orders", "--title=My own words"]);
   });
 });
