@@ -287,6 +287,27 @@ test("did not work: what the Run said last, what the ones before it said, and th
   assert.deepEqual([stopped({ running: true }).can, stopped({ running: false }).can], [["retry"], []], "without SIA `sia resume` lasts as long as the Run, so the server refuses it");
 });
 
+test("one more try of SIA's own says what the last one said, in line and in work, until the person says yes again", () => {
+  const went = ["implement 9:00 9:10"], first = run(4, "#5", "failed", went, { result: "Review did not pass it." });
+  const of = (runs, more = {}, facts = {}) => by(stateOf({ issues: [issue(5)], approvals: { 5: { ...approve(5)[5], ...more } }, live: liveOf({ runs, desk: { handed_on: ["a-0004"], ...facts } }) }), "#5");
+  const said = { why: "Review did not pass it.", handsOn: true };
+  const waits = { run: "", again: "a-0004" }, works = { run: "a-0005", again: "a-0004" };
+  assert.deepEqual(pick(of([first], waits), "state", "since", "lastTry", "need"), { state: "queued", since: ms("9:10"), lastTry: said, need: null });
+  assert.deepEqual(of([first], waits, { handed_on: [] }).lastTry, { ...said, handsOn: false });
+  assert.deepEqual(pick(of([first, run(5, "#5", "running", ["implement 9:11"])], works), "state", "since", "lastTry", "tries"), { state: "working", since: ms("9:11"), lastTry: said, tries: 2 });
+  const again = { run: "", lock: { project: "my-app", locked_at: at("10:00") } };
+  assert.deepEqual(pick(of([first], again), "state", "since", "lastTry"), { state: "queued", since: ms("10:00"), lastTry: null }, "a yes of theirs, and SIA tries nothing by itself");
+  assert.equal(of([first, run(5, "#5", "running", ["implement 10:01"])], { ...again, run: "a-0005" }).lastTry, null);
+  assert.deepEqual(pick(of([first, run(5, "#5", "failed", ["implement 9:11 9:20"])], { ...works, approved: false }), "state", "lastTry"), { state: "needs", lastTry: null }, "it waits for the person");
+  assert.equal(of([run(5, "#5", "running", ["implement 9:11"])]).lastTry, null, "the first try");
+  assert.equal(of([], waits).lastTry, null, "that Run is in no list");
+});
+
+test("a Run that failed a moment ago is no matter of the person's yet", () => {
+  const s = stateOf({ issues: [issue(5)], approvals: { 5: { ...approve(5)[5], run: "a-0005" } }, live: liveOf({ runs: [run(5, "#5", "failed", ["implement 11:50 11:59"])] }) });
+  assert.deepEqual(pick(by(s, "#5"), "state", "need", "lastTry", "doing"), { state: "working", need: null, lastTry: null, doing: { 0: ["It did not work. SIA decides what comes next."] } });
+});
+
 /** One issue in each place where an Order can stand, and what SIA wrote down of it. */
 const EVERYWHERE = {
   issues: [issue(1), issue(2, { labels: ["project:my-app", "needs-triage"] }), issue(3), issue(4), issue(5), issue(6, { blocked_by: [5] }), issue(7), issue(8), issue(9), issue(10), issue(11), closed(12), closed(13, { state_reason: "not_planned" }), closed(14)],

@@ -188,7 +188,7 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carries it on by itself." };
+const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carries it on by itself.", settles: "It did not work. SIA decides what comes next." };
 
 /**
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined, and `left` what the inbox says of an
@@ -210,11 +210,13 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const asked = item ? toMs(facts?.asked?.[item.n]) : isLeft ? toMs(left.at) : null;
   const need = state !== "needs" ? null : item ? askedBy(item) : isLeft ? leftToYou(left) : askedByRun(stands, run, tried);
   const partWay = partWayOf(stands, issue.run);
+  // The try that did not work, while SIA tries once more by itself
+  const failedOnce = (["queued", "working"].includes(state) && mine.find((r) => r?.id === issue.again)) || null;
 
   const from = originOf(issue, facts?.whose, nameOf);
   const wait = run?.visits.findLast((v) => v.station === "wait" && !v.end);
   const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
-  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
+  const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: failedOnce?.endMs ?? toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
   const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
@@ -235,6 +237,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     digest: issue.digest ?? null,
     partWay,
     need,
+    lastTry: failedOnce && { why: orNull(failedOnce.result), handsOn: Boolean(failedOnce.handsOn) },
     waitsFor: item ? null : off && state === "queued" && stands.why !== "project" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
     unsure,
     from,

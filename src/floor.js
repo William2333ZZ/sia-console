@@ -45,15 +45,15 @@ function upToNow(visits, i) {
 
 /**
  * The way of each issue over a Line, the one that began first before the others: [{ id, project, title, visits, end, at }]. `id` is the key of
- * the issue where the state has it. `end`: "out" when it came off the Line, with a change or as it needed none, "failed" when it did not work, "off" when it was taken off or
- * nobody knows how it ended, null while it is on it. `at`: when that was.
+ * the issue where the state has it. `end`: "out" when it came off the Line, with a change or as it needed none, "failed" when it did not work, "off" when it was taken off,
+ * SIA tries it once more or nobody knows how it ended, null while it is on it. `at`: when that was.
  */
 export function waysOf(s, l) {
   const issues = new Map(s.issues.map((i) => [i.key, i]));
   return [...Map.groupBy((s.work ?? []).filter((w) => w.line === l.id), (w) => w.way)].map(([id, all]) => {
     const i = issues.get(id), visits = upToNow(all, i), { project, title } = all.at(-1), way = { id, project, title: i?.title ?? title, visits };
     const last = all.at(-1), here = i?.line === l.id && stands(i);
-    if (last.out === "failed" && i?.state !== "working") return { ...way, end: "failed", at: last.to };
+    if (last.out === "failed" && i?.state !== "working" && !i?.lastTry) return { ...way, end: "failed", at: last.to };
     if (here || visits.at(-1).to === null) return { ...way, end: null, at: null };
     return { ...way, end: ["on", "nothing"].includes(last.out) ? "out" : "off", at: visits.at(-1).to };
   });

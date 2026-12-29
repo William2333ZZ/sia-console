@@ -1747,6 +1747,28 @@ test("one that did not work says that a new try begins with its change, once Rev
   assert.match(says({}), /Nothing of this went in\. (?!SIA kept)/);
 });
 
+test("what SIA tries once more by itself says why the last try did not work, and asks nothing", () => {
+  const last = { lastTry: { why: "Review did not pass it: the list is in the old order.", handsOn: true } }, page = (i) => at(stateOf({ issues: [i] }), "#/i/#4");
+  const next = "The last try did not work. The next one begins with the change that it made. If that does not work either, SIA asks you. Review did not pass it: the list is in the old order.";
+  assert.ok(page(queued(4, last)).says.includes(`SIA tries this once more by itself ${next}`));
+  assert.ok(page(working(4, last)).says.includes("SIA tries this once more by itself The last try did not work. This one began with the change that it made. If this one does not work either, SIA asks you. Review"));
+  assert.ok(page(queued(4, { lastTry: { why: null, handsOn: false } })).says.includes("The last try did not work. If that does not work either, SIA asks you."));
+  for (const i of [queued(4), working(4)]) assert.doesNotMatch(page(i).says, /last try/);
+});
+
+test("each list of what is in line says which one is one more try of SIA's own, unless that waits for something else", () => {
+  const says = (hash, more) => at(stateOf({ issues: [queued(4, more)] }), hash).says, last = { lastTry: { why: "Review did not pass it.", handsOn: true } }, waits = { ...last, waitsFor: "Waits for #3" };
+  for (const [hash, again, waiting, plain] of [
+    ["#/next", "Title 4 my-app. One more try", "Title 4 my-app. Waits for #3", "Title 4 my-app"],
+    ["#/", "Title 4 my-app, one more try", "Title 4 my-app, waits for #3", "Title 4 my-app"],
+    ["#/p/my-app", "Title 4 One more try, number 1 in line", "Title 4 Waits for #3", "Title 4 Number 1 in line"],
+  ]) {
+    assert.ok(says(hash, last).includes(again), hash);
+    assert.ok(says(hash, waits).includes(waiting), hash);
+    assert.ok(says(hash, {}).includes(plain) && !/one more try/i.test(says(hash, {})), hash);
+  }
+});
+
 test("a Run that stands part-way is stopped, and goes on without words or by its command", () => {
   const can = failed(4, { can: ["retry", "drop"], partWay: 315 }), not = failed(4, { can: ["drop"], partWay: 315 });
   assert.match(at(stateOf({ issues: [can] }), "#/i/#4").says, /Stopped my-app.*The check failed: 3 tests\. Go On /);

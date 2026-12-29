@@ -2,7 +2,7 @@
 // uses, and what happened. On a wide screen all of it is in sight at once. Pure functions from the state to HTML, as in src/views.js.
 import { needsYou, knowsWaits, working, queued, suggested, news } from "./work.js";
 import { knowsWork, linesOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, cut, headline, wouldSay, answersTo, awaitsFolder, triedInVain } from "./parts.js";
+import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, awaitsFolder, triedInVain } from "./parts.js";
 import { movesOf, closedFor, advised, needsLook, together, canFollow, may, brief } from "./buttons.js";
 import { BESIDE, axis, lineToday } from "./lines.js";
 import { channels, isShort, moment, week } from "./meters.js";
@@ -81,7 +81,7 @@ function beside(s, ui, going, free) {
     ["Also New", n.finished.length + (n.suggested.length > 0), (most) => `<ul class="news">${cut(ui, "finished", n.finished.map((i) => line(i, ends(i))), most)}${n.suggested.length ? `<li data-key="ideas"><a href="#/next">${many(n.suggested.length, "new suggestion")} from SIA</a></li>` : ""}</ul>`, 2.9],
     ["Decided by SIA Alone", s.decided.length, (most) => signeds(s, ui, s.decided, "alone", { most }), 5.6],
     ["Tokens of the Week", 0, null, 10],
-    ["Up Next", next.length, (most) => `<ul class="news">${cut(ui, "nexts", next.map((i) => line(i, `${esc(project(s, i.project).name)}${i.waitsFor ? `, ${inline(lower(i.waitsFor))}` : ""}`)), most)}</ul>`, 2.9],
+    ["Up Next", next.length, (most) => `<ul class="news">${cut(ui, "nexts", next.map((i) => line(i, `${esc(project(s, i.project).name)}${inLine(i) ? `, ${inline(lower(inLine(i)))}` : ""}`)), most)}</ul>`, 2.9],
     ["Projects", connected(s).length, () => connected(s).map((p) => standing(s, p)).join(""), 4.5],
   ];
   const out = new Map();

@@ -647,10 +647,17 @@ def note_of(home: Path, attempt):
 
 
 def verdicts(home: Path, attempt):
-    """What the reviewer said each time that it judged the work, in order."""
-    history = read_json(home / f"kernel/state/attempts/{attempt}.json", [], "", {}).get("history")
-    said = [h.get("result") for h in history if isinstance(h, dict) and h.get("role") == "reviewer"] if isinstance(history, list) else []
-    return [r for r in said if isinstance(r, dict) and "verdict" in r]
+    """What the reviewer said each time that it judged the work, in order, and whether SIA hands the change on when this Run failed. It does once
+    the reviewer had judged that. Before SIA has made the first copy of the change for it, it judges something else, such as a plan on a project's
+    own Line. And it hands on no change of a Run that another version overtook (`first_base`)."""
+    record = read_json(home / f"kernel/state/attempts/{attempt}.json", [], "", {})
+    history, said, copied, judged = record.get("history"), [], False, False
+    for h in (h for h in history if isinstance(h, dict)) if isinstance(history, list) else ():
+        copied = copied or bool(h.get("kernel") == "review_copy" and h.get("ok"))
+        if h.get("role") == "reviewer" and isinstance(h.get("result"), dict) and "verdict" in h["result"]:
+            said.append(h["result"])
+            judged = copied
+    return said, judged and "first_base" not in record
 
 
 def sent_back(said, hide):
@@ -750,8 +757,8 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
     """`desk`: see docs/design.md. The notes are of the Runs that a person can judge: the newest one of an Order that the console lists,
     where it delivered or waits for a yes. A person decides on them, so none is cut."""
     again = [r["id"] for r in listed + more if r["state"] == "failed" or len({s["station"] for s in r["stations"]}) < len(r["stations"])]  # at one station twice
-    said = {a: verdicts(home, a) for a in again}
-    back = {a: sent_back(v, hide) for a, v in said.items()}
+    reviews = {a: verdicts(home, a) for a in again}
+    back = {a: sent_back(said, hide) for a, (said, _) in reviews.items()}
     last = last_of_orders(runs)
     judged = [a for a in last if runs[a]["state"] == "succeeded"] + [a for a, r in runs.items() if r["kernel_waiting"]]
     notes = {a: note_of(home, a) for a in judged}
@@ -760,7 +767,7 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
             "runs": more,
             "notes": {a: hide(n) for a, n in notes.items() if n},
             "sent_back": {a: whys for a, whys in back.items() if any(whys)},
-            "handed_on": [a for a, v in said.items() if v and runs[a]["state"] == "failed"],
+            "handed_on": [a for a, (_, on) in reviews.items() if on and runs[a]["state"] == "failed"],
             "untested": [a for a, r in runs.items() if (a in last or not r["ended"]) and had_no_tests(home, a)],
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}

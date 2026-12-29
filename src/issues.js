@@ -42,7 +42,7 @@ function ofWork(run, items) {
  *   approval  "approved"; "locked", its text was approved but not the work; "none"; null when it could not be read
  *   held      { why, on } of what keeps an approved one from being taken, or null
  *   onHold    the person said that SIA leaves it alone until they say so (`sia order hold`)
- *   run       its newest Run: { state, carriesOn, kernelChange, justEnded }; null when it had none, undefined when that is not known
+ *   run       its newest Run: { state, carriesOn, kernelChange, justEnded, unsettled }; null when it had none, undefined when that is not known
  *   items     the open inbox items about it: [{ n, kind }]; null when it is not known whether there are any
  *   left      SIA did not say yes or no to it, and left that to the person; null when that is not known
  */
@@ -54,9 +54,9 @@ export function standing({ open, closedAs, labels, seen, approval, held, onHold,
   if (!open) return run?.state === "succeeded" && closedAs !== "not_planned" ? says("done") : says("closed", closedAs);
   if (!seen) return says("outside");
   if (run === undefined) return says("not-known", "runs");
-  // SIA closes, labels and withdraws the approval a moment after the Run ended
+  // A moment after the Run ended SIA closes the issue, or it withdraws the approval, or it leaves that for one more try
   if (run?.justEnded && run.state === "succeeded") return says("done");
-  if (run?.justEnded && run.state === "failed") return says("failed");
+  if (run?.unsettled && run.state === "failed") return says("in-progress", "settles");
   if (approval === null) return says("not-known", "approvals");
   if (approval === "approved") return held ? says("held", held.why, held.on) : says("up-next");
   if (labels.includes(FAILED) || run?.state === "failed") return says("failed");
@@ -125,7 +125,7 @@ export function projectIssues({ queue, list, approvals, runs, inbox, left = [], 
       approval: approvals.items === null ? null : approved ? "approved" : approval?.lock ? "locked" : "none",
       held: approved ? whatHolds(issue, approval, queue, live) : null,
       onHold: Boolean(approval?.held),
-      run: run && { state: run.state, carriesOn: run.carries_on, kernelChange: isKernelChange(run), justEnded: approvals.closing.includes(issue.number) || ms(list.at) < ms(run.ended) + SETTLE_MS },
+      run: run && { state: run.state, carriesOn: run.carries_on, kernelChange: isKernelChange(run), justEnded: approvals.closing.includes(issue.number) || ms(list.at) < ms(run.ended) + SETTLE_MS, unsettled: approved && approval.run === run.id },
       // An item that does not name its Run may be about any of them
       items: about?.length || inbox?.every((it) => it.run !== null) ? about : null,
       left: left && left.includes(order),
@@ -142,6 +142,7 @@ export function projectIssues({ queue, list, approvals, runs, inbox, left = [], 
         url: queue.repo && `https://github.com/${queue.repo}/issues/${issue.number}`,
         from: text(approval?.source) || null,
         approved: approved ? timeOrNull(approval.lock.locked_at) : null,
+        again: text(approval?.again) || null,
         held: timeOrNull(approval?.held),
         first: timeOrNull(approval?.first),
         run: run && { id: run.id, state: run.state },

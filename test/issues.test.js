@@ -67,7 +67,18 @@ test("on hold: the person took their yes back, and it is no failure and no quest
 test("failed: the last Run did not do it, and nobody approved it again", () => {
   assert.equal(stands({ labels: ["ready-for-agent", "sia-failed"], run: over("failed") }), "failed");
   assert.equal(stands({ run: over("failed") }), "failed", "SIA could not add the label yet");
-  assert.equal(stands({ approval: "approved", run: over("failed", { justEnded: true }) }), "failed", "SIA is about to withdraw the approval");
+  assert.equal(stands({ run: over("failed", { justEnded: true }) }), "failed");
+  assert.equal(stands({ approval: null, run: over("failed", { justEnded: true }) }), "not-known approvals", "SIA can be trying it once more");
+});
+
+test("a Run that failed is with SIA until that said whether it tries once more, and no word of failing before", () => {
+  for (const justEnded of [true, false]) {
+    assert.equal(stands({ approval: "approved", run: over("failed", { justEnded, unsettled: true }) }), "in-progress settles");
+    assert.equal(stands({ approval: "approved", run: over("failed", { justEnded }) }), "up-next", "the approval is for another Run now");
+  }
+  assert.equal(stands({ approval: "approved", run: over("succeeded", { justEnded: true, unsettled: true }) }), "done");
+  assert.equal(stands({ approval: "approved", run: over("abandoned", { unsettled: true }) }), "up-next");
+  assert.equal(stands({ approval: "approved", items: [{ n: 14, kind: "question" }], run: over("failed", { unsettled: true }) }), "needs-you question 14");
 });
 
 test("not approved, and a follow-up that nobody has sorted", () => {
@@ -161,6 +172,12 @@ test("what holds an approved Order: an open one before it, one in another reposi
 test("a Run that just ended counts before the list of issues says so, and a closing that GitHub did not take is known", () => {
   const live = { ...LIVE, older_runs: [1, 2, 3].map((n) => ({ id: `a-000${n}`, state: "succeeded", ended: n === 1 ? "2026-12-25T09:59:30Z" : "2026-12-25T08:00:00Z" })), orders: [1, 2, 3].map((n) => ({ order: `#${n}`, run: `a-000${n}`, state: "succeeded" })) };
   assert.deepEqual(flat(listOf([issue(1), issue(2), issue(3)], { live, closing: [2] })), { "#1": "sia: done", "#2": "sia: done", "#3": "sia: not-approved" });
+});
+
+test("which Run an approval is for says what comes of a failed one", () => {
+  const live = { ...LIVE, older_runs: [1, 2, 3, 4].map((n) => ({ id: `a-000${n}`, state: "failed", ended: "2026-12-25T09:59:30Z" })), orders: [1, 2, 3, 4].map((n) => ({ order: `#${n}`, run: `a-000${n}`, state: "failed" })) };
+  const items = { 1: approved(null, { run: "a-0001" }), 2: approved(null, { run: "" }), 3: { ...approved(null, { run: "a-0003" }), approved: false }, 4: approved() };
+  assert.deepEqual(flat(listOf([1, 2, 3, 4].map((n) => issue(n)), { live, items })), { "#1": "sia: in-progress settles", "#2": "sia: up-next", "#3": "sia: failed", "#4": "sia: up-next" });
 });
 
 test("only the owner of the repository and the accounts that the settings name are seen by SIA", () => {

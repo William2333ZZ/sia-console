@@ -263,7 +263,8 @@ shown as it is written. `src/model.js` reads it. The page and the leader need on
     "notes": { "a-0315": "…" },         // the reviewer's change note, whole: of these Runs and of a change to the Kernel that waits
     "sent_back": { "a-0315": ["…", null] },       // what the reviewer said each time that it did not pass the work, in order. null: nothing.
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
-    "handed_on": ["a-0315"],            // Runs of the lists that failed after the reviewer had judged their change. SIA hands that on to a new try
+    "handed_on": ["a-0315"],            // Runs of the lists that failed after the reviewer had judged their change (a plan is none). SIA hands that on to
+                                        // a new try. Not one that another version overtook: its change could take out what came with that
     "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
                                         // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
@@ -411,6 +412,7 @@ made of it.
       "from": null,                     // the Run that filed it as a follow-up
       "digest": "…",                    // stands for the title and the whole text. A move on the issue sends it back
       "approved": "…",                  // since when it is approved. null: it is not, or the home does not say when
+      "again": null,                    // the Run that failed at it and after which SIA tries it once more by itself, also while the next one works
       "held": null, "first": null,      // since when the person holds it, or had it put before the others. An older SIA writes neither
       "run": { "id": "a-0315", "state": "running" },           // its newest; null when it had none, or that is not known (`runs`)
       "stands": { "state": "held", "why": "blocked", "on": ["#3"] }
@@ -431,13 +433,13 @@ made of it.
 | `needs-you` | `question`, `approval`: the numbers of the inbox items | An open inbox item names the Order or its Run |
 | `on-hold` | | The person holds it (`held`), and its Run is stopped, or it is not approved and no Run is at work |
 | `needs-you` | `kernel-change`, `stopped` | `kernel_waiting`; a stopped Run that SIA does not carry on |
-| `in-progress` | none, `answered`, `paused` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told |
+| `in-progress` | none, `answered`, `paused`, `settles` | Its newest Run is at work, has all its answers, or stopped and SIA carries it on by itself. Whether SIA runs at all is not told. `settles`: it failed, and the approval is still its own (`run` in `items.json`), so SIA has not said yet whether it tries once more |
 | `done` | | Closed, and its last Run succeeded |
 | `closed` | `completed`, `not_planned`, `duplicate` | Closed any other way. SIA before `sia order` also closed as completed what the person refused |
 | `outside` | | Its author is neither the owner of the repository nor in `github.trusted_authors`. SIA acts as if it were not there |
 | `not-known` | `runs`, `inbox`, `approvals`: which of them would tell. `left`: the inbox too, of one that nobody approved | One of them could not be read, and the state depends on it |
 | `held` | `blocked`: Orders. `source`: a Run. `project`: a name. `spec` | Approved, but an Order before it is open, the Run that filed it is not over, or its project is not registered. A spec is never taken itself, only the Orders split from it |
-| `up-next` | | Approved. SIA takes the lowest number first, and before all others what the person put first, the last one so named leading |
+| `up-next` | | Approved. SIA takes the lowest number first, and before all others what the person put first, the last one so named leading. One that failed is here again while SIA tries it once more by itself |
 | `failed` | | Not approved, and its last Run failed or it has `sia-failed` |
 | `needs-you` | `left` | Not approved, and SIA left the yes to the person: `handed_up` of its inbox names it in `order` |
 | `unsorted` | | Not approved, with `needs-triage` and no other label of triage |
@@ -448,7 +450,8 @@ made of it.
 - An approval is in `items.json` of the queue, not in a label: `ready-for-agent` stays when the approval is gone, and `needs-triage`
   stays when the issue is sorted. An abandoned Run leaves the approval, so its Order is up next again.
 - For a minute after a Run ended the Run counts and not the list, as SIA closes and labels the issue a moment later. An Order that SIA
-  could not close on GitHub yet (`github-todo.json`) is done too.
+  could not close on GitHub yet (`github-todo.json`) is done too. What a failed one comes to is in its approval, which is read anew each
+  time: still for that Run, for another one, or gone. So nobody is told that something did not work while SIA goes on with it.
 - What the home holds is read again on every ask, and `sia inbox` runs at most every ten seconds. GitHub gets one request for each
   repository, at most once a minute and only while somebody asks. The answer never waits for it: it has what the last one said. After
   something was filed, answered or decided on the page, the next ask does not wait for the minute. An approval typed in a terminal
@@ -605,6 +608,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "pull": null },                   // { name, url } of a pull request left to the person
     "advice": null,                     // { answer, why, alone, at }: what SIA would answer, "yes" or "no", as in "The inbox". Only of what waits for
                                         // the person or is suggested. null: SIA advises nothing
+    "lastTry": null,                    // { why, handsOn } of the Run that failed, while SIA tries the issue once more by itself, in line or in work: the
+                                        // approval names it then (`again` in `items.json`). null also when the person said yes again
     "waitsFor": null,                   // why an approved one is not taken yet
     "from": { "who": "sia", "why": "…", "says": null, "run": "a-0301", "issue": "#2", "name": null },   // who: you | sia | other, with
                                       // their name. why: how SIA came to it. says: the `## Why` that an issue SIA chose itself begins with
