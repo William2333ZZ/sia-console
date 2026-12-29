@@ -239,7 +239,7 @@ function triedTogether(last, p, i) {
     : known === false ? `The tests do not pass with all of this together. What SIA finished did pass them in its own copy.${more}` : `SIA could not find out whether the tests pass with all of this together.${more}`}</p>`;
 }
 /** What SIA said in words of its own, where it names an issue by its number and the page by its title. */
-export const saidOf = (s, says) => noted(s, [says]).replace(/(?<![&\w/])#\d+/g, (key) => { const i = find(s, key); return i ? `“<a href="${link(i)}">${inline(i.title)}</a>”` : key; });
+export const saidOf = (s, says) => noted(s, [says]).replace(/(?<![&\w/-])[a-z0-9-]*#\d+/g, (key) => { const i = find(s, key); return i ? `“<a href="${link(i)}">${inline(i.title)}</a>”` : key; });
 /** One of the buttons about the finished work of a project. While SIA is at one of them, none of them can be clicked, and that one says so. */
 const does = (p, last, label, going, act, run = "", look = {}) =>
   button(last.going && last.run === run ? going : label, act, { ...look, data: `data-name="${esc(p.id)}" ${run && `data-run="${esc(run)}"`} ${last.going ? "disabled" : ""}` });

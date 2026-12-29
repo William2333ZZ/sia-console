@@ -728,6 +728,8 @@ test("while SIA brings it in the button says so, a refusal stands there in SIA's
   const over = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] }), said = { all: true, brought: true, says: "#1 is in /home/me/my-app now." };
   for (const hash of ["#/p/my-app", "#/i/#1"]) assert.match(at(over, hash, broughtIn(over, said)).says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\./);
   assert.equal(at(over, "#/i/#1", broughtIn(over, said)).says.match(/In your folder/g).length, 1);
+  const ofItsOwn = stateOf({ issues: [done(1, { key: "my-app#1", label: "my-app#1", inFolder: true })], projects: [project("my-app", { merges: "copy" })] });
+  assert.match(at(ofItsOwn, "#/p/my-app", broughtIn(ofItsOwn, { ...said, says: "my-app#1 is in /home/me/my-app now." })).says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\./);
   const next = stateOf({ issues: [done(1, { inFolder: true }), done(2, { inFolder: false })], projects: [project("my-app", toBring([2]))] }), both = at(next, "#/p/my-app", broughtIn(next, said));
   assert.match(both.says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\. 1 finished change is not in your folder yet .* Bring It In/, "another one was finished meanwhile");
   assert.equal(both.says.match(/my-app now\./g).length, 1);
