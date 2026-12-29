@@ -120,9 +120,8 @@ export async function chrome(ms = 20_000) {
       look: (scheme) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }),
       hover: async (what) => mouse("mouseMoved", await middle(what)),
       async click(what, { button = "left" } = {}) {
-        const p = await middle(what);
-        await mouse("mouseMoved", p);
-        await goOn(600);
+        let p, was;
+        do { was = p; p = await middle(what); await mouse("mouseMoved", p); await goOn(600); } while (p.x !== was?.x || p.y !== was?.y); // who sees it move follows it
         for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, p, { button, clickCount: 1 });
       },
       type: (text) => send("Input.insertText", { text }),
