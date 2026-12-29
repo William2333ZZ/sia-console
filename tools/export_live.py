@@ -654,6 +654,12 @@ def sent_back(home: Path, attempt, hide):
     return [short(hide(r["why"]), 300) or None if isinstance(r.get("why"), str) else None for r in said if isinstance(r, dict) and r.get("verdict") == "fail"]
 
 
+def had_no_tests(home: Path, attempt):
+    """Whether the project had no tests when the Run began, so that its Check ran nothing. The record has the command of then."""
+    project = read_json(home / f"kernel/state/attempts/{attempt}.json", [], "", {}).get("project")
+    return isinstance(project, dict) and project.get("check") == ["true"]
+
+
 KEEPER_DID = {"approve": "approved", "decline": "declined", "duplicate": "duplicate", "unpause": "unpaused", "resume": "resumed", "close_issue": "closed"}
 TRIAGE_DID = {"approve": "approved", "reject": "declined", "answer": "answered"}
 
@@ -740,13 +746,15 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
     where it delivered or waits for a yes. A person decides on them, so none is cut."""
     again = [r["id"] for r in listed + more if r["state"] == "failed" or len({s["station"] for s in r["stations"]}) < len(r["stations"])]  # at one station twice
     back = {a: sent_back(home, a, hide) for a in again}
-    judged = [a for a in last_of_orders(runs) if runs[a]["state"] == "succeeded"] + [a for a, r in runs.items() if r["kernel_waiting"]]
+    last = last_of_orders(runs)
+    judged = [a for a in last if runs[a]["state"] == "succeeded"] + [a for a, r in runs.items() if r["kernel_waiting"]]
     notes = {a: note_of(home, a) for a in judged}
     return {"asked": {str(i["number"]): i["asked_at"] for i in inbox if isinstance(i, dict) and i.get("status") == "open" and i.get("number") and i.get("asked_at")},
             "alone": decided_alone(home, ev, hide, warnings),
             "runs": more,
             "notes": {a: hide(n) for a, n in notes.items() if n},
             "sent_back": {a: whys for a, whys in back.items() if any(whys)},
+            "untested": [a for a in last if had_no_tests(home, a)],
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
 

@@ -75,6 +75,8 @@ function notIts(c) {
   const why = said.needs === "commit" ? `SIA’s copy of ${of} has commits, and this folder has none.` : said.says;
   return refused({ said: { says: `This is not the folder of ${of}, as far as SIA can see. ${why}` } });
 }
+/** Whether SIA can make a name of the folder's own: it takes a to z and digits, and leaves accents out. */
+const hasName = (target) => /[a-z0-9][^/]*\/*$/i.test(target.normalize("NFKD"));
 /** The name of the project. Before SIA made one, it is that of its folder. */
 const nameOf = ({ of, target, said }) => esc(of || said?.name || target.split("/").filter(Boolean).at(-1));
 /** Which project this is about: its name, and where it is. */
@@ -145,8 +147,8 @@ function first(s, c) {
   going ? button("Saving…", "connectCommit", { kind: "solid", data: "disabled" }) : button("Save First Version", "connectCommit", { kind: "solid" })];
 }
 const ASKS = {
-  check: (s, c) => [`${asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : `${c.said.found?.check === c.gave.check ? `SIA found it in <code>${esc(c.said.found.where)}</code>. ` : ""}${CHECK_SAYS}`)}${s.projects.find((p) => p.id === c.of)?.check === NO_TESTS ? "" : `<div class="acts">${button("It Has No Tests Yet", "connectNoTests", { kind: "plain" })}</div>`}`, goOn("Continue", !c.gave.check.trim())],
-  name: (s, c) => [asked(c, "connectName", c.gave.name, "Another name for this project", "my-app-2"), goOn("Continue", !c.gave.name.trim())],
+  check: (s, c) => [`${asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : `${c.said.found?.check === c.gave.check ? `SIA suggests this command, going by <code>${esc(c.said.found.where)}</code>. ` : ""}${CHECK_SAYS}`)}${s.projects.find((p) => p.id === c.of)?.check === NO_TESTS ? "" : `<div class="acts">${button("It Has No Tests Yet", "connectNoTests", { kind: "plain" })}</div>`}`, goOn("Continue", !c.gave.check.trim())],
+  name: (s, c, none = !hasName(c.target)) => [asked(c, "connectName", c.gave.name, `${none ? "A" : "Another"} name for this project`, none ? "my-app" : "my-app-2"), goOn("Continue", !c.gave.name.trim())],
   same: (s, c) => [`${says(c)}${isSame(c)}`, ""],
   commit: (s, c) => c.said.holds ? first(s, c) : [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.

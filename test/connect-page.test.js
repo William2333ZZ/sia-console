@@ -238,7 +238,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.doesNotMatch(await told(), /Nothing was changed/, "a screen reader does not hear the opposite");
     p.does({ onboard: { holds: HOLDS, found: { check: "npm ci && npm test", where: "package.json" } } });
     await p.click("text=Save First Version");
-    await p.sees("SIA found it in package.json.");
+    await p.sees("SIA suggests this command, going by package.json.");
     assert.equal(await p.field(), "npm ci && npm test");
     await p.click("[data-do=connectLook]");
     await p.sees("Then it runs npm ci && npm test once in its copy");

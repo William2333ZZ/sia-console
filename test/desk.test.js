@@ -227,6 +227,8 @@ test("a finished change: what came of it from its note, and null for what no not
   assert.deepEqual(pick(one, "state", "doneAt", "since", "step", "tries", "review", "files"), { state: "done", doneAt: ms("10:16"), since: ms("10:16"), step: 4, tries: 2, review: { says: null, rounds: 1 }, files: null });
   assert.deepEqual(one.log.map((l) => l.text), ["Asked for this.", "Started.", "Implement: 10 min.", "The tests failed.", "Started.", "Implement: 10 min.", "Review: 5 min.", "Check: 1 min.", "Delivered.", "Closed."]);
   assert.deepEqual([other.result.says, other.result.note, other.result.tests, other.review], ["It was there already.", null, null, null]);
+  const untested = (desk) => by(stateOf({ issues: [closed(8)], live: liveOf({ runs: [runs[2]], desk }) }), "#8").untested;
+  assert.deepEqual([untested({ untested: ["a-0008"] }), untested({ untested: [] }), untested({})], [true, false, false]);
   const rounds = (...visits) => by(stateOf({ issues: [closed(7)], live: liveOf({ runs: [run(7, "#7", "succeeded", visits)] }) }), "#7").review.rounds;
   assert.equal(rounds("implement 9:00 9:10", "review 9:10 9:15", "implement 9:15 9:20", "review 9:20 9:25", "wait 9:25 9:40", "review 9:40 9:45", "review 11:00 11:05"), 2, "a question or a stop in the middle of a review is no new one");
   const two = line({ stations: [["implement", "agent"], ["review", "reviewer"], ["taste", "reviewer"], ["land", "kernel"]].map(([id, by]) => ({ id, station: id, by, back: null })) });

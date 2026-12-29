@@ -679,7 +679,7 @@ class Desk(ExportCase):
         self.assertNotIn("desk", self.build())
 
     def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
-        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "untested": [], "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
         new = self.home(events=None)
         self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
         (new / "kernel/records").mkdir()
@@ -718,6 +718,12 @@ class Desk(ExportCase):
         self.assertEqual(self.desk(*done(3, 9, status="failed"), attempts={"a-0003": {"history": [said("fail", why="Too slow.")]}})["sent_back"], {"a-0003": ["Too slow."]}, "its Line has no way back")
         long = self.desk(*again, attempts={"a-0001": {"history": [said("fail", why="Long. " * 99)]}})["sent_back"]["a-0001"][0]
         self.assertEqual((len(long), long[-3:]), (300, "g.…"))
+
+    def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
+        of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}
+        records = {"a-0005": of("true"), "a-0006": of("npm", "test"), "a-0007": {"project": "my-app"}, "a-0008": of("true")}
+        runs = [*done(5, 7), *done(6, 8), *done(7, 10), *done(8, 11, status="failed"), *done(9, 12)]
+        self.assertEqual(sorted(self.desk(*runs, attempts=records)["untested"]), ["a-0005", "a-0008"], "one without a record is not said to have had none")
 
     def test_a_note_and_a_reason_go_through_the_filter_for_secrets(self):
         config = {**CONFIG, "projects": {"console": {"check": ["env", "TOKEN=abc123def", "make"]}}}

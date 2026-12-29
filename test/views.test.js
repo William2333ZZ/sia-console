@@ -191,6 +191,10 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests It Has No Tests Yet Choose Another Continue$/);
   assert.match(asks("check").html, /<p id="connectsays">SIA asks for the check\.<\/p>.*aria-describedby="connectsays".*placeholder="npm ci &amp;&amp; npm test"/s, "what the command is for is read with its field");
   assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Choose Another Continue$/);
+  const shop = asks("name", "No project name can be made from it.", begin("/Users/ann/花店"));
+  assert.match(shop.says, /made from it\. A name for this project Choose Another Continue$/, "it has none that another one could take the place of");
+  assert.match(shop.html, /placeholder="my-app"/);
+  assert.match(asks("name", "Taken.", begin("/Users/ann/Équipe")).says, /Another name for this project/, "SIA makes equipe of that");
   assert.deepEqual([asks("check").off, asks("name").off], [["Continue"], ["Continue"]]);
   const written = heard({ ...FOLDER, gave: { name: "", check: "make 'all'", same: false } }, SAID({ needs: "check", says: "Again." }));
   assert.deepEqual([connectAt(written).off, /data-value="make &#39;all&#39;"/.test(connectAt(written).html)], [[], true]);
@@ -226,11 +230,11 @@ test("a folder without a first version: what goes in, what stays out and why, wh
 
 test("the command that SIA found stands in the field with where it was, and it is the person's once they changed it", () => {
   const c = heard(FOLDER, SAID({ needs: "check", says: "SIA tests each change.", found: { check: "npm ci && npm test", where: "package.json" } })), { says, html, off } = connectAt(c);
-  assert.match(says, /\/My App The command that runs its tests SIA found it in package\.json\. SIA runs it in a fresh copy of your project, .* until it passes\. It Has No Tests Yet Choose Another Continue$/);
+  assert.match(says, /\/My App The command that runs its tests SIA suggests this command, going by package\.json\. SIA runs it in a fresh copy of your project, .* until it passes\. It Has No Tests Yet Choose Another Continue$/);
   assert.match(html, /aria-describedby="connectwhy".*value="npm ci &#38;&#38; npm test"/s);
   assert.deepEqual([off, c.at], [[], "asks"]);
   const other = { ...c, gave: { ...c.gave, check: "make" } };
-  assert.doesNotMatch(connectAt(other).says, /SIA found it/, "what stands there is not from that file");
+  assert.doesNotMatch(connectAt(other).says, /SIA suggests/, "what stands there is not from that file");
   assert.deepEqual([next(c), next(other)], [begin(), other], "only what the person wrote is worth keeping");
   assert.doesNotMatch(connectAt(heard({ ...c, gave: { ...c.gave, check: "make |" } }, SAID({ needs: "check", says: "No pipe.", found: { check: "npm test", where: "x" } }))).html, /value="npm test"/, "nor does it take the place of that");
 });
@@ -586,6 +590,13 @@ test("an issue whose work changed nothing says that, and offers nothing to take 
   assert.doesNotMatch(html, /takeBack/);
   assert.doesNotMatch(says, /In your folder|What Changed|not on record/);
   assert.match(at(s, "#/i/#2").html, /takeBack/);
+});
+
+test("a finished issue of a project without tests does not say that it passed Check", () => {
+  const steps = [...STEPS.slice(0, 2), { ...STEPS[1], id: "check", name: "Check", judges: false }, STEPS[2]], visits = wayOf(1, ["0 60 50 on", "1 50 45 on", "2 45 44 on", "3 44 43 on"]);
+  const of = (more) => at(stateOf({ issues: [done(1, { step: 4, ...more })], lines: [line("default", { steps })], work: visits }), "#/i/#1").says;
+  assert.match(of({}), /Review, passed 5 min Check, passed 1 min Deliver, passed/);
+  assert.match(of({ untested: true }), /Review, passed 5 min Check no tests to run Deliver, passed/);
 });
 
 test("while SIA leaves a change out its button says so, a refusal stands at it, and what was left out is not said to be in the folder", () => {
@@ -1986,6 +1997,7 @@ test("the leader: offered only where it is there; its draft and its question are
 test("what would be sent: the draft that SIA wrote, or the person's words with what the page makes of them", () => {
   const s = stateOf();
   assert.deepEqual(over.asking(s, { text: "Sort the list. Please!", project: "my-app" }), { project: "my-app", title: "Sort the list", ask: "Sort the list. Please!", doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."] });
+  assert.deepEqual(over.asking(stateOf({ projects: [project("my-app", { check: "true" })] }), { text: "Sort the list.", project: "my-app" }).doneWhen, ["It does what you wrote."], "no test can prove it where there are none");
   assert.deepEqual(over.asking(s, { text: "x", project: "my-app", card: { title: " Sort ", body: " All " } }), { project: "my-app", title: "Sort", ask: "All", doneWhen: [] });
   for (const a of [{ text: "x", project: "" }, { text: " ", project: "my-app" }, { text: "x", project: "my-app", card: { title: "", body: "b" } }]) assert.equal(over.asking(s, a), null);
 });
