@@ -720,11 +720,16 @@ class Desk(ExportCase):
         self.assertEqual((len(long), long[-3:]), (300, "g.…"))
 
     def test_a_failed_run_hands_its_change_on_when_the_reviewer_had_judged_it(self):
-        judged = {"history": [{"role": "reviewer", "result": {"verdict": "fail"}}]}
-        runs = [*done(5, 7, status="failed"), *done(6, 8, status="failed"), *done(7, 10), *done(8, 11, status="failed")]
-        records = {"a-0005": judged, "a-0006": {"history": [{"role": "implementer", "result": {}}]}, "a-0007": judged,
-                   "a-0008": {"history": [{"role": "reviewer", "result": {"verdict": "pass"}}, {"role": "reviewer", "result": {"done": True}}]}}
-        self.assertEqual(sorted(self.desk(*runs, attempts=records)["handed_on"]), ["a-0005", "a-0008"])
+        copied = {"kernel": "review_copy", "ok": True}
+        judged = {"history": [copied, {"role": "reviewer", "result": {"verdict": "fail"}}]}
+        runs = [*done(5, 7, status="failed"), *done(6, 8, status="failed"), *done(7, 10), *done(8, 11, status="failed"), *done(9, 12, status="failed"), *done(10, 13, status="failed")]
+        records = {"a-0009": {"history": [{**copied, "ok": False}, *judged["history"][::-1]]},  # that was of its plan
+                   "a-0010": {**judged, "first_base": 4},  # another version came in while it worked
+                   "a-0005": judged, "a-0006": {"history": [{"role": "implementer", "result": {}}]}, "a-0007": judged,
+                   "a-0008": {"history": [copied, {"role": "reviewer", "result": {"verdict": "pass"}}, {"role": "reviewer", "result": {"done": True}}]}}
+        records["a-0001"] = judged  # at each station twice, and still at work
+        twice = [{"event": "call_started", "attempt": "a-0001", "role": role, "time": f"2026-12-05T11:5{n}:00+08:00"} for n, role in enumerate(("implementer", "reviewer") * 2)]
+        self.assertEqual(sorted(self.desk(*twice, *runs, attempts=records)["handed_on"]), ["a-0005", "a-0008"])
 
     def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
         of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}

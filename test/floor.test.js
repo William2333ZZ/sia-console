@@ -113,6 +113,11 @@ test("the record of a Line: straight through is one try at each station and no w
   assert.deepEqual(record(wayOf(9, ["0 60 55 asked", "0w 55 50 on", "0 50 48 failed"])), { ...none, failed: ["#9"] });
 });
 
+test("the record of a Line: what SIA tries once more is not at its end", () => {
+  const ended = (i) => recordOf(LINE, ways(state([i], wayOf(5, ["0 60 50 failed"])))).ended.length;
+  assert.deepEqual([queued(5), queued(5, { lastTry: { why: null, handsOn: true } }), working(5, { begun: min(9), lastTry: { why: null, handsOn: true } })].map(ended), [1, 0, 0]);
+});
+
 test("the record of a Line: of the last twenty that came off with a change or did not work, and of no others", () => {
   assert.deepEqual(record(wayOf(1, ["0 60 50 nothing"]), wayOf(2, ["0 60 50 on", "1 50 40 stopped"]), wayOf(3, ["0 60 50"])), none, "it needed no change, the person took it off, nobody knows how it ended");
   const s = state([], works(...Array.from({ length: 25 }, (_, k) => straight(k + 1, 10 * (k + 1))), wayOf(30, ["0 9 8 nothing"])).map((w) => ({ ...w, key: null })));

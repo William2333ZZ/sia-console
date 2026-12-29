@@ -329,12 +329,14 @@ export const answersTo = (i) => { const q = i.need?.kind === "failed" ? (i.partW
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
 export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
   <span class="where"><span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name || (stepsOf(s, i).length ? "Not known" : ""))}</small></span><span class="says"><small>${newsOf(s, i) ? goingOn(s, newsOf(s, i)) : inline(reports(s, i))}</small></span></span><small class="time">${timing(s, i)}</small></li>`;
+/** What a list says of one in line beside its place: why it has not begun, or that it is SIA's one more try. "" else. */
+export const inLine = (i) => i.waitsFor || (i.lastTry ? "One more try" : "");
 const suggestedAs = (s, i) => (halted(i) ? `You stopped this ${ago(s, i.since)}, and what was changed so far is kept` : i.held !== null ? "You kept this for later" : i.from.who === "you" ? "You asked for this" : i.from.who === "other" ? `Asked for by ${i.from.name ?? "somebody else"}` : plain(i.from.says ?? i.from.why) || NO_REASON);
 /** `under` is the state that the heading above the row already says. Then the row says its own only when it is another one. */
 export function issueRow(s, i, { under: said = null, name = false } = {}) {
   const k = kindOf(i), m = movesOf(s, i);
   if (k === "working") return workRow(s, i, { sym: said === null });
-  const under = moveSays(i) || i.unsure || (i.advice && `${wouldSay(i.advice)} ${i.advice.why}`) || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `Number ${i.rank} in line`, suggested: () => suggestedAs(s, i), done: () => (i.inFolder === false ? "Not brought in" : "") }[k]?.()) || "";
+  const under = moveSays(i) || i.unsure || (i.advice && `${wouldSay(i.advice)} ${i.advice.why}`) || (["question", "failed", "review"].includes(k) ? (asks(i) === i.title ? "" : asks(i)) : { queued: () => i.waitsFor || `${i.lastTry ? `${inLine(i)}, number` : "Number"} ${i.rank} in line`, suggested: () => suggestedAs(s, i), done: () => (i.inFolder === false ? "Not brought in" : "") }[k]?.()) || "";
   const own = i.advice?.alone, look = needsLook(i), part = (x) => inline(x.replace(/\.$/, ""));
   const says = [name && part(project(s, i.project).name), own && ownLook(own.replace(/\.$/, "")), under && part(under)].filter(Boolean).join(". "), word = said === null || said === k || k === "done" ? "" : `<b class="k-${k}">${wordOf(i)}.</b> `;
   const open = (word) => `<a class="btn" href="${link(i)}" aria-label="${word}: ${esc(i.title)}">${word}</a>`;

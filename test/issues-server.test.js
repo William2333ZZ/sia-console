@@ -83,7 +83,7 @@ test("a home that keeps its Orders itself: all is there at once, and GitHub is n
   assert.match(app.issues[0].digest, /^[0-9a-f]{64}$/);
   assert.deepEqual({ ...app.issues[0], digest: "" }, {
     order: "#2", number: 2, title: "T2", body: "B2", whole: true, digest: "", labels: ["project:my-app"], author: null, opened: "2026-12-25T09:00:00+08:00", changed: "2026-12-25T10:00:00+08:00", closed: null,
-    url: null, from: null, approved: "2026-12-25T08:59:00+08:00", held: null, first: null, run: { id: "a-0002", state: "waiting" }, stands: { state: "needs-you", why: "question", on: [14] },
+    url: null, from: null, approved: "2026-12-25T08:59:00+08:00", again: null, held: null, first: null, run: { id: "a-0002", state: "waiting" }, stands: { state: "needs-you", why: "question", on: [14] },
   });
   assert.deepEqual(stands(app), { "#2": "needs-you", "#4": "up-next", "#5": "unsorted", "#1": "done" });
   assert.deepEqual([app.repo, app.error, Date.parse(answer.at) - Date.parse(app.at) < 5000, app.issues.find((i) => i.number === 5).from], [null, null, true, "a-0001"]);
