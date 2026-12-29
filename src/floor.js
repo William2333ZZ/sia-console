@@ -11,10 +11,12 @@ const onLine = (l) => (i) => i.line === l.id && !i.key.startsWith("matter:"); //
 /** An issue that stands on its Line now: it is in work, or it began and needs the person. */
 const stands = (i) => i.state === "working" || (i.state === "needs" && i.begun !== null);
 
-/** The Lines that a project uses, and those with an issue on them or before them. Those that only SIA itself uses come after the others. */
+/** The Lines that a project uses, those with an issue on them or before them, and those that an issue went over since this time yesterday. Those that only SIA
+ *  itself uses come after the others. */
 export function linesOf(s) {
   const uses = (l, p) => p.lines.includes(l.id) || s.issues.some((i) => i.project === p.id && onLine(l)(i) && ["working", "needs", "queued"].includes(i.state)), own = (l) => !s.projects.some((p) => p.id !== SIA_ITSELF && uses(l, p));
-  return s.lines.filter((l) => s.projects.some((p) => uses(l, p))).sort((a, b) => own(a) - own(b));
+  const ran = (l) => l.steps.length > 0 && (s.work ?? []).some((v) => v.line === l.id && (v.to ?? s.now) > s.now - DAY);
+  return s.lines.filter((l) => ran(l) || s.projects.some((p) => uses(l, p))).sort((a, b) => own(a) - own(b));
 }
 /** Whether issues of more than one project go over a Line. Then each one says whose it is. */
 export const isShared = (s, l) => new Set([...s.projects.filter((p) => p.lines.includes(l.id)).map((p) => p.id), ...s.issues.filter(onLine(l)).map((i) => i.project)]).size > 1;

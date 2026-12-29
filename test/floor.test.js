@@ -78,6 +78,12 @@ test("which Lines are shown, and which one has work of several projects", () => 
   assert.deepEqual([linesOf(empty()), linesOf(stateOf({ lines: [], projects: [project("my-app", { lines: [] })], issues: [] }))], [[], []]);
 });
 
+test("a Line that no project uses stays for a day after the last issue on it", () => {
+  const over = (l, at) => stateOf({ lines: [LINE, l], projects: [project("my-app")], issues: [done(6, { line: l.id, doneAt: min(at) })], work: wayOf(6, [`0 ${at + 30} ${at} on`]).map((v) => ({ ...v, line: l.id })) });
+  assert.deepEqual([over(line("kernel"), 20), over(line("kernel"), DAY - 1), over(line("kernel"), DAY + 1), over(line("kernel", { steps: [] }), 20)].map((s) => linesOf(s).map((l) => l.id)),
+    [["default", "kernel"], ["default", "kernel"], ["default"], ["default"]], "a Line without a station has nothing to show of it");
+});
+
 test("nothing seen, and not known: whether the records of the work could be read", () => {
   const gap = [{ what: "runs", project: null, text: "Some of it could not be read.", since: null }], old = [{ ...gap[0], since: min(3) }];
   assert.deepEqual([empty(), empty({ work: null }), empty({ trouble: gap }), empty({ trouble: old })].map(knowsWork), [true, false, false, true]);

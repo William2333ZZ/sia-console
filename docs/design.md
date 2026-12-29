@@ -1165,8 +1165,9 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 
 **The Lines.** Work is shown as issues that pass the stations of a Line. Who works at a station is not shown.
 
-- `#/lines` has each Line that a project uses and each one with an issue on it or before it. Those that only SIA itself uses come last. An
-  issue stands at the station of its last visit in `work`. With one Line, `#/lines` is the page of that Line.
+- `#/lines` has each Line that a project uses, each one with an issue on it or before it, and each one that an issue went over since this
+  time yesterday. So the Kernel Line, which no project uses, is not gone the moment its work is done. Those that only SIA itself uses come
+  last. An issue stands at the station of its last visit in `work`. With one Line, `#/lines` is the page of that Line.
 - `#/line/<id>` has the record of the Line, and a row for each station with the last 1, 3, 8 or 24 hours. They reach back to where the
   oldest issue in work began, or went on after it stood still. A visit is drawn as a way back when it came after one with `out: "back"`.
 - The colour of a station is its place: `place(k, n)` in `src/parts.js` gives one of seven steps from the first station to the last, and the
