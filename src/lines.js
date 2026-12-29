@@ -170,11 +170,13 @@ function marks(r) {
   const went = Object.entries(WENT).map(([group, words]) => [group, r[group], words]).filter(([, ways]) => ways.length), says = `Of the last ${r.ended.length}, ${sentence(went.map(([, ways, words]) => `${ways.length} ${words}`))}.`;
   return !r.ended.length ? "" : `<span class="marks" role="img" aria-label="${says}" data-tip="${says}">${[...r.ended].reverse().map((way) => `<i class="${went.find(([, ways]) => ways.includes(way))[0]}"></i>`).join("")}</span>`;
 }
-/** What of a Line one should know when nothing moved on it in the last hour. */
+/** What of a Line one should know when nothing moved on it in the last hour. What has just begun came to no station yet, and does not stand still. */
 function stillSays(c) {
-  const { s, floor: { here } } = c, forYou = here.filter(({ i }) => i.state === "needs").length, others = here.length - forYou, last = lastOut(c);
+  const { s, floor: { here } } = c, going = here.filter(({ i }) => i.state !== "needs"), forYou = here.length - going.length, last = lastOut(c);
   if (!here.length) return quietSays(c, true);
-  return `${first([forYou && waits(waitWords(forYou)), others && `${others} in work ${others === 1 ? "stands" : "stand"} still`, last && `the last one finished ${ago(s, last.at)}`].filter(Boolean).join(", "))}.`;
+  const still = goesOn(s) ? going.length : going.filter(({ at }) => at).length, stands = `${still === 1 ? "stands" : "stand"} still`;
+  const others = `${going.length} in work${!still ? "" : still === going.length ? ` ${stands}` : `, ${still} of them ${stands}`}`;
+  return `${first([forYou && waits(waitWords(forYou)), going.length && others, last && `the last one finished ${ago(s, last.at)}`].filter(Boolean).join(", "))}.`;
 }
 /** A Line on Today: { lanes, over, html }. Its last hour stands on the axis that all of Today has. One on which nothing moved in that hour is one row, and has no lanes. */
 export function lineToday(s, ui, l) {

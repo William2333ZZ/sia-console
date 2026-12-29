@@ -918,6 +918,17 @@ test("a Line on which nothing moved in this hour is one row, and the others stan
   assert.match(rows[2][2], /^Web Line 1 waits for you\.$/);
 });
 
+test("what is in work on a Line at rest stands still only where that is known: a Run that has just begun came to no station yet", () => {
+  const says = (issues, work, more = {}) => words(/<small class="facts">(.*?)<\/small>/s.exec(at(stateOf({ lines: [line("default")], issues, work, ...more }), "#/").html)[1]), long = (n) => wayOf(n, ["0 200 120 on"]), old = (n) => working(n, { begun: min(200) });
+  assert.equal(says([working(5, { step: null })], []), "1 in work.");
+  assert.equal(says([working(5)], null), "1 in work.", "nobody knows where it is");
+  assert.equal(says([working(5)], long(5)), "1 in work.", "what stands on record is from the Run before");
+  assert.equal(says([old(5)], long(5)), "1 in work stands still.");
+  assert.equal(says([old(5), old(6)], works(long(5), long(6))), "2 in work stand still.");
+  assert.equal(says([old(5), working(6, { step: null })], long(5)), "2 in work, 1 of them stands still.");
+  assert.equal(says([working(5, { step: null })], [], { settings: { ...stateOf().settings, running: false } }), "1 in work stands still.", "SIA does not run");
+});
+
 test("how the last issues went over a Line is a mark for each, the oldest first, and the words are there for who cannot see them", () => {
   const went = [wayOf(20, ["0 80 70 on", "1 70 60 on", "2 60 50 on"]), wayOf(21, ["0 49 45 failed"]), wayOf(22, ["0 44 40 on", "1 40 36 back", "0 36 30 on", "1 30 26 on", "2 26 25 on"]), wayOf(23, ["0 24 20 on", "1 20 16 on", "2 16 15 on"])];
   const { html } = at(stateOf({ issues: [], work: works(...went) }), "#/"), marks = /<span class="marks"[^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/span>/.exec(html);
