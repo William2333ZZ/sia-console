@@ -33,11 +33,12 @@ function inboxOf({ inbox = NOTHING }) {
 /** The whole state of `parts`, each { at, value, error } by its name. `visit`: when the person looked last, `now`: the server's time, both in ms. */
 export function stateOf(parts, { visit, now }) {
   const { pause, able, ...home } = parts.home.value, doing = parts.doing ?? NOTHING;
+  const { at, value, error } = parts.meters ?? NOTHING;
   const trees = Object.entries(parts).flatMap(([name, { value, error, at }]) => (name.startsWith("folders:") ? [[name.slice("folders:".length), { answer: value, error, at }]] : []));
-  return desk({
+  return { ...desk({
     issues: issuesOf(parts, now), live: liveOf(parts), inbox: inboxOf(parts), trees: Object.fromEntries(trees), pulls: parts.pulls?.value ?? {}, home, pause, able,
     doing: { runs: {}, closed: null, tests: null, held: null, bring: null, heard: null, ...doing.value, at: doing.at }, visit, now,
-  });
+  }), meters: { at, value, error } };
 }
 
 /**

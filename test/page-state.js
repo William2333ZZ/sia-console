@@ -57,9 +57,15 @@ export const works = (...ways) => ways.flat().sort((a, b) => a.from - b.from);
 /** What goes on at a station: `going` and `last` hold steps, `todo` its own list. */
 export const news = (more = {}) => ({ steps: 41, going: [step("runs", 2, "Run the tests")], last: [step("reads", 7, "src/app.js", "src/list.js"), step("changes", 4, "src/list.js")], since: min(2), todo: [], ...more });
 export const step = (does, ago, ...about) => ({ does, about, at: ago === null ? null : min(ago) });
+/** What the work uses, as the server measures it. `hour` holds what the whole hour was, or a function of the step, 0 to 359. */
+export const meters = (more = {}, { processor = 40, sia = 30, memory = 60, tokens = 900 } = {}) => {
+  const hour = (x) => Array.from({ length: 360 }, (_, k) => (typeof x === "function" ? x(k) : x));
+  return { at: NOW, error: null, value: { at: NOW, step: 10_000, processor: { all: hour(processor), sia: hour(sia) }, memory: { used: 10 * 2 ** 30, size: 16 * 2 ** 30, level: 0, all: hour(memory) }, disk: { free: 212e9, size: 994e9 },
+    tokens: { now: 90, all: [...hour(tokens).slice(1), null], hour: { written: 324_000, read: 20_000_000 }, days: [], late: false }, runs: {}, ...more } };
+};
 export const EMPTY = {
   now: NOW, projects: [], issues: [], here: {}, lines: [], work: [], decided: [], found: [], trouble: [], workWhole: true,
-  settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, loggedOut: false, held: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, chooser: true, viewOnly: null },
+  settings: { running: true, atOnce: 2, programs: [], paused: false, stopped: null, loggedOut: false, held: null, lastVisit: min(600), plan: null }, home: { command: "sia --home ~/sia-home", setup: null, local: true, chooser: true, viewOnly: null }, meters: { at: null, value: null, error: null },
 };
 const FULL = {
   ...EMPTY, projects: [project("my-app"), project("other", { goal: { text: "", repo: null, groups: [], conditions: [] }, worktrees: null })],
@@ -68,13 +74,13 @@ const FULL = {
   work: works(wayOf(10, ["0 32 21 on", "1 21 12 back", "0 12 11 on", "1 11 10.2 on", "2 10.2 10 on"]), wayOf(4, ["0 80 20 on", "1 20 4 failed"]), wayOf(3, ["0 50 10 on", "1 10 4 asked", "1w 4 now"]), wayOf(1, ["0 30 1 asked", "0w 1 now"]), wayOf(5, ["0 8 now"])),
   workWhole: true,
   decided: [{ at: min(20), project: "my-app", n: 6, key: "#6", text: "Approved #6, Title 6", why: "It is small.", back: null, taken: false }],
-  settings: { ...EMPTY.settings, programs: ["Cursor", "Claude Code"], plan: { used: 40, resets: "18:00", program: "Cursor" } },
+  settings: { ...EMPTY.settings, programs: ["Cursor", "Claude Code"], plan: { used: 40, resets: "18:00", program: "Cursor" } }, meters: meters({ runs: { "a-5": { tokens: 84, processor: 3 } } }),
 };
 /** As the store gives it: with the person's moves on top, and when it was read. */
 export const stateOf = (more = {}, { moves = [], asOf = NOW } = {}) => ({ ...after({ ...FULL, ...more }, moves), asOf });
 export const empty = (more = {}) => stateOf({ ...EMPTY, ...more });
 /** Before anything was read: what is empty in it is not known. */
-export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, loggedOut: false, held: null, lastVisit: null, plan: null }, home: null, ...more }, { asOf: null });
+export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, loggedOut: false, held: null, lastVisit: null, plan: null }, home: null, meters: null, ...more }, { asOf: null });
 
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({

@@ -641,6 +641,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // they are (`place`, `target`). null: not known
     "chooser": true,                    // this computer has a window for choosing a folder. Without one the page takes the path
     "viewOnly": null },                 // on a page that can only show: why
+  "meters": { "at": 0, "value": null, "error": null },              // what the work uses, the part as the server gave it. value: null before the first look. null: this
+                                        // page has only the records, and nobody measures anything
   "found": [],
   "trouble": [{ "what": "inbox", "project": null, "text": "…", "since": 0,               // since when it is not known any more. null: it never was
     "soon": true }]                     // there only while the first look is under way: nothing failed, and the page says it without a warning

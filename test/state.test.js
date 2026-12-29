@@ -26,6 +26,12 @@ test("the parts of a home make its whole state", () => {
   assert.deepEqual(state.home, { command: "sia --home /h", setup: null, local: true, chooser: true, viewOnly: null });
 });
 
+test("what the work uses is a part of its own, and is not known before the first look or from a server that does not measure", () => {
+  const value = { at: NOW, step: 10_000, runs: {} };
+  assert.deepEqual([of({ meters: { tag: "t", ...part(value) } }).meters, of({ meters: part(null, { at: null }) }).meters], [{ at: NOW, value, error: null }, { at: null, value: null, error: null }]);
+  assert.deepEqual(of().meters, { at: null, value: null, error: null });
+});
+
 test("a project that was taken off stands after the ones that SIA works on, with what is left of it", () => {
   const { queues: [queue], ...home } = PARTS.home.value, off = { ...home, about: {}, queues: [{ ...queue, projects: ["sia"], registered: [] }] };
   const state = of({ home: part(off), live: part({ ...PARTS.live.value, runs: [], orders: [] }), "approvals:sia": part({ items: {}, closing: [] }), doing: part({ runs: {}, closed: [], bring: [] }) });
