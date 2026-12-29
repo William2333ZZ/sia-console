@@ -27,7 +27,8 @@ os.execv(sys.argv[1], sys.argv[1:])`;
 /** What starts a program so that nobody sees when it crashes: the start of a command line. */
 export const silently = (program) => (process.platform === "darwin" ? [PYTHON, "-I", "-S", "-c", SILENTLY, program] : [program]);
 
-async function connect(url, onEvent = () => {}) {
+/** What sends Chrome a message and gives its answer. One that does not come within `ms` is an error: a computer that ran out of memory stops a browser for good. */
+async function connect(url, ms, onEvent = () => {}) {
   const socket = new WebSocket(url), waiting = new Map();
   let id = 0;
   await new Promise((ok, no) => Object.assign(socket, { onopen: ok, onerror: () => no(new Error("No connection to Chrome.")) }));
@@ -38,7 +39,11 @@ async function connect(url, onEvent = () => {}) {
     waiting.delete(m.id);
     m.error ? no(new Error(m.error.message)) : ok(m.result);
   };
-  return (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, [ok, no]); socket.send(JSON.stringify({ id, method, params })); });
+  return (method, params = {}) => new Promise((ok, no) => {
+    waiting.set(++id, [ok, no]);
+    socket.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => no(new Error(`Chrome gave no answer to ${method} within ${ms / 1000} seconds.`)), ms).unref(); // it keeps no test file from ending
+  });
 }
 
 /** Ends a Chrome that hangs, and the child that it waits for: that one would stay for ever. */
@@ -48,8 +53,9 @@ function endHung(run) {
   for (const pid of [...children, run.pid]) try { process.kill(pid, "SIGKILL"); } catch { /* it is gone */ }
 }
 
-/** One start of Chrome: { at, close }, where `at` is the address that it listens at, or null when it did not name one within `ms`. Then it is ended already. */
-async function start(ms) {
+/** One start of Chrome: { at, close }, where `at` is the address that it listens at, or null when it did not name one within `ms`. Then it is ended already.
+ *  close() ends it by force when it is still there after `answersIn`. */
+async function start(ms, answersIn) {
   const profile = tempDir("sia-chrome-");
   const [program, ...before] = silently(CHROME);
   const run = spawn(program, [...before, "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -62,7 +68,7 @@ async function start(ms) {
     clock = setTimeout(() => ok(null), ms);
   }).finally(() => clearTimeout(clock));
   if (!at) { endHung(run); await gone(); }
-  return { at, close: () => { run.kill(); return gone(); } };
+  return { at, close: () => { run.kill(); const force = setTimeout(endHung, answersIn, run); return gone().finally(() => clearTimeout(force)); } };
 }
 
 /**
@@ -70,21 +76,22 @@ async function start(ms) {
  * click() is a click of somebody who saw what they click on. After holdClock(), the page's own clock stands, and goOn(600) lets half a second pass there.
  * `faults` are the errors that the page wrote to the console, and the files that were not there.
  * On macOS a child of Chrome sometimes hangs for ever before it begins. So a Chrome that names no address within `ms` is ended and started anew, twice at most.
+ * One that hangs later is an error for the test that waits for it, after `answersIn`.
  * It has a keychain of its own. The person's is not a test's to ask for, and where there is none macOS asks them in a window.
  */
-export async function chrome(ms = 20_000) {
+export async function chrome(ms = 20_000, answersIn = 60_000) {
   let one;
-  for (let tries = 3; tries && !one?.at; tries--) one = await start(ms);
+  for (let tries = 3; tries && !one?.at; tries--) one = await start(ms, answersIn);
   const { at, close } = one;
   if (!at) throw new Error(`Chrome did not start: it said nothing for ${ms / 1000} seconds, three times.`);
-  const browser = await connect(at);
+  const browser = await connect(at, answersIn);
 
   /** `person`: the `person` of another page, to have its cookies too. Without it the page is somebody's who was never here. */
   async function page(person) {
     person ??= (await browser("Target.createBrowserContext")).browserContextId;
     const { targetId } = await browser("Target.createTarget", { url: "about:blank", newWindow: true, browserContextId: person }); // a tab behind another one would count as not looked at
     const faults = [];
-    const send = await connect(at.replace(/browser\/.*/, `page/${targetId}`), ({ method, params: p }) => {
+    const send = await connect(at.replace(/browser\/.*/, `page/${targetId}`), answersIn, ({ method, params: p }) => {
       if (method === "Runtime.exceptionThrown") faults.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text);
       if (method === "Runtime.consoleAPICalled" && p.type === "error") faults.push(p.args.map((a) => a.value ?? a.description).join(" "));
       if (method === "Log.entryAdded" && p.entry.level === "error") faults.push(`${p.entry.text} ${p.entry.url ?? ""}`);
