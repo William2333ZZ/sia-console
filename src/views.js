@@ -9,7 +9,7 @@ import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
 import { copyOf, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
-import { isFolder, isOwn, shellWord } from "./waiting.js";
+import { NO_TESTS, isFolder, isOwn, shellWord } from "./waiting.js";
 
 /** A part of a view under a heading of its own. */
 export const sec = (title, inside, { act = "", kind = "", note = "" } = {}) => (title && inside ? `<section class="sec ${kind}" data-key="s${title.replace(/\W/g, "")}"><header><h2 tabindex="-1">${title}</h2>${note ? `<small>${note}</small>` : ""}${act}</header>${inside}</section>` : "");
@@ -148,9 +148,9 @@ export function projectPage(s, ui, id) {
       ${[!bare && p.whole === null && "Only what SIA works on is here. The other issues could not be read.", p.whole === false && "Only the open issues that changed last are here.", p.outside && `${many(p.outside, "issue")} ${p.outside === 1 ? "is" : "are"} left out, because SIA does not trust who wrote ${p.outside === 1 ? "it" : "them"}.`].filter(Boolean).map((x) => `<p class="note">${x}</p>`).join("")}</div>
     <aside>${alone.length ? decided(s, ui, alone, `alone${id}`, false) : ""}${worktrees(s, ui, p)}${connection(p)}</aside></div>` };
 }
-/** What SIA works on here, how it tests that, and the way back: as easy to find as the way in. */
-const connection = (p) => !may(p, "connect") ? "" : sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>
-  <div class="acts">${p.target ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${p.folderGone ? "" : takeItOff(p)}</div>`, { kind: "connection" }); // the card about a folder that is gone has that button
+/** What SIA works on here, how it tests that, and the way back: as easy to find as the way in. That it has no tests is said by a card of its own. */
+const connection = (p, tested = p.check !== NO_TESTS) => !may(p, "connect") ? "" : sec("Connected to SIA", `<p>SIA works on its own copy of ${p.target && !isOwn(p.target) ? `<code>${esc(p.target)}</code>` : esc(p.name)}${p.check && tested ? `, and tests each change with <code>${esc(p.check)}</code>` : ""}.</p>
+  <div class="acts">${p.target && tested ? button("Change the Command…", "connectChange", { data: `data-name="${esc(p.id)}"` }) : ""}${p.folderGone ? "" : takeItOff(p)}</div>`, { kind: "connection" }); // the card about a folder that is gone has that button
 
 // ---- How far a goal is, by its conditions: what is so once it is reached. SIA records them only for its own goal, and of a goal without them nothing is said.
 function howFar(s, p) {

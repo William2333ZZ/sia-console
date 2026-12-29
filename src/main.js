@@ -12,8 +12,8 @@ import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, on
 import { shell, locked, route, nameAt } from "./shell.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
-import { onboard } from "./waiting.js";
+import { another, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
+import { NO_TESTS, onboard } from "./waiting.js";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "./tell.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
@@ -661,11 +661,13 @@ const DO = {
     if (id && isBusy(c)) return connectOf(id, c);
     if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null, keeps: true });
     if (!id || s.home?.chooser) connectFolder();
-  }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo)), connectOther: () => connectAt(begin()),
+  }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo, "github")), connectOther: () => connectAt(begin("", ui.connect.from)),
+  connectFrom: (e) => connectAt(begin("", e.dataset.from)), connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS } }),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(another(ui.connect)), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
   connectChange: (e) => { const id = e.dataset.name ?? ui.which, c = ui.connects.get(id); connectOf(id, isOpen(c) ? c : rewrite(known(projectOf(id), written(c) || projectOf(id).check || ""), "check")); },
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
+  connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); openAsk(); },
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
   bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askAgain(i); },
   goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
@@ -722,9 +724,17 @@ async function connectLook(c, alone = false) {
   if (!isThere(of)) return;
   const is = { ...(said ? saidOf(of, said) : unheard(of, why)), tries };
   const goesOn = isDone(is) ? c.of || c.said?.needs === "public" : c.of && !alone;
-  if (is.at !== "plan" || !said.connected || !goesOn || !tries) return connectAt({ ...is, took: takes(s, is) });
+  if (is.at !== "plan" || !said.connected || !goesOn || !(tries || isUntested(s, is))) return connectAt({ ...is, took: takes(s, is) });
   const mine = connected(of, { ...is, fresh: c.fresh || !c.of });
-  if (isDone(mine)) connectTry(mine); else connectNow(mine);
+  if (!isDone(mine)) connectNow(mine); else if (tries) connectTry(mine); else connectAt({ ...mine, at: "connected" });
+}
+/** SIA saves the first version of a folder, and looks at it again. */
+async function connectCommit(c) {
+  const of = { ...c, at: "saves" };
+  connectAt(of);
+  const { error, unsure } = await answerTo("/api/connect/commit", { target: given(of).target });
+  if (!isThere(of)) return;
+  if (error) connectAt(c, unsure ? `${error} Whether the first version was saved is not known.` : error); else connectLook(of);
 }
 async function connectNow(c) {
   const of = { ...c, at: "connects" }, { name, steps } = of.said, is = of.of ? "changed" : "connected";
@@ -742,6 +752,10 @@ async function connectNow(c) {
   if (tries) {
     if (!shown) say(`${name} is ${is}`);
     return connectTry(now, true);
+  }
+  if (isUntested(s, now)) {
+    if (!shown) say(`${name} is ${is}`);
+    return connectAt({ ...now, at: "connected" });
   }
   ui.connects.delete(name);
   if (shown) { shut(); go(`#/p/${name}`); }
@@ -767,7 +781,7 @@ async function connectFolder() {
   const { path, error } = await answerTo("/api/connect/folder");
   if (error) await store.look(); // it says whether there is such a window at all
   if (path === null) return;
-  if (error) return isThere(of) && connectAt(of, error);
+  if (error) return isThere(of) && connectAt(s.home?.chooser ? of : { ...of, from: "folder" }, error);
   if (!ui.dialog || ui.dialog === "connect") ui.which = id;
   const c = id ? { ...(ui.connects.get(id) ?? known(projectOf(id))), target: path } : path === ui.connect?.target ? ui.connect : begin(path);
   ui.connects.set(id, c);
@@ -865,7 +879,7 @@ addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
   const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
-    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
+    goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value } : begin(t.value, ui.connect.from)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
 

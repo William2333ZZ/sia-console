@@ -5,7 +5,7 @@ import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
 import { patternOf, said } from "./now.js";
 import { and } from "./desk-issue.js";
-import { isFolder, isRepo } from "./waiting.js";
+import { NO_TESTS, isFolder, isRepo } from "./waiting.js";
 
 export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Words between two stars on each side. In a path such as src/**/*.js the stars mean something else, and stay.
@@ -197,15 +197,18 @@ export function found(says) {
 }
 /** How a repair comes to SIA, for the project that this names. */
 export const repairSays = (target) => `SIA tests its own copy of the project, made from ${isRepo(target ?? "") ? "what is on GitHub. When you have repaired something, commit it and push it" : "your last commit. When you have repaired something, commit it"}, and then try again.`;
+/** What follows for a project that has no tests yet. */
+export const UNTESTED = "Only Review looks at each change before it goes in.";
 /** Whether SIA tried the tests of a project and did not see them pass, which waits for the person. That nobody has tried them yet is news for its own page. */
 export const triedInVain = ({ tests }) => tests?.passed === false || (tests?.passed === null && tests.says !== "");
 /** Whether something is left to do about the tests of a project before SIA merges anything for it. */
 export const lacksTests = (p) => Boolean(p.tests && !p.tests.trying && !p.tests.passed);
 /**
  * The tests of a project. While SIA has not seen them pass it merges nothing for it: what it found when it tried them, when, and what the person does about
- * it. Once they passed, one line says when. "" when nobody tried them and SIA does not say so. `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
+ * it. Once they passed, one line says when. "" when nobody tried them and SIA does not say so. A project without tests has a card too, which says that. `short`: on a page about more than this project, which leads to the rest. `kind` is that of the first button.
  */
 export function testsCard(s, p, { short = false, kind = "" } = {}) {
+  if (p.check === NO_TESTS && !short) return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>This project has no tests yet</h2><p>${UNTESTED}</p>${may(p, "connect") && p.target ? `<div class="acts">${button("Give It a Command…", "connectChange", { data: `data-name="${esc(p.id)}"` })}</div>` : ""}</div></section>`;
   if (!p.tests) return "";
   const { trying, passed, says, notes, at } = p.tests, name = esc(p.name), failed = passed === false, untried = passed === null && !says, [said, lines] = found(says);
   const act = (label, does, look = "") => button(label, does, { kind: look, data: `data-name="${esc(p.id)}"`, name: short ? `${label.replace("…", "")}: ${p.name}` : "" });

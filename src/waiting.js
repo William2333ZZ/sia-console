@@ -85,6 +85,8 @@ export const isHere = (repo) => /^local\//i.test(repo);
 export const isOwn = (target) => target.startsWith("local/") && PROJECT.test(target.slice(6));
 /** Whether this names a repository on GitHub. */
 export const isRepo = (target) => REPO.test(target) && !isHere(target);
+/** The command of a project that has no tests yet. */
+export const NO_TESTS = "true";
 /**
  * What `sia` is asked with to connect a project that the person named: { args } or { error }. `target` is its folder, or SIA's own name for one that it
  * has, or its repository on GitHub, which a home that keeps its own issues (`local`) cannot take. `name`, `check` and `same` are what the person answered.

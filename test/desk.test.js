@@ -398,6 +398,8 @@ test("the tests of a project that did not pass yet, for every page alike, and wh
   assert.deepEqual([of({}, [])[0].tests, of({}, null)[0].tests, of()[1].tests], [null, null, null], "nobody tried them, this SIA does not say, and SIA itself is not connected");
   assert.deepEqual(of({}, [], { trying: ["my-app"] })[0].tests, { trying: true, passed: null, says: "", notes: [], at: null }, "SIA tries them for the first time");
   assert.equal(of({}, [FOUND], { trying: ["my-app"] })[0].tests.trying, true);
+  const none = of({}, [{ ...FOUND, passed: true }], { about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder: "/me/my-app", check: "true" } } })[0];
+  assert.deepEqual([none.tests, none.check], [null, "true"], "an older SIA says that this passed, and it is no test");
   assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
   assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
 });
