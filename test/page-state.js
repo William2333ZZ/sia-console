@@ -26,7 +26,7 @@ export const builtOn = (n, ...ns) => ({ ...stuck(n, "a.js"), buildsOn: ns.map((x
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
 export const asSiaAsks = (words, run = "Run 5", about = "#5") => [`Answer this question about ${about}? “${words.split("\n")[0]}”`, `Why you are asked: ${run} cannot go on without your answer.`, `If you answer: ${run} goes on with your words.`,
   `Until you answer: ${run} waits. Waiting uses no time and no plan usage.`, "", "The whole question. The text with a border was written by AI, not by the Kernel.", ...words.split("\n").map((l) => `│ ${l}`)].join("\n");
-const need = { starts: false, text: null, options: [], why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const need = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 /** What waits, one of each kind. */
 export const question = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(30), can: ["answer", "drop"], ...i, need: { ...need, kind: "question", text: "Which format?", options: ["Text", "JSON"], why: "Both are easy.", whole: "Which format?\n\nBoth are easy.\n\nChoices:\n- Text\n- JSON", item: { n, digest: `i${n}`, takes: ["answer"] }, ...more } });
 export const mayStart = (n, i = {}) => question(n, { starts: true, text: "May SIA start this?", options: ["Start it", "Do not start it"], why: "Why you are asked: SIA proposed it.", whole: "Why you are asked: SIA proposed it.", item: { n, digest: `i${n}`, takes: ["accept", "reject"] } }, { begun: null, ...i });

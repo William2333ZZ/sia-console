@@ -679,7 +679,7 @@ class Desk(ExportCase):
         self.assertNotIn("desk", self.build())
 
     def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
-        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "untested": [], "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "handed_on": [], "untested": [], "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
         new = self.home(events=None)
         self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
         (new / "kernel/records").mkdir()
@@ -718,6 +718,13 @@ class Desk(ExportCase):
         self.assertEqual(self.desk(*done(3, 9, status="failed"), attempts={"a-0003": {"history": [said("fail", why="Too slow.")]}})["sent_back"], {"a-0003": ["Too slow."]}, "its Line has no way back")
         long = self.desk(*again, attempts={"a-0001": {"history": [said("fail", why="Long. " * 99)]}})["sent_back"]["a-0001"][0]
         self.assertEqual((len(long), long[-3:]), (300, "g.…"))
+
+    def test_a_failed_run_hands_its_change_on_when_the_reviewer_had_judged_it(self):
+        judged = {"history": [{"role": "reviewer", "result": {"verdict": "fail"}}]}
+        runs = [*done(5, 7, status="failed"), *done(6, 8, status="failed"), *done(7, 10), *done(8, 11, status="failed")]
+        records = {"a-0005": judged, "a-0006": {"history": [{"role": "implementer", "result": {}}]}, "a-0007": judged,
+                   "a-0008": {"history": [{"role": "reviewer", "result": {"verdict": "pass"}}, {"role": "reviewer", "result": {"done": True}}]}}
+        self.assertEqual(sorted(self.desk(*runs, attempts=records)["handed_on"]), ["a-0005", "a-0008"])
 
     def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
         of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}

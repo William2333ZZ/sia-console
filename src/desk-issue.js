@@ -45,7 +45,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
@@ -84,7 +84,7 @@ function askedByRun({ state, why }, run, tried) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
   if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
-  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried };
+  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried, handsOn: Boolean(run?.handsOn) };
 }
 
 /**

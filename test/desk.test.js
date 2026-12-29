@@ -131,7 +131,7 @@ test("a question about an issue: the question, why, the choices and what a click
   const one = by(s, "#5");
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
-    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], tried: null, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
+    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], tried: null, handsOn: false, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
     whole: "Which day starts a week?\n\nSaved lists keep theirs.\n\nChoices:\n- Monday\n- Sunday",
     why: "Saved lists keep theirs.\n\nSIA would say: Monday. Most lists do.",
     starts: false, item: { n: 14, digest: "d14", takes: ["answer"] },
@@ -280,6 +280,7 @@ test("did not work: what the Run said last, what the ones before it said, and th
   assert.deepEqual(pick(failed().need, "kind", "text", "tried"), { kind: "failed", text: "The review failed three times.", tried: ["No answer from the plan."] });
   assert.deepEqual([failed().since, failed().can, failed().tries], [ms("9:10"), ["retry"], 2], "SIA starts it again only after a new yes");
   assert.equal(failed({ desk: { whose: { "a-0003": "#5", "a-0004": "#5", "a-0005": "#5" } } }).need.tried, null, "an older one is not in the data: some of them are not all");
+  assert.deepEqual([["a-0005"], ["a-0004"], []].map((ids) => failed({ desk: { handed_on: ids } }).need.handsOn), [true, false, false], "a new try begins with the change of the last one");
 
   const stopped = (more) => by(stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "stopped", ["implement 9:00 9:10"], { result: "You stopped SIA." })], ...more }) }), "#5");
   assert.deepEqual([stopped().need.text, stopped().partWay, stopped().need.tried, stopped().can], ["You stopped SIA.", 5, [], ["retry"]]);
