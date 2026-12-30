@@ -110,7 +110,11 @@ function testsIn(line) {
   return { passed: one(passed), added: one(added), failed: one(failed), names: null };
 }
 
-const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: else)?(?: was (?:left out|left undone|skipped))?(?:[.,:;] (?:all|everything)(?: of it)? (?:was|is) done)?\.?$/i;
+/** The words that nothing was left out, and the reason that may follow them. */
+const NOTHING = /^(?:[-*+] +)?(?:nothing|none)(?: else)?(?: was (?:left out|left undone|skipped))?(?:\.?|[.,:;] (?<why>[^\n]+(?:\n(?![-*+] |\d+\. )[^\n]+)*))$/i;
+/** A reason with one of these words may name something that was left out after all. */
+const TAKES_BACK = /\b(?:but|except|however|only|apart|besides|although|though|yet|still|not|cannot|without|no|never|later|skipped|missing|failed)\b|n't\b/i;
+const leftNothing = (text) => { const said = NOTHING.exec(text); return said !== null && !TAKES_BACK.test(said.groups.why ?? ""); };
 
 /**
  * What a change note says: { says, tests, try, care, note }. `try` is how a person can see it for themselves. `care` is what did not run
@@ -121,7 +125,7 @@ export function noteOf(note) {
   const under = (name) => orNull(joined(section(note, name) ?? []));
   const ran = firstLine(section(note, "What ran"));
   const left = [under("What did not run"), under("What was not done")].filter(Boolean);
-  return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !NOTHING.test(text)).join("\n\n") : null, note };
+  return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !leftNothing(text)).join("\n\n") : null, note };
 }
 
 /** An issue that SIA proposed: { why, rest }, the reason that it begins with and the text without it. `why` is null when it gives none. A "Why" further down is of another issue, which the text copies in. */
