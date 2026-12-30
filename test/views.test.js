@@ -2251,6 +2251,12 @@ test("what a finished change changed stands under what came of it: one line in w
   assert.doesNotMatch(changedAt(CHANGE, { i: done(10) }).says, /What Changed/);
 });
 
+test("a note is for programmers only when it does not say how to try the change", () => {
+  const says = (tried) => at(stateOf({ issues: [done(1, { result: { ...done(1).result, try: tried } })] }), "#/i/#1").says;
+  assert.match(says(null), /What Was Written at Review Written for programmers What changed/);
+  assert.match(says("Open the list."), /What Was Written at Review What changed/);
+});
+
 test("an open file shows its lines in place: what came in, what went out and what stays, each by a sign, a word and its place", () => {
   const part = partOf(changedAt(CHANGE, { open: [0, 2] }));
   assert.deepEqual(linesIn(part), [" |4 4|const a = 1;", "-|5  |sort(a);", "+|  5|sort(a, by);", "+|  6|draw(a);", " |6 7|end();", "-|1|x"]);

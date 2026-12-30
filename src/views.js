@@ -198,7 +198,8 @@ function textOf(ui, key, whole, most, title = "") {
 }
 /** What was asked. Of one that has no number, SIA has only the text that waits, and that stands on the page already. */
 const asked = (ui, i, text = i.ask) => sec(!text || (i.need?.whole && sameText(text, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed", `${textOf(ui, `ask${i.key}`, text ?? "")}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}`);
-const noteOf = (s, ui, i) => (i.result?.note ? sec(`What Was Written at ${esc(reviewOf(s, i).replace(/^the r/, "the R"))}`, fold(ui, `note${i.key}`, i.result.note, "", 360), { note: "Written for programmers" }) : "");
+/** The note as it was written at the review. One that says how to try the change is for whoever uses the project, and the others are for programmers. */
+const noteOf = (s, ui, i) => (i.result?.note ? sec(`What Was Written at ${esc(reviewOf(s, i).replace(/^the r/, "the R"))}`, fold(ui, `note${i.key}`, i.result.note, "", 360), { note: i.result.try ? "" : "Written for programmers" }) : "");
 /** What a finished change does, in a sentence. Where SIA could not read one in the note that was written at the review, the note itself stands in its place, open. */
 const summary = (s, i) => { const r = i.result; return r?.says || !r?.note ? lead(r?.says) : `<div class="raw"><div class="text ${r.note.length > 420 ? "" : "lead"}" data-key="raw${esc(i.key)}">${md(r.note)}</div><p class="note">This is the note as it was written at ${esc(reviewOf(s, i))}. SIA found no summary in it.</p></div>`; };
 /** What was not run or not done. It is a sentence or a list. */
