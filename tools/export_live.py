@@ -125,8 +125,9 @@ def load(home: Path, warnings=None):
                     e = json.loads(line)
                     if not isinstance(e, dict):
                         raise ValueError
-                    e["time"], e["event"]
-                    ts(e["time"])
+                    e["event"]
+                    if ts(e["time"]).tzinfo is None or not isinstance(e.get("attempt"), (str, type(None))):
+                        raise ValueError
                 except (ValueError, KeyError, TypeError):
                     bad += 1
                     continue
@@ -247,12 +248,15 @@ def order_list(cfg, ev, runs):
     return [o if name in here else {k: o[k] for k in ("order", "run", "state")} for name, o in out.items() if o["run"] or name in here]
 
 
-def seat_programs(cfg):
+def seat_programs(cfg, warnings):
     """The builder's program on each Seat. `agent` lists slots, or names one program for all of SIA (an older form).
     More parallel Runs than slots take the slots in turn."""
     agent = cfg.get("agent")
     agent = agent if isinstance(agent, dict) else {}
     slots = agent.get("slots") or ([{"implementer": agent["adapter"]}] if agent.get("adapter") else [])
+    if not isinstance(slots, list) or not all(isinstance(s, dict) and isinstance(s.get("implementer", ""), str) for s in slots):
+        warnings.append("config.json: agent.slots has the wrong type")
+        slots = []
     parallel = cfg.get("parallel_attempts")
     count = max(len(slots), parallel if isinstance(parallel, int) else 1) if slots else 0
     return [slots[i % len(slots)] for i in range(count)]
@@ -792,7 +796,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             del cfg[key]
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
-    slots = seat_programs(cfg)
+    slots = seat_programs(cfg, warnings)
     hide, reason = tellers(cfg)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
@@ -809,6 +813,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
     paused = []
 
     def run(a):
+        if a is None:
+            raise KeyError("attempt")
         # agency: "" until the records say whose work it is
         return runs.setdefault(a, {"id": a, "seat": None, "item": None, "order": "", "title": "", "agency": "", "category": "line",
                                    "line": "default", "line_copy": None, "programs": {}, "state": "running", "last": "", "reason": "", "started": None, "ended": None,
@@ -832,7 +838,8 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         open_seg[a] = s
         segs.append(s)
 
-    for e in ev:
+    def take(e):
+        nonlocal version, versions_today, paused
         t, k, a = e["time"], e["event"], e.get("attempt")
         if k == "attempt_started":
             r = run(a)
@@ -841,10 +848,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             m = re.match(r"#(\d+)\s*(.*)", req)
             r["item"], r["title"] = (int(m.group(1)), m.group(2)) if m else (None, req)
             r["order"] = str(e.get("ref") or (f"#{m.group(1)}" if m else ""))  # "my-app#3": from the queue in a project's own repository
-            r["agency"] = e.get("project") or ("console" if "[console]" in req else r["order"].partition("#")[0])
+            r["agency"] = str(e.get("project") or ("console" if "[console]" in req else r["order"].partition("#")[0]))
         elif k == "project_started":
             r = run(a)
-            r["agency"], r["repo"] = e.get("project", "console"), str(e.get("repo") or "")
+            r["agency"], r["repo"] = str(e.get("project") or "console"), str(e.get("repo") or "")
             on = e.get("line")  # only when the project was on a Line of its own
             if isinstance(on, dict) and on.get("name"):
                 r["line"], r["line_copy"] = str(on["name"]), on["number"] if isinstance(on.get("number"), int) else None
@@ -973,13 +980,13 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "attempt_ended":
             close(a, t)
             r = run(a)
-            r["state"], r["ended"], r["reason"] = e.get("status", "ended"), t, reason(e)
+            r["state"], r["ended"], r["reason"] = str(e.get("status", "ended")), t, reason(e)
             if r["left"] and r["state"] == "succeeded":
                 deliverables.append({"at": t, "agency": r["agency"], "kind": "pr", "number": r["left"]["number"], "left": True,
                                      "summary": short(r["title"], TITLE_MAX), "run": a, "seat": r["seat"], "link": r["left"]["url"]})
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
-                             "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(e.get("status"), "ended")})
+                             "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(r["state"], "ended")})
         elif k == "segment_ended":
             r = run(a)
             feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(reason(e), 60)})
@@ -1002,10 +1009,19 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
                            "reason": "", "by": "decision-maker"}
         elif k == "decision_traced":
             thinking.pop(a, None)
-        elif k == "dispatch_paused":
-            paused.append(e.get("program"))
+        elif k == "dispatch_paused" and isinstance(e.get("program"), str):
+            paused.append(e["program"])
         elif k in ("dispatch_unpaused", "dispatch_resumed"):
             paused = [p for p in paused if p != e.get("program")]
+
+    odd = 0
+    for e in ev:
+        try:
+            take(e)
+        except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
+            odd += 1
+    if odd:
+        warnings.append(f"events.jsonl: skipped {odd} records in a form this page does not know")
 
     titles = {r["item"]: r["title"] for r in runs.values() if r["item"]}
     for d in decisions:
@@ -1058,6 +1074,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
     # decisions come from the decision-maker's inbox (what was asked, the answer, and when)
     decisions, pend = [], []
     inbox = read_json(home / "kernel/channel/inbox.json", warnings, "inbox.json", {}, may_be_absent=True).get("items") or []
+    if not isinstance(inbox, list):
+        warnings.append("inbox.json: items has the wrong type")
+        inbox = []
     bad_items = 0
     for it in inbox:
         try:
@@ -1071,25 +1090,24 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
                 decisions.append({"at": it["answered_at"], "kind": kind, "subject": subject,
                                   "reason": short(hide(it.get("answer") or it.get("note")), 110), "by": "decision-maker",
                                   "waited_seconds": int((ts(it["answered_at"]) - ts(it["asked_at"])).total_seconds())})
-        except (AttributeError, KeyError, ValueError, TypeError):
+        except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
             bad_items += 1
     if bad_items:
         warnings.append(f"inbox.json: skipped {bad_items} unreadable items")
     decisions.sort(key=lambda d: d["at"])
     usage = []
-    try:
-        plan = read_json(home / "kernel/state/plan.json", warnings, "plan.json", {}, may_be_absent=True)
-        for prog, rec in sorted(plan.items()):
+    for prog, rec in sorted(read_json(home / "kernel/state/plan.json", warnings, "plan.json", {}, may_be_absent=True).items()):
+        try:
             w = (rec.get("windows") or {}).get("seven_day") or {}
             used, cap = rec.get("tokens_today"), rec.get("tokens_limit")
             if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (used, cap)) and cap > 0:
                 # raw token counts, not a percentage
                 usage.append({"harness": prog, "tokens_today": used, "tokens_limit": cap})
-            elif "used_percent" in w:
+            elif "used_percent" in w and w.get("resets_at") is not None:  # the page says when a plan renews, and not every program tells
                 usage.append({"harness": prog, "percent": round(w["used_percent"]), "window_days": 7,
                               "resets_at": datetime.fromtimestamp(w["resets_at"]).astimezone().isoformat(timespec="minutes")})
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+        except (AttributeError, KeyError, OSError, OverflowError, TypeError, ValueError):
+            warnings.append(f"plan.json: what it says of {prog} cannot be read")
     seen, older, more = run_list(runs, segs, releases, cfg, start, nowi, line_of)
     orders = open_orders(home, cfg, warnings)
     # None: without the records nobody can say what SIA did alone

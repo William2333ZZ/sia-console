@@ -608,6 +608,39 @@ class Warnings(ExportCase):
         self.check(d, "skipped 3 unreadable lines")
         self.assertEqual(d["version"]["current"], 7)
 
+    def test_a_record_in_a_form_it_does_not_know_costs_that_record_only(self):
+        def with_one(**e):
+            return self.build(events=[*EVENTS, {"time": T(12, 11), "attempt": "a-0001", **e}])
+        whole = self.build()
+        for e in ({"event": "version_installed"}, {"event": "version_installed", "version": "many"}, {"event": "programs_assigned", "slot": "x"},
+                  {"event": "programs_assigned", "slot": float("inf")}, {"event": "call_started", "role": ["reviewer"]},
+                  {"event": "question_answered", "attempt": None}, {"event": "question_answered", "attempt": "seven"},
+                  {"event": "attempt_paused", "attempt": None}):
+            d = with_one(**e)
+            self.assertEqual(d["warnings"], ["events.jsonl: skipped 1 records in a form this page does not know"], e)
+            self.assertEqual((d["version"], d["deliverables"], d["decisions"]), (whole["version"], whole["deliverables"], whole["decisions"]), e)
+        for e in ({"attempt": ["a-0001"]}, {"time": "2026-12-09T12:11:00"}):  # no text, no zone: nothing could be done with either
+            d = with_one(event="attempt_ended", **e)
+            self.assertEqual((d["warnings"], d["runs"]), (["events.jsonl: skipped 1 unreadable lines"], whole["runs"]), e)
+        self.assertEqual(with_one(event="project_started", project=["a"])["warnings"], [])
+        self.assertEqual(with_one(event="attempt_ended", status=["failed"])["warnings"], [])
+        self.assertEqual(with_one(event="dispatch_paused", program=["a"])["paused"], whole["paused"])
+
+    def test_a_setting_in_a_form_it_does_not_know_costs_that_setting_only(self):
+        for slots in (3, {"a": 1}, ["claude-code"], [{"implementer": ["claude-code"]}]):
+            d = self.build(config={**CONFIG, "agent": {"slots": slots}})
+            self.assertEqual((d["warnings"], d["seats"], len(d["runs"])), (["config.json: agent.slots has the wrong type"], [], len(self.build()["runs"])), slots)
+        d = self.build(inbox={"items": {"a": 1}})
+        self.assertEqual((d["warnings"], d["decisions"]), (["inbox.json: items has the wrong type"], []))
+        d = self.build(inbox={"items": [{"issue": float("inf"), "status": "pending"}]})
+        self.assertEqual(d["warnings"], ["inbox.json: skipped 1 unreadable items"])
+        good = {"tokens_today": 5, "tokens_limit": 10}
+        for odd in (3, {"windows": [1]}, {"windows": {"seven_day": {"used_percent": 5, "resets_at": "soon"}}}):
+            d = self.build(plan={"claude-code": odd, "codex": good})
+            self.assertEqual((d["warnings"], d["capacity"]), (["plan.json: what it says of claude-code cannot be read"], [{"harness": "codex", **good}]), odd)
+        d = self.build(plan={"claude-code": {"windows": {"seven_day": {"used_percent": 5, "resets_at": None}}}, "codex": good})
+        self.assertEqual((d["warnings"], d["capacity"]), ([], [{"harness": "codex", **good}]), "SIA writes this where a program names no time")
+
     def test_missing_config(self):
         d = self.build(config=None)
         self.check(d, "config.json")
