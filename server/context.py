@@ -15,7 +15,7 @@ DELIVERIES_MAX = 5
 
 # As the page says them (src/model.js); test/rules.test.js holds the two together
 STATIONS = {"implement": "Implement", "review": "Review", "check": "Check", "land": "Deliver", "pick": "Pick", "wait": "Waiting", "triage": "Triage"}
-HARNESSES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code", "fake": "a demo script", "fake-codex": "a demo script", "fake-opencode": "a demo script"}
+HARNESSES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code", "antigravity": "Antigravity", "fake": "a demo script", "fake-codex": "a demo script", "fake-opencode": "a demo script"}
 PAUSED = {"picking": STATIONS["pick"]}
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 

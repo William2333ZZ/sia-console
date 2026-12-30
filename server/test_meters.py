@@ -228,7 +228,7 @@ class MetersTest(InFolder):
             self.assertEqual(set(self.meters.heard.value["processor"]["all"]), {None}, kept)
 
     def test_what_the_model_writes_now_is_that_of_half_a_minute_which_the_log_has_whole(self):
-        self.at_work("a-0001", 71), self.at_work("a-0002", 72, "claude-code"), self.at_work("a-0003", 73)
+        self.at_work("a-0001", 71), self.at_work("a-0002", 72, "claude-code"), self.at_work("a-0003", 73, "antigravity")
         self.wrote(line(T - 30, T - 10, 600, read=50) + line(T - 30, T, 300, run="keeper"))
         said = self.look(0)
         self.assertEqual(said["at"], T * 1000)

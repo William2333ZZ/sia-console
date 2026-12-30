@@ -323,8 +323,8 @@ class Lines(ExportCase):
         self.assertNotIn("席位", json.dumps(self.d, ensure_ascii=False))
 
     def test_known_programs_have_proper_names(self):
-        d = self.build(config={"agent": {"slots": [{"implementer": "cursor"}, {"implementer": "mcode"}, {"implementer": "newcomer"}]}})
-        self.assertEqual([s["name"] for s in d["seats"]], ["Seat 1 · Cursor", "Seat 2 · MiniMax Code", "Seat 3 · newcomer"])
+        d = self.build(config={"agent": {"slots": [{"implementer": p} for p in ("cursor", "mcode", "antigravity", "newcomer")]}})
+        self.assertEqual([s["name"] for s in d["seats"]], ["Seat 1 · Cursor", "Seat 2 · MiniMax Code", "Seat 3 · Antigravity", "Seat 4 · newcomer"])
 
     def test_run_stations_in_order(self):
         segs = [s for s in self.seat[1]["segments"] if s["run"] == "a-0001"]
