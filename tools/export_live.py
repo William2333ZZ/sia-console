@@ -33,7 +33,7 @@ ROLE_STATION = {"implementer": "implement", "reviewer": "review", "triage": "tri
 # is still the review. New words for it in SIA (sia/kickoff.py PASS) belong here too, or a pass reads as sent back.
 PASSED = ("The reviewer passed the change.", "把关方审查通过")
 MACHINE = "local"
-HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code"}
+HARNESS_NAMES = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor", "mcode": "MiniMax Code", "antigravity": "Antigravity"}
 DELIVERABLE_LIMIT = 60  # newest first
 ALONE_LIMIT = 60  # newest first
 CLOSED_SHOWN = 30  # so many closed issues of a project the console lists (src/issues.js)
