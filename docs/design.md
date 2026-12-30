@@ -147,7 +147,8 @@ python3 tools/export_live.py <SIA home> <out.json> [--window 60] [--watch 5] [--
 It reads `kernel/records/events.jsonl`, `kernel/config.json`, `kernel/channel/inbox.json` and, in `kernel/state/`,
 `plan.json`, `local-queue.json` and `items.json`. For the Lines it also reads the files that "The Lines of a home" names.
 It reads no credentials. It writes a temporary file and renames it, so
-nobody ever sees half a file. A file it cannot read is a line in `warnings`; the page says in plain words what may be missing.
+nobody ever sees half a file. A file, a record or a setting it cannot read is a line in `warnings` and costs nothing else; the
+page says in plain words what may be missing.
 
 - `--line <agency>=<line>` names the Line of an Agency's Runs. Without it, the `line` in its pipeline file, else the one
   that the Run's own record names, else `default`.
