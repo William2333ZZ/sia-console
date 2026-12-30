@@ -150,6 +150,10 @@ test("nothing left out is not the same as a note that does not say", () => {
   const care = (text) => noteOf(`## What did not run\n\n${text}\n\n## Returns\n0`).care;
   assert.deepEqual(["Nothing.", "nothing", "- None", "Nothing was left out."].map(care), ["", "", "", ""]);
   assert.deepEqual(["Nothing but the real payment service.", "None of the pages on a phone."].map(care), ["Nothing but the real payment service.", "None of the pages on a phone."]);
+  const why = ["None: every criterion of the Order is met.", "None. All that was asked for is in.", "- None: the change is done,\nand nothing of the Order is open."];
+  assert.deepEqual(why.map(care), ["", "", ""], "the form of a project's note lets it say why");
+  const more = ["None: all is in, but nobody opened it on a phone.", "None. The tests were not run on Windows.", "Nothing: it's done, though the list doesn't sort.", "None: all is in.\n\nThe colours wait.", "None: all is in.\n- The colours wait", "None: except the colours.", "None yet"];
+  assert.deepEqual(more.map(care), more, "a reason that takes it back is there to read");
   assert.deepEqual([care(""), noteOf("## What changed\n\nIt works.").care], [null, null]);
 });
 
