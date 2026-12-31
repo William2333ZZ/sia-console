@@ -80,8 +80,9 @@ top of yours. Where you changed the same lines since, the page names the change 
 anew from your files as they are now, and **Leave It Out** has it offer the old one no more. A project on GitHub needs none of this.
 
 **Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
-for SIA itself. With Claude Code on your computer, "Let SIA Write It" makes an issue of your words, which you can change before you
-send it. That uses some of your Claude plan. Nothing else on the page calls a model.
+for SIA itself. "Let SIA Write It" makes a full issue of your words, often in less than a minute, or asks you something first. You can
+change the issue and say what should be different before you send it. That uses some of the plan that SIA works with. Nothing else on
+the page calls a model.
 
 **Tell Me When Something Waits**, in the SIA menu, is off until you click it. Your browser then asks whether the page may show notices. From
 then on you get one when something new waits for you while you do not see the page, for as long as it is open in a tab. A click on the notice
@@ -125,7 +126,6 @@ It works without some programs:
 
 | Not on your computer | What you lose |
 |---|---|
-| `claude` | "Let SIA Write It". You can still ask in your own words. |
 | `gh` | Reading and filing issues and the list of your repositories, and only for a home that uses GitHub. |
 | A window to choose a folder (`zenity` or `kdialog` on Linux) | Choosing the folder of a project. You can write its path. |
 
@@ -143,10 +143,11 @@ It works without some programs:
 | `What SIA does is known as of …` | Look in the terminal where the console runs. When the export failed, it has the command that says why. |
 | `SIA is not running` | Click `Start SIA`. It then works in the background until you stop it. |
 | No notice comes when something waits | See in the SIA menu whether that is on; at a new address of the page it is off again. When it is on, look whether your computer lets the browser show notices. |
-| `Let SIA Write It` brings no answer | Run `claude` in a terminal, and check that it is logged in and that your plan has usage left. Then try again. |
+| `Let SIA Write It` brings a reason and no issue | The reason is SIA's own and says what helps, such as a login. Your words can be sent as they are meanwhile. |
+| `This SIA is older than this page, and cannot write an issue yet` | Update SIA, as for `This SIA is too old`. |
 
-What you wrote with SIA is kept in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is
-not affected. Settings such as a proxy or the leader's model go in `~/.sia-console/config.json`, which you write yourself;
+What the page measures of SIA's work is kept in `~/.sia-console/homes/`, one folder for each home. Delete that folder to start over; SIA is
+not affected. Settings such as a proxy or a port go in `~/.sia-console/config.json`, which you write yourself;
 [docs/design.md](docs/design.md#settings-file) lists them.
 
 ## Change it

@@ -33,7 +33,7 @@ this computer is not yet the person's.
 
 - **The key.** Each start makes 32 random bytes, held in memory and written after what stands for the home. Only a page that takes the place of
   another one has the key of that one ([when SIA was updated](#when-sia-was-updated)). The server answers with the empty page to anybody, and with
-  the state, the talk with the leader and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
+  the state, what SIA wrote and every action only to a request that has the key in `X-SIA-Key`. Without it: 401, and the page
   says how to get in. The key is printed in the link, after `#`, which a browser sends to nobody. The page takes it out of the
   address bar first of all. Once the key has opened something, the page keeps it in this address's `localStorage`, so that a
   reload and more tabs work and an old link locks none of them. It is never in a cookie: the browser sends those to every
@@ -80,7 +80,7 @@ opened goes over to the one of the new SIA by itself, in two steps.
 1. **The server.** Every five seconds it looks which SIA answers for its home (`server/renew.py`). When that is another one, it runs
    `sia open --renew`. SIA gets the newer page first, ends this server, and starts the newer one at the same address with the same key. It
    writes the key to the standard input (`--keep-key`), because an agent can read a command line. The server does this only while a tab is
-   open, no click came to it for a minute, no reply of the leader is on its way and no tests of a project run: all that would break off.
+   open, no click came to it for a minute, SIA writes no issue for the page and no tests of a project run: all that would break off.
 2. **Each tab.** `/api/desk` says with `page` which files the page is made of. When those are others than at the first read, the tab loads
    itself again (`renew` in `src/main.js`): one that nobody sees half a minute after the person left it, and one in view once nobody
    touched it for five minutes. It waits while a sheet is open or holds a half connected project, the cursor is in a field, a step is under
@@ -102,7 +102,7 @@ change the config.
 | Where is SIA's program? | `repo` in `kernel/kernels/current.json`, else the stored Kernel's `bin/sia`, else a clone in `../sia` beside the console, which only the command line looks for. `--sia` overrules it. |
 | Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
-| Which goal repository? | `picking.goal_repo`. Without one, the page and the leader's prompt have no goal of SIA's own. |
+| Which goal repository? | `picking.goal_repo`. Without one, the page has no goal of SIA's own. |
 | What is a project's goal, and its branch? | `goal` and `branch` in `projects.<name>`. SIA itself has neither there. |
 
 The home itself is the one of `--home`, else `siaHome` in the settings file, else `SIA_HOME`. Without one, or with a folder
@@ -112,13 +112,12 @@ that is none, the console does not start and says what to run.
 
 `~/.sia-console/config.json`. It is optional, and every key is. It is read at every start, whatever the command line says. A
 key that is unknown or malformed stops the start with the reason. `--state <folder>` names another folder than
-`~/.sia-console` for the file, the chat and the data.
+`~/.sia-console` for the file and the data.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `port` | a new one each time | The same port at each start. [It costs some safety](#the-key-and-the-address). `--port` overrules it. |
-| `model` | Claude Code's own | The leader's model. |
-| `proxy` | the environment's | `http://host:port` for the leader and `gh`. |
+| `proxy` | the environment's | `http://host:port` for `sia` and `gh`. |
 | `exportSeconds` | `5` | Seconds between exports. 0 turns them off. |
 | `siaHome` | | The home, as an absolute path. With it, plain `python3 server/main.py` is enough. |
 
@@ -130,13 +129,13 @@ leaves them out for another.
 | `siaBin` | from the home | SIA's program, as an absolute path. `--sia` overrules it. |
 | `goalRepo` | from the home | `owner/name` with `GOAL.md` and the `question`, `plan` and `from-owner` issues. |
 | `orderRepos` | from the home | A list of `owner/name`. It replaces the home's projects as the list of places for Orders. |
-| `liveJson` | beside the chat | Where the data is written and read, as an absolute path. |
-| `readDirs` | `[]` | Folders the leader's tools may also read. |
+| `liveJson` | in the home's folder | Where the data is written and read, as an absolute path. |
 | `exportArgs` | `[]` | More arguments for the exporter, such as `["--line", "app=my-line"]`. Not `--watch`. |
 
-The chat, the leader's empty working folder, `live.json` and `meters.json` of the home that `siaHome` names are beside the file. Any other
-home has a folder of its own, `~/.sia-console/homes/<name>-<hash of its path>/`. When the file names no home and a chat is
-beside it, the start says where that chat is and which key brings it back.
+`model` and `readDirs` belonged to an earlier version. A file that still has them is read without them.
+
+`live.json` and `meters.json` of the home that `siaHome` names are beside the file. Any other home has a folder of its own,
+`~/.sia-console/homes/<name>-<hash of its path>/`. A `chat.json` there is from an earlier version, and nothing reads it.
 
 ## Exporter
 
@@ -165,7 +164,7 @@ page says in plain words what may be missing.
 ## Data
 
 Times are ISO 8601 with a zone. No part is required: what is missing is not known. An unknown station, harness, state or kind is
-shown as it is written. `src/model.js` reads it. The page and the leader need only a part of it.
+shown as it is written. `src/model.js` reads it. The page needs only a part of it.
 
 ```jsonc
 {
@@ -1192,7 +1191,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/now.js` | [What goes on now](#what-goes-on-now), in words |
 | `src/tell.js` | What a person hears of while they do not see the page |
 | `src/work.js`, `src/store.js`, `src/moves.js` | What a view asks of the state, and [the life of a move](#the-life-of-a-move) |
-| `src/kept.js`, `src/leader.js`, `src/read-only.js` | What the browser keeps, the talk with the leader, a server that only shows |
+| `src/kept.js`, `src/writer.js`, `src/read-only.js` | What the browser keeps, [the talk in which SIA writes an issue](#let-sia-write-it), a server that only shows |
 
 The addresses are `#/`, `#/next`, `#/lines`, `#/line/<id>`, `#/projects`, `#/p/<project>` and `#/i/<key of the issue>`. An issue that was asked for on
 the page has the key `ask:…` until SIA gave it a number; its address then leads to that one.
@@ -1282,14 +1281,16 @@ then still counts. A key does something to an issue only when that was on the sc
 (`asks()`). When the focus goes elsewhere by itself, a key says nothing to what it went to, for as long. What a click changes is the
 person's own doing, and takes the next click at once, except after a decision on an issue (`decidedAt`). Another issue can stand there
 then, so for half a second no key and no button of an issue counts, and what is pressed twice decides once. The second click of a double
-click, or tap of a double tap, does nothing anywhere: the first one changed what is under it.
+click, or tap of a double tap, does nothing anywhere: the first one changed what is under it. What SIA says to a wish changes what "Start" sends
+and moves no button, so for as long after it (`answeredAt`) neither the key nor a click sends the wish. While SIA writes, the key sends nothing.
 
 **The person's words.** A text that somebody writes belongs to the question that they saw (`ui.drafts`, by `sawOf()`), not to a
 number or a field. Advice that SIA adds to a question later does not make it another one. The text goes only when SIA has exactly
 that text, or when the person puts it away. When its question is gone, a banner on every page has the words, with Copy. "Ask for
 Something…" holds one wish. When something else has to stand there, the one with words in it is set aside, and the sheet offers
-it. A wish keeps its project, and when that is gone the person chooses another ([The leader](#the-leader) says why). An empty one is for the
-project of the page that it is opened on. A sheet has "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
+it. An empty one is for the project of the page that it is opened on, or for the only one there is. From then on only the person changes
+that: words about a folder on this computer would else go to GitHub without a word. When its project is gone, "Choose a project" stands
+there and the wish waits. A sheet has "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
 **What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its
 permission. With that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a
@@ -1306,40 +1307,53 @@ with a storage of its own, so what should last is in four cookies, which every p
 `sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (the page tells of what waits), and `sia-visit` (when this visit began to count
 as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
 then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the goals that were not saved, the wishes and the moves
-that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them. The last
-reply of the leader stays with its wish. The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
+that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them. The talk
+with SIA about a wish stays with it. A tab that goes leaves its wishes in `localStorage` (`leave()` in `src/kept.js`), because SIA's app opens a new tab at each
+click. The next tab takes them out of there and offers them, and a tab that is loaded again finds only its own. A browser that is ended by force leaves
+nothing, and a server at another port is another address. The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
 
-## The leader
+## Let SIA Write It
 
-"Let SIA Write It" in "Ask for Something…" sends the person's words to `POST /api/chat`, with one line before them: that an Order is
-wanted, and for which project. The reply comes in pieces. The draft in it can be changed, and is sent as `ask` is, with the same Undo;
-the card of the leader's is then thrown away. What the person wrote after SIA had their words goes along below it, and their own words
-can always be sent instead. A reply comes to the wish that it was asked for, and is offered by itself when that is sent. A note or a change of the goal, which the leader may propose instead, goes to the goal
-repository with `POST /api/proposals/<id>/file`. A draft that was not sent is offered again when the page is opened again.
+"Let SIA Write It" in "Ask for Something…" makes a full issue of the person's words, with whatever program SIA works with. It can be changed
+and is sent as every wish is, with the same Undo. Their own words can always be sent instead.
 
-One turn is one `claude -p` with Read, Glob and Grep, in an empty folder, without the person's settings, plugins or
-CLAUDE.md. The server builds the context of a turn: the goal and the open issues if there is
-a goal repository, a summary of `live.json`, and the person's text. A reply may end in one card; `server/chat.py` parses it
-and refuses a place the home does not name. A turn is stopped after 10 minutes.
+**Every word goes along.** What the person wrote for a wish is in what SIA gets and in the issue, and the sheet shows it before it goes.
 
-**What a person says of a project on this computer does not reach GitHub.** The page sends with each wish the `project` that it is for. When that one
-keeps its issues here (`where` is null in the home's places), and when no project is named and the home has such a one, the wish stays here
-(`kept_here` in `server/chat.py`). In such a turn the leader has no goal repository and no place on GitHub, and a note, a goal or an order for GitHub
-that it writes all the same cannot be used. In every other turn it hears of no project on this computer: its places and the summary leave those out.
+- The talk begins with the wish as the person has it (`wishOf()`): their words, and their own title and "Done when" lines, each named.
+- Below SIA's draft goes, under "In my own words", what that draft does not know of (`wroteSince()`): a wish that they changed, and what they told SIA
+  since.
+- Their own words go with everything that they told SIA (`ownWords()`). An answer stands below its question, which is a quote.
+- An answer that is on its way to SIA counts, and so does one that is still in the field.
 
-Each kind has its own Claude session, which its turns resume: `hereSessionId` for what stays here, and `sessionId` for the rest. `last` names the one
-that had the last turn. With an answer to the leader the page also sends `whole`, all of the talk so far. The server gives the leader that in its place
-when the session is another one than in the turn before, as after the person chose another project or connected a folder. A `chat.json` from before has
-one session for both, in which a folder can stand, so the next turn begins a new one.
+The page and SIA talk in one list, which the wish has in the page (`talk`, `src/writer.js`). SIA gets it whole each time, but of its own drafts only the last
+one. An entry is
 
-**The page never gives a wish to another project by itself.** A new one is for the project of the open page, or for the only one there is. From then on
-only the person changes that, and the leader's draft where nobody chose one. When its project is gone, "Choose a project" stands there and the wish waits.
-A draft of an earlier visit is for the project that the leader wrote it for, whichever page is open.
+- `{"text": "…"}`: what the person said. First the wish, then an answer or what should be different.
+- `{"question": "…"}`: what SIA asked.
+- `{"title": "…", "body": "…"}`: SIA's draft, as the person has changed it since.
 
-The talk is in `chat.json`, which is written after each change. When the disk does not take it, a message is refused and no turn begins. A
-reply, and what became of a card, is there by then: the page gets it, and it is written with the next change.
+A talk belongs to its project. When the person chooses another one, what SIA wrote or still writes is set aside, and the sheet goes on with all that they
+said, in their own words (`anew()`). With the setting `orderRepos` the places for issues are repositories and no projects of SIA, so it writes for none of them.
 
-If Claude Code lost a session, remove `sessionId` and `hereSessionId` from the home's `chat.json`.
+`POST /api/write` with `{"id", "project", "line", "talk"}` runs `sia order write [--project <name>] --json` (`server/writer.py`). `line` is the
+name of the Line that a change is asked for, or null. A wish about SIA itself names no project. The command reads `{"line", "talk"}` on its
+standard input, because every program on the computer can read a command line. It prints the next entry of the talk, or `{"why": "…"}` in
+words for the person when it has none. It ends with 0 for an entry, 1 when no answer came, and 2 when it refused. An older SIA does not know the command and
+says so on its error output. Then the page says that an update brings this. Any other reason is shown as it is.
+
+**No answer is lost.** SIA needs from a quarter of a minute to some minutes, and in that time a tab can be loaded again. So the page makes an
+`id` for each request and keeps it with the wish (`writes`), and the server keeps each answer in memory for an hour. `GET /api/write/<id>`
+gives the answer, 202 while SIA still writes, and 404 for one that is not known. What SIA says goes to the wish that asked, also when another
+one stands in the sheet by then, so two of them can be written at once. One that was sent meanwhile is over, and Undo brings its draft
+too. A change to the draft that SIA did not know of is not written over: that draft is set aside, and the sheet offers it. The request is a click, so a
+locked page does not send it later by itself. It does not hold up a newer page either, because that one asks by the `id`.
+
+**The focus goes along.** It goes to the note that SIA writes, and from there to the draft or to the field for the answer. Whoever writes somewhere else in the
+sheet by then stays there: their own title is still what is sent, and a draft that they write in stays, with SIA's new one beside it. One `role="status"`
+area of the sheet says what SIA does. When the sheet is closed, a notice says that SIA has written it.
+
+SIA keeps nothing of the talk, and files nothing. Its limits are 20 entries and 64 KB. A talk that would be longer than 20 entries or 60 KB is full. Then
+"Let SIA Write It Again" begins a new one with all that the person said, and the one before is set aside. When the server ends, the command ends with it.
 
 ## A read-only page for others
 
