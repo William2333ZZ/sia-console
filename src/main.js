@@ -2,10 +2,9 @@
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
 import { FIRST_TESTS, needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
-import { createLeader, isFor, request } from "./leader.js";
 import { door } from "./key.js";
 import { stateFrom } from "./state.js";
-import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent } from "./kept.js";
+import { cookieIn, cookieOf, themeIn, tellIn, visitBefore, newSince, unsentIn, hasUnsent, keepUnsent, leave, leftIn } from "./kept.js";
 import { morph } from "./morph.js";
 import { esc, link, find, keyOf, short, isLive, TRIES_NOW } from "./parts.js";
 import { allMoves, movesOf, inRow, may, wayBack, decidedOn, COMMANDS, STARTS, onward, following, shown } from "./buttons.js";
@@ -16,6 +15,7 @@ import * as over from "./over.js";
 import { answered, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
 import { NO_TESTS, onboard } from "./waiting.js";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "./tell.js";
+import { anew, draftOf, hears, nextSaid, wishOf } from "./writer.js";
 
 const root = document.documentElement, $ = (id) => document.getElementById(id), all = (css, from = document) => [...from.querySelectorAll(css)];
 const keep = (name, value) => { document.cookie = cookieOf(name, value); };
@@ -56,11 +56,13 @@ const ui = {
   get side() { return this.room === "mac" ? this.wide : this.over; }, get undo() { return this.undos.findLast((u) => isWaiting(u.id)) ?? null; }, get redo() { return this.redos.at(-1) ?? null; },
 };
 const forms = () => [ui.ask, ...ui.asides].filter(Boolean);
-const leader = createLeader({ ask, later, busy: forms().some((f) => f.waits), changed: () => { heard(); frame ||= requestAnimationFrame(() => { frame = 0; if (ui.dialog === "ask") drawSheet(); }); } });
-let frame = 0;
-ui.leader = leader.state;
 
 const remember = () => keepUnsent(() => sessionStorage, home(), { drafts: ui.drafts, asks: forms(), moves: s.moves, goals: ui.goals });
+/** Offers the wishes of tabs that were closed. One that is here already is this tab's own, from before it was loaded again. */
+function takeLeft() {
+  ui.asides.push(...leftIn(() => localStorage, home()).filter((a) => !forms().some((f) => f.id === a.id)));
+  forms().forEach((f) => listen(f));
+}
 /** SIA has a move. Words that went with it are no draft any more. What was written since stays. */
 function arrived(m) { if (m.wrote && ui.drafts[sawOf(m.was)]?.text.trim() === m.wrote) delete ui.drafts[sawOf(m.was)]; }
 const asked = new Map(), followed = new Map(); // each question by its number and its text, and what it was before the advice beside it changed
@@ -110,7 +112,8 @@ function looks() {
 }
 document.addEventListener("visibilitychange", looks);
 addEventListener("focus", () => store.back());
-addEventListener("pagehide", () => { store.flush(); remember(); sign?.close(); }); // a click on it would find no page
+addEventListener("pagehide", () => { store.flush(); remember(); leave(() => localStorage, home(), forms().filter(over.hasWords)); sign?.close(); }); // a click on it would find no page
+addEventListener("pageshow", (e) => { if (e.persisted) takeLeft(); });
 
 // ---- SIA was updated, and the server has another page by now. The tab loads that by itself, once nobody is at anything here. What was written stays (`remember`).
 const CALM = { visible: 300_000, hidden: 30_000 }; // for how long nobody did anything: somebody can read for minutes and touch nothing, or be in another tab for a moment
@@ -308,7 +311,11 @@ function arrive(hash) {
 
 // ---- Sheets.
 const SHEETS = { ask: over.ask, finder: over.finder, help: over.help, connect: over.connect, goal: over.goal, takeOff: over.takeOff, stop: over.stop, follow: over.follow };
+let nextSecond = 0; // while SIA writes out what is in the sheet, that says for how long
 function drawSheet() {
+  clearTimeout(nextSecond);
+  const writes = ui.dialog === "ask" && ui.ask.writes;
+  if (writes) { writes.seconds = Math.floor((Date.now() - writes.at) / 1000); nextSecond = setTimeout(drawSheet, 1000); }
   const old = $("sheet").querySelector("dialog"), D = SHEETS[ui.dialog];
   if (old && old.dataset.key !== ui.dialog) old.close();
   morph($("sheet"), D ? D(s, ui) : "", { hold: () => watch($("sheet")) });
@@ -496,7 +503,7 @@ function redoLast() {
   if (u.moves) return actAll(u.moves), draw();
   const i = u.was && standsFor(find(s, u.args), u) ? find(s, u.args) : null, form = u.form && forms().find((f) => f.id === u.form.id);
   if (i && isRewritten(u)) return openAgain(i, u);
-  if (form && JSON.stringify(over.asking(s, form)) !== JSON.stringify(over.asking(s, u.form))) { takeUp(form); return openAsk(); }
+  if (form && JSON.stringify(over.asking(s, form)) !== JSON.stringify(over.asking(s, u.form))) { takeUp(form); return open("ask"); }
   if (act(u.name, u.args, u) && form) dropForm(form.id);
   draw();
 }
@@ -558,45 +565,59 @@ function takeUp(form) {
   ui.asides = ui.asides.filter((f) => f.id !== form.id);
   if (ui.ask && ui.ask.id !== form.id && over.hasWords(ui.ask)) ui.asides.push(ui.ask);
   ui.ask = form;
+  listen(form);
 }
 const newId = () => Math.random().toString(36).slice(2);
+/** A talk belongs to its project. For another one the sheet goes on with the person's words, and what SIA wrote, or still writes, is set aside. */
+function askFor(project) {
+  if (ui.ask.talk || ui.ask.writes) takeUp({ ...anew(ui.ask), id: newId(), project }); else ui.ask.project = project;
+}
 const newAsk = (more = {}) => takeUp({ id: newId(), text: "", project: meant(), ...more });
 function dropForm(id) {
   ui.asides = ui.asides.filter((f) => f.id !== id);
   if (ui.ask?.id === id) ui.ask = null;
 }
-const openAsk = () => { open("ask"); leader.look(); };
 const reading = () => ui.ask.doneWhen ?? draft(s, ui.ask.project, ui.ask.text).doneWhen;
-/** Puts what the leader wrote to the wish that it is for, where the person can change it. A draft that they changed already is set aside. */
-function useCard(a, c) {
-  const p = s.projects.find((x) => x.place?.id === c.repo), { title, body } = c;
-  if (over.isEdited(a.card)) ui.asides.push({ ...a, id: newId(), talks: false });
-  Object.assign(a, { own: false }, c.kind === "order" ? { card: { id: c.id, title, body, was: { title, body } }, note: null, project: a.project || p?.id || "" } : { note: c, card: null });
-}
-/** The leader's reply goes to what it was asked for. When that is sent already, the sheet offers the draft by itself. */
-function heard() {
-  const { busy, said, cards: [c] } = leader.state, a = !busy && said && forms().find((f) => f.waits);
-  if (!a) return;
-  Object.assign(a, { waits: false, said });
-  if (!said.error && a.reply?.trim() === a.told) a.reply = "";
-  if (c) useCard(a, c);
-}
-/** Throws a draft of the leader away on the server too, so that it is not offered again. Where that fails, it is only offered once more. */
-const cardGone = (id) => id && leader.discard(id).catch(() => {});
 function askSend(later) {
+  if (isNew(answeredAt)) return;
   const form = structuredClone(ui.ask), now = over.asking(s, form);
   if (!now) return document.querySelector(form.project ? "#asktext" : "[data-in=askProject]")?.focus();
   const starts = may(s.projects.find((p) => p.id === now.project), "later");
   if (!act("ask", { ...now, doneWhen: now.doneWhen.filter((x) => x.trim()), later }, { form: { ...form, again: null }, at: { field: "ask" }, more: starts ? "" : "It waits for your yes there." })) return;
   if (form.again) store.forget(form.again);
-  cardGone(form.card?.id);
   ui.ask = null;
   shut(); draw();
 }
-function write(text, whole) {
-  for (const f of forms()) f.talks = f.waits = f === ui.ask;
-  ui.ask.askedFor = ui.ask.project;
-  leader.write(text, ui.ask.project, whole);
+const listening = new Set(); // to which requests
+let answeredAt = -Infinity; // when what SIA said last changed what the sheet would send
+/** Waits for what SIA says, and puts it into the form that asked, wherever that is by then. One that was sent meanwhile listens again when the person takes it back. */
+async function listen(form, first = false) {
+  const id = form.writes?.id;
+  if (!id || listening.has(id)) return;
+  listening.add(id);
+  const said = await nextSaid({ ask: askServer, pause: (ms) => new Promise((ok) => setTimeout(ok, ms)) }, form, first), a = forms().find((f) => f.writes?.id === id);
+  listening.delete(id);
+  if (!a) return;
+  const inSheet = a === ui.ask, focus = inSheet && ui.dialog === "ask" ? document.activeElement : null, writesIn = (part) => said.title && focus?.closest(`[data-key=${part}]`);
+  if (inSheet) answeredAt = performance.now();
+  if (said.title && (a.changed || writesIn("card"))) { // SIA did not know of that
+    const theirs = { ...structuredClone(a), id: newId(), writes: null };
+    if (writesIn("card")) ui.ask = theirs;
+    ui.asides.push(ui.ask === theirs ? a : theirs);
+  }
+  hears(a, said);
+  if (writesIn("own")) a.own = true;
+  remember();
+  if (ui.dialog !== "ask") return say(said.title ? `SIA wrote “${said.title}”` : `SIA ${said.question ? "asks something about" : "could not write"} “${short(a.text)}”`, { more: said.why ? "Why is in Ask for Something, with your words." : "It is in Ask for Something." });
+  drawSheet();
+  if (focus?.id === "writing") ($(said.title ? "wrote" : "answer") ?? document.querySelector("#sheet [data-do=write]"))?.focus();
+}
+function write(text) {
+  Object.assign(ui.ask, { writes: { id: newId(), at: Date.now(), text }, why: "", changed: false });
+  listen(ui.ask, true);
+  remember();
+  drawSheet();
+  $("writing").focus();
 }
 const redraw = (f) => (e) => { f(e); ui.dialog ? drawSheet() : draw(); };
 const last = (css) => all(css).pop()?.focus();
@@ -634,7 +655,7 @@ const DO = {
   again: (e) => {
     const m = s.moves.find((x) => x.id === Number(e.dataset.m)), i = m?.was && issueOf(s, m);
     if (!m) return;
-    if (m.name === "ask") { takeUp(forms().find((f) => f.again === m.id) ?? { ...structuredClone(m.form), again: m.id }); return openAsk(); }
+    if (m.name === "ask") { takeUp(forms().find((f) => f.again === m.id) ?? { ...structuredClone(m.form), again: m.id }); return open("ask"); }
     if (i && standsFor(i, m) && isRewritten(m)) return openAgain(i, m);
     act(m.name, { key: m.key, saw: m.was && sawOf(m.was), text: m.text ?? undefined, reason: m.body.reason }, { at: { el: e, field: m.key }, wrote: m.wrote });
     draw();
@@ -668,25 +689,12 @@ const DO = {
   ask: (e) => { // with the Line that should change, on the page of one. What was begun about something else is set aside
     const l = s.lines.find((x) => x.id === e.dataset.line), line = l && { id: l.id, name: l.name };
     if (ui.ask && ui.ask.line?.id === line?.id && over.hasWords(ui.ask)) takeUp(ui.ask); else newAsk(line && { line, project: SIA_ITSELF });
-    openAsk();
-  }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); openAsk(); },
-  askOwn: () => { ui.ask.own = !ui.ask.own; drawSheet(); }, asideUse: (e) => { const f = ui.asides.find((x) => x.id === e.dataset.f); if (f) takeUp(f); drawSheet(); }, asideDrop: (e) => { dropForm(e.dataset.f); drawSheet(); },
+    open("ask");
+  }, askSend: () => askSend(false), askLater: () => askSend(true), askThis: () => { newAsk({ text: ui.find.text.trim() }); open("ask"); },
+  write: () => { if (ui.ask.talk) takeUp({ ...anew(ui.ask), id: newId() }); write(wishOf(ui.ask)); }, // a new talk, and the one before stays
+  writeReply: () => { const told = ui.ask.reply?.trim(); if (told) write(told); else $("answer")?.focus(); }, askOwn: () => { ui.ask.own = !ui.ask.own; drawSheet(); },
+  asideUse: (e) => { const f = ui.asides.find((x) => x.id === e.dataset.f); if (f) takeUp(f); drawSheet(); }, asideDrop: (e) => { dropForm(e.dataset.f); drawSheet(); },
   whenAdd: (e) => { redraw(() => (ui.ask.doneWhen = [...reading(), ""]))(e); last('[data-in="askWhen"]'); }, whenRemove: redraw((e) => (ui.ask.doneWhen = reading().filter((_, k) => k !== Number(e.dataset.k)))),
-  write: () => { ui.ask.asked = ui.ask.text.trim(); write(request(ui.ask.asked, ui.ask.project, ui.ask.line?.name)); },
-  writeReply: () => {
-    const { reply, card, asked, askedFor, project, line } = ui.ask, told = ui.ask.told = reply?.trim();
-    if (!told) return $("answer")?.focus();
-    const draft = card ? `\n\nThe draft reads now:\n\n# ${card.title}\n\n${card.body}` : "", mine = over.isEdited(card) ? draft : "";
-    if (mine) card.was = { title: card.title, body: card.body };
-    write(`${project === askedFor ? "" : isFor(project)}${told}${mine}`, request(`${asked}\n\n${told}`, project, line?.name) + draft);
-  },
-  cardUse: (e) => { const c = over.offered(ui); if (c?.id !== e.dataset.c) return; newAsk({ asked: "", project: "" }); useCard(ui.ask, c); drawSheet(); }, cardDrop: (e) => cardGone(e.dataset.c),
-  fileNote: async (e) => {
-    const a = ui.ask, { id, where } = a.note;
-    try { await leader.file(id); } catch (x) { return sayWrong({ el: e, field: "ask" }, x.message); }
-    if (a.text.trim() === a.asked && !a.reply?.trim()) { dropForm(a.id); shut(); } else { Object.assign(a, { note: null, talks: false }); drawSheet(); } // what was written since is not in it
-    say(`Filed in ${where}`);
-  },
   find: () => { seek(""); open("finder"); }, hit: (e) => choose(e.dataset.pick), help: () => open("help"), stopAsk: () => open("stop"),
   stop: async () => { ui.stopping = true; drawSheet(); const res = await ask("/api/waiting/stop", { body: { confirm: true } }).catch(() => null), said = await res?.json().catch(() => null); ui.stopping = false; if (!res?.ok) return sayWrong({ field: "stop" }, said?.error ?? "The page’s server does not answer. Whether SIA stopped is not known."); shut(); say("SIA stopped"); store.look(); },
   start: async () => {
@@ -714,7 +722,7 @@ const DO = {
   },
   connectTry: (e) => { const id = e.dataset.name, c = ui.connects.get(id); ui.which = id; if (!isBusy(c)) connectTry(known(projectOf(id), written(c))); open("connect"); },
   connectAgain: () => connectTry(ui.connect),
-  connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); openAsk(); },
+  connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); open("ask"); },
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
   bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askGiven(i.project, onceMore(i)); }, askTests: (e) => askGiven(e.dataset.name, FIRST_TESTS),
   saves: (e) => saves(e),
@@ -731,7 +739,7 @@ const DO = {
   skip: () => document.querySelector("h1").focus(),
 };
 /** Opens the sheet for a wish with words of the page's own in it, which the person can change before they send them. */
-const askGiven = (project, { text, doneWhen = null }) => { newAsk({ text, given: text, project, ...(doneWhen && { doneWhen, givenWhen: doneWhen }) }); openAsk(); };
+const askGiven = (project, { text, doneWhen = null }) => { newAsk({ text, given: text, project, ...(doneWhen && { doneWhen, givenWhen: doneWhen }) }); open("ask"); };
 const askBack = (id, title, label) => askGiven(id, { text: `Take back “${title}”${label ? ` (${label})` : ""}. Undo what it changed in the project.` });
 
 // ---- Connecting a project. `ui.connects` says where that stands, for the next one and for each that SIA works on, so that one never takes the place
@@ -945,7 +953,8 @@ const gives = (more) => ui.connects.set(ui.which, { ...ui.connect, gave: { ...ui
 addEventListener("input", theirs((e) => {
   const t = e.target, k = Number(t.dataset.k), a = ui.ask;
   if (t.dataset.draft !== undefined) { const saw = t.dataset.draft, i = s.issues.find((x) => sawOf(x) === saw); ui.drafts[saw] = { ...(i ? { name: i.label, asks: i.need?.text ?? i.title } : ui.drafts[saw]), text: t.value }; return remember(); }
-  const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => (a.project = t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))), askReply: () => (a.reply = t.value), cardTitle: () => (a.card.title = t.value), cardBody: () => (a.card.body = t.value),
+  const f = { find: () => seek(t.value), askText: () => (a.text = t.value), askTitle: () => (a.title = t.value), askProject: () => askFor(t.value), askWhen: () => (a.doneWhen = reading().map((w, i) => (i === k ? t.value : w))),
+    askReply: () => (a.reply = t.value), cardTitle: () => { draftOf(a).title = t.value; a.changed = true; }, cardBody: () => { draftOf(a).body = t.value; a.changed = true; },
     goalText: () => ((ui.goals[ui.goalOf] ??= { had: t.dataset.value }).text = t.value), connectTarget: () => ui.connects.set(ui.which, ui.which ? { ...ui.connect, target: t.value, from: "folder" } : begin(t.value, ui.connect.from, ui.connect.typed)), connectName: () => gives({ name: t.value }), connectCheck: () => gives({ check: t.value }) }[t.dataset.in];
   if (f) { f(); drawSheet(); remember(); }
 }));
@@ -972,7 +981,7 @@ addEventListener("keydown", theirs((e) => {
   if (cmd && key === "k") { e.preventDefault(); return ui.dialog === "finder" ? shut() : DO.find(); }
   if (cmd && key === "s" && (e.altKey || (e.ctrlKey && e.metaKey))) { e.preventDefault(); return DO.side(); }
   if (cmd && key === "enter" && t.dataset.send) { e.preventDefault(); return DO[t.dataset.send]({ dataset: { id: t.dataset.id, saw: t.dataset.draft, text: t.dataset.text } }); }
-  if (cmd && key === "enter" && ui.dialog === "ask" && (!ui.ask.note || ui.ask.own)) { e.preventDefault(); return DO.askSend(); }
+  if (cmd && key === "enter" && ui.dialog === "ask") { e.preventDefault(); if (!ui.ask.writes) DO.askSend(); return; }
   if (ui.dialog === "finder" && ["arrowdown", "arrowup", "enter"].includes(key)) {
     e.preventDefault();
     if (key === "enter") return choose(ui.find.pick);
@@ -1021,4 +1030,4 @@ addEventListener("keydown", theirs((e) => {
 draw();
 store.seen(true); // also behind another tab the title says how much waits
 looks();
-if (leader.state.busy) leader.look();
+takeLeft();

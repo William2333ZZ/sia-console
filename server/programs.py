@@ -4,13 +4,16 @@ import os
 import selectors
 import signal
 import subprocess
+import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
 
 from server.shape import whole
 
 GRACE = 2  # seconds for a program to clean up when it is told to end
+LAST_GRACE = 4  # and when the server ends: SIA gives what it started two seconds itself, and ends this server after five
 HOLDS = 0.2  # a program is over once it has ended and nothing more came for so long: something that it left behind can hold its output
 MB = 1024 * 1024
 
@@ -33,13 +36,22 @@ def _argument(words):
         return whole(words).encode()
 
 
+def _file_with(given):
+    """A file that has no name, with these bytes to read. A pipe takes only so many before somebody reads them."""
+    file = tempfile.TemporaryFile()
+    file.write(given)
+    file.seek(0)
+    return file
+
+
 class Program:
     """A program that runs. One thread reads it to its end; any other may stop() it. Raises OSError when it does not start."""
 
-    def __init__(self, args, *, env, cwd=None, group=False):
-        """With a `group` of its own, what it started ends with it."""
+    def __init__(self, args, *, env, cwd=None, group=False, given=None):
+        """With a `group` of its own, what it started ends with it. `given`: the bytes on its standard input."""
         self._group = group
-        self._child = subprocess.Popen([_argument(a) for a in args], env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=group)
+        with nullcontext(subprocess.DEVNULL) if given is None else _file_with(given) as stdin:
+            self._child = subprocess.Popen([_argument(a) for a in args], env=env, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=group)
 
     def _signal(self, which):
         try:
@@ -72,8 +84,9 @@ class Program:
             for pipe in texts:
                 pipes.register(pipe, selectors.EVENT_READ)
             while pipes.get_map() and not late and not long:
+                over = self._child.poll() is not None  # asked before the look: what it says between the two would be lost
                 ready = pipes.select(min(HOLDS, max(0, until - time.monotonic())))
-                if not ready and self._child.poll() is not None:
+                if not ready and over:
                     break
                 late = time.monotonic() >= until
                 for key, _ in ready:
@@ -100,8 +113,8 @@ class Program:
         return Ended(self._child.returncode if self._child.returncode is not None else -signal.SIGKILL, out, err, late, long)
 
 
-def run(args, *, env, cwd=None, seconds, most=8 * MB):
-    return Program(args, env=env, cwd=cwd).read(seconds, most)
+def run(args, *, env, seconds, most=8 * MB, **how):
+    return Program(args, env=env, **how).read(seconds, most)
 
 
 def outlives(args, *, env):
@@ -122,8 +135,8 @@ def has_program(name, env):
     return any(os.path.isfile(os.path.join(place, name)) and os.access(os.path.join(place, name), os.X_OK) for place in (env.get("PATH") or "").split(os.pathsep) if place)
 
 
-# The leader and gh get a clean environment: login, locale and proxy only. Nothing from a parent Claude Code session (bare mode, base URL,
-# session ids) leaks in
+# SIA and gh get a clean environment: login, locale and proxy only. Nothing from a parent Claude Code session (bare mode, base URL, session ids)
+# leaks in
 PASS = {"HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "TERM", "TZ", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR",
         "http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "no_proxy", "NO_PROXY"}
 AT_HOME = "127.0.0.1,localhost,::1"
@@ -150,9 +163,9 @@ class Held:
             self._programs.add(program)
             return program
 
-    def run(self, args, *, env, seconds, most=8 * MB):
+    def run(self, args, *, env, seconds, most=8 * MB, **how):
         """As run() above, and it ends with the server."""
-        program = self.start(args, env=env)
+        program = self.start(args, env=env, **how)
         try:
             return program.read(seconds, most)
         finally:
@@ -162,7 +175,7 @@ class Held:
         with self._lock:
             self._programs.discard(program)
 
-    def end(self, grace=GRACE):
+    def end(self, grace=LAST_GRACE):
         with self._lock:
             self._over = True
             programs = list(self._programs)

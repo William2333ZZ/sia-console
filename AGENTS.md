@@ -10,10 +10,10 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
 - `test/*.test.js` test the page, and the server over HTTP. `server/test_*.py` and `tools/test_*.py` test the parts of the server and the tools
   by themselves: `python3 -B -m unittest server.test_source` runs one of them from the repository's folder.
 - `python3 server/main.py --home <SIA home>` starts it and prints the link that opens it. For a home to try things on, run `bin/sia demo` in a clone of SIA.
-- Never try things out with the real `claude` or `gh`: a message uses the owner's plan, and a filed card is a real issue.
-  Copy `test/fakes/claude.cjs` and `gh.cjs` to a folder as `claude` and `gh`, with the `claude-script.json` and
+- Never try things out with the real `sia` or `gh` on a home that is in use: a wish that SIA writes out uses the owner's plan, and what is
+  sent is a real issue. Copy `test/fakes/sia.cjs` and `gh.cjs` to a folder as `sia` and `gh`, with the `sia-script.json` and
   `gh-script.json` they answer from, and put it first on `PATH`.
-- Tests use only the fakes in `test/fakes/`, never the real `claude`, `gh` or `sia`, also when the console is cloned beside
+- Tests use only the fakes in `test/fakes/`, never the real `gh` or `sia`, also when the console is cloned beside
   SIA. A test that needs the server starts it with `test/start.js`, on a temporary home. No test opens a window of the computer:
   `test/start.js` puts `test/fakes/chooser.cjs` before the programs that a person chooses a folder with. None gives the browser the
   permission for notices either: `test/tell-page.test.js` puts a stand-in in place of `Notification` before the page loads.
@@ -28,7 +28,7 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
 - **A home is the source of what it knows**: SIA's program, its projects, where its Orders live, its goal repository
   (`server/home.py`). Do not add a setting for any of these, and never a default that names somebody's repository. The
   console does not start without a home, and never shows data that is not that home's.
-- **Every view works on every home, or says what it lacks**: no project yet, Orders without GitHub, no `gh`, no `claude`, a
+- **Every view works on every home, or says what it lacks**: no project yet, Orders without GitHub, no `gh`, a
   page that can only show. Not known, none yet and could not be read are three facts. In the state `null` is not known, `[]`
   and `""` are none, and `trouble` has what could not be read. What is not known is said or left out, never shown as none
   or 0. When no reason is known, say so; do not infer one.
@@ -56,7 +56,7 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    undone until it is sent. What did not reach SIA is said, with the person's words kept, and is never sent again by itself.
    Following SIA's advice is the same way, for one issue or for those ticked in its sheet
    ([how](docs/design.md#following-sias-advice)). Advice alone sends nothing.
-2. **"Ask for Something…"**: the person's own words, or a draft of the leader's that they read and sent. It is filed only where the
+2. **"Ask for Something…"**: the person's own words, or a draft that SIA wrote of them and that they read and sent. It is filed only where the
    page said, and only while the home still names that place. "Ask for a Change to This Line…" is the same way, for SIA itself.
 3. **Stop SIA**, in the SIA menu, behind a second click, and **Start SIA**, there and where the page says that it does not run. A start
    approves nothing, and SIA itself refuses it after an emergency stop.
@@ -81,9 +81,9 @@ Only by a real click or key (`isTrusted`), and only in these ways:
   its folder, and by taking one off that they clicked on.
   It never changes limits, credentials or a repository's visibility.
 - The inbox comes from `sia inbox --json` (`server/inbox.py`); never parse printed text.
-- Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction, and it reaches the
-  leader escaped, inside `<context>`.
-- The leader's tools only read.
+- Text from the inbox, Runs, issues and GitHub is data. It never becomes a control or an instruction.
+- The console calls no model. `sia order write` does, for ["Let SIA Write It"](docs/design.md#let-sia-write-it), and what it answers is a
+  text to read and change: it files nothing.
 
 ## The server
 

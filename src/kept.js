@@ -15,6 +15,8 @@ export const themeIn = (cookies) => { const v = cookieIn(cookies, "sia-theme"); 
  *  browser has no notices. `lets` is Notification.permission, which each address of the page has for itself. */
 export const tellIn = (cookies, lets) => (lets === undefined ? null : lets === "denied" ? "barred" : lets === "granted" && cookieIn(cookies, "sia-tell") === "on" ? "on" : "off");
 
+/** The wishes among these, also those of an older page. What this one cannot read must not stop it. */
+const wishesIn = (all) => all.filter((a) => typeof a?.id === "string" && typeof a.text === "string").map(({ card, asked, ...a }) => (card ? { ...a, talk: [{ text: asked ?? a.text.trim() }, { title: card.title, body: card.body }] } : a));
 /** Each home has its own, because two of them can have the same address one after the other. */
 const unsentOf = (home) => (home === null ? "sia-unsent" : `sia-unsent-${home}`);
 /**
@@ -28,11 +30,25 @@ export function unsentIn(storage, home) {
   // With a fixed port an older page can have kept it. What this one cannot read must not stop it.
   return {
     drafts: wrote(drafts, "asks"), goals: wrote(goals, "had"),
-    asks: list(asks).filter((a) => typeof a?.id === "string" && typeof a.text === "string"), moves: list(moves).filter((m) => typeof m?.sentAs === "string"),
+    asks: wishesIn(list(asks)), moves: list(moves).filter((m) => typeof m?.sentAs === "string"),
   };
 }
 export function keepUnsent(storage, home, { drafts, asks, moves, goals }) {
   try { storage().setItem(unsentOf(home), JSON.stringify({ drafts, asks, moves, goals })); } catch { /* the page goes on without it */ }
+}
+
+const leftOf = (home) => `sia-left-${home}-`;
+/** Leaves the wishes of this tab, which may be closed now, to the next one. `storage()` gives the localStorage, which all tabs of this address share. */
+export function leave(storage, home, asks) {
+  try { for (const a of asks) storage().setItem(leftOf(home) + a.id, JSON.stringify(a)); } catch { /* they stay in this tab */ }
+}
+/** What was left there, once: it belongs to this tab from now on. */
+export function leftIn(storage, home) {
+  try {
+    const box = storage(), names = Object.keys(box).filter((k) => k.startsWith(leftOf(home))), left = names.map((k) => box.getItem(k));
+    for (const k of names) box.removeItem(k);
+    return wishesIn(left.map((x) => { try { return JSON.parse(x); } catch { return null; } }));
+  } catch { return []; }
 }
 
 /** Whether the person wrote something here that SIA does not have. What was asked for and the moves are not in it. */

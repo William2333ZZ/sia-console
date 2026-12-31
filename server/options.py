@@ -6,7 +6,6 @@ import math
 import os
 import re
 
-from server.chat import has_messages
 from server.commands import shell_word
 from server.home import is_home
 from server.settings import NotStarted, is_port, read_settings, settings_file, settings_for
@@ -51,8 +50,8 @@ def start_options(argv, *, env, cwd, user_home):
     """What the server needs, by name: home, sia, stateDir, port (None: none named), ports (tried first then, in this order), untilUnused
     (minutes, or None), keepKey (whether the key comes on the standard input), liveJson, …: the settings with the command line over them, and
     `unused`, a line on what in the settings file's folder does not count for this home, or None. The home is --home, else the settings file's,
-    else SIA_HOME as for `sia` itself. The home the settings file names has its chat and data beside that file; any other gets a folder of its
-    own under homes/."""
+    else SIA_HOME as for `sia` itself. The home the settings file names has its data beside that file; any other gets a folder of its own under
+    homes/."""
     said = _parse(argv)
     if said.unexpected:
         raise NotStarted(f'unexpected "{said.unexpected[0]}". To name a home: python3 server/main.py --home {shell_word(said.unexpected[0])}')
@@ -96,7 +95,7 @@ def start_options(argv, *, env, cwd, user_home):
         "untilUnused": until_unused,
         "keepKey": said.keep_key,
         "liveJson": settings["liveJson"] or os.path.join(state, "live.json"),
-        "unused": _unused_line(base, home, its_home, left),
+        "unused": _unused_line(settings_file(base), home, its_home, left),
     }
 
 
@@ -119,17 +118,11 @@ def kept_for(home, given):
     return [first + (own + k) % n for k in range(n)]
 
 
-def _unused_line(base, home, its_home, left):
-    """What lies beside the settings file and does not count for this home, or None. When the file names no home, a chat there is from before
-    homes had folders of their own; when it names another, the chat is that one's."""
-    file, chat = settings_file(base), os.path.join(base, "chat.json")
+def _unused_line(file, home, its_home, left):
+    """What the settings file says about another home, or about none that it names, and so does not count for this one. None: nothing."""
+    if not left:
+        return None
     its, are, they = ", ".join(left), *(("is", "it counts") if len(left) == 1 else ("are", "they count"))
     if its_home:
-        return f"{file} is about {its_home}, so its {its} {are} not used here." if left else None
-    key = f'"siaHome": {json.dumps(home, ensure_ascii=False)}'
-    earlier = has_messages(chat)
-    if left:
-        return f"{file} names no home, so its {its} {are} not used. Add {key} to it, and {they} for this home." + (f" An earlier chat, in {chat}, then comes back too." if earlier else "")
-    if not earlier:
-        return None
-    return f"An earlier chat is in {chat}; this home has its own. To bring it back, " + (f"add {key} to {file}." if os.path.isfile(file) else f"write {{{key}}} to {file}.")
+        return f"{file} is about {its_home}, so its {its} {are} not used here."
+    return f'{file} names no home, so its {its} {are} not used. Add "siaHome": {json.dumps(home, ensure_ascii=False)} to it, and {they} for this home.'

@@ -10,14 +10,14 @@ import { uiOf } from "./page-state.js";
 import { shell } from "../src/shell.js";
 import { after as drawn } from "../src/work.js";
 
-// Fake `sia`, `gh` and `claude` only. `gh` and `claude` go first on PATH; `sia` is reached through the settings file.
+// Fake `sia` and `gh` only. `gh` goes first on PATH; `sia` is reached through the settings file.
 const BIN = tempDir("sia-fakes-");
-for (const name of ["claude", "gh", "sia"]) {
+for (const name of ["gh", "sia"]) {
   copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN, name));
   chmodSync(join(BIN, name), 0o755);
 }
 process.env.PATH = `${BIN}:${process.env.PATH}`;
-assert.equal(execFileSync("sh", ["-c", "command -v claude; command -v gh; command -v sia"], { encoding: "utf8" }), `${BIN}/claude\n${BIN}/gh\n${BIN}/sia\n`);
+assert.equal(execFileSync("sh", ["-c", "command -v gh; command -v sia"], { encoding: "utf8" }), `${BIN}/gh\n${BIN}/sia\n`);
 
 const ROOT = tempDir("sia-srv-");
 const HOME = join(ROOT, "sia-home");
@@ -31,7 +31,6 @@ const ITEMS = [
 ];
 const NEXT = "Everything Run 316 waited for is answered."; // what the fake says after the word on the item
 const LIVE = { runs: [{ id: "a-0315", state: "waiting", item: 82, title: "Panel" }, { id: "a-0310", state: "stopped", item: 7, title: "Old" }, { id: "a-0317", state: "waiting" }, { id: "a-0318", state: "running" }] };
-const ISSUE = (number, label, title) => ({ number, title, body: "", labels: [{ name: label }], author: { login: "sia-leader" }, updatedAt: "2026-12-11T08:00:00Z", comments: [] });
 
 const calls = (f) => (existsSync(join(BIN, f)) ? readFileSync(join(BIN, f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).argv) : []);
 /** Without `status`: the state asks for it by itself, beside its answer, so one can come from the test before. */
@@ -40,9 +39,9 @@ const siaWrites = () => siaCalls().filter((a) => a[2] !== "inbox" && a.at(-1) !=
 const INBOX = ["--home", HOME, "inbox", "--json"];
 const ghCreates = () => calls("gh-calls.jsonl").filter((a) => a[0] === "issue" && a[1] === "create");
 function fresh({ sia = {}, gh = {} } = {}) {
-  for (const f of ["sia-calls.jsonl", "sia-done.json", "gh-calls.jsonl", "claude-calls.jsonl", "pwned"]) rmSync(join(BIN, f), { force: true });
+  for (const f of ["sia-calls.jsonl", "sia-done.json", "gh-calls.jsonl", "pwned"]) rmSync(join(BIN, f), { force: true });
   writeFileSync(join(BIN, "sia-script.json"), JSON.stringify({ items: ITEMS, ...sia }));
-  writeFileSync(join(BIN, "gh-script.json"), JSON.stringify({ goal: "# Goal", issues: [], ...gh }));
+  writeFileSync(join(BIN, "gh-script.json"), JSON.stringify(gh));
 }
 
 const servers = [];
@@ -69,6 +68,7 @@ const click = async (port, action, body) => post(port, action, { ...body, digest
 // One valid request per route: every refusal below is tried against each of them.
 const ROUTES = {
   changes: { run: "a-0315" },
+  write: { id: "a-1", project: "o/sia", line: null, talk: [{ text: "Add a legend" }] },
   "waiting/answer": { n: 12, text: "Use SQLite." },
   "waiting/accept": { n: 14 },
   "waiting/reject": { n: 13, reason: "keep the clause" },
@@ -114,7 +114,7 @@ for (const [route, body] of Object.entries(ROUTES)) {
 }
 
 test("the inbox is read from `sia inbox --json` alone, newest first, and the page shows each item with its words and its own answers", async () => {
-  fresh({ gh: { issues: [ISSUE(5, "question", "Android first?")] } });
+  fresh();
   const s = await boot();
   const state = await desk(s.port);
   assert.deepEqual(siaCalls().filter((a) => a[2] === "inbox"), [INBOX], "the printed inbox is not even asked for");

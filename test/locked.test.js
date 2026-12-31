@@ -80,7 +80,7 @@ test("an old link locks nothing: neither the tab it is opened in nor the others"
   assert.equal(await good.status(), 200);
   for (const opened of [good, tab(storageOf(kept), s.fetch)]) {
     opened.take("#key=of-an-earlier-start");
-    assert.deepEqual(await Promise.all([opened.status(), opened.status("./api/chat"), opened.status("./api/desk", { body: {} })]), [200, 200, 200]);
+    assert.deepEqual(await Promise.all([opened.status(), opened.status("./api/export"), opened.status("./api/desk", { body: {} })]), [200, 200, 200]);
     assert.equal(opened.locks, 0);
     assert.equal(kept.get("sia-key"), keyIn(s.hash), "the good key is kept");
   }
@@ -266,10 +266,10 @@ test("a read-only page whose login is over: the tab that logs in again opens the
   assert.equal(await second.status(), 200, "the new login is still there");
   assert.deepEqual([await first.status(), first.locked], [200, null]);
 
-  // The page asks for its state and the chat here too. A write is refused to everybody, so that answer says nothing of the key
+  // The page asks for its state here too. A write is refused to everybody, so that answer says nothing of the key
   const desk = (it) => it.status("./api/desk", { body: {} });
   first.take("#key=of-an-earlier-login");
-  assert.deepEqual([await desk(first), await first.status("./api/chat"), await second.status()], [405, 404, 200]);
+  assert.deepEqual([await desk(first), await first.status("./api/export"), await second.status()], [405, 404, 200]);
   const stranger = browser().tab(s.port);
   assert.deepEqual([await stranger.status(), await desk(stranger)], [401, 405]);
   assert.ok(stranger.locked);

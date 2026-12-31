@@ -51,7 +51,7 @@ export function python(args, { root, stdio }) {
  * `settings` is the settings file, about this home unless it says otherwise; null writes none, and the home is named with --home.
  * `config` is the home's own kernel/config.json. `more` is what only a test may say: { waitMs, holdMs, platform, machine }, `machine` being what the
  * computer says of itself, such as { memory: [used, size, level], disk: [free, size] }, and nothing unless it is there. Returns
- * { port, link, home, state, root, close, tell }, `state` being the folder of its chat and data, and tell() one line for test/launch.py.
+ * { port, link, home, state, root, close, tell }, `state` being the folder of its data, and tell() one line for test/launch.py.
  * `from`: another folder with the page in it. `key`: what the server gets on its standard input first, for --keep-key.
  */
 export async function start({ root = tempDir(), from = ROOT, key = null, config = { parallel_attempts: 2 }, settings = null, argv = [], more: { waitMs, holdMs, platform = "darwin", machine = {} } = {} } = {}) {
@@ -70,7 +70,7 @@ export async function start({ root = tempDir(), from = ROOT, key = null, config 
     ended.then(() => fail(new Error(wrong)));
     createInterface({ input: p.stdout }).on("line", (line) => {
       link ??= /^SIA console: (\S+)$/.exec(line)?.[1] ?? null;
-      state ??= /^Its chat is kept in (.*)\. Ctrl\+C stops the console\.$/.exec(line)?.[1] ?? null;
+      state ??= /^Its data is kept in (.*)\. Ctrl\+C stops the console\.$/.exec(line)?.[1] ?? null;
       if (state) ok();
       if (line.startsWith("{")) answers.shift()(JSON.parse(line));
     });

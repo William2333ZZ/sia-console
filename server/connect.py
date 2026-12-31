@@ -5,8 +5,8 @@ import re
 import threading
 
 from server.commands import NO_TESTS, Refused, first_commit, onboard, words
-from server.shape import Maybe, fits, list_of, number, one_of, read_json, text, text_or_null, texts, yes_or_no
-from server.sia import SECONDS, UNKNOWN, SiaFailed, said_of
+from server.shape import Maybe, fits, list_of, number, one_of, text, text_or_null, texts, yes_or_no
+from server.sia import SECONDS, UNKNOWN, SiaFailed, object_in, said_of, why_of
 from server.source import Source, Unread, in_background
 
 # SIA makes its own copy of the project first. One that is stopped half-way leaves more to put right than one that takes long
@@ -37,18 +37,9 @@ NOT_HERE = "SIA has no project of this name."
 NO_ANSWER = "SIA answered with something that this page does not know"
 
 
-def _object_in(printed, shape):
-    """The object that SIA printed, or None when it printed something else."""
-    try:
-        said = read_json(printed)
-    except (ValueError, RecursionError):
-        return None
-    return said if fits(said, shape) else None
-
-
 def _heard_from(printed):
     """SIA's answer as docs/design.md has it, or None."""
-    said = _object_in(printed, SAID)
+    said = object_in(printed, SAID)
     if said is None:
         return None
     return {
@@ -66,10 +57,6 @@ def _in_full(given, user_home):
     """A path that begins with ~/ goes on in the person's own folder. No shell is there to know that."""
     target = given.get("target") if isinstance(given, dict) else None
     return {**given, "target": os.path.join(user_home, target[2:])} if text(target) and target.startswith("~/") else given
-
-
-def _why(e):
-    return "SIA did not answer in time." if e.late else f"{str(e).removesuffix('.')}."
 
 
 def _not_ready(setup):
@@ -136,7 +123,7 @@ class Connector:
         except Refused as e:
             return {"status": 400, "error": str(e)}
         printed, e = self._answer(known.sia, [*args, "--json", *(["--dry-run"] if dry else [])], SECONDS if dry else CONNECT_SECONDS)
-        failed = {"error": _why(e), **({} if dry else {"unsure": True})}
+        failed = {"error": why_of(e), **({} if dry else {"unsure": True})}
         if e.late:
             return {"status": 504, **failed}
         said = _heard_from(printed)
@@ -180,9 +167,9 @@ class Connector:
         if said["needs"] == "commit" and _files_of(said["holds"]) != _files_of(given.get("holds")):
             return {"status": 409, "said": said, "error": OTHER_FILES}
         printed, e = self._answer(known.sia, [*args, "--json"], CONNECT_SECONDS)
-        said = None if e.late else _object_in(printed, MADE)
+        said = None if e.late else object_in(printed, MADE)
         if said is None:
-            return {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
+            return {"status": 504 if e.late else 502, "error": why_of(e), "unsure": True}
         return {"status": 200, "made": said["made"], "says": said["says"]} if e.code is None else {"status": 502, "error": said["says"] or f"{NO_ANSWER}."}
 
     # ---------- a connected project ----------
@@ -203,9 +190,9 @@ class Connector:
             printed, e = self._answer(sia, ["project", "try", name, "--json"], TRY_SECONDS, self._held)
             if e.late:
                 return {"passed": None, "says": TRY_STOPPED, "notes": []}
-            said = _object_in(printed, TRIED)
+            said = object_in(printed, TRIED)
             if said is None:
-                raise Unread(_why(e))
+                raise Unread(why_of(e))
             return {"passed": said["passed"], "says": said["says"], "notes": said.get("notes", [])}
         finally:
             self._changed(sia)
@@ -243,7 +230,7 @@ class Connector:
         if act not in ("bring", "leave-out", "offer") or len(runs) != (act != "bring") or not all(text(run) and RUN.fullmatch(run) for run in runs):
             return {"status": 400, "error": "SIA has no change of this name."}
         printed, e = self._answer(known.sia, ["project", act, given["name"], *runs, "--json"], SECONDS)
-        said = None if e.late else _object_in(printed, BROUGHT)
+        said = None if e.late else object_in(printed, BROUGHT)
         if said is None and e.code == UNKNOWN:
             return {"status": 409, "error": NO_BRING}
         tries = said is not None and said.get("untested", False)
@@ -251,7 +238,7 @@ class Connector:
             self._begin(known.sia, given["name"], anew=True)  # as in connect()
         self._changed(known.sia)
         if said is None:
-            return {"status": 504 if e.late else 502, "error": _why(e), "unsure": True}
+            return {"status": 504 if e.late else 502, "error": why_of(e), "unsure": True}
         return {"status": 200, "all": e.code is None, "brought": said["brought"], "says": said["says"], **({"tries": True} if tries else {})}
 
     def _has_it(self, sia, args, too_old=""):
@@ -260,10 +247,10 @@ class Connector:
             printed = sia.run("project", *args, seconds=self._seconds or SECONDS)
         except SiaFailed as e:
             if e.late:
-                return {"status": 504, "error": _why(e), "unsure": True}
+                return {"status": 504, "error": why_of(e), "unsure": True}
             if e.code == UNKNOWN:
-                return {"status": 409, "error": e.printed.strip() or too_old or _why(e)}
-            return {"status": 502, "error": _why(e)}
+                return {"status": 409, "error": e.printed.strip() or too_old or why_of(e)}
+            return {"status": 502, "error": why_of(e)}
         self._changed(sia)
         return {"status": 200, "result": said_of(printed)}
 

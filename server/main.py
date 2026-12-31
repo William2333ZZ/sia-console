@@ -50,7 +50,7 @@ def main(argv, begun=lambda app: None, **only_in_tests):
         link = begin(app, options["port"], options["ports"])
     except (NotStarted, NoPort, OSError) as e:
         sys.exit(f"Not started: {e}")
-    lines = [f"SIA console: {link}", "The link is the key to the page: whoever has it can do there what you can, until the console stops.", f"SIA home: {options['home']}", f"Its chat is kept in {options['stateDir']}. Ctrl+C stops the console."]
+    lines = [f"SIA console: {link}", "The link is the key to the page: whoever has it can do there what you can, until the console stops.", f"SIA home: {options['home']}", f"Its data is kept in {options['stateDir']}. Ctrl+C stops the console."]
     if options["unused"]:
         lines.append(options["unused"])
     if options["port"]:

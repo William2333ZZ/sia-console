@@ -1,4 +1,4 @@
-// The page in a real browser on the real server; only `sia`, `gh` and `claude` are fakes. Skipped where there is no Chrome.
+// The page in a real browser on the real server; only `sia` and `gh` are fakes. Skipped where there is no Chrome.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHROME } from "./chrome.js";
@@ -127,23 +127,6 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.key("Escape");
     await p.until(`!document.querySelector("dialog")`);
     assert.deepEqual([p.calls(), p.faults], [[], []]);
-  });
-
-  it("asking, with the leader's help: its draft can be changed, SIA gets it, and its page is found under the new number", async () => {
-    const card = JSON.stringify({ kind: "order", repo: "my-app", title: "Show the week number", body: "Beside each week.\n\nDone when: it is there." });
-    const p = await open({ claude: { reply: `I wrote it down.\n\n\`\`\`sia-proposal\n${card}\n\`\`\`` } });
-    await p.key("n");
-    await p.type("I want to see the number of the week.");
-    await p.click("text=Let SIA Write It");
-    await p.until(`document.querySelector('[data-in=cardTitle]')?.value === "Show the week number"`);
-    await p.click("[data-in=cardTitle]");
-    await p.type(" in the calendar");
-    await p.click("text=Start");
-    await p.click("#notice a");
-    assert.match(await p.ran("order add"), /--project=my-app --title=Show the week number in the calendar/);
-    await p.until(`document.querySelector(".issue")?.innerText.includes("#7")`);
-    assert.equal(await p.ran("approve"), "approve 7");
-    assert.deepEqual(p.faults, []);
   });
 
   const ago = (min) => new Date(Date.now() - min * 6e4).toISOString(), visits = (...all) => ({ started: ago(all[0][1]), stations: all.map(([station, from, to]) => ({ station, start: ago(from), end: to === undefined ? null : ago(to) })) });

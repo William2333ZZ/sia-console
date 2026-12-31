@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from server.files import write_private
 from server.programs import MB, last_line, outlives, run
-from server.shape import whole
+from server.shape import fits, read_json, whole
 from server.source import Unread
 
 SECONDS = 60
@@ -29,6 +29,19 @@ class SiaFailed(Unread):
         self.late, self.code, self.printed = late, code, printed
 
 
+def why_of(failed):
+    return "SIA did not answer in time." if failed.late else f"{str(failed).removesuffix('.')}."
+
+
+def object_in(printed, shape):
+    """The object that SIA printed, or None when it printed something else."""
+    try:
+        said = read_json(printed)
+    except (ValueError, RecursionError):
+        return None
+    return said if fits(said, shape) else None
+
+
 @dataclass(frozen=True)
 class Sia:
     """SIA's program for one home. SIA_HOME names the home too: else SIA ends each answer with how to write its commands for this home, which
@@ -38,18 +51,20 @@ class Sia:
     home: str
     env: dict
 
-    def run(self, *args, seconds=SECONDS, held=None):
-        """What it printed. Raises SiaFailed. With `held` (programs.py) it ends with the server. What changes something in the home goes on to its end."""
+    def run(self, *args, seconds=SECONDS, held=None, given=None):
+        """What it printed. Raises SiaFailed. With `held` (programs.py) it ends with the server. What changes something in the home goes on to its end.
+        `given` is what it reads on its standard input."""
         try:
-            ended = (held.run if held else run)([self.bin, "--home", self.home, *args], env={**self.env, "SIA_HOME": self.home}, seconds=seconds, most=PRINTED_MAX)
+            ended = (held.run if held else run)([self.bin, "--home", self.home, *args], env={**self.env, "SIA_HOME": self.home}, seconds=seconds, most=PRINTED_MAX, given=given)
         except OSError as e:
             raise SiaFailed(f"cannot run {self.bin} ({'no such program' if isinstance(e, FileNotFoundError) else e.strerror})") from None
         if ended.late:
             raise SiaFailed(f"sia {args[0]} did not finish in {seconds:g} seconds", late=True, printed=ended.out)
         if ended.code == 0 and not ended.long:
             return ended.out
+        how = f"ended with code {ended.code}" if ended.code > 0 else "was stopped"
         why = [ended.out.strip(), last_line(ended.err)] if not ended.long else [f"sia {args[0]} printed more than this page can take"]
-        raise SiaFailed("\n".join(w for w in why if w) or f"sia {args[0]} ended with code {ended.code}", code=ended.code, printed=ended.out)
+        raise SiaFailed("\n".join(w for w in why if w) or f"sia {args[0]} {how}", code=ended.code, printed=ended.out)
 
     def renew(self):
         """Has SIA put its page in the place of this one, when it is another (renew.py). Its exit code, or None when it did not start."""

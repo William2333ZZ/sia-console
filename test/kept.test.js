@@ -1,8 +1,7 @@
-// What the browser keeps, the page on a server that can only show, and the talk with the leader: what the window needs besides the store.
+// What the browser keeps, and the page on a server that can only show: what the window needs besides the store.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cookieIn, cookieOf, hasUnsent, keepUnsent, newSince, tellIn, themeIn, unsentIn, visitBefore } from "../src/kept.js";
-import { createLeader, request } from "../src/leader.js";
+import { cookieIn, cookieOf, hasUnsent, keepUnsent, leave, leftIn, newSince, tellIn, themeIn, unsentIn, visitBefore } from "../src/kept.js";
 import { stateFrom } from "../src/state.js";
 
 const MIN = 60_000, NOW = Date.parse("2026-12-14T12:00:00+08:00");
@@ -30,6 +29,24 @@ test("what was not sent comes back in the same tab, and a tab that keeps nothing
   const broken = () => { throw new Error("no storage here"); };
   keepUnsent(broken, "one", unsent);
   assert.deepEqual(unsentIn(broken, "one"), none);
+});
+
+test("what closed tabs left is there for the next one, once, and each home has its own", () => {
+  const box = Object.create({ getItem(k) { return this[k] ?? null; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; } }), storage = () => box, [a, b, c] = ["a", "b", "c"].map((id) => ({ id, text: `Wish ${id}` })), ids = (home) => leftIn(storage, home).map((x) => x.id).sort();
+  box.setItem("sia-key", "k");
+  leave(storage, "one", [a, b]);
+  leave(storage, "one", [{ ...b, reply: "Monday" }]);
+  leave(storage, "two", [c]);
+  assert.deepEqual([ids(null), ids("one"), ids("one"), ids("two"), Object.keys(box)], [[], ["a", "b"], [], ["c"], ["sia-key"]]);
+  for (const other of ["{", "null", "7", "[]", `{"id":1,"text":"x"}`]) { leave(storage, "one", [a]); box[Object.keys(box).at(-1)] = other; leave(storage, "one", [b]); assert.deepEqual(ids("one"), ["b"], other); }
+  const broken = () => { throw new Error("no storage here"); };
+  leave(broken, "one", [a]);
+  assert.deepEqual(leftIn(broken, "one"), []);
+});
+
+test("a draft of SIA's that an older page kept is still there, as the talk that it came of", () => {
+  const asks = [{ id: "a", text: "Sort it now", asked: "Sort it", card: { id: "p-1", title: "Sort by date", body: "All of it", was: {} }, project: "my-app" }], { asks: [a] } = unsentIn(() => ({ getItem: () => JSON.stringify({ asks }) }), null);
+  assert.deepEqual(a, { id: "a", text: "Sort it now", project: "my-app", talk: [{ text: "Sort it" }, { title: "Sort by date", body: "All of it" }] });
 });
 
 test("what the person wrote and SIA does not have is said when the tab becomes a page of another home", () => {
@@ -65,93 +82,5 @@ test("while such a server has no data yet the page says so, and every other answ
   const res = await none("/api/desk", { body: {} });
   assert.deepEqual([res.ok, await res.json()], [false, { error: "SIA’s records are not there yet." }]);
   const own = stateFrom(async (url) => Response.json({ url }, { status: url === "/api/desk" ? 401 : 200 }));
-  assert.deepEqual(await Promise.all(["/api/desk", "/api/chat"].map(async (url) => (await own(url, { body: {} })).json())), [{ url: "/api/desk" }, { url: "/api/chat" }]);
-});
-
-// ---------- the leader ----------
-
-const card = (more = {}) => ({ id: "p-1", kind: "order", repo: "my-app", where: null, title: "Sort it", body: "By date", status: "open", ...more });
-const reply = (more = {}) => ({ id: "m-2", role: "leader", text: "Here it is.", proposals: [], ...more });
-const stream = (...events) => new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
-function talk(answers, more = {}) {
-  const sent = [], raws = [], timers = [];
-  const it = createLeader({ ask: async (url, o = {}) => { sent.push([url, o.body]); const a = answers[url]; if (!a) throw new Error("no server"); return typeof a === "function" ? a() : a; }, later: (f) => timers.push(f), changed: () => raws.push(it?.state.raw), ...more });
-  return { ...it, sent, raws, timers };
-}
-
-test("the leader's reply comes piece by piece, and its open drafts with it", async () => {
-  const t = talk({ "/api/chat": stream({ type: "owner", message: {} }, { type: "delta", text: "Here " }, { type: "delta", text: "it is." }, { type: "done", message: reply({ proposals: [card()] }) }) });
-  await t.write("Sort the list", "my-app");
-  assert.deepEqual(t.sent, [["/api/chat", { text: "Sort the list", project: "my-app", whole: undefined }]]);
-  assert.ok(t.raws.includes("Here it is."));
-  assert.deepEqual([t.state.busy, t.state.said, t.state.cards.map((c) => c.id)], [false, { text: "Here it is.", error: null }, ["p-1"]]);
-});
-
-test("the person's words reach the leader as they are", () => {
-  assert.ok(request("Sort it.\n  And fast!", "my-app").endsWith("\n\nSort it.\n  And fast!"));
-  assert.match(request("x", "my-app"), /^This is for the project my-app\./);
-  assert.doesNotMatch(request("x", ""), /project/);
-});
-
-test("what goes wrong in the talk is said: refused, no server, broken off, a draft that cannot be used", async () => {
-  const says = async (answer) => { const t = talk({ "/api/chat": answer }); await t.write("x"); assert.equal(t.state.busy, false); return t.state.said.error; };
-  assert.equal(await says(Response.json({ error: "SIA is still writing." }, { status: 409 })), "SIA is still writing.");
-  assert.match(await says(null), /does not answer\. Nothing was sent/);
-  assert.match(await says(stream({ type: "delta", text: "Here" })), /broke off/);
-  assert.equal(await says(stream({ type: "done", message: reply({ proposals: [{ status: "invalid", reason: "no title" }] }) })), "SIA wrote a draft that cannot be used: no title.");
-  assert.equal(await says(stream({ type: "done", message: reply({ text: "", error: "SIA did not finish" }) })), "SIA did not finish");
-});
-
-test("a page that was opened again finds the draft that was not sent, and waits for a reply that is still being written", async () => {
-  const before = talk({ "/api/chat": Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card({ status: "filed" }), card({ id: "p-2" })] })] }) });
-  await before.look();
-  assert.deepEqual([before.state.can, before.state.earlier.id, before.state.cards], [true, "p-2", []]);
-
-  let n = 0;
-  const busy = talk({ "/api/chat": () => Response.json(n++ ? { leader: true, busy: false, partial: "", messages: [reply({ proposals: [card()] })] } : { leader: true, busy: true, partial: "Here", messages: [] }) });
-  await busy.look();
-  assert.deepEqual([busy.state.busy, busy.state.raw, busy.timers.length], [true, "Here", 1]);
-  await busy.timers[0]();
-  assert.deepEqual([busy.state.busy, busy.state.cards.length, busy.state.said.text], [false, 1, "Here it is."]);
-});
-
-test("a page that was closed while the leader wrote gets the reply, and what broke off is offered at the next look", async () => {
-  const answers = { "/api/chat": () => Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card()] })] }) };
-  const again = talk(answers, { busy: true });
-  await again.look();
-  assert.deepEqual([again.state.busy, again.state.cards.length, again.state.earlier], [false, 1, null]);
-
-  let first = true;
-  const broken = talk({ "/api/chat": () => (first ? ((first = false), stream({ type: "delta", text: "Here" })) : answers["/api/chat"]()) });
-  await broken.write("x");
-  await broken.look();
-  assert.equal(broken.state.earlier.id, "p-1");
-});
-
-test("an earlier draft is still offered when the person asks the leader for something else", async () => {
-  let said = Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card()] })] });
-  const t = talk({ "/api/chat": () => said });
-  await t.look();
-  said = stream({ type: "done", message: reply({ proposals: [card({ id: "p-2" })] }) });
-  await t.write("Something else");
-  said = Response.json({ leader: true, busy: false, partial: "", messages: [reply({ proposals: [card({ id: "p-2" })] })] });
-  await t.look();
-  assert.deepEqual([t.state.earlier.id, t.state.cards.map((c) => c.id)], ["p-1", ["p-2"]]);
-});
-
-test("without the leader's program, or without an answer, it is not offered", async () => {
-  const none = talk({ "/api/chat": Response.json({ leader: false, busy: false, partial: "", messages: [] }) });
-  await none.look();
-  assert.equal(none.state.can, false);
-  const away = talk({});
-  await away.look();
-  assert.equal(away.state.can, false);
-});
-
-test("a draft that is filed or thrown away is gone, and what the server refuses is thrown in its words", async () => {
-  const t = talk({ "/api/chat": stream({ type: "done", message: reply({ proposals: [card(), card({ id: "p-2" })] }) }), "/api/proposals/p-1/discard": Response.json({}), "/api/proposals/p-2/file": Response.json({ error: "This card was discarded." }, { status: 409 }) });
-  await t.write("x");
-  await t.discard("p-1");
-  assert.deepEqual(t.state.cards.map((c) => c.id), ["p-2"]);
-  await assert.rejects(t.file("p-2"), /This card was discarded\./);
+  assert.deepEqual(await Promise.all(["/api/desk", "/api/changes"].map(async (url) => (await own(url, { body: {} })).json())), [{ url: "/api/desk" }, { url: "/api/changes" }]);
 });
