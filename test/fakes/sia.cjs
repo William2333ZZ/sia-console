@@ -10,6 +10,10 @@
 // has no other Run. `oldChanges: true` is a SIA from before it. `oldService: true` is one from before `service start`,
 // which else prints `startSays`.
 // `order add` answers as the real one does and records the Order, with its body file's mode, in sia-orders.jsonl.
+// `order write [--project <name>] --json` reads a talk on its standard input, as SIA does, and records it with the project and its own process in
+// sia-writes.jsonl. `write` is { says, takes }: `says` has what it answers when the talk has no entry of SIA's yet, one, and so on, as an entry, as { why }
+// or as a text verbatim, and `takes` how many ms that needs. Where that has nothing it makes a draft of the wish itself. `oldWrite: true` is a SIA from
+// before it.
 // The moves on an Order, the pause and an approval change the home's records as SIA's do: "4" in its shared queue, and "shop#4" in the one that the
 // project shop has for itself. `oldOrders: true` is a SIA from before the moves and the pause.
 // `project onboard … --json` answers in the words of the real one: it says what it would do, or what it needs first, and without --dry-run it writes the
@@ -40,7 +44,7 @@
 // SIA from before all of that.
 // `open --renew` ends with `renew`, as SIA does: 0, the page that asks is its own; 3, the newer one is on this computer now; any other, it could not be done.
 // `project remove <name>` takes the project out of the config, but not while an Order of it is approved. `oldRemove: true` is a SIA from before it.
-// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldSaves, oldRemove, oldOrders, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
+// Script: { items: [record], decided, handed_up, approved_past_screen, advice, json: "printed verbatim instead", old, at_work, closed_projects, status, oldStatus, changes: { <Run>: answer }, oldChanges, onboard, oldOnboard, tries: { <command>: answer }, oldTry, oldTests, bring: { <project>: what is not there yet }, oldBring, oldSaves, oldRemove, oldOrders, write: { says, takes }, oldWrite, printed, fail: { <command>: "message" }, refuse: the same, delayMs: { <command>: ms } }
 // `refuse` is how the real one says no: on the standard output, as it prints an answer. `fail` is a program that broke, on the error output.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -247,6 +251,16 @@ function removeProject(name) {
   fs.writeFileSync(CONFIG, JSON.stringify({ ...config, projects: others }));
   return [`SIA works on ${name} no more. Nothing was deleted: SIA's copy of it, its Orders and what its Runs made stay. Connecting it again goes on from there, and asks for its test command. A goal or a Line of its own you then give it anew.`, 0];
 }
+/** `sia order write`: the next entry of the talk that it is given. */
+function writeOrder(project) {
+  const { line, talk } = JSON.parse(fs.readFileSync(0, "utf8")), { says = [], takes = 0 } = s.write ?? {}, wish = talk[0]?.text, why = (text, code) => [JSON.stringify({ why: text }), code];
+  fs.appendFileSync(here("sia-writes.jsonl"), JSON.stringify({ project, line, talk, pid: process.pid }) + "\n");
+  if (line === undefined || !talk.at(-1)?.text) return why("The talk has to end with what the person says.", 2);
+  if (project !== null && !configNow().projects?.[project]) return why(`No project is named ${project}.`, 2);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, takes);
+  const said = says[talk.filter((x) => x.text === undefined).length] ?? { title: `Draft of ${wish.slice(0, 60)}`, body: `## What\n\n${wish}\n\n## Done when\n\n- It is there.` };
+  return typeof said === "string" ? [said, 0] : [JSON.stringify(said), said.why ? 1 : 0];
+}
 /** An Order as SIA writes it: "#4", or "shop#4" from the queue of a project. */
 const numbered = (name) => (name.includes("#") ? name : `#${name}`);
 const MOVES = {
@@ -304,6 +318,11 @@ else if (cmd === "order" && rest[0] === "add") {
   queue.issues[n] = { number: n, title: order.title, body: order.body, labels: order.project && !own ? [`project:${order.project}`] : [], state: "open", blocked_by: [], opened: now };
   store(list, queue);
   process.stdout.write(`Opened: ${name}. It is not approved yet; to approve it, write \`sia approve ${name.replace(/^#/, "")}\`.\n`);
+} else if (cmd === "order" && rest[0] === "write" && s.oldWrite) fail("usage: sia order [-h] {drop,hold,back,first,add,list} ...\nsia order: error: argument action: invalid choice: 'write' (choose from 'drop', 'hold', 'back', 'first', 'add', 'list')", 2);
+else if (cmd === "order" && rest[0] === "write" && rest.at(-1) === "--json" && (rest.length === 2 || (rest.length === 4 && rest[1] === "--project"))) {
+  const [said, code] = writeOrder(rest.length === 4 ? rest[2] : null);
+  process.stdout.write(`${said}\n`);
+  process.exitCode = code;
 } else if (cmd === "order" && rest[0] === "--help") process.stdout.write(`usage: sia order [-h] {add,list${s.oldOrders ? "" : ",drop,hold,back,first"}} ...\n`);
 else if (cmd === "order" && !s.oldOrders && Object.hasOwn(MOVES, rest[0]) && (rest.length === 2 || (rest[0] === "drop" && rest.length === 3))) {
   MOVES[rest[0]](rest[1]);

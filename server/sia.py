@@ -38,10 +38,11 @@ class Sia:
     home: str
     env: dict
 
-    def run(self, *args, seconds=SECONDS, held=None):
-        """What it printed. Raises SiaFailed. With `held` (programs.py) it ends with the server. What changes something in the home goes on to its end."""
+    def run(self, *args, seconds=SECONDS, held=None, given=None):
+        """What it printed. Raises SiaFailed. With `held` (programs.py) it ends with the server. What changes something in the home goes on to its end.
+        `given` is what it reads on its standard input."""
         try:
-            ended = (held.run if held else run)([self.bin, "--home", self.home, *args], env={**self.env, "SIA_HOME": self.home}, seconds=seconds, most=PRINTED_MAX)
+            ended = (held.run if held else run)([self.bin, "--home", self.home, *args], env={**self.env, "SIA_HOME": self.home}, seconds=seconds, most=PRINTED_MAX, given=given)
         except OSError as e:
             raise SiaFailed(f"cannot run {self.bin} ({'no such program' if isinstance(e, FileNotFoundError) else e.strerror})") from None
         if ended.late:

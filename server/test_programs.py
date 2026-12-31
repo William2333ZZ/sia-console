@@ -40,6 +40,12 @@ class Programs(InFolder):
         self.assertEqual((got.long, got.late), (True, False))
         self.assertLess(time.monotonic() - started, 15)
 
+    def test_what_it_is_given_comes_whole_and_one_that_reads_none_of_it_holds_nobody_up(self):
+        said = "é" * 200_000
+        self.assertEqual(run([sys.executable, "-I", "-c", "import sys; print(len(sys.stdin.buffer.read()))"], env=ENV, seconds=20, given=said.encode()).out, "400000\n")
+        self.assertEqual([run(["/bin/echo", "x"], env=ENV, seconds=20, given=given).out for given in (said.encode(), b"")], ["x\n", "x\n"])
+        self.assertEqual(run([sys.executable, "-I", "-c", "import sys; print(len(sys.stdin.read()))"], env=ENV, seconds=20).out, "0\n", "without anything given, it has nothing to wait for")
+
     def test_something_that_it_left_behind_with_its_output_open_does_not_hold_up_the_answer(self):
         started = time.monotonic()
         got = python("import subprocess, sys; p = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(8)']); print(p.pid, flush=True)").read(20)
@@ -69,6 +75,17 @@ class Programs(InFolder):
                 time.sleep(0.05)
         with self.assertRaises(OSError):
             held.start(["/bin/sleep", "0"], env=ENV)
+
+    def test_what_needs_a_moment_to_end_what_it_started_itself_gets_it(self):
+        held = Held()
+        child = held.start([sys.executable, "-I", "-c", "import signal, sys, time; signal.signal(signal.SIGTERM, lambda *_: (time.sleep(2.5), print('ended'), sys.exit(0))); print('begun', flush=True); time.sleep(60)"], env=ENV)
+        got, heard = [], threading.Event()
+        reader = threading.Thread(target=lambda: got.append(child.read(30, heard=lambda _: heard.set())))
+        reader.start()
+        self.assertTrue(heard.wait(10))
+        held.end()
+        reader.join(10)
+        self.assertEqual((got[0].code, got[0].out), (0, "begun\nended\n"))
 
     def test_a_program_is_there_when_a_folder_of_the_path_has_it_and_it_can_be_run(self):
         folder = self.temp()
