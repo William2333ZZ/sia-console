@@ -31,6 +31,18 @@ class Programs(InFolder):
         self.assertEqual(heard("é \ud83d and \0 😀"), "é \ufffd and \ufffd 😀".encode())
         self.assertEqual(heard("/home/jos\udce9"), b"/home/jos\xe9", "how Python writes a byte that is no UTF-8")
 
+    def test_what_it_says_right_before_it_ends_is_heard_also_when_nobody_looks_just_then(self):
+        program = python("import time; time.sleep(0.7); print('the answer')")
+        poll = program._child.poll
+
+        def slow():
+            """A busy computer: between the look for output and the look whether it is over there is time enough for both."""
+            time.sleep(1)
+            return poll()
+
+        program._child.poll = slow
+        self.assertEqual(program.read(20).out, "the answer\n")
+
     def test_one_that_takes_too_long_or_prints_too_much_is_ended_also_when_it_does_not_want_to(self):
         started = time.monotonic()
         stubborn = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('begun', flush=True); time.sleep(60)"

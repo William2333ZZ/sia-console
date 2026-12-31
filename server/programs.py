@@ -84,8 +84,9 @@ class Program:
             for pipe in texts:
                 pipes.register(pipe, selectors.EVENT_READ)
             while pipes.get_map() and not late and not long:
+                over = self._child.poll() is not None  # asked before the look: what it says between the two would be lost
                 ready = pipes.select(min(HOLDS, max(0, until - time.monotonic())))
-                if not ready and self._child.poll() is not None:
+                if not ready and over:
                     break
                 late = time.monotonic() >= until
                 for key, _ in ready:
