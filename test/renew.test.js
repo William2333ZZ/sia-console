@@ -71,13 +71,18 @@ test("it does not while the person is at something, nor for a tab that is not th
   assert.equal(s.renewals(), 2, "a tab is there again");
 });
 
-test("nor while SIA tries the tests of a project, which go on when the request is over", async () => {
-  const s = await boot({ tries: { make: { passed: true, takes: 1500 } } }, DAY, { config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"], folder: "/Users/ann/My App" } } }, more: { holdMs: 100 } });
+test("nor while SIA writes an issue or tries the tests of a project, also when the request is over", async () => {
+  const s = await boot({ tries: { make: { passed: true, takes: 1500 } }, write: { takes: 1500 } }, DAY, { config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"], folder: "/Users/ann/My App" } } }, more: { holdMs: 100 } });
   const tries = async (more) => (await s.does("/api/connect/try", { name: "my-app", ...more })).json();
   assert.deepEqual(await tries(), { goesOn: true });
   await s.tell({ rests: 1000 });
   assert.equal(s.renewals(), 0, "the tests still run");
   while ((await tries({ goesOn: true })).goesOn);
+  const writes = s.does("/api/write", { id: "a-1", project: "my-app", line: null, talk: [{ text: "A list of what comes next" }] });
+  while ((await s.does("/api/desk", {}), await request(s.port, { path: "/api/write/a-1" })).status !== 202);
+  await s.tell({ rests: 1000 });
+  assert.equal(s.renewals(), 0, "SIA still writes");
+  assert.equal((await writes).status, 200);
   await s.tell({ rests: 61 });
   assert.equal(s.renewals(), 1);
 });

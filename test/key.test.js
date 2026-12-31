@@ -40,6 +40,8 @@ const portOf = (s) => Number(new URL(s.link).port);
 const DATA = [
   ["GET", "/data/live.json"],
   ["GET", "/api/export"],
+  ["GET", "/api/write/a-1"],
+  ["POST", "/api/write", { id: "a-1", project: "sia", line: null, talk: [{ text: "Planted" }] }],
   ["POST", "/api/desk", { visit: 0 }],
   ["POST", "/api/changes", { run: "a-0316" }],
   ["POST", "/api/waiting/accept", { n: 14 }],

@@ -35,6 +35,7 @@ from server.terminal import log_fault
 from server.unused import Unused
 from server.web import HOST, KEY_HEADER, TYPES, Answer, is_own, same_key, say
 from server.worktrees import Folders
+from server.writer import Writer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENDS_KEPT = 500
@@ -48,6 +49,7 @@ LOAD_AGAIN = "SIA's page was updated. Load it again to go on; what you wrote sta
 PAGE_FILE = re.compile(r"/src/(?:styles/)?[a-z0-9-]+\.(?:js|css)")
 COMMAND = re.compile(r"/api/(?:waiting/(answer|accept|reject|stop|start|resume|order)|order/(approve|drop|hold|back|first)|(pause))")
 CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|commit|try|goal|bring|saves|remove))?")
+WRITTEN = re.compile(r"/api/write/([A-Za-z0-9-]{1,80})")
 JSON_TYPE = re.compile(r"application/json\b")
 
 
@@ -89,6 +91,11 @@ def _failed(e):
     return {"status": 504 if late else 502, "error": str(e), **({"unsure": True} if late else {})}
 
 
+def _told(said):
+    """What one of the other modules says, { status, … }, as an answer."""
+    return say(said["status"], {k: v for k, v in said.items() if k != "status"})
+
+
 def _page_now():
     """Stands for the files that a tab is made of. A tab that hears of others than its own loads itself again (src/main.js)."""
     made = hashlib.sha256()
@@ -123,6 +130,7 @@ class App:
         self._changes = Changes()
         self._chooser = Chooser(self._env, self._held, screen=env, platform=platform)
         self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), self._held, doing.anew, seconds=seconds, hold=hold)
+        self._writer = Writer(self._held, seconds=seconds, clock=clock)
         self._in_turn = Line()  # a page that closes sends all its moves at once
         self._at_projects = Line()  # beside the commands: an answer to a question does not wait until a project is looked at
         self._ends = Ends()
@@ -206,8 +214,10 @@ class App:
         path = asked.path
         if asked.method == "GET" and path == "/api/export":
             return say(200, {"enabled": True, **self._exporter.status()} if self._exporter else {"enabled": False})
-        command, connect = COMMAND.fullmatch(path), CONNECT.fullmatch(path)
-        if not command and not connect and path not in ("/api/desk", "/api/changes"):
+        written, command, connect = WRITTEN.fullmatch(path), COMMAND.fullmatch(path), CONNECT.fullmatch(path)
+        if asked.method == "GET" and written:
+            return _told(self._writer.written(written[1]))
+        if not command and not connect and path not in ("/api/desk", "/api/changes", "/api/write"):
             return say(404, {"error": "No such endpoint."})
         if asked.method != "POST":
             return say(405, {"error": "Method not allowed."})
@@ -216,7 +226,7 @@ class App:
         try:
             body = asked.json()
         except ValueError:
-            return say(400, {"error": "The request is not valid JSON."})
+            return say(400, {"error": "This is longer than the page can send. Say it shorter." if asked.body is None else "The request is not valid JSON."})
         if path == "/api/desk":
             return self._whole(body)
         if path == "/api/changes":
@@ -225,7 +235,9 @@ class App:
         with self._acts:
             if command:
                 return self._command(command[1] or command[2] or command[3], body)
-            return self._connect(connect[2] or connect[1], body, asked.gone)
+            if connect:
+                return self._connect(connect[2] or connect[1], body, asked.gone)
+            return _told(self._writer.write(self._known(), body))
 
     def _whole(self, body):
         """Everything that the page makes its state of (desk.py). The page says what it has of that already."""
@@ -268,7 +280,7 @@ class App:
             log_fault()
             end = {"status": 500, "error": "Server error.", "unsure": True}
         self._ends.keep(name, end)
-        return say(end["status"], {k: v for k, v in end.items() if k != "status"})
+        return _told(end)
 
     def _file_order(self, body):
         """Files an Order, and approves it when the person said that work starts: { status, result, order } or { status, error }. `order` is SIA's name for
@@ -347,7 +359,7 @@ class App:
             do = {"look": self._connector.look, "commit": self._connector.commit, "connect": self._connector.connect, "goal": self._connector.goal, "bring": self._connector.bring, "saves": self._connector.saves, "remove": self._connector.remove}[what]
             said = self._at_projects.run(lambda: do(self._known(), body))
         self._folders.sooner()  # the person repaired something there, or SIA knows another one now
-        return say(said["status"], {k: v for k, v in said.items() if k != "status"})
+        return _told(said)
 
     def _repositories(self):
         """The person's repositories, each with the `project` that SIA has it as, or None. One that only holds SIA's own issues is no project, and is
