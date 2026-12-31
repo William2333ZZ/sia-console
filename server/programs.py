@@ -122,8 +122,8 @@ def has_program(name, env):
     return any(os.path.isfile(os.path.join(place, name)) and os.access(os.path.join(place, name), os.X_OK) for place in (env.get("PATH") or "").split(os.pathsep) if place)
 
 
-# The leader and gh get a clean environment: login, locale and proxy only. Nothing from a parent Claude Code session (bare mode, base URL,
-# session ids) leaks in
+# SIA and gh get a clean environment: login, locale and proxy only. Nothing from a parent Claude Code session (bare mode, base URL, session ids)
+# leaks in
 PASS = {"HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "TERM", "TZ", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR",
         "http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "no_proxy", "NO_PROXY"}
 AT_HOME = "127.0.0.1,localhost,::1"

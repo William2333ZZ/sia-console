@@ -10,8 +10,6 @@ import { asSiaAsks } from "./page-state.js";
 
 const OLD = { ...QUESTION, number: 15, text: asSiaAsks("Which day may the old calendars be deleted?\n\nThey cannot be brought back.\n\nChoices:\n- Never\n- Monday") };
 const START = { number: 14, kind: "approval", approval: "follow_up", run: null, order: "#4", about: "Order 4", text: "SIA wants to start Order 4: add a week view.", triage: "" };
-const card = (o) => `Here it is.\n\n\`\`\`sia-proposal\n${JSON.stringify(o)}\n\`\`\``;
-const WEEKS = { kind: "order", repo: "my-app", title: "Week numbers", body: "Beside each week." };
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const notice = (p) => p.evaluate(`document.querySelector("#notice").innerText.replace(/\\s+/g, " ")`);
 const valueOf = (p, css) => p.until(`(() => { const e = document.querySelector(${JSON.stringify(css)}); return e && { is: e.value }; })()`).then((x) => x.is);
@@ -292,57 +290,5 @@ test("words and answers in a browser", { skip: !CHROME && "there is no Chrome he
     assert.equal(await valueOf(p, "#asktext"), "Second thing, a long text");
     await p.sees("You did not send “zebra” yet.");
     assert.deepEqual([p.calls(), p.faults], [[], []]);
-  });
-
-  it("a draft of SIA's comes to the wish that it was written for, and each of two wishes is sent once", async () => {
-    const p = await open({ claude: { reply: card(WEEKS), delayMs: 700 } });
-    await sheet(p);
-    await p.type("week numbers");
-    await choose(p);
-    await p.click("text=Let SIA Write It");
-    await p.sees("SIA is writing");
-    await p.click("[data-do=askLater]");
-    await p.sees("saved among the suggestions");
-    await sheet(p);
-    await p.type("A red button that prints the month");
-    await choose(p);
-    await p.sees("SIA is still writing out something else that you asked for.");
-    await p.sees("You did not send what SIA wrote for you earlier, “Week numbers”.");
-    assert.equal(await p.evaluate(`document.querySelector("[data-in=cardTitle]")`), null);
-    await p.key("Meta+Enter");
-    assert.deepEqual((await orders(p, 2)).map((o) => o.title), ["Week numbers", "A red button that prints the month"]);
-  });
-
-  it("words added after SIA wrote its draft go along with it, and its draft and the person's own words can both be sent", async () => {
-    const p = await open({ claude: { reply: card(WEEKS) } });
-    await sheet(p);
-    await p.type("week numbers");
-    await p.click("text=Let SIA Write It");
-    assert.equal(await valueOf(p, "[data-in=cardTitle]"), "Week numbers");
-    await p.click("text=Use My Own Words Instead");
-    await p.click("text=Use What SIA Wrote");
-    await p.click("#asktext");
-    await p.key("ArrowDown");
-    await p.type(", never on Sundays");
-    await p.sees("You changed your own words after SIA wrote this. They go along, below the issue.");
-    const words = await valueOf(p, "#asktext");
-    await p.key("Meta+Enter");
-    const [{ title, body }] = await orders(p);
-    assert.deepEqual([title, body.trim()], ["Week numbers", `Beside each week.\n\n## In my own words\n\n${words}`]);
-  });
-
-  it("a note of SIA's does not keep the person from sending their own words", async () => {
-    const p = await open({ config: { github: { kind: "gh", repo: "me/orders" }, picking: { goal_repo: "me/goal" }, projects: { "my-app": { repo: "me/my-app" } } }, issues: [], gh: { repos: { "me/orders": {}, "me/goal": {} } }, claude: { reply: card({ kind: "note", title: "Which calendar?", body: "Ask it." }) } });
-    await sheet(p);
-    await p.type("my own words");
-    await choose(p);
-    await p.click("text=Let SIA Write It");
-    await p.sees("Which calendar?");
-    await p.click("text=Use My Own Words Instead");
-    await p.sees("SIA wrote “Which calendar?” for this. Use What SIA Wrote");
-    await p.click("[data-do=askSend]");
-    const filed = () => readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv).find((a) => a[1] === "create");
-    for (const end = Date.now() + 25_000; !filed() && Date.now() < end;) await wait(50);
-    assert.deepEqual(filed()?.slice(2, 4), ["--repo=me/orders", "--title=My own words"]);
   });
 });

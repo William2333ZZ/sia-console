@@ -1669,17 +1669,16 @@ test("a change to a Line is asked for as an issue of SIA itself; where the home 
 });
 
 test("the sheet for a Line's change names the Line, says what makes the change, and SIA gets it with the name", () => {
-  const s = floor([], []), a = { text: "Look at the page on a phone too.", project: SIA_ITSELF, line: { id: "website", name: "Website" } }, html = sound(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a } })));
+  const s = floor([], []), a = { text: "Look at the page on a phone too.", project: SIA_ITSELF, line: { id: "website", name: "Website" } }, html = sound(over.ask(s, uiOf("#/", { ask: { id: "a", ...a } })));
   assert.match(words(html), /Ask for a Change to “Website” .*For SIA itself The change goes over the Line Website, SIA itself, like any other\. .*In short Website: Look at the page on a phone too/);
   assert.doesNotMatch(html, /data-in="askProject"/);
-  const title = (more) => over.asking(s, { ...a, ...more }).title, card = (title) => ({ card: { id: "c", title, body: "The Website is slow.", was: { title, body: "" } }, asked: a.text });
+  const title = (more) => over.asking(s, { ...a, ...more }).title;
   assert.equal(title(), "Website: Look at the page on a phone too");
   assert.equal(over.asking(s, { text: a.text, project: "my-app" }).title, "Look at the page on a phone too");
   assert.equal(title({ line: { id: "forms", name: "forms" }, text: "The forms of the office" }), "forms: The forms of the office", "the same word in the wish does not name the Line");
   assert.equal(title({ text: "Website changes need a phone" }), "Website: Website changes need a phone");
-  assert.deepEqual([title({ title: "Mine" }), title(card("Mine"))], ["Website: Mine", "Website: Mine"], "also in front of what the person or SIA wrote");
-  assert.deepEqual([title({ title: "Website: Mine" }), title(card("Website: Mine"))], ["Website: Mine", "Website: Mine"], "and once");
-  for (const more of [{ title: "Mine" }, { title: "Website: Mine" }, card("Mine"), card("Website: Mine")]) assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "a", talks: true, ...a, ...more } }))), /In short Website: Mine (Done when|The issue)/, "what will be sent is in sight");
+  assert.deepEqual([title({ title: "Mine" }), title({ title: "Website: Mine" })], ["Website: Mine", "Website: Mine"], "also in front of what the person wrote, and once");
+  for (const more of [{ title: "Mine" }, { title: "Website: Mine" }]) assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "a", ...a, ...more } }))), /In short Website: Mine Done when/, "what will be sent is in sight");
   assert.match(words(over.ask(s, uiOf("#/", { ask: { id: "b", text: "", project: "" }, asides: [{ id: "a", ...a }] }))), /You did not send “Look at the page on a phone too\.” yet/);
 });
 
@@ -1694,7 +1693,7 @@ test("no agent, no reviewer and no program stands in a text, but the programs on
   const names = /\b(agents?|reviewers?|keeper|Cursor|Claude|Codex|OpenCode)\b/i;
   const busy = stateOf({ here: { "#5": news({ going: [step("other", 1, "Agent")], last: [step("guide", 2, "claude-code"), step("other", 3, "Codex")] }) } });
   for (const s of [stateOf(), busy, floor([working(2, on("website"))], []), empty()]) for (const hash of VIEWS) assert.doesNotMatch(at(s, hash).says, names, hash);
-  for (const sheet of ["ask", "finder", "help", "connect", "goal", "takeOff", "stop"]) for (const can of [true, false]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf("#/", { leader: { ...uiOf().leader, can } }))), names, sheet);
+  for (const sheet of ["ask", "finder", "help", "connect", "goal", "takeOff", "stop"]) assert.doesNotMatch(words(over[sheet](stateOf(), uiOf())), names, sheet);
   const menu = words(over.POPS.app(stateOf(), uiOf()));
   assert.match(menu, /Runs on Cursor, 40% of its plan used, renews 18:00 Runs on Claude Code/);
   assert.deepEqual([menu.match(/Cursor/g).length, menu.match(/Claude Code/g).length], [1, 1]);
@@ -2148,24 +2147,11 @@ test("a wish that repeats an open issue names it, the closest one, and two words
   assert.equal(says("Print the address label"), null, "that one is done, and the other is about another project");
 });
 
-test("the leader: offered only where it is there; its draft and its question are in the sheet", () => {
-  const s = stateOf(), leader = uiOf().leader, asks = (l, a = {}) => words(sound(over.ask(s, uiOf("#/", { ask: { text: "Sort it", project: "my-app", talks: true, ...a }, leader: { ...leader, ...l } }))));
-  for (const can of [null, false]) assert.doesNotMatch(asks({ can }), /Let SIA|write|this computer/, "without the program nothing speaks of it: a person's own words are enough");
-  assert.match(asks({ can: true }), /Let SIA Write It/);
-  assert.match(asks({ can: true, busy: true, raw: "I look at it" }), /SIA is writing… I look at it/);
-  assert.match(asks({ can: true }, { said: { text: "By which date?", error: null } }), /By which date\? Your answer to SIA/);
-  assert.match(asks({ can: true }, { said: { text: "", error: "It did not reply." } }), /It did not reply\. Let SIA Write It Again/);
-  assert.match(asks({ can: true }, { said: { text: "Here it is.", error: null }, card: { id: "p", title: "Sort by date", body: "All of it" } }), /SIA Wrote This In short Sort by date The issue All of it/);
-  assert.match(asks({ can: true }, { said: { text: "A note.", error: null }, note: { id: "p", kind: "note", title: "A thought", body: "Later", where: "me/goal" } }), /A thought Later File It It becomes an issue of me\/goal on GitHub\./);
-  assert.match(asks({ can: true, earlier: { id: "p", title: "From yesterday" } }, { text: "" }), /You did not send what SIA wrote for you earlier, “From yesterday”/);
-});
-
-test("what would be sent: the draft that SIA wrote, or the person's words with what the page makes of them", () => {
+test("what would be sent: the person's words with what the page makes of them", () => {
   const s = stateOf();
   assert.deepEqual(over.asking(s, { text: "Sort the list. Please!", project: "my-app" }), { project: "my-app", title: "Sort the list", ask: "Sort the list. Please!", doneWhen: ["It does what you wrote.", "A new test proves it, and all others still pass."] });
   assert.deepEqual(over.asking(stateOf({ projects: [project("my-app", { check: "true" })] }), { text: "Sort the list.", project: "my-app" }).doneWhen, ["It does what you wrote."], "no test can prove it where there are none");
-  assert.deepEqual(over.asking(s, { text: "x", project: "my-app", card: { title: " Sort ", body: " All " } }), { project: "my-app", title: "Sort", ask: "All", doneWhen: [] });
-  for (const a of [{ text: "x", project: "" }, { text: " ", project: "my-app" }, { text: "x", project: "my-app", card: { title: "", body: "b" } }]) assert.equal(over.asking(s, a), null);
+  for (const a of [{ text: "x", project: "" }, { text: " ", project: "my-app" }]) assert.equal(over.asking(s, a), null);
 });
 
 test("a wish for a project that is gone, or takes none any more, waits until the person chooses another one, and is shown as nobody's", () => {
@@ -2177,21 +2163,8 @@ test("a wish for a project that is gone, or takes none any more, waits until the
   }
 });
 
-test("what the person and SIA wrote for a wish is all there: words since the draft, their own ones, and what made room", () => {
-  const s = stateOf(), card = { id: "p", title: "Sort by date", body: "All of it" }, a = { id: "a", text: "Sort it, please", asked: "Sort it", project: "my-app", card };
-  assert.equal(over.asking(s, a).ask, "All of it\n\n## In my own words\n\nSort it, please");
-  assert.equal(over.asking(s, { ...a, text: "Sort it" }).ask, "All of it");
-  assert.equal(over.asking(s, { ...a, own: true }).ask, "Sort it, please");
-  const says = (ask, more = {}) => words(sound(over.ask(s, uiOf("#/", { ask, ...more }))));
-  assert.match(says(a), /You changed your own words after SIA wrote this\. They go along, below the issue\. Use My Own Words Instead/);
-  assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*What SIA Gets/);
-  const note = { id: "n", kind: "note", title: "A thought", body: "Later", where: "me/goal" };
-  assert.match(says({ ...a, card: null, note }), /File It It becomes an issue of me\/goal on GitHub\. Use My Own Words Instead/);
-  assert.match(says({ ...a, card: null, note, own: true }), /SIA wrote “A thought” for this\. Use What SIA Wrote .*Send$/);
-  assert.match(says(a, { asides: [{ id: "b", text: "A red\nbutton" }] }), /You did not send “A red button” yet\. Open It Throw It Away/);
-  const leader = { ...uiOf().leader, can: true, cards: [{ ...card, id: "q", title: "For another one", kind: "order" }] };
-  assert.match(says(a, { leader }), /You did not send what SIA wrote for you earlier, “For another one”/);
-  assert.match(says({ ...a, talks: false }, { leader: { ...leader, busy: true } }), /SIA is still writing out something else that you asked for/);
+test("a wish that made room for another one is still offered", () => {
+  assert.match(words(over.ask(stateOf(), uiOf("#/", { asides: [{ id: "b", text: "A red\nbutton" }] }))), /You did not send “A red button” yet\. Open It Throw It Away/);
 });
 
 test("the SIA menu: how SIA does, the theme as one choice of three, and Stop behind a second click", () => {

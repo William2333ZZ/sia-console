@@ -39,8 +39,7 @@ def begun(app):
     def ask(given):
         body = given.get("body", "").encode()
         answer = app.answer(Asked(given["method"], given["path"].split("?")[0], {k.lower(): v for k, v in given["headers"].items()}, body if len(body) <= BODY_MAX else None))
-        text = answer.body if isinstance(answer.body, bytes) else b"".join(answer.body)
-        return {"status": answer.status, "headers": {k.lower(): v for k, v in {**HEADERS, **answer.headers}.items()}, "text": text.decode()}
+        return {"status": answer.status, "headers": {k.lower(): v for k, v in {**HEADERS, **answer.headers}.items()}, "text": answer.body.decode()}
 
     def listen():
         global rested

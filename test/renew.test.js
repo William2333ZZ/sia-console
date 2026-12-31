@@ -14,13 +14,12 @@ const closing = [];
 after(() => Promise.all(closing.map((close) => close())));
 const DAY = ["--until-unused", "1440"], sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-/** The server on a home whose `sia` is this one, with a leader that takes 1.5 seconds to write. `renewals()` says how often SIA was asked for its page. */
+/** The server on a home whose `sia` is this one. `renewals()` says how often SIA was asked for its page. */
 async function boot(sia, argv = DAY, more = {}) {
   const bin = join(tempDir("sia-fakes-"), "bin"), { PATH } = process.env;
   put(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
-  for (const name of ["sia", "claude"]) copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(bin, name));
-  for (const name of ["node", "sia", "claude"]) chmodSync(join(bin, name), 0o755);
-  put(join(bin, "claude-script.json"), { sessionId: "11111111-2222-4333-8444-555555555555", reply: "a reply of five parts, or more", delayMs: 300 });
+  copyFileSync(new URL("./fakes/sia.cjs", import.meta.url), join(bin, "sia"));
+  for (const name of ["node", "sia"]) chmodSync(join(bin, name), 0o755);
   const script = (next) => put(join(bin, "sia-script.json"), next);
   script(sia);
   process.env.PATH = `${bin}:/usr/bin:/bin`; // the server takes it at its start
@@ -72,20 +71,14 @@ test("it does not while the person is at something, nor for a tab that is not th
   assert.equal(s.renewals(), 2, "a tab is there again");
 });
 
-test("nor while the leader writes or SIA tries the tests of a project, which go on when the request is over", async () => {
+test("nor while SIA tries the tests of a project, which go on when the request is over", async () => {
   const s = await boot({ tries: { make: { passed: true, takes: 1500 } } }, DAY, { config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"], folder: "/Users/ann/My App" } } }, more: { holdMs: 100 } });
   const tries = async (more) => (await s.does("/api/connect/try", { name: "my-app", ...more })).json();
   assert.deepEqual(await tries(), { goesOn: true });
   await s.tell({ rests: 1000 });
   assert.equal(s.renewals(), 0, "the tests still run");
   while ((await tries({ goesOn: true })).goesOn);
-  const writes = s.does("/api/chat", { text: "What is next?" });
-  await sleep(500);
-  await s.does("/api/desk", {});
-  await s.tell({ rests: 100 });
-  assert.equal(s.renewals(), 0, "the leader still writes");
-  assert.match((await writes).text, /"type": ?"done"/);
-  await s.tell({ rests: 1 });
+  await s.tell({ rests: 61 });
   assert.equal(s.renewals(), 1);
 });
 

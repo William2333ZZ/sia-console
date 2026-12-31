@@ -9,7 +9,7 @@ import unittest
 
 from server.for_tests import nobody_reads
 from server.source import in_background
-from server.web import BODY_MAX, Answer, NoPort, is_own, listen, same_key, say
+from server.web import BODY_MAX, NoPort, is_own, listen, same_key, say
 
 
 class RulesTest(unittest.TestCase):
@@ -58,22 +58,6 @@ class ServerTest(unittest.TestCase):
             with socket.create_connection(("127.0.0.1", self.port), timeout=10) as c:
                 c.sendall(b"POST / HTTP/1.1\r\n" + b"".join(f"{k}: {v}\r\n".encode() for k, v in given.items()) + b"\r\n")
                 self.assertIn(b" 400 ", c.makefile("rb").readline(), given)
-
-    def test_an_answer_in_pieces_comes_piece_by_piece(self):
-        go_on = threading.Event()
-
-        def pieces():
-            yield b"one\n"
-            go_on.wait(10)
-            yield b"two\n"
-
-        connection = self.start(lambda asked: Answer(200, pieces()))
-        connection.request("GET", "/")
-        got = connection.getresponse()
-        self.assertEqual(got.readline(), b"one\n", "it is there before the next one is made")
-        go_on.set()
-        self.assertEqual(got.read(), b"two\n")
-        self.assertEqual(self.ask(connection, "GET", "/")[1], b"one\ntwo\n")
 
     def test_it_knows_when_who_asked_is_not_there_any_more(self):
         seen, ended = [], threading.Event()

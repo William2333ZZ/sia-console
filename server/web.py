@@ -14,7 +14,7 @@ from typing import Callable
 
 from server.shape import as_json, read_json, whole
 from server.terminal import log_fault
-from tools.serve import BASE_HEADERS, CONTENT_TYPES
+from tools.serve import BASE_HEADERS, CONTENT_TYPES as TYPES
 
 HOST = "127.0.0.1"
 BODY_MAX = 64 * 1024
@@ -22,7 +22,6 @@ DISCARDED_MAX = 4 * 1024 * 1024  # of a body that is too long; who sends more is
 IDLE = 75  # seconds that a connection is kept for the next request
 KEY_HEADER = "x-sia-key"
 HEADERS = {**BASE_HEADERS, "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
-TYPES = {**CONTENT_TYPES, ".ndjson": "application/x-ndjson; charset=utf-8"}
 
 
 @dataclass(frozen=True)
@@ -45,7 +44,7 @@ class Asked:
 @dataclass(frozen=True)
 class Answer:
     status: int
-    body: object = b""  # bytes, or something that gives one piece after the other
+    body: bytes = b""
     headers: dict = field(default_factory=dict)
 
 
@@ -163,18 +162,10 @@ class _Handler(BaseHTTPRequestHandler):
     do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _do
 
     def _send(self, answer):
-        whole = isinstance(answer.body, bytes)
         self.send_response_only(answer.status)
-        for name, value in {**HEADERS, **answer.headers, **({"Content-Length": len(answer.body)} if whole else {"Transfer-Encoding": "chunked"}), **({"Connection": "close"} if self.close_connection else {})}.items():
+        for name, value in {**HEADERS, **answer.headers, "Content-Length": len(answer.body), **({"Connection": "close"} if self.close_connection else {})}.items():
             self.send_header(name, value)
         self.end_headers()
-        if self.command == "HEAD":
-            pass
-        elif whole:
+        if self.command != "HEAD":
             self.wfile.write(answer.body)
-        else:
-            for piece in answer.body:
-                self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece))
-                self.wfile.flush()
-            self.wfile.write(b"0\r\n\r\n")
         self.wfile.flush()

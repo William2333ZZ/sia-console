@@ -142,11 +142,11 @@ class Options(InFolder):
         self.assertNotEqual(self.start(["--home", self.home_with({})])["stateDir"], a["stateDir"])
 
     def test_a_home_keeps_the_folder_and_the_address_that_it_had_while_the_server_was_another_program(self):
-        """The chat is in that folder, and the tabs that are open ask at that address."""
+        """Its data is in that folder, and the tabs that are open ask at that address."""
         home = "/home/me/sia-home é"
         self.assertEqual((folder_of(home, "/s"), kept_for(home, "48630-48639")[0]), ("/s/homes/sia-home é-ff58cbf9", 48635))
 
-    def test_the_settings_file_names_the_home_when_nothing_else_does_and_that_homes_chat_is_kept_beside_the_file(self):
+    def test_the_settings_file_names_the_home_when_nothing_else_does_and_that_homes_data_is_kept_beside_the_file(self):
         put(self.file, {"siaHome": self.home, "goalRepo": "me/goal", "siaBin": "/x/sia"})
         a = self.start([])
         self.assertEqual([a[k] for k in ("home", "stateDir", "liveJson", "goalRepo", "sia", "unused")], [self.home, self.base, join(self.base, "live.json"), "me/goal", "/x/sia", None])
@@ -163,42 +163,19 @@ class Options(InFolder):
 
     def test_the_settings_file_counts_with_home_too_all_of_it_for_its_own_home_and_for_another_what_is_not_about_a_home(self):
         other = self.home_with({}, join(self.user, "other"))
-        general = {"port": 8795, "model": "opus", "proxy": "http://127.0.0.1:7890", "exportSeconds": 9}
-        its = {"goalRepo": "me/goal", "orderRepos": ["me/orders"], "liveJson": "/x/live.json", "readDirs": ["/x"], "exportArgs": ["--window", "30"]}
+        general = {"port": 8795, "proxy": "http://127.0.0.1:7890", "exportSeconds": 9}
+        its = {"goalRepo": "me/goal", "orderRepos": ["me/orders"], "liveJson": "/x/live.json", "exportArgs": ["--window", "30"]}
         put(self.file, {"siaHome": self.home, "siaBin": "/x/sia", **general, **its})
         own = self.start(["--home", self.home])
         self.assertLessEqual({**general, "sia": "/x/sia", "unused": None}.items(), own.items())
         self.assertEqual({k: own[k] for k in its}, its)
         a = self.start(["--home", other])
         self.assertLessEqual(general.items(), a.items())
-        self.assertEqual([a[k] for k in ("sia", "goalRepo", "orderRepos", "readDirs", "exportArgs", "liveJson")], [None, None, None, [], [], join(a["stateDir"], "live.json")], "another home gets nothing that is about this one")
-        self.assertEqual(a["unused"], f"{self.file} is about {self.home}, so its siaBin, goalRepo, orderRepos, liveJson, readDirs, exportArgs are not used here.")
+        self.assertEqual([a[k] for k in ("sia", "goalRepo", "orderRepos", "exportArgs", "liveJson")], [None, None, None, [], join(a["stateDir"], "live.json")], "another home gets nothing that is about this one")
+        self.assertEqual(a["unused"], f"{self.file} is about {self.home}, so its siaBin, goalRepo, orderRepos, liveJson, exportArgs are not used here.")
         self.assertEqual(self.start(["--home", other, "--port", "8796"])["port"], 8796)
         put(self.file, {"goalRepo": "me/goal", "exportSeconds": 9})
         self.assertRegex(self.start(["--home", other])["unused"], r'names no home, so its goalRepo is not used\. Add "siaHome": ".*other" to it, and it counts')
-
-    def test_of_a_chat_from_before_homes_had_folders_of_their_own_the_start_says_where_it_is_and_which_key_brings_it_back(self):
-        chat = join(self.base, "chat.json")
-
-        def unused(*messages, settings=None):
-            put(chat, {"version": 1, "sessionId": None, "messages": messages})
-            if settings is not None:
-                put(self.file, settings)
-            return self.start(["--home", self.home])["unused"]
-
-        hello = {"id": "m-1", "role": "owner", "text": "hello"}
-        self.assertIsNone(unused(), "an empty chat is no loss")
-        put(chat, "{damaged")
-        self.assertIsNone(self.start(["--home", self.home])["unused"])
-        with open(chat, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "{damaged", "only looked at")
-        back = f"An earlier chat is in {chat}; this home has its own. To bring it back, "
-        self.assertEqual(unused(hello), f'{back}write {{"siaHome": "{self.home}"}} to {self.file}.')
-        self.assertEqual(unused(hello, settings={"port": 8795}), f'{back}add "siaHome": "{self.home}" to {self.file}.')
-        self.assertRegex(unused(hello, settings={"port": 8795, "goalRepo": "me/goal"}), r'names no home, so its goalRepo is not used\. Add "siaHome": ".*sia-home" to it, and it counts for this home\. An earlier chat, in .*/chat\.json, then comes back too\.$')
-        self.assertIsNone(unused(hello, settings={"siaHome": self.home_with({})}), "that chat is the other home's")
-        self.assertIsNone(unused(hello, settings={"siaHome": self.home}))
-        self.assertEqual(self.start([])["stateDir"], self.base)
 
     def test_a_bad_key_in_the_settings_file_stops_the_start_with_home_as_well_and_names_the_file(self):
         for content, why in [
@@ -212,7 +189,13 @@ class Options(InFolder):
         put(self.file, {"proxy": None, "port": None})
         self.start(["--home", self.home])
 
-    def test_state_names_another_folder_for_the_settings_the_chat_and_the_data(self):
+    def test_a_settings_file_from_before_goes_on_working_and_what_the_page_has_no_use_for_any_more_does_not_count(self):
+        put(self.file, {"siaHome": self.home, "port": 8791, "model": "opus", "readDirs": ["/x"]})
+        a = self.start([])
+        self.assertEqual((a["port"], a["unused"], {"model", "readDirs"} & a.keys()), (8791, None, set()))
+        self.assertIsNone(self.start(["--home", self.home_with({})])["unused"])
+
+    def test_state_names_another_folder_for_the_settings_and_the_data(self):
         state = join(self.user, "s")
         put(join(state, "config.json"), {"siaHome": self.home, "port": 8791})
         put(self.file, "{oops")

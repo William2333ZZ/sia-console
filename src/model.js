@@ -1,5 +1,5 @@
-// Pure functions: the exporter's data (data/live.json, its shape is in docs/design.md) -> what the state of the page and the leader's
-// context say of it. A missing or malformed field becomes a safe empty value, never a throw; an unknown Station or program is shown as it is.
+// Pure functions: the exporter's data (data/live.json, its shape is in docs/design.md) -> what the state of the page says of it. A missing or
+// malformed field becomes a safe empty value, never a throw; an unknown Station or program is shown as it is.
 
 export const STATION_LABELS = { implement: "Implement", review: "Review", check: "Check", land: "Deliver", pick: "Pick", wait: "Waiting", triage: "Triage" };
 const HARNESS_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor", mcode: "MiniMax Code", fake: "a demo script", "fake-codex": "a demo script", "fake-opencode": "a demo script" };

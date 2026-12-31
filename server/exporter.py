@@ -4,8 +4,8 @@ file in place."""
 import os
 import sys
 import threading
+from datetime import datetime
 
-from server.chat import local_iso
 from server.commands import shell_word
 from server.programs import last_line, why_not_started
 from server.source import Source, Unread
@@ -13,6 +13,11 @@ from server.terminal import tell
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "export_live.py")
 SECONDS = 60
+
+
+def _now():
+    """ISO 8601 with the computer's own offset, so the page shows the person's clock time."""
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class Exporter:
@@ -46,13 +51,13 @@ class Exporter:
             if not self._failed_at:
                 # The reason can hold words of the home, so whoever wants it asks for it
                 self._log(f"The export failed, and the page keeps the last data. This says why: {' '.join(map(shell_word, self._command))}")
-            self._failed_at = local_iso()
+            self._failed_at = _now()
             raise Unread(why)
         if self._failed_at:
             self._log("The export works again.")
         self._failed_at = None
         self._written()
-        return local_iso()
+        return _now()
 
     def status(self):
         heard = self._source.heard

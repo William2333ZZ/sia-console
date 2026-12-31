@@ -61,26 +61,6 @@ def _list(v):
     return v if isinstance(v, list) else []
 
 
-def fetch_goal(repo, env):
-    return gh("api", f"repos/{repo}/contents/GOAL.md", "-H", "Accept: application/vnd.github.raw+json", env=env)
-
-
-def fetch_open_issues(repo, env):
-    """The open issues with their comments, for the leader."""
-    said = read_json(gh("issue", "list", "--repo", repo, "--state", "open", "--limit", "50", "--json", "number,title,body,labels,author,updatedAt,comments", env=env))
-    if not isinstance(said, list):
-        raise Unread("gh did not return a list")
-    return [{
-        "number": it["number"],
-        "title": it.get("title") or "",
-        "body": it.get("body") or "",
-        "labels": [_get(label, "name") or "" for label in _list(it.get("labels"))],
-        "author": _get(it, "author", "login") or "",
-        "updatedAt": it.get("updatedAt") or "",
-        "comments": [{"author": _get(c, "author", "login") or "", "at": _get(c, "createdAt") or "", "body": _get(c, "body") or ""} for c in _list(it.get("comments"))],
-    } for it in said]
-
-
 # ---------- the issues for the page ----------
 
 # Anybody may have written an issue, so its size has a limit here, whatever the source allows

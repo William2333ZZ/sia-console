@@ -1,9 +1,9 @@
 // Pure functions: what a click asks SIA for, and whether that may be handed to it. The server decides it once more, in server/commands.py; the
 // same examples go to both in test/rules.test.js.
-import { TITLE_MAX } from "./chat.js";
 import { labelOf } from "./model.js";
 
 export const TEXT_MAX = 8000;
+export const TITLE_MAX = 200;
 export const ORDER_BODY_MAX = 20000;
 /** Which commands an item takes: an answer for a question, a verdict for an approval, none for a kind from a newer SIA. */
 export const TAKES = { question: ["answer"], approval: ["accept", "reject"] };

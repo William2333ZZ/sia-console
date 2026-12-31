@@ -12,14 +12,13 @@ import { request } from "./request.js";
 import { put, python, start, tempDir } from "./start.js";
 
 const BIN = tempDir("sia-fakes-");
-for (const name of ["claude", "gh", "sia"]) {
+for (const name of ["gh", "sia"]) {
   copyFileSync(new URL(`./fakes/${name}.cjs`, import.meta.url), join(BIN, name));
   chmodSync(join(BIN, name), 0o755);
 }
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 writeFileSync(join(BIN, "sia-script.json"), JSON.stringify({ items: [{ number: 14, kind: "approval", run: "a-0316", order: null, about: "spec", text: "Approve it?", triage: "" }] }));
-writeFileSync(join(BIN, "claude-script.json"), JSON.stringify({ sessionId: "11111111-2222-4333-8444-555555555555", reply: "Yes.", delayMs: 0, exitCode: 0 }));
-writeFileSync(join(BIN, "gh-script.json"), JSON.stringify({ goal: "# Goal", issues: [] }));
+writeFileSync(join(BIN, "gh-script.json"), "{}");
 
 const closing = [];
 after(() => Promise.all(closing.map((close) => close())));
@@ -40,11 +39,7 @@ const portOf = (s) => Number(new URL(s.link).port);
 // Everything but the page itself, as the page asks for it
 const DATA = [
   ["GET", "/data/live.json"],
-  ["GET", "/api/chat"],
   ["GET", "/api/export"],
-  ["POST", "/api/chat", { text: "hello" }],
-  ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/file", {}],
-  ["POST", "/api/proposals/p-00000000-0000-0000-0000-000000000000/discard", {}],
   ["POST", "/api/desk", { visit: 0 }],
   ["POST", "/api/changes", { run: "a-0316" }],
   ["POST", "/api/waiting/accept", { n: 14 }],
@@ -113,8 +108,7 @@ test("through a proxy that forwards to this computer, an agent gets the empty pa
     }
   assert.equal((await ask(s.port, { method: "GET", path: `/data/live.json?key=${key}`, headers })).status, 401);
   const ran = (file) => (existsSync(join(BIN, file)) ? readFileSync(join(BIN, file), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.join(" ")) : []);
-  assert.deepEqual([...ran("claude-calls.jsonl"), ...ran("gh-calls.jsonl"), ...ran("sia-calls.jsonl").filter((c) => !/^--home \S+ status --json$/.test(c))], [], "something ran, and it is not what the server asks by itself when it starts");
-  assert.deepEqual((await request(s.port, { path: "/api/chat" })).json().messages, []);
+  assert.deepEqual([...ran("gh-calls.jsonl"), ...ran("sia-calls.jsonl").filter((c) => !/^--home \S+ status --json$/.test(c))], [], "something ran, and it is not what the server asks by itself when it starts");
 });
 
 test("with the key the same requests are answered, so it is the key that was missing", async () => {

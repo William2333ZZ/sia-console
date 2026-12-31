@@ -22,11 +22,11 @@ async function boot(...argv) {
 test("it ends when nobody asked for that long, and each request of the page starts the time again", async () => {
   const s = await boot("--until-unused", "30");
   await s.awake(29);
-  assert.equal((await request(s.port, { path: "/api/chat" })).status, 200);
+  assert.equal((await request(s.port, { path: "/api/export" })).status, 200);
   await s.awake(29);
   assert.equal((await request(s.port, { method: "POST", path: "/api/desk", headers: { Origin: `http://127.0.0.1:${s.port}`, "Content-Type": "application/json" }, body: {} })).status, 200);
   await s.awake(29);
-  assert.equal((await request(s.port, { path: "/api/chat" })).status, 200, "it is still there");
+  assert.equal((await request(s.port, { path: "/api/export" })).status, 200, "it is still there");
   await s.awake(30);
   await s.ended;
 });
@@ -44,10 +44,10 @@ test("the page learns that its server ends, and what it reads while nobody sees 
 
 test("only a request with the right key counts: not the empty page, nor another program that asks", async () => {
   const s = await boot("--until-unused", "30");
-  const locked = (await request(s.port, { path: "/api/chat", headers: { "X-SIA-Key": null } })).json().error;
+  const locked = (await request(s.port, { path: "/api/export", headers: { "X-SIA-Key": null } })).json().error;
   assert.equal(locked, `This page opens only with its link. Click SIA among your apps, and it opens with a link that works. To find it, ${FIND_APP}.`, "nobody has a terminal with the link");
   await s.awake(29);
-  for (const [path, headers, status] of [["/", {}, 200], ["/src/main.js", {}, 200], ["/api/chat", { "X-SIA-Key": null }, 401], ["/api/chat", { "X-SIA-Key": "x".repeat(43) }, 401]]) {
+  for (const [path, headers, status] of [["/", {}, 200], ["/src/main.js", {}, 200], ["/api/export", { "X-SIA-Key": null }, 401], ["/api/export", { "X-SIA-Key": "x".repeat(43) }, 401]]) {
     assert.equal((await request(s.port, { path, headers })).status, status, path);
   }
   await s.awake(1);

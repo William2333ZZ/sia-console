@@ -17,10 +17,7 @@ const fail = (msg) => {
   process.stderr.write(msg + "\n");
   process.exit(1);
 };
-if (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/contents\/GOAL\.md$/.test(args[1])) {
-  if (s.goalError) fail(s.goalError);
-  process.stdout.write(s.goal);
-} else if (args[0] === "api" && args[1] === "graphql") {
+if (args[0] === "api" && args[1] === "graphql") {
   const of = (name) => args.find((a) => a.startsWith(`${name}=`)).slice(name.length + 1);
   const repo = (s.repos ?? {})[`${of("owner")}/${of("name")}`];
   if (!repo) fail(`gh: Could not resolve to a Repository with the name '${of("owner")}/${of("name")}'.`);
@@ -44,8 +41,6 @@ if (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/contents\/GOAL\.md$/.test(args[1
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.mineMs ?? 0);
   if (s.mineError) fail(s.mineError);
   process.stdout.write(JSON.stringify(s.mine ?? []));
-} else if (args[0] === "issue" && args[1] === "list") {
-  process.stdout.write(JSON.stringify(s.issues));
 } else if (args[0] === "issue" && args[1] === "view") {
   const repo = (s.repos ?? {})[args.find((a) => a.startsWith("--repo=")).slice("--repo=".length)];
   if (!repo || repo.error) fail(repo?.error ?? "GraphQL: Could not resolve to a Repository");

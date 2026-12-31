@@ -1,8 +1,7 @@
-// What both the page and the server say, each in its own language: which command a click may lead to, and the names of things. The page
-// says it before it sends anything, and the server decides. Here the same examples go to both.
+// What both the page and the server say, each in its own language: which command a click may lead to. The page says it before it
+// sends anything, and the server decides. Here the same examples go to both.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatDateTime, formatDuration, harnessLabel, stationLabel } from "../src/model.js";
 import { TEXT_MAX, ORDER_BODY_MAX, onboard, orderRequest, shellWord, siaCommand } from "../src/waiting.js";
 import { inPython } from "./python.js";
 
@@ -73,17 +72,7 @@ print(json.dumps([of(c) for c in given["cases"]]))`, { places, cases });
   cases.forEach((body, k) => assert.deepEqual(theirs[k], orderRequest(body, places), JSON.stringify(body).slice(0, 120)));
 });
 
-test("they call things by the same names", () => {
-  const given = {
-    words: ["/a/b-c", "/My Home/x", "it's", "~/x", "a\nb", "é", ""],
-    stations: ["implement", "review", "check", "land", "pick", "wait", "triage", "odd"],
-    programs: ["claude-code", "codex", "opencode", "cursor", "mcode", "fake", "fake-codex", "fake-opencode", "odd"],
-    lengths: [0, 59, 60, 3599, 3600, 3660, 86399, 86400, 90000, 86400 * 3, 1e7],
-    times: ["2026-12-11T16:23:09+08:00", "2026-01-02T03:04Z", "soon", ""],
-  };
-  const theirs = inPython(`
-from server.commands import shell_word
-from server.context import HARNESSES, STATIONS, day_and_time, duration
-print(json.dumps([[shell_word(w) for w in given["words"]], [STATIONS.get(s, s) for s in given["stations"]], [HARNESSES.get(p, p) for p in given["programs"]], [duration(n) for n in given["lengths"]], [day_and_time(t) for t in given["times"]]]))`, given);
-  assert.deepEqual(theirs, [given.words.map(shellWord), given.stations.map(stationLabel), given.programs.map(harnessLabel), given.lengths.map((n) => formatDuration(n * 1000)), given.times.map(formatDateTime)]);
+test("they write a path into a command alike", () => {
+  const words = ["/a/b-c", "/My Home/x", "it's", "~/x", "a\nb", "é", ""];
+  assert.deepEqual(inPython("from server.commands import shell_word\nprint(json.dumps([shell_word(w) for w in given]))", words), words.map(shellWord));
 });
