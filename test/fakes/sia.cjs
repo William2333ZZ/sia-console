@@ -258,7 +258,7 @@ function writeOrder(project) {
   if (line === undefined || !talk.at(-1)?.text) return why("The talk has to end with what the person says.", 2);
   if (project !== null && !configNow().projects?.[project]) return why(`No project is named ${project}.`, 2);
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, takes);
-  const said = says[talk.filter((x) => x.text === undefined).length] ?? { title: `Draft of ${wish.slice(0, 60)}`, body: `## What\n\n${wish}\n\n## Done when\n\n- It is there.` };
+  const said = says[talk.filter((x) => x.text === undefined).length] ?? { title: `Draft of ${wish.split("\n")[0].slice(0, 60)}`, body: `## What\n\n${wish}\n\n## Done when\n\n- It is there.` };
   return typeof said === "string" ? [said, 0] : [JSON.stringify(said), said.why ? 1 : 0];
 }
 /** An Order as SIA writes it: "#4", or "shop#4" from the queue of a project. */

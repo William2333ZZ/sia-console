@@ -1,11 +1,12 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, working, draft, sawOf, search } from "./work.js";
-import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, byHand, ownField, wroteTo, short, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
+import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, byHand, ownField, wroteTo, short, plain, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, brief, together, shown, COMMANDS } from "./buttons.js";
 import { linesOf } from "./floor.js";
 import { wrong } from "./views.js";
 import { connecting, titleOf } from "./connect.js";
 import { isOwn } from "./waiting.js";
+import { draftOf, isFull, ownWords, toldSia, wroteSince } from "./writer.js";
 
 const fits = (name, value, k, says, rows = 1) => `<textarea class="fit" rows="${rows}" data-in="${name}" ${k === undefined ? "" : `data-k="${k}"`} data-value="${esc(value)}" aria-label="${says}">${esc(value)}</textarea>`;
 const linesIn = (name, items, says, remove, add, label) => `<div class="lines-in">${items.map(([key, text], k) => `<div data-key="k${key}">${fits(name, text, k, `${says} ${k + 1}`)}${tool("close", remove, `Remove ${says.toLowerCase()} ${k + 1}`, { kind: "plain", data: `data-k="${k}"` })}</div>`).join("")}${button(label, add, { kind: "plain" })}</div>`;
@@ -25,34 +26,56 @@ const saysAgain = (title, wish) => { const own = telling(title), n = [...own].fi
 export const takers = (s) => s.projects.filter((p) => may(p, "ask"));
 const takerOf = (s, a) => takers(s).find((p) => p.id === a.project);
 
-// What a person asks for, while it is written: { id, text, project, title, doneWhen, … }.
+// What a person asks for, while it is written: { id, text, project, title, doneWhen, … }. `talk` is what was said about it with SIA, which writes the issue from
+// their words (writer.js), and `writes` stands for the answer that is still to come. `why` says why the last one did not. `reply` is what the person writes to SIA
+// now, `own` says that their own words are sent in place of SIA's, and `changed` that they changed its draft since SIA had it.
 // `line` is the Line of SIA's that the wish is about, { id, name }. The issue names it, so that whoever reads it knows what it changes.
 /** Whether anything in it would be missed. `given` is a text that the page wrote, and `givenWhen` its list of when it is done. */
-export const hasWords = (a) => Boolean((a.text.trim() && a.text !== a.given) || a.title || (a.doneWhen && String(a.doneWhen) !== String(a.givenWhen)));
+export const hasWords = (a) => Boolean((a.text.trim() && a.text !== a.given) || a.talk || a.writes || a.reply?.trim() || a.title || (a.doneWhen && String(a.doneWhen) !== String(a.givenWhen)));
 /** The title of a wish without the name of its Line, which the page writes before it. */
 const unnamed = (a, title) => (a.line && title.startsWith(`${a.line.name}:`) ? title.slice(a.line.name.length + 1).trim() : title);
 /** The title that SIA gets. One about a Line always begins with its name, whoever wrote the rest. */
 const titled = (a, title) => (a.line ? `${a.line.name}: ${unnamed(a, title)}` : title);
 const inShort = (a, name, title) => `<div class="field"><span>In short</span><div>${a.line ? `<b>${esc(a.line.name)}:</b>` : ""}${fits(name, unnamed(a, title), undefined, "In short")}</div></div>`;
-/** What would be sent now: the words as they are, with what the page makes of them. null: something is missing still. */
+/** What would be sent now: the draft that SIA wrote, or the words as they are with what the page makes of them. null: something is missing still. */
 export function asking(s, a) {
-  const p = takerOf(s, a);
+  const p = takerOf(s, a), wrote = !a.own && draftOf(a);
+  if (wrote) {
+    const title = wrote.title.trim(), body = wrote.body.trim(), since = wroteSince(a);
+    return title && body && p ? { project: p.id, title: titled(a, title), ask: since ? `${body}\n\n## In my own words\n\n${since}` : body, doneWhen: [] } : null;
+  }
   if (!p || !a.text.trim()) return null;
   const d = draft(s, p.id, a.text);
-  return { project: p.id, title: titled(a, (a.title ?? "").trim() || d.title), ask: d.ask, doneWhen: a.doneWhen ?? d.doneWhen };
+  return { project: p.id, title: titled(a, (a.title ?? "").trim() || d.title), ask: ownWords(a), doneWhen: a.doneWhen ?? d.doneWhen };
+}
+
+/** Words of the person's that go along, but for those in the field for the answer: they read them here before they send them. */
+const alsoGoes = (text) => text && `<div class="field"><span>Your words</span><div class="text">${md(text)}</div></div>`;
+/** What a screen reader hears of it, wherever the focus is. Why nothing came is an alert of its own. */
+const tells = ({ writes, why, talk }) => (writes ? "SIA is writing…" : why || !talk ? "" : talk.at(-1).question ? `SIA asks: ${esc(talk.at(-1).question.split(/\n\s*\n/).map(plain).join(" "))}` : "SIA wrote a draft.");
+/** What stands between the wish and the issue: that SIA writes it, or what it said last with the field to answer. */
+function writer(s, a) {
+  if (a.writes) return `<div class="writes" data-key="writes"><p class="note" id="writing" tabindex="-1" data-key="writing">${icon("working")} <span>SIA is writing…</span> <small aria-hidden="true">${a.writes.seconds ?? 0} s</small></p></div>`;
+  const last = a.talk?.at(-1), why = a.why ? `<p class="wrong" role="alert">${icon("failed")}<span>${inline(a.why)}</span></p>` : "";
+  const full = last && isFull(a), send = full ? "write" : "writeReply";
+  const reply = `<div class="write"><label for="answer">${last?.question ? "Your answer to SIA" : "What should be different?"}</label><textarea class="fit" rows="1" id="answer" data-in="askReply" data-send="${send}" data-value="${esc(a.reply ?? "")}">${esc(a.reply ?? "")}</textarea>${full ? "" : button("Tell SIA", "writeReply", { tip: "Send it to SIA", key: "⌘↩" })}</div>`;
+  const offer = `<div class="send">${button(a.why || last ? "Let SIA Write It Again" : "Let SIA Write It", "write", { data: a.text.trim() && takerOf(s, a) ? "" : "disabled" })}<small>It makes a full issue of your words. This uses some of your plan.</small></div>`;
+  return `<div class="writes" data-key="writes">${why}${last?.question ? `<blockquote aria-label="SIA says">${md(last.question)}</blockquote>` : ""}</div>${last && (!full || a.reply?.trim()) ? reply : ""}${!last || full ? offer : ""}`;
 }
 
 export function ask(s, ui) {
-  const a = ui.ask, p = takerOf(s, a), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
+  const a = ui.ask, p = takerOf(s, a), wrote = draftOf(a), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
   const wish = now && telling(`${now.title} ${a.text}`), near = (i) => saysAgain(i.title, wish);
   const like = now && s.issues.filter((i) => i.project === p.id && NOW[i.state] && i.state !== "done" && near(i)).sort((x, y) => near(y) - near(x))[0];
-  const asides = ui.asides.map((f) => `<p class="like" data-key="f${esc(f.id)}">You did not send “${esc(short(f.text || f.title || "what you began"))}” yet. ${button("Open It", "asideUse", { kind: "small", data: `data-f="${esc(f.id)}"` })}${button("Throw It Away", "asideDrop", { kind: "plain small", data: `data-f="${esc(f.id)}"` })}</p>`).join("");
-  const reading = now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3>${inShort(a, "askTitle", a.title ?? now.title)}<div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
+  const asides = ui.asides.map((f) => `<p class="like" data-key="f${esc(f.id)}">You did not send “${esc(short(draftOf(f)?.title || f.text || f.title || "what you began"))}” yet. ${button("Open It", "asideUse", { kind: "small", data: `data-f="${esc(f.id)}"` })}${button("Throw It Away", "asideDrop", { kind: "plain small", data: `data-f="${esc(f.id)}"` })}</p>`).join("");
+  const back = wrote && a.own ? `<p class="like">SIA wrote “${inline(wrote.title)}” for this. ${button("Use What SIA Wrote", "askOwn", { kind: "small" })}</p>` : "";
+  const reading = wrote && !a.own ? `<section class="reading" data-key="card"><h3 id="wrote" tabindex="-1">SIA Wrote This</h3>${inShort(a, "cardTitle", wrote.title)}<div class="field"><span>The issue</span>${fits("cardBody", wrote.body, undefined, "The issue", 6)}</div>${alsoGoes(wroteSince(a, false))}${wroteSince(a) ? `<p class="note">What you wrote after SIA wrote this goes along, below the issue.</p>` : ""}${button("Use My Own Words Instead", "askOwn", { kind: "plain small" })}</section>`
+    : now ? `<section class="reading" data-key="own"><h3>What SIA Gets</h3>${inShort(a, "askTitle", a.title ?? now.title)}${alsoGoes(toldSia(a, false))}<div class="field"><span>Done when</span>${linesIn("askWhen", now.doneWhen.map((w, k) => [`w${k}`, w]), "Done when", "whenRemove", "whenAdd", "Add Another")}</div></section>` : "";
   const [title, says, how] = a.line ? [`Ask for a Change to “${esc(a.line.name)}”`, "What should this Line do better?", "What should this Line do better?"] : ["Ask for Something", "What do you want?", "Say it in your own words, as you would to a colleague."], over = p && s.lines.find((l) => l.id === p.lines[0]);
   const place = a.line ? `<div class="field"><span>For</span><p><b>${esc(p?.name ?? "SIA itself")}</b>${over ? ` <small>The change goes over ${esc(lineName(over))}, like any other.</small>` : ""}</p></div>` : `<label class="field"><span>Project</span>${pickOne("askProject", p?.id ?? "", [...(p ? [] : [["", "Choose a project"]]), ...takers(s).map((x) => [x.id, x.name])])}</label>`;
-  return sheet("ask", title, `<textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="${says}" placeholder="${how}">${esc(a.text)}</textarea>${asides}
+  return sheet("ask", title, `<p class="sr" role="status" data-key="tells">${tells(a)}</p><textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="${says}" placeholder="${how}">${esc(a.text)}</textarea>${asides}
     ${place}
-    ${reading}
+    ${writer(s, a)}${back}${reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${NOW[like.state]}.</p>` : ""}
     ${starts ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
   `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)} on GitHub.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);

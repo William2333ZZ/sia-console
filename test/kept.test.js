@@ -1,7 +1,7 @@
 // What the browser keeps, and the page on a server that can only show: what the window needs besides the store.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cookieIn, cookieOf, hasUnsent, keepUnsent, newSince, tellIn, themeIn, unsentIn, visitBefore } from "../src/kept.js";
+import { cookieIn, cookieOf, hasUnsent, keepUnsent, leave, leftIn, newSince, tellIn, themeIn, unsentIn, visitBefore } from "../src/kept.js";
 import { stateFrom } from "../src/state.js";
 
 const MIN = 60_000, NOW = Date.parse("2026-12-14T12:00:00+08:00");
@@ -29,6 +29,24 @@ test("what was not sent comes back in the same tab, and a tab that keeps nothing
   const broken = () => { throw new Error("no storage here"); };
   keepUnsent(broken, "one", unsent);
   assert.deepEqual(unsentIn(broken, "one"), none);
+});
+
+test("what closed tabs left is there for the next one, once, and each home has its own", () => {
+  const box = Object.create({ getItem(k) { return this[k] ?? null; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; } }), storage = () => box, [a, b, c] = ["a", "b", "c"].map((id) => ({ id, text: `Wish ${id}` })), ids = (home) => leftIn(storage, home).map((x) => x.id).sort();
+  box.setItem("sia-key", "k");
+  leave(storage, "one", [a, b]);
+  leave(storage, "one", [{ ...b, reply: "Monday" }]);
+  leave(storage, "two", [c]);
+  assert.deepEqual([ids(null), ids("one"), ids("one"), ids("two"), Object.keys(box)], [[], ["a", "b"], [], ["c"], ["sia-key"]]);
+  for (const other of ["{", "null", "7", "[]", `{"id":1,"text":"x"}`]) { leave(storage, "one", [a]); box[Object.keys(box).at(-1)] = other; leave(storage, "one", [b]); assert.deepEqual(ids("one"), ["b"], other); }
+  const broken = () => { throw new Error("no storage here"); };
+  leave(broken, "one", [a]);
+  assert.deepEqual(leftIn(broken, "one"), []);
+});
+
+test("a draft of SIA's that an older page kept is still there, as the talk that it came of", () => {
+  const asks = [{ id: "a", text: "Sort it now", asked: "Sort it", card: { id: "p-1", title: "Sort by date", body: "All of it", was: {} }, project: "my-app" }], { asks: [a] } = unsentIn(() => ({ getItem: () => JSON.stringify({ asks }) }), null);
+  assert.deepEqual(a, { id: "a", text: "Sort it now", project: "my-app", talk: [{ text: "Sort it" }, { title: "Sort by date", body: "All of it" }] });
 });
 
 test("what the person wrote and SIA does not have is said when the tab becomes a page of another home", () => {

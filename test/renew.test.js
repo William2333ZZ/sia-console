@@ -272,6 +272,27 @@ test("an open tab in a browser", { skip: !CHROME && "there is no Chrome here", c
     await p.until(isNewer);
   }),
 
+  it("one that waits for SIA to write an issue loads the newer page all the same, and gets the answer there", async () => {
+    const p = await open({ first: AWAY, sia: { items: [], write: { takes: 12_000 } } });
+    await update(p);
+    await asksIt(p);
+    await p.key("n");
+    await p.until(`document.activeElement?.id === "asktext"`);
+    await p.type("week numbers");
+    await p.click("[data-do=write]:not(:disabled)");
+    await p.sees("SIA is writing");
+    await p.key("Escape");
+    await p.until(`!document.querySelector("dialog")`);
+    await see(p, false);
+    await p.goOn(31_000);
+    await p.until(isNewer);
+    await see(p, true);
+    await p.until(`document.querySelector("[data-do=ask]")`);
+    await p.key("n");
+    await p.sees("SIA is writing");
+    await p.until(`document.querySelector("[data-in=cardTitle]")?.value === "Draft of week numbers"`);
+  }),
+
   it("a project that they began to connect is there when they are back", async () => {
     chooser.does({ path: "/Users/ann/My App" });
     const p = await open({ first: AWAY, issues: [], runs: [], sia: { items: [] } });

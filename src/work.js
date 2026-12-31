@@ -125,7 +125,7 @@ export function testsAsked(s, p) {
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
   const said = text.trim().replace(/\s+/g, " ");
-  const line = upTo(80, said.split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
+  const line = upTo(80, text.trim().split(/\n\s*\n>/)[0].replace(/\s+/g, " ").split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
   const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
   return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: OWN_WHEN.test(text) ? [] : ["It does what you wrote.", ...(s.projects.find((p) => p.id === project).check === NO_TESTS ? [] : ["A new test proves it, and all others still pass."])], serves: best?.[1] ? best[0].id : null };

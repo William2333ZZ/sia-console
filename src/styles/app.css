@@ -21,7 +21,7 @@ summary { list-style: none; cursor: default; }
 summary::-webkit-details-marker { display: none; }
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-h1:focus-visible, h2:focus-visible, [role=menu]:focus-visible { outline: none; }
+h1:focus-visible, h2:focus-visible, h3:focus-visible, .note:focus-visible, [role=menu]:focus-visible { outline: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: fixed; z-index: 9; top: var(--s-sm); left: 50%; translate: -50% calc(-100% - var(--s-xl)); padding: var(--s-sm) var(--s-lg); background: var(--ink); color: var(--canvas); border-radius: var(--r-full); }
 .skip:focus { translate: -50% 0; }
