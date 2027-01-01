@@ -159,7 +159,8 @@ const ASKS = {
   commit: (s, c) => c.said.holds ? first(s, c) : [`${says(c)}${toType(c.said.command, "look again")}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.
   public: (s, c) => [`<section class="verdict closed care" data-key="public">${icon("question")}<div><h2>Everyone Can Read This Repository</h2><p>${inline(c.said.says)}</p><p>Type this in a terminal to say that they may, and this page goes on by itself:</p>${typed(sia(s, [...onboard(given(c)).args, "--public"].map(shellWord).join(" ")))}<p>Or make it private in <a href="https://github.com/${esc(given(c).target)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>, and then look again.</p></div></section>`, goOn("Look Again")],
-  terminal: (s, c) => [`<div class="invite">${says(c)}${connectSays(s, c.target)}<p class="note">The project shows up here a few seconds after that.</p></div>`, ""],
+  // A SIA from before `--json` would keep such a project on this computer only, and nothing of it would get to GitHub.
+  terminal: (s, c) => [`<div class="invite">${says(c)}${s.home?.local !== false && isRepo(c.target) ? "<p>It works only on folders on this computer. A newer SIA works on a repository on GitHub too.</p>" : `${connectSays(s, c.target)}<p class="note">The project shows up here a few seconds after that.</p>`}</div>`, ""],
 };
 function asks(s, ui, c) {
   const [inside, foot] = ASKS[c.said.needs](s, c);

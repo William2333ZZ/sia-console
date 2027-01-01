@@ -302,7 +302,9 @@ test("the word that everyone may read there is only shown as a command, and so i
   const shop = (more) => stateOf({ home: GITHUB.home, projects: [project("shop", { target: "Ann/shop", ...more })] });
   assert.deepEqual([takes(shop(), c), takes(shop({ closed: { since: NOW, repo: "ann/shop", why: "", settledBy: "x" } }), c), takes(GITHUB, c)], [true, false, false], "it goes on once SIA takes issues for it");
   const old = (s, c = FOLDER) => connectAt(heard(c, SAID({ needs: "terminal", says: "This SIA is too old." })), s);
-  assert.match(old(stateOf(), begin("ann/shop", "github")).says, /name the repository of your project and the command that runs its tests\. sia --home ~\/sia-home project onboard owner\/repository/, "what the person chose, wherever SIA's own issues are");
+  const noRepo = old(stateOf(), begin("ann/shop", "github"));
+  assert.match(noRepo.says, /This SIA is too old\. It works only on folders on this computer\. A newer SIA works on a repository on GitHub too\.$/);
+  assert.ok(!noRepo.html.includes("project onboard"), "the command would make a project there that SIA cannot work on");
   assert.match(old().html, /<p id="connectsays">This SIA is too old\.<\/p>.*<code>sia --home ~\/sia-home start<\/code>/s);
   const typed = (target) => connectAt(heard(begin(target), SAID({ needs: "terminal", says: "This SIA is too old." })), GITHUB).says;
   assert.match(typed("ann/shop"), /name the repository of your project .* sia --home ~\/sia-home project onboard owner\/repository --check "npm test"/);

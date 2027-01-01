@@ -35,7 +35,7 @@ export function unread(s, title) {
   return { title, body: !away ? `<p class="intro" role="status">Reading what SIA is doing…</p>` : `<section class="calm"><h2>${inline(away.text)}</h2><p>${again(away)}</p></section>` };
 }
 /** The one command that connects a project, for a SIA that a page cannot have it done by. For a folder, a home that keeps its own Orders asks for it. */
-export const connectSays = (s, target = "") => (s.home?.local === false || isRepo(target)
+export const connectSays = (s, target = "") => (s.home?.local === false
   ? `<p>In a terminal, name the ${isFolder(target) ? "folder" : "repository"} of your project and the command that runs its tests.</p>${typed(sia(s, `project onboard ${isFolder(target) ? shellWord(target) : "owner/repository"} --check "npm test"`))}`
   : `<p>Type this in a terminal. SIA asks for your project’s folder, says what it will change, and starts nothing by itself.</p>${typed(sia(s, "start"))}`);
 /** A home without a project: what SIA is for, and the one button that helps. A home that is not set up says what is missing first. */
