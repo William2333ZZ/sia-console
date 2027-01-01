@@ -121,7 +121,8 @@ const toPass = () => withTests().flatMap(([name, p]) => { const said = load(ofPr
 const havePassed = () => withTests().flatMap(([name, p]) => { const said = load(ofProject(name, "passed"), null); return said && String(said.check) === String(p.check) ? [{ name, at: said.at }] : []; });
 
 /** What connecting this project would do, or what is missing: the object that SIA prints, with the exit code. */
-function onboard([target, ...options]) {
+function onboard([named, ...options]) {
+  const target = named.replace("https://github.com/", ""); // the real one knows a repository by its address too
   const of = (name) => options.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3), said = s.onboard ?? {}, config = configNow(), known = config.projects ?? {};
   const folder = target.startsWith("/"), own = target.startsWith("local/"), apart = (folder || own) && config.github?.kind === "gh", slug = path.basename(target).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
   const name = of("name") ?? Object.keys(known).find((id) => (folder ? known[id].folder === target : known[id].repo === target)) ?? slug, before = known[name], repo = folder ? `local/${name}` : target;

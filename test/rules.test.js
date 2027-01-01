@@ -53,7 +53,8 @@ print(json.dumps([of(c) for c in given]))`, cases);
   const asFolder = (target) => onboard({ target, from: "folder" });
   assert.deepEqual(asFolder("code/staged"), { error: "Write the whole path of the folder. It begins with / or with ~/." }, "what the person says is a folder is never looked for on GitHub");
   assert.deepEqual(onboard({ target: "staged" }), { error: "Write the whole path of the folder. It begins with / or with ~/. A repository on GitHub is written as owner/name." });
-  assert.ok(asFolder("~/code/staged").args && onboard({ target: "code/staged", from: "github" }).args);
+  assert.deepEqual(asFolder("~/code/staged").args, ["project", "onboard", "~/code/staged"]);
+  assert.deepEqual(onboard({ target: "code/staged", from: "github" }).args, ["project", "onboard", "https://github.com/code/staged"], "and a repository for no folder that is there by chance");
 });
 
 test("they agree on where an Order may be filed, and with which words", () => {

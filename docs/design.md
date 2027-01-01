@@ -1069,7 +1069,8 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
   is connected, or the folder was changed: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
 - `target` is a folder, or `owner/name` for a repository on GitHub. A folder is a whole path, or one that begins with `~/`, for which the
-  server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
+  server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`. SIA is given the address
+  `https://github.com/ann/shop`, because it takes `ann/shop` for a folder where the server was started beside one of that name.
 - **What the person says is a folder is never looked for on GitHub.** With `from: "folder"` only such a path will do, so `code/staged` in the field for
   a path is refused by the page, and by the server too. A path that is written for a project that SIA works on is sent with it as well.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,

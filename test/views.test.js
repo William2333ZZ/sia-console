@@ -291,7 +291,7 @@ test("the word that everyone may read there is only shown as a command, and so i
   const { html, says, solid } = connectAt(c, GITHUB);
   assert.match(says, /Everyone Can Read This Repository ann\/shop is a public repo\. Type this in a terminal/);
   assert.ok(!html.includes(icon("lock")), "a lock says private in this sheet");
-  assert.match(html, /<code>sia --home ~\/sia-home project onboard ann\/shop &#39;--check=npm test&#39; --public<\/code>/);
+  assert.match(html, /<code>sia --home ~\/sia-home project onboard https:\/\/github\.com\/ann\/shop &#39;--check=npm test&#39; --public<\/code>/);
   assert.deepEqual([solid, [...html.matchAll(/data-do="(\w+)"/g)].map((m) => m[1])], [["Look Again"], ["shut", "copy", "connectRewrite", "connectOther", "connectLook"]], "no button says the word");
   assert.match(says, /this page goes on by itself: .* Or make it private in its settings on GitHub, and then look again\. Change the Command Choose Another Look Again$/);
   assert.match(html, /href="https:\/\/github\.com\/ann\/shop\/settings"/);

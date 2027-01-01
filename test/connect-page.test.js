@@ -28,7 +28,7 @@ async function begin({ sia = {}, ...more } = {}) {
   await p.until(`document.querySelector("dialog[data-key=connect]")`);
   return Object.assign(p, {
     projects: () => JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects ?? {},
-    looked: () => p.asked("project").filter((a) => a.startsWith("project onboard ")).map((a) => a.replace("project onboard ", "")),
+    looked: () => p.asked("project").filter((a) => a.startsWith("project onboard ")).map((a) => a.replace(/^project onboard (https:\/\/github\.com\/)?/, "")),
     tried: () => p.asked("project").filter((a) => /^project try .*--json$/.test(a)),
     notice: () => p.evaluate(`(document.querySelector("#notice")?.innerText ?? "").replace(/\\s+/g, " ").trim()`),
     /** The sheet is gone, and the page under it stands. */
@@ -511,7 +511,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.command("npm test");
     await p.key("Enter");
     await p.sees("Everyone Can Read This Repository");
-    assert.match(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), /^\S+ --home \S+ project onboard ann\/shop '--check=npm test' --public$/);
+    assert.match(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), /^\S+ --home \S+ project onboard https:\/\/github\.com\/ann\/shop '--check=npm test' --public$/);
     assert.equal(await p.evaluate(`document.querySelectorAll("dialog [data-do=connectNow]").length`), 0);
     await p.click("[data-do=connectOther]");
     await p.click("[data-repo='ann/calendar']");

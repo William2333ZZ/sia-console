@@ -154,7 +154,7 @@ test("where the issues are on GitHub a project is a folder on this computer or a
 
 test("where the home keeps its own issues a project can be a repository on GitHub too, and its issues are kept here", async () => {
   const s = await boot(), given = { target: "ann/site", from: "github", check: "make" }, { status, said } = await s.post("look", given);
-  assert.deepEqual([status, said.repo, asked().filter((a) => a[0] === "onboard")], [200, "ann/site", [["onboard", "ann/site", "--check=make", "--json", "--dry-run"]]]);
+  assert.deepEqual([status, said.repo, asked().filter((a) => a[0] === "onboard")], [200, "ann/site", [["onboard", "https://github.com/ann/site", "--check=make", "--json", "--dry-run"]]]);
   assert.match(said.steps.map((x) => x.text).join("\n"), /Its Orders are kept on this computer\. Only its branches and pull requests go to GitHub/);
   assert.equal((await s.post("", { ...given, steps: said.steps })).status, 200);
   const site = (await s.desk()).projects.find((p) => p.id === "site");
