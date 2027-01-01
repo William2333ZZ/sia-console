@@ -124,14 +124,14 @@ test("a server that ends while SIA saves the first version of a folder lets it f
 
 test("only a whole path is a target, no word can pose as an option, and nothing else reaches SIA", async () => {
   const s = await boot();
-  const no = [{}, { target: "" }, { target: 7 }, { target: ["/p"] }, { target: "my-app" }, { target: "ann/my-app" }, { target: "~ann/my-app" }, { target: "./my-app" }, { target: "--help" }, { target: "-x/my-app" }, { target: "a/b/c" }, { target: "a b/c" }, { target: "/p\0q" }, { target: `/${"p".repeat(8000)}` },
+  const no = [{}, { target: "" }, { target: 7 }, { target: ["/p"] }, { target: "my-app" }, { target: "ann/my-app", from: "folder" }, { target: "~ann/my-app" }, { target: "./my-app" }, { target: "--help" }, { target: "-x/my-app" }, { target: "a/b/c" }, { target: "a b/c" }, { target: "/p\0q" }, { target: `/${"p".repeat(8000)}` },
     { target: "/p", name: "-x" }, { target: "/p", name: "My App" }, { target: "/p", name: "a\nb" }, { target: "/p", check: "-x" }, { target: "/p", check: "a\0b" }, { target: "/p", check: "x".repeat(8001) }];
   for (const body of no) for (const what of ["look", ""]) {
     const { status, error } = await s.post(what, body);
     assert.equal(status, 400, JSON.stringify(body).slice(0, 80));
     assert.ok(error);
   }
-  assert.match((await s.post("look", { target: "ann/my-app" })).error, /^Write the whole path of the folder\. It begins with \/ or with ~\/\.$/, "a repository is no project of this home");
+  assert.match((await s.post("look", { target: "ann/my-app", from: "folder" })).error, /^Write the whole path of the folder\. It begins with \/ or with ~\/\.$/, "and nobody looks for it on GitHub");
   assert.deepEqual(asked(), []);
 });
 
@@ -150,6 +150,18 @@ test("where the issues are on GitHub a project is a folder on this computer or a
   assert.match(said.steps.map((x) => x.text).join("\n"), /Its Orders are kept on this computer, and not on GitHub\. The first one is shop#1/);
   assert.equal((await s.post("", { ...given, steps: said.steps })).status, 200);
   assert.deepEqual([s.projects().shop.repo, s.projects().shop.queue], ["local/shop", "own"]);
+});
+
+test("where the home keeps its own issues a project can be a repository on GitHub too, and its issues are kept here", async () => {
+  const s = await boot(), given = { target: "ann/site", from: "github", check: "make" }, { status, said } = await s.post("look", given);
+  assert.deepEqual([status, said.repo, asked().filter((a) => a[0] === "onboard")], [200, "ann/site", [["onboard", "ann/site", "--check=make", "--json", "--dry-run"]]]);
+  assert.match(said.steps.map((x) => x.text).join("\n"), /Its Orders are kept on this computer\. Only its branches and pull requests go to GitHub/);
+  assert.equal((await s.post("", { ...given, steps: said.steps })).status, 200);
+  const site = (await s.desk()).projects.find((p) => p.id === "site");
+  assert.deepEqual([s.projects().site.repo, s.projects().site.queue, site.place, site.target], ["ann/site", undefined, { id: "site", where: null }, "ann/site"]);
+  sia({ onboard: { answers: [{ says: "SIA reaches ann/site with the program gh, and it is not logged in to GitHub.", command: "gh auth login" }, 2] } });
+  const without = await s.post("look", given);
+  assert.deepEqual([without.status, without.said.needs, without.said.says, without.said.command], [200, "", "SIA reaches ann/site with the program gh, and it is not logged in to GitHub.", "gh auth login"]);
 });
 
 test("Connect does what the page showed: SIA is asked again right before, and then connects the project", async () => {
@@ -324,8 +336,8 @@ test("the state says what a project was connected from and the command that test
   assert.deepEqual(await of({ check: ["sh", "-c", "npm ci && npm test"] }), ["local/my-app", "npm ci && npm test"], "SIA can be asked by the name when it knows no folder");
   assert.deepEqual(await of({ check: ["sh", "-c", "npm test; true"] }), ["local/my-app", "sh -c 'npm test; true'"], "what hides a failure keeps the shell that was written");
   assert.deepEqual(await of({ check: ["sh", "-c", "npm test &> log"] }), ["local/my-app", "sh -c 'npm test &> log'"], "so does this, which a plain sh takes for & and >");
-  assert.deepEqual(await of({ repo: "me/my-app" }), [null, null]);
-  assert.deepEqual(await of({ repo: "ann/my-app", check: ["make"], folder: FOLDER }, { github: { kind: "gh", repo: "ann/orders" } }), ["ann/my-app", "make"]);
+  assert.deepEqual(await of({ repo: null }), [null, null]);
+  for (const github of [{ kind: "gh", repo: "ann/orders" }, { kind: "local" }]) assert.deepEqual(await of({ repo: "ann/my-app", check: ["make"], folder: FOLDER }, { github }), ["ann/my-app", "make"]);
 });
 
 test("finished work comes into the person's folder with one request, and the state says then that nothing is left to bring in", async () => {

@@ -89,6 +89,16 @@ test("a home on GitHub: an Order goes to the repository SIA reads, with the proj
   assert.deepEqual(ghCalls().filter((a) => a[1] === "create"), [["issue", "create", "--repo=me/orders", "--title=t", "--body=b", "--label=project:my-app"]]);
 });
 
+test("where the home keeps its own issues, an Order for a repository on GitHub stays here, and goes to GitHub only when its project has a queue of its own", async () => {
+  fresh();
+  const s = await boot({ github: { kind: "local" }, projects: { app: { repo: "me/app" }, site: { repo: "me/site", queue: "own" } } });
+  assert.deepEqual((await desk(s)).projects.map((p) => [p.id, p.place.where]), [["app", null], ["site", "me/site"], ["sia", null]]);
+  const file = async (repo, where) => (await post(s.port, "/api/waiting/order", { repo, where, title: "t", body: "b" })).status;
+  assert.deepEqual([await file("app", null), siaOrders().map((o) => o.project), ghCalls().filter((a) => a[1] === "create")], [200, ["app"], []]);
+  assert.deepEqual([await file("site", "me/site"), siaOrders().length, ghCalls().filter((a) => a[1] === "create")], [200, 1, [["issue", "create", "--repo=me/site", "--title=t", "--body=b"]]]);
+  assert.deepEqual([await file("app", "me/app"), await file("site", null)], [409, 409], "never elsewhere than the form said");
+});
+
 test("an Order goes only where the form said: when the home sends it elsewhere by now, nothing is filed", async () => {
   fresh();
   const s = await boot(GITHUB);

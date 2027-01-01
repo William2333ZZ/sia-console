@@ -104,8 +104,9 @@ const noTest = (text) => {
   return /^cd \S+$/.test(text) ? `cd by itself tests nothing. Write after it what tests the project, such as ${text} && npm test.` : "";
 };
 const WHAT_TESTS_IT = "SIA tests each change with one command of yours, and takes the change only when that command ends without an error. The command runs in a sandbox and sees only the files that git holds. So a project that needs packages installs them first, such as with npm ci && npm test";
-const WHAT_IT_WRITES = "its commits and pull requests, with the Order's title, what changed and why, your check command, the programs that did the work and the name of the repository with your Orders; on issues there, the Orders that SIA writes or changes, its questions, your answers and its reasons";
+const WHAT_IT_WRITES = "its commits and pull requests, with the Order's title, what changed and why, your check command, the programs that did the work and, when your Orders are on GitHub, the name of their repository; on issues there, the Orders that SIA writes or changes, its questions, your answers and its reasons";
 const WHAT_IT_DOES = "SIA works on its own copy of the project, inside its home. The copy starts from your last commit and takes your newer ones before each piece of work, so commit what it should have. SIA writes in your folder only when you say so, and only finished work. The AI that works on it reads all of the copy and can reach the internet. What it cannot do is in /opt/sia/SECURITY.md";
+const WHAT_IT_DOES_THERE = WHAT_IT_DOES.replace(/, inside its home\. The copy starts .* only finished work/, ". It never writes in a folder of yours: finished work comes as a pull request. The copy starts from the last commit of main on GitHub, so push first what it should have");
 const SAVES = "SIA saves a version of your folder, as a commit there, each time before it uses what is in it";
 const WHAT_IT_DOES_THEN = WHAT_IT_DOES.replace(/\. The copy starts .* only finished work/, ", and starts from the newest version of your folder. Your files change only when you say so, and only by finished work");
 /** What SIA keeps of a project beside the config: `copy`, the commit that its copy is at, and `tests`, what a try found until one passes. */
@@ -148,12 +149,14 @@ function onboard([target, ...options]) {
     : has ? [step(`SIA has its own copy of the project: branch ${branch}, at the last commit of ${whose} (${head})`), ...aside]
     : [step(`SIA makes its own copy of the project: branch ${branch}, from the last ${first ? "version" : "commit"} of ${whose} (${head})`, true, `by hand, delete that copy, ${copy}`), ...aside];
   const steps = [
-    ...(before ? [] : [step(first ? WHAT_IT_DOES_THEN : WHAT_IT_DOES, false, "", true)]),
+    ...(before ? [] : [step(first ? WHAT_IT_DOES_THEN : folder || own ? WHAT_IT_DOES : WHAT_IT_DOES_THERE, false, "", true)]),
     ...(folder || own ? [] : [step(`${repo} can be reached and is a ${said.public ? "public" : "private"} repo`)]),
     ...(said.public ? [step(`Everyone may read what SIA writes in ${repo}, as you said`, before?.public !== repo, `\`sia project public ${name} no\``)] : []),
     ...(folder ? copied : []),
     step(`SIA works on branch ${branch}${folder || own ? "" : ` of ${repo}`}, and ${written(check) === "true" ? "takes each change that passes Review, as the project has no tests yet" : `tests each change with \`${written(check)}\``}`, another, before ? `connect it again with branch ${branch} and check command \`${written(before.check)}\`` : `\`sia project remove ${name}\``),
-    ...(folder || own ? [] : [step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`), step(`SIA's repo has the label project:${name} (add it when you file an Order, and the Order belongs to ${name})`, !before)]),
+    ...(folder || own ? [] : before?.queue === "own" ? [step(`Orders are filed as issues in ${repo} itself`)]
+      : config.github?.kind === "local" ? [step("Its Orders are kept on this computer. Only its branches and pull requests go to GitHub")]
+      : [step(`Orders are filed in SIA's queue and pointed there with the label project:${name}`), step(`SIA's repo has the label project:${name} (add it when you file an Order, and the Order belongs to ${name})`, !before)]),
     ...(apart ? [step(`Its Orders are kept on this computer, and not on GitHub. The first one is ${name}#1`, before?.queue !== "own")] : []),
     step("Its Orders use the Line that comes with SIA: one station builds a change, another reviews it, and then your test command decides"),
     step("It shares SIA's seats with everything else (a seat does one Run at a time)"),

@@ -467,13 +467,17 @@ test("finished work that is only in SIA's copy: what it is, what does not fit th
   assert.deepEqual([at([entry()], github).projects[0].bring, new Set(lies(at([], github)))], [null, new Set([null])], "of a repository on GitHub nothing changes in a folder");
 });
 
-test("in a home on GitHub each project says itself where it is: the work of a folder waits to be brought in, and that of a repository is merged there", () => {
+test("each project says itself where it is, in every home: the work of a folder waits to be brought in, and that of a repository goes there", () => {
   const about = { shop: { goal: null, branch: "main", repo: "local/shop", folder: "/home/ann/shop", check: "make" }, "my-app": { goal: null, branch: "main", repo: "ann/my-app", folder: "/home/ann/my-app", check: "make" } };
-  const waits = (name) => ({ name, runs: ["a-0001"], branch: null, along: [], stuck: [], leftOut: [], command: "" });
-  const s = stateOf({ issues: [closed(1)], live: liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"])], lines: [line({ agencies: ["my-app", "shop"] }), line({ agencies: ["sia"], delivers: "version" })] }),
-    queue: { projects: ["shop", "my-app", "sia"], registered: ["shop", "my-app"] }, home: { local: false, about }, doing: { at: null, runs: {}, closed: [], tests: null, held: null, bring: [waits("shop"), waits("my-app")], heard: NOW } });
-  const of = (id) => { const p = s.projects.find((x) => x.id === id); return [p.target, p.merges, p.bring !== null]; };
-  assert.deepEqual([of("shop"), of("my-app")], [["/home/ann/shop", "copy", true], ["ann/my-app", "sia", false]]);
+  const waits = (name) => ({ name, runs: ["a-0001"], branch: null, along: [], stuck: [], leftOut: [], command: "" }), pull = { number: 4, url: "https://github.com/ann/my-app/pull/4" };
+  const at = (local, delivers, more = {}) => stateOf({ issues: [closed(1)], live: liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"], more)], lines: [line({ agencies: ["my-app", "shop"], delivers }), line({ agencies: ["sia"], delivers: "version" })] }),
+    queue: { projects: ["shop", "my-app", "sia"], registered: ["shop", "my-app"] }, home: { local, about }, doing: { at: null, runs: {}, closed: [], tests: null, held: null, bring: [waits("shop"), waits("my-app")], heard: NOW } });
+  const of = (s, id) => { const p = s.projects.find((x) => x.id === id); return [p.target, p.merges, p.bring !== null]; };
+  for (const local of [false, true]) {
+    for (const [delivers, merges] of [["merge", "sia"], ["pr", "ask"], ["copy", null]]) assert.deepEqual([of(at(local, delivers), "shop"), of(at(local, delivers), "my-app")], [["/home/ann/shop", "copy", true], ["ann/my-app", merges, false]], `${local} ${delivers}`);
+    const s = at(local, "pr", { to_merge: pull }), one = by(s, "#1");
+    assert.deepEqual([one.state, one.need.kind, one.need.pull.url, one.inFolder], ["needs", "review", pull.url, null], "its pull request waits, and nothing of it waits for a folder");
+  }
 });
 
 test("where SIA cannot tell what is in the person's folder, the project says so and no issue is in it or not in it", () => {
@@ -504,6 +508,8 @@ test("a project that was taken off: its issues are its own, none of them starts,
   assert.deepEqual(s.issues.map((i) => [i.key, i.project]).sort(), [["#1", "my-app"], ["#2", "my-app"], ["#3", "my-app"], ["#4", "sia"]]);
   assert.deepEqual([by(s, "#1").can, by(s, "#4").can], [["dismiss"], ["accept", "dismiss"]]);
   assert.equal(by(s, "#3").waitsFor, "Waits until the project my-app is connected to SIA");
+  const lies = (local) => by(stateOf({ issues: [closed(2)], queue: { projects: ["sia"], registered: [] }, home: { local, places: [], about: {} }, live: liveOf({ runs: [run(2, "#2", "succeeded", ["land 9:00 9:10"])] }) }), "#2");
+  assert.deepEqual([true, false].map((local) => lies(local).log.some((x) => /its own copy/.test(x.text))), [true, false], "nobody knows any more where its code was, so the home says it");
 });
 
 test("where SIA puts a change that passed every station: into its own copy, for a project that is a folder of the person's", () => {

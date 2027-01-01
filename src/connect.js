@@ -6,8 +6,6 @@ import { and } from "./desk-issue.js";
 import { connectSays, disclose, wrong } from "./views.js";
 import { NO_TESTS, isFolder, isOwn, isRepo, onboard, shellWord } from "./waiting.js";
 
-/** Whether the home has its issues on GitHub. There a project can also be a repository, and else it is a folder. */
-export const onGitHub = (s) => s.home?.local === false;
 /** The project that somebody means with this: a folder as it stands there, and a repository as owner/name, also from its address. */
 const meant = ({ target, from }, t = target.trim()) => (from === "folder" || isFolder(t) ? t : t.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/, ""));
 
@@ -65,7 +63,9 @@ const field = (name, value, label, like, { why = "", refused = false, told = fal
   return `<div class="given" data-key="${name}"><label for="connectfield">${label}</label><input id="connectfield" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" ${about ? `aria-describedby="${about}"` : ""} ${refused ? `aria-invalid="true"` : ""} data-in="${name}" data-enter="connectLook" data-value="${esc(value)}" value="${esc(value)}" placeholder="${like}">${why && `<p class="note" id="connectwhy">${why}</p>`}</div>`;
 };
 const waits = (text, more = "") => `<div class="writes"><p class="note">${icon("working")} <span>${text}</span></p>${more && `<p class="note">${more}</p>`}</div>`;
-const refused = ({ said }) => (said?.says ? `<p class="wrong" id="connectsays" role="alert">${icon("failed")}<span>${inline(said.says)}</span></p>` : "");
+/** What the person types in a terminal first, and what they do here `then`. */
+const toType = (command, then) => (command ? `<div><p>Type this in a terminal, and then ${then}:</p>${typed(command)}</div>` : "");
+const refused = ({ said }) => (said?.says ? `<p class="wrong" id="connectsays" role="alert">${icon("failed")}<span>${inline(said.says)}</span></p>${toType(said.command, "try again")}` : "");
 const says = (c) => (c.said.says ? `<p id="connectsays">${inline(c.said.says)}</p>` : "");
 /** Whether it is the same project, which only the person knows. */
 const isSame = ({ of }) => `<div class="choices"><button type="button" class="choice no" data-do="connectSame"><b>It Is the Same Project</b></button>${of ? "" : `<button type="button" class="choice no" data-do="connectAnother"><b>It Is Another Project</b><small>Then it needs a name of its own.</small></button>`}</div>`;
@@ -96,7 +96,7 @@ function rewrites({ of, gave, said }) {
 function repositories(s, ui, c) {
   if (!ui.repositories) return waits("Reading your repositories…");
   const { all, why, command } = ui.repositories, name = meant(c), words = name.toLowerCase().split(/\s+/), fit = all.filter((r) => words.every((w) => r.name.toLowerCase().includes(w)));
-  if (why) return `<p class="wrong" role="alert">${icon("failed")}<span>${inline(why)} You can still write owner/name.</span></p>${command ? `<div><p>Type this in a terminal, and then try again:</p>${typed(command)}</div>` : ""}<div class="acts">${button("Try Again", "connectRepositories")}</div>`;
+  if (why) return `<p class="wrong" role="alert">${icon("failed")}<span>${inline(why)} You can still write owner/name.</span></p>${toType(command, "try again")}<div class="acts">${button("Try Again", "connectRepositories")}</div>`;
   const row = (r, t = ago(s, r.changed)) => `<li data-key="r${esc(r.name)}">${r.project
     ? `<a class="pick" href="#/p/${esc(r.project)}" data-do="shut">${icon("done")}<span>${esc(r.name)}<small>SIA works on it already</small></span></a>`
     : `<button type="button" class="pick" data-do="connectPick" data-repo="${esc(r.name)}">${icon(r.private ? "lock" : "projects")}<span>${esc(r.name)}<small>${r.private ? "Private. " : ""}${t && `Changed ${t}`}</small></span></button>`}</li>`;
@@ -105,7 +105,7 @@ function repositories(s, ui, c) {
   return `<ul class="picks" aria-label="Your repositories">${fit.slice(0, MOST).map((r) => row(r)).join("")}</ul>${fit.length > MOST ? `<p class="note">${fit.length - MOST} more. Write a part of its name.</p>` : ""}`;
 }
 
-/** Where the project is, in a home that takes both. Each answer goes on at once. */
+/** Where the project is. Each answer goes on at once. */
 const where = (s, chooser = s.home?.chooser) => [`<p id="connectwhere">Where is your project?</p>
   <div class="choices" role="group" aria-labelledby="connectwhere"><button type="button" class="choice" data-do="${chooser ? "connectFolder" : "connectFrom"}" data-from="folder"><b>In a Folder on This Computer${chooser ? "…" : ""}</b><small>What SIA finishes comes back into it. Nothing about it goes to GitHub.</small></button>
   <button type="button" class="choice no" data-do="connectFrom" data-from="github"><b>In a Repository on GitHub</b><small>What SIA finishes goes there as a pull request.</small></button></div>
@@ -113,17 +113,16 @@ const where = (s, chooser = s.home?.chooser) => [`<p id="connectwhere">Where is 
 
 /** Which project it is. Of one that SIA works on only its folder can be another one. */
 function choose(s, ui, c) {
-  const { target, said, from } = c, back = onGitHub(s) && from ? button("Back", "connectFrom") : "", chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${c.of ? notIts(c) : refused(c)}${said ? rewrites(c) : ""}`;
+  const { target, said, from } = c, back = from ? button("Back", "connectFrom") : "", chooser = s.home?.chooser, again = target && said ? button("Try Again", "connectLook") : "", no = `${c.of ? notIts(c) : refused(c)}${said ? rewrites(c) : ""}`;
   const path = (label) => field("connectTarget", target, label, "/home/ann/my-app", { told: Boolean(said?.says) });
   if (c.of && isRepo(target) && from !== "folder") return [`${which(c)}${no}`, goOn("Try Again")];
-  if (onGitHub(s) && !c.of && !target && (!from || (from === "folder" && chooser))) return where(s);
-  if (from === "github") return [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${repositories(s, ui, c)}`, `${back}${goOn("Continue", !isRepo(meant(c)))}`];
+  if (!c.of && !target && (!from || (from === "folder" && chooser))) return where(s);
+  if (from === "github") return [`${field("connectTarget", target, "Your project’s repository", "Find one, or write owner/name", { told: Boolean(said?.says) })}${no}${said?.command && ui.repositories?.why ? "" : repositories(s, ui, c)}`, `${back}${goOn("Continue", !isRepo(meant(c)))}`];
   if (c.of && !said) return chooser ? [which(c), button("Choose Its Folder…", "connectFolder", { kind: "solid" })] : [path("The path of its folder"), goOn("Continue", !target.trim())];
   const wrongOne = lacksFolder(s, c) || WHICH.includes(said?.needs) || target !== s.projects.find((p) => p.id === c.of)?.target; // the last: the person chose another one than SIA knows
   if (c.of) return chooser ? [`${which(c)}${no}`, `${wrongOne ? button("Choose Its Folder…", "connectFolder") : ""}${goOn("Try Again")}`] : [`${which(c)}${path("The path of its folder")}${no}`, goOn("Continue", !target.trim())];
-  const says = "<p>Choose the folder of your project. SIA says what it will do before it changes anything.</p>";
-  if (!chooser) return [`<div class="invite">${says}</div>${path("The path of the folder")}${no}`, `${back}${goOn("Continue", !target.trim())}`];
-  return [again ? `${which(c)}${no}` : `<div class="invite">${says}</div>`, `${back}${again}${button(again ? "Choose Another…" : "Choose a Folder…", "connectFolder", { kind: "solid" })}`];
+  if (!chooser) return [`<div class="invite"><p>Choose the folder of your project. SIA says what it will do before it changes anything.</p></div>${path("The path of the folder")}${no}`, `${back}${goOn("Continue", !target.trim())}`];
+  return [`${which(c)}${no}`, `${back}${again}${button("Choose Another…", "connectFolder", { kind: "solid" })}`];
 }
 
 const looks = (s, ui, c) => [`${which(c)}${waits("SIA looks at your project…", isFolder(c.target) ? "Your computer may ask whether this folder may be read. Say yes there." : isOwn(c.target) ? "" : "For a repository on GitHub this can take some seconds.")}`, other(c)];
@@ -155,9 +154,9 @@ const ASKS = {
     <button type="button" class="choice no" data-do="connectHasTests"><b>It Has Tests</b><small>You write the command that runs them, such as <code>npm test</code>.</small></button></div>`, ""],
   name: (s, c, none = !hasName(c.target)) => [asked(c, "connectName", c.gave.name, `${none ? "A" : "Another"} name for this project`, none ? "my-app" : "my-app-2"), goOn("Continue", !c.gave.name.trim())],
   same: (s, c) => [`${says(c)}${isSame(c)}`, ""],
-  commit: (s, c) => c.said.holds ? first(s, c) : [`${says(c)}${c.said.command ? `<div><p>Type this in a terminal, and then look again:</p>${typed(c.said.command)}</div>` : ""}`, goOn("Look Again")],
+  commit: (s, c) => c.said.holds ? first(s, c) : [`${says(c)}${toType(c.said.command, "look again")}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.
-  public: (s, c) => [`<section class="verdict closed care" data-key="public">${icon("question")}<div><h2>Everyone Can Read This Repository</h2><p>${inline(c.said.says)}</p><p>Type this in a terminal to say that they may, and this page goes on by itself:</p>${typed(sia(s, [...onboard(given(c), { local: false }).args, "--public"].map(shellWord).join(" ")))}<p>Or make it private in <a href="https://github.com/${esc(given(c).target)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>, and then look again.</p></div></section>`, goOn("Look Again")],
+  public: (s, c) => [`<section class="verdict closed care" data-key="public">${icon("question")}<div><h2>Everyone Can Read This Repository</h2><p>${inline(c.said.says)}</p><p>Type this in a terminal to say that they may, and this page goes on by itself:</p>${typed(sia(s, [...onboard(given(c)).args, "--public"].map(shellWord).join(" ")))}<p>Or make it private in <a href="https://github.com/${esc(given(c).target)}/settings" target="_blank" rel="noopener noreferrer">its settings on GitHub</a>, and then look again.</p></div></section>`, goOn("Look Again")],
   terminal: (s, c) => [`<div class="invite">${says(c)}${connectSays(s, c.target)}<p class="note">The project shows up here a few seconds after that.</p></div>`, ""],
 };
 function asks(s, ui, c) {

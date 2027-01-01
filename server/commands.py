@@ -128,14 +128,14 @@ def _is_folder(v):
     return text(v) and v.startswith(("/", "~/")) and "\0" not in v and len(v) <= TEXT_MAX
 
 
-def onboard(given, local):
-    """The arguments to connect a project that the person named. `target` is its folder, or SIA's own name for one that it has, or its repository on GitHub,
-    which a home that keeps its own issues (`local`) cannot take. With `from` "folder" it is a folder and nothing else, so that nobody looks for its name on
-    GitHub. `name`, `check` and `same` are what the person answered."""
+def onboard(given):
+    """The arguments to connect a project that the person named. `target` is its folder, or SIA's own name for one that it has, or its repository on GitHub.
+    With `from` "folder" it is a folder and nothing else, so that nobody looks for its name on GitHub. `name`, `check` and `same` are what the person
+    answered."""
     g = given if isinstance(given, dict) else {}
     target, folder, name, check = g.get("target"), g.get("from") == "folder", g.get("name"), g.get("check")
-    if not (_is_folder(target) or (not folder and (is_own(target) or (not local and is_repo(target) and not is_here(target))))):
-        raise Refused(f"Write the whole path of the folder. It begins with / or with ~/.{'' if local or folder else ' A repository on GitHub is written as owner/name.'}")
+    if not (_is_folder(target) or (not folder and (is_own(target) or (is_repo(target) and not is_here(target))))):
+        raise Refused(f"Write the whole path of the folder. It begins with / or with ~/.{'' if folder else ' A repository on GitHub is written as owner/name.'}")
     if not _empty(name) and not is_project(name):
         raise Refused("The name of a project has small letters, digits and hyphens, such as my-app.")
     options = [] if _empty(name) else [f"--name={name}"]

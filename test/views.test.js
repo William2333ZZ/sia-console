@@ -46,7 +46,7 @@ const ADVISED = [mayStart(1, advice("yes")), mayStart(2, advice("no")), failed(3
 /** Why SIA takes no issues for a project: one that only the person can end, and one that SIA tries again by itself. */
 const PUBLIC = { since: min(4 * 1440), repo: "someone/my-app", why: "someone/my-app is a public repository, and SIA writes nothing there.", settledBy: "project public my-app yes" };
 const SILENT = { since: min(25), repo: "someone/my-app", why: "Cannot find out whether someone/my-app is private", settledBy: "" };
-const shut = (closed, issues) => stateOf({ projects: [project("my-app", { closed }), project("other")], ...(issues && { issues }) });
+const shut = (closed, issues) => stateOf({ projects: [project("my-app", { closed, place: { id: "my-app", where: "someone/orders" } }), project("other")], ...(issues && { issues }) });
 /** The view at this address, checked on every width. Returns its words on a Mac. */
 function at(s, hash, more = {}) {
   const drawn = ROOMS.map((room) => sound(shell(s, uiOf(hash, { room, here: hash.startsWith("#/i/") ? hash.slice(4) : null, ...more })), `${hash} on a ${room}`));
@@ -137,24 +137,30 @@ function connectAt(connect, s = stateOf(), more = {}) {
   return { html, says: words(html), solid, off };
 }
 
-test("where the home keeps its own Orders, a click chooses a folder; a computer without a window for that has a field for the path", () => {
-  const { says, solid, html } = connectAt(begin());
-  assert.match(says, /Choose the folder of your project\. SIA says what it will do before it changes anything\./);
-  assert.deepEqual([solid, html.includes("<input")], [["Choose a Folder…"], false]);
-  const bare = stateOf({ home: { ...stateOf().home, chooser: false } }), typed = (target) => connectAt(begin(target), bare);
-  assert.match(typed("").html, /<label for="connectfield">The path of the folder<\/label><input id="connectfield"/);
-  assert.deepEqual([typed("").off, typed("/p").off, typed("/p").solid], [["Continue"], [], ["Continue"]]);
+test("one question comes first, wherever SIA's own issues are, and each of its two answers goes on at once", () => {
+  for (const home of [stateOf().home, GITHUB.home]) {
+    const { html, says, solid } = connectAt(begin(), stateOf({ home })), answers = (h) => [...h.matchAll(/class="choice[^"]*" data-do="(\w+)" data-from="(\w+)"><b>(.*?)<\/b>/g)].map((m) => m.slice(1));
+    assert.match(says, /Where is your project\? In a Folder on This Computer… What SIA finishes comes back into it\. Nothing about it goes to GitHub\. In a Repository on GitHub What SIA finishes goes there as a pull request\. SIA says what it will do before it changes anything\.$/);
+    assert.deepEqual([answers(html), solid, html.includes("<input")], [[["connectFolder", "folder", "In a Folder on This Computer…"], ["connectFrom", "github", "In a Repository on GitHub"]], [], false]);
+    const bare = stateOf({ home: { ...home, chooser: false } }), path = (target) => connectAt(begin(target, "folder"), bare);
+    assert.deepEqual(answers(connectAt(begin(), bare).html)[0], ["connectFrom", "folder", "In a Folder on This Computer"], "no window opens there, so nothing promises one");
+    assert.match(path("").says, /Choose the folder of your project\. SIA says what it will do before it changes anything\. The path of the folder Back Continue$/);
+    assert.match(path("").html, /<label for="connectfield">The path of the folder<\/label><input id="connectfield"/);
+    assert.deepEqual([path("").off, path("/p").off, path("/p").solid], [["Continue"], [], ["Continue"]]);
+    assert.match(connectAt(unheard(begin(FOLDER.target, "folder"), "It is gone"), stateOf({ home })).says, /It is gone Back Try Again Choose Another…$/, "a folder that SIA refused stands there as one");
+  }
 });
 
-test("where the Orders are on GitHub, one question comes first, and each of its two answers goes on at once", () => {
-  const { html, says, solid } = connectAt(begin(), GITHUB), answers = (h) => [...h.matchAll(/class="choice[^"]*" data-do="(\w+)" data-from="(\w+)"><b>(.*?)<\/b>/g)].map((m) => m.slice(1));
-  assert.match(says, /Where is your project\? In a Folder on This Computer… What SIA finishes comes back into it\. Nothing about it goes to GitHub\. In a Repository on GitHub What SIA finishes goes there as a pull request\. SIA says what it will do before it changes anything\.$/);
-  assert.deepEqual([answers(html), solid, html.includes("<input")], [[["connectFolder", "folder", "In a Folder on This Computer…"], ["connectFrom", "github", "In a Repository on GitHub"]], [], false]);
-  const bare = stateOf({ home: { ...GITHUB.home, chooser: false } }), path = connectAt(begin("", "folder"), bare);
-  assert.deepEqual(answers(connectAt(begin(), bare).html)[0], ["connectFrom", "folder", "In a Folder on This Computer"], "no window opens there, so nothing promises one");
-  assert.match(path.html, /<label for="connectfield">The path of the folder<\/label><input id="connectfield"/);
-  assert.deepEqual([path.says.endsWith("Back Continue"), connectAt(begin("", "folder"), stateOf({ home: { ...stateOf().home, chooser: false } })).says.includes("Back")], [true, false], "a home that takes only folders has no question to go back to");
-  assert.match(connectAt(unheard(FOLDER, "It is gone"), GITHUB).says, /It is gone Try Again Choose Another…$/, "a folder that SIA refused stands there as one");
+test("what SIA needs for a repository on GitHub first is a line to copy, and it stands there once", () => {
+  const why = "SIA reaches ann/shop with the program gh, and it is not logged in to GitHub.", line = (html) => [...html.matchAll(/data-copy="gh auth login"/g)].length;
+  const out = { all: [], why: "Your repositories could not be read, because this computer is not signed in to GitHub.", command: "gh auth login" };
+  const refused = heard(begin("ann/shop", "github"), SAID({ name: "", repo: "", says: why, command: "gh auth login" })), { says, html } = connectAt(refused, stateOf(), { repositories: out });
+  assert.match(says, /not logged in to GitHub\. Type this in a terminal, and then try again: gh auth login Copy Back Continue$/);
+  assert.deepEqual([line(html), says.includes("could not be read")], [1, false]);
+  assert.match(connectAt(refused, stateOf(), { repositories: { all: [{ name: "ann/shop", private: true, changed: NOW }], why: "" } }).says, /gh auth login Copy ann\/shop Private\. Changed/, "what could be read is there to choose from");
+  const again = connectAt({ ...refused, of: "shop", from: "" }, stateOf({ projects: [project("shop", { target: "ann/shop" })] }));
+  assert.match(again.says, /not logged in to GitHub\. Type this in a terminal, and then try again: gh auth login Copy Try Again$/, "of a project that SIA works on too");
+  assert.ok(!connectAt(unheard(begin("ann/shop", "github"), "It is gone"), stateOf(), { repositories: out }).says.includes("It is gone Type this"), "where SIA names no line there is none");
 });
 
 test("where the Orders are on GitHub, the person picks one of their repositories or writes another one", () => {
@@ -291,7 +297,8 @@ test("the word that everyone may read there is only shown as a command, and so i
   assert.match(html, /href="https:\/\/github\.com\/ann\/shop\/settings"/);
   const shop = (more) => stateOf({ home: GITHUB.home, projects: [project("shop", { target: "Ann/shop", ...more })] });
   assert.deepEqual([takes(shop(), c), takes(shop({ closed: { since: NOW, repo: "ann/shop", why: "", settledBy: "x" } }), c), takes(GITHUB, c)], [true, false, false], "it goes on once SIA takes issues for it");
-  const old = (s) => connectAt(heard(FOLDER, SAID({ needs: "terminal", says: "This SIA is too old." })), s);
+  const old = (s, c = FOLDER) => connectAt(heard(c, SAID({ needs: "terminal", says: "This SIA is too old." })), s);
+  assert.match(old(stateOf(), begin("ann/shop", "github")).says, /name the repository of your project and the command that runs its tests\. sia --home ~\/sia-home project onboard owner\/repository/, "what the person chose, wherever SIA's own issues are");
   assert.match(old().html, /<p id="connectsays">This SIA is too old\.<\/p>.*<code>sia --home ~\/sia-home start<\/code>/s);
   const typed = (target) => connectAt(heard(begin(target), SAID({ needs: "terminal", says: "This SIA is too old." })), GITHUB).says;
   assert.match(typed("ann/shop"), /name the repository of your project .* sia --home ~\/sia-home project onboard owner\/repository --check "npm test"/);
@@ -2068,6 +2075,9 @@ test("a project of which SIA takes no issues: since when, why, the command to co
   assert.match(words(`<section class="${today}`), /SIA takes no issues for my-app Since \d+:\d\d, 4 days ago\. someone\/my-app is a public repository, and SIA writes nothing there\. See what to do$/, "Today keeps its place for the work");
   assert.match(today, /<a href="#\/p\/my-app">See what to do<\/a>/);
   assert.doesNotMatch(today, /<button|<code/);
+  const told = (place) => at(stateOf({ projects: [project("my-app", { closed: PUBLIC, place })], issues: [] }), "#/p/my-app").says;
+  assert.match(told(null), /its changes with their reasons, the issues it writes, its questions/, "where SIA does not say where they are, nothing is left out");
+  assert.match(told({ id: "my-app", where: null }), /everyone may read what SIA writes in someone\/my-app: its changes with their reasons\. sia --home/, "with its issues on this computer none of them is there, and nothing names where they are");
   const over = shut(PUBLIC, [done(10), dropped(11), suggested(8, { project: "other" })]);
   for (const hash of ["#/p/other", "#/i/#10", "#/i/#11", "#/i/#8"]) assert.doesNotMatch(at(over, hash).says, /takes no issues/, `${hash} has nothing to do with it`);
 });
