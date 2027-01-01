@@ -315,15 +315,19 @@ class OrderLinks(ExportCase):
     def test_a_project_on_the_shared_queue_links_to_the_repo_its_orders_are_in(self):
         cfg = {"github": {"kind": "gh", "repo": "me/orders"},
                "projects": {"console": {"repo": "me/console"}, "own": {"repo": "me/own", "queue": "own"}}}
-        self.assertEqual(export_live.ticket_url(cfg, "console", 9), "https://github.com/me/orders/issues/9")
-        self.assertEqual(export_live.ticket_url(cfg, "own", 9), "https://github.com/me/own/issues/9")
-        self.assertEqual(export_live.ticket_url(cfg, "sia", 9), "https://github.com/me/orders/issues/9")
-        self.assertEqual(export_live.ticket_url({**cfg, "_sia_repo": "me/sia"}, "sia", 9), "https://github.com/me/sia/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "console", "#9"), "https://github.com/me/orders/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "own", "own#9"), "https://github.com/me/own/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "own", "#9"), "https://github.com/me/orders/issues/9", "it was filed before the project had a queue of its own")
+        self.assertEqual(export_live.ticket_url(cfg, "console", "console#9"), "https://github.com/me/console/issues/9", "and this one while it had one")
+        self.assertEqual(export_live.ticket_url(cfg, "sia", "#9"), "https://github.com/me/orders/issues/9")
+        self.assertEqual(export_live.ticket_url({**cfg, "_sia_repo": "me/sia"}, "sia", "#9"), "https://github.com/me/sia/issues/9")
+        self.assertIsNone(export_live.ticket_url(cfg, "console", ""), "a Run that is of no Order")
 
     def test_where_the_home_keeps_its_own_orders_only_one_in_a_queue_of_its_own_on_github_has_a_link(self):
         cfg = {"github": {"kind": "local"}, "_sia_repo": "me/sia",
                "projects": {"app": {"repo": "me/app"}, "own": {"repo": "me/own", "queue": "own"}, "shop": {"repo": "local/shop"}, "shop-own": {"repo": "local/shop-own", "queue": "own"}, "sia": {"repo": "me/sia", "queue": "own"}}}
-        self.assertEqual({name: export_live.ticket_url(cfg, name, 9) for name in ("app", "own", "shop", "shop-own", "sia", "gone")},
+        self.assertIsNone(export_live.ticket_url(cfg, "own", "#9"), "it was filed before the project had a queue of its own")
+        self.assertEqual({name: export_live.ticket_url(cfg, name, f"{name}#9" if "own" in name else "#9") for name in ("app", "own", "shop", "shop-own", "sia", "gone")},
                          {"app": None, "own": "https://github.com/me/own/issues/9", "shop": None, "shop-own": None, "sia": None, "gone": None})
 
 

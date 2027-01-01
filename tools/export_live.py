@@ -154,21 +154,21 @@ def is_here(cfg, repo):
     return str(repo).lower().startswith("local/") if repo else is_local(cfg)
 
 
-def ticket_url(cfg, agency, item):
-    """Order link: the repo the Agency's Orders are in, or None when the config names none or keeps Orders in the home.
-    A project's Orders are in its own repo only with queue "own"; else they share github.repo.
+def ticket_url(cfg, agency, order):
+    """Order link: the repo the Order is in, or None when the config names none or keeps Orders in the home.
+    "shop#4" is in the own repo of the project shop, and "#4" in the queue that SIA has for all of them: github.repo.
     SIA's own: projects.sia.repo first, then --sia-repo (cfg["_sia_repo"]), then top-level sia_repo, then github.repo."""
     proj = (cfg.get("projects") or {}).get(agency)
     proj = proj if isinstance(proj, dict) else {}
-    own = agency != "sia" and proj.get("queue") == "own"
-    if item is None or is_here(cfg, proj.get("repo")) or (is_local(cfg) and not own):
+    own, number = agency != "sia" and order.startswith(f"{agency}#"), re.search(r"\d+$", order)
+    if number is None or is_here(cfg, proj.get("repo")) or (is_local(cfg) and not own):
         return None
     shared = (cfg.get("github") or {}).get("repo")
     if agency == "sia":
         repo = proj.get("repo") or cfg.get("_sia_repo") or cfg.get("sia_repo") or shared
     else:
         repo = (proj.get("repo") and not own and shared) or proj.get("repo")
-    return f"https://github.com/{repo}/issues/{item}" if repo else None
+    return f"https://github.com/{repo}/issues/{number.group()}" if repo else None
 
 
 def open_orders(home: Path, cfg, warnings):
@@ -601,9 +601,8 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = short(word + (f": {r['last']}" if r["last"] else ""), 240)
-        order = re.search(r"\d+$", r["order"])
         return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "order": r["order"],
-                "ref": ticket_url(cfg, r["agency"] or "sia", order and order.group()),  # an Order without a project's name is in SIA's queue
+                "ref": ticket_url(cfg, r["agency"] or "sia", r["order"]),
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "carries_on": r["carries_on"] if state == "stopped" else None,
