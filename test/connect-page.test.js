@@ -481,6 +481,16 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(Object.keys(p.projects()), ["my-app", "app-2"]);
   });
 
+  await it("the project that has the name is one click away, and there it can be taken off SIA", async () => {
+    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "me/my-app", check: ["make"] } } } });
+    await p.choose();
+    await p.sees("already registered for me/my-app");
+    await p.click("text=Open my-app");
+    await at(p, "#/p/my-app");
+    await p.sees("Take It Off SIA…");
+    assert.equal(await p.evaluate(`document.querySelectorAll("dialog").length`), 0);
+  });
+
   await it("where SIA cannot tell whether it is the same project, the person says it: the same one, or another with a name of its own", async () => {
     const p = await begin({ sia: { onboard: { parted: true } } }), upTo = async () => { await p.choose(); await p.command("make"); await p.key("Enter"); await p.sees("history parted from this folder's"); };
     await upTo();

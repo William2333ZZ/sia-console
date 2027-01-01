@@ -77,8 +77,10 @@ function notIts(c) {
   const why = said.needs === "commit" ? `SIA’s copy of ${of} has commits, and this folder has none.` : said.says;
   return refused({ said: { says: `This is not the folder of ${of}, as far as SIA can see. ${why}` } });
 }
-/** Whether SIA can make a name of the folder's own: it takes a to z and digits, and leaves accents out. */
-const hasName = (target) => /[a-z0-9][^/]*\/*$/i.test(target.normalize("NFKD"));
+/** The name that SIA makes of a folder's or a repository's own: it takes a to z and digits, and leaves accents out. "" when it can make none. */
+const slug = (target) => (target.split("/").filter(Boolean).at(-1) ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-/, "").slice(0, 40).replace(/-$/, "");
+/** The project that has the name already. Its page is where the person takes it off, when the two are one and the same. */
+const whose = (s, c, p = s.projects.find((x) => x.target && x.id === (c.gave.name || slug(c.target)))) => (p ? `<a class="pick" href="#/p/${esc(p.id)}" data-do="shut">${icon("projects")}<span>Open ${esc(p.name)}<small>You can take it off SIA there</small></span></a>` : "");
 /** The name of the project. Before SIA made one, it is that of its folder. */
 const nameOf = ({ of, target, said }) => esc(of || said?.name || target.split("/").filter(Boolean).at(-1));
 /** Which project this is about: its name, and where it is. */
@@ -152,7 +154,7 @@ const ASKS = {
   tests: () => [`<div class="how"><p id="connecttests">Does your project have tests?</p><p class="note">Tests are small programs that check whether your project still works. SIA runs them on each change, and a change that does not pass stays out.</p></div>
     <div class="choices" role="group" aria-labelledby="connecttests"><button type="button" class="choice no" data-do="connectNoTests"><b>It Has No Tests Yet</b><small>Or none that you know of. ${UNTESTED} You can give SIA a command later.</small></button>
     <button type="button" class="choice no" data-do="connectHasTests"><b>It Has Tests</b><small>You write the command that runs them, such as <code>npm test</code>.</small></button></div>`, ""],
-  name: (s, c, none = !hasName(c.target)) => [asked(c, "connectName", c.gave.name, `${none ? "A" : "Another"} name for this project`, none ? "my-app" : "my-app-2"), goOn("Continue", !c.gave.name.trim())],
+  name: (s, c, none = !slug(c.target)) => [`${asked(c, "connectName", c.gave.name, `${none ? "A" : "Another"} name for this project`, none ? "my-app" : "my-app-2")}${whose(s, c)}`, goOn("Continue", !c.gave.name.trim())],
   same: (s, c) => [`${says(c)}${isSame(c)}`, ""],
   commit: (s, c) => c.said.holds ? first(s, c) : [`${says(c)}${toType(c.said.command, "look again")}`, goOn("Look Again")],
   // With this word everyone may read what SIA writes there. So the person types it, and no button says it for them.

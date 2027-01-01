@@ -197,12 +197,16 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   const asks = (needs, says = `SIA asks for the ${needs}.`, c = FOLDER) => connectAt(answered(heard(c, SAID({ needs, says })), needs));
   assert.match(asks("check").says, /SIA asks for the check\. The command that runs its tests It Has No Tests Yet Choose Another Continue$/);
   assert.match(asks("check").html, /<p id="connectsays">SIA asks for the check\.<\/p>.*aria-describedby="connectsays".*placeholder="npm ci &amp;&amp; npm test"/s, "what the command is for is read with its field");
-  assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Choose Another Continue$/);
+  assert.match(asks("name").says, /SIA asks for the name\. Another name for this project Open my-app You can take it off SIA there Choose Another Continue$/);
   const shop = asks("name", "No project name can be made from it.", begin("/Users/ann/花店"));
   assert.match(shop.says, /made from it\. A name for this project Choose Another Continue$/, "it has none that another one could take the place of");
   assert.match(shop.html, /placeholder="my-app"/);
   assert.match(asks("name", "Taken.", begin("/Users/ann/Équipe")).says, /Another name for this project/, "SIA makes equipe of that");
   assert.deepEqual([asks("check").off, asks("name").off], [["Continue"], ["Continue"]]);
+  const taken = (c, name = "") => connectAt(answered(heard({ ...c, gave: { ...c.gave, name } }, SAID({ needs: "name", says: "Taken." })), "name"), stateOf({ projects: [project("my-app"), project("sia", { target: null }), project("other"), project("equipe")] })).html;
+  const opens = (html) => [...html.matchAll(/<a class="pick" href="(#\/p\/[^"]*)" data-do="shut">/g)].map((m) => m[1]);
+  assert.deepEqual([FOLDER, begin("ann/My_App", "github"), begin("/Users/ann/Équipe"), begin("/Users/ann/花店"), begin("/p/sia")].map((c) => opens(taken(c))), [["#/p/my-app"], ["#/p/my-app"], ["#/p/equipe"], [], []], "the one that has the name is a click away");
+  assert.deepEqual(opens(taken(FOLDER, "other")), ["#/p/other"], "it is about the name that the person gave");
   const written = heard({ ...FOLDER, gave: { name: "", check: "make 'all'", same: false } }, SAID({ needs: "check", says: "Again." }));
   assert.deepEqual([connectAt(written).off, /data-value="make &#39;all&#39;"/.test(connectAt(written).html)], [[], true]);
   const no = connectAt(heard(written, SAID({ needs: "check", says: "It cannot run." })));
