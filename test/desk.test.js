@@ -512,6 +512,16 @@ test("a project that was taken off: its issues are its own, none of them starts,
   assert.deepEqual([true, false].map((local) => lies(local).log.some((x) => /its own copy/.test(x.text))), [true, false], "nobody knows any more where its code was, so the home says it");
 });
 
+test("a change that went out as a pull request is in no folder, also when its project is off SIA or a folder has that name now", () => {
+  const pull = "https://github.com/ann/my-app/pull/7", went = (more) => liveOf({ runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"], more)] }), told = (s) => by(s, "#1").log.map((x) => x.text).filter((x) => /copy|Delivered|Left/.test(x));
+  const off = stateOf({ issues: [closed(1)], queue: { projects: ["sia"], registered: [] }, home: { local: true, places: [], about: {} }, live: went({ link: pull }) });
+  assert.deepEqual(told(off), ["Delivered."]);
+  const folder = (more, bring = { name: "my-app", runs: [], along: [], stuck: [], leftOut: [], command: "" }) => inFolder({ issues: [closed(1)], live: went(more), bring: [bring] }), where = (s) => [by(s, "#1").inFolder, by(s, "#1").leftOut, told(s)];
+  assert.deepEqual(where(folder({ link: pull })), [null, false, ["Delivered."]]);
+  for (const url of [pull, ""]) assert.deepEqual(where(folder({ link: url || null, to_merge: { number: 7, url } })), [null, false, ["Left pull request #7 to you to merge."]]);
+  assert.deepEqual(where(folder({})), [true, false, ["Put the change into its own copy of the project."]], "one that this folder got");
+});
+
 test("where SIA puts a change that passed every station: into its own copy, for a project that is a folder of the person's", () => {
   const live = liveOf({ lines: [line({ delivers: "copy" }), line({ agencies: ["sia"], delivers: "version" })], runs: [run(1, "#1", "succeeded", ["land 9:00 9:10"])] }), s = inFolder({ issues: [closed(1)], live, bring: [] });
   assert.deepEqual(s.projects.map((p) => p.merges), ["copy", "sia"]);
