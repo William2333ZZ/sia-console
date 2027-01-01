@@ -1356,6 +1356,14 @@ locked page does not send it later by itself. It does not hold up a newer page e
 sheet by then stays there: their own title is still what is sent, and a draft that they write in stays, with SIA's new one beside it. One `role="status"`
 area of the sheet says what SIA does. When the sheet is closed, a notice says that SIA has written it.
 
+**A wish that is too big goes on step by step.** SIA writes its first step, and lists the others under "Later, not part of it" in the same text
+(`kernel/wish_rules.md` in SIA). Only the text of an issue has them, and the page reads them there (`stepsAfter()` in `src/work.js`). Once that step is
+done, "What Comes Next" on its page lists them, and "Ask for the Next Step…" opens "Ask for Something" with the first of them, the issue that it comes after
+and the rest of the list. So each step leads to the next one, also when the person sends the words as they are. By the words "This is the next step after
+shop#1," the page finds the new issue (`askedNext`) and names it in the place of the list. A draft of SIA's that lacks these words gets them, and the first
+draft in a talk also gets the list when it has none (`placed()` in `src/writer.js`). After that one the person may have said that they do not want the rest.
+"Not part of it" alone is no such list: it says what nobody asked for.
+
 SIA keeps nothing of the talk, and files nothing. Its limits are 20 entries and 64 KB. A talk that would be longer than 20 entries or 60 KB is full. Then
 "Let SIA Write It Again" begins a new one with all that the person said, and the one before is set aside. When the server ends, the command ends with it.
 

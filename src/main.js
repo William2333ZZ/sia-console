@@ -1,6 +1,6 @@
 // The window: where the person is, what is open above it, and everything they do. The views only say what it looks like, and the store
 // (src/store.js) knows what SIA has. Only this file and morph.js touch the page.
-import { FIRST_TESTS, needsYou, knowsWaits, draft, onceMore, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
+import { FIRST_TESTS, needsYou, knowsWaits, draft, onceMore, nextStep, nameOf, sawOf, whatWaits, issueOf, standsFor } from "./work.js";
 import { createStore, UNDO_MS } from "./store.js";
 import { door } from "./key.js";
 import { stateFrom } from "./state.js";
@@ -724,7 +724,7 @@ const DO = {
   connectAgain: () => connectTry(ui.connect),
   connectAsk: () => { const project = ui.which; DO.connectOpen(); newAsk({ project }); open("ask"); },
   connectOpen: () => { const id = ui.which || ui.connect.said.name; if (!ui.which) ui.connects.delete(""); shut(); go(`#/p/${id}`); },
-  bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askGiven(i.project, onceMore(i)); }, askTests: (e) => askGiven(e.dataset.name, FIRST_TESTS),
+  bring: (e) => bring(e), leaveOut: (e) => bring(e), offer: (e) => bring(e), askAgain: (e) => { const i = find(s, idIn(e)); if (i) askGiven(i.project, onceMore(i)); }, askNext: (e) => { const i = find(s, idIn(e)); if (i) askGiven(i.project, nextStep(i)); }, askTests: (e) => askGiven(e.dataset.name, FIRST_TESTS),
   saves: (e) => saves(e),
   goalAsk: (e) => { ui.goalOf = e.dataset.name; open("goal"); }, goalSave: () => giveGoal(), goalDrop: () => { delete ui.goals[ui.goalOf]; shut(); },
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
