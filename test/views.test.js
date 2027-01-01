@@ -8,7 +8,7 @@ import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain, FIND_APP } from "../src/parts.js";
-import { FIRST_TESTS, sawOf } from "../src/work.js";
+import { FIRST_TESTS, nextStep, sawOf } from "../src/work.js";
 import { wishOf } from "../src/writer.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
@@ -2304,6 +2304,22 @@ test("what a finished change changed stands under what came of it: one line in w
   assert.match(partOf(page), /<button type="button" class="file" data-do="open" data-open="a-0010\.0" aria-expanded="false">/);
   assert.match(changedAt(CHANGE, { i: review(3, {}, { changedBy: "a-0010" }) }).says, /The list is sorted by date\. .* What Changed 3 files/, "a pull request that waits for the person");
   assert.doesNotMatch(changedAt(CHANGE, { i: done(10) }).says, /What Changed/);
+});
+
+test("a finished step of a bigger wish says what is still to come, with one button for the next step until somebody asked for it", () => {
+  const ask = "Teas.\n\n## Later, not part of it\n\n- A basket\n- Paying", first = done(1, { ask }), of = (issues, more) => at(stateOf({ issues, ...more }), "#/i/#1"), COMES = "What Comes Next This was one step of a bigger wish. Still to come: A basket Paying";
+  const page = of([first]);
+  assert.match(page.says, new RegExp(`${COMES} Ask for the Next Step…`));
+  assert.match(button(page.html, "Ask for the Next Step…"), /data-do="askNext".* data-id="#1"/);
+  const asked = of([first, queued(2, { title: "A basket", ask: nextStep(first).text })]);
+  assert.match(asked.says, /What Comes Next This was one step of a bigger wish\. The next one is A basket, which is up next\./);
+  assert.doesNotMatch(asked.says, /Still to come/, "that issue has the list now");
+  assert.match(asked.html, /<a href="#\/i\/%232">A basket<\/a>, which/);
+  assert.equal(button(asked.html, "Ask for the Next Step…"), null);
+  const closed = of([first], { projects: [project("my-app", { can: [] })] });
+  assert.match(closed.says, new RegExp(COMES));
+  assert.equal(button(closed.html, "Ask for the Next Step…"), null, "where SIA takes no wish for it");
+  for (const i of [done(1), working(1, { ask }), queued(1, { ask })]) assert.doesNotMatch(of([i]).says, /What Comes Next/);
 });
 
 test("a note is for programmers only when it does not say how to try the change", () => {

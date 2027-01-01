@@ -63,6 +63,18 @@ test("what the server refuses or has no more is said as the reason, and a server
   assert.ok(gone.waits.reduce((a, b) => a + b) >= 10_000, "a server that begins again needs some seconds");
 });
 
+test("a draft of a next step says which issue it comes after and keeps the steps that are left, as the wish does", () => {
+  const after = "This is the next step after shop#1, “Show the teas”.", left = "Later, not part of it:\n\n- Paying\n- Mails", form1 = (text) => ({ ...form(), text }), of = (text, said) => { const a = form1(text); hears(a, said); return a.talk.at(-1); };
+  assert.equal(of(`A basket.\n\n${after}\n\n${left}`, DRAFT).body, `${after}\n\n${DRAFT.body}\n\n${left}`);
+  assert.equal(of(`A basket.\n\n${after}`, DRAFT).body, `${after}\n\n${DRAFT.body}`, "the last step has none after it");
+  const own = { ...DRAFT, body: "This is the next step after shop#1, “Show the teas”, and needs its list.\n\n## Later, not part of it\n- Paying" };
+  for (const [text, said] of [[`A basket.\n\n${after}\n\n${left}`, own], ["A basket.", DRAFT], [`A basket.\n\n${after}\n\n${left}`, { question: "For whom?" }]]) assert.deepEqual(of(text, said), said);
+  const a = form1(`A basket.\n\n${after}\n\n${left}`), asks = (said) => { a.writes = { text: "x" }; hears(a, said); return a.talk.at(-1).body; };
+  asks({ question: "For whom?" });
+  assert.match(asks(DRAFT), /- Mails$/, "a question comes before the first draft");
+  assert.equal(asks(DRAFT), `${after}\n\n${DRAFT.body}`, "they have seen the list, and may have said that they do not want the rest");
+});
+
 test("an answer goes on in the talk; with a reason instead, the talk and the words that were sent stay as they were", () => {
   const a = form();
   hears(a, { question: "By which date?" });

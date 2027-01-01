@@ -3,6 +3,8 @@
 // the person has changed it since. SIA adds the next entry, so the list of a form always ends with one of SIA's.
 // While SIA writes, the form has `writes`: { id, at, text }, the name of the request, when it began and what the person said in it.
 
+import { comesAfter, stepsIn, listed } from "./work.js";
+
 const TALK_MAX = 20, TALK_BYTES = 60_000; // entries, and all of them together. SIA takes 20 and 64 KB
 const LOOK_MS = 1500, LOOKS = 8; // how often it is asked for again, and how often in vain
 
@@ -55,8 +57,15 @@ export async function nextSaid({ ask, pause }, a, first) {
   return { why: "The page’s server does not answer. What SIA wrote did not get here." };
 }
 
+/** A draft of a next step says which issue it comes after and lists what is left of the wish, as the wish does. By the one the page finds the step, by the other the steps
+ *  after it (work.js). `again`: the person has seen a draft before, and may have said since that they do not want the rest. */
+function placed(said, wish, again) {
+  if (!said.title) return said;
+  const [sentence, words] = comesAfter(wish) ?? [], left = again ? [] : stepsIn(wish);
+  return { ...said, body: [words && !said.body.includes(words) && sentence, said.body, left.length && !stepsIn(said.body).length && listed(left)].filter(Boolean).join("\n\n") };
+}
 /** Puts it into the form. When nothing came of it, the words that the person sent stay in their field. */
 export function hears(a, said) {
   const { text } = a.writes, came = said.why === undefined;
-  Object.assign(a, { writes: null, why: said.why ?? "" }, came && { talk: [...(a.talk ?? []), { text }, said], reply: "" }, said.title && { own: false, changed: false });
+  Object.assign(a, { writes: null, why: said.why ?? "" }, came && { talk: [...(a.talk ?? []), { text }, placed(said, a.text, a.talk?.some((x) => x.title))], reply: "" }, said.title && { own: false, changed: false });
 }

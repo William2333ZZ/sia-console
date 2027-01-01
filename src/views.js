@@ -1,8 +1,8 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf } from "./work.js";
+import { needsYou, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf, stepsAfter, askedNext } from "./work.js";
 import { wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP } from "./parts.js";
+import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, NOW } from "./parts.js";
 import { kindOf, movesOf, closedFor, may, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -333,9 +333,15 @@ function inWork(s, ui, i, p) {
   return { head: `${way || `<p class="none">SIA’s data does not say which station it is at.</p>`}${way && i.step !== null ? "" : now}`,
     side: `${timing(s, i) ? verdict("queued", "", timing(s, i), `<p>${i.since === null ? "" : `Started ${ago(s, i.since)}.`} ${l.usual ? `On ${onLine(l, esc(lineName(l)))}, an issue usually takes ${span(l.usual)}.` : l.id ? `It is on ${onLine(l, esc(lineName(l)))}.` : ""}</p>`) : ""}${lastTryNote(ui, i)}${atEnd(i, p)}${treeNote(s, i)}`, tail: `${asked(ui, i)}${files(i)}${past(s, i, !way)}` };
 }
+/** What is left of a wish that was too big for one issue, with the one button that asks for the next step. Once somebody did, that issue has the list. */
+function comesNext(s, i, p) {
+  const steps = stepsAfter(i), next = askedNext(s, i), was = "This was one step of a bigger wish.";
+  return sec("What Comes Next", steps.length > 0 && (next ? `<p>${was} The next one is <a href="${link(next)}">${inline(next.title)}</a>, which ${NOW[next.state]}.</p>`
+    : `<div class="text">${md(`${was} Still to come:\n\n${steps.map((x, k) => `${k + 1}. ${x}`).join("\n")}`)}</div>${may(p, "ask") ? actsOf(button("Ask for the Next Step…", "askNext", { data: `data-id="${esc(i.key)}"` })) : ""}`));
+}
 function finished(s, ui, i, p) {
   const r = i.result, d = decisionOn(s, i);
-  return { head: `${bringCard(s, ui, p, i)}${i.changedBy && awaitsFolder(p) ? folderCard(p) : ""}${summary(s, i)}${r?.says ? "" : asked(ui, i)}`,
+  return { head: `${bringCard(s, ui, p, i)}${i.changedBy && awaitsFolder(p) ? folderCard(p) : ""}${summary(s, i)}${comesNext(s, i, p)}${r?.says ? "" : asked(ui, i)}`,
     side: `${d ? `<ul class="signeds">${signedItem(s, ui, d, { name: false })}</ul>` : ""}${leftOpen(r)}${agreed(s, i)}${testNote(i)}${whereNote(s, ui, i, p)}`, tail: `${changed(ui, i)}${tryIt(ui, i)}${r?.says ? asked(ui, i) : ""}${itsWay(s, i, p)}${r?.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What stands before work begins, or after the person stopped it. Then what was changed so far stays in view. */

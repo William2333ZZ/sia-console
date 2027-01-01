@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
-import { browser, open } from "./window.js";
+import { browser, issue, open, run } from "./window.js";
 
 const DRAFT = { title: "Show the week number", body: "Beside each week." }, OFFER = "[data-do=write]:not(:disabled)";
 const valueOf = (p, css) => p.until(`(() => { const e = document.querySelector(${JSON.stringify(css)}); return e && { is: e.value }; })()`).then((x) => x.is);
@@ -74,6 +74,25 @@ test("SIA writes an issue from the person's words, in a browser", { skip: !CHROM
     await p.key("Meta+Enter");
     assert.deepEqual(await p.order(), ["The number of the week", "In small letters.\n\n## In my own words\n\nweek numbers, never on Sundays"]);
     assert.deepEqual(p.faults, []);
+  });
+
+  await it("a wish that was too big goes on from its first finished step: one click asks for the next one, and SIA's draft still says which issue it comes after", async () => {
+    const LATER = "## Later, not part of it\n\n", first = issue(7, { title: "Show the teas", state: "closed", body: `Each with its price.\n\n${LATER}- A basket\n- Paying` }), says = "This is the next step after #7, “Show the teas”.", given = `A basket.\n\n${says}\n\nLater, not part of it:\n\n- Paying`;
+    const draft = { title: "A basket for the teas", body: `It keeps what was chosen.\n\n${LATER}- Paying` }, p = await open({ sia: { items: [], write: { says: [draft] } }, runs: [run(7, 7, "succeeded")], issues: [first], hash: "#/i/#7" });
+    await p.sees("Still to come: A basket Paying Ask for the Next Step…");
+    await p.click("[data-do=askNext]");
+    assert.equal(await valueOf(p, "#asktext"), given);
+    await p.click(OFFER);
+    await p.sees("SIA Wrote This");
+    await p.click("text=Start");
+    await p.until(`!document.querySelector("dialog")`);
+    await p.ran("approve");
+    const [sent] = lines(join(p.bin, "sia-orders.jsonl"));
+    assert.deepEqual([sent.title, sent.body.trim()], [draft.title, `${says}\n\n${draft.body}`]);
+    assert.deepEqual(lines(join(p.bin, "sia-writes.jsonl")).map((g) => g.talk), [[{ text: given }]]);
+    p.tell.issues([first, issue(8, { title: sent.title, body: sent.body })]);
+    await p.sees("This was one step of a bigger wish. The next one is A basket for the teas, which is");
+    assert.deepEqual([await p.evaluate(`document.querySelector("[data-do=askNext]")`), p.faults], [null, []]);
   });
 
   await it("their own title goes to SIA with the wish, and an answer that is still on its way is in the issue, below its question", async () => {

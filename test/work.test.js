@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { short } from "../src/parts.js";
-import { FIRST_TESTS, after, askedAgain, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, onceMore, progress, queued, search, since, suggested, testsAsked, working } from "../src/work.js";
+import { FIRST_TESTS, after, askedAgain, askedNext, comesAfter, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, nextStep, onceMore, progress, queued, search, since, stepsAfter, suggested, testsAsked, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change." }, { id: "review", does: "Reads it." }, { id: "land", does: null }] };
@@ -156,6 +156,31 @@ test("which issue asks for one once more: the newest of that project that was no
   assert.deepEqual([of(), of(again(7, "dropped")), of(again(7, "queued", { project: "other" })), of(issue(7, "queued", { ask: "See #4." }))], [null, null, null, null]);
   assert.deepEqual([of(again(7, "done"), again(9, "suggested")), of(again(9, "dropped"), again(7, "working"))], ["#9", "#7"]);
   assert.equal(askedAgain(stateOf([issue(44, "done"), again(7, "queued")]), issue(44, "done")), null, "a number that begins alike");
+});
+
+test("the steps that an issue leaves for later are the list under those words, as SIA or a person wrote them", () => {
+  const of = (ask, more) => stepsAfter(issue(1, "done", { ask, ...more })), H = "## Later, not part of it";
+  assert.deepEqual(of(`## What\nTeas.\n\n${H}\n\n- A basket\n- Paying\n\n## Done when\n- It opens.`), ["A basket", "Paying"]);
+  for (const same of [`Teas.\r\n\r\n${H}\r\n- A basket\r\n- Paying\r\n`, "Teas.\n\nlater, not part of it:\n* A basket\n\n* Paying", "**Later, not part of it**\n1. A basket\n2) Paying", "## 3. Later (not part of it) ##\n+ A basket\n• Paying",
+    `${H} (in this order)\n\nThe order is my choice:\n\n - [ ] A basket\n- [x] Paying`, `${H}\n- A basket\n - Paying`, `${H}\n  - A basket\n  - Paying`, ...["## Not part of it", "Done when:", "**Done when**", "---", "What I chose:"].map((next) => `${H}\n- A basket\n- Paying\n${next}\n- Refunds`)]) assert.deepEqual(of(same), ["A basket", "Paying"], same);
+  assert.deepEqual(of(`${H}\n- A basket that keeps\n  what was chosen\n- Paying\n\nThat is my choice.\n\n- Refunds`), ["A basket that keeps what was chosen", "Paying"]);
+  assert.deepEqual(of(`${H}\n- A basket\n\t- It shows the sum\n  - and the number\n\n  It stays there.\n\n- Paying with:\n  - a card`), ["A basket. It shows the sum. and the number. It stays there.", "Paying with: a card"], "what stands further in belongs to its step");
+  assert.deepEqual(["Teas.\n\n## Not part of it\n- Paying", "Later, not part of it is the basket.\n- Paying", "We do it later, not part of it\n- Paying", H, `${H}\n\nNothing.\n\n## Done when\n- It opens.`, `${H}\n\nDone when:\n- It opens.`, null].map((x) => of(x)), Array(7).fill([]));
+  assert.deepEqual(of(`${H}\n- A basket\n- Pay`, { askWhole: false }), [], "the rest of it is not here");
+});
+
+test("the next step of a wish takes the steps after it along, so each finished one leads to the next, and its issue is found", () => {
+  const first = issue(1, "done", { title: "Show the teas", ask: "Teas.\n\n## Later, not part of it\n- A basket. It keeps what was chosen\n- Is it paid?\n- Mails" }), { text } = nextStep(first);
+  assert.equal(text, "A basket. It keeps what was chosen.\n\nThis is the next step after #1, “Show the teas”.\n\nLater, not part of it:\n\n- Is it paid?\n- Mails");
+  assert.deepEqual([draft(stateOf(), "app", text).title, ...comesAfter(text)], ["A basket", "This is the next step after #1, “Show the teas”.", "This is the next step after #1,"]);
+  const second = issue(2, "done", { title: "A basket", ask: `${text}\n\nDone when:\n- It does what you wrote.` }), third = issue(3, "queued", { title: "Is it paid", ask: nextStep(second).text });
+  assert.deepEqual([stepsAfter(second), third.ask.split("\n\n"), stepsAfter(third)], [["Is it paid?", "Mails"], ["Is it paid?", "This is the next step after #2, “A basket”.", "Later, not part of it:", "- Mails"], ["Mails"]]);
+  assert.deepEqual([nextStep(third).text, stepsAfter(issue(4, "done", { ask: nextStep(third).text }))], ["Mails.\n\nThis is the next step after #3, “Is it paid”.", []]);
+  const s = stateOf([first, second, third, issue(11, "done", { title: "Other" }), issue(12, "done", { ask: "This is the next step after #11, “Other”." }), issue(13, "done", { ask: "Take back the next step after #1, please." })]), next = (i) => askedNext(s, i)?.key ?? null;
+  assert.deepEqual([next(first), next(second), next(third), next(one(s, "#11"))], ["#2", "#3", null, "#12"]);
+  assert.equal(askedNext(stateOf([first, { ...second, state: "dropped" }]), first), null);
+  assert.deepEqual([comesAfter("The next step after #1."), comesAfter("This is the next step after my-app#4, “A “b””.\n")[1]], [null, "This is the next step after my-app#4,"]);
+  assert.deepEqual(["购物篮。", "**A basket.**", "A basket…", "A [basket](b)"].map((x) => nextStep(issue(1, "done", { title: "T", ask: `Later, not part of it:\n- ${x}` })).text.split("\n")[0]), ["购物篮。", "**A basket.**", "A basket…", "A [basket](b)."], "one full stop is enough");
 });
 
 test("which issue asks for the first tests of a project: what the page asks for is found again, unless it brought none", () => {

@@ -117,6 +117,38 @@ export const FIRST_TESTS = {
 const askedWith = (s, project, words) => s.issues.filter((x) => x.project === project && x.state !== "dropped" && x.ask?.includes(words)).sort((a, b) => b.n - a.n)[0] ?? null;
 /** The issue that asks for this one once more. */
 export const askedAgain = (s, i) => askedWith(s, i.project, before(i));
+
+// A wish that is too big for one issue is asked for step by step. Each issue lists the steps that come after it, and nothing else holds them.
+const LATER = "Later, not part of it"; // the words above that list. SIA writes them as a heading (kernel/wish_rules.md)
+const HAS_LATER = /^[^\p{L}\n]*later[^\p{L}\p{N}\n]+not part of it(?: *\(.*\))?[^\p{L}\p{N}\n]*$/imu, ENTRY = /^(?:[-*+•]|\d+[.)])\s+(?:\[[ x]\]\s+)?/i;
+const BEGINS = /^(?:#{1,6}\s|\*\*[^*]+\*\*:?$|[-*_]{3,}$|done when\b)/i; // a line that begins something else, and may stand right below the list
+const ended = (x) => (/[.!?:…\u3002\uff01\uff1f\uff1a][^\p{L}\p{N}]*$/u.test(x) ? x : `${x}.`);
+/** The steps that a text lists for later, in their order. What stands below an entry and further in belongs to that step. */
+export function stepsIn(text) {
+  const head = HAS_LATER.exec(text), steps = [];
+  let far = 0, below = false; // how far in the entries stand, and whether the line before has words
+  for (const line of head ? text.slice(head.index + head[0].length).replaceAll("\t", "    ").split("\n") : []) {
+    const said = line.trim(), at = line.search(/\S/), inside = steps.length > 0 && at > far + 1, entry = ENTRY.test(said), words = said.replace(ENTRY, "");
+    if (said && !inside && !entry && (BEGINS.test(said) || (steps.length && (!below || /[:\uff1a]$/.test(said))))) break;
+    if (entry && !inside) { far = at; steps.push(words); }
+    else if (said && steps.length) steps.push(below && !entry ? `${steps.pop()} ${said}` : `${ended(steps.pop())} ${words}`);
+    below = said !== "";
+  }
+  return steps;
+}
+/** The steps of its wish that are left after this issue. [] also when the end of its text is cut off here: then nobody knows all of them. */
+export const stepsAfter = (i) => (i.askWhole === false ? [] : stepsIn(i.ask ?? ""));
+export const listed = (steps) => `${LATER}:\n\n${steps.map((x) => `- ${x}`).join("\n")}`;
+const nextAfter = (i) => `This is the next step after ${i.label},`;
+/** The step that comes after this issue, as a text to send. The ones after that go along. */
+export function nextStep(i) {
+  const [step, ...later] = stepsAfter(i);
+  return { text: [ended(step), `${nextAfter(i)} “${i.title}”.`, later.length && listed(later)].filter(Boolean).join("\n\n") };
+}
+/** Where a text says which issue it comes after: that sentence, and the beginning of it, by which the issue is found. null: it does not say so. */
+export const comesAfter = (text) => /^(This is the next step after \S*#\d+,) “.*”\.$/m.exec(text);
+/** The issue that asks for the next step. */
+export const askedNext = (s, i) => askedWith(s, i.project, nextAfter(i));
 /** The issue that asks for the first tests of this project. null also when it brought none: it changed nothing, or the person left its change out. */
 export function testsAsked(s, p) {
   const i = askedWith(s, p.id, FIRST_TESTS.text.split(".")[0]);
