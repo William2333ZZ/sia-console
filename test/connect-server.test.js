@@ -583,5 +583,5 @@ test("who is not signed in to GitHub gets the line that signs in, and any other 
   gh({ mineError: "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token." });
   assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read, because this computer is not signed in to GitHub.", command: "gh auth login" });
   gh({ mineError: "HTTP 502: Bad gateway" });
-  assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read: HTTP 502: Bad gateway." });
+  assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read: HTTP 502: Bad gateway. You can still write owner/name." });
 });

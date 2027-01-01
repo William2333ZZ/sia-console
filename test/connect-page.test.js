@@ -1006,7 +1006,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     const signedOut = { ...REPOS, mineError: "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable." };
     const p = await begin({ gh: signedOut, sia: { onboard: { answers: [{ says: "SIA reaches ann/shop with the program gh, and it is not logged in to GitHub.", command: "gh auth login" }, 2] } } }), lines = () => p.evaluate(`[...document.querySelectorAll("dialog .typed code")].map((e) => e.innerText)`);
     await p.onGitHub();
-    await p.sees("You can still write owner/name.");
+    await p.sees("this computer is not signed in to GitHub");
     assert.deepEqual(await lines(), ["gh auth login"]);
     await p.write("ann/shop");
     await p.key("Enter");

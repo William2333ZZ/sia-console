@@ -274,8 +274,8 @@ def pr_agency(e, r, projects):
     return projects[0] if len(projects) == 1 else ""
 
 
-def left_pull(e, r):
-    """A pull request as the page shows one that SIA leaves to a person: its number and, when the Run's record names a GitHub repository, its address."""
+def pull_of(e, r):
+    """The pull request of a Run as the page shows it: its number and, when the Run's record names a GitHub repository, its address."""
     number = e["pr"] if isinstance(e.get("pr"), int) else None
     known = number is not None and re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"])
     return {"number": number, "url": f"https://github.com/{r['repo']}/pull/{number}" if known else ""}
@@ -954,12 +954,12 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "project_pr_opened":
             begin(a, "land", t)
             open_seg[a]["done"] = True
-            run(a)["left"] = None if is_here(cfg, run(a)["repo"]) else left_pull(e, run(a))  # unless SIA merges it next
+            run(a)["left"] = None if is_here(cfg, run(a)["repo"]) else pull_of(e, run(a))  # unless SIA merges it next
         elif k == "project_pr_merged":
             r = run(a)
             local = is_here(cfg, r["repo"])
             r["left"] = None
-            r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url")
+            r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url") or pull_of(e, r)["url"] or None
             link = str(first_of(e, "pr_url", "url", "link") or "")
             number = first_of(e, "pr", "pr_number", "number")
             if number is None:
@@ -977,7 +977,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], TITLE_MAX),
-                                 "run": a, "seat": r["seat"], "link": link})
+                                 "run": a, "seat": r["seat"], "link": link or r["pr_url"] or ""})
             merged = "Merged" if local else f"Merged PR #{number}" if number is not None else "Merged PR"
             feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{agency}: {merged}" if agency else merged})
         elif k == "attempt_ended":

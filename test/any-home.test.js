@@ -148,6 +148,10 @@ test("a machine without gh: the page is told so in plain words", async () => {
   assert.match(said, /issues of SIA itself and my-app could not be read: the gh program is not on this computer|issues of my-app and SIA itself could not be read: the gh program is not on this computer/);
   const order = await post(bare.port, "/api/waiting/order", { repo: "my-app", where: "me/orders", title: "t", body: "b" });
   assert.deepEqual([order.status, order.json().error], [502, "the gh program is not on this computer"]);
+  const { status, error, command } = (await post(bare.port, "/api/connect/repositories", {})).json(), onMac = process.platform === "darwin";
+  assert.equal(status ?? 502, 502);
+  assert.match(error, onMac ? /the gh program is not on this computer\. It comes from https:\/\/cli\.github\.com\.$/ : /Install it from https:\/\/cli\.github\.com, and then type `gh auth login` in a terminal\.$/);
+  assert.equal(command, onMac ? "brew install gh && gh auth login" : "");
 });
 
 test("the data of a home named at the start is that home's own", async () => {

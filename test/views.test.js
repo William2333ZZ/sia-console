@@ -174,9 +174,9 @@ test("where the Orders are on GitHub, the person picks one of their repositories
   assert.match(of("nothing").says, /None of your repositories has that in its name\. For one of somebody else, write owner\/name\./);
   assert.match(of("me/other").says, /That one is not in your list\. SIA looks for it on GitHub\. Back Continue$/);
   assert.match(of("", { all: [], why: "" }).says, /You have no repository on GitHub yet/);
-  assert.match(of("", { all: [], why: "Your repositories could not be read: not logged in." }).says, /could not be read: not logged in\. You can still write owner\/name/);
+  assert.match(of("", { all: [], why: "Your repositories could not be read: HTTP 502. You can still write owner/name." }).says, /could not be read: HTTP 502\. You can still write owner\/name\. Try Again/);
   const out = of("", { all: [], why: "This computer is not signed in to GitHub.", command: "gh auth login" });
-  assert.match(out.says, /not signed in to GitHub\. You can still write owner\/name\. Type this in a terminal, and then try again: gh auth login Copy Try Again/);
+  assert.match(out.says, /not signed in to GitHub\. Type this in a terminal, and then try again: gh auth login Copy Try Again/);
   assert.match(button(out.html, "Try Again"), /data-do="connectRepositories"/);
   const here = of("", { all: [{ name: "ann/shop", private: true, changed: NOW, project: "shop" }], why: "" });
   assert.match(here.html, /<a class="pick" href="#\/p\/shop" data-do="shut">/);

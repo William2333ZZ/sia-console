@@ -96,7 +96,7 @@ function rewrites({ of, gave, said }) {
 function repositories(s, ui, c) {
   if (!ui.repositories) return waits("Reading your repositories…");
   const { all, why, command } = ui.repositories, name = meant(c), words = name.toLowerCase().split(/\s+/), fit = all.filter((r) => words.every((w) => r.name.toLowerCase().includes(w)));
-  if (why) return `<p class="wrong" role="alert">${icon("failed")}<span>${inline(why)} You can still write owner/name.</span></p>${toType(command, "try again")}<div class="acts">${button("Try Again", "connectRepositories")}</div>`;
+  if (why) return `<p class="wrong" role="alert">${icon("failed")}<span>${inline(why)}</span></p>${toType(command, "try again")}<div class="acts">${button("Try Again", "connectRepositories")}</div>`;
   const row = (r, t = ago(s, r.changed)) => `<li data-key="r${esc(r.name)}">${r.project
     ? `<a class="pick" href="#/p/${esc(r.project)}" data-do="shut">${icon("done")}<span>${esc(r.name)}<small>SIA works on it already</small></span></a>`
     : `<button type="button" class="pick" data-do="connectPick" data-repo="${esc(r.name)}">${icon(r.private ? "lock" : "projects")}<span>${esc(r.name)}<small>${r.private ? "Private. " : ""}${t && `Changed ${t}`}</small></span></button>`}</li>`;

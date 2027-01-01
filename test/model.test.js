@@ -39,7 +39,7 @@ test("a Run: how long each visit took, what it chose for SIA, and links that are
   assert.deepEqual([one({ no_delivery: "unchanged" }).noDelivery, one({ no_delivery: "constructor" }).noDelivery], ["unchanged", ""]);
   assert.deepEqual(one({ to_merge: { number: 3, url: "javascript:alert(1)" } }).toMerge, { name: "pull request #3", url: "" });
   assert.deepEqual(one({ ref: "javascript:alert(1)" }).url, "");
-  assert.deepEqual(["https://github.com/o/r/pull/12", "https://x.org/a", "javascript:alert(1)", 8, "8", "", null].map(linkInfo), [{ text: "PR #12", url: "https://github.com/o/r/pull/12" }, { text: "https://x.org/a", url: "https://x.org/a" }, { text: "javascript:alert(1)", url: "" }, { text: "v8", url: "" }, { text: "v8", url: "" }, null, null]);
+  assert.deepEqual(["https://github.com/o/r/pull/12", "https://x.org/a", "javascript:alert(1)", 8, "8", "", null].map(linkInfo), [{ text: "pull request #12", url: "https://github.com/o/r/pull/12" }, { text: "https://x.org/a", url: "https://x.org/a" }, { text: "javascript:alert(1)", url: "" }, { text: "v8", url: "" }, { text: "v8", url: "" }, null, null]);
 });
 
 test("a Run that is in the window and among the older ones is there once, as the window has it", () => {

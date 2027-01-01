@@ -1474,7 +1474,7 @@ class HomeLines(ExportCase):
             self.lines(config, [*run, *events])
             return self.d["runs"][0]["to_merge"], self.d["runs"][0]["link"], [(d["number"], d.get("left"), d["link"], d["summary"]) for d in self.d["deliverables"]]
         self.assertEqual(told(gh, opened, done), ({"number": 4, "url": url}, url, [(4, True, url, "Say hello")]))
-        self.assertEqual(told(gh, opened, merged, done)[0], None)
+        self.assertEqual(told(gh, opened, merged, done), (None, url, [(4, None, url, "Say hello")]), "SIA merged it itself")
         self.assertEqual(told(gh, opened, failed), (None, None, []))
         self.assertEqual(told(gh, opened), (None, None, []), "the Run goes on")
         self.assertEqual(told(self.on(merge_projects=False), opened, done), ({"number": 4, "url": url}, url, [(4, True, url, "Say hello")]), "wherever SIA's own Orders are")
