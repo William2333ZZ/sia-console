@@ -302,6 +302,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await folder("connectFrom");
     await stands("/Users/ann/other");
     assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`], "and nothing was asked for that the person did not send");
+    assert.equal(readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8").split("\n").filter((l) => l.includes('"repo","list"')).length, 2, "GitHub is asked each time the person says that it is there, and for a folder never");
   });
 
   await it("what a person writes as the path of a folder is never looked for on GitHub, also for a project that SIA works on", async () => {
