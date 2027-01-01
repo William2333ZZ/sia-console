@@ -100,7 +100,8 @@ change the config.
 | Question | Answer in the home |
 |---|---|
 | Where is SIA's program? | `repo` in `kernel/kernels/current.json`, else the stored Kernel's `bin/sia`, else a clone in `../sia` beside the console, which only the command line looks for. `--sia` overrules it. |
-| Where do Orders live? | `github.kind`: `local` is in the home, filed with `sia order add`. `gh` is GitHub, filed with `gh issue create` in `github.repo` with the label `project:<name>`, or in the project's own repository when it has `queue: "own"`. |
+| Where is a project's code? | `repo` in `projects.<name>`, in every home alike. `local/<name>` is a folder on this computer, and what SIA finishes comes into SIA's own copy of it. Anything else is a repository on GitHub, and it goes there as a pull request. |
+| Where do Orders live? | A project shares the queue with SIA itself, or with `queue: "own"` it has one of its own. The shared one is where `github.kind` says: `local` is in the home, and `gh` is GitHub, in `github.repo` with the label `project:<name>`. One of its own is where the project's code is: in the home, or in its repository. Where the shared one is on GitHub, a folder on this computer always has its own. In the home an Order is filed with `sia order add`, and on GitHub with `gh issue create`. |
 | What may be written to? | The projects in `projects`, and SIA itself. Nothing else. |
 | Which goal repository? | `picking.goal_repo`. Without one, the page has no goal of SIA's own. |
 | What is a project's goal, and its branch? | `goal` and `branch` in `projects.<name>`. SIA itself has neither there. |
@@ -237,7 +238,7 @@ shown as it is written. `src/model.js` reads it. The page needs only a part of i
   }],
   "older_runs": [],                     // same shape; the last 200 that ended before the window
   "orders": [{ "order": "#4", "run": "a-0315", "state": "succeeded",   // every Order that had a Run, with its newest one
-    "opened": "…", "changed": "…" }],   // these two, and the Orders without a Run, only in a home that keeps its Orders itself.
+    "opened": "…", "changed": "…" }],   // these two, and the Orders without a Run, only of those that the home keeps itself.
                                         // null: not recorded
   "deliverables": [{ "at": "…", "agency": "my-app", "kind": "merge", "number": null, "summary": "…", "run": "a-0315", "seat": 1, "link": "" }],
                                         // kind: version | pr | merge (into SIA's copy). A pull request that SIA
@@ -1015,7 +1016,8 @@ sia project onboard <folder or owner/name> [--name=N] [--check=C] [--same] --jso
   "steps": [{ "text": "…", "change": true, "undo": "…", "note": false }],     // what it changes, in SIA's words. []: something is missing
   "needs": "check",                     // check | name | same | public | commit: what SIA has to have first. "": nothing, or nobody can give it
   "says": "…",                          // SIA's sentence for that, or for why what it was given does not do, or for why it cannot be done. The server gives "" when it can
-  "command": "git …",                   // the line that makes the commit. "" for all else, and when SIA gives none
+  "command": "git …",                   // the line that makes the commit, or with `needs: ""` the one that repairs what SIA
+                                        // lacks for a repository, such as `gh auth login`. "": SIA gives none
   "holds": { "files": 34, "bytes": 123456, "more": 0,      // with "commit": what a first commit would hold,
              "out": [{ "path": ".env", "why": "secret" }] },   // and what stays out: secret | made | large | link. `more` are not named here
   "found": { "check": "npm ci && npm test", "where": "package.json" } }   // with "check", and of a project without tests: what seems to test it, and which
@@ -1066,8 +1068,8 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 
 - Each one that did not work has `error`, and `said` too when SIA said something. `unsure` is there when nobody knows whether the project
   is connected, or the folder was changed: SIA took too long, or gave no answer that can be read. The page says the same when its server does not answer.
-- `target` is a folder, or `owner/name` too in a home that has its own issues on GitHub. A folder is a whole path, or one that begins
-  with `~/`, for which the server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
+- `target` is a folder, or `owner/name` for a repository on GitHub. A folder is a whole path, or one that begins with `~/`, for which the
+  server puts in the person's own folder. The page makes `ann/shop` of `https://github.com/ann/shop.git`.
 - **What the person says is a folder is never looked for on GitHub.** With `from: "folder"` only such a path will do, so `code/staged` in the field for
   a path is refused by the page, and by the server too. A path that is written for a project that SIA works on is sent with it as well.
 - **"Connect" counts only for the steps that the page showed.** SIA is asked again right before. When it would do something else by now,
@@ -1091,7 +1093,7 @@ shows, and `ui.connect` its value. There is no flag beside it, and nothing of it
 null | {
   of: "",                                           // the project's name once SIA works on it
   target: "/home/ann/my-app",                       // what the person chose or typed: a folder, or owner/name
-  from: "",                                         // folder | github: the way that they took. "": the sheet asks for it, where there are two
+  from: "",                                         // folder | github: the way that they took. "": the sheet asks for it
   typed: {},                                        // what they wrote for each way before "Back", so that it is there again
   gave: { name: "", check: "npm test", same: false },   // what they answered so far, and what they are typing now
   keeps: false,                                     // SIA keeps the command that it has: only its folder is another one
@@ -1107,9 +1109,10 @@ null | {
 
 - Each step makes a new value, and a request remembers the one it was sent for. When another one stands there by the time the answer
   comes, the answer is dropped.
-- A home with its own issues here takes a folder. One on GitHub takes a repository too, so there `choose` asks first where the project is. The answer
-  "In a Folder on This Computer…" opens the window at once. `home.chooser` decides between that window and a field for the path. "Back" leads to that
-  question from each way, also when SIA refused what was chosen.
+- `choose` asks first where the project is. An older SIA that keeps its own issues here takes only a folder, and says so itself when it
+  gets a repository. The list of repositories is read once the person says that it is there, so for a folder nobody asks GitHub. The answer
+  "In a Folder on This Computer…" opens the window at once. `home.chooser` decides between that window and a field for the path. "Back"
+  leads to that question from each way, also when SIA refused what was chosen.
 - While the sheet says why a step failed, its status line is empty, so a screen reader hears only the alert.
 - `refuses` is `asks` once more: SIA said why what the person gave does not do (`no`), and the field has it still, until the sheet is closed.
   "Change the Command…" begins with the command that SIA has then. From the plan and from every
