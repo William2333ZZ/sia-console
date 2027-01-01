@@ -119,7 +119,7 @@ class Connector:
         if known.setup:
             return _not_ready(known.setup)
         try:
-            args = onboard(_in_full(given, self._user_home), known.home["local"])
+            args = onboard(_in_full(given, self._user_home))
         except Refused as e:
             return {"status": 400, "error": str(e)}
         printed, e = self._answer(known.sia, [*args, "--json", *(["--dry-run"] if dry else [])], SECONDS if dry else CONNECT_SECONDS)

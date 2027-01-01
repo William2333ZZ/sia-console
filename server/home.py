@@ -63,46 +63,52 @@ def _about(p):
             "saves": saves if isinstance(saves, bool) and is_here(p.get("repo")) else None}  # whether SIA saves a version of that folder before it uses it. One that was connected before SIA could do that has no word on it, and SIA does not
 
 
+def _desks(config):
+    """Where the issues of each project and of SIA itself are, as SIA decides it (its kernel/desks.py): { name: (own, here, repo) }. `own`: in a queue
+    of the project's own, which is where its code is, and else in the one that it shares with SIA. Where SIA's issues are on GitHub, a folder on this
+    computer has its own, whatever its settings say. `here`: the home keeps them itself. Else they are in the GitHub repository `repo`, which is None
+    when the settings name none."""
+    github = _object(config.get("github"))
+    local, on_github = github.get("kind") == "local", github.get("kind") == "gh"
+
+    def desk(p):
+        own = p.get("queue") == "own" or (on_github and is_here(p.get("repo")))
+        here = is_here(p.get("repo")) if own else local
+        return (own, here, None if here else _repo((p if own else github).get("repo"))) if local or on_github else (own, False, None)
+
+    return {**{name: desk(p) for name, p in _projects(config)}, "sia": desk({})}
+
+
 def _places(config):
     """The places an Order can go to, and so the whole list of what may be written to: { id, name, where, labels }. `where` is the GitHub
     repository SIA reads that project's Orders from, or None when the home keeps them itself."""
-    github = _object(config.get("github"))
-    local, on_github = github.get("kind") == "local", github.get("kind") == "gh"
-    shared = _repo(github.get("repo")) if on_github else None
-    places = []
-    for name, p in sorted(_projects(config), key=lambda x: x[0]):
-        here, own = local or (on_github and is_here(p.get("repo"))), on_github and p.get("queue") == "own"
-        where = None if here else _repo(p.get("repo")) if own else shared
-        if here or where:
-            places.append({"id": name, "name": name, "where": where, "labels": [] if here or own else [f"project:{name}"]})
-    return [*places, *([{"id": "sia", "name": "SIA itself", "where": shared, "labels": []}] if local or shared else [])]
+    desks = _desks(config)
+    return [{"id": name, "name": "SIA itself" if name == "sia" else name, "where": repo, "labels": [] if own or here or name == "sia" else [f"project:{name}"]}
+            for name, (own, here, repo) in sorted(desks.items(), key=lambda x: (x[0] == "sia", x[0])) if here or repo]
 
 
 def _queues(home, config):
-    """SIA's queues, as the Kernel keeps them (its kernel/desks.py): its own, shared by the projects, and one for each project that has its Orders
-    in a queue of its own. One that is a folder on this computer has that in each home on GitHub, whatever else its settings say. { name, projects, registered, repo, file, records, trusted }: `projects` are the ones whose issues are in it,
-    `registered` are all of the home. The issues are in the GitHub repository `repo` or, where the home keeps them itself, in `file`; when the
-    settings name neither, both are None. `records` is the folder of SIA's approvals. `trusted` are the accounts whose issues SIA takes, in
-    lower case; None: everybody's."""
+    """SIA's queues, as the Kernel keeps them: its own, shared by the projects, and one for each project that has its Orders in a queue of its own.
+    { name, projects, registered, repo, file, records, trusted }: `projects` are the ones whose issues are in it, `registered` are all of the home.
+    The issues are in the GitHub repository `repo` or, where the home keeps them itself, in `file`; when the settings name neither, both are None.
+    `records` is the folder of SIA's approvals. `trusted` are the accounts whose issues SIA takes, in lower case; None: everybody's."""
     github = _object(config.get("github"))
     state = os.path.join(home, "kernel/state")
-    projects = _projects(config)
-    registered = sorted(name for name, _ in projects)
+    projects, desks = dict(_projects(config)), _desks(config)
+    registered = sorted(projects)
     others = github["trusted_authors"] if isinstance(github.get("trusted_authors"), list) else []
 
-    def queue(name, of, at, folder, records, *, here):
-        repo = _repo(at) if on_github and not here else None
+    def queue(name, of, folder, records):
+        _, here, repo = desks[name]
         trusted = [str(a).lower() for a in [repo.split("/")[0], *others]] if repo else None
         return {"name": name, "projects": of, "registered": registered, "repo": repo, "file": os.path.join(folder, "local-queue.json") if here else None, "records": records, "trusted": trusted}
 
-    local, on_github = github.get("kind") == "local", github.get("kind") == "gh"
-    own = [(name, p) for name, p in projects if p.get("queue") == "own" or (on_github and is_here(p.get("repo")))]
-    shared = [name for name in registered if name not in {o for o, _ in own}]
+    own = [name for name in projects if desks[name][0]]
     queues = []
-    for name, p in own:
+    for name in own:
         folder = os.path.join(state, "projects", name)
-        queues.append(queue(name, [name], p.get("repo"), folder, os.path.join(folder, "queue", (_repo(p.get("repo")) or "").lower()), here=local or is_here(p.get("repo"))))
-    return [*queues, queue("sia", [*shared, "sia"], github.get("repo"), state, state, here=local)]
+        queues.append(queue(name, [name], folder, os.path.join(folder, "queue", (_repo(projects[name].get("repo")) or "").lower())))
+    return [*queues, queue("sia", [*(name for name in registered if name not in own), "sia"], state, state)]
 
 
 def read_home(folder, beside=None):

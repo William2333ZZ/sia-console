@@ -74,13 +74,14 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   /** Why SIA takes no issues for this project now. null: it takes them. */
   const closedOf = (project) => doing.closed?.find((c) => c.name === project) ?? (isConnected(project) === false ? NOT_CONNECTED : null);
   const toBring = (id) => doing.bring?.find((b) => b.name === id);
-  /** Where a change of this project goes when it is not GitHub and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
+  /** Whether this project is a folder on this computer: its settings say so. Of one that SIA has no settings of any more, the home's own issues do. */
+  const isFolderHere = (id, repo = home.about?.[id]?.repo) => id !== SIA_ITSELF && (repo ? isHere(repo) : home.local === true);
+  /** Where a change of this project goes when that is no pull request and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
    *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. `out`: those whose change is not there as SIA
    *  made it, and SIA offers it no more. null: it goes elsewhere. */
   const copyOf = (id) => {
-    const about = home.about?.[id];
-    if (id === SIA_ITSELF || !(home.local || isHere(about?.repo ?? ""))) return null;
-    const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && about && runs && isFolder(targetOf(about, true) ?? "");
+    if (!isFolderHere(id)) return null;
+    const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && runs && isFolder(home.about?.[id]?.folder ?? "");
     return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
   };
   const open = new Set(inbox.items ?? []), handedUp = list(inbox.handedUp), leftOf = (order) => order && handedUp.find((m) => m.order === order);
@@ -112,7 +113,7 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   const total = live?.run_stats?.total ?? null;
   return {
     now,
-    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver: (run) => runs.get(run)?.state !== "running", able, isConnected, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
+    projects: projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderHere, isOver: (run) => runs.get(run)?.state !== "running", able, isConnected, closedOf, testsOf: (id) => doing.tests?.find((t) => t.name === id), bringOf: (id) => copyOf(id) && toBring(id) }),
     lines: lines.all.filter((l) => ![KERNEL_LINE, NO_LINE].includes(l.id) || [...out, ...(work ?? [])].some((x) => x.line === l.id)),
     work,
     workWhole: work && (total === null ? !vm.gap : runs.size >= total),
@@ -153,9 +154,8 @@ const hereOf = ({ at, runs }, issueOf) => Object.fromEntries(Object.entries(runs
 /** SIA's own goal, with the list of what is so once it is reached. null: the version of SIA that is in use has no list that can be read. */
 const ownGoal = (goal, repo) => ({ text: orNull(goal?.text), repo, groups: goal?.groups ?? null, conditions: goal?.conditions?.map(({ by_a_run, ...c }) => ({ ...c, byRun: by_a_run })) ?? null });
 
-/** What SIA is asked with to connect a project again: its repository on GitHub, or for a folder on this computer the folder, or SIA's own name for it. In a
- *  home that keeps its own issues (`local`) each one is such a folder. */
-const targetOf = ({ folder, repo }, local) => (local || isHere(repo ?? "") ? folder ?? (isOwn(repo ?? "") ? repo : null) : repo) ?? null;
+/** What SIA is asked with to connect a project again: its repository on GitHub, or for a folder on this computer (`here`) the folder, or SIA's own name for it. */
+const targetOf = ({ folder, repo }, here) => (here ? folder ?? (isOwn(repo ?? "") ? repo : null) : repo) ?? null;
 
 /** The issues that these Runs did, each once: [{ key, title }]. Of a Run that the page has no more both are null. */
 function changesOf(runs, out, issueOf) {
@@ -163,7 +163,7 @@ function changesOf(runs, out, issueOf) {
   return issues.filter((i, k) => !i || issues.indexOf(i) === k).map((i) => ({ key: i?.key ?? null, title: i?.title ?? null }));
 }
 
-function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, able, isConnected, closedOf, testsOf, bringOf }) {
+function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderHere, isOver, able, isConnected, closedOf, testsOf, bringOf }) {
   const ids = [...new Set([...issues.projects.map((p) => p.id), ...out.map((i) => i.project)])];
   return ids.map((id) => {
     const read = issues.projects.find((p) => p.id === id);
@@ -180,7 +180,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       folderGone: look?.own && look.own.folder === (about?.folder ?? null) ? look.own.gone === true : null, // a look at the one from before says nothing
       branch: about?.branch ?? null,
       repo: read?.repo ?? null,
-      target: about ? targetOf(about, home.local) : null,
+      target: about ? targetOf(about, isFolderHere(id)) : null,
       check: about?.check ?? null,
       saves: about?.saves ?? null,
       tests: about?.check !== NO_TESTS && (tests || trying) ? { trying, passed: tests?.passed ?? null, says: tests?.says ?? "", notes: tests?.notes ?? [], at: tests?.at ?? null } : null,
@@ -189,7 +189,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isOver, a
       lines: line && isConnected(id) !== false ? [lines.forProject(id)] : [],
       autopilot: line && Boolean((line.picks && (line.kernel_approves || line.keeper_approves)) || list(line.triage_approves).includes(id)),
       autopilotWithGoal: line && list(line.triage_waits_for_goal).includes(id), // it has none yet, and with one SIA would start work there by itself
-      merges: line && (isHere(about?.repo ?? "") ? "copy" : { pr: "ask", copy: "copy" }[line.delivers] ?? "sia"), // a Line can have projects of both kinds
+      merges: line && (isFolderHere(id) ? "copy" : line.delivers === "copy" ? null : line.delivers === "pr" ? "ask" : "sia"), // a Line can have projects of both kinds, and the data can be from before this one was connected
       goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },
       worktrees: look
         ? [

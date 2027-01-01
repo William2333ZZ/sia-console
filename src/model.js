@@ -123,7 +123,7 @@ export const lineOfRun = (run, lines) => (run.picking || run.agency === "" ? nul
 /** Only http(s) is a link; anything else (javascript: too) is plain text. */
 const safeUrl = (v) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim() : "");
 
-/** How a delivery link reads: a PR address is "PR #N", a number or v-prefixed value is a version, the rest as it is. */
+/** How a delivery link reads: the address of a pull request is "pull request #N", a number or v-prefixed value is a version, the rest as it is. */
 export function linkInfo(v) {
   if (typeof v === "number" && Number.isFinite(v)) return { text: `v${v}`, url: "" };
   const s = str(v).trim();
@@ -131,7 +131,7 @@ export function linkInfo(v) {
   const url = safeUrl(s);
   if (url) {
     const pr = /\/pull\/(\d+)/.exec(url);
-    return { text: pr ? `PR #${pr[1]}` : url, url };
+    return { text: pr ? `pull request #${pr[1]}` : url, url };
   }
   return { text: /^\d+$/.test(s) ? `v${s}` : s, url: "" };
 }

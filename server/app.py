@@ -19,13 +19,13 @@ from server.desk import Desk, told
 from server.doing import Doing
 from server.exporter import Exporter
 from server.files import private_folder
-from server.github import SIGN_IN, create_issue, fetch_repositories
+from server.github import GET_GH, SIGN_IN, create_issue, fetch_repositories
 from server.home import read_home, setup_needed
 from server.inbox import OldSia, click_problem, read_inbox
 from server.issues import Issues, order_name
 from server.meters import Meters
 from server.orders import Orders
-from server.programs import Held, child_env
+from server.programs import Held, child_env, has_program
 from server.records import Records
 from server.renew import CALM, OPEN, Acts, Renewal
 from server.shape import digest_of, text
@@ -373,5 +373,8 @@ class App:
         except Exception as e:
             if getattr(e, "signed_out", False):
                 return {"status": 502, "error": "Your repositories could not be read, because this computer is not signed in to GitHub.", "command": SIGN_IN}
+            if not has_program("gh", self._env):
+                how, command = GET_GH
+                return {"status": 502, "error": f"Your repositories could not be read, because the gh program is not on this computer. {how}", "command": command}
             why = str(e) if isinstance(e, Unread) else "the answer is not what it should be"
-            return {"status": 502, "error": f"Your repositories could not be read: {why.removesuffix('.')}."}
+            return {"status": 502, "error": f"Your repositories could not be read: {why.removesuffix('.')}. You can still write owner/name."}

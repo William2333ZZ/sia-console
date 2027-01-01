@@ -1,5 +1,6 @@
 """The only place the server talks to GitHub, always through the `gh` program with a list of arguments and no shell."""
 import re
+import sys
 import time
 
 from server.programs import MB, run, why_not_started
@@ -11,6 +12,9 @@ ISSUES_PRINTED = 64 * MB  # the longest texts GitHub takes, in every issue asked
 BROKE = re.compile(r'^\w+ "https://[^"]*": ')  # the way to GitHub broke, and `gh` names the address and then why
 STUMBLED = re.compile(r"\bHTTP 50[0234]\b")  # GitHub's own servers
 SIGN_IN = "gh auth login"
+# What gives a computer the program: in words, and where one line does it, that line
+GET_GH = (("It comes from https://cli.github.com.", f"brew install gh && {SIGN_IN}") if sys.platform == "darwin" else
+          (f"Install it from https://cli.github.com, and then type `{SIGN_IN}` in a terminal.", ""))
 AGAIN = (1, 3, 6)  # the waits of SIA's Kernel, before it says that GitHub could not be read
 IN_ALL = 20  # no try begins later than so many seconds after the first, as a person can be waiting for it
 

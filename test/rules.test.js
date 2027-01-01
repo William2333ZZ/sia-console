@@ -33,26 +33,28 @@ print(json.dumps([of(*c) for c in given]))`, cases);
 });
 
 test("they agree on how a project is connected", () => {
-  const cases = [true, false].flatMap((local) => [
-    ...["/a/b", "~/a", "~", "a/b", "a/b\n", "-a/b", "", null, 5, "/a\0b", "/" + "x".repeat(TEXT_MAX), "/" + "😀".repeat(TEXT_MAX - 1), "a/b c", "https://github.com/a/b"].map((target) => [{ target }, local]),
-    ...["local/my-app", "local/", "local/My App", "local/a/b", "local/app\n", "local/-x", "Local/app"].map((target) => [{ target, check: "make test" }, local]), // SIA's own name for one of which it knows no folder
-    ...["app", "", null, "My App", "app\n", "-x"].map((name) => [{ target: local ? "/a" : "a/b", name, same: true }, local]),
-    ...["/a/b", "~/a", "code/staged", "local/my-app"].map((target) => [{ target, from: "folder" }, local]),
-    ...TEXTS.map((check) => [{ target: local ? "/a" : "a/b", check, same: "yes" }, local]),
-    [null, local], ["x", local],
-  ]).map(sent);
+  const cases = [
+    ...["/a/b", "~/a", "~", "a/b", "a/b\n", "-a/b", "", null, 5, "/a\0b", "/" + "x".repeat(TEXT_MAX), "/" + "😀".repeat(TEXT_MAX - 1), "a/b c", "https://github.com/a/b"].map((target) => ({ target })),
+    ...["local/my-app", "local/", "local/My App", "local/a/b", "local/app\n", "local/-x", "Local/app"].map((target) => ({ target, check: "make test" })), // SIA's own name for one of which it knows no folder
+    ...["app", "", null, "My App", "app\n", "-x"].flatMap((name) => ["/a", "a/b"].map((target) => ({ target, name, same: true }))),
+    ...["/a/b", "~/a", "code/staged", "local/my-app"].map((target) => ({ target, from: "folder" })),
+    ...TEXTS.flatMap((check) => ["/a", "a/b"].map((target) => ({ target, check, same: "yes" }))),
+    null, "x",
+  ].map(sent);
   const theirs = inPython(`
 from server.commands import Refused, onboard
-def of(given, local):
+def of(given):
     try:
-        return {"args": onboard(given, local)}
+        return {"args": onboard(given)}
     except Refused as e:
         return {"error": str(e)}
-print(json.dumps([of(*c) for c in given]))`, cases);
-  cases.forEach(([given, local], k) => assert.deepEqual(theirs[k], onboard(given, { local }), JSON.stringify([given, local]).slice(0, 120)));
-  const asFolder = (target) => onboard({ target, from: "folder" }, { local: false });
+print(json.dumps([of(c) for c in given]))`, cases);
+  cases.forEach((given, k) => assert.deepEqual(theirs[k], onboard(given), JSON.stringify(given).slice(0, 120)));
+  const asFolder = (target) => onboard({ target, from: "folder" });
   assert.deepEqual(asFolder("code/staged"), { error: "Write the whole path of the folder. It begins with / or with ~/." }, "what the person says is a folder is never looked for on GitHub");
-  assert.ok(asFolder("~/code/staged").args && onboard({ target: "code/staged", from: "github" }, { local: false }).args);
+  assert.deepEqual(onboard({ target: "staged" }), { error: "Write the whole path of the folder. It begins with / or with ~/. A repository on GitHub is written as owner/name." });
+  assert.deepEqual(asFolder("~/code/staged").args, ["project", "onboard", "~/code/staged"]);
+  assert.deepEqual(onboard({ target: "code/staged", from: "github" }).args, ["project", "onboard", "https://github.com/code/staged"], "and a repository for no folder that is there by chance");
 });
 
 test("they agree on where an Order may be filed, and with which words", () => {

@@ -48,7 +48,7 @@ export async function open({ sia = { items: [QUESTION] }, gh = null, waitMs, has
   if (hour) put(join(root, "state/meters.json"), { last: Math.floor(Date.now() / 10_000) - 2, steps: hour });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/usr/bin:/bin`; // the server takes it at its start
-  const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "me/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia"), ...settings }, more: { waitMs, machine } }).finally(() => (process.env.PATH = path));
+  const s = await start({ root, config: { parallel_attempts: 2, github: { kind: "local" }, projects: issues.length ? { "my-app": { repo: "local/my-app", goal: "A calendar for everybody." } } : {}, ...config }, settings: { liveJson: join(root, "live.json"), exportSeconds: 0, siaBin: join(bin, "sia"), ...settings }, more: { waitMs, machine } }).finally(() => (process.env.PATH = path));
   let up = true;
   s.stop = async () => { if (up) { up = false; await s.close(); } };
   untilItsEnd(s.stop);

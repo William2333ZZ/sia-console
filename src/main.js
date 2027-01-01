@@ -12,7 +12,7 @@ import { shell, locked, route, nameAt } from "./shell.js";
 import { moment } from "./meters.js";
 import { SIA_ITSELF } from "./projects.js";
 import * as over from "./over.js";
-import { answered, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, onGitHub, rewrite, takes, unheard, written } from "./connect.js";
+import { answered, begin, given, heard as saidOf, isBusy, isDone, isOpen, isUntested, known, next, rewrite, takes, unheard, written } from "./connect.js";
 import { NO_TESTS, onboard } from "./waiting.js";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "./tell.js";
 import { anew, draftOf, hears, nextSaid, wishOf } from "./writer.js";
@@ -706,7 +706,7 @@ const DO = {
     if (res?.ok) say(said.result.split(/\.\s/)[0]); // it works, it worked already, or its start takes longer
     draw();
   },
-  connect: () => { ui.which = ""; ui.connects.set("", next(ui.connect)); if (onGitHub(s)) readRepositories(); open("connect"); },
+  connect: () => { ui.which = ""; ui.connects.set("", next(ui.connect)); open("connect"); },
   connectRepositories: () => { ui.repositories = null; readRepositories(); drawSheet(); toStart($("sheet").querySelector("dialog")); },
   connectFolder: (e) => { // on the page of a project it opens the sheet of that one first
     const id = e.dataset.name, c = ui.connects.get(id);
@@ -714,7 +714,7 @@ const DO = {
     if (id) connectOf(id, { ...known(projectOf(id), written(c)), said: null, keeps: true });
     if (!id || s.home?.chooser) connectFolder();
   }, connectNow: () => connectNow(ui.connect), connectLook: () => connectLook(ui.connect), connectPick: (e) => connectLook(begin(e.dataset.repo, "github", ui.connect.typed)), connectOther: () => connectAt(begin("", ui.connect.from, ui.connect.typed)),
-  connectFrom: (e) => { const c = ui.connect, typed = { ...c.typed, [c.from]: c.target }, { from } = e.dataset; connectAt(begin(typed[from], from, typed)); }, connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS, wrote: ui.connect.gave.check } }),
+  connectFrom: (e) => { const c = ui.connect, typed = { ...c.typed, [c.from]: c.target }, { from } = e.dataset; if (from === "github") readRepositories(); connectAt(begin(typed[from], from, typed)); }, connectCommit: () => connectCommit(ui.connect), connectNoTests: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, check: NO_TESTS, wrote: ui.connect.gave.check } }),
   connectSame: () => connectLook({ ...ui.connect, gave: { ...ui.connect.gave, same: true } }), connectAnother: () => connectAt(answered(ui.connect, "name")), connectHasTests: () => connectAt(answered(ui.connect, "check")), connectRewrite: (e) => connectAt(rewrite(ui.connect, e.dataset.needs)),
   connectChange: (e) => {
     const id = e.dataset.name ?? ui.which, c = ui.connects.get(id), now = known(projectOf(id), written(c) || projectOf(id).check || "");
@@ -773,7 +773,7 @@ function connected(c, next) {
  * no click asked for this, so SIA changes nothing by it, and what it would change waits for "Connect".
  */
 async function connectLook(c, alone = false) {
-  const now = given(c), { error } = onboard(now, { local: !onGitHub(s) }), of = { ...c, target: now.target, at: "looks", said: null, tried: null };
+  const now = given(c), { error } = onboard(now), of = { ...c, target: now.target, at: "looks", said: null, tried: null };
   if (error) return connectAt(c, error);
   connectAt(of);
   const { said, tries, saves, error: why } = await answerTo("/api/connect/look", now);

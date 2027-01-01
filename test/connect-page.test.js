@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHROME } from "./chrome.js";
 import { chooser, tempDir } from "./start.js";
-import { at, browser, open as page, run } from "./window.js";
+import { at, browser, line, open as page, run } from "./window.js";
 
 const FOLDER = "/Users/ann/My App", ON_GITHUB = { github: { kind: "gh", repo: "ann/orders" } };
 const REPOS = { mine: [["ann/calendar", false, 3], ["ann/shop", true, 1], ["ann/site", false, 90]].map(([nameWithOwner, isPrivate, days]) => ({ nameWithOwner, isPrivate, pushedAt: new Date(Date.now() - days * 864e5).toISOString() })), repos: { "ann/orders": {} } };
@@ -28,7 +28,7 @@ async function begin({ sia = {}, ...more } = {}) {
   await p.until(`document.querySelector("dialog[data-key=connect]")`);
   return Object.assign(p, {
     projects: () => JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects ?? {},
-    looked: () => p.asked("project").filter((a) => a.startsWith("project onboard ")).map((a) => a.replace("project onboard ", "")),
+    looked: () => p.asked("project").filter((a) => a.startsWith("project onboard ")).map((a) => a.replace(/^project onboard (https:\/\/github\.com\/)?/, "")),
     tried: () => p.asked("project").filter((a) => /^project try .*--json$/.test(a)),
     notice: () => p.evaluate(`(document.querySelector("#notice")?.innerText ?? "").replace(/\\s+/g, " ").trim()`),
     /** The sheet is gone, and the page under it stands. */
@@ -88,7 +88,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("open already. It may stand behind this one.");
     chooser.does({ cancel: true });
     await wait(300);
-    assert.match(await p.says(), /Choose the folder of your project/);
+    assert.match(await p.says(), /Where is your project\?/);
     assert.deepEqual([p.looked(), chooser.calls().length, p.faults.filter((f) => !/status of 409/.test(f))], [[], 1, []]);
   });
 
@@ -100,7 +100,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.write("ann/shop");
     await p.key("Enter");
     await p.sees("Write the whole path of the folder. It begins with / or with ~/.");
-    assert.doesNotMatch(await p.says(), /owner\/name/, "a repository is no project of this home");
+    assert.doesNotMatch(await p.says(), /owner\/name/, "the person said that it is a folder");
     assert.deepEqual(p.looked(), []);
     await p.rewrite("~/My App");
     await p.key("Enter");
@@ -255,8 +255,8 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.doesNotMatch(await told(), /Nothing was changed/);
   });
 
-  await it("where SIA's own issues are on GitHub both ways lead back to the question, and a computer without a window for choosing has a field", async () => {
-    const p = await begin({ config: ON_GITHUB, gh: REPOS });
+  for (const [where, config] of [["on GitHub", ON_GITHUB], ["on this computer", {}]]) await it(`where SIA's own issues are ${where} both ways lead back to the question, and a computer without a window for choosing has a field`, async () => {
+    const p = await begin({ config, gh: REPOS });
     await p.onGitHub();
     await p.write("ann/ca");
     await p.gone("ann/shop");
@@ -302,6 +302,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await folder("connectFrom");
     await stands("/Users/ann/other");
     assert.deepEqual(p.looked(), [`${FOLDER} --json --dry-run`], "and nothing was asked for that the person did not send");
+    assert.equal(readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8").split("\n").filter((l) => l.includes('"repo","list"')).length, 2, "GitHub is asked each time the person says that it is there, and for a folder never");
   });
 
   await it("what a person writes as the path of a folder is never looked for on GitHub, also for a project that SIA works on", async () => {
@@ -401,7 +402,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.choose("/p/first");
     await p.sees("SIA looks at your project…");
     await p.click("[data-do=connectOther]");
-    await p.sees("Choose the folder of your project");
+    await p.sees("Where is your project?");
     await wait(1800);
     assert.doesNotMatch(await p.says(), /first|check command/);
     p.does({ onboard: { why: "/p/second has no commit yet" } });
@@ -480,6 +481,16 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual(Object.keys(p.projects()), ["my-app", "app-2"]);
   });
 
+  await it("the project that has the name is one click away, and there it can be taken off SIA", async () => {
+    const p = await begin({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "me/my-app", check: ["make"] } } } });
+    await p.choose();
+    await p.sees("already registered for me/my-app");
+    await p.click("text=Open my-app");
+    await at(p, "#/p/my-app");
+    await p.sees("Take It Off SIA…");
+    assert.equal(await p.evaluate(`document.querySelectorAll("dialog").length`), 0);
+  });
+
   await it("where SIA cannot tell whether it is the same project, the person says it: the same one, or another with a name of its own", async () => {
     const p = await begin({ sia: { onboard: { parted: true } } }), upTo = async () => { await p.choose(); await p.command("make"); await p.key("Enter"); await p.sees("history parted from this folder's"); };
     await upTo();
@@ -510,7 +521,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.command("npm test");
     await p.key("Enter");
     await p.sees("Everyone Can Read This Repository");
-    assert.match(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), /^\S+ --home \S+ project onboard ann\/shop '--check=npm test' --public$/);
+    assert.match(await p.evaluate(`document.querySelector("dialog .typed code").innerText`), /^\S+ --home \S+ project onboard https:\/\/github\.com\/ann\/shop '--check=npm test' --public$/);
     assert.equal(await p.evaluate(`document.querySelectorAll("dialog [data-do=connectNow]").length`), 0);
     await p.click("[data-do=connectOther]");
     await p.click("[data-repo='ann/calendar']");
@@ -565,7 +576,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("Escape");
     await p.until(`!document.querySelector("dialog")`);
     await p.click(".invite [data-do=connect]");
-    await p.sees("Choose the folder of your project");
+    await p.sees("Where is your project?");
   });
 
   await it("a project that SIA works on already: nothing to connect, and one button opens it", async () => {
@@ -899,7 +910,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.shut();
     await p.evaluate(`location.hash = "#/projects"`);
     await p.click("main .acts [data-do=connect]");
-    await p.sees("Choose the folder of your project");
+    await p.sees("Where is your project?");
     assert.doesNotMatch(await p.says(), /The disk was not there/);
     assert.deepEqual(p.faults, []);
   });
@@ -962,6 +973,58 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.until(`!document.querySelector("dialog")`);
     await at(p, "#/p/shop");
     assert.deepEqual(p.faults, []);
+  });
+
+  await it("a repository on GitHub becomes a project of a home that keeps its own issues: what is asked for stays here, and what SIA made is a pull request there", async () => {
+    const pull = "https://github.com/ann/shop/pull/12", p = await begin({ gh: { ...REPOS, repos: { "ann/shop": { pulls: { 12: { state: "OPEN", mergedAt: null, closedAt: null } } } } }, lines: [line("default", ["shop"], { delivers: "pr" })] });
+    await p.sees("Where is your project?");
+    await p.onGitHub();
+    await p.click("[data-repo='ann/shop']");
+    await p.command("npm test");
+    await p.key("Enter");
+    await p.sees("What SIA Will Do");
+    assert.match(await p.evaluate(`document.querySelector("dialog").textContent`), /Its Orders are kept on this computer\. Only its branches and pull requests go to GitHub/);
+    assert.deepEqual(p.projects(), {}, "nothing changes before the click");
+    await p.click("[data-do=connectNow]");
+    await p.sees("shop is connected, and its tests pass.");
+    assert.deepEqual(p.projects(), { shop: { repo: "ann/shop", branch: "main", check: ["npm", "test"] } });
+    await p.click("[data-do=connectAsk]");
+    await p.until(`document.querySelector("[data-in=askProject]")?.value === "shop" && document.activeElement.id === "asktext"`);
+    await p.type("A calendar starts on Monday");
+    await p.sees("What SIA Gets");
+    assert.doesNotMatch(await p.evaluate(`document.querySelector("dialog").textContent`), /on GitHub|into your folder/, "the issue stays here, and nothing comes into a folder");
+    await p.click("[data-do=askSend]");
+    await p.ran("approve 7");
+    assert.match(p.asked("order").find((a) => a.startsWith("order add")), /^order add --project=shop --title=A calendar starts on Monday /);
+    const list = join(p.records, "local-queue.json"), queue = JSON.parse(readFileSync(list, "utf8"));
+    queue.issues[7].state = "closed";
+    writeFileSync(list, JSON.stringify(queue));
+    p.tell.runs([run(1, 7, "succeeded", { agency: "shop", to_merge: { number: 12, url: pull }, link: pull })]);
+    await p.evaluate(`location.hash = "#/i/#7"`);
+    await p.sees("SIA left pull request #12 to you to merge.");
+    assert.deepEqual(await p.evaluate(`[...new Set([...document.querySelectorAll("main [data-url], main a[href^='https:']")].map((e) => e.dataset.url ?? e.href))]`), [pull]);
+    for (const hash of ["#/i/#7", "#/p/shop", "#/"]) {
+      await p.evaluate(`location.hash = ${JSON.stringify(hash)}`);
+      await wait(200);
+      assert.doesNotMatch((await p.says()).replace(/\s+/g, " "), /Bring (It|Them|All)|your folder|own copy, and you/i, hash);
+    }
+    const github = readFileSync(join(p.bin, "gh-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.slice(0, 2).join(" "));
+    assert.deepEqual([github.filter((a) => /issue/.test(a)), p.faults], [[], []], "no issue of it is on GitHub");
+  });
+
+  await it("where this computer is not signed in to GitHub, SIA's line that repairs it stands there once, and the same button goes on after it", async () => {
+    const signedOut = { ...REPOS, mineError: "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable." };
+    const p = await begin({ gh: signedOut, sia: { onboard: { answers: [{ says: "SIA reaches ann/shop with the program gh, and it is not logged in to GitHub.", command: "gh auth login" }, 2] } } }), lines = () => p.evaluate(`[...document.querySelectorAll("dialog .typed code")].map((e) => e.innerText)`);
+    await p.onGitHub();
+    await p.sees("this computer is not signed in to GitHub");
+    assert.deepEqual(await lines(), ["gh auth login"]);
+    await p.write("ann/shop");
+    await p.key("Enter");
+    await p.sees("SIA reaches ann/shop with the program gh, and it is not logged in to GitHub.");
+    assert.deepEqual([await lines(), await p.field()], [["gh auth login"], "ann/shop"]);
+    p.does({});
+    await p.click("dialog [data-do=connectLook]");
+    await p.sees("Does your project have tests?");
   });
 
   await it("who was not signed in to GitHub signs in, and Try Again lists the repositories in the same sheet", async () => {

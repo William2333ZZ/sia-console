@@ -166,6 +166,9 @@ function resultOf(run, notes) {
   return { ...said, says: said.says ?? (run.noDelivery ? orNull(run.result) : null), notice: null, look: null, link: run.link };
 }
 
+/** Where the change of this Run went: `copy`, or null, as of one that is a pull request. That holds also once its project is off SIA, or a folder has its name. */
+const copyFor = (run, copy) => (run?.toMerge || /\/pull\/\d/.test(run?.link?.url ?? "") ? null : copy);
+
 const lastWords = (run, copy) => (run.state !== "succeeded" ? run.result || run.stateLabel : run.noDelivery ? NO_DELIVERY[run.noDelivery].run : run.toMerge ? `Left ${run.toMerge.name} to you to merge.` : copy ? "Put the change into its own copy of the project." : "Delivered.");
 
 /** What is recorded of it, in the order it happened. `who` is null for what happened at a station, and where nobody wrote down who it was. */
@@ -180,7 +183,7 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
       const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
       add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
-    if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copy), "state");
+    if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copyFor(r, copy)), "state");
     if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
   }
   if (need?.item || need?.starts) add(need.asked, "sia", need.text, "question");
@@ -219,7 +222,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const over = toMs(run?.toMerge?.at), doneAt = state === "done" ? over ?? run?.endMs ?? toMs(issue.closed) : null;
   const since = { suggested: toMs(issue.held) ?? toMs(issue.opened), queued: failedOnce?.endMs ?? toMs(issue.approved), working: run?.startMs, needs: asked ?? toMs(wait?.start) ?? run?.endMs ?? toMs(run?.visits.at(-1)?.end), done: doneAt, dropped: over ?? toMs(issue.closed) }[state];
 
-  const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, leftOut = copy?.out.includes(changedBy) ?? false;
+  const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, its = copyFor(run, copy), leftOut = its?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
@@ -258,7 +261,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     ...filesOf(issue, run, look),
     changedBy,
     // The records have the whole second in which a Run ended. What SIA said before that second was over says nothing of its change.
-    inFolder: !copy?.left || !changedBy || leftOut ? null : copy.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= copy.heard || null,
+    inFolder: !its?.left || !changedBy || leftOut ? null : its.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= its.heard || null,
     leftOut,
     nothing,
     untested: Boolean(run?.untested),

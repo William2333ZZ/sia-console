@@ -89,6 +89,16 @@ test("a home on GitHub: an Order goes to the repository SIA reads, with the proj
   assert.deepEqual(ghCalls().filter((a) => a[1] === "create"), [["issue", "create", "--repo=me/orders", "--title=t", "--body=b", "--label=project:my-app"]]);
 });
 
+test("where the home keeps its own issues, an Order for a repository on GitHub stays here, and goes to GitHub only when its project has a queue of its own", async () => {
+  fresh();
+  const s = await boot({ github: { kind: "local" }, projects: { app: { repo: "me/app" }, site: { repo: "me/site", queue: "own" } } });
+  assert.deepEqual((await desk(s)).projects.map((p) => [p.id, p.place.where]), [["app", null], ["site", "me/site"], ["sia", null]]);
+  const file = async (repo, where) => (await post(s.port, "/api/waiting/order", { repo, where, title: "t", body: "b" })).status;
+  assert.deepEqual([await file("app", null), siaOrders().map((o) => o.project), ghCalls().filter((a) => a[1] === "create")], [200, ["app"], []]);
+  assert.deepEqual([await file("site", "me/site"), siaOrders().length, ghCalls().filter((a) => a[1] === "create")], [200, 1, [["issue", "create", "--repo=me/site", "--title=t", "--body=b"]]]);
+  assert.deepEqual([await file("app", "me/app"), await file("site", null)], [409, 409], "never elsewhere than the form said");
+});
+
 test("an Order goes only where the form said: when the home sends it elsewhere by now, nothing is filed", async () => {
   fresh();
   const s = await boot(GITHUB);
@@ -138,6 +148,10 @@ test("a machine without gh: the page is told so in plain words", async () => {
   assert.match(said, /issues of SIA itself and my-app could not be read: the gh program is not on this computer|issues of my-app and SIA itself could not be read: the gh program is not on this computer/);
   const order = await post(bare.port, "/api/waiting/order", { repo: "my-app", where: "me/orders", title: "t", body: "b" });
   assert.deepEqual([order.status, order.json().error], [502, "the gh program is not on this computer"]);
+  const { status, error, command } = (await post(bare.port, "/api/connect/repositories", {})).json(), onMac = process.platform === "darwin";
+  assert.equal(status ?? 502, 502);
+  assert.match(error, onMac ? /the gh program is not on this computer\. It comes from https:\/\/cli\.github\.com\.$/ : /Install it from https:\/\/cli\.github\.com, and then type `gh auth login` in a terminal\.$/);
+  assert.equal(command, onMac ? "brew install gh && gh auth login" : "");
 });
 
 test("the data of a home named at the start is that home's own", async () => {

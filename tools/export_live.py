@@ -149,24 +149,26 @@ def is_local(cfg):
 
 
 def is_here(cfg, repo):
-    """The project with this `repo` is a folder on this computer: its Orders are in the home, and SIA merges into its own copy of it."""
-    return is_local(cfg) or str(repo or "").lower().startswith("local/")
+    """The project with this `repo` is a folder on this computer: SIA merges into its own copy of it, and no pull request goes to GitHub. Where no
+    repo is named, as for a project that was taken off SIA, it is as the home's own Orders are."""
+    return str(repo).lower().startswith("local/") if repo else is_local(cfg)
 
 
-def ticket_url(cfg, agency, item):
-    """Order link: the repo the Agency's Orders are in, or None when the config names none or keeps Orders in the home.
-    A project's Orders are in its own repo only with queue "own"; else they share github.repo.
+def ticket_url(cfg, agency, order):
+    """Order link: the repo the Order is in, or None when the config names none or keeps Orders in the home.
+    "shop#4" is in the own repo of the project shop, and "#4" in the queue that SIA has for all of them: github.repo.
     SIA's own: projects.sia.repo first, then --sia-repo (cfg["_sia_repo"]), then top-level sia_repo, then github.repo."""
     proj = (cfg.get("projects") or {}).get(agency)
     proj = proj if isinstance(proj, dict) else {}
-    if item is None or is_here(cfg, proj.get("repo")):
+    own, number = agency != "sia" and order.startswith(f"{agency}#"), re.search(r"\d+$", order)
+    if number is None or is_here(cfg, proj.get("repo")) or (is_local(cfg) and not own):
         return None
     shared = (cfg.get("github") or {}).get("repo")
     if agency == "sia":
         repo = proj.get("repo") or cfg.get("_sia_repo") or cfg.get("sia_repo") or shared
     else:
-        repo = (proj.get("repo") and proj.get("queue") != "own" and shared) or proj.get("repo")
-    return f"https://github.com/{repo}/issues/{item}" if repo else None
+        repo = (proj.get("repo") and not own and shared) or proj.get("repo")
+    return f"https://github.com/{repo}/issues/{number.group()}" if repo else None
 
 
 def open_orders(home: Path, cfg, warnings):
@@ -272,8 +274,8 @@ def pr_agency(e, r, projects):
     return projects[0] if len(projects) == 1 else ""
 
 
-def left_pull(e, r):
-    """A pull request as the page shows one that SIA leaves to a person: its number and, when the Run's record names a GitHub repository, its address."""
+def pull_of(e, r):
+    """The pull request of a Run as the page shows it: its number and, when the Run's record names a GitHub repository, its address."""
     number = e["pr"] if isinstance(e.get("pr"), int) else None
     known = number is not None and re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"])
     return {"number": number, "url": f"https://github.com/{r['repo']}/pull/{number}" if known else ""}
@@ -524,9 +526,10 @@ def line_list(home: Path, cfg, runs, lines, warnings, hide):
     hand_backs = number_in(kernel / f"kernels/{store}/kernel/landing.py", "MAX_HAND_BACKS")
     out = []
     for (name, copy, own), agencies in wanted.items():
-        here = [a for a in agencies if isinstance(projects.get(a), dict) and is_here(cfg, projects[a].get("repo"))]
-        entry = {"name": name, "copy": copy, "agencies": agencies, "copies": 0 < len(here) < len(agencies),
-                 "delivers": "version" if own else "copy" if is_local(cfg) or (here and here == agencies) else "pr" if cfg.get("merge_projects") is False else "merge",
+        whose = agencies or (list(projects) if is_local(cfg) else [])  # one that no project is on any more: it was of one of these
+        here = [a for a in whose if isinstance(projects.get(a), dict) and is_here(cfg, projects[a].get("repo"))]
+        entry = {"name": name, "copy": copy, "agencies": agencies, "copies": 0 < len(here) < len(whose),
+                 "delivers": "version" if own else "copy" if here == whose and (whose or is_local(cfg)) else "pr" if cfg.get("merge_projects") is False else "merge",
                  "picks": own and picks, **approvals(cfg, own, agencies, projects)}
         try:
             if name == "default":
@@ -598,9 +601,8 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
         else:
             word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
             result = short(word + (f": {r['last']}" if r["last"] else ""), 240)
-        order = re.search(r"\d+$", r["order"])
         return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "order": r["order"],
-                "ref": ticket_url(cfg, r["agency"] or "sia", order and order.group()),  # an Order without a project's name is in SIA's queue
+                "ref": ticket_url(cfg, r["agency"] or "sia", r["order"]),
                 "title": short(r["title"], TITLE_MAX), "agency": r["agency"], "seat": r["seat"], "state": state,
                 "kernel_waiting": r["kernel_waiting"] if state == "waiting" else None,
                 "carries_on": r["carries_on"] if state == "stopped" else None,
@@ -951,12 +953,12 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "project_pr_opened":
             begin(a, "land", t)
             open_seg[a]["done"] = True
-            run(a)["left"] = None if is_here(cfg, run(a)["repo"]) else left_pull(e, run(a))  # unless SIA merges it next
+            run(a)["left"] = None if is_here(cfg, run(a)["repo"]) else pull_of(e, run(a))  # unless SIA merges it next
         elif k == "project_pr_merged":
             r = run(a)
             local = is_here(cfg, r["repo"])
             r["left"] = None
-            r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url")
+            r["pr_url"] = e.get("pr_url") or e.get("url") or e.get("html_url") or r.get("pr_url") or pull_of(e, r)["url"] or None
             link = str(first_of(e, "pr_url", "url", "link") or "")
             number = first_of(e, "pr", "pr_number", "number")
             if number is None:
@@ -974,7 +976,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
             agency = pr_agency(e, r, projects)
             deliverables.append({"at": t, "agency": agency, "kind": "merge" if local else "pr", "number": number,
                                  "summary": short(first_of(e, "title", "pr_title") or r["title"], TITLE_MAX),
-                                 "run": a, "seat": r["seat"], "link": link})
+                                 "run": a, "seat": r["seat"], "link": link or r["pr_url"] or ""})
             merged = "Merged" if local else f"Merged PR #{number}" if number is not None else "Merged PR"
             feed.append({"at": t, "seat": r["seat"], "kind": "deliver", "text": f"{agency}: {merged}" if agency else merged})
         elif k == "attempt_ended":

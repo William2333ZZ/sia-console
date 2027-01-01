@@ -173,27 +173,35 @@ class LocalHome(ExportCase):
         self.assertEqual([(s["name"], s["harness"]) for s in self.d["seats"]], [("Seat 1 · OpenCode", "opencode")])
 
 
-class FolderInAHomeOnGitHub(ExportCase):
-    """A home whose own Orders are on GitHub, with one project that is a folder on this computer and one that is a repository."""
+class FolderAndRepository(ExportCase):
+    """A home with one project that is a folder on this computer and one that is a repository on GitHub."""
 
-    def test_what_becomes_of_a_run_is_what_its_own_project_says(self):
-        def its(n, project, repo, order, pr):
-            e = {"attempt": f"a-000{n}", "project": project}
-            return [{**e, "time": T(12, 5), "event": "order_opened", "attempt": None, "ref": order},
-                    {**e, "time": T(12, 10), "event": "attempt_started", "request": f"{order} Add a flag", "ref": order},
-                    {**e, "time": T(12, 10), "event": "project_started", "repo": repo},
-                    {**e, "time": T(12, 20), "event": "project_pr_opened", "pr": pr},
-                    {**e, "time": T(12, 21), "event": "project_pr_merged", "pr": pr},
-                    {**e, "time": T(12, 22), "event": "attempt_ended", "status": "succeeded", "reason": LOCAL_REASON}]
+    def its(self, n, project, repo, order, pr):
+        e = {"attempt": f"a-000{n}", "project": project}
+        filed = {"ref": order} if order[0] != "#" else {"issue": int(order[1:])}
+        return [{**e, "time": T(12, 5), "event": "order_opened", "attempt": None, **filed},
+                {**e, "time": T(12, 10), "event": "attempt_started", "request": f"{order} Add a flag", "ref": order},
+                {**e, "time": T(12, 10), "event": "project_started", "repo": repo},
+                {**e, "time": T(12, 20), "event": "project_pr_opened", "pr": pr},
+                {**e, "time": T(12, 21), "event": "project_pr_merged", "pr": pr},
+                {**e, "time": T(12, 22), "event": "attempt_ended", "status": "succeeded", "reason": LOCAL_REASON}]
+
+    def test_what_becomes_of_a_run_is_what_its_own_project_says_wherever_sias_own_orders_are(self):
         projects = {"shop": {"repo": "local/shop", "queue": "own"}, "site": {"repo": "ann/site", "queue": "own"}}
-        d = self.build(config={"github": {"kind": "gh", "repo": "ann/orders"}, "projects": projects}, events=[*its(1, "shop", "local/shop", "shop#1", 1001), *its(2, "site", "ann/site", "site#7", 12)])
-        self.assertEqual({x["agency"]: (x["kind"], x["number"]) for x in d["deliverables"]}, {"shop": ("merge", None), "site": ("pr", 12)})
-        shop, site = d["runs"]
-        self.assertEqual((shop["ref"], shop["link"], shop["result"]), (None, None, LOCAL_REASON), "no address on GitHub, which it never saw")
-        self.assertEqual(site["ref"], "https://github.com/ann/site/issues/7")
-        self.assertEqual(d["orders"], [{"order": "shop#1", "run": "a-0001", "state": "succeeded", "opened": T(12, 5), "changed": T(12, 22)},
-                                       {"order": "site#7", "run": "a-0002", "state": "succeeded"}], "nobody else knows when the first was filed")
-        self.assertEqual([(x["agencies"], x["delivers"], x["copies"]) for x in d["lines"]], [(["shop", "site"], "merge", True)])
+        for github in ({"kind": "gh", "repo": "ann/orders"}, {"kind": "local"}):
+            d = self.build(config={"github": github, "projects": projects}, events=[*self.its(1, "shop", "local/shop", "shop#1", 1001), *self.its(2, "site", "ann/site", "site#7", 12)])
+            self.assertEqual({x["agency"]: (x["kind"], x["number"]) for x in d["deliverables"]}, {"shop": ("merge", None), "site": ("pr", 12)})
+            shop, site = d["runs"]
+            self.assertEqual((shop["ref"], shop["link"], shop["result"]), (None, None, LOCAL_REASON), "no address on GitHub, which it never saw")
+            self.assertEqual(site["ref"], "https://github.com/ann/site/issues/7")
+            self.assertEqual(d["orders"], [{"order": "shop#1", "run": "a-0001", "state": "succeeded", "opened": T(12, 5), "changed": T(12, 22)},
+                                           {"order": "site#7", "run": "a-0002", "state": "succeeded"}], "nobody else knows when the first was filed")
+            self.assertEqual([(x["agencies"], x["delivers"], x["copies"]) for x in d["lines"]], [(["shop", "site"], "merge", True)])
+
+    def test_a_repository_whose_orders_the_home_keeps_has_pull_requests_on_github_and_orders_here(self):
+        d = self.build(config={"github": {"kind": "local"}, "projects": {"site": {"repo": "ann/site"}}}, events=self.its(1, "site", "ann/site", "#4", 12))
+        self.assertEqual(([(x["kind"], x["number"]) for x in d["deliverables"]], d["runs"][0]["ref"]), ([("pr", 12)], None))
+        self.assertEqual(d["orders"], [{"order": "#4", "run": "a-0001", "state": "succeeded", "opened": T(12, 5), "changed": T(12, 22)}])
 
 
 class OrderRecords(ExportCase):
@@ -307,10 +315,20 @@ class OrderLinks(ExportCase):
     def test_a_project_on_the_shared_queue_links_to_the_repo_its_orders_are_in(self):
         cfg = {"github": {"kind": "gh", "repo": "me/orders"},
                "projects": {"console": {"repo": "me/console"}, "own": {"repo": "me/own", "queue": "own"}}}
-        self.assertEqual(export_live.ticket_url(cfg, "console", 9), "https://github.com/me/orders/issues/9")
-        self.assertEqual(export_live.ticket_url(cfg, "own", 9), "https://github.com/me/own/issues/9")
-        self.assertEqual(export_live.ticket_url(cfg, "sia", 9), "https://github.com/me/orders/issues/9")
-        self.assertEqual(export_live.ticket_url({**cfg, "_sia_repo": "me/sia"}, "sia", 9), "https://github.com/me/sia/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "console", "#9"), "https://github.com/me/orders/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "own", "own#9"), "https://github.com/me/own/issues/9")
+        self.assertEqual(export_live.ticket_url(cfg, "own", "#9"), "https://github.com/me/orders/issues/9", "it was filed before the project had a queue of its own")
+        self.assertEqual(export_live.ticket_url(cfg, "console", "console#9"), "https://github.com/me/console/issues/9", "and this one while it had one")
+        self.assertEqual(export_live.ticket_url(cfg, "sia", "#9"), "https://github.com/me/orders/issues/9")
+        self.assertEqual(export_live.ticket_url({**cfg, "_sia_repo": "me/sia"}, "sia", "#9"), "https://github.com/me/sia/issues/9")
+        self.assertIsNone(export_live.ticket_url(cfg, "console", ""), "a Run that is of no Order")
+
+    def test_where_the_home_keeps_its_own_orders_only_one_in_a_queue_of_its_own_on_github_has_a_link(self):
+        cfg = {"github": {"kind": "local"}, "_sia_repo": "me/sia",
+               "projects": {"app": {"repo": "me/app"}, "own": {"repo": "me/own", "queue": "own"}, "shop": {"repo": "local/shop"}, "shop-own": {"repo": "local/shop-own", "queue": "own"}, "sia": {"repo": "me/sia", "queue": "own"}}}
+        self.assertIsNone(export_live.ticket_url(cfg, "own", "#9"), "it was filed before the project had a queue of its own")
+        self.assertEqual({name: export_live.ticket_url(cfg, name, f"{name}#9" if "own" in name else "#9") for name in ("app", "own", "shop", "shop-own", "sia", "gone")},
+                         {"app": None, "own": "https://github.com/me/own/issues/9", "shop": None, "shop-own": None, "sia": None, "gone": None})
 
 
 class Lines(ExportCase):
@@ -1324,6 +1342,15 @@ class HomeLines(ExportCase):
         self.assertEqual(self.lines(self.on(merge_projects=False, **gh))[0]["delivers"], "pr")
         self.assertEqual(self.lines(self.on(merge_projects=False))[0]["delivers"], "copy", "a home without GitHub always merges into its copy")
         self.assertEqual(self.lines(self.on(**{**gh, "projects": self.on()["projects"]}))[0]["delivers"], "copy", "and so does each home for a folder on this computer")
+        app, here = gh["projects"], self.on()["projects"]
+        for merges, delivers in ((False, "pr"), (True, "merge")):
+            for projects, copies in ((app, False), ({**app, "shop": here["my-app"]}, True)):
+                [line] = self.lines(self.on(merge_projects=merges, projects=projects))
+                self.assertEqual((line["delivers"], line["copies"]), (delivers, copies), "a home that keeps its own Orders has pull requests too, for a project on GitHub")
+        old = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}, {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "repo": "me/my-app", "line": {"name": "page-port", "number": 1}}]
+        for projects, delivers, copies in ((app, "pr", False), (here, "copy", False), ({**app, "shop": here["my-app"]}, "pr", True), ({}, "copy", False)):
+            before = self.lines(self.on(merge_projects=False, projects=projects), old, self.port(**{"lines/page-port/1/line/definition.json": PORT}))[-1]
+            self.assertEqual((before["name"], before["agencies"], before["delivers"], before["copies"]), ("page-port", [], delivers, copies), "a Line that no project is on any more")
 
     def test_sias_own_line_is_there_when_it_works_on_itself(self):
         start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
@@ -1451,10 +1478,13 @@ class HomeLines(ExportCase):
             self.lines(config, [*run, *events])
             return self.d["runs"][0]["to_merge"], self.d["runs"][0]["link"], [(d["number"], d.get("left"), d["link"], d["summary"]) for d in self.d["deliverables"]]
         self.assertEqual(told(gh, opened, done), ({"number": 4, "url": url}, url, [(4, True, url, "Say hello")]))
-        self.assertEqual(told(gh, opened, merged, done)[0], None)
+        self.assertEqual(told(gh, opened, merged, done), (None, url, [(4, None, url, "Say hello")]), "SIA merged it itself")
         self.assertEqual(told(gh, opened, failed), (None, None, []))
         self.assertEqual(told(gh, opened), (None, None, []), "the Run goes on")
-        self.assertEqual(told(self.on(), opened, done)[0], None, "a home without GitHub has no pull requests")
+        self.assertEqual(told(self.on(merge_projects=False), opened, done), ({"number": 4, "url": url}, url, [(4, True, url, "Say hello")]), "wherever SIA's own Orders are")
+        for repo in ("local/my-app", ""):
+            run[1]["repo"] = repo
+            self.assertEqual(told(self.on(), opened, done)[0], None, "a folder on this computer has no pull requests")
         run[1]["repo"] = "javascript:x"
         self.assertEqual(told(gh, opened, done)[0], {"number": 4, "url": ""})
 

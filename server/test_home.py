@@ -48,10 +48,22 @@ class Home(InFolder):
             {**both, "name": "own", "projects": ["own"], "repo": "Me/Own", "file": None, "records": own_records, "trusted": ["me", "jane"]},
             {**both, "name": "sia", "projects": ["shared", "sia"], "repo": "Acme/Orders", "file": None, "records": records, "trusted": ["acme", "jane"]},
         ])
-        self.assertEqual(queues({"kind": "local"}), [
-            {**both, "name": "own", "projects": ["own"], "repo": None, "file": "projects/own/local-queue.json", "records": own_records, "trusted": None},
+        self.assertEqual(queues({"kind": "local", "trusted_authors": ["Jane"]}), [
+            {**both, "name": "own", "projects": ["own"], "repo": "Me/Own", "file": None, "records": own_records, "trusted": ["me", "jane"]},
             {**both, "name": "sia", "projects": ["shared", "sia"], "repo": None, "file": "local-queue.json", "records": records, "trusted": None},
         ])
+        for github in ({}, {"kind": "fake", "repo": "a/b"}):
+            self.assertEqual([(q["name"], q["repo"], q["file"]) for q in queues(github)], [("own", None, None), ("sia", None, None)], "where they are is not known")
+
+    def test_of_a_home_from_sia_start_a_project_keeps_its_orders_there_wherever_its_code_is_and_with_a_queue_of_its_own_where_that_is(self):
+        folder = self.home_with({"github": {"kind": "local"}, "projects": {
+            "app": {"repo": "ann/app"}, "app-own": {"repo": "ann/app-own", "queue": "own"}, "shop": {"repo": "local/shop"}, "shop-own": {"repo": "local/shop-own", "queue": "own"}}})
+        h, state = read_home(folder), join(folder, "kernel/state")
+        self.assertEqual([(p["id"], p["where"], p["labels"]) for p in h["places"]],
+                         [("app", None, []), ("app-own", "ann/app-own", []), ("shop", None, []), ("shop-own", None, []), ("sia", None, [])])
+        self.assertEqual([(q["name"], q["projects"], q["repo"], q["file"]) for q in h["queues"]], [
+            ("app-own", ["app-own"], "ann/app-own", None), ("shop-own", ["shop-own"], None, f"{state}/projects/shop-own/local-queue.json"),
+            ("sia", ["app", "shop", "sia"], None, f"{state}/local-queue.json")])
 
     def test_a_project_that_is_a_folder_keeps_its_orders_in_the_home_also_where_sias_own_are_on_github(self):
         folder = self.home_with({"github": {"kind": "gh", "repo": "ann/orders", "trusted_authors": ["Jane"]}, "projects": {"shop": {"repo": "local/shop", "folder": "/home/ann/shop"}, "site": {"repo": "ann/site"}}})
