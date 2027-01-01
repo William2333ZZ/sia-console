@@ -322,7 +322,7 @@ class OrderLinks(ExportCase):
 
     def test_where_the_home_keeps_its_own_orders_only_one_in_a_queue_of_its_own_on_github_has_a_link(self):
         cfg = {"github": {"kind": "local"}, "_sia_repo": "me/sia",
-               "projects": {"app": {"repo": "me/app"}, "own": {"repo": "me/own", "queue": "own"}, "shop": {"repo": "local/shop"}, "shop-own": {"repo": "local/shop-own", "queue": "own"}}}
+               "projects": {"app": {"repo": "me/app"}, "own": {"repo": "me/own", "queue": "own"}, "shop": {"repo": "local/shop"}, "shop-own": {"repo": "local/shop-own", "queue": "own"}, "sia": {"repo": "me/sia", "queue": "own"}}}
         self.assertEqual({name: export_live.ticket_url(cfg, name, 9) for name in ("app", "own", "shop", "shop-own", "sia", "gone")},
                          {"app": None, "own": "https://github.com/me/own/issues/9", "shop": None, "shop-own": None, "sia": None, "gone": None})
 
@@ -1344,9 +1344,9 @@ class HomeLines(ExportCase):
                 [line] = self.lines(self.on(merge_projects=merges, projects=projects))
                 self.assertEqual((line["delivers"], line["copies"]), (delivers, copies), "a home that keeps its own Orders has pull requests too, for a project on GitHub")
         old = [{"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}, {"time": T(12, 10), "event": "project_started", "attempt": "a-0001", "project": "my-app", "repo": "me/my-app", "line": {"name": "page-port", "number": 1}}]
-        for projects, delivers in ((app, "pr"), (here, "copy")):
+        for projects, delivers, copies in ((app, "pr", False), (here, "copy", False), ({**app, "shop": here["my-app"]}, "pr", True), ({}, "copy", False)):
             before = self.lines(self.on(merge_projects=False, projects=projects), old, self.port(**{"lines/page-port/1/line/definition.json": PORT}))[-1]
-            self.assertEqual((before["name"], before["agencies"], before["delivers"]), ("page-port", [], delivers), "a Line that no project is on any more")
+            self.assertEqual((before["name"], before["agencies"], before["delivers"], before["copies"]), ("page-port", [], delivers, copies), "a Line that no project is on any more")
 
     def test_sias_own_line_is_there_when_it_works_on_itself(self):
         start = {"time": T(12, 10), "event": "attempt_started", "attempt": "a-0001", "request": "#5 x"}
