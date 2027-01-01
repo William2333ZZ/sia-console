@@ -149,8 +149,9 @@ def is_local(cfg):
 
 
 def is_here(cfg, repo):
-    """The project with this `repo` is a folder on this computer: its Orders are in the home, and SIA merges into its own copy of it."""
-    return is_local(cfg) or str(repo or "").lower().startswith("local/")
+    """The project with this `repo` is a folder on this computer: SIA merges into its own copy of it, and no pull request goes to GitHub. Where no
+    repo is named, as for a project that was taken off SIA, it is as the home's own Orders are."""
+    return str(repo).lower().startswith("local/") if repo else is_local(cfg)
 
 
 def ticket_url(cfg, agency, item):
@@ -159,13 +160,14 @@ def ticket_url(cfg, agency, item):
     SIA's own: projects.sia.repo first, then --sia-repo (cfg["_sia_repo"]), then top-level sia_repo, then github.repo."""
     proj = (cfg.get("projects") or {}).get(agency)
     proj = proj if isinstance(proj, dict) else {}
-    if item is None or is_here(cfg, proj.get("repo")):
+    own = agency != "sia" and proj.get("queue") == "own"
+    if item is None or is_here(cfg, proj.get("repo")) or (is_local(cfg) and not own):
         return None
     shared = (cfg.get("github") or {}).get("repo")
     if agency == "sia":
         repo = proj.get("repo") or cfg.get("_sia_repo") or cfg.get("sia_repo") or shared
     else:
-        repo = (proj.get("repo") and proj.get("queue") != "own" and shared) or proj.get("repo")
+        repo = (proj.get("repo") and not own and shared) or proj.get("repo")
     return f"https://github.com/{repo}/issues/{item}" if repo else None
 
 
@@ -524,9 +526,10 @@ def line_list(home: Path, cfg, runs, lines, warnings, hide):
     hand_backs = number_in(kernel / f"kernels/{store}/kernel/landing.py", "MAX_HAND_BACKS")
     out = []
     for (name, copy, own), agencies in wanted.items():
-        here = [a for a in agencies if isinstance(projects.get(a), dict) and is_here(cfg, projects[a].get("repo"))]
-        entry = {"name": name, "copy": copy, "agencies": agencies, "copies": 0 < len(here) < len(agencies),
-                 "delivers": "version" if own else "copy" if is_local(cfg) or (here and here == agencies) else "pr" if cfg.get("merge_projects") is False else "merge",
+        whose = agencies or (list(projects) if is_local(cfg) else [])  # one that no project is on any more: it was of one of these
+        here = [a for a in whose if isinstance(projects.get(a), dict) and is_here(cfg, projects[a].get("repo"))]
+        entry = {"name": name, "copy": copy, "agencies": agencies, "copies": 0 < len(here) < len(whose),
+                 "delivers": "version" if own else "copy" if here == whose and (whose or is_local(cfg)) else "pr" if cfg.get("merge_projects") is False else "merge",
                  "picks": own and picks, **approvals(cfg, own, agencies, projects)}
         try:
             if name == "default":
