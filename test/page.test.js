@@ -109,7 +109,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.key("ArrowDown");
     assert.match(await focus(), /Keep for Later/);
     await p.key("Enter");
-    await p.sees("waits among the suggestions");
+    await p.sees("is kept for later");
     await p.key("Meta+z");
     await p.sees("Undone:");
     await p.key("Meta+k");
@@ -334,7 +334,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.key("n");
     await p.type("Another day");
     await p.click("dialog [data-do=askLater]");
-    await p.sees("saved among the suggestions");
+    await p.sees("It is kept for later");
     await p.ran("order add --project=my-app --title=Another day");
     await new Promise((ok) => setTimeout(ok, 500)); // a yes would come right after it
     assert.deepEqual(p.calls().map((c) => c.replace(/ --body-file.*/, "")), ["approve 4", "order add --project=my-app --title=Something new", "approve 7", "order add --project=my-app --title=Another day"]);
@@ -458,7 +458,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     assert.equal(await ground(), night);
     await p.click("[data-do=app]");
     await p.click("text=Stop SIA");
-    await p.sees("All work stops where it is");
+    await p.sees("When you stop it, all work stops where it is");
     assert.deepEqual(p.calls(), []);
     await p.click("dialog [data-do=stop]");
     await p.sees("SIA stopped");
@@ -684,7 +684,7 @@ test("the page in a browser", { skip: !CHROME && "there is no Chrome here", conc
     await p.sees("Copied");
     await p.key("n");
     await p.type("Something new");
-    await p.sees("This one waits among the suggestions until it does.");
+    await p.sees("This one is kept for later until it does.");
     await p.click("text=Send");
     assert.match(await p.ran("order add"), /--title=Something new/);
     assert.deepEqual(p.calls().filter((c) => !c.startsWith("order add")), []);

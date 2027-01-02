@@ -32,6 +32,8 @@ export const wouldShow = (s, i) => isRead(s, HOME, i.need.item || isLeft(i) ? AS
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
+/** Whether the person keeps it for later: they took it out of the line, or asked for it and did not start it. Nobody suggested it to them then. */
+export const isKept = (i) => i.state === "suggested" && (i.held !== null || (i.from.who === "you" && i.unsure === null));
 export const done = of("done", (a, b) => b.doneAt - a.doneAt);
 /** Whether it is finished and not in the person's folder, where only they bring it. It is no question, and nothing stands still for it. */
 export const isOutside = (i) => i.state === "done" && i.inFolder === false && !i.leftOut;
@@ -93,7 +95,7 @@ export function doingNow(s, i) {
 /** What happened since the person last looked: { finished, failed, decided, suggested }, the newest first. */
 export function news(s, project) {
   const at = s.settings.lastVisit ?? Infinity, fresh = (x) => inProject(project)(x) && (x.doneAt ?? x.since ?? x.at) > at;
-  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && i.partWay === null && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && fresh(i)) };
+  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && i.partWay === null && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && !isKept(i) && fresh(i)) };
 }
 
 /** Issues and projects with these words in them, open ones first. */

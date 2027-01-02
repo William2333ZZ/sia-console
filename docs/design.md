@@ -690,9 +690,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
 
-The word for a `suggested` issue is "Suggested" only where SIA or somebody else suggested it. One that the person asked for is "Not started", one that
-they keep for later is "Kept for later", and one that they stopped is "Stopped", from their click on (`wordOf` and `halted` in `src/parts.js`). The page
-of a project and Up Next list what the person keeps or stopped in a part of its own.
+The word for a `suggested` issue is "Suggested" only where SIA or somebody else suggested it. One that the person took out of the line, or asked for and did
+not start, is "Kept for later" (`isKept` in `src/work.js`), and one that they stopped is "Stopped", from their click on (`wordOf` and `halted` in
+`src/parts.js`). Each list and each number keeps these apart from the suggestions. Where it is not known whether the person's own one began, it is "Not certain".
 
 `work` goes back as far as the Runs that the data lists. A Run that only picked work is on no Line and not in it. How a visit ended:
 

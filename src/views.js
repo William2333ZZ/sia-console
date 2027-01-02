@@ -1,8 +1,8 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf, stepsAfter, askedNext } from "./work.js";
+import { needsYou, isKept, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf, stepsAfter, askedNext } from "./work.js";
 import { wayOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, begun, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, NOW } from "./parts.js";
+import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, notBegun, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, begun, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, NOW } from "./parts.js";
 import { kindOf, movesOf, closedFor, may, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -49,8 +49,8 @@ export function firstUse(s) {
 export function projectsPage(s) {
   if (!isRead(s)) return unread(s, "Projects");
   return { title: "Projects", sub: s.projects.length > 1 ? "Your goals, and what happens for each one." : "", body: `<ul class="rows projects">${s.projects.map((p) => {
-    const asked = needsYou(s, p.id).length, going = working(s, p.id).length, ideas = suggested(s, p.id).length, { met, total } = goalOf(s, p.id);
-    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span>${total ? `<small>${met} of ${total} met</small>` : ""}</a><div class="far">${asked ? waits(waitWords(asked, "issue")) : p.closed?.settledBy || triedInVain(p) ? waits("Waits for you") : `<b>${knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b>`}<small>${[p.connected === false ? "Not connected any more" : going ? `${going} in work` : "Nothing in work", ideas && many(ideas, "suggestion"), toBring(p)].filter(Boolean).join(", ")}.${p.connected === false ? "" : p.closed ? ` SIA has taken no issues since ${day(p.closed.since)}.` : levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>${actsOf(connectNew(s, hasProject(s) ? "" : "solid"))}` };
+    const asked = needsYou(s, p.id).length, going = working(s, p.id).length, { met, total } = goalOf(s, p.id);
+    return `<li class="row proj" data-row data-key="${esc(p.id)}"><a class="main" href="#/p/${esc(p.id)}"><small>${esc(p.name)}</small><span class="goaltext">${goalWords(p)}</span>${total ? `<small>${met} of ${total} met</small>` : ""}</a><div class="far">${asked ? waits(waitWords(asked, "issue")) : p.closed?.settledBy || triedInVain(p) ? waits("Waits for you") : `<b>${knowsWaits(s) ? "Nothing waits" : "Not known what waits"}</b>`}<small>${[p.connected === false ? "Not connected any more" : going ? `${going} in work` : "Nothing in work", notBegun(s, p), toBring(p)].filter(Boolean).join(", ")}.${p.connected === false ? "" : p.closed ? ` SIA has taken no issues since ${day(p.closed.since)}.` : levelName(p) ? ` SIA ${lower(levelName(p))}.` : ""}</small></div></li>`; }).join("")}</ul>${actsOf(connectNew(s, hasProject(s) ? "" : "solid"))}` };
 }
 
 // ---- A project: its goal, and all of its work.
@@ -58,7 +58,7 @@ export function projectPage(s, ui, id) {
   const p = project(s, id);
   if (!p) return isRead(s) ? missing() : unread(s, "Projects");
   const asked = needsYou(s, id), past = done(s, id), gone = s.issues.filter((i) => i.project === id && i.state === "dropped"), alone = s.decided.filter((d) => d.project === id);
-  const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (xs, st, most = 99, key = st) => list([cut(ui, `${key}${id}`, rows(xs, st), most)].filter(Boolean)), ideas = suggested(s, id), isKept = (i) => i.held !== null;
+  const rows = (xs, under) => xs.map((i) => issueRow(s, i, { under })), of = (xs, st, most = 99, key = st) => list([cut(ui, `${key}${id}`, rows(xs, st), most)].filter(Boolean)), ideas = suggested(s, id);
   const facts = asked.length ? `${waits(`${waitWords(asked.length, "issue")}.`)} ` : "", bare = !s.issues.some((i) => i.project === id);
   const first = bare && p.whole !== null && !p.closed && may(p, "ask"); // right after it was connected, the next step is to ask for something
   const brings = p.bring?.changes?.length > 0, folded = first || waitsOutside(p); // the goal can wait then
@@ -147,7 +147,7 @@ function worktrees(s, ui, p) {
 export function nextPage(s, ui) {
   if (!isRead(s)) return unread(s, "Up Next");
   const q = queued(s), ideas = suggested(s), { running, atOnce, stopped, paused } = s.settings, free = atOnce !== null && atOnce > working(s).length;
-  const kept = ideas.filter((i) => i.held !== null), fresh = (p) => suggested(s, p.id).filter((i) => i.held === null);
+  const kept = ideas.filter(isKept), fresh = (p) => suggested(s, p.id).filter((i) => !isKept(i));
   const group = (title, xs, key, note = "", name = false) => sec(title, list([cut(ui, key, xs.map((i) => issueRow(s, i, { under: "suggested", name })), 6)].filter(Boolean)), { note });
   const row = (i) => `<li class="row next" ${attrs(i)}><span class="pos">${i.rank}</span><span class="cell"><a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span><small class="under">${[esc(project(s, i.project).name), inline(moveSays(i) || i.unsure || inLine(i))].filter(Boolean).join(". ")}</small></a>${signed(s, i)}</span><span class="acts">${more(i, `More for ${i.title}`)}</span></li>`;
   return { title: "Up Next", sub: running === false ? (q.length ? "Nothing starts until SIA runs." : "") : stopped ? `Goes on at ${esc(stopped.until)}. You can sort and ask meanwhile.` : paused ? "Paused. Nothing new starts." : atOnce === null ? "" : free && q.length ? "A place is free. The first one that waits for nothing starts in a moment." : `${atOnce} at once. The first one starts when a place is free.`,

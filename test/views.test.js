@@ -1521,19 +1521,24 @@ test("up next: the line in its order, what each one waits for, and what the pers
 });
 
 test("what does not go on is called a suggestion only where SIA suggested it", () => {
-  const YOU = { ...suggested(8).from, who: "you" }, mine = suggested(8, { from: YOU }), kept = suggested(8, { held: min(9) }), stopped = suggested(8, { from: YOU, held: min(9), since: min(9), partWay: 315 });
+  const YOU = { ...suggested(8).from, who: "you" }, mine = suggested(8, { from: YOU }), unsure = suggested(8, { from: YOU, unsure: "It may be in work." }), kept = suggested(8, { held: min(9) }), stopped = suggested(8, { from: YOU, held: min(9), since: min(9), partWay: 315 });
   const stopping = after(stateOf({ issues: [working(8, { from: YOU })] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: working(8, { from: YOU }) }]).issues[0];
   const keeps = after(stateOf({ issues: [queued(8)] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: queued(8) }]).issues[0];
   for (const [i, word, under, heading] of [
-    [suggested(8), "Suggested", "", "Suggested"], [mine, "Not started", "You asked for this", "Suggested"], [kept, "Kept for later", "You kept this for later", "You Kept These for Later"],
+    [suggested(8), "Suggested", "", "Suggested"], [mine, "Kept for later", "You asked for this", "You Kept These for Later"], [unsure, "Not certain", "It may be in work", "Suggested"], [kept, "Kept for later", "You kept this for later", "You Kept These for Later"],
     [stopped, "Stopped", "You stopped this 9 min ago, and what was changed so far is kept", "You Kept These for Later"],
     [stopping, "Stopped", "You stopped this just now, and what was changed so far is kept", "You Kept These for Later"],
     [keeps, "Kept for later", "You kept this for later", "You Kept These for Later"]]) {
     const s = stateOf({ issues: [i] });
     assert.equal(words(/<span class="state[^>]*>.*?<\/span>/s.exec(at(s, "#/i/#8").html)[0]), word);
     assert.match(at(s, "#/p/my-app").says, new RegExp(`${heading} Title 8 ${under}`), word);
+    assert.match(at(s, "#/next").says, new RegExp(`${heading}( for my-app)? Title 8`), word);
   }
-  assert.doesNotMatch(at(stateOf({ issues: [stopped] }), "#/p/my-app").says, /Suggested/);
+  for (const i of [mine, stopped]) assert.doesNotMatch(["#/p/my-app", "#/next", "#/projects", "#/"].map((hash) => at(stateOf({ issues: [i] }), hash).says).join(" "), /Suggested|suggestion/);
+  const all = stateOf({ issues: [mine, suggested(9), suggested(10), suggested(11, { held: min(9) })] });
+  for (const hash of ["#/projects", "#/"]) assert.match(at(all, hash).says, /2 suggestions, 2 kept for later/, hash);
+  const s = { ...stateOf({ issues: [suggested(9), suggested(10, { held: min(2) })] }), settings: { ...stateOf().settings, lastVisit: min(99) } };
+  assert.match(at(s, "#/").says, /1 new suggestion from SIA/, "the other one is new, and the person kept it since");
 });
 
 // ---------- the Lines ----------
@@ -2192,7 +2197,7 @@ test("what is in work for such a project says that it does not go in yet, and so
 
 test("asking for something stays: it is filed and waits, and the sheet says why SIA does not start it yet", () => {
   const says = (closed) => sound(over.ask(shut(closed), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
-  assert.match(words(says(PUBLIC)), /SIA takes no issues for my-app now\. This one waits among the suggestions until it does\. See why .*Send$/);
+  assert.match(words(says(PUBLIC)), /SIA takes no issues for my-app now\. This one is kept for later until it does\. See why .*Send$/);
   assert.match(says(PUBLIC), /<a href="#\/p\/my-app" data-do="shut">See why<\/a>/);
   assert.doesNotMatch(says(PUBLIC), /approve| disabled/);
   assert.doesNotMatch(words(says(null)), /takes no issues/);

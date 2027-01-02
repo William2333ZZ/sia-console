@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, isOutside, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain, testsAsked } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, isKept, isOutside, sawOf, startOf, stepsOf, progress, doingNow, since, suggested, askedAgain, testsAsked } from "./work.js";
 import { kindOf, movesOf, needsLook, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
@@ -55,9 +55,14 @@ const PATHS = {
 export const icon = (k, more = "") => `<svg class="icon ${more}" viewBox="0 0 16 16" aria-hidden="true">${PATHS[k]}</svg>`;
 
 // ---- What an issue is, in a word and a shape. A colour never says it alone.
-const ofSuggested = (i) => (halted(i) ? "Stopped" : i.held !== null ? "Kept for later" : i.from.who === "you" ? "Not started" : STATE_WORDS.suggested);
+const ofSuggested = (i) => (halted(i) ? "Stopped" : isKept(i) ? "Kept for later" : i.from.who === "you" ? "Not certain" : STATE_WORDS.suggested);
 export const wordOf = (i) => (isOutside(i) ? (i.stuck ? "Does not fit" : "Ready") : i.state === "suggested" ? ofSuggested(i) : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
 export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}">${icon(kindOf(i))}${word}</span>`;
+/** What could begin in a project, in numbers: what was suggested to the person, and what they keep for later. "" for none. */
+export function notBegun(s, p) {
+  const all = suggested(s, p.id), kept = all.filter(isKept).length, ideas = all.length - kept;
+  return [ideas && many(ideas, "suggestion"), kept && `${kept} kept for later`].filter(Boolean).join(", ");
+}
 /** Work that stands part-way because the person stopped it, also while SIA is still stopping it. SIA keeps what was changed so far. */
 export const halted = (i) => i.state === "suggested" && i.held !== null && (i.partWay !== null || (i.move?.name === "hold" && i.move.was?.state === "working"));
 /** The first paragraph of a longer text as one line, without the marks of Markdown. */

@@ -77,7 +77,7 @@ export function ask(s, ui) {
     ${place}
     ${writer(s, a)}${back}${reading}
     ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${NOW[like.state]}.</p>` : ""}
-    ${starts ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one waits among the suggestions until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
+    ${starts ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one is kept for later until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
   `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)} on GitHub.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
 }
 

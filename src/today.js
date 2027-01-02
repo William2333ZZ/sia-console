@@ -1,8 +1,8 @@
 // Today, the one page that shows the whole factory: how it stands, what waits for the person, the last hour of each station and of what the work
 // uses, and what happened. On a wide screen all of it is in sight at once. Pure functions from the state to HTML, as in src/views.js.
-import { needsYou, knowsWaits, working, queued, suggested, news } from "./work.js";
+import { needsYou, knowsWaits, working, queued, news } from "./work.js";
 import { knowsWork, linesOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, awaitsFolder, waitsOutside, triedInVain } from "./parts.js";
+import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, notBegun, awaitsFolder, waitsOutside, triedInVain } from "./parts.js";
 import { movesOf, closedFor, advised, needsLook, together, canFollow, may, brief } from "./buttons.js";
 import { BESIDE, axis, lineToday } from "./lines.js";
 import { channels, isShort, moment, week } from "./meters.js";
@@ -145,8 +145,8 @@ function waitLine(s, i) {
 
 /** How a project stands: its goal, and where its issues are. */
 function standing(s, p) {
-  const going = working(s, p.id).length, next = queued(s, p.id)[0], asked = needsYou(s, p.id).length, ideas = suggested(s, p.id).length;
-  const far = [asked && waits(waitWords(asked)), ideas && many(ideas, "suggestion")].filter(Boolean).join(", ");
+  const going = working(s, p.id).length, next = queued(s, p.id)[0], asked = needsYou(s, p.id).length;
+  const far = [asked && waits(waitWords(asked)), notBegun(s, p)].filter(Boolean).join(", ");
   return `<section class="group" data-key="${esc(p.id)}"><header><h3><a href="#/p/${esc(p.id)}">${esc(p.name)}</a></h3><small class="met">${far}</small></header><p>${goalWords(p)}</p>
     <p class="none">${p.closed ? closedNote(p) : `${going ? `${going} in work.` : knowsWork(s) ? "Nothing in work." : "Not known what is in work."}${next ? ` Next is <a href="${link(next)}">${inline(next.title)}</a>, number ${next.rank} in line.` : ""}`}</p></section>`;
 }

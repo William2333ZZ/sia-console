@@ -427,7 +427,7 @@ test("a wait of a minute is no failure: SIA has not answered yet, and its record
 test("something asked for is there at once, and becomes the issue that SIA made of it", async () => {
   const p = await open();
   const { said, issue: mine } = p.store.act("ask", { project: "app", title: "Print a list", ask: "Print a list. On paper.", doneWhen: ["It prints.", "A test proves it."] });
-  assert.deepEqual([said, mine.key, mine.n, mine.state, mine.move.phase], ["It is saved among the suggestions", "ask:1", null, "suggested", "waiting"]);
+  assert.deepEqual([said, mine.key, mine.n, mine.state, mine.move.phase], ["It is kept for later", "ask:1", null, "suggested", "waiting"]);
   p.reply = () => ({ result: "Opened: #9.", order: "#9" });
   await p.pass(UNDO_MS);
   assert.deepEqual(p.got[0].body, { repo: "app", where: null, title: "Print a list", body: "Print a list. On paper.\n\nDone when:\n- It prints.\n- A test proves it." });
@@ -456,7 +456,7 @@ test("something asked for that SIA took while the page was not told is found by 
 test("where the page may approve, what is asked for starts, unless it is kept for later", async () => {
   const p = await open({ projects: [{ ...APP, can: ["ask", "later"] }] });
   const states = [p.store.act("ask", { project: "app", title: "Now", ask: "x" }), p.store.act("ask", { project: "app", title: "Later", ask: "x", later: true })].map((r) => [r.said, r.issue.state]);
-  assert.deepEqual(states, [["It is up next", "queued"], ["It is saved among the suggestions", "suggested"]]);
+  assert.deepEqual(states, [["It is up next", "queued"], ["It is kept for later", "suggested"]]);
   p.store.flush();
   assert.deepEqual(p.got.map((g) => g.body.approve), [true, undefined]);
 });
