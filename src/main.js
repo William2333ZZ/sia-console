@@ -513,7 +513,7 @@ function say(text, { undo = null, more = "", about = [] } = {}) {
   if (learn) told.add(learn);
   ui.notice = { text, undo, more, about, learn };
   tell();
-  noticeTimer = setTimeout(hush, undo ? UNDO_MS : 4000);
+  noticeTimer = setTimeout(hush, undo ? UNDO_MS : Math.max(4000, 60 * `${text} ${more}`.length)); // as long as it takes to read it
 }
 /** It floats over the window. Where it stands in the page, only a screen reader hears it from here. */
 const tell = () => { const n = ui.notice; $("notice").innerHTML = !n ? "" : n.inside ? `<p class="sr">${esc(n.text)}</p>` : over.notice(n); };

@@ -40,7 +40,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
   });
 
   await it("what came in can be looked at with one more click, and only the first time the page says that nobody else sees it", async () => {
-    const folder = join(tempDir(), "My App"), ONLY = "What came in is on this computer only. SIA publishes nothing.";
+    const folder = join(tempDir(), "My App"), ONLY = "What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.";
     mkdirSync(folder);
     opener.fresh();
     const p = await begin({ folder, hash: "#/i/%231", bring: { runs: ["a-0001"], out: ["a-0002"] } });
@@ -229,7 +229,7 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.click("text=Bring In Both");
     await p.sees("Bringing Them In…");
     await p.evaluate(`location.hash = "#/"`);
-    await p.sees("What was finished for my-app is in your folder now What came in is on this computer only. SIA publishes nothing.");
+    await p.sees("What was finished for my-app is in your folder now What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.");
   });
 
   const TRIES = "SIA tries the tests now with all of this together, and says on Today when they do not pass.", tried = (p) => p.asked("project").filter((a) => /^project try my-app/.test(a));

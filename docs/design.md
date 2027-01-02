@@ -1301,8 +1301,9 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - The verdict on the tokens compares today with a usual day, which is the mean of the days before today, once there are three. The verdict on
   the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard",
   and "mostly for other programs" where SIA's part is less than a third.
-- The first sentence says "SIA runs well." only when work goes on, SIA takes new work and holds none of it back, all of the state could be read, and
-  the computer has enough memory and room on the disk.
+- The first sentence says "SIA runs well." only when work goes on, SIA takes new work and holds none of it back, all of the state could be read,
+  the computer has enough memory and room on the disk, and nothing that did not work waits for the person. "SIA is about to start." is for the
+  moment in which the first in line begins (`aboutToStart()` in `src/work.js`). Up Next and SIA's menu go by the same.
 - `ui.at` is the moment that the person points at, in minutes ago. `pointAt()` in `src/main.js` draws only that part again. It is a slider for
   the keyboard: an arrow goes a minute, Page Up and Page Down go 15, Home goes to the beginning of the hour and End to now.
 - Without `meters`, on a page that has only the records, Today is the hour and the lists.

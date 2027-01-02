@@ -115,7 +115,7 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       await p.sees("Not turned on Your browser asked you and got no answer.");
       await p.evaluate(`answers = "denied"`);
       await turn(p);
-      await p.sees("Not turned on Your browser does not let this page show notices. You can change that in its settings for this page.");
+      await p.sees("Not turned on Your browser does not let this page show notices. You can change that in its settings for this page, which most browsers have behind the sign to the left of the address.");
       await p.click("[data-do=app]");
       await p.sees("Tell Me When Something Waits Your browser does not let this page show notices.");
       await p.evaluate(`answers = "granted"`);

@@ -647,7 +647,7 @@ test("finished work waits for the person on every page: the start has it with it
 });
 
 test("work that does not fit the person's folder any more stands apart, with where and a button that leaves it out, and what fits still comes with one click", () => {
-  const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2, "a.js")], ...more }), ...can })] });
+  const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false, stuck: n < 3 })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2, "a.js")], ...more }), ...can })] });
   const own = at(of(), "#/p/my-app");
   assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more Your files are not as they were when SIA changed them, and SIA goes on from yours\. Ask for them again, or take over by hand what you still want of them\. Then leave them out\. You can still read them here\. Title 1 In src\/list\.js and README\.md Ask for It Again… Leave It Out Title 2 In a\.js Ask for It Again… Leave It Out/);
   assert.match(button(own.html, "Leave It Out"), /data-do="leaveOut" aria-label="Leave out: Title 1".* data-name="my-app" data-run="a-0001"/);
@@ -886,7 +886,7 @@ test("the person's folder opens from the page: where a change is in it, and on t
 });
 
 test("the first time that a change comes into the person's folder the page says who sees it: nobody but them", () => {
-  const ONLY = "What came in is on this computer only. SIA publishes nothing.", s = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] });
+  const ONLY = "What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.", s = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] });
   const says = (more) => at(s, "#/", broughtIn(s, { all: true, brought: true, says: "#1 is in /home/me/my-app now.", first: true, ...more })).says;
   assert.match(says({}), new RegExp(`In your folder “ Title 1 ” is in /home/me/my-app now\\. ${ONLY}`));
   assert.match(says({ tries: true }), new RegExp(`${ONLY} SIA could not find out`));
@@ -997,9 +997,13 @@ test("the first sentence says whether SIA runs well, and then what is in work an
   const set = (more) => ({ settings: { ...stateOf().settings, ...more } }), quiet = { issues: [done(9)], work: [] }, short = (more) => ({ meters: meters(more) }), slow = { lines: [line("default", { steps: STEPS.map((x) => ({ ...x, usual: 5, long: 9 })) })] };
   const says = (more) => /<p class="stands">.*?<\/p>/s.exec(at(stateOf(more), "#/").html)[0], work = "1 issue is in work, and 4 things wait for you.";
   for (const [more, sentence, sign] of [
-    [{}, `SIA runs well. ${work}`, "k-done"],
+    [{}, `SIA is at work. ${work}`, ""],
+    [{ issues: [working(5), question(1)] }, "SIA runs well. 1 issue is in work, and 1 thing waits for you.", "k-done"],
+    [{ issues: [working(5), failed(4)] }, "SIA is at work. 1 issue is in work, and 1 thing waits for you.", ""],
     [quiet, "SIA has nothing to do. Nothing is in work, and nothing waits for you.", ""],
-    [{ issues: [queued(6), queued(7)], work: [] }, "SIA is at rest. Nothing is in work, 2 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6), queued(7)], work: [] }, "SIA is about to start. Nothing is in work, 2 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6, { waitsFor: "Waits for #3" })], work: [] }, "SIA is at rest. Nothing is in work, 1 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6)], work: [], ...set({ atOnce: null }) }, "SIA is at rest. Nothing is in work, 1 up next, and nothing waits for you.", ""],
     [{ issues: [question(1)], work: [] }, "SIA waits for you. Nothing is in work, and 1 thing waits for you.", ""],
     [set({ running: false }), "SIA stands still. 1 issue is in work and goes on when SIA runs, and 4 things wait for you.", "k-failed"],
     [set({ stopped: { why: "The plan is used up.", until: "18:00" } }), "SIA stands still. 1 issue is in work and goes on at 18:00, and 4 things wait for you.", "k-failed"],
@@ -1416,6 +1420,10 @@ test("a first look that is under way is said without a warning, and a look that 
 
 test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [working(5)] }), "#/").says, /Nothing Waits for You Nearest to its end is Title 5/);
+  const circles = (...visits) => at(stateOf({ issues: [working(5)], work: wayOf(5, visits) }), "#/").says;
+  assert.match(circles("0 30 20 on", "1 20 12 back", "0 12 now"), /Nearest to its end is Title 5\. It went back to be repaired\. You decide/);
+  assert.match(circles("0 60 50 on", "1 50 40 back", "0 40 30 on", "1 30 20 back", "0 20 now"), /Nearest to its end is Title 5\. It went back twice to be repaired\. You decide/);
+  assert.doesNotMatch(circles("0 30 20 on", "1 20 now"), /went back/);
   const blind = at(stateOf({ issues: [], trouble: [{ what: "inbox", project: null, text: "What waits for you could not be read: no", since: null }] }), "#/").says;
   assert.match(blind, /Not Known What Waits for You/);
   assert.doesNotMatch(blind, /Nothing Waits/);
@@ -2220,14 +2228,44 @@ test("above every page: a login that does not work, with the command of this hom
   for (const hash of ["#/", "#/next", "#/lines", "#/p/my-app"]) {
     const { says, html } = at(and({ held: [LOGIN, FAILED] }), hash);
     assert.match(says, /The login of Cursor does not work: "the key was refused" \(12:05\)\. Type this in a terminal\. Once the login works, what waits for it goes on by itself\. ?sia --home ~\/sia-home cursor-login Copy/, hash);
-    assert.match(says, /SIA paused a part of its work\. The last 5 Runs with Codex all failed\. The rest goes on\. Start Again/, hash);
+    assert.match(says, /SIA paused a part of its work\. The last 5 tries with Codex did not work\. The rest goes on\. Start Again/, hash);
     assert.equal(html.match(/data-to="unpause"/g).length, 1, "a login is not repaired by starting again");
     assert.doesNotMatch(says, /SIA paused itself/);
   }
   const all = at(and({ held: [LOGIN, FAILED], paused: { by: "sia", since: null, why: FAILED.why } }), "#/").says;
-  assert.match(all, /The login of Cursor does not work.*SIA paused itself\. The last 5 Runs with Codex all failed\. What is in work goes on, and nothing new starts\. Start Again/);
+  assert.match(all, /The login of Cursor does not work.*SIA paused itself\. Its last 5 tries did not work\. See why before you start it again\. What is in work goes on, and nothing new starts\. Start Again/);
   assert.doesNotMatch(all, /a part of its work/, "it is said once");
   assert.doesNotMatch(at(and({ held: [{ ...LOGIN, kind: "quota", settledBy: "" }] }), "#/").says, /The login of Cursor/, "what opens by itself is said only when everything waits for it");
+});
+
+test("up next says whether something starts in a moment, waits for a place, or waits for something else", () => {
+  const says = (...issues) => at(stateOf({ issues }), "#/next").says, waits = { waitsFor: "Waits for #3" };
+  assert.match(says(queued(6, waits), queued(7)), /A place is free\. The first one that waits for nothing starts in a moment\./);
+  assert.match(says(queued(6, waits), queued(7, waits)), /A place is free, but each of these waits for something\./);
+  assert.match(says(working(4), working(5), queued(6)), /2 at once\. The first one starts when a place is free\./);
+});
+
+test("how to try a finished change says to bring it in first, while the person's folder does not have it and can take it", () => {
+  const first = /How to Try It Your folder does not have it yet\. Bring it in first\. /, says = (more, bring = toBring([1])) => at(stateOf({ issues: [done(1, more)], projects: [project("my-app", bring)] }), "#/i/#1").says;
+  assert.match(says({ inFolder: false }), first);
+  for (const more of [{ inFolder: true }, { inFolder: null }, { inFolder: null, leftOut: true }]) assert.match(says(more), /How to Try It (?!Your folder)/);
+  assert.match(says({ inFolder: false, stuck: true }, toBring([], { stuck: [stuck(1, "a.js")] })), /How to Try It (?!Your folder)/);
+});
+
+test("who has no git of their own reads where a picture for a wish has to be, and nobody else does", () => {
+  const sheet = (more) => words(over.ask(stateOf({ projects: [project("my-app", more)] }), uiOf("#/", { ask: { id: "a", text: "A photo", project: "my-app" } })));
+  assert.match(sheet({ saves: true }), /SIA works with what is in your folder\. A picture or a file for this has to be in there first\./);
+  for (const more of [{ saves: false }, { saves: null }, {}]) assert.doesNotMatch(sheet(more), /has to be in there first/);
+});
+
+test("above every page: why SIA paused itself after failures, in words that need no number of a Run", () => {
+  const says = (why, held) => at(stateOf({ settings: { ...stateOf().settings, ...(held ? { held: [{ name: "x", kind: "failures", why, until: null, settledBy: "unpause" }] } : { paused: { by: "sia", since: null, why } }) } }), "#/").says;
+  const all = "the last 5 Runs with Claude Code (Runs 2, 3, 4, 5, 6) all failed", lost = `${all} or stopped without their model service`;
+  assert.match(says(all), /SIA paused itself\. Its last 5 tries did not work\. See why before you start it again\. What is in work goes on/);
+  assert.match(says(lost), /SIA paused itself\. Its last 5 tries did not work or lost their connection to the model\. It goes on by itself once one of them works\. What is in work goes on/);
+  assert.match(says(all, true), /SIA paused a part of its work\. The last 5 tries with Claude Code did not work\. The rest goes on/);
+  assert.match(says(lost, true), /The last 5 tries with Claude Code did not work or lost their connection to the model\. It goes on by itself once one of them works\. The rest goes on/);
+  assert.match(says("The last two of its own picks failed"), /SIA paused itself\. The last two of its own picks failed\. What is in work goes on/, "what it does not know it says as SIA does");
 });
 
 test("above every page: the pause, and since when things are not known; many are folded", () => {
@@ -2470,7 +2508,8 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.match(sound(over.stop(stateOf(), uiOf())), /data-do="stop"/);
   assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. While this computer sleeps, the work waits, and then it goes on\. SIA works only when there is something to do, and costs nothing until then\. When you stop it, all work stops where it is\./);
   assert.match(words(over.stop(stateOf({ projects: [project("my-app"), project("other", { autopilot: true })] }), uiOf())), /only when there is something to do, and it also finds work by itself\. When you stop it/);
-  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /About to start Runs on Cursor/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6, { waitsFor: "Waits for #3" })] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], work: null }), uiOf())), /Running, not known what is in work Runs on Cursor/);
 });
 
@@ -2478,7 +2517,7 @@ test("the SIA menu tells you when something waits, or says that the browser does
   const of = (tell, s = stateOf()) => sound(over.POPS.app(s, uiOf("#/", { tell }))), entry = (html) => /<button[^>]*data-do="tell".*?<\/button>/s.exec(html)?.[0] ?? null;
   for (const [tell, checked] of [["on", true], ["off", false], ["barred", false]]) assert.match(entry(of(tell)), new RegExp(`^<button type="button" role="menuitemcheckbox" aria-checked="${checked}" tabindex="-1"  data-do`), tell);
   assert.deepEqual(["on", "off"].map((tell) => words(entry(of(tell)))), ["Tell Me When Something Waits", "Tell Me When Something Waits"]);
-  assert.equal(words(entry(of("barred"))), "Tell Me When Something Waits Your browser does not let this page show notices. You can change that in its settings for this page.");
+  assert.equal(words(entry(of("barred"))), "Tell Me When Something Waits Your browser does not let this page show notices. You can change that in its settings for this page, which most browsers have behind the sign to the left of the address.");
   assert.equal(entry(of(null)), null, "a browser without notices");
   assert.equal(entry(of("off", stateOf({ home: { ...stateOf().home, viewOnly: true } }))), null, "SIA asks somebody else");
 });

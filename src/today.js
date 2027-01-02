@@ -1,14 +1,14 @@
 // Today, the one page that shows the whole factory: how it stands, what waits for the person, the last hour of each station and of what the work
 // uses, and what happened. On a wide screen all of it is in sight at once. Pure functions from the state to HTML, as in src/views.js.
-import { needsYou, knowsWaits, working, queued, suggested, news } from "./work.js";
-import { knowsWork, linesOf, roundNow } from "./floor.js";
+import { aboutToStart, needsYou, knowsWaits, working, queued, suggested, news } from "./work.js";
+import { knowsWork, linesOf, roundNow, wayOf } from "./floor.js";
 import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, notBegun, awaitsFolder, waitsOutside, triedInVain, wishSays } from "./parts.js";
 import { movesOf, closedFor, advised, needsLook, together, canFollow, may, brief } from "./buttons.js";
 import { BESIDE, axis, lineToday } from "./lines.js";
 import { takers } from "./over.js";
 import { SIA_ITSELF } from "./projects.js";
 import { channels, isShort, moment, week } from "./meters.js";
-import { disclose, firstUse, hasProject, isRead, list, lower, passedSays, sec, signeds, unread } from "./views.js";
+import { disclose, firstUse, hasProject, isRead, list, lower, passedSays, sec, signeds, unread, wentBack } from "./views.js";
 
 const first = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 /** A part of the sentence under the title. It leads to the place on the page that it tells of. */
@@ -59,7 +59,8 @@ function howItStands(s, needs, going) {
   const { running, paused, held } = s.settings, until = goesOn(s), next = queued(s).length, also = besides(s), short = isShort(s), late = going.filter((i) => { const round = roundNow(s, i); return round && isLate(stepNow(s, i), round); }).length;
   const [sign, kind, says] = s.trouble.some((t) => t.what === "server") ? ["failed", "k-failed", "Not known how SIA does now."] : until ? ["failed", "k-failed", "SIA stands still."] : paused ? ["queued", "", "SIA starts nothing new."]
     : short.length ? ["failed", "k-failed", `This computer has too little ${short.join(" and ")}.`] : held?.length ? ["queued", "", "SIA works, and a part of its work is held back."]
-    : s.trouble.some((t) => !t.soon) ? ["failed", "k-failed", "Not all of SIA is known now."] : running === null ? ["queued", "", "Not known whether SIA runs."] : going.length ? ["check", "k-done", "SIA runs well."] : ["queued", "", next ? "SIA is at rest." : needs.length + also.length ? "SIA waits for you." : "SIA has nothing to do."];
+    : s.trouble.some((t) => !t.soon) ? ["failed", "k-failed", "Not all of SIA is known now."] : running === null ? ["queued", "", "Not known whether SIA runs."] : going.length ? (needs.some((i) => i.need.kind === "failed") ? ["working", "", "SIA is at work."] : ["check", "k-done", "SIA runs well."])
+    : ["queued", "", aboutToStart(s) ? "SIA is about to start." : next ? "SIA is at rest." : needs.length + also.length ? "SIA waits for you." : "SIA has nothing to do."];
   const work = going.length ? `${many(going.length, "issue")} ${going.length === 1 ? "is" : "are"} in work${until ? ` and ${going.length === 1 ? "goes" : "go"} on ${esc(until)}` : late ? `, ${late === going.length ? "" : `${late} of them `}for longer than usual` : ""}` : !knowsWork(s) ? "not known what is in work" : `nothing is in work${next ? `, ${next} up next` : ""}`;
   const unknown = !knowsWaits(s) && `it is not known what ${needs.length + also.length ? "else " : ""}waits for you`;
   const you = [needs.length && jump("sWaitingforYou", waits(waitWords(needs.length, "thing"))), ...also, unknown].filter(Boolean), last = you.pop() ?? "nothing waits for you";
@@ -175,6 +176,7 @@ function standing(s, p) {
 /** Nothing waits: what comes to an end next, or that one can ask for something. What could not be read is said above, and then nobody knows whether something waits. */
 function calm(s, going, offer) {
   const first = going[0], ends = first && ((!first.touches && { sia: "SIA puts it in by itself.", copy: "You bring it into your folder when it is finished." }[project(s, first.project).merges]) || "You decide on it when it is finished.");
-  const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>. ${ends}` : s.projects.some((p) => may(p, "ask")) ? `Ask for something new${suggested(s).some((i) => i.from.who === "sia") ? ", or start something that SIA suggested" : ""}.` : "";
+  const back = first ? wayOf(s, first).flatMap((x) => x.rounds).filter((r) => r.out === "back" && !r.asked).length : 0;
+  const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>.${back ? ` ${wentBack(back, "It went back")} to be repaired.` : ""} ${ends}` : s.projects.some((p) => may(p, "ask")) ? `Ask for something new${suggested(s).some((i) => i.from.who === "sia") ? ", or start something that SIA suggested" : ""}.` : "";
   return `<section class="calm"><h2>${knowsWaits(s) ? "Nothing Waits for You" : "Not Known What Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}${offer}</section>`;
 }

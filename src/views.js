@@ -1,6 +1,6 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, isKept, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, startOf, stepsOf, stepsAfter, askedNext } from "./work.js";
+import { aboutToStart, needsYou, isKept, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, startOf, stepsOf, stepsAfter, askedNext } from "./work.js";
 import { wayOf, roundNow } from "./floor.js";
 import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, notBegun, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, begun, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, whereNow, openIt } from "./parts.js";
 import { kindOf, movesOf, closedFor, may, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
@@ -150,7 +150,7 @@ export function nextPage(s, ui) {
   const kept = ideas.filter(isKept), fresh = (p) => suggested(s, p.id).filter((i) => !isKept(i));
   const group = (title, xs, key, note = "", name = false) => sec(title, list([cut(ui, key, xs.map((i) => issueRow(s, i, { under: "suggested", name })), 6)].filter(Boolean)), { note });
   const row = (i) => `<li class="row next" ${attrs(i)}><span class="pos">${i.rank}</span><span class="cell"><a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span><small class="under">${[esc(project(s, i.project).name), inline(moveSays(i) || i.unsure || inLine(i))].filter(Boolean).join(". ")}</small></a>${signed(s, i)}</span><span class="acts">${more(i, `More for ${i.title}`)}</span></li>`;
-  return { title: "Up Next", sub: running === false ? (q.length ? "Nothing starts until SIA runs." : "") : stopped ? `Goes on at ${esc(stopped.until)}. You can sort and ask meanwhile.` : paused ? "Paused. Nothing new starts." : atOnce === null ? "" : free && q.length ? "A place is free. The first one that waits for nothing starts in a moment." : `${atOnce} at once. The first one starts when a place is free.`,
+  return { title: "Up Next", sub: running === false ? (q.length ? "Nothing starts until SIA runs." : "") : stopped ? `Goes on at ${esc(stopped.until)}. You can sort and ask meanwhile.` : paused ? "Paused. Nothing new starts." : atOnce === null ? "" : aboutToStart(s) ? "A place is free. The first one that waits for nothing starts in a moment." : free && q.length ? "A place is free, but each of these waits for something." : `${atOnce} at once. The first one starts when a place is free.`,
     body: `<ol class="rows box queue">${q.map(row).join("") || `<li class="none">Nothing waits in line.</li>`}</ol>
     ${group("Kept for Later", kept, "kept", "", true)}${s.projects.map((p) => [p, fresh(p)]).sort((x, y) => x[1].length - y[1].length).map(([p, xs]) => group(`Suggested for ${esc(p.name)}`, xs, `of${p.id}`, xs.length > 7 ? `${xs.length}, the newest first` : "")).join("")}` };
 }
@@ -209,7 +209,7 @@ const noteOf = (s, ui, i) => (i.result?.note ? sec(`What Was Written at ${esc(re
 const summary = (s, i) => { const r = i.result; return r?.says || !r?.note ? lead(r?.says) : `<div class="raw"><div class="text ${r.note.length > 420 ? "" : "lead"}" data-key="raw${esc(i.key)}">${md(r.note)}</div><p class="note">This is the note as it was written at ${esc(reviewOf(s, i))}. SIA found no summary in it.</p></div>`; };
 /** What was not run or not done. It is a sentence or a list. */
 const leftOpen = (r) => (r?.care ? verdict("failed", "care", "Left open", md(r.care)) : "");
-const tryIt = (ui, i) => (i.result?.try ? sec("How to Try It", fold(ui, `try${i.key}`, i.result.try)) : "");
+const tryIt = (ui, i) => (i.result?.try ? sec("How to Try It", `${i.inFolder === false && !i.stuck ? `<p class="note">Your folder does not have it yet. Bring it in first.</p>` : ""}${fold(ui, `try${i.key}`, i.result.try)}`) : "");
 const FILE_KINDS = { new: "New", deleted: "Deleted" };
 function files(i) {
   if (!i.files?.length) return ""; // null is not known, and then nothing is said
@@ -219,7 +219,7 @@ const WHO = { you: "<b>You</b> ", sia: "<b>SIA</b> " };
 const past = (s, i, open = false) => (!i.log.length ? "" : disclose(`log${i.key}`, "What Happened", many(i.log.length, "entry", "entries"), `<ol class="log">${[...i.log].reverse().map((l) => `<li>${WHO[l.who] ?? ""}<span>${inline(l.text)}</span> <small>${ago(s, l.at)}</small></li>`).join("")}</ol>`, open));
 const lead = (text) => (text ? `<p class="lead">${inline(text)}</p>` : "");
 
-const wentBack = (n, verb) => (n > 1 ? `${verb} ${n === 2 ? "twice" : `${n} times`}` : verb);
+export const wentBack = (n, verb) => (n > 1 ? `${verb} ${n === 2 ? "twice" : `${n} times`}` : verb);
 /** How long a station worked on it, each time that it came there. */
 function tookThere(s, i, x) {
   const took = x.rounds.map((r) => r.took).filter(Boolean), now = x.state === "now" ? roundNow(s, i) : null;

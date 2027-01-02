@@ -262,7 +262,7 @@ export function openIt(ui, p, at) {
   return [last.error ? `<div class="wrong" role="alert" data-key="openNot">${icon("failed")}<div><p>${inline(last.error)}</p></div></div>` : "", button("Open the Folder", "openFolder", { data: `data-name="${esc(p.id)}" data-at="${at}" ${last.going ? `aria-disabled="true"` : ""}` })]; // a button that is disabled loses the focus
 }
 /** Said the first time that something came into the person's folder of a project: who asked for it may think that others see it now. */
-export const HERE_ONLY = "What came in is on this computer only. SIA publishes nothing.";
+export const HERE_ONLY = "What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.";
 /** Said once work came in that nobody tested together with what else is in the folder. */
 export const TRIES_NOW = "SIA tries the tests now with all of this together, and says on Today when they do not pass.";
 /** The same where that click was, and then what came of the try. SIA keeps nothing of one that broke off, so what it says of the tests is from before the click. */

@@ -34,6 +34,11 @@ export const isLeft = (i) => Boolean(i.need?.starts) && !i.need.item;
 export const wouldShow = (s, i) => isRead(s, HOME, i.need.item || isLeft(i) ? ASKED : [], i.need.item ? [] : WORK);
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
+/** What SIA begins with in a moment: the first in line that waits for nothing, while SIA takes new work and a place is free. null: there is none, or nobody knows. */
+export function aboutToStart(s) {
+  const { running, atOnce, paused, stopped } = s.settings;
+  return running !== false && !paused && !stopped && atOnce !== null && atOnce > working(s).length ? queued(s).find((i) => !i.waitsFor) ?? null : null;
+}
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
 /** Whether the person keeps it for later: they took it out of the line, or asked for it and did not start it. Nobody suggested it to them then. */
 export const isKept = (i) => i.state === "suggested" && (i.held !== null || (i.from.who === "you" && i.unsure === null));
