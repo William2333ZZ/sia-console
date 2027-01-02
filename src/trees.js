@@ -1,5 +1,5 @@
 // The worktrees of a project: those that SIA works in with their issues, and the person's with what the project's own branch does not have yet.
-// Pure functions from the state to HTML. src/views.js says where they stand.
+// Pure functions from the state to HTML. src/views.js says where they stand. A row takes the focus (`tabindex`), because one without a link can be the first that comes after "Show 5 More".
 import { working } from "./work.js";
 import { esc, inline, many, link, find, project, ago, age, state, hint, track, stepNow, workRow } from "./parts.js";
 
@@ -43,15 +43,15 @@ export const goingRow = (s, { i, w }) => workRow(s, i, { sym: false, under: w ? 
 export function copyRow(s, w) {
   const i = w.issue && find(s, w.issue), title = `<span class="t">${i ? inline(i.title) : "Not known for which issue"}</span><small class="under">${copied(w)}</small>`;
   const where = !i ? "" : i.state === "working" ? "<small>Another try</small>" : i.state !== "needs" ? state(i) : `<span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name)}</small></span><span class="says"><small>Stands still${i.since === null ? "" : ` for ${age(s, i.since)}`}</small></span>`;
-  return `<li class="row work nosym" data-row data-key="${esc(w.folder)}"><span class="cell">${i ? `<a class="main" href="${link(i)}">${title}</a>` : `<span>${title}</span>`}</span><span class="where">${where}</span><small class="time"></small></li>`;
+  return `<li class="row work nosym" data-row data-key="${esc(w.folder)}" tabindex="-1"><span class="cell">${i ? `<a class="main" href="${link(i)}">${title}</a>` : `<span>${title}</span>`}</span><span class="where">${where}</span><small class="time"></small></li>`;
 }
 /** One of the person's. `beside` is what the page says and offers about what is unsaved there. */
-export const treeRow = (s, p, w, beside = "") => `<li class="row tree" data-key="${esc(w.folder)}"><span class="cell"><span><span class="t">${w.branch === null ? "On no branch" : `<code>${esc(w.branch)}</code>`}</span><small class="under">${pathLine(w.folder)}</small></span></span>
+export const treeRow = (s, p, w, beside = "") => `<li class="row tree" data-key="${esc(w.folder)}" tabindex="-1"><span class="cell"><span><span class="t">${w.branch === null ? "On no branch" : `<code>${esc(w.branch)}</code>`}</span><small class="under">${pathLine(w.folder)}</small></span></span>
   <span class="holds">${treeSays(p, w)}${w.last ? `<small class="under">${esc(w.last.says)}</small>` : ""}</span><small class="time">${w.last ? ago(s, w.last.at) : ""}</small>${beside && `<div class="unsaved">${beside}</div>`}</li>`;
 /** Either kind for somebody who has no git of their own: what a folder is for and how much is different in it. */
 export function folderRow(s, w) {
   const i = w.issue && find(s, w.issue), title = w.yours ? "Your folder" : i ? `<a href="${link(i)}">${inline(i.title)}</a>` : "Not known for which issue";
-  return `<li data-key="${esc(w.folder)}">${title}<small>${!w.yours ? copySays(w, true) : said(w.changed === null ? "not known what changed" : w.changed ? `${many(w.changed, "file")} changed` : "nothing changed")}</small><small>${pathLine(w.folder)}</small></li>`;
+  return `<li data-key="${esc(w.folder)}" tabindex="-1">${title}<small>${!w.yours ? copySays(w, true) : said(w.changed === null ? "not known what changed" : w.changed ? `${many(w.changed, "file")} changed` : "nothing changed")}</small><small>${pathLine(w.folder)}</small></li>`;
 }
 
 /** The project's own branch, and how many worktrees it has: SIA's, and the person's with those that are not in the list. `what` is the word for them, where no heading says it. "" where nothing is known. */

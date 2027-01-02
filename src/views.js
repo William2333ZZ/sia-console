@@ -181,7 +181,7 @@ const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${
 /** Where the worktree of an issue began, which files are different in it by now, and where it is. */
 function treeNote(s, ui, i) {
   const w = treeOf(s, i), plain = !!project(s, i.project).saves; // who lets SIA save the versions has no git of their own
-  const names = (i.files ?? []).map((f) => `<li data-key="${esc(f.path)}">${pathLine(f.path)}${FILE_KINDS[f.kind] ? `<small>${FILE_KINDS[f.kind]}</small>` : ""}</li>`);
+  const names = (i.files ?? []).map((f) => `<li data-key="${esc(f.path)}" tabindex="-1">${pathLine(f.path)}${FILE_KINDS[f.kind] ? `<small>${FILE_KINDS[f.kind]}</small>` : ""}</li>`);
   return !w ? "" : verdict("tree", "", plain ? "Its own copy" : "Its worktree", `<p>${copySays(w, plain)}.</p>${names.length ? `<ul class="touched">${cut(ui, `files${i.key}`, names, 4)}${i.filesWhole === false ? `<li data-key="more">More are different than can be named here.</li>` : ""}</ul>` : ""}<p>${pathLine(w.folder)}</p><p>Read what is there, but start nothing, and no git either: it could run as you.</p>`);
 }
 const filesLeft = (s, i) => (treeOf(s, i) ? "" : files(i)); // where the note on its worktree stands, they are in it

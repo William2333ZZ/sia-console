@@ -1501,6 +1501,13 @@ test("all projects: of each one its branch, and how many worktrees SIA has there
     [{ worktrees: null }, "Branch main"], [{ worktrees: [] }, "Branch main"], [{ worktrees: null, branch: null }, ""], [{ saves: true }, ""], [{ saves: false, worktrees: null }, "Branch main"]]) assert.equal(line(more), says, JSON.stringify(more));
 });
 
+test("the first worktree, folder or file that comes after the button for more can take the focus, though it has no link", () => {
+  const all = Array.from({ length: 9 }, (_, k) => tree({ branch: `b${k}`, folder: `/me/${k}`, ahead: 1 })), files = all.map((w) => ({ path: w.folder, kind: "changed" }));
+  const rows = ({ html }, css) => html.split(`class="${css}"`)[1].split("</ul>")[0].split("<li ").slice(1), open = { open: new Set(["treesmy-app", "files#5"]) };
+  for (const [page, css] of [[treesAt([...all, copy(9, { issue: null })], {}, [], open), "rows trees"], [treesAt(all, { saves: true }, [], open), "folders"], [at(stateOf({ issues: [working(5, { files })] }), "#/i/#5", open), "touched"]])
+    assert.deepEqual(rows(page, css).filter((row) => !/^[^>]* tabindex="-1">/.test(row)), [], css);
+});
+
 test("what one of the person's worktrees has that the project's own branch has not, and what nobody knows of that", () => {
   const says = (more, project) => /\/me\/zones (.*?) SIA works on each issue/.exec(treesAt([tree({ folder: "/me/zones", branch: "zones", last: null, ...more })], project).says)?.[1];
   for (const [more, said] of [[{ changed: 2 }, "2 files not committed"], [{ ahead: 1 }, "1 commit not in main"], [{ changed: null }, "Not known what is not committed"], [{ ahead: null }, "Not known what is not in main"], [{ changed: 1, ahead: null }, "1 file not committed, not known what is not in main"],
