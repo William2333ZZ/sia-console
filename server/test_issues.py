@@ -1,10 +1,11 @@
 """How often GitHub is asked, by the clock, and what stays when it does not answer. With the fake `gh` it is in test/issues-server.test.js."""
+import json
 import os
 from types import SimpleNamespace
-from unittest import mock
+from unittest import TestCase, mock
 
 from server.for_tests import Hand, InFolder, put
-from server.github import GitHubFailed, fetch_issues, new_issue
+from server.github import GitHubFailed, fetch_issues, fetch_pulls, new_issue
 from server.issues import Issues, home_issues, pulls_left
 from server.orders import KNOWS, Orders
 from server.shape import as_json
@@ -141,9 +142,63 @@ class ClockTest(InFolder):
         self.questions.answer()
         self.assertEqual(self.asked[-1], ("me/my-app", [14, 13]), "a closed one can be opened again")
         self.assertEqual(left(12, 13, 14), {"12": "merged", "13": "closed", "14": "open"})
+        live = {"runs": [{"to_merge": {"url": f"https://github.com/me/my-app/pull/{n}"}} for n in (12, 14)]}
+        heard = self.issues.pulls(live)
+        self.assertEqual((heard.at, heard.error), (1000, "The pull requests of me/my-app could not be read: no route"), "what is shown is from the first answer")
         self.now += 60
         left(12)
         self.assertEqual(len(self.questions), 2, "nothing is left to ask")
+        self.assertIsNone(self.issues.pulls({"runs": live["runs"][:1]}).error, "and nothing is old")
+
+
+class PullsTest(TestCase):
+    """What is made of GitHub's answers about one pull request."""
+
+    def of(self, *answers, number=7):
+        """What the page gets after these answers, and the questions."""
+        asked, answers = [], list(answers)
+
+        def gh(*args, **_):
+            asked.append(args[3])
+            said = answers.pop(0)
+            if isinstance(said, Exception):
+                raise said
+            return json.dumps({"data": {"repository": {f"p{number}": said}}})
+
+        with mock.patch("server.github.gh", gh):
+            return fetch_pulls("me/my-app", [number], {})[number], asked
+
+    def pull(self, rollup, **more):
+        return {"state": "OPEN", "mergedAt": None, "closedAt": None, "mergeable": "MERGEABLE", "commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]}, **more}
+
+    def rollup(self, state, **ended):
+        return {"state": state, "contexts": {"nodes": [{"name": name, "conclusion": how} for name, how in ended.items()]}}
+
+    def test_what_its_checks_say_in_every_state_that_github_knows(self):
+        for rollup, says, failed in (
+                (None, "none", []), (self.rollup("SUCCESS", build="SUCCESS", lint="SKIPPED"), "passed", []), (self.rollup("SUCCESS", build="SUCCESS", old="CANCELLED"), "passed", []),
+                (self.rollup("FAILURE", build="FAILURE", lint="SUCCESS", docs="TIMED_OUT", e2e="CANCELLED", ask="ACTION_REQUIRED", up="STARTUP_FAILURE"), "failed", ["build", "docs", "e2e", "ask", "up"]),
+                (self.rollup("ERROR", deploy="ERROR"), "failed", ["deploy"]), (self.rollup("FAILURE"), "failed", []), (self.rollup("ERROR"), "failed", []),
+                (self.rollup("PENDING", build=None), "running", []), (self.rollup("EXPECTED"), "running", []), (self.rollup("PENDING", build=None, lint="FAILURE"), "failed", ["lint"]),
+                ({"state": "FAILURE", "contexts": {"nodes": [{"name": "build", "conclusion": "FAILURE"}, None, {"name": "build", "conclusion": "FAILURE"}]}}, "failed", ["build"])):
+            self.assertEqual(self.of(self.pull(rollup))[0]["checks"], {"says": says, "failed": failed}, rollup)
+        self.assertEqual(self.of(self.pull(None, commits={"nodes": []}))[0]["checks"]["says"], "unread", "without a commit nobody knows")
+
+    def test_whether_it_merges_and_what_became_of_it(self):
+        for mergeable, fits in (("MERGEABLE", True), ("CONFLICTING", False), ("UNKNOWN", None)):
+            self.assertEqual(self.of(self.pull(None, mergeable=mergeable))[0], {"state": "open", "at": None, "fits": fits, "checks": {"says": "none", "failed": []}})
+        self.assertEqual(self.of(self.pull(None, state="MERGED", mergedAt="2026-12-24T11:00:00Z", closedAt="2026-12-24T11:00:00Z"))[0], {"state": "merged", "at": "2026-12-24T11:00:00Z", "fits": True, "checks": None})
+
+    def test_only_a_refusal_is_asked_again_without_the_checks(self):
+        bare = {k: v for k, v in self.pull(None).items() if k != "commits"}
+        told, asked = self.of(GitHubFailed("Resource not accessible"), bare)
+        self.assertEqual((told["state"], told["fits"], told["checks"], ["Rollup" in q for q in asked]), ("open", True, {"says": "unread", "failed": []}, [True, False]))
+        for passes in ({"passes": True}, {"late": True}, {"signed_out": True}):
+            with self.subTest(passes), self.assertRaisesRegex(GitHubFailed, "no route"):
+                self.of(GitHubFailed("no route", **passes), bare)
+
+    def test_the_newest_commit_is_the_one_that_is_asked_about(self):
+        self.assertRegex(self.of(self.pull(None))[1][0], r"commits\(last: 1\)")
 
 
 class HomeTest(InFolder):

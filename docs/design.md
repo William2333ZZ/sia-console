@@ -489,6 +489,10 @@ made of it.
 - What became of the pull requests that SIA left to the person is asked in the same way, with one request for each repository that has
   some. A merged one is not asked about again. While it is open, its issue waits for the person. Merged, the issue is done; closed
   without a merge, it is dropped. As long as GitHub has not said it, the issue waits and says that this is not known.
+- Of the open ones the page says whether they still merge, and what the repository's own checks on GitHub say: passed, failed and which, or
+  not over. SIA's own check runs before the pull request is opened, so nothing else here knows of these. A login can be allowed to read a
+  pull request and not its checks. GitHub refuses the whole question then, so it is asked again without them, and the page says that they
+  are not known. An answer that cannot be had any more stays, and the page says from when it is.
 - The text of an issue is anybody's. It is passed on as it is, cut to its limits, and never put in `live.json`, which others see too.
 
 ## The inbox
@@ -638,7 +642,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "item": { "n": 14, "digest": "…", "takes": ["answer"] },      // what a click answers. ["accept", "reject"]: the first and the second of
                                         // the options, and SIA asks for a reason to reject. []: it takes no answer. null: no item asks this. With
                                         // `starts` the person says yes or no to the issue itself then
-      "pull": null },                   // { name, url } of a pull request left to the person
+      "pull": null },                   // { name, url, fits, checks } of a pull request left to the person. fits: it merges; false: something else went
+                                        // in at the same place; null: not known. checks: { "says": "passed", "failed": ["build"] }, by the repository's
+                                        // own checks: none | passed | failed | running | unread. null: GitHub has not said it yet
     "advice": null,                     // { answer, why, alone, at }: what SIA would answer, "yes" or "no", as in "The inbox". Only of what waits for
                                         // the person or is suggested. null: SIA advises nothing
     "lastTry": null,                    // { why, handsOn } of the Run that failed, while SIA tries the issue once more by itself, in line or in work: the

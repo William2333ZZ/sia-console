@@ -193,10 +193,10 @@ test("after the person filed an Order from the page, or answered SIA there, the 
   await until(s, () => asked("Own") === 2);
 });
 
-test("what became of a pull request that SIA left to the person is GitHub's word", async () => {
+test("what became of a pull request that SIA left to the person, and what its checks there say, is GitHub's word", async () => {
   const run = (n, to_merge) => ({ id: `a-000${n}`, order: `#${n}`, title: `T${n}`, agency: "my-app", state: "succeeded", started: "2026-12-24T09:00:00+08:00", ended: "2026-12-24T10:00:00+08:00", stations: [], to_merge });
   const pull = (n, where = "github.com/me/my-app") => ({ number: n, url: `https://${where}/pull/${n}` });
-  const pulls = { 12: { state: "MERGED", mergedAt: "2026-12-24T11:00:00Z", closedAt: "2026-12-24T11:00:00Z" }, 13: { state: "CLOSED", mergedAt: null, closedAt: "2026-12-24T12:00:00Z" }, 14: { state: "OPEN", mergedAt: null, closedAt: null } };
+  const pulls = { 12: { state: "MERGED", mergedAt: "2026-12-24T11:00:00Z", closedAt: "2026-12-24T11:00:00Z" }, 13: { state: "CLOSED", mergedAt: null, closedAt: "2026-12-24T12:00:00Z" }, 14: { state: "OPEN", mergedAt: null, closedAt: null, mergeable: "CONFLICTING", rollup: { state: "FAILURE", contexts: { nodes: [{ name: "build", conclusion: "FAILURE" }, { name: "lint", conclusion: "SUCCESS" }, { name: "deploy/preview", conclusion: "ERROR" }, { name: "docs", conclusion: null }] } } } };
   const runs = [run(1, pull(12)), run(2, pull(13))], older_runs = [run(3, pull(14)), run(4, pull(15, "example.com/me/my-app")), run(5, null)];
   const s = await boot({
     config: GITHUB,
@@ -209,6 +209,24 @@ test("what became of a pull request that SIA left to the person is GitHub's word
     await new Promise((ok) => setTimeout(ok, 25));
   }
   assert.deepEqual(Object.fromEntries(state.issues.map((i) => [i.key, i.state])), { "#1": "done", "#2": "dropped", "#3": "needs", "#4": "needs", "#5": "done" });
+  const pullOf = (key) => { const { fits, checks } = state.issues.find((i) => i.key === key).need.pull; return [fits, checks]; };
+  assert.deepEqual([pullOf("#3"), pullOf("#4")], [[false, { says: "failed", failed: ["build", "deploy/preview"] }], [null, null]]);
   const asked = s.calls().filter((a) => a.some((x) => x.includes("pullRequest(")));
   assert.deepEqual(asked.map((a) => a.slice(4)), [["-f", "owner=me", "-f", "name=my-app"]], "one request for all of a repository, and none for an address that is not on GitHub");
+});
+
+test("a login that may read a pull request and not its checks: the page says that it does not know them, and what it knows stays", async () => {
+  const run = { id: "a-0001", order: "#1", title: "T1", agency: "my-app", state: "succeeded", started: "2026-12-24T09:00:00+08:00", ended: "2026-12-24T10:00:00+08:00", stations: [], to_merge: { number: 14, url: "https://github.com/me/my-app/pull/14" } };
+  const s = await boot({
+    config: GITHUB,
+    live: { ...NO_RUNS, records: "read", runs: [run], orders: [{ order: "#1", run: "a-0001", state: "succeeded", ended: run.ended }] },
+    gh: { repos: { "me/orders": { open: [], closed: [{ number: 1, labels: ["project:my-app"] }] }, "me/my-app": { pulls: { 14: { state: "OPEN", mergedAt: null, closedAt: null, mergeable: "MERGEABLE" } }, checksError: "gh: Resource not accessible by personal access token" } } },
+  });
+  let state;
+  for (let i = 0; i < 200 && !state?.issues[0]?.need?.pull?.checks; i++) {
+    state = await stateOn(s.port);
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  assert.deepEqual([state.issues[0].need.pull.fits, state.issues[0].need.pull.checks], [true, { says: "unread", failed: [] }]);
+  assert.equal(s.calls().filter((a) => a.some((x) => x.includes("pullRequest("))).length, 2, "the question that GitHub refused, and the one without the checks");
 });
