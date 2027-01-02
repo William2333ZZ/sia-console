@@ -228,7 +228,8 @@ shown as it is written. `src/model.js` reads it. The page needs only a part of i
                                         // Kernel's own words on it. The inbox has no item for it
     "carries_on": null,                 // a stopped Run: whether SIA carries it on, by itself or after `sia resume`, or a person has to
     "started": "…", "ended": "…",       // ended: null while it runs
-    "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
+    "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included. One that sent back what had
+                                        // passed its review has `why` too: another change had gone in, or the checks did not pass
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
                                         // it made one, and the same change was in place before it could deliver. `result` says more
     "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. What
@@ -302,6 +303,7 @@ they do not say.
   agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
   Run that failed at the check, which quotes the command and what it printed. The data says that it failed, the exit code, and
   that `sia status` shows the rest, under the Run's name. Any other reason of a failed Run that quotes a registered command is not exported either.
+  With `--desk` both are there, for the person's own page: somebody who uses only the page has no terminal to read them in.
 - In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
   for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
   like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:
@@ -656,7 +658,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "from": 0, "to": null,              // to: null while it is there now
     "wait": false,                      // true: it did not work there, but waited for the person
     "out": "back",                      // how the visit ended, see below. null: it did not, or that is not known
-    "why": null }],                     // why it did not pass there, in the reviewer's own sentence. null: not recorded
+    "why": null }],                     // why it did not pass there: the reviewer's own sentence, or what SIA recorded at Check or Deliver. null: not recorded
   "workWhole": true,                    // each Run that SIA has on record is in `work`. false: older ones are not. null: `work` is not known
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
@@ -1229,7 +1231,7 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - "Longer than usual" is said of an issue that is at its station for longer than nine in ten of the same 20 were, and for two minutes more
   than usual. "About 20 min left" counts what is left of the usual time here and at the stations after this one. Once an issue is here for
   longer than usual, nobody knows how long that goes on, and "At least 10 min left" counts only the stations after it.
-- "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
+- "Did not pass lately" names what a station sent back or what did not work there, with the reason where one is recorded.
 - The page of a Line names every issue in `floorOf(s, l).here`. The hours name those with a visit that goes on in them, and one of those
   that wait for the person at a station. All others follow below by name, under their station: with no visit yet, or behind the count
   "4 more wait for you", which leads there.

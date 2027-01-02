@@ -308,6 +308,11 @@ def number_in(path: Path, name):
 ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merge|^This Run's changes are all in version \d+ already|改动已经都在第 ?\d+ ?版里|已经是这次的改动，没有要合并")
 # How the Kernel says that a project's check failed, now and in older records: the command, the exit code, then what the check printed
 CHECK_FAILED = re.compile(r"(?:The project's check|项目的检查) ?[(（]`(?:.*?`[)）] ?(?:failed with exit code|没通过，退出码) ?(-?\d+))?", re.S)
+CHECK_SAYS = re.compile(r"The project's check \(`.*?`\) (?:failed with exit code -?\d+\. Its last output: (.*)|(ran \d+ seconds .*))", re.S)
+# What sent finished work back although its review had passed it: the station that it was at, and why, where the event has no reason of its own
+WENT_BACK = {"merge_conflict": ("land", "Another change went in meanwhile, in the same place."), "project_merge_conflict": ("land", "Another change went in meanwhile, in the same place."),
+             "overwrite_handed_back": ("land", "It would have taken back a part of another change that went in meanwhile."),
+             "merged_checks_failed": ("check", ""), "project_check_handed_back": ("check", ""), "kernel_files_handed_back": ("land", ""), "project_shape_handed_back": ("land", "")}
 SECRET_NAME = re.compile(r"passw|passphrase|pwd|token|secret|credential|api_?key|(?:^|[-_])(?:p|pw|pass|key|auth)(?:$|[-_])", re.I)
 SHORT_VALUE = 5  # a value up to this long may be any word or number
 
@@ -337,11 +342,12 @@ def check_secrets(commands):
     return found
 
 
-def tellers(cfg):
+def tellers(cfg, own=False):
     """(hide, reason): what to do with words that may quote a project's check command. A command may hold a secret, and live.json is shown to
     others too. hide(text) takes out the arguments that may be one, and nothing else; it is for what agents and people wrote, never for
     an Order's title. reason(event) is the Kernel's reason; that a check failed is said in words of our own, without the
-    command and what it printed. `sia status <Run>` prints that one's whole reason."""
+    command and what it printed. `sia status <Run>` prints that one's whole reason. On the person's own page (`own`) it has what the check
+    printed, because somebody who uses only the page has no other way to it."""
     commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
                 for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
     secrets = exact(check_secrets(commands))
@@ -352,6 +358,9 @@ def tellers(cfg):
 
     def reason(e):
         text = str(e.get("reason") or "")
+        if own:
+            m = CHECK_SAYS.match(text)
+            return hide(text if not m else f"The project's tests {m[2]}" if m[2] else f"The project's tests did not pass. They printed last: {m[1]}")
         in_a_terminal = f"In a terminal, sia status {e.get('attempt') or '--all'} shows"
         if m := CHECK_FAILED.match(text):
             return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. {in_a_terminal} what it printed."
@@ -560,10 +569,10 @@ def run_stations(run_segs):
     out = []
     for s in sorted(run_segs, key=lambda x: x["start"]):
         p = out[-1] if out else None
-        if p and p["station"] == s["station"] and p["end"] == s["start"]:
+        if p and p["station"] == s["station"] and p["end"] == s["start"] and "why" not in p:
             p["end"] = s["end"]
             continue
-        out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
+        out.append({"station": s["station"], "start": s["start"], "end": s["end"], **({"why": s["why"]} if s.get("why") else {})})
     return out
 
 
@@ -799,7 +808,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
     slots = seat_programs(cfg, warnings)
-    hide, reason = tellers(cfg)
+    hide, reason = tellers(cfg, desk)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
@@ -904,7 +913,10 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "candidate_checks_passed":
             if a in open_seg:
                 open_seg[a]["done"] = True
-        elif k in ("merge_conflict", "overwrite_handed_back"):
+        elif k in WENT_BACK:
+            station, why = WENT_BACK[k]
+            begin(a, station, t)
+            open_seg[a].update(done=True, why=why or short(reason(e), 400))
             run(a)["self_check"] = False
         elif k in ("landing_queued", "landing_turn"):
             begin(a, "land", t)

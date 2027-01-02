@@ -1255,7 +1255,7 @@ class HomeLines(ExportCase):
         self.assertEqual(len(exported({**PORT, "purpose": "x" * 9000})["purpose"]), 400)
         self.assertEqual(export_live.finite({"a": [float("nan"), 1.5], "b": float("-inf")}), {"a": [None, 1.5], "b": None})
 
-    def checked(self, argv, *events, github=None, inbox=(), title="x"):
+    def checked(self, argv, *events, github=None, inbox=(), title="x", own=False):
         """The one Run of a home whose project has this check command; the Order's title is in the queue too."""
         config = self.on(github=github or {"kind": "local"}, agent={"adapter": "claude-code"})
         config["projects"]["my-app"]["check"] = argv
@@ -1263,8 +1263,23 @@ class HomeLines(ExportCase):
             {"event": "attempt_started", "request": f"#5 {title}"}, {"event": "programs_assigned", "slot": 0, "programs": {}}, {"event": "call_started", "role": "implementer"}, *events)],
                               {"channel/inbox.json": {"items": [{"status": "pending", "asked_at": T(12, 0), **x} for x in inbox]},
                                "state/local-queue.json": {"issues": {"7": {"number": 7, "state": "open", "title": title}}}})
-        self.d = export_live.build(home, 60, now=NOW)
+        self.d = export_live.build(home, 60, now=NOW, desk=own)
         return self.d["runs"][0]
+
+    def test_the_person_s_own_page_says_what_the_check_printed(self):
+        """Somebody who uses only the page has no terminal to read it in. What may be a secret in the command stays out there too."""
+        argv = ["./check.sh", "--password", "correcthorsebatterystaple"]
+        told = f"The project's check (`{' '.join(argv)}`) failed with exit code 1. Its last output: correcthorsebatterystaple: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
+        said = "The project's tests did not pass. They printed last: …: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
+        back = {"event": "project_check_handed_back", "reason": told}
+        r = self.checked(argv, {"event": "candidate_checks_started"}, back, {"event": "attempt_ended", "status": "failed", "reason": told}, own=True)
+        self.assertEqual((r["result"], r["stations"][-1]["why"]), (said, said))
+        self.assertNotIn("correcthorse", json.dumps(self.d))
+        r = self.checked(argv, {"event": "candidate_checks_started"}, back)
+        self.assertEqual(r["stations"][-1]["why"], "The project's check failed with exit code 1. In a terminal, sia status a-0001 shows what it printed.", "a page for others has none of it")
+        for reason, says in (("The project's check (`make`) ran 600 seconds and had not finished, so the Kernel counts it as a fail", "The project's tests ran 600 seconds and had not finished, so the Kernel counts it as a fail"),
+                             ("It ran `make`: 1", "It ran `make`: 1"), ("No room on the disk.", "No room on the disk.")):
+            self.assertEqual(self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": reason}, own=True)["result"], says)
 
     def test_a_failed_check_is_told_without_its_command_and_what_it_printed(self):
         """live.json is shown to others too (tools/serve.py), and either may hold a secret."""

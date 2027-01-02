@@ -179,9 +179,9 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
   add(toMs(issue.opened), from.who, from.who === "sia" ? came.replace(/^SIA (.)/, (_, c) => c.toUpperCase()) : came, "state"); // the page names SIA before it
   for (const r of runs) {
     add(r.startMs, "sia", "Started.", "state");
-    for (const { station, start, end } of r.visits.filter((v) => v.end && isStep(v))) {
+    for (const { station, start, end, why } of r.visits.filter((v) => v.end && isStep(v))) {
       const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
-      add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
+      add(toMs(end), null, why ? `${name} sent it back: ${why}` : `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copyFor(r, copy)), "state");
     if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");

@@ -616,6 +616,16 @@ test("the way of an issue: why Review sent it back stands at that visit, and now
   for (const said of [["One.", "Two."], [], undefined, "One."]) assert.deepEqual(whys("succeeded", said).filter(Boolean), [], JSON.stringify(said));
 });
 
+test("the way of an issue: what sent finished work back is said where it was then, and is no word of the review", () => {
+  const meanwhile = "Another change went in meanwhile, in the same place.", visits = ["implement 9:00 9:10", "review 9:10 9:20", "implement 9:20 9:25", "review 9:25 9:30", "land 9:30 9:30", "implement 9:30 9:40", "review 9:40 9:45", "land 9:45 9:46"];
+  const mine = run(5, "#5", "succeeded", visits);
+  mine.stations[4].why = meanwhile;
+  const s = stateOf({ issues: [closed(5)], live: liveOf({ runs: [mine], desk: { sent_back: { "a-0005": ["Two dates are refused."] } } }) });
+  assert.deepEqual(told(s).filter((w) => !w.endsWith(" on")), ["Review 9:10 9:20 back", "Deliver 9:30 9:30 back"], "the second review passed it");
+  assert.deepEqual(s.work.map((w) => w.why).filter(Boolean), ["Two dates are refused.", meanwhile]);
+  assert.ok(s.issues[0].log.some((l) => l.text === `Deliver sent it back: ${meanwhile}`), JSON.stringify(s.issues[0].log.map((l) => l.text)));
+});
+
 test("the way of an issue: a station that sent it back, and only that one", () => {
   assert.deepEqual(way("succeeded", ["implement 9:00 9:10", "review 9:10 9:20", "implement 9:20 9:25", "review 9:25 9:30", "check 9:30 9:31", "land 9:31 9:32"]),
     ["Implement 9:00 9:10 on", "Review 9:10 9:20 back", "Implement 9:20 9:25 on", "Review 9:25 9:30 on", "Check 9:30 9:31 on", "Deliver 9:31 9:32 on"]);

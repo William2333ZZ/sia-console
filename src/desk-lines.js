@@ -49,8 +49,8 @@ export function visitsOf(run, steps) {
     if (from === null) continue;
     if (isStep(v)) station = v.station;
     const last = way.at(-1);
-    if (last && !last.wait && !wait && last.station === station && last.to === from) last.to = to; // SIA looked for an answer itself, or found it
-    else way.push({ station, step: placeOf(steps, station), wait, from, to, out: null, why: null });
+    if (last && !last.wait && !wait && last.station === station && last.to === from && !last.why) last.to = to; // SIA looked for an answer itself, or found it
+    else way.push({ station, step: placeOf(steps, station), wait, from, to, out: null, why: orNull(v.why) });
   }
   let behind = []; // the stations that it came through since it was sent back last
   way.forEach((v, k) => {
@@ -67,8 +67,8 @@ export function visitsOf(run, steps) {
       if (v.out === "back") behind = behind.slice(0, behind.indexOf(next.station));
     }
   });
-  // SIA has the reasons in order, but not at which visit. They belong together only where there are as many, but for a last visit that broke off.
-  const sent = way.filter((v) => returned(v) && !v.wait && steps[v.step]?.judges), whys = run.whys ?? [];
+  // SIA has the reasons of a review in order, but not at which visit. They belong together only where there are as many, but for a last visit that broke off.
+  const sent = way.filter((v) => returned(v) && !v.wait && !v.why && steps[v.step]?.judges), whys = run.whys ?? [];
   if (whys.length === sent.length || (whys.length === sent.length - 1 && sent.at(-1).out === "failed")) whys.forEach((why, k) => { sent[k].why = orNull(why); });
   return way;
 }

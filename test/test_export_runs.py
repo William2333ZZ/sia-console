@@ -147,9 +147,23 @@ class RunsExport(unittest.TestCase):
               call(6, "implementer"), call(5, "reviewer")]
         r = self._one_run(ev)
         self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check"])
-        # a conflict ends the self-check: now the work did go back
-        r = self._one_run(ev + [{"time": t(3), "event": "merge_conflict", "attempt": "a-0020"}, call(3, "implementer")])
-        self.assertEqual([s["station"] for s in r["stations"]], ["implement", "review", "check", "implement"])
+        # what sends the work back ends the self-check: it goes on at Implement
+        for event in ("merge_conflict", "merged_checks_failed"):
+            r = self._one_run(ev + [{"time": t(3), "event": event, "attempt": "a-0020", "reason": "One test did not pass."}, call(3, "implementer")])
+            self.assertEqual([s["station"] for s in r["stations"] if s["station"] != "land"], ["implement", "review", "check", "implement"], event)
+
+    def test_finished_work_that_went_back_says_from_where_and_why_and_no_review_did_it(self):
+        t = self.t
+        call = lambda m, role, **more: {"time": t(m), "event": "call_started", "attempt": "a-0020", "role": role, "adapter": "claude-code", **more}
+        passed = [call(8, "reviewer"), call(6, "implementer", prompt=export_live.PASSED[0])]  # the last call before it is the builder's, for its wrap-up
+        meanwhile, both = "Another change went in meanwhile, in the same place.", "It would have taken back a part of another change that went in meanwhile."
+        for event, why in (("merge_conflict", meanwhile), ("project_merge_conflict", meanwhile), ("overwrite_handed_back", both), ("kernel_files_handed_back", "It changed a file of the Kernel.")):
+            r = self._one_run(passed + [{"time": t(4), "event": event, "attempt": "a-0020", "paths": ["a.py"], "reason": "It changed a file of the Kernel."}, call(4, "implementer")])
+            self.assertEqual([(s["station"], s.get("why")) for s in r["stations"]], [("implement", None), ("review", None), ("land", why), ("implement", None)], event)
+            self.assertEqual((r["stations"][2]["start"], r["stations"][2]["end"]), (t(4), t(4)))
+        checks = [{"time": t(5), "event": "candidate_checks_started", "attempt": "a-0020"}]
+        r = self._one_run(passed + checks + [{"time": t(4), "event": "project_check_handed_back", "attempt": "a-0020", "reason": "One test\ndid not pass."}, call(4, "implementer")])
+        self.assertEqual([(s["station"], s.get("why")) for s in r["stations"]], [("implement", None), ("review", None), ("check", "One test did not pass."), ("implement", None)])
 
     def test_a_failed_review_sends_the_work_back(self):
         t = self.t
