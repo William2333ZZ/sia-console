@@ -86,8 +86,8 @@ change the issue and say what should be different before you send it. That uses 
 the page calls a model.
 
 **Tell Me When Something Waits**, in the SIA menu, is off until you click it. Your browser then asks whether the page may show notices. From
-then on you get one when something new waits for you while you do not see the page, for as long as it is open in a tab. A click on the notice
-opens the issue. In the title of the tab stands how many things wait, with or without this.
+then on you get one when something new waits for you, or a change is ready for your folder, while you do not see the page and for as long as it
+is open in a tab. A click on the notice opens the issue. In the title of the tab stands how many things wait, with or without this.
 
 `⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause, and Stop SIA or Start SIA. The page
 is light or dark as your system is, unless you choose one there.

@@ -557,7 +557,7 @@ test("finished work that is not in the person's folder yet: one card on the proj
   assert.match(single.says, /One click adds it to \/home\/me\/my-app, as a commit on top of yours\. Bring It In Leave It Out/);
   const saved = (ns, hash) => at(stateOf({ ...of(ns), projects: [project("my-app", { ...toBring(ns), saves: true })] }), hash).says;
   assert.match(saved([1, 2], "#/p/my-app"), /One click adds them to \/home\/me\/my-app\. What you changed there stays\. Title 1 Title 2 Bring In Both/, "a person whose folder SIA saves needs no word of git");
-  assert.match(saved([1], "#/i/#1"), /One click adds it to \/home\/me\/my-app\. What you changed there stays\. Bring It In Leave It Out/);
+  assert.match(saved([1], "#/i/#1"), /Ready my-app, #1, finished .* One click adds it to \/home\/me\/my-app\. What you changed there stays\. Bring It In Leave It Out/, "it is done only once the person has it");
   assert.match(saved([1, 2], "#/i/#1"), /One click adds it to \/home\/me\/my-app, and with it 1 more that is finished: Title 2 Bring In Both/);
   assert.match(button(single.html, "Leave It Out"), /data-do="leaveOut" .*data-name="my-app" data-run="a-0001"/);
   assert.match(at(of([1]), "#/i/#3").says, /In your folder \/home\/me\/my-app/);
@@ -925,6 +925,25 @@ test("the first sentence says whether SIA runs well, and then what is in work an
   ]) { const html = says(more); assert.equal(words(html), sentence); assert.equal(/class="icon ([^"]*)"/.exec(html)[1].trim(), sign, sentence); }
 });
 
+test("the first sentence does not say that nothing waits while something has a card on Today, and leads to that card", () => {
+  const app = (more) => project("my-app", more), ready = done(9, { inFolder: false }), calm = (projects, ...issues) => ({ issues: [done(8), ...issues], work: [], projects });
+  for (const [more, sentence] of [
+    [calm([app(toBring([9]))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder yet."],
+    [calm([app(toBring([9])), project("other", toBring([6, 7]))], ready), "SIA waits for you. Nothing is in work, and 3 finished changes are not in your folder yet."],
+    [calm([app(toBring([9]))], ready, question(1)), "SIA waits for you. Nothing is in work, 1 thing waits for you, and 1 finished change is not in your folder yet."],
+    [{ ...calm([app(toBring([9]))], ready, working(5)), work: wayOf(5, ["0 4 now"]) }, "SIA runs well. 1 issue is in work, and 1 finished change is not in your folder yet."],
+    [calm([app(toBring([], { stuck: [stuck(9, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder."],
+    [calm([app(toBring([9])), project("other", { closed: PUBLIC })], ready), "SIA waits for you. Nothing is in work, 1 finished change is not in your folder yet, and other needs your look."],
+    [calm([app(tests(false, "It broke.")), project("other", { closed: PUBLIC })]), "SIA waits for you. Nothing is in work, and 2 projects need your look."],
+    [calm([app(toBring([], { changes: null, command: "" }))]), "SIA waits for you. Nothing is in work, and my-app needs your look."],
+    [calm([app(toBring([]))]), "SIA has nothing to do. Nothing is in work, and nothing waits for you."],
+  ]) {
+    const { html } = at(stateOf(more), "#/"), stands = /<p class="stands">.*?<\/p>/s.exec(html)[0];
+    assert.equal(words(stands), sentence);
+    for (const [, to] of stands.matchAll(/data-to="([^"]+)"/g)) assert.ok(html.includes(`data-key="${to}"`), `${to}: ${sentence}`);
+  }
+});
+
 test("with little room the first of what waits says all, and each of the others is a line that leads to its answers", () => {
   const s = stateOf(), of = (high, state = s) => { const html = at(state, "#/", { high }).html.split('data-key="sWaitingforYou"')[1].split("</section>")[0]; return [...html.matchAll(/<li class="row (wait|waits-on)\b.*?<\/li>/gs)].map((m) => ({ all: m[1] === "wait", html: m[0], says: words(m[0]) })); };
   assert.deepEqual(of(120).map((r) => r.all), [true, true, true, true]);
@@ -945,7 +964,7 @@ test("a part that has no room is folded to its title and its number, and none is
 });
 
 test("what needs the person stands first when many things come together: a closed project, tests that do not pass, what waits, and finished work", () => {
-  const s = stateOf({ issues: [question(1), done(9, { inFolder: false })], projects: [project("my-app", toBring([9])), project("other", { closed: PUBLIC }), project("third", tests(false, "It broke."))] }), { says } = at(s, "#/"), order = ["SIA takes no issues for other", "The Tests of third", "Waiting for You", "is not in your folder yet", "Default Line", "Decided by SIA Alone"].map((x) => says.indexOf(x));
+  const s = stateOf({ issues: [question(1), done(9, { inFolder: false })], projects: [project("my-app", toBring([9])), project("other", { closed: PUBLIC }), project("third", tests(false, "It broke."))] }), { says } = at(s, "#/"), order = ["SIA takes no issues for other", "The Tests of third", "Waiting for You", "is not in your folder yet SIA made it", "Default Line", "Decided by SIA Alone"].map((x) => says.indexOf(x));
   assert.ok(order.every((x, k) => x > 0 && (!k || x > order[k - 1])), `${order} in: ${says.slice(0, 1500)}`);
 });
 

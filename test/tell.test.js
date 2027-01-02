@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_YET, noticeOf, seenThere, whatIsNew } from "../src/tell.js";
 import { whatWaits } from "../src/work.js";
-import { advice, empty, failed, issue, left as leftTo, mayStart, project, question, review, stateOf, unread } from "./page-state.js";
+import { advice, done, empty, failed, issue, left as leftTo, mayStart, project, question, review, stateOf, unread } from "./page-state.js";
 
 const of = (...issues) => stateOf({ issues });
 /** The issues in the notice after each of these reads, and none where a read brings no notice: [state, whether the person sees the page]. */
@@ -50,6 +50,17 @@ test("what could not be read is neither over nor new later, and all else is told
 test("before each part was looked at once nothing is told, as what comes then may wait for long", () => {
   assert.deepEqual(told([without("issues", of(), true)], [of(failed(4))], [of(failed(4), question(1))]), [[], [], ["#1"]]);
   assert.deepEqual(told([empty()], [stateOf({ issues: [question(1)], home: { ...empty().home, viewOnly: true } })], [stateOf({ issues: [question(1), question(2)], home: { ...empty().home, viewOnly: true } })]), [[], [], []], "SIA asks somebody else");
+});
+
+test("finished work that only a click of the person brings into their folder is told once, and no other finished work is", () => {
+  const ready = done(7, { inFolder: false }), there = done(7, { inFolder: true }), unsure = done(7, { inFolder: null });
+  assert.deepEqual(told([of()], [of(ready)], [of(ready)], [of(ready, question(1))]), [[], ["#7"], [], ["#1", "#7"]]);
+  assert.deepEqual(told([of()], [of(there)], [of(unsure)], [of(done(7, { inFolder: false, leftOut: true }))]), [[], [], [], []]);
+  assert.deepEqual(told([of()], [of(ready)], [of(unsure)], [of(ready)]), [[], ["#7"], [], []], "nobody could look into the folder in between");
+  assert.deepEqual(told([of(ready)], [of(there)], [of(ready)]), [[], [], ["#7"]], "it was taken out of the folder, and SIA offers it again");
+  const known = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(ready), false), left = (s) => whatIsNew(known, s, false).news.map((i) => i.label);
+  assert.deepEqual([left(of(unsure)), left(without("runs", of())), left(of(there))], [["#7"], ["#7"], []], "its notice goes once it is in the folder");
+  assert.deepEqual(notice(ready), { title: "Title 7", body: "Ready for your folder, my-app", goes: "#/i/%237" });
 });
 
 test("what is told waits for certain", () => {

@@ -33,6 +33,8 @@ export const working = of("working", (a, b) => b.step - a.step || a.since - b.si
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
 export const done = of("done", (a, b) => b.doneAt - a.doneAt);
+/** Whether it is finished and not in the person's folder, where only their click brings it. It is no question, and nothing stands still for it. */
+export const isReady = (i) => i.state === "done" && i.inFolder === false && !i.leftOut;
 
 /** The issue with this key, or with this number in this project. One without a number is found by its key in both places. */
 export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.key === key : i.project === project && n !== null && (i.n === n || i.key === n))) ?? null;
@@ -43,7 +45,7 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
  */
 export const sawOf = (i) => i.need?.item?.digest ?? (i.need && !isLeft(i) ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
 /** What waits, whatever SIA advises beside it and whatever the issue's text is by now: neither makes another question or another failure of it. */
-export const whatWaits = (i) => (i.need.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.partWay].join(" "));
+export const whatWaits = (i) => (i.need?.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.need ? i.partWay : "ready"].join(" "));
 /** The issue that a move is about. A question keeps its answer when SIA files it under another name. */
 export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.need?.item?.digest === m.body.digest)) || find(s, m);
 /** Whether the question that a move answers, or the text that it is for, stands there still. */

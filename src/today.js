@@ -37,13 +37,20 @@ function sinceThen(s, ui, needs) {
 }
 /** One sentence that says first whether the factory runs well, and then what is in work and what waits. What is wrong has a card or a banner with more. */
 function howItStands(s, needs, going) {
-  const { running, paused, held } = s.settings, until = goesOn(s), next = queued(s).length, short = isShort(s), late = going.filter((i) => { const round = roundNow(s, i); return round && isLate(stepNow(s, i), round); }).length;
+  const { running, paused, held } = s.settings, until = goesOn(s), next = queued(s).length, also = besides(s), short = isShort(s), late = going.filter((i) => { const round = roundNow(s, i); return round && isLate(stepNow(s, i), round); }).length;
   const [sign, kind, says] = s.trouble.some((t) => t.what === "server") ? ["failed", "k-failed", "Not known how SIA does now."] : until ? ["failed", "k-failed", "SIA stands still."] : paused ? ["queued", "", "SIA starts nothing new."]
     : short.length ? ["failed", "k-failed", `This computer has too little ${short.join(" and ")}.`] : held?.length ? ["queued", "", "SIA works, and a part of its work is held back."]
-    : s.trouble.some((t) => !t.soon) ? ["failed", "k-failed", "Not all of SIA is known now."] : running === null ? ["queued", "", "Not known whether SIA runs."] : going.length ? ["check", "k-done", "SIA runs well."] : ["queued", "", next ? "SIA is at rest." : needs.length ? "SIA waits for you." : "SIA has nothing to do."];
+    : s.trouble.some((t) => !t.soon) ? ["failed", "k-failed", "Not all of SIA is known now."] : running === null ? ["queued", "", "Not known whether SIA runs."] : going.length ? ["check", "k-done", "SIA runs well."] : ["queued", "", next ? "SIA is at rest." : needs.length + also.length ? "SIA waits for you." : "SIA has nothing to do."];
   const work = going.length ? `${many(going.length, "issue")} ${going.length === 1 ? "is" : "are"} in work${until ? ` and ${going.length === 1 ? "goes" : "go"} on ${esc(until)}` : late ? `, ${late === going.length ? "" : `${late} of them `}for longer than usual` : ""}` : !knowsWork(s) ? "not known what is in work" : `nothing is in work${next ? `, ${next} up next` : ""}`;
-  const you = needs.length ? jump("sWaitingforYou", waits(waitWords(needs.length, "thing"))) : knowsWaits(s) ? "nothing waits for you" : "it is not known what waits for you";
-  return `<p class="stands">${icon(sign, kind)}<span><b>${says}</b> ${first(work)}, and ${you}.</span></p>`;
+  const you = [needs.length && jump("sWaitingforYou", waits(waitWords(needs.length, "thing"))), ...also].filter(Boolean), last = you.pop() ?? (knowsWaits(s) ? "nothing waits for you" : "it is not known what waits for you");
+  return `<p class="stands">${icon(sign, kind)}<span><b>${says}</b> ${[first(work), ...you].join(", ")}, and ${last}.</span></p>`;
+}
+/** What has a card on Today and is no question, each as the end of a sentence that leads to its card: finished work that is not in the person's folder, and a project that something stands in the way of. */
+function besides(s) {
+  const has = (list) => s.projects.filter((p) => p.bring?.[list]?.length), fits = has("changes"), [list, of] = fits.length ? ["changes", fits] : ["stuck", has("stuck")];
+  const n = of.reduce((sum, p) => sum + p.bring[list].length, 0), look = s.projects.flatMap((p) => { const card = p.closed?.settledBy ? "closed" : triedInVain(p) ? "tests" : awaitsFolder(p) && "folder"; return card ? [{ card: card + p.id, name: esc(p.name) }] : []; });
+  return [n && jump(`${fits.length ? "bring" : "stuck"}${of[0].id}`, `${many(n, "finished change")} ${n === 1 ? "is" : "are"} not in your folder${fits.length ? " yet" : ""}`),
+    look.length && jump(look[0].card, `${look.length === 1 ? `${look[0].name} needs` : `${look.length} projects need`} your look`)].filter(Boolean);
 }
 const answers = (s, needs) => {
   const all = needs.length > 1 ? button(`Go Through ${needs.length === 2 ? "Both" : `All ${needs.length}`}`, "settle", { kind: canFollow(s) ? "" : "solid", tip: "Decide one after the other", key: "S" }) : "";
