@@ -111,7 +111,7 @@ class SiasCopies(Case):
         (copy / "run.sh").chmod(0o755)
         told = self.look("a-0001")
         self.assertIsNone(told["own"])
-        self.assertEqual(told["runs"], [{"run": "a-0001", "folder": str(copy), "from": {"branch": "main", "commit": BASE}, "problem": None, "files": {"count": 10, "whole": True, "list": [
+        self.assertEqual(told["runs"], [{"run": "a-0001", "folder": str(copy), "from": {"branch": "main", "commit": BASE}, "to": "sia/a-0001", "problem": None, "files": {"count": 10, "whole": True, "list": [
             ["A", "folder"], ["D", "folder/in"], ["M", "link"], ["A", "new/deep/file.py"], ["D", "now-a-folder"], ["A", "now-a-folder/in"], ["D", "old/deep/y"], ["D", "old/x"], ["M", "run.sh"], ["M", "src/a.py"]]}}])
 
     def test_a_change_that_hides_behind_the_same_size_and_time_is_found(self):
@@ -256,6 +256,22 @@ class SiasCopies(Case):
                             ({**project, "base_commit": None, "checked_out": True}, {"branch": "main", "commit": None}), ({**project, "base_commit": BASE}, {"branch": "main", "commit": BASE})):
             record.write_text(json.dumps({"workspace": str(self.home / "work/a-0001"), "project": said}))
             self.assertEqual(self.look("a-0001")["runs"][0]["from"], start, said)
+
+    def test_the_branch_that_the_work_gets_on_github(self):
+        self.run_at("a-0001", {"a": "a"})
+        record, config = self.home / "kernel/state/attempts/a-0001.json", self.home / "kernel/config.json"
+        before = config.read_text() if config.exists() else None
+        project, own, core = ({"project": {"name": "my-app", "repo": repo, "branch": "main"}} for repo in ("me/my-app", "local/my-app", None))
+        for says, settings, name in (
+                (project, {}, "sia/a-0001"), (own, {}, None), (core, {}, None), ({"project": {"name": "my-app"}}, {}, None),
+                ({}, {"github": {"kind": "gh"}}, "sia/a-0001"), ({}, {"github": {"kind": "gh", "publish": {"prefix": "factory/"}}}, "factory/a-0001"),
+                ({}, {"github": {"kind": "gh", "publish": False}}, None), ({}, {"github": {"kind": "gh", "publish": {"prefix": 3}}}, None), ({}, {}, None), ({}, {"github": {"kind": "local"}}, None), ({}, None, None),
+                ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh"}}, "kernel/a-0001"), ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh", "publish": False}}, None),
+                ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh"}, "kernel_line": {"publish": False}}, None)):
+            record.write_text(json.dumps({"workspace": str(self.home / "work/a-0001"), **says}))
+            config.write_text("{" if settings is None else json.dumps(settings))
+            self.assertEqual(self.look("a-0001", project="my-app" if says.get("project") else "sia")["runs"][0]["to"], name, (says, settings))
+        config.unlink() if before is None else config.write_text(before)
 
     def test_the_folder_where_a_change_is_merged_again(self):
         self.run_at("a-0001", {"a": "a"})

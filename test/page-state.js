@@ -8,8 +8,8 @@ const YOU = { who: "you", why: null, run: null, issue: null, name: null };
 const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 
 /** A worktree of the person's, and one that SIA works in for an issue. */
-export const tree = (more = {}) => ({ branch: "main", from: null, folder: "/home/me/my-app", changed: 0, ahead: 0, last: { at: min(180), says: "Sort the list by date" }, yours: true, issue: null, ...more });
-export const copy = (n, more = {}) => ({ branch: null, from: "main", folder: `/home/me/sia-home/work/a-000${n}/impl`, changed: 3, ahead: null, last: null, yours: false, issue: `#${n}`, ...more });
+export const tree = (more = {}) => ({ branch: "main", from: null, to: null, folder: "/home/me/my-app", changed: 0, ahead: 0, last: { at: min(180), says: "Sort the list by date" }, yours: true, issue: null, ...more });
+export const copy = (n, more = {}) => ({ branch: null, from: "main", to: null, folder: `/home/me/sia-home/work/a-000${n}/impl`, changed: 3, ahead: null, last: null, yours: false, issue: `#${n}`, ...more });
 export const project = (id, more = {}) => ({
   id, name: id, connected: true, what: null, folder: `/home/me/${id}`, folderGone: false, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", saves: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
   worktrees: [tree({ folder: `/home/me/${id}`, changed: 2 }), copy(5, { folder: `/work/${id}/a-0005`, changed: 1 })], moreTrees: 0,

@@ -30,8 +30,8 @@ export const pathLine = (folder) => `<span class="path" ${hint(folder)}><bdi dir
 const said = (...parts) => { const text = parts.filter(Boolean).join(", "); return text.charAt(0).toUpperCase() + text.slice(1); };
 
 const soFar = (w) => (w.changed === null ? "not known what changed" : w.changed ? `${many(w.changed, "file")} changed so far` : "nothing changed yet");
-/** Where SIA's copy began, and how much is different in it by now. Who has no git of their own (`plain`) hears only how much. */
-export const copySays = (w, plain = false) => said(!plain && w.from && `from ${branch(w.from)}`, soFar(w));
+/** Where SIA's copy began, which branch its work gets on GitHub, and how much is different in it by now. Who has no git of their own (`plain`) hears only how much. */
+export const copySays = (w, plain = false) => said(!plain && w.from && `from ${branch(w.from)}`, !plain && w.to && `will be branch ${branch(w.to)}`, soFar(w));
 /** What one of the person's has that the project's own branch has not. */
 export const treeSays = (p, w) => said(w.changed === null ? "not known what is not committed" : w.changed && `${many(w.changed, "file")} not committed`, !onOwn(p, w) && (w.ahead === null ? `not known what is not in ${own(p)}` : w.ahead && `${many(w.ahead, "commit")} not in ${own(p)}`))
   || (onOwn(p, w) ? "Nothing to commit" : `All of it is in ${own(p)}`);

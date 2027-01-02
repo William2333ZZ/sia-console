@@ -1489,6 +1489,8 @@ test("a project's worktrees: where each one began or on which branch it is, what
   assert.match(html, /From <code class="branch">main<\/code>, 3 files.*From version 384, not known/s, "a version is no name of a branch");
   assert.match(html, /data-tip="\/me\/zones"/, "the whole of a folder that is cut");
   assert.match(treesAt([copy(5, { from: null, changed: 1 }), tree()], { branch: null }).says, /Worktrees 1 of SIA’s and 1 of yours Title 5 1 file changed so far/);
+  assert.match(treesAt([copy(5, { to: "sia/a-0005" })]).says, /Title 5 From main, will be branch sia\/a-0005, 3 files changed so far/);
+  assert.doesNotMatch(treesAt([copy(5, { to: "sia/a-0005" })], { saves: true }).says, /a-0005, 3/, "nothing of a branch for who has no git of their own");
   assert.doesNotMatch(treesAt([tree()]).says, /start nothing there/);
   assert.match(treesAt([tree()], { moreTrees: 3 }).says, /Branch main, 4 of yours .* 3 more of yours are left out\. SIA works on each/);
   assert.match(treesAt([tree()], { moreTrees: 1 }).says, / 1 more of yours is left out\. SIA works on each/);

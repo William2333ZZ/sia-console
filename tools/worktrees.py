@@ -4,10 +4,10 @@
 Usage: worktrees.py <sia-home> <project> [RUN ...]
   RUN: the unfinished Runs to look at, the most important first. The project "sia" is SIA itself.
 
-{"runs": [{"run", "folder", "from": {"branch", "commit"} or {"version"}, "files": {"count", "whole", "list": [["M", path], ...]}, "problem"}],
+{"runs": [{"run", "folder", "from": {"branch", "commit"} or {"version"}, "to", "files": {"count", "whole", "list": [["M", path], ...]}, "problem"}],
  "own": null or {"folder", "branch", "problem", "gone", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "ahead", "unsaved", "gone"}]}}
-"from" is null until the project is in the folder; its "commit" is null only when the branch had none. "files" is null when they could not
-be compared, and "problem" says why. "own" is null when the home does not record the person's folder; its "folder" is null when that record
+"from" is null until the project is in the folder; its "commit" is null only when the branch had none. "to" is the branch that the work gets on
+GitHub once it is finished, null when it gets none there or that is not known. "files" is null when they could not be compared, and "problem" says why. "own" is null when the home does not record the person's folder; its "folder" is null when that record
 could not be read, and "gone" says that no folder is there. Its "branch" is the project's own one, and "ahead" counts the commits of a
 worktree that are not in it. That and "unsaved" are null when it is not known.
 
@@ -320,6 +320,24 @@ def started_from(record):
     return {"branch": shown(p["branch"]) if isinstance(p.get("branch"), str) else None, "commit": commit}
 
 
+def goes_to(home, run, record):
+    """The branch on GitHub for the work of this Run, named as the Kernel names it (project_flow.py, publish.py and kernel_pr.py). None for a
+    project that is a folder on this computer, and for SIA itself when its home publishes nothing."""
+    p = record.get("project")
+    if isinstance(p, dict):
+        return f"sia/{run}" if isinstance(p.get("repo"), str) and not p["repo"].startswith("local/") else None
+    try:
+        settings = read_json(os.path.join(home, "kernel", "config.json")) or {}
+    except Problem:
+        return None
+    line, channel = (x if isinstance(x, dict) else {} for x in (settings.get("kernel_line"), settings.get("github")))
+    published, of_core = channel.get("publish", {}), bool(record.get("kernel_line"))
+    if channel.get("kind") != "gh" or not isinstance(published, dict) or (of_core and line.get("publish") is False):
+        return None
+    prefix = line.get("branch_prefix", "kernel/") if of_core else published.get("prefix", "sia/")
+    return shown(f"{prefix}{run}") if isinstance(prefix, str) else None
+
+
 def compare_copy(home, name, skip, tmp, end):
     """The files of <home>/work/<name>/impl that are not as they were when the Kernel made it."""
     work, base = os.path.join(home, "work"), os.path.join(home, "kernel", "state", "baselines", name)
@@ -349,7 +367,7 @@ def compare_copy(home, name, skip, tmp, end):
 
 
 def look_at_run(home, project, run, end):
-    told = {"run": run, "folder": None, "from": None, "files": None, "problem": None}
+    told = {"run": run, "folder": None, "from": None, "to": None, "files": None, "problem": None}
     try:
         record = read_json(os.path.join(home, "kernel", "state", "attempts", f"{run}.json"))
     except Problem as e:
@@ -361,7 +379,7 @@ def look_at_run(home, project, run, end):
     # A second folder is made when the change is merged with what came to the branch meanwhile
     if (p.get("name") if isinstance(p, dict) else "sia") != project or not re.fullmatch(re.escape(run) + r"(-merge\d+)?", name):
         return {**told, "problem": "Its record does not name a folder of this project."}
-    told.update(folder=os.path.join(home, "work", name, "impl"), **{"from": started_from(record)})
+    told.update(folder=os.path.join(home, "work", name, "impl"), to=goes_to(home, run, record), **{"from": started_from(record)})
     try:
         if time.monotonic() > end:
             raise Problem("There was no time left to compare its files.")

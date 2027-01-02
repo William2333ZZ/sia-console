@@ -594,8 +594,9 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // brings it into their folder
     "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
                                         // it is, and what `desk.goal` in the data says. null: its list cannot be read
-    "worktrees": [{ "branch": "main", "from": null, "folder": "…", "changed": 2, "ahead": 0, "last": { "at": 0, "says": "…" }, "yours": true, "issue": null }],
-                                        // yours: false is a Run's, with the key of its issue. It has no branch: `from` says where it began, as "main" or "version 384"
+    "worktrees": [{ "branch": "main", "from": null, "to": null, "folder": "…", "changed": 2, "ahead": 0, "last": { "at": 0, "says": "…" }, "yours": true, "issue": null }],
+                                        // yours: false is a Run's, with the key of its issue. It has no branch: `from` says where it began, as "main" or "version 384",
+                                        // and `to` which branch its work gets on GitHub, as "sia/a-0315". null: none, or not known
     "moreTrees": 0,                     // how many more the person has than are in the list
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
