@@ -29,7 +29,7 @@ const own = (p) => (p.branch === null ? "the project’s own branch" : branch(p.
 export const pathLine = (folder) => `<span class="path" ${hint(folder)}><bdi dir="ltr">${esc(folder)}</bdi></span>`;
 const said = (...parts) => { const text = parts.filter(Boolean).join(", "); return text.charAt(0).toUpperCase() + text.slice(1); };
 
-const soFar = (w) => (w.changed === null ? "not known what changed" : w.changed ? `${many(w.changed, "file")} changed so far` : "nothing changed yet");
+const soFar = (w) => (w.changed === null ? "not known what changed" : w.changed ? `${w.atLeast ? "at least " : ""}${many(w.changed, "file")} changed so far` : "nothing changed yet");
 /** Where SIA's copy began, which branch its work gets on GitHub, and how much is different in it by now. Who has no git of their own (`plain`) hears only how much. */
 export const copySays = (w, plain = false) => said(!plain && w.from && `from ${branch(w.from)}`, !plain && w.to && `will be branch ${branch(w.to)}`, soFar(w));
 /** What one of the person's has that the project's own branch has not. */

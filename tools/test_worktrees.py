@@ -265,7 +265,9 @@ class SiasCopies(Case):
         for says, settings, name in (
                 (project, {}, "sia/a-0001"), (own, {}, None), (core, {}, None), ({"project": {"name": "my-app"}}, {}, None),
                 ({}, {"github": {"kind": "gh"}}, "sia/a-0001"), ({}, {"github": {"kind": "gh", "publish": {"prefix": "factory/"}}}, "factory/a-0001"),
-                ({}, {"github": {"kind": "gh", "publish": False}}, None), ({}, {"github": {"kind": "gh", "publish": {"prefix": 3}}}, None), ({}, {}, None), ({}, {"github": {"kind": "local"}}, None), ({}, None, None),
+                ({}, {"github": {"kind": "gh", "publish": False}}, None), ({}, {"github": {"kind": "gh", "publish": {"prefix": 3}}}, None), ({}, {}, None),
+                ({}, {"github": {"kind": "gh", "publish": {"prefix": "my sia/"}}}, None), ({}, {"github": {"kind": "gh", "publish": {"branch": "main"}}}, None),
+                ({}, {"github": {"kind": "gh", "publish": {"branch": "sia/live"}}}, None), ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh", "publish": {"prefix": "my sia/"}}}, None), ({}, {"github": {"kind": "local"}}, None), ({}, None, None),
                 ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh"}}, "kernel/a-0001"), ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh", "publish": False}}, None),
                 ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh"}, "kernel_line": {"publish": False}}, None)):
             record.write_text(json.dumps({"workspace": str(self.home / "work/a-0001"), **says}))
@@ -412,6 +414,18 @@ class ThePersonsFolder(Case):
         blob = self.git(self.mine, "rev-parse", "new:notes/two").strip()
         (self.mine / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
         self.assertEqual(ahead(), 2, "without the files it goes by the names")
+
+    def test_in_a_clone_without_the_older_commits_only_what_is_in_is_known(self):
+        self.git(self.mine, "branch", "old")
+        for day in (20, 21):
+            self.commit(self.mine, f"Of day {day}", f"2026-12-{day}T10:00:00+08:00")
+        self.git(self.mine, "branch", "same")
+        cut = self.tmp / "cut"
+        self.git(self.tmp, "clone", "-q", "--depth", "1", "--no-single-branch", f"file://{self.mine}", str(cut))
+        for name in ("old", "same"):
+            self.git(cut, "worktree", "add", "-q", str(self.tmp / f"cut-{name}"), name)
+        self.project_from(cut)
+        self.assertEqual({Path(t["folder"]).name: t["ahead"] for t in self.look()["own"]["trees"]}, {"cut": 0, "cut-same": 0, "cut-old": None}, "the old one is in main, and nothing here says so")
 
     def test_the_projects_own_branch_is_the_one_that_it_was_connected_with(self):
         self.git(self.mine, "branch", "next")

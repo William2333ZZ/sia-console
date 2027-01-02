@@ -35,6 +35,7 @@ from contextlib import contextmanager
 from fnmatch import fnmatch
 from pathlib import Path
 
+BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")  # the names that the Kernel takes (publish.py)
 LOOK_SECONDS = 8  # for all of SIA's copies together
 COPY_SECONDS = 3  # for one of them
 ENTRIES = 200_000  # files and folders in one copy and its baseline
@@ -322,7 +323,7 @@ def started_from(record):
 
 def goes_to(home, run, record):
     """The branch on GitHub for the work of this Run, named as the Kernel names it (project_flow.py, publish.py and kernel_pr.py). None for a
-    project that is a folder on this computer, and for SIA itself when its home publishes nothing."""
+    project that is a folder on this computer, and for SIA itself when its home publishes nothing or names a branch that the Kernel refuses."""
     p = record.get("project")
     if isinstance(p, dict):
         return f"sia/{run}" if isinstance(p.get("repo"), str) and not p["repo"].startswith("local/") else None
@@ -334,8 +335,9 @@ def goes_to(home, run, record):
     published, of_core = channel.get("publish", {}), bool(record.get("kernel_line"))
     if channel.get("kind") != "gh" or not isinstance(published, dict) or (of_core and line.get("publish") is False):
         return None
-    prefix = line.get("branch_prefix", "kernel/") if of_core else published.get("prefix", "sia/")
-    return shown(f"{prefix}{run}") if isinstance(prefix, str) else None
+    branch, own, core = published.get("branch", "sia-live"), published.get("prefix", "sia/"), line.get("branch_prefix", "kernel/")
+    good = all(isinstance(name, str) and BRANCH.fullmatch(name) and ".." not in name for name in (branch, own, core))
+    return f"{core if of_core else own}{run}" if good and branch not in ("master", "main") and not branch.startswith(own) else None
 
 
 def compare_copy(home, name, skip, tmp, end):
@@ -480,12 +482,15 @@ def own_branch(home, project, asked):
     return shown(name), [ref for ref in refs if ref in there]
 
 
-def count_ahead(commit, refs, asked):
+def count_ahead(commit, refs, asked, cut=False):
     """How many commits this one has that none of these has, neither by its name nor by what it changes: a rebased one went in all the same.
-    None when it cannot be told."""
+    git compares without the spaces, and one that was taken back later is in the history too. None when it cannot be told: in a clone that is `cut`, where the older commits are missing, a commit
+    without a way to the others can be one of theirs."""
     if not commit or not refs:
         return None
     try:
+        if cut:
+            return None if asked("rev-list", "--max-count=1", commit, "--not", *refs).strip() else 0
         try:
             return len(set.intersection(*(set(asked("rev-list", "--cherry-pick", "--right-only", f"{ref}...{commit}").split()) for ref in refs)))
         except Problem:  # a clone without all files cannot compare the changes
@@ -551,7 +556,7 @@ def own_trees(folder, env, end, branch_of):
     more, trees = max(0, len(trees) - OWN_TREES) + unplaced, [t[2:] for t in trees[:OWN_TREES]]
     branch, refs = branch_of(asked)
     with ThreadPoolExecutor(4) as pool:
-        apart = pool.map(lambda t: count_ahead(t[0]["commit"], refs, asked), trees)
+        apart = pool.map(lambda t: count_ahead(t[0]["commit"], refs, asked, os.path.exists(os.path.join(common, "shallow"))), trees)
         counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] or is_agents(t[0]["folder"]) else count_unsaved(t[1], t[0]["folder"], env, end), trees)
         for (tree, _), ahead, count in zip(trees, apart, counts):
             tree.update(ahead=ahead, unsaved=count)

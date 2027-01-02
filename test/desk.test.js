@@ -412,6 +412,12 @@ test("an issue of somebody whom SIA does not trust is left out and counted", () 
   assert.deepEqual([s.issues.map((i) => i.key), s.projects[0].outside, s.projects[1].outside], [["#1"], 1, 0]);
 });
 
+test("where SIA could not look at all of its copy, the number is the least there are, and none found is not known", () => {
+  const seen = [[3, true], [0, true], [4000, false], [0, false], null].map((x, k) => ({ run: `a-000${k + 1}`, folder: `/w/${k}`, from: null, files: x && { count: x[0], whole: x[1], list: [] }, problem: null }));
+  const s = stateOf({ trees: { "my-app": { answer: { runs: seen, own: null }, error: null, at: NOW } } });
+  assert.deepEqual(s.projects[0].worktrees.map((w) => [w.changed, w.atLeast]), [[3, false], [0, false], [4000, true], [null, true], [null, false]]);
+});
+
 test("a project: its goal, how far SIA goes alone in it, and the folders on this computer", () => {
   const look = {
     runs: [{ run: "a-0005", folder: "/w/a-0005", from: { branch: "main", commit: "c".repeat(40) }, to: "sia/a-0005", files: { count: 4, whole: true, list: [] }, problem: null }, { run: "a-0006", folder: null, from: null, files: null, problem: "gone" }],
@@ -420,8 +426,8 @@ test("a project: its goal, how far SIA goes alone in it, and the folders on this
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
     id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", folderGone: null, branch: "main", repo: null, target: null, check: null, saves: null, tests: null, bring: null, lines: ["default"], autopilot: false, autopilotWithGoal: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
-    worktrees: [{ branch: "main", from: null, to: null, folder: "/me/my-app", changed: 2, ahead: 0, last: { at: Date.parse(at("10:00")), says: "A start" }, yours: true, issue: null },
-      { branch: null, from: "main", to: "sia/a-0005", folder: "/w/a-0005", changed: 4, ahead: null, last: null, yours: false, issue: "#5" }],
+    worktrees: [{ branch: "main", from: null, to: null, folder: "/me/my-app", changed: 2, atLeast: false, ahead: 0, last: { at: Date.parse(at("10:00")), says: "A start" }, yours: true, issue: null },
+      { branch: null, from: "main", to: "sia/a-0005", folder: "/w/a-0005", changed: 4, atLeast: false, ahead: null, last: null, yours: false, issue: "#5" }],
     moreTrees: 0, outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "later", "unpause"],
   });
   assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, repo: null, groups: null, conditions: null }, worktrees: null, can: ["unpause"] });

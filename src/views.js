@@ -138,7 +138,7 @@ export const disclose = (key, title, count, inside, open = false) => `<details c
 /** Where SIA works and where the person does: [what stands first in the page's own column, what stands beside it]. What is in work stands among its worktrees, with what goes on there, and has no list of its own then. */
 function worktrees(s, ui, p) {
   const { going, rest, over } = treesOf(s, p), all = p.worktrees ?? [];
-  const note = all.length ? `<p class="note">${p.moreTrees ? `${p.moreTrees} more of yours ${p.moreTrees === 1 ? "is" : "are"} left out. ` : ""}SIA works on each issue in a copy of the project of its own, so your folder stays as it is${p.merges === "copy" ? " until you bring in what is finished" : ""}.${all.some((w) => !w.yours) ? " Read what is in SIA’s folders, but start nothing there, and no git either: what is in them could run as you." : ""}</p>` : "";
+  const note = all.length ? `<p class="note">${p.moreTrees ? `${p.moreTrees} more of yours ${p.moreTrees === 1 ? "is" : "are"} left out. ` : ""}SIA works on each issue in a copy of the project of its own, so your folder stays as it is${p.merges === "copy" ? " until you bring in what is finished" : ""}.${all.some((w) => !w.yours) ? ` Read what is in SIA’s folders, but start nothing there${p.saves ? "" : ", and no git either"}: what is in them could run as you.` : ""}</p>` : "";
   // Somebody for whom SIA saves versions has no git of their own, and none of this to do. What they just clicked in it stays in sight.
   if (!all.length || (p.saves && ui.saves?.at !== "trees")) return [sec("In Work", list(working(s, p.id).map((i) => issueRow(s, i, { under: "working" })))), note && disclose(`worktrees${p.id}`, "Folders", all.length, `<ul class="folders">${cut(ui, `trees${p.id}`, all.map((w) => folderRow(s, w)), 6)}</ul>${note}`)];
   const row = (w) => { const [so, turn] = onOwn(p, w) ? saves(ui, p, "trees", w.changed) : ["", ""]; return w.yours ? treeRow(s, p, w, so + actsOf(turn)) : copyRow(s, w); }; // SIA saves only what is on its branch
@@ -182,7 +182,7 @@ const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${
 function treeNote(s, ui, i) {
   const w = treeOf(s, i), plain = !!project(s, i.project).saves; // who lets SIA save the versions has no git of their own
   const names = (i.files ?? []).map((f) => `<li data-key="${esc(f.path)}" tabindex="-1">${pathLine(f.path)}${FILE_KINDS[f.kind] ? `<small>${FILE_KINDS[f.kind]}</small>` : ""}</li>`);
-  return !w ? "" : verdict("tree", "", plain ? "Its own copy" : "Its worktree", `<p>${copySays(w, plain)}.</p>${names.length ? `<ul class="touched">${cut(ui, `files${i.key}`, names, 4)}${i.filesWhole === false ? `<li data-key="more">More are different than can be named here.</li>` : ""}</ul>` : ""}<p>${pathLine(w.folder)}</p><p>Read what is there, but start nothing, and no git either: it could run as you.</p>`);
+  return !w ? "" : verdict("tree", "", plain ? "Its own copy" : "Its worktree", `<p>${copySays(w, plain)}.</p>${names.length ? `<ul class="touched">${cut(ui, `files${i.key}`, names, 4)}${i.filesWhole === false ? `<li data-key="more">More are different than can be named here.</li>` : ""}</ul>` : ""}<p>${pathLine(w.folder)}</p><p>Read what is there, but start nothing${plain ? "" : ", and no git either"}: it could run as you.</p>`);
 }
 const filesLeft = (s, i) => (treeOf(s, i) ? "" : files(i)); // where the note on its worktree stands, they are in it
 const NTH = ["first", "second", "third", "fourth"];

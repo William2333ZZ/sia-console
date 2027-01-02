@@ -378,7 +378,9 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
     "more": 0,                          // how many are left out: 30 are listed, and none whose place is not known
     "trees": [{ "folder": "…", "branch": "main",    // branch: null on no branch
       "commit": "…", "subject": "…", "at": "…",     // the last commit; null when there is none
-      "ahead": 2,                       // its commits that the project's own branch does not have, here or as it was fetched last. null: not known
+      "ahead": 2,                       // its commits that the project's own branch does not have, here or as it was fetched last. One that went in under
+                                        // another name, as after a rebase, is in, and so is one that was taken back later: git compares what they change,
+                                        // without the spaces. null: not known, as in a clone without the older commits, where only 0 can be told
       "unsaved": 0,                     // files with changes in no commit. null: not known
       "gone": false }]
   }
@@ -594,7 +596,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // brings it into their folder
     "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
                                         // it is, and what `desk.goal` in the data says. null: its list cannot be read
-    "worktrees": [{ "branch": "main", "from": null, "to": null, "folder": "…", "changed": 2, "ahead": 0, "last": { "at": 0, "says": "…" }, "yours": true, "issue": null }],
+    "worktrees": [{ "branch": "main", "from": null, "to": null, "folder": "…", "changed": 2, "atLeast": false, "ahead": 0, "last": { "at": 0, "says": "…" }, "yours": true, "issue": null }],
                                         // yours: false is a Run's, with the key of its issue. It has no branch: `from` says where it began, as "main" or "version 384",
                                         // and `to` which branch its work gets on GitHub, as "sia/a-0315". null: none, or not known
     "moreTrees": 0,                     // how many more the person has than are in the list

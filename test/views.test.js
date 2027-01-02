@@ -1536,6 +1536,7 @@ test("a worktree of SIA's says where its issue stands, in other words than what 
   assert.match(page([suggested(8)]), /Title 8 From main, 3 files changed so far \S+ Suggested SIA works on/);
   assert.match(page([working(5), working(6)], [copy(6, { changed: 0 })]), /Title 5 Implement Started 8 min ago Title 6 From main, nothing changed yet \S+ SIA Implement/, "one whose worktree nobody saw yet too");
   assert.match(page([working(5, { move: { phase: "failed", why: "SIA is busy." } })]), /Title 5 This did not reach SIA: SIA is busy\. From main, 3 files changed so far/);
+  assert.match(page([working(5)], [copy(5, { changed: 4000, atLeast: true })]), /Title 5 From main, at least 4000 files changed so far/);
   assert.match(page([working(5)], [copy(5), copy(5, { folder: "/h/work/a-0007/impl" })]), /Title 5 .*a-0005\/impl Implement Started 8 min ago Title 5 .*a-0007\/impl Another try SIA works on/);
 });
 
@@ -1547,7 +1548,8 @@ test("for whom SIA saves versions the folders are folded and told without branch
   assert.match(aside(treesAt([tree()], { saves: true })), /^Folders 1 Your folder Nothing changed /);
   assert.match(aside(treesAt([tree({ changed: null })], { saves: true })), /^Folders 1 Your folder Not known what changed /);
   assert.match(aside(treesAt(Array.from({ length: 9 }, (_, k) => copy(k + 11)), { saves: true })), /^Folders 9 .* Show 3 More /);
-  assert.doesNotMatch(page(true).says, /branch|commit|worktree/i);
+  assert.doesNotMatch(page(true).says, /branch|commit|worktree|\bgit\b/i);
+  assert.match(page(false).says, /start nothing there, and no git either: what is in them/);
   assert.deepEqual([true, false, null].map((saves) => isFolded(page(saves))), [true, false, false]);
   assert.deepEqual(["trees", "connection"].map((at) => isFolded(page(true, click(at)))), [false, true], "what the person just clicked there stays in sight");
 });
@@ -2106,7 +2108,7 @@ test("an issue says where its worktree began, the first files that are different
     assert.doesNotMatch(page(other, null), /Its worktree/);
   }
   const plain = [i, failed(5, { files, filesWhole: true })].map((x) => page(x, undefined, { saves: true }));
-  for (const says of plain) { assert.match(says, /Its own copy 6 files changed so far\. a\/1\.js/, "who lets SIA save the versions has no git of their own"); assert.doesNotMatch(says, /worktree|branch|commit/i); }
+  for (const says of plain) { assert.match(says, /Its own copy 6 files changed so far\. a\/1\.js/, "who lets SIA save the versions has no git of their own"); assert.doesNotMatch(says, /worktree|branch|commit|\bgit\b/i); }
 });
 
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
