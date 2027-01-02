@@ -400,21 +400,35 @@ test("whose idea it was: the person's, somebody else's, or SIA's own with the wo
   assert.deepEqual([onGitHub("me").who, onGitHub("friend").who, onGitHub("friend").why, onGitHub("stranger")], ["you", "other", "friend filed it on GitHub.", undefined]);
 });
 
+test("SIA itself: its own branch is the one that the look at its folder names, and its copies come from a version", () => {
+  const own = { folder: "/me/sia", branch: "master", problem: null, more: 4, trees: [{ folder: "/me/sia", branch: null, commit: null, subject: null, at: null, ahead: null, unsaved: 0, gone: false }] };
+  const sia = (runs) => stateOf({ trees: { sia: { answer: { runs, own }, error: null, at: NOW } } }).projects.find((p) => p.id === "sia"), copy = (from) => ({ run: "a-0009", folder: "/w/a-0009", from, files: null, problem: null });
+  assert.deepEqual([sia([]).branch, sia([]).moreTrees], ["master", 4], "and how many of the person's the look left out");
+  assert.deepEqual(sia([copy({ version: 384 }), copy(null)]).worktrees.map((w) => [w.from, w.last, w.ahead]), [[null, null, null], ["version 384", null, null], [null, null, null]]);
+});
+
 test("an issue of somebody whom SIA does not trust is left out and counted", () => {
   const s = stateOf({ queue: { repo: "me/orders", trusted: ["me"] }, issues: [issue(1), issue(2)], authors: { 1: "me", 2: "stranger" } });
   assert.deepEqual([s.issues.map((i) => i.key), s.projects[0].outside, s.projects[1].outside], [["#1"], 1, 0]);
 });
 
+test("where SIA could not look at all of its copy, the number is the least there are, and none found is not known", () => {
+  const seen = [[3, true], [0, true], [4000, false], [0, false], null].map((x, k) => ({ run: `a-000${k + 1}`, folder: `/w/${k}`, from: null, files: x && { count: x[0], whole: x[1], list: [] }, problem: null }));
+  const s = stateOf({ trees: { "my-app": { answer: { runs: seen, own: null }, error: null, at: NOW } } });
+  assert.deepEqual(s.projects[0].worktrees.map((w) => [w.changed, w.atLeast]), [[3, false], [0, false], [4000, true], [null, true], [null, false]]);
+});
+
 test("a project: its goal, how far SIA goes alone in it, and the folders on this computer", () => {
   const look = {
-    runs: [{ run: "a-0005", folder: "/w/a-0005", files: { count: 4, whole: true, list: [] }, problem: null }, { run: "a-0006", folder: null, files: null, problem: "gone" }],
-    own: { folder: "/me/my-app", problem: null, more: 0, trees: [{ folder: "/me/my-app", branch: "main", unsaved: 2, gone: false }, { folder: "/me/old", branch: "old", unsaved: null, gone: true }] },
+    runs: [{ run: "a-0005", folder: "/w/a-0005", from: { branch: "main", commit: "c".repeat(40) }, to: "sia/a-0005", files: { count: 4, whole: true, list: [] }, problem: null }, { run: "a-0006", folder: null, from: null, files: null, problem: "gone" }],
+    own: { folder: "/me/my-app", branch: "main", problem: null, more: 0, trees: [{ folder: "/me/my-app", branch: "main", commit: "d".repeat(40), subject: "A start", at: at("10:00"), ahead: 0, unsaved: 2, gone: false }, { folder: "/me/old", branch: "old", unsaved: null, gone: true }] },
   };
   const s = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "running", ["implement 11:00"])] }), trees: { "my-app": { answer: look, error: null, at: NOW } } });
   assert.deepEqual(s.projects[0], {
     id: "my-app", name: "my-app", connected: true, what: null, folder: "/me/my-app", folderGone: null, branch: "main", repo: null, target: null, check: null, saves: null, tests: null, bring: null, lines: ["default"], autopilot: false, autopilotWithGoal: false, merges: "sia", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
-    worktrees: [{ branch: "main", folder: "/me/my-app", changed: 2, yours: true, issue: null }, { branch: null, folder: "/w/a-0005", changed: 4, yours: false, issue: "#5" }],
-    outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "later", "unpause"],
+    worktrees: [{ branch: "main", from: null, to: null, folder: "/me/my-app", changed: 2, atLeast: false, ahead: 0, last: { at: Date.parse(at("10:00")), says: "A start" }, yours: true, issue: null },
+      { branch: null, from: "main", to: "sia/a-0005", folder: "/w/a-0005", changed: 4, atLeast: false, ahead: null, last: null, yours: false, issue: "#5" }],
+    moreTrees: 0, outside: 0, whole: true, closedSince: null, at: NOW, place: { id: "my-app", where: null }, closed: null, can: ["ask", "later", "unpause"],
   });
   assert.deepEqual(pick(s.projects[1], "id", "name", "folder", "branch", "goal", "worktrees", "can"), { id: "sia", name: "SIA itself", folder: null, branch: null, goal: { text: null, repo: null, groups: null, conditions: null }, worktrees: null, can: ["unpause"] });
   const levels = (over) => stateOf({ live: liveOf({ lines: over && [line(over), line({ agencies: ["sia"], delivers: "version", picks: true, kernel_approves: true })] }) }).projects.map((p) => [p.autopilot, p.merges]);

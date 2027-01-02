@@ -24,7 +24,7 @@ async function begin({ saves = false, waitMs, ...sia } = {}) {
   return Object.assign(p, {
     turned: () => p.asked("project").filter((a) => a.startsWith("project saves ")), saved: () => JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects["my-app"].saves,
     /** What stands in the part of the page with this heading. */
-    part: (title) => p.evaluate(`[...document.querySelectorAll("aside section")].find((x) => x.querySelector("h2").innerText === ${JSON.stringify(title)})?.innerText.replace(/\\s+/g, " ")`),
+    part: (title) => p.evaluate(`[...document.querySelectorAll("main section")].find((x) => x.querySelector("h2").innerText === ${JSON.stringify(title)})?.innerText.replace(/\\s+/g, " ")`),
     away: async () => { await p.evaluate(`location.hash = "#/next"`); await p.until(`document.querySelector("h1").innerText === "Up Next"`); },
     back: async () => { await p.evaluate(`location.hash = "#/p/my-app"`); await p.sees("Connected to SIA"); },
   });
@@ -35,7 +35,7 @@ test("whether SIA saves versions of the person's folder, in a browser", { skip: 
 
   await it("what SIA does not see is said beside it, one click ends that, and the way back stands in the same place", async () => {
     const p = await begin({ stays: 600 });
-    await p.sees(`main Yours, 1 file changed. `);
+    await p.sees("1 file not committed");
     await p.sees(`${UNSEEN} Let SIA Save Versions`);
     assert.doesNotMatch(await p.part("Connected to SIA"), /version/i);
     await p.click("[data-do=saves]");
@@ -54,9 +54,9 @@ test("whether SIA saves versions of the person's folder, in a browser", { skip: 
   await it("where it is on it stands under what SIA is connected to, and the keyboard turns it off and on again there", async () => {
     const p = await begin({ saves: true }), focus = () => p.evaluate("document.activeElement.innerText");
     await p.sees(`${ON} Open the Folder Change the Command… Stop Saving Versions Take It Off SIA…`);
-    assert.doesNotMatch(await p.says(), /Yours, 1 file changed/, "they are folded");
+    assert.doesNotMatch(await p.says(), /1 file (changed|not committed)|Worktrees/, "they are folded");
     await p.click("details[data-key=worktreesmy-app] summary");
-    await p.sees("Yours, 1 file changed.");
+    await p.sees("Your folder 1 file changed");
     assert.doesNotMatch(await p.evaluate(`document.querySelector("details[data-key=worktreesmy-app]").innerText`), /version/i);
     await p.evaluate(`document.querySelector("[data-do=saves]").focus()`);
     await p.key("Enter");

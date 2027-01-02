@@ -70,10 +70,10 @@ class FoldersTest(InFolder):
         shutil.copytree(copy, os.path.join(home, "kernel/state/baselines/a-0001"))
         put(os.path.join(copy, "app.py"), "a = 22\n")
         put(os.path.join(copy, ".git/HEAD"), "ref: refs/heads/main\n")
-        put(os.path.join(home, "kernel/state/attempts/a-0001.json"), {"id": "a-0001", "workspace": os.path.join(home, "work/a-0001"), "project": {"name": "my-app", "branch": "main", "base_commit": None, "checked_out": True}})
+        put(os.path.join(home, "kernel/state/attempts/a-0001.json"), {"id": "a-0001", "workspace": os.path.join(home, "work/a-0001"), "project": {"name": "my-app", "repo": "me/my-app", "branch": "main", "base_commit": None, "checked_out": True}})
         seen = self.seen(self.folders(home), live_of(run("a-0001"), run("a-0002", state="succeeded")), ("my-app", "sia"))
         self.assertEqual({name: heard.value for name, heard in seen.items()}, {
-            "my-app": {"runs": [{"run": "a-0001", "folder": copy, "from": {"branch": "main", "commit": None}, "files": {"count": 1, "whole": True, "list": [["M", "app.py"]]}, "problem": None}], "own": None}, "sia": NOTHING,
+            "my-app": {"runs": [{"run": "a-0001", "folder": copy, "from": {"branch": "main", "commit": None}, "to": "sia/a-0001", "files": {"count": 1, "whole": True, "list": [["M", "app.py"]]}, "problem": None}], "own": None}, "sia": NOTHING,
         })
 
     def test_nobody_waits_for_it_it_looks_at_one_project_after_the_other_and_not_again_before_the_rest_is_over(self):

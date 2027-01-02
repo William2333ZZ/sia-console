@@ -4,6 +4,7 @@ Standard library only."""
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -110,7 +111,7 @@ class SiasCopies(Case):
         (copy / "run.sh").chmod(0o755)
         told = self.look("a-0001")
         self.assertIsNone(told["own"])
-        self.assertEqual(told["runs"], [{"run": "a-0001", "folder": str(copy), "from": {"branch": "main", "commit": BASE}, "problem": None, "files": {"count": 10, "whole": True, "list": [
+        self.assertEqual(told["runs"], [{"run": "a-0001", "folder": str(copy), "from": {"branch": "main", "commit": BASE}, "to": "sia/a-0001", "problem": None, "files": {"count": 10, "whole": True, "list": [
             ["A", "folder"], ["D", "folder/in"], ["M", "link"], ["A", "new/deep/file.py"], ["D", "now-a-folder"], ["A", "now-a-folder/in"], ["D", "old/deep/y"], ["D", "old/x"], ["M", "run.sh"], ["M", "src/a.py"]]}}])
 
     def test_a_change_that_hides_behind_the_same_size_and_time_is_found(self):
@@ -256,6 +257,24 @@ class SiasCopies(Case):
             record.write_text(json.dumps({"workspace": str(self.home / "work/a-0001"), "project": said}))
             self.assertEqual(self.look("a-0001")["runs"][0]["from"], start, said)
 
+    def test_the_branch_that_the_work_gets_on_github(self):
+        self.run_at("a-0001", {"a": "a"})
+        record, config = self.home / "kernel/state/attempts/a-0001.json", self.home / "kernel/config.json"
+        before = config.read_text() if config.exists() else None
+        project, own, core = ({"project": {"name": "my-app", "repo": repo, "branch": "main"}} for repo in ("me/my-app", "local/my-app", None))
+        for says, settings, name in (
+                (project, {}, "sia/a-0001"), (own, {}, None), (core, {}, None), ({"project": {"name": "my-app"}}, {}, None),
+                ({}, {"github": {"kind": "gh"}}, "sia/a-0001"), ({}, {"github": {"kind": "gh", "publish": {"prefix": "factory/"}}}, "factory/a-0001"),
+                ({}, {"github": {"kind": "gh", "publish": False}}, None), ({}, {"github": {"kind": "gh", "publish": {"prefix": 3}}}, None), ({}, {}, None),
+                ({}, {"github": {"kind": "gh", "publish": {"prefix": "my sia/"}}}, None), ({}, {"github": {"kind": "gh", "publish": {"branch": "main"}}}, None),
+                ({}, {"github": {"kind": "gh", "publish": {"branch": "sia/live"}}}, None), ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh", "publish": {"prefix": "my sia/"}}}, None), ({}, {"github": {"kind": "local"}}, None), ({}, None, None),
+                ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh"}}, "kernel/a-0001"), ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh", "publish": False}}, None),
+                ({"kernel_line": {"checked": None}}, {"github": {"kind": "gh"}, "kernel_line": {"publish": False}}, None)):
+            record.write_text(json.dumps({"workspace": str(self.home / "work/a-0001"), **says}))
+            config.write_text("{" if settings is None else json.dumps(settings))
+            self.assertEqual(self.look("a-0001", project="my-app" if says.get("project") else "sia")["runs"][0]["to"], name, (says, settings))
+        config.unlink() if before is None else config.write_text(before)
+
     def test_the_folder_where_a_change_is_merged_again(self):
         self.run_at("a-0001", {"a": "a"})
         copy = self.run_at("a-0001", {"a": "a", "b": "b"}, folder="a-0001-merge2", commit=None)
@@ -316,7 +335,7 @@ w.look, os.rmdir = look, rmdir"""
         p = self.command("w.OWN_SECONDS = -0.8\nw.look_at_own = lambda *_: time.sleep(60)", "a-0001")
         self.assertEqual(p.wait(10), 0)
         told = json.loads(p.stdout.read())
-        self.assertEqual([[r["run"] for r in told["runs"]], told["own"]], [["a-0001"], {"folder": None, "problem": "It did not answer in time.", "gone": False, "trees": [], "more": 0}])
+        self.assertEqual([[r["run"] for r in told["runs"]], told["own"]], [["a-0001"], {"folder": None, "branch": None, "problem": "It did not answer in time.", "gone": False, "trees": [], "more": 0}])
 
 
 class ThePersonsFolder(Case):
@@ -331,8 +350,9 @@ class ThePersonsFolder(Case):
 
     def commit(self, folder, message, at):
         os.environ.update(GIT_AUTHOR_DATE=at, GIT_COMMITTER_DATE=at)
+        put(Path(folder), {f"notes/{re.sub('[^a-z]', '-', message.lower())}": f"{message}\n"})  # a commit without a change is in every branch already
         self.git(folder, "add", "-A")
-        self.git(folder, "commit", "-q", "--allow-empty", "-m", message)
+        self.git(folder, "commit", "-q", "-m", message)
 
     def setUp(self):
         super().setUp()
@@ -360,7 +380,7 @@ class ThePersonsFolder(Case):
         own = self.look()["own"]
         self.assertEqual([own["folder"], own["problem"], own["more"]], [str(self.mine), None, 0])
         head = self.git(self.mine, "rev-parse", "HEAD").strip()
-        self.assertEqual(own["trees"][0], {"folder": str(self.mine), "branch": "main", "commit": head, "subject": "Start", "at": "2026-12-20T10:00:00+08:00", "unsaved": 2, "gone": False})
+        self.assertEqual(own["trees"][0], {"folder": str(self.mine), "branch": "main", "commit": head, "subject": "Start", "at": "2026-12-20T10:00:00+08:00", "ahead": 0, "unsaved": 2, "gone": False})
         self.assertEqual([(t["folder"], t["branch"], t["subject"], t["unsaved"], t["gone"]) for t in own["trees"][1:3]], [
             (str(new), "feat/<b>", "Say <b>hi</b>", 2, False),
             (str(old), "old-idea", "Older", 0, False)])
@@ -369,6 +389,63 @@ class ThePersonsFolder(Case):
         with mock.patch.object(worktrees, "OWN_TREES", 2):
             own = self.look()["own"]
             self.assertEqual([len(own["trees"]), own["more"]], [2, 3])
+
+    def test_how_many_commits_the_projects_own_branch_does_not_have(self):
+        new = self.tree("new", "-b", "new", message="One")
+        self.commit(new, "Two", "2026-12-22T10:00:00+08:00")
+        self.tree("old", "-b", "old", message="In main by now")
+        self.git(self.mine, "merge", "-q", "--ff-only", "old")
+        self.tree("apart", "--detach", "new")
+        self.project_from(self.mine)
+        ahead = lambda: [(own := self.look()["own"])["branch"], {Path(t["folder"]).name: t["ahead"] for t in own["trees"]}]
+        self.assertEqual(ahead(), ["main", {"my app": 0, "new": 2, "old": 0, "apart": 2}])
+        self.git(self.mine, "update-ref", "refs/remotes/origin/main", "new~1")  # as it was fetched from GitHub, where one of them went in
+        self.assertEqual(ahead()[1], {"my app": 0, "new": 1, "old": 0, "apart": 1})
+
+    def test_a_commit_that_went_in_under_another_name_is_in(self):
+        new = self.tree("new", "-b", "new", message="One")
+        self.commit(new, "Two", "2026-12-22T10:00:00+08:00")
+        self.commit(self.mine, "Something else", "2026-12-21T10:00:00+08:00")
+        self.project_from(self.mine)
+        ahead = lambda: {Path(t["folder"]).name: t["ahead"] for t in self.look()["own"]["trees"]}["new"]
+        self.assertEqual(ahead(), 2)
+        self.git(self.mine, "cherry-pick", "new")
+        self.assertEqual(ahead(), 1, "a rebase gives each commit a new name")
+        blob = self.git(self.mine, "rev-parse", "new:notes/two").strip()
+        (self.mine / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        self.assertEqual(ahead(), 2, "without the files it goes by the names")
+
+    def test_in_a_clone_without_the_older_commits_only_what_is_in_is_known(self):
+        self.git(self.mine, "branch", "old")
+        for day in (20, 21):
+            self.commit(self.mine, f"Of day {day}", f"2026-12-{day}T10:00:00+08:00")
+        self.git(self.mine, "branch", "same")
+        cut = self.tmp / "cut"
+        self.git(self.tmp, "clone", "-q", "--depth", "1", "--no-single-branch", f"file://{self.mine}", str(cut))
+        for name in ("old", "same"):
+            self.git(cut, "worktree", "add", "-q", str(self.tmp / f"cut-{name}"), name)
+        self.project_from(cut)
+        self.assertEqual({Path(t["folder"]).name: t["ahead"] for t in self.look()["own"]["trees"]}, {"cut": 0, "cut-same": 0, "cut-old": None}, "the old one is in main, and nothing here says so")
+
+    def test_the_projects_own_branch_is_the_one_that_it_was_connected_with(self):
+        self.git(self.mine, "branch", "next")
+        self.commit(self.mine, "Only in main", "2026-12-21T10:00:00+08:00")
+        for branch, ahead in {"next": 1, "main": 0, "nowhere": None}.items():
+            put(self.home, {"kernel/config.json": json.dumps({"projects": {"my-app": {"repo": "someone/my-app", "branch": branch, "folder": str(self.mine)}}})})
+            own = self.look()["own"]
+            self.assertEqual([own["branch"], own["trees"][0]["ahead"]], [branch, ahead])
+
+    def test_sia_itself_goes_by_the_main_branch_of_the_place_it_came_from(self):
+        clone = self.tmp / "sia"
+        self.git(self.tmp, "clone", "-q", str(self.mine), str(clone))
+        put(self.home, {"kernel/kernels/current.json": json.dumps({"repo": str(clone)})})
+        self.git(clone, "checkout", "-q", "--detach")
+        self.commit(clone, "Not there yet", "2026-12-21T10:00:00+08:00")
+        own = self.look(project="sia")["own"]
+        self.assertEqual([own["branch"], own["trees"][0]["branch"], own["trees"][0]["ahead"]], ["main", None, 1])
+        self.git(clone, "remote", "set-head", "origin", "--delete")
+        own = self.look(project="sia")["own"]
+        self.assertEqual([own["branch"], own["trees"][0]["ahead"]], [None, None], "nothing here says which branch that is")
 
     def test_the_folder_that_was_connected_comes_first_when_it_is_a_worktree_itself(self):
         side = self.tree("side", "-b", "side")
@@ -446,7 +523,7 @@ class ThePersonsFolder(Case):
             asked = []
             with self.subTest(folder=folder), mock.patch.object(worktrees, "run_git", lambda args, *rest: asked.append(args) or run_git(args, *rest)):
                 self.project_from(folder)
-                self.assertEqual(self.look()["own"], {"folder": str(folder), "problem": problem, "gone": False, "trees": [], "more": 0})
+                self.assertEqual(self.look()["own"], {"folder": str(folder), "branch": None, "problem": problem, "gone": False, "trees": [], "more": 0})
                 self.assertEqual(asked, only)
 
     def test_a_folder_that_only_looks_like_the_agents_is_the_persons(self):
@@ -475,7 +552,7 @@ class ThePersonsFolder(Case):
             self.assertIsNone(self.look()["own"], odd)
 
     def test_a_record_of_the_folder_that_cannot_be_read_is_not_told_as_none(self):
-        unread = {"folder": None, "problem": "SIA's record of it could not be read.", "gone": False, "trees": [], "more": 0}
+        unread = {"folder": None, "branch": None, "problem": "SIA's record of it could not be read.", "gone": False, "trees": [], "more": 0}
         for half in ("", '{"projects": {"my-app": {"folder": "/'):
             put(self.home, {"kernel/config.json": half})
             self.assertEqual(self.look()["own"], unread, half)
@@ -518,7 +595,7 @@ class ThePersonsFolder(Case):
         own = self.look()["own"]
         self.assertEqual([own["trees"], own["problem"].startswith("git said: ")], [[], True])
         shutil.rmtree(self.mine)
-        self.assertEqual(self.look()["own"], {"folder": str(self.mine), "problem": "This folder is no longer there.", "gone": True, "trees": [], "more": 0})
+        self.assertEqual(self.look()["own"], {"folder": str(self.mine), "branch": None, "problem": "This folder is no longer there.", "gone": True, "trees": [], "more": 0})
 
     def test_a_folder_without_a_commit(self):
         bare = self.tmp / "empty"
@@ -526,7 +603,7 @@ class ThePersonsFolder(Case):
         self.git(bare, "init", "-q", "-b", "main")
         put(bare, {"x": "x"})
         self.project_from(bare)
-        self.assertEqual(self.look()["own"]["trees"], [{"folder": str(bare), "branch": "main", "commit": None, "subject": None, "at": None, "unsaved": 1, "gone": False}])
+        self.assertEqual(self.look()["own"]["trees"], [{"folder": str(bare), "branch": "main", "commit": None, "subject": None, "at": None, "ahead": None, "unsaved": 1, "gone": False}])
 
     def test_for_sia_itself_it_is_the_clone_that_the_home_came_from(self):
         put(self.home, {"kernel/kernels/current.json": json.dumps({"current": "k-1", "repo": str(self.mine)})})

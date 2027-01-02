@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const [app, tokens, page, design] = [bare(read("src/styles/app.css")), bare(read("src/styles/tokens.css")), read("index.html"), read("DESIGN.md")];
-const MARKUP = ["views", "change", "files", "lines", "meters", "today", "parts", "over", "connect", "shell", "main", "buttons"].map((f) => read(`src/${f}.js`)).join("\n") + page;
+const MARKUP = ["views", "trees", "change", "files", "lines", "meters", "today", "parts", "over", "connect", "shell", "main", "buttons"].map((f) => read(`src/${f}.js`)).join("\n") + page;
 
 /** The names in one block of tokens.css */
 const block = (selector) => Object.fromEntries([...tokens.split(`${selector} {`)[1].split("\n}")[0].matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));

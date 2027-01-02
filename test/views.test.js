@@ -11,7 +11,7 @@ import { icon, inline, md, plain, FIND_APP } from "../src/parts.js";
 import { FIRST_TESTS, after, nextStep, sawOf } from "../src/work.js";
 import { wishOf } from "../src/writer.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, fresh, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, fresh, unread, uiOf, line, STEPS, wayOf, works, news, step, tree, copy, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -65,7 +65,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const bad = `<img src=x onerror=alert(1)>"'&<b data-do="stop">`, i = { title: bad, ask: bad, unsure: bad, from: { who: "other", why: bad, run: null, issue: null, name: bad }, log: [{ at: NOW, who: null, text: bad, kind: "step" }], files: [{ path: bad, kind: "new" }], changedBy: bad, touches: bad, waitsFor: bad };
   const s = stateOf({
     here: { "#5": news({ going: [step("searches", 2, bad), step("runs", 1, bad)], last: ["reads", "changes", "runs", "waits", "searches"].map((does) => step(does, 3, bad)), todo: [{ text: bad, state: "now" }] }) },
-    projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [{ branch: bad, folder: bad, changed: 1, yours: true, issue: null }], place: { id: "my-app", where: bad } })],
+    projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [tree({ branch: bad, folder: bad, changed: 1, last: { at: NOW, says: bad } }), copy(5, { from: bad, folder: `${bad}5` }), copy(9, { folder: `${bad}9` })], place: { id: "my-app", where: bad } })],
     issues: [question(1, { text: bad, why: bad, options: [bad, "B"], whole: bad, marked: true }, i), mayStart(2, { ...i, ...advice("yes", { why: bad }) }), mayStart(12, { ...i, ...advice("no", { why: bad }) }), mayStart(13, { ...i, ...advice("yes", { why: bad, alone: bad }) }), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, ...advice("yes", { why: bad }), need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, { ...i, ...advice("no", { why: bad }) }), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
@@ -525,7 +525,7 @@ test("Today and the list of projects name a project whose tests SIA tried and di
   assert.doesNotMatch(no.says, /Exit code 1|The Tests of shop/);
   for (const quiet of [{}, tests(null), tests(false, "x", { trying: true })]) assert.doesNotMatch(of(quiet).html, /data-do="connectTry"/);
   assert.match(of(tests(null, "It was not done after 900 seconds.")).says, /The Tests of my-app SIA tried them 12 min ago, and it is not known yet whether they pass\. It merges nothing until they do\. See what SIA found Try Again/);
-  for (const known of [tests(false, "x"), tests(null, "It took too long.")]) assert.match(of(known, "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Nothing waits/);
+  for (const known of [tests(false, "x"), tests(null, "It took too long.")]) assert.match(of(known, "#/projects").says, /my-app Lists that everybody can use\. Branch main, .*? Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Branch main, .*? Nothing waits/);
 });
 
 /** What this window knows of bringing finished work in, for the state that stands there now. */
@@ -635,7 +635,7 @@ test("finished work waits for the person on every page: the start has it with it
   assert.match(today.says, /1 finished change is not in your folder yet SIA made it in its own copy of my-app\. .* Title 1 Bring It In/);
   assert.doesNotMatch(today.says, /Nothing Waits for You|to bring in/);
   assert.match(today.says, /Title 1 The list is sorted by date\. Finished 1 min ago, my-app, not brought in Title 2 The list is sorted by date\. Finished 2 min ago, my-app Title 3 The list is sorted by date\. Finished 3 min ago, my-app, not in your folder /);
-  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Nothing waits Nothing in work, 1 finished change to bring in\./);
+  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Branch main, .*? Nothing waits Nothing in work, 1 finished change to bring in\./);
   assert.match(page.says, /Done 3 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
   const away = stateOf({ issues: [done(1, { inFolder: false, stuck: true })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), apart = at(away, "#/");
   const signOf = (state, hash) => { const [, kind, sign, word] = /<span class="state (k-[a-z]+)"><svg.*?>(.*?)<\/svg>(.*?)<\/span>/s.exec(at(state, hash).html); return [word, kind, sign === signOf.failed]; };
@@ -1480,45 +1480,102 @@ test("what decides whether something waits could not be read: nothing is said to
 
 // ---------- a project, the line, the Lines ----------
 
-test("a project's worktrees: whose each is, for which issue, and what not to do in SIA's", () => {
-  const tree = (more) => ({ branch: "main", folder: "/me/my-app", changed: 0, yours: true, issue: null, ...more });
-  const page = (worktrees) => at(stateOf({ projects: [project("my-app", { worktrees })] }), "#/p/my-app").says;
-  assert.match(page([tree(), tree({ branch: null, folder: "/h/work/a-0005/impl", changed: 2, yours: false, issue: "#5" }), tree({ branch: null, folder: "/h/work/a-0009/impl", changed: null, yours: false })]),
-    /Worktrees main Yours, no changes\. \/me\/my-app Title 5 SIA’s, 2 files changed\. \/h\/work\/a-0005\/impl impl SIA’s\. \/h\/work\/a-0009\/impl .*start nothing there, and no git either/);
-  assert.doesNotMatch(page([tree()]), /start nothing there/);
-  for (const none of [[], null]) assert.doesNotMatch(page(none), /Worktrees/);
+const treesAt = (worktrees, more = {}, issues = [working(5)], ui) => at(stateOf({ projects: [project("my-app", { worktrees, ...more })], issues }), "#/p/my-app", ui);
+
+test("a project's worktrees: where each one began or on which branch it is, what is in it, and what not to do in SIA's", () => {
+  const { says, html } = treesAt([tree(), tree({ branch: "fix/zones", folder: "/me/zones", changed: 1, ahead: 5 }), copy(5), copy(9, { from: "version 384", issue: null, changed: null })]);
+  assert.ok(says.includes("Worktrees Branch main, 2 of SIA’s and 2 of yours Title 5 From main, 3 files changed so far /home/me/sia-home/work/a-0005/impl Implement Started 8 min ago main /home/me/my-app Nothing to commit Sort the list by date 3 h ago Not known for which issue From version 384, not known what changed /home/me/sia-home/work/a-0009/impl fix/zones /me/zones 1 file not committed, 5 commits not in main Sort the list by date 3 h ago SIA works on each issue in a copy of the project of its own, so your folder stays as it is. Read what is in SIA’s folders, but start nothing there, and no git either: what is in them could run as you."), says);
+  assert.doesNotMatch(says, /In Work/, "what is in work stands there once");
+  assert.match(html, /From <code class="branch">main<\/code>, 3 files.*From version 384, not known/s, "a version is no name of a branch");
+  assert.match(html, /data-tip="\/me\/zones"/, "the whole of a folder that is cut");
+  assert.match(treesAt([copy(5, { from: null, changed: 1 }), tree()], { branch: null }).says, /Worktrees 1 of SIA’s and 1 of yours Title 5 1 file changed so far/);
+  assert.match(treesAt([copy(5, { to: "sia/a-0005" })]).says, /Title 5 From main, will be branch sia\/a-0005, 3 files changed so far/);
+  assert.doesNotMatch(treesAt([copy(5, { to: "sia/a-0005" })], { saves: true }).says, /a-0005, 3/, "nothing of a branch for who has no git of their own");
+  assert.doesNotMatch(treesAt([tree()]).says, /start nothing there/);
+  assert.match(treesAt([tree()], { moreTrees: 3 }).says, /Branch main, 4 of yours .* 3 more of yours are left out\. SIA works on each/);
+  assert.match(treesAt([tree()], { moreTrees: 1 }).says, / 1 more of yours is left out\. SIA works on each/);
+  for (const none of [[], null]) { const page = treesAt(none).says; assert.doesNotMatch(page, /Worktrees|Folders/); assert.match(page, /In Work Title 5 Implement Started/); }
 });
 
-test("a project's worktrees are folded for whom SIA saves versions, because they have no git of their own", () => {
-  const trees = [{ branch: "main", folder: "/me/my-app", changed: 0, yours: true, issue: null }], folded = (saves, more) => /<details class="fold" data-key="worktreesmy-app" ><summary>.*?<\/summary>/s.exec(at(stateOf({ projects: [project("my-app", { worktrees: trees, saves })] }), "#/p/my-app", more).html);
-  assert.equal(words(folded(true)[0]), "Worktrees 1");
-  for (const other of [false, null]) assert.equal(folded(other), null);
-  assert.equal(folded(true, { saves: { at: "trees", on: true, going: false, error: null } }), null, "what the person just clicked there stays in sight");
-  assert.ok(folded(true, { saves: { at: "connection", on: true, going: false, error: null } }));
+test("all projects: of each one its branch, and how many worktrees SIA has there and the person has, where that is known", () => {
+  const line = (more) => /Lists that everybody can use\. (.*?) Nothing waits/.exec(`${at(stateOf({ projects: [project("my-app", more)], issues: [] }), "#/projects").says}`)?.[1] ?? "";
+  for (const [more, says] of [[{ worktrees: [tree(), tree({ branch: "a", folder: "/a" }), copy(5)] }, "Branch main, 1 worktree of SIA’s and 2 of yours"], [{ worktrees: [tree()], moreTrees: 40 }, "Branch main, 41 worktrees of yours"], [{ worktrees: [copy(5)], branch: null }, "1 worktree of SIA’s"],
+    [{ worktrees: null }, "Branch main"], [{ worktrees: [] }, "Branch main"], [{ worktrees: null, branch: null }, ""], [{ saves: true }, ""], [{ saves: false, worktrees: null }, "Branch main"]]) assert.equal(line(more), says, JSON.stringify(more));
+});
+
+test("the first worktree, folder or file that comes after the button for more can take the focus, though it has no link", () => {
+  const all = Array.from({ length: 9 }, (_, k) => tree({ branch: `b${k}`, folder: `/me/${k}`, ahead: 1 })), files = all.map((w) => ({ path: w.folder, kind: "changed" }));
+  const rows = ({ html }, css) => html.split(`class="${css}"`)[1].split("</ul>")[0].split("<li ").slice(1), open = { open: new Set(["treesmy-app", "files#5"]) };
+  for (const [page, css] of [[treesAt([...all, copy(9, { issue: null })], {}, [], open), "rows trees"], [treesAt(all, { saves: true }, [], open), "folders"], [at(stateOf({ issues: [working(5, { files })] }), "#/i/#5", open), "touched"]])
+    assert.deepEqual(rows(page, css).filter((row) => !/^[^>]* tabindex="-1">/.test(row)), [], css);
+});
+
+test("what one of the person's worktrees has that the project's own branch has not, and what nobody knows of that", () => {
+  const says = (more, project) => /\/me\/zones (.*?) SIA works on each issue/.exec(treesAt([tree({ folder: "/me/zones", branch: "zones", last: null, ...more })], project).says)?.[1];
+  for (const [more, said] of [[{ changed: 2 }, "2 files not committed"], [{ ahead: 1 }, "1 commit not in main"], [{ changed: null }, "Not known what is not committed"], [{ ahead: null }, "Not known what is not in main"], [{ changed: 1, ahead: null }, "1 file not committed, not known what is not in main"],
+    [{ branch: "main", ahead: null }, "Nothing to commit"], [{ branch: null, ahead: 2 }, "2 commits not in main"]]) assert.equal(says(more), said, JSON.stringify(more));
+  for (const branch of ["zones", null]) assert.equal(says({ branch, ahead: null }, { branch: null }), "Not known what is not in the project’s own branch");
+  assert.equal(says({}, { folder: "/me/zones" }), "All of it is in main", "the connected folder is never folded away");
+  assert.match(treesAt([tree({ branch: null, ahead: 2, folder: "/me/old" })]).says, /yours Title 5 .* On no branch \/me\/old 2 commits not in main/);
+});
+
+test("what SIA works in stands first, then the person's own place, then what stands still and what else holds something, and those that are done with are folded with their number", () => {
+  const spent = (k, more) => tree({ branch: `old/${k}`, folder: `/me/old-${k}`, ...more }), open = Array.from({ length: 9 }, (_, k) => spent(k, { ahead: k + 1 })), over = Array.from({ length: 16 }, (_, k) => spent(k + 20));
+  const all = [...over, ...open, tree(), copy(1), copy(5)], page = (ui) => treesAt(all, {}, [working(5), question(1)], ui), order = ({ html }) => [...html.slice(html.indexOf('data-key="sWorktrees"')).matchAll(/<li class="row [^>]*data-key="([^"]*)"|<(details) class="fold" data-key="overmy-app" >/g)].map(([, key, fold]) => key ?? fold);
+  assert.deepEqual(order(page()), ["#5", "/home/me/my-app", copy(1).folder, ...open.slice(0, 3).map((w) => w.folder), "details", ...over.map((w) => w.folder)]);
+  assert.match(page().says, /Branch main, 2 of SIA’s and 26 of yours .* Show 6 More Already in main 16 old\/20/);
+  assert.equal(order(page({ open: new Set(["treesmy-app"]) })).indexOf("details"), 12);
+  assert.match(treesAt([tree()], {}, []).says, /Nothing here yet\. Ask for something, and it stands here\. Ask for Something… Worktrees Branch main, 1 of yours main/, "the next step comes first where nothing is yet");
+  for (const more of [{ changed: null }, { ahead: null }, { changed: 1 }, { ahead: 1 }, { branch: "main" }, { folder: "/home/me/my-app" }]) assert.doesNotMatch(treesAt([spent(1, more)], { folder: "/home/me/my-app" }).html, /overmy-app/, JSON.stringify(more));
+});
+
+test("a worktree of SIA's says where its issue stands, in other words than what waits for the person, and each issue in work is there", () => {
+  const page = (issues, trees = issues.map((i) => copy(i.key.slice(1)))) => treesAt(trees, {}, issues).says.split("Worktrees ")[1];
+  assert.match(page([question(1, {}, { step: 1, since: NOW - 12 * 60_000 })]), /^Branch main, 1 of SIA’s Title 1 From main, 3 files changed so far \S+ Review Stands still for 12 min SIA works on/);
+  assert.match(page([question(1, {}, { step: null, since: null })]), /a-0001\/impl Stands still SIA works on/);
+  assert.match(page([suggested(8)]), /Title 8 From main, 3 files changed so far \S+ Suggested SIA works on/);
+  assert.match(page([working(5), working(6)], [copy(6, { changed: 0 })]), /Title 5 Implement Started 8 min ago Title 6 From main, nothing changed yet \S+ SIA Implement/, "one whose worktree nobody saw yet too");
+  assert.match(page([working(5, { move: { phase: "failed", why: "SIA is busy." } })]), /Title 5 This did not reach SIA: SIA is busy\. From main, 3 files changed so far/);
+  assert.match(page([working(5)], [copy(5, { changed: 4000, atLeast: true })]), /Title 5 From main, at least 4000 files changed so far/);
+  assert.match(page([working(5)], [copy(5), copy(5, { folder: "/h/work/a-0007/impl" })]), /Title 5 .*a-0005\/impl Implement Started 8 min ago Title 5 .*a-0007\/impl Another try SIA works on/);
+});
+
+test("for whom SIA saves versions the folders are folded and told without branches and commits, because they have no git of their own", () => {
+  const click = (at) => ({ saves: { at, on: true, going: false, error: null } }), trees = [tree({ changed: 2 }), copy(5), copy(1), copy(9, { issue: null, changed: null })], page = (saves, ui) => treesAt(trees, { saves }, [working(5), question(1)], ui);
+  const aside = ({ html }) => words(html.split('data-key="worktreesmy-app" >')[1]), isFolded = (x) => x.html.includes('<details class="fold" data-key="worktreesmy-app" >');
+  assert.match(page(true).says, /In Work Title 5 Implement Started/);
+  assert.ok(aside(page(true)).startsWith("Folders 4 Your folder 2 files changed /home/me/my-app Title 5 3 files changed so far /home/me/sia-home/work/a-0005/impl Title 1 3 files changed so far /home/me/sia-home/work/a-0001/impl Not known for which issue Not known what changed /home/me/sia-home/work/a-0009/impl SIA works on each"), aside(page(true)));
+  assert.match(aside(treesAt([tree()], { saves: true })), /^Folders 1 Your folder Nothing changed /);
+  assert.match(aside(treesAt([tree({ changed: null })], { saves: true })), /^Folders 1 Your folder Not known what changed /);
+  assert.match(aside(treesAt(Array.from({ length: 9 }, (_, k) => copy(k + 11)), { saves: true })), /^Folders 9 .* Show 3 More /);
+  assert.doesNotMatch(page(true).says, /branch|commit|worktree|\bgit\b/i);
+  assert.match(page(false).says, /start nothing there, and no git either: what is in them/);
+  assert.deepEqual([true, false, null].map((saves) => isFolded(page(saves))), [true, false, false]);
+  assert.deepEqual(["trees", "connection"].map((at) => isFolded(page(true, click(at)))), [false, true], "what the person just clicked there stays in sight");
 });
 
 test("whether SIA saves versions of the person's folder stands in one place, with the way to change it, and nothing is said where nobody knows", () => {
-  const tree = (more) => ({ branch: "main", folder: "/home/me/my-app", changed: 2, yours: true, issue: null, ...more }), of = (more, last = null) => at(stateOf({ projects: [project("my-app", { worktrees: [tree()], ...more })] }), "#/p/my-app", { saves: last });
+  const mine = (more) => tree({ changed: 2, ...more }), of = (more, last = null) => at(stateOf({ projects: [project("my-app", { worktrees: [mine()], ...more })] }), "#/p/my-app", { saves: last });
   const ON = "SIA saves a version of your folder each time before it uses the folder, so that it always works on what is there now.", UNSEEN = "SIA does not see these changes. It works from the last saved version of this folder, and can save a new one itself each time before it uses the folder.";
   const OFF = "SIA saves no new versions of your folder now, and works from the last one that is there. The saved ones stay.", said = ({ says }) => [ON, UNSEEN, OFF].flatMap((x) => says.split(x).slice(1).map(() => x)), turns = ({ html }) => [...html.matchAll(/<button[^>]* data-do="saves"[^>]*>/g)].map(([b]) => b);
   const on = of({ saves: true }), off = of({ saves: false });
   assert.ok(on.says.includes(`tests each change with npm test. ${ON} Change the Command… Stop Saving Versions Take It Off SIA…`), on.says);
-  assert.ok(off.says.includes(`main Yours, 2 files changed. /home/me/my-app ${UNSEEN} Let SIA Save Versions SIA works on each issue`), off.says);
+  assert.ok(off.says.includes(`main /home/me/my-app 2 files not committed Sort the list by date 3 h ago ${UNSEEN} Let SIA Save Versions SIA works on each issue`), off.says);
   assert.deepEqual([said(on), turns(on).length, said(off), turns(off).length], [[ON], 1, [UNSEEN], 1]);
   assert.match(turns(on)[0], /data-name="my-app" data-at="connection" data-on="" *>/);
   assert.match(turns(off)[0], /data-name="my-app" data-at="trees" data-on="yes" *>/);
-  for (const [why, more] of Object.entries({ "nobody knows": { saves: null }, "nothing is unsaved": { saves: false, worktrees: [tree({ changed: 0 })] }, "nobody can tell what is": { saves: false, worktrees: [tree({ changed: null })] }, "it is SIA's folder": { saves: false, worktrees: [tree({ yours: false })] },
-    "SIA goes by another branch": { saves: false, worktrees: [tree({ branch: "idea" }), tree({ branch: null, folder: "/home/me/old" })] }, "SIA has not looked there yet": { saves: false, worktrees: null }, "the page can only be looked at": { saves: false, can: ["ask"] }, "the folder is gone": { saves: true, folderGone: true }, "SIA knows no folder": { saves: true, target: null } }))
+  for (const [why, more] of Object.entries({ "nobody knows": { saves: null }, "nothing is unsaved": { saves: false, worktrees: [mine({ changed: 0 })] }, "nobody can tell what is": { saves: false, worktrees: [mine({ changed: null })] }, "it is SIA's folder": { saves: false, worktrees: [mine({ yours: false })] },
+    "SIA goes by another branch": { saves: false, worktrees: [mine({ branch: "idea" }), mine({ branch: null, folder: "/home/me/old" })] }, "SIA has not looked there yet": { saves: false, worktrees: null }, "the page can only be looked at": { saves: false, can: ["ask"] }, "the folder is gone": { saves: true, folderGone: true }, "SIA knows no folder": { saves: true, target: null } }))
     assert.deepEqual([said(of(more)), turns(of(more))], [[], []], why);
   const click = (more) => ({ at: "trees", on: true, going: false, error: "", ...more });
   for (const [last, saves, says] of [[click(), true, ON], [click({ on: false }), false, UNSEEN], [click({ at: "connection", on: false }), false, OFF], [click({ at: "connection" }), true, ON]]) assert.deepEqual([said(of({ saves }, last)), turns(of({ saves }, last)).length], [[says], 1], JSON.stringify(last));
   assert.match(turns(of({ saves: true }, click()))[0], /data-at="trees" data-on=""/, "the way back stands where the click was");
-  assert.deepEqual(said(of({ saves: false, worktrees: [tree({ changed: 0 })] }, click({ on: false }))), [OFF], "also once nothing is unsaved there");
+  assert.deepEqual(said(of({ saves: false, worktrees: [mine({ changed: 0 })] }, click({ on: false }))), [OFF], "also once nothing is unsaved there");
   for (const [last, saves, label] of [[click({ going: true }), false, "Turning It On…"], [click({ at: "connection", on: false, going: true }), true, "Turning It Off…"]]) { const [b] = turns(of({ saves }, last)); assert.ok(b.includes(`aria-disabled="true"`) && of({ saves }, last).says.includes(label), label); }
   const no = of({ saves: false }, click({ error: "OSError: <b> broken." }));
   assert.ok(no.says.includes(`${UNSEEN} OSError: <b> broken. Let SIA Save Versions`), no.says);
   assert.match(no.html, /class="wrong" role="alert" data-key="savesNot"/);
-  of({ saves: false, worktrees: [tree({ folder: `/home/me/${"x".repeat(4000)}`, changed: 9_999_999 })] }, click({ error: "x".repeat(4000) }));
+  of({ saves: false, worktrees: [mine({ folder: `/home/me/${"x".repeat(4000)}`, changed: 9_999_999 })] }, click({ error: "x".repeat(4000) }));
 });
 
 test("a project: its goal, or what gives it one", () => {
@@ -1569,13 +1626,13 @@ const rowOf = ({ html }, id) => words(new RegExp(`<li class="row condition" data
 
 test("how far a goal is: the number before all else, then what is not so, what SIA cannot tell, and what is met, closed", () => {
   const page = goalAt(MIXED, [working(5, forIt(null))]);
-  assert.match(page.says, /It builds itself\. 2 of 6 Met The goal is reached when every condition is met\. 2 are not yet, and SIA cannot tell for 2\. .*Not Met Yet 2 So is B1\.3 .*So is B2\.2 .*SIA Cannot Tell Yet 2 So is B1\.2 .*So is B2\.3 .*Met 2 It works alone 1 of 3 So is B1\.1 .*It repairs itself 1 of 3 So is B2\.1 .*In Work Title 5/);
+  assert.match(page.says, /It builds itself\. 2 of 6 Met The goal is reached when every condition is met\. 2 are not yet, and SIA cannot tell for 2\. .*Worktrees .* Title 5 .*Not Met Yet 2 So is B1\.3 .*So is B2\.2 .*SIA Cannot Tell Yet 2 So is B1\.2 .*So is B2\.3 .*Met 2 It works alone 1 of 3 So is B1\.1 .*It repairs itself 1 of 3 So is B2\.1 /);
   assert.match(page.html, /<details class="fold" data-key="metsia" ><summary>/, "what is met is closed");
   assert.doesNotMatch(page.html, /<details open/);
 });
 
-test("what waits for the person stands above what the goal still needs, and that above the work", () => {
-  assert.match(goalAt(MIXED, [review(3, {}, forIt(null)), working(5, forIt(null))]).says, /2 of 6 Met .* 1 issue waits for you\. .* Waiting for You Title 3 .* Not Met Yet 2 .* SIA Cannot Tell Yet 2 .* Met 2 .* In Work Title 5/);
+test("what waits for the person stands above the work, and that above what the goal still needs", () => {
+  assert.match(goalAt(MIXED, [review(3, {}, forIt(null)), working(5, forIt(null))]).says, /2 of 6 Met .* 1 issue waits for you\. .* Waiting for You Title 3 .* Worktrees .* Title 5 .* Not Met Yet 2 .* SIA Cannot Tell Yet 2 .* Met 2 /);
 });
 
 test("how far a goal is says only what there is, also when it is one, none or all", () => {
@@ -1631,7 +1688,7 @@ test("an issue leads back to the condition that it serves, and says nothing of o
 
 test("among all projects the row of one with a list says how far it is", () => {
   const { says } = at(stateOf({ projects: [project("my-app"), asksFor(...MIXED)] }), "#/projects");
-  assert.match(says, /my-app Lists that everybody can use\. 4 issues wait for you .*SIA itself It builds itself\. 2 of 6 met Nothing waits/);
+  assert.match(says, /my-app Lists that everybody can use\. Branch main, .*? 4 issues wait for you .*SIA itself It builds itself\. 2 of 6 met Branch main, .*? Nothing waits/);
 });
 
 test("the conditions of a goal are text, however long and in whatever language, and a long list folds", () => {
@@ -2034,13 +2091,33 @@ test("why SIA proposes something stands under its title, and is not said again b
   assert.equal(says(queued(8, { ask, from })).length, 2, "it is there also once it is approved");
 });
 
+test("an issue says where its worktree began, the first files that are different in it, how many more, and where it is, and has no other list of them", () => {
+  const files = ["changed a/1.js", "new a/2.js", "deleted a/3.js", "changed a/4.js", "changed a/5.js", "new a/6.js"].map((f) => { const [kind, path] = f.split(" "); return { kind, path, plus: null, minus: null, what: null, diff: null }; });
+  const page = (i, worktrees = [copy(5, { changed: 6 })], more = {}, ui) => at(stateOf({ projects: [project("my-app", { worktrees, ...more })], issues: [{ files, filesWhole: true, ...i }] }), `#/i/${i.key}`, ui).says, FOLDER = "/home/me/sia-home/work/a-0005/impl", READ = "Read what is there, but start nothing, and no git either: it could run as you.";
+  const first = "a/1.js a/2.js New a/3.js Deleted a/4.js", i = working(5, { files, filesWhole: true });
+  assert.ok(page(i).includes(`Its worktree From main, 6 files changed so far. ${first} Show 2 More ${FOLDER} ${READ}`), page(i));
+  assert.ok(page(i, undefined, {}, { open: new Set(["files#5"]) }).includes(`${first} a/5.js a/6.js New ${FOLDER}`), "all of them, when they are asked for");
+  assert.match(page({ ...i, filesWhole: false }, [copy(5, { changed: 412 })]), /412 files changed so far\. .* Show 2 More More are different than can be named here\. \/home/);
+  assert.match(page({ ...i, files: null, filesWhole: null }, [copy(5, { from: "version 384", changed: null })]), /Its worktree From version 384, not known what changed\. \/home/);
+  assert.match(page({ ...i, files: [] }, [copy(5, { from: null, changed: 0 })]), /Its worktree Nothing changed yet\. \/home/);
+  assert.doesNotMatch(at(stateOf({ issues: [working(5, { files: [] })] }), "#/i/#5").html, /class="touched"/, "no list with nothing in it");
+  for (const other of [question(5, {}, { files, filesWhole: true }), failed(5, { files, filesWhole: true }), suggested(5, { files, filesWhole: true }), i]) {
+    assert.match(page(other), /Its worktree From main, 6 files changed so far/, other.state);
+    assert.doesNotMatch(page(other), /changed files/, "they stand there once");
+    assert.match(page(other, null), /6 changed files/, "where nobody saw a worktree they have their own list");
+    assert.doesNotMatch(page(other, null), /Its worktree/);
+  }
+  const plain = [i, failed(5, { files, filesWhole: true })].map((x) => page(x, undefined, { saves: true }));
+  for (const says of plain) { assert.match(says, /Its own copy 6 files changed so far\. a\/1\.js/, "who lets SIA save the versions has no git of their own"); assert.doesNotMatch(says, /worktree|branch|commit|\bgit\b/i); }
+});
+
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
-  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\. Started 8 min ago On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
+  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\. Started 8 min ago On Default Line, an issue usually takes 12 min\..*Its worktree From main, 1 file changed so far\. src\/list\.js \/work\/my-app\/a-0005 Read what is there, but start nothing, and no git either: it could run as you\./);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
   const begun = (since) => at(stateOf({ issues: [working(5, { since })] }), "#/i/#5").says;
   assert.match(begun(NOW - 20_000), /Started just now On Default Line, /);
-  assert.match(at(stateOf({ issues: [working(5, { since: NOW - 20_000 })] }), "#/p/my-app").says, /In Work Title 5 .*Started just now/);
+  assert.match(at(stateOf({ issues: [working(5, { since: NOW - 20_000 })] }), "#/p/my-app").says, /Worktrees .* Title 5 .*Started just now/);
   assert.doesNotMatch(begun(NOW - 20_000), /[Uu]nder a minute/, "that reads like how long it takes");
   assert.doesNotMatch(begun(null), /Started/);
 });
@@ -2375,7 +2452,7 @@ test("Today never says that nothing waits while only the person can end it, and 
   assert.doesNotMatch(today.says, /Nothing Waits/);
   assert.match(today.html, /<p class="none">SIA takes no issues for it now\. <a href="#\/p\/my-app">See why<\/a><\/p>/);
   assert.match(today.says, /other .* Nothing in work\. Next is Title 7/);
-  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA has taken no issues since \d+ \w+\. other .* Nothing waits Nothing in work\. SIA asks first\./);
+  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Branch main, .*? Waits for you Nothing in work\. SIA has taken no issues since \d+ \w+\. other .* Nothing waits Nothing in work\. SIA asks first\./);
   assert.match(at(shut(PUBLIC, [failed(4)]), "#/projects").says, /1 issue waits for you Nothing in work\. SIA has taken no issues/);
   assert.doesNotMatch(at(s, "#/p/my-app").says, /Nothing starts here without your yes/, "how far SIA goes alone is not what goes on now");
 });

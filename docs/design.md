@@ -329,8 +329,21 @@ they do not say.
 ## Worktrees
 
 A worktree is a folder of its own with a copy of the project. A project's page (`#/p/<name>`) lists two kinds: the one that each
-unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself. Where SIA saves the
-versions of the person's folder (`saves`), that person has no git of their own, and the list is folded.
+unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself.
+
+`treesOf()` in `src/trees.js` puts them in order, and the same function gives each issue in work its row there:
+
+| | What is in it | How it is shown |
+|---|---|---|
+| `going` | Each issue in work, also one whose worktree nobody saw yet | First, all of them. There is no "In Work" besides |
+| `rest` | The connected folder and the one on the project's own branch, then SIA's others, whose issue waits for the person, was stopped or is not known, then the person's others, the newest commit first | Five, and the others when they are asked for |
+| `over` | The person's with nothing uncommitted and nothing that the project's own branch lacks. Never the connected folder, nor one on that branch, nor one of which either is not known | In a fold with their number |
+
+Where SIA saves the versions of the person's folder (`saves`), that person has no git of their own. Their page has "In Work", and the worktrees are
+in a fold named "Folders", without a branch or a commit. Just after they turned that on beside the unsaved files, the list stays as it was. As long as
+`worktrees` is null or empty there is "In Work" too. `#/projects` says of each project its branch and how many worktrees SIA and the person have (`countSays()`), to
+nobody with `saves` either. The page of an issue has where its worktree began, its `files` and its folder, and there is no other list of these files then
+(`treeNote()` in `src/views.js`).
 
 Which Runs there are, and what happens in each, comes from `live.json`. What is in the folders comes from `tools/worktrees.py`, which
 the server runs while a page that is seen asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:
@@ -359,11 +372,15 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
   }],
   "own": {                              // null when the home does not record the person's folder
     "folder": "…",                      // null when the record of it could not be read
+    "branch": "main",                   // the project's own: as it was connected, and for SIA itself what its clone names as the main one. null: not known
     "problem": null,
     "gone": false,                      // no folder is there any more
     "more": 0,                          // how many are left out: 30 are listed, and none whose place is not known
     "trees": [{ "folder": "…", "branch": "main",    // branch: null on no branch
       "commit": "…", "subject": "…", "at": "…",     // the last commit; null when there is none
+      "ahead": 2,                       // its commits that the project's own branch does not have, here or as it was fetched last. One that went in under
+                                        // another name, as after a rebase, is in, and so is one that was taken back later: git compares what they change,
+                                        // without the spaces. null: not known, as in a clone without the older commits, where only 0 can be told
       "unsaved": 0,                     // files with changes in no commit. null: not known
       "gone": false }]
   }
@@ -579,7 +596,10 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // brings it into their folder
     "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
                                         // it is, and what `desk.goal` in the data says. null: its list cannot be read
-    "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
+    "worktrees": [{ "branch": "main", "from": null, "to": null, "folder": "…", "changed": 2, "atLeast": false, "ahead": 0, "last": { "at": 0, "says": "…" }, "yours": true, "issue": null }],
+                                        // yours: false is a Run's, with the key of its issue. It has no branch: `from` says where it began, as "main" or "version 384",
+                                        // and `to` which branch its work gets on GitHub, as "sia/a-0315". null: none, or not known
+    "moreTrees": 0,                     // how many more the person has than are in the list
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
     "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it
@@ -1222,6 +1242,7 @@ one that is gone. After a decision in a list it goes on to the next row, and aft
 | `src/shell.js` | The addresses, the frame, the banners, the locked page |
 | `src/today.js` | Today |
 | `src/views.js` | Up Next, the projects, an issue |
+| `src/trees.js` | [The worktrees](#worktrees) of a project |
 | `src/lines.js` | All Lines, and the page of one |
 | `src/meters.js` | [What the work uses](#what-the-work-uses), as Today shows it |
 | `src/floor.js` | What the records tell of a Line: where its issues stand, the way of each, what came off, what each station let pass |
@@ -1311,7 +1332,7 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - Without `meters`, on a page that has only the records, Today is the hour and the lists.
 
 **How far a goal is.** `goalOf()` in `src/work.js` counts it, and `#/p/sia` shows it, because only SIA's own goal has conditions. Under the
-number stands first what waits for the person, because work stops there. Then come the conditions, and then the work.
+number stands first what waits for the person, because work stops there. Then comes the work with its worktrees, then the conditions, and then what is next.
 
 - `conditions: []` is a goal without a list, and the page says nothing of it. `null` is a list that could not be read, and the page says that.
 - `met: false` comes first, then `met: null`, which is what SIA cannot tell. What is met is in a fold, by `groups`.
