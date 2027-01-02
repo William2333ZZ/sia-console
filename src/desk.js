@@ -198,6 +198,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderH
             ...look.runs.filter((r) => r.folder).map((r) => ({ branch: null, from: r.from?.branch ?? (r.from?.version ? `version ${r.from.version}` : null), folder: r.folder, changed: r.files?.count ?? null, ahead: null, last: null, yours: false, issue: issueOf(r.run)?.key ?? null })),
           ]
         : null,
+      moreTrees: look?.own?.more ?? 0,
       outside: read?.issues ? read.issues.filter((i) => i.stands.state === "outside").length : null,
       whole: read?.issues ? read.whole : null,
       closedSince: toMs(read?.closedSince),

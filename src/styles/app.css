@@ -148,6 +148,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 /* ---- Sections and rows */
 .sec { margin-bottom: var(--s-xl); }
 .sec > header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-xxs) var(--s-sm); min-height: var(--z-control); margin-bottom: var(--s-xs); }
+.sec > header > small { min-width: 0; }
 .sec > header > .btn { margin-left: auto; }
 .sec > header > .btn ~ .btn { margin-left: 0; }
 [data-room=phone] .sec > header:has(.btn ~ .btn) > * { flex: 1 0 auto; }
@@ -203,7 +204,7 @@ main > .banner + :not(.banner, .rest) { margin-top: var(--s-lg); }
 .track i { width: .75rem; height: .25rem; border-radius: var(--r-full); background: var(--fill-2); }
 .track i:is(.done, .now) { background: var(--way); }
 .track i.done { opacity: .55; }
-.track i.wait { background: var(--wait-edge); }
+.track i.wait { padding: 0; background: var(--wait-edge); }
 .track i.failed { background: var(--bad); }
 .track.still i.now { background: var(--ink-2); }
 .track .goes { position: relative; pointer-events: none; } /* above the link of its row */
@@ -426,11 +427,10 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 .sig { flex: none; z-index: 1; padding: 0 var(--s-xs); border-radius: var(--r-xs); }
 .sig::before { content: ""; position: absolute; inset: 50% 50% auto auto; width: 2.75rem; height: 2.25rem; translate: 50% -50%; }
 .sig:hover { background: var(--fill-2); }
-.news li, .trees li { padding: var(--s-snug) 0; }
-.news small, .trees small { display: block; }
+:is(.news, .folders) li { padding: var(--s-snug) 0; }
+:is(.news, .folders) small { display: block; }
 .news .so { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trees code { overflow-wrap: anywhere; }
-[data-room=phone] :is(.signeds, .news, .trees) { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-xs) var(--s-lg); }
+[data-room=phone] :is(.signeds, .news, .folders) { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-xs) var(--s-lg); }
 
 /* Calm */
 .calm { padding: var(--s-md) 0 var(--s-xl); }
@@ -463,6 +463,20 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 .under b { font-weight: 500; }
 [data-room=phone] .row:not(.wait, .work, .next, .proj) { flex-wrap: wrap; gap: var(--s-xs) var(--s-md); }
 [data-room=phone] .row:not(.wait, .work, .next, .proj) > .state { width: 100%; }
+/* A worktree has the columns of an issue in work: its name with its place, what is in it, and since when. */
+.row.tree { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(8.25rem, 1.6fr) 7rem; }
+.trees .row { align-items: start; }
+.trees .cell > :first-child { min-width: 0; }
+.tree .time { text-align: right; }
+.trees .under:has(.path) { display: block; }
+.tree .t, .holds { min-width: 0; overflow-wrap: anywhere; }
+/* A name in a sentence, and a way to a folder, are one line however long they are. */
+:is(.branch, .path) { display: inline-block; max-width: 100%; overflow: clip; text-overflow: ellipsis; white-space: nowrap; } /* with overflow: hidden a name would stand lower than the words beside it */
+.path { display: block; width: fit-content; direction: rtl; } /* so that it is cut at its beginning */
+.unsaved { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-md); font: var(--t-small); color: var(--ink-2); }
+.unsaved > p { flex: 1 1 20rem; }
+[data-room=phone] .row.tree { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-xxs) var(--s-md); }
+[data-room=phone] .holds { grid-area: 2 / 1 / auto / -1; font: var(--t-small); color: var(--ink-2); }
 /* A condition of the goal opens where it stands. What can change it stands beside it, and below it where there is less room. */
 .condition { align-items: flex-start; }
 .condition > details { flex: 1; min-width: 0; }
@@ -479,7 +493,7 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 [data-room=phone] .condition > :is(details, .movers) { flex: 1 0 100%; }
 [data-room=phone] .condition .under { -webkit-line-clamp: 3; }
 [data-room=phone] .movers { padding-left: calc(.75rem + var(--s-snug)); }
-.head > .fold + .sec { margin-top: var(--s-xl); }
+.head > :is(.fold, .invite) + .sec { margin-top: var(--s-xl); }
 .fold > section { padding: var(--s-xs) 0 var(--s-md); }
 .fold > section > h3 { margin-bottom: var(--s-xs); }
 .fold { border-top: 1px solid var(--hairline); padding: var(--s-xs) 0; }
@@ -953,7 +967,7 @@ main > .notice { max-width: none; margin-bottom: var(--s-lg); background: var(--
 #tip { position: fixed; inset: auto; margin: 0; z-index: 9; max-width: 18rem; border: 0; padding: var(--s-xs) var(--s-sm); border-radius: var(--r-xs); background: var(--raised); color: var(--ink); font: var(--t-small); box-shadow: var(--float), 0 0 0 1px var(--hairline); pointer-events: none; }
 #tip:not([hidden]) { display: flex; gap: var(--s-md); }
 /* On a phone a finger hits every link in the height of a button. Space above and below a word in a line moves no other line. */
-[data-room=phone] :is(p, small, .what, h3, .verdict h2, .stations li) a:not(.btn) { position: relative; z-index: 1; padding-block: 13px; }
+[data-room=phone] :is(p, small, .what, h3, .verdict h2, .stations li, .folders li) a:not(.btn) { position: relative; z-index: 1; padding-block: 13px; }
 .jump { position: relative; }
 .jump::after { content: ""; position: absolute; inset: 50% 0 auto; height: 1.5rem; translate: 0 -50%; }
 [data-room=phone] .jump::after { height: 44px; }

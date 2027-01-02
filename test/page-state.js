@@ -7,9 +7,12 @@ export const min = (n) => NOW - n * MIN;
 const YOU = { who: "you", why: null, run: null, issue: null, name: null };
 const SIA = { ...YOU, who: "sia", why: "The list is slow with many entries." };
 
+/** A worktree of the person's, and one that SIA works in for an issue. */
+export const tree = (more = {}) => ({ branch: "main", from: null, folder: "/home/me/my-app", changed: 0, ahead: 0, last: { at: min(180), says: "Sort the list by date" }, yours: true, issue: null, ...more });
+export const copy = (n, more = {}) => ({ branch: null, from: "main", folder: `/home/me/sia-home/work/a-000${n}/impl`, changed: 3, ahead: null, last: null, yours: false, issue: `#${n}`, ...more });
 export const project = (id, more = {}) => ({
   id, name: id, connected: true, what: null, folder: `/home/me/${id}`, folderGone: false, branch: "main", repo: null, target: `/home/me/${id}`, check: "npm test", saves: null, tests: null, bring: null, lines: ["default"], autopilot: false, merges: "ask", goal: { text: "Lists that everybody can use.", repo: null, groups: [], conditions: [] },
-  worktrees: [{ branch: "main", folder: `/home/me/${id}`, changed: 2, yours: true, issue: null }, { branch: null, folder: `/work/${id}/a-0005`, changed: 1, yours: false, issue: "#5" }],
+  worktrees: [tree({ folder: `/home/me/${id}`, changed: 2 }), copy(5, { folder: `/work/${id}/a-0005`, changed: 1 })], moreTrees: 0,
   outside: 0, whole: true, closedSince: min(9999), at: NOW, place: { id, where: null }, closed: null, can: ["ask", "pause", "unpause", ...(id === SIA_ITSELF ? [] : ["connect"])], ...more,
 });
 /** What SIA found when it tried the tests of a project. */

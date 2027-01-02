@@ -353,7 +353,8 @@ export const ownLook = (why) => `<b>Needs your own look.</b> ${inline(why)}`;
 /** What that yes or no is an answer to: the question, and what it is about where the question does not say that. */
 export const answersTo = (i) => { const q = i.need?.kind === "failed" ? (i.partWay !== null ? "Go on with it?" : "Try it again?") : asks(i); return q === i.title ? q : `${q} ${i.title}`; };
 const main = (i, under = "") => `<a class="main" href="${link(i)}"><span class="t">${inline(i.title)}</span>${under ? `<small class="under">${under}</small>` : ""}</a>`;
-export const workRow = (s, i, { sym = true } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, inline(moveSays(i)))}${signed(s, i)}</span>
+/** `under` is what stands below its title, and what became of a move on it comes before that. */
+export const workRow = (s, i, { sym = true, under = "" } = {}) => `<li class="row work ${sym ? "" : "nosym"}" ${attrs(i)}>${sym ? state(i) : ""}<span class="cell">${main(i, [inline(moveSays(i)), under].filter(Boolean).join("<br>"))}${signed(s, i)}</span>
   <span class="where"><span class="way">${track(s, i)}<small>${esc(stepNow(s, i).name || (stepsOf(s, i).length ? "Not known" : ""))}</small></span><span class="says"><small>${newsOf(s, i) ? goingOn(s, newsOf(s, i)) : inline(reports(s, i))}</small></span></span><small class="time">${timing(s, i)}</small></li>`;
 /** What a list says of one in line beside its place: why it has not begun, or that it is SIA's one more try. "" else. */
 export const inLine = (i) => i.waitsFor || (i.lastTry ? "One more try" : "");
