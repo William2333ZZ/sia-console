@@ -63,6 +63,21 @@ test("finished work that only a click of the person brings into their folder is 
   assert.deepEqual(notice(ready), { title: "Title 7", body: "Ready for your folder, my-app", goes: "#/i/%237" });
 });
 
+test("finished work that does not fit the folder any more is told as that, and not once more when that comes later", () => {
+  const ready = done(7, { inFolder: false }), stuck = { ...ready, stuck: true };
+  assert.deepEqual(told([of()], [of(stuck)], [of(stuck)]), [[], ["#7"], []]);
+  assert.deepEqual(told([of()], [of(ready)], [of(stuck)], [of(ready)]), [[], ["#7"], [], []], "the person works on the same file, and Today has the card");
+  assert.deepEqual(notice(stuck), { title: "Title 7", body: "Does not fit your folder, my-app", goes: "#/i/%237" });
+});
+
+test("finished work that may have waited when the page was loaded is no news, and one that the person left out is over", () => {
+  const ready = done(7, { inFolder: false }), unsure = done(7, { inFolder: null }), out = done(7, { inFolder: null, leftOut: true });
+  assert.deepEqual(told([of(unsure)], [of(ready)], [of(ready, question(1))]), [[], [], ["#1"]], "SIA had not looked into the folder yet");
+  assert.deepEqual(told([of()], [of(unsure)], [of(ready)]), [[], [], ["#7"]], "it was finished after that, and SIA looks a few seconds later");
+  const known = whatIsNew(whatIsNew(NOTHING_YET, of(), false), of(ready), false);
+  assert.deepEqual(whatIsNew(known, of(out), false).news, [], "its notice goes");
+});
+
 test("what is told waits for certain", () => {
   const left = review(3), maybe = { ...left, unsure: "Whether you merged it already is not known." };
   assert.deepEqual(told([of()], [of(maybe)], [of(left)]), [[], [], ["#3"]], "once that is known");

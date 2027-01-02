@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, isReady, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain, testsAsked } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, isOutside, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain, testsAsked } from "./work.js";
 import { kindOf, movesOf, needsLook, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
@@ -56,7 +56,7 @@ export const icon = (k, more = "") => `<svg class="icon ${more}" viewBox="0 0 16
 
 // ---- What an issue is, in a word and a shape. A colour never says it alone.
 const ofSuggested = (i) => (halted(i) ? "Stopped" : i.held !== null ? "Kept for later" : i.from.who === "you" ? "Not started" : STATE_WORDS.suggested);
-export const wordOf = (i) => (isReady(i) ? "Ready" : i.state === "suggested" ? ofSuggested(i) : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
+export const wordOf = (i) => (isOutside(i) ? (i.stuck ? "Does not fit" : "Ready") : i.state === "suggested" ? ofSuggested(i) : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
 export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}">${icon(kindOf(i))}${word}</span>`;
 /** Work that stands part-way because the person stopped it, also while SIA is still stopping it. SIA keeps what was changed so far. */
 export const halted = (i) => i.state === "suggested" && i.held !== null && (i.partWay !== null || (i.move?.name === "hold" && i.move.was?.state === "working"));

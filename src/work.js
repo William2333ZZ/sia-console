@@ -10,7 +10,7 @@ export const NEED_WORDS = { question: "Question", review: "Ready to judge", fail
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
   label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, advice: null, lastTry: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
-  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, leftOut: false, nothing: false, untested: false, review: null, result: null, log: [],
+  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, stuck: false, leftOut: false, nothing: false, untested: false, review: null, result: null, log: [],
 };
 
 const MIN = 60_000;
@@ -33,8 +33,8 @@ export const working = of("working", (a, b) => b.step - a.step || a.since - b.si
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
 export const done = of("done", (a, b) => b.doneAt - a.doneAt);
-/** Whether it is finished and not in the person's folder, where only their click brings it. It is no question, and nothing stands still for it. */
-export const isReady = (i) => i.state === "done" && i.inFolder === false && !i.leftOut;
+/** Whether it is finished and not in the person's folder, where only they bring it. It is no question, and nothing stands still for it. */
+export const isOutside = (i) => i.state === "done" && i.inFolder === false && !i.leftOut;
 
 /** The issue with this key, or with this number in this project. One without a number is found by its key in both places. */
 export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.key === key : i.project === project && n !== null && (i.n === n || i.key === n))) ?? null;
@@ -45,7 +45,7 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
  */
 export const sawOf = (i) => i.need?.item?.digest ?? (i.need && !isLeft(i) ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
 /** What waits, whatever SIA advises beside it and whatever the issue's text is by now: neither makes another question or another failure of it. */
-export const whatWaits = (i) => (i.need?.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.need ? i.partWay : "ready"].join(" "));
+export const whatWaits = (i) => (i.need?.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.need ? i.partWay : "outside"].join(" "));
 /** The issue that a move is about. A question keeps its answer when SIA files it under another name. */
 export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.need?.item?.digest === m.body.digest)) || find(s, m);
 /** Whether the question that a move answers, or the text that it is for, stands there still. */
@@ -201,7 +201,7 @@ export const HAS_ANSWERS = "It has all its answers, and goes on when a place is 
 const NOTHING_NOW = { need: null, advice: null, doing: null, waitsFor: null, held: null, first: null, partWay: null };
 const to = (state, more = {}) => (i, m) => ({ ...i, ...NOTHING_NOW, state, since: m.at, ...more });
 const inLine = to("queued");
-const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] } })(i, m);
+const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] }, since: i.begun ?? m.at })(i, m); // the same Run goes on
 const goesOn = (i, m) => (m.was.partWay === null ? inLine : atWork)(i, m);
 /** SIA took the yes, and the records of the Run come a few seconds later: until then it reads as one that waits for the person. */
 const standsStill = (i, m) => i.partWay !== null && i.partWay === m.was.partWay;

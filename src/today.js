@@ -2,7 +2,7 @@
 // uses, and what happened. On a wide screen all of it is in sight at once. Pure functions from the state to HTML, as in src/views.js.
 import { needsYou, knowsWaits, working, queued, suggested, news } from "./work.js";
 import { knowsWork, linesOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, awaitsFolder, triedInVain } from "./parts.js";
+import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, awaitsFolder, waitsOutside, triedInVain } from "./parts.js";
 import { movesOf, closedFor, advised, needsLook, together, canFollow, may, brief } from "./buttons.js";
 import { BESIDE, axis, lineToday } from "./lines.js";
 import { channels, isShort, moment, week } from "./meters.js";
@@ -42,14 +42,15 @@ function howItStands(s, needs, going) {
     : short.length ? ["failed", "k-failed", `This computer has too little ${short.join(" and ")}.`] : held?.length ? ["queued", "", "SIA works, and a part of its work is held back."]
     : s.trouble.some((t) => !t.soon) ? ["failed", "k-failed", "Not all of SIA is known now."] : running === null ? ["queued", "", "Not known whether SIA runs."] : going.length ? ["check", "k-done", "SIA runs well."] : ["queued", "", next ? "SIA is at rest." : needs.length + also.length ? "SIA waits for you." : "SIA has nothing to do."];
   const work = going.length ? `${many(going.length, "issue")} ${going.length === 1 ? "is" : "are"} in work${until ? ` and ${going.length === 1 ? "goes" : "go"} on ${esc(until)}` : late ? `, ${late === going.length ? "" : `${late} of them `}for longer than usual` : ""}` : !knowsWork(s) ? "not known what is in work" : `nothing is in work${next ? `, ${next} up next` : ""}`;
-  const you = [needs.length && jump("sWaitingforYou", waits(waitWords(needs.length, "thing"))), ...also].filter(Boolean), last = you.pop() ?? (knowsWaits(s) ? "nothing waits for you" : "it is not known what waits for you");
+  const unknown = !needs.length && !knowsWaits(s) && `it is not known what ${also.length ? "else " : ""}waits for you`;
+  const you = [needs.length && jump("sWaitingforYou", waits(waitWords(needs.length, "thing"))), ...also, unknown].filter(Boolean), last = you.pop() ?? "nothing waits for you";
   return `<p class="stands">${icon(sign, kind)}<span><b>${says}</b> ${[first(work), ...you].join(", ")}, and ${last}.</span></p>`;
 }
 /** What has a card on Today and is no question, each as the end of a sentence that leads to its card: finished work that is not in the person's folder, and a project that something stands in the way of. */
 function besides(s) {
-  const has = (list) => s.projects.filter((p) => p.bring?.[list]?.length), fits = has("changes"), [list, of] = fits.length ? ["changes", fits] : ["stuck", has("stuck")];
-  const n = of.reduce((sum, p) => sum + p.bring[list].length, 0), look = s.projects.flatMap((p) => { const card = p.closed?.settledBy ? "closed" : triedInVain(p) ? "tests" : awaitsFolder(p) && "folder"; return card ? [{ card: card + p.id, name: esc(p.name) }] : []; });
-  return [n && jump(`${fits.length ? "bring" : "stuck"}${of[0].id}`, `${many(n, "finished change")} ${n === 1 ? "is" : "are"} not in your folder${fits.length ? " yet" : ""}`),
+  const fits = (p) => p.bring.changes?.length ?? 0, outside = s.projects.filter(waitsOutside).sort((a, b) => Math.sign(fits(b)) - Math.sign(fits(a))), [at] = outside; // it leads to something that fits, where there is that
+  const n = outside.reduce((sum, p) => sum + fits(p) + p.bring.stuck.length, 0), look = s.projects.flatMap((p) => { const card = p.closed?.settledBy ? "closed" : triedInVain(p) ? "tests" : awaitsFolder(p) && "folder"; return card ? [{ card: card + p.id, name: esc(p.name) }] : []; });
+  return [n && jump(`${fits(at) ? "bring" : "stuck"}${at.id}`, `${many(n, "finished change")} ${n === 1 ? "is" : "are"} not in your folder${fits(at) ? " yet" : ""}`),
     look.length && jump(look[0].card, `${look.length === 1 ? `${look[0].name} needs` : `${look.length} projects need`} your look`)].filter(Boolean);
 }
 const answers = (s, needs) => {

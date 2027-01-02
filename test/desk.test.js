@@ -451,7 +451,7 @@ test("finished work that is only in SIA's copy: what it is, what does not fit th
   assert.deepEqual(at([entry({ runs: ["a-0001", "a-0099", "a-0002"] })]).projects[0].bring.changes, [{ key: "#1", title: "T1" }, { key: null, title: null }, { key: "#2", title: "T2" }], "one that the page does not have is counted");
   const stuck = [{ run: "a-0001", files: ["src/list.js"], buildsOn: ["a-0002", "a-0098"], command: "sia project leave-out my-app 1" }, { run: "a-0099", files: [], buildsOn: [], command: "sia project leave-out my-app 9" }], apart = at([entry({ stuck })]);
   assert.deepEqual(apart.projects[0].bring.stuck, [{ key: "#1", title: "T1", ...stuck[0], buildsOn: [{ key: "#2", title: "T2" }, { key: null, title: null }] }, { key: null, title: null, ...stuck[1] }]);
-  assert.deepEqual(["#1", "#2"].map((key) => by(apart, key).inFolder), [false, false], "it is not in the folder either");
+  assert.deepEqual(["#1", "#2"].map((key) => [by(apart, key).inFolder, by(apart, key).stuck]), [[false, true], [false, false]], "it is not in the folder either");
   const same = at([entry({ along: ["a-0001"] })]);
   assert.deepEqual([same.projects[0].bring.changes, same.projects[0].bring.along, by(same, "#1").inFolder], [[{ key: "#2", title: "T2" }], [{ key: "#1", title: "T1" }], false], "nor is one that another one of them makes too");
   const left = at([entry({ runs: [], leftOut: ["a-0002"] })]);
@@ -624,6 +624,10 @@ test("the way of an issue: what sent finished work back is said where it was the
   assert.deepEqual(told(s).filter((w) => !w.endsWith(" on")), ["Review 9:10 9:20 back", "Deliver 9:30 9:30 back"], "the second review passed it");
   assert.deepEqual(s.work.map((w) => w.why).filter(Boolean), ["Two dates are refused.", meanwhile]);
   assert.ok(s.issues[0].log.some((l) => l.text === `Deliver sent it back: ${meanwhile}`), JSON.stringify(s.issues[0].log.map((l) => l.text)));
+  const last = run(5, "#5", "failed", visits.slice(0, 5));
+  last.stations[4].why = meanwhile;
+  const ended = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [last] }) }).issues[0].log.map((l) => l.text);
+  assert.ok(ended.includes(`Deliver: ${meanwhile}`) && !ended.some((x) => x.includes("sent it back")), `after the last time there is no way back: ${ended}`);
 });
 
 test("the way of an issue: a station that sent it back, and only that one", () => {

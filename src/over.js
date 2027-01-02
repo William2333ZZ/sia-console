@@ -2,7 +2,7 @@
 import { needsYou, working, draft, sawOf, search } from "./work.js";
 import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, byHand, ownField, wroteTo, short, plain, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, brief, together, shown, COMMANDS } from "./buttons.js";
-import { linesOf } from "./floor.js";
+import { knowsWork, linesOf } from "./floor.js";
 import { wrong } from "./views.js";
 import { connecting, titleOf } from "./connect.js";
 import { isOwn } from "./waiting.js";
@@ -132,7 +132,7 @@ export function goal(s, ui) {
   `${cancel(going, "goalDrop")}${button(going ? "Saving…" : "Save", "goalSave", { kind: "solid", data: toSave(s, ui) ? "" : "disabled", key: "⌘↩" })}`);
 }
 /** It stops everything, so it takes a second click. */
-export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>You can leave it on, also when you close this page. It works only when there is something to do.</p><p>When you stop it, all work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${cancel(ui.stopping)}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
+export const stop = (s, ui) => sheet("stop", "Stop SIA?", `<div class="invite"><p>You can leave it on, also when you close this page. It works only when there is something to do${s.projects.some((p) => p.autopilot) ? ", and it also finds work by itself" : ""}.</p><p>When you stop it, all work stops where it is. What was changed so far is kept. Nothing goes on by itself, also after this computer starts again, until you start SIA here. What was in work then waits until you let it go on.</p></div>${wrong(ui, "stop")}`, `${cancel(ui.stopping)}${button(ui.stopping ? "Stopping…" : "Stop SIA", "stop", { kind: "solid", data: ui.stopping ? "disabled" : "" })}`);
 
 // ---- Following SIA's advice on several things at once. The sheet keeps to what it showed when it opened: what came since is not in it, and what is another one by now is gone from it.
 const asShown = (i) => `${i.key} ${sawOf(i)} ${shown(i)}`;
@@ -169,7 +169,7 @@ export const POPS = {
   context: (s, ui, { id, whole }) => { const i = find(s, id); if (!i) return ""; const m = movesOf(s, i), a = moveItem(i, false), first = [...m.answers.filter((x) => x.act !== "reply"), m.main, ...m.side].filter((x) => x && inRow(i, x, whole)).map(a); return menu(i.title, [{ label: "Open", go: link(i) }, ...(first.length ? ["-", ...first] : []), ...(m.more.length ? ["-", ...m.more.filter((x) => inRow(i, x, whole)).map(a)] : [])]); },
   waits: (s, ui) => menu("Waiting for you", needsYou(s).map((i) => ({ label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), on: ui.here === i.key }))),
   app: (s, ui) => { const { stopped, paused, running } = s.settings, by = (act) => { const x = COMMANDS(s, ui).find((y) => y.act === act); return x ? [{ ...x, label: esc(x.label), data: carries(x.about) }] : []; };
-    const says = running === false ? "Not running" : stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : working(s).length ? "At work" : "Running, with nothing in work";
+    const says = running === false ? "Not running" : stopped ? `Stands still until ${esc(stopped.until)}` : paused ? "Paused, nothing new starts" : paused === null ? "Not known what it does" : working(s).length ? "At work" : knowsWork(s) ? "Running, with nothing in work" : "Running, not known what is in work";
     return menu("SIA", [...by("pause"), ...by("undo"), ...by("redo"), "-", ...Object.entries(THEMES).map(([id, label]) => ({ label, act: "theme", data: `data-theme="${id}"`, on: ui.theme === id })), "-", ...(ui.tell && !s.home?.viewOnly ? [{ label: "Tell Me When Something Waits", act: "tell", alone: true, on: ui.tell === "on", small: ui.tell === "barred" && NOT_LET }, "-"] : []), ...by("connect"), ...by("help"), ...by("stopAsk"), ...by("start")], `<p class="status"><b>${says}</b>${runsOn(s.settings).map((x) => `<small>${esc(x)}</small>`).join("")}</p>`); },
   why: (s, ui, { d: key }) => { const d = s.decided.find((x) => keyOf(x) === key); return !d ? "" :
     `<div class="card signed" role="dialog" aria-label="Why SIA decided this"><p class="what">${verbOf(d)} ${ago(s, d.at)}</p>${d.why ? fold(ui, `pop${key}`, d.why, "why") : `<p class="why">${NO_REASON}</p>`}<div class="foot"><span class="name" aria-label="SIA">SIA</span>${backButton(s, d)}</div></div>`; },

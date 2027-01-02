@@ -587,7 +587,9 @@ test("finished work waits for the person on every page: the start has it with it
   assert.match(today.says, /Title 1 Finished 1 min ago, my-app, not brought in Title 2 Finished 2 min ago, my-app Title 3 Finished 3 min ago, my-app, not in your folder /);
   assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Nothing waits Nothing in work, 1 finished change to bring in\./);
   assert.match(page.says, /Done 3 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
-  const apart = at(stateOf({ issues: [done(1, { inFolder: false })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), "#/");
+  const away = stateOf({ issues: [done(1, { inFolder: false, stuck: true })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), apart = at(away, "#/");
+  const signOf = (state, hash) => words(/<span class="state[^>]*>.*?<\/span>/s.exec(at(state, hash).html)[0]);
+  assert.deepEqual([signOf(s, "#/i/#1"), signOf(away, "#/i/#1"), signOf(s, "#/i/#2"), signOf(s, "#/i/#3")], ["Ready", "Does not fit", "Done", "Done"]);
   assert.match(apart.says, /1 finished change does not fit your folder any more .* Leave It Out/);
   assert.doesNotMatch(apart.says, /Nothing Waits for You/);
   assert.match(at(stateOf({ issues: [done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] }), "#/").says, /Nothing Waits for You/);
@@ -926,13 +928,16 @@ test("the first sentence says whether SIA runs well, and then what is in work an
 });
 
 test("the first sentence does not say that nothing waits while something has a card on Today, and leads to that card", () => {
-  const app = (more) => project("my-app", more), ready = done(9, { inFolder: false }), calm = (projects, ...issues) => ({ issues: [done(8), ...issues], work: [], projects });
+  const NO_INBOX = { what: "inbox", project: null, text: "No answer.", since: null }, app = (more) => project("my-app", more), ready = done(9, { inFolder: false }), calm = (projects, ...issues) => ({ issues: [done(8), ...issues], work: [], projects });
   for (const [more, sentence] of [
     [calm([app(toBring([9]))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder yet."],
     [calm([app(toBring([9])), project("other", toBring([6, 7]))], ready), "SIA waits for you. Nothing is in work, and 3 finished changes are not in your folder yet."],
     [calm([app(toBring([9]))], ready, question(1)), "SIA waits for you. Nothing is in work, 1 thing waits for you, and 1 finished change is not in your folder yet."],
     [{ ...calm([app(toBring([9]))], ready, working(5)), work: wayOf(5, ["0 4 now"]) }, "SIA runs well. 1 issue is in work, and 1 finished change is not in your folder yet."],
     [calm([app(toBring([], { stuck: [stuck(9, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder."],
+    [calm([app(toBring([], { stuck: [stuck(7, "a.js")] })), project("other", toBring([9], { stuck: [stuck(6, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 3 finished changes are not in your folder yet."],
+    [{ ...calm([app(toBring([9]))], ready), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, 1 finished change is not in your folder yet, and it is not known what else waits for you."],
+    [{ ...calm([app(toBring([]))]), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, and it is not known what waits for you."],
     [calm([app(toBring([9])), project("other", { closed: PUBLIC })], ready), "SIA waits for you. Nothing is in work, 1 finished change is not in your folder yet, and other needs your look."],
     [calm([app(tests(false, "It broke.")), project("other", { closed: PUBLIC })]), "SIA waits for you. Nothing is in work, and 2 projects need your look."],
     [calm([app(toBring([], { changes: null, command: "" }))]), "SIA waits for you. Nothing is in work, and my-app needs your look."],
@@ -2305,7 +2310,9 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.doesNotMatch(html, /data-do="stop"/);
   assert.match(sound(over.stop(stateOf(), uiOf())), /data-do="stop"/);
   assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. It works only when there is something to do\. When you stop it, all work stops where it is\./);
+  assert.match(words(over.stop(stateOf({ projects: [project("my-app"), project("other", { autopilot: true })] }), uiOf())), /only when there is something to do, and it also finds work by itself\. When you stop it/);
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], work: null }), uiOf())), /Running, not known what is in work Runs on Cursor/);
 });
 
 test("the SIA menu tells you when something waits, or says that the browser does not let it", () => {

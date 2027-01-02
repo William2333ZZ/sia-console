@@ -77,12 +77,12 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   /** Whether this project is a folder on this computer: its settings say so. Of one that SIA has no settings of any more, the home's own issues do. */
   const isFolderHere = (id, repo = home.about?.[id]?.repo) => id !== SIA_ITSELF && (repo ? isHere(repo) : home.local === true);
   /** Where a change of this project goes when that is no pull request and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
-   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. `out`: those whose change is not there as SIA
+   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. `stuck`: those of them that do not fit there any more. `out`: those whose change is not there as SIA
    *  made it, and SIA offers it no more. null: it goes elsewhere. */
   const copyOf = (id) => {
     if (!isFolderHere(id)) return null;
     const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && runs && isFolder(home.about?.[id]?.folder ?? "");
-    return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
+    return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, stuck: known ? stuck.map((x) => x.run) : [], out: known ? leftOut : [] };
   };
   const open = new Set(inbox.items ?? []), handedUp = list(inbox.handedUp), leftOf = (order) => order && handedUp.find((m) => m.order === order);
   const shown = all.map(({ project, issue }) => {

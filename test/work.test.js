@@ -126,6 +126,8 @@ test("a yes to go on stays shown until the records of that Run follow", () => {
   const now = (state, partWay) => pick(one(after(stateOf([issue(1, state, { partWay })]), [move("accept", "#1", { id: 7, phase: "sent", was })]), "#1"), "state", "move");
   assert.deepEqual([now("needs", 3).state, now("needs", 3).move.id], ["working", 7], "SIA took the yes, and the Run still reads as stopped");
   assert.deepEqual([now("working", null), now("needs", 4)], [{ state: "working", move: null }, { state: "needs", move: null }]);
+  const old = issue(1, "needs", { need: { kind: "failed" }, partWay: 3, begun: 20 });
+  assert.equal(one(after(stateOf([old]), [move("retry", "#1", { was: old })]), "#1").since, 20, "it is the same Run, and it began long ago");
 });
 
 test("the line after a move: to the front, out of it, and into it", () => {

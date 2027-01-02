@@ -179,9 +179,10 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
   add(toMs(issue.opened), from.who, from.who === "sia" ? came.replace(/^SIA (.)/, (_, c) => c.toUpperCase()) : came, "state"); // the page names SIA before it
   for (const r of runs) {
     add(r.startMs, "sia", "Started.", "state");
-    for (const { station, start, end, why } of r.visits.filter((v) => v.end && isStep(v))) {
-      const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
-      add(toMs(end), null, why ? `${name} sent it back: ${why}` : `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
+    for (const visit of r.visits.filter((v) => v.end && isStep(v))) {
+      const { station, start, end, why } = visit, name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
+      const back = visit === r.visits.at(-1) ? "" : " sent it back"; // after the last time there is no way back, and the Run ends there
+      add(toMs(end), null, why ? `${name}${back}: ${why}` : `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copyFor(r, copy)), "state");
     if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
@@ -197,7 +198,7 @@ const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carri
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined, and `left` what the inbox says of an
  * issue that SIA left to the person. Of the whole: `runs` by id,
  * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`,
- * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, out } of desk(), or null.
+ * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, stuck, out } of desk(), or null.
  */
 export function issueView({ project, issue, item, left, runs, lines, facts, look, able, nameOf, off, copy }) {
   const { stands } = issue;
@@ -262,6 +263,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     changedBy,
     // The records have the whole second in which a Run ended. What SIA said before that second was over says nothing of its change.
     inFolder: !its?.left || !changedBy || leftOut ? null : its.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= its.heard || null,
+    stuck: !leftOut && (its?.stuck.includes(changedBy) ?? false),
     leftOut,
     nothing,
     untested: Boolean(run?.untested),
