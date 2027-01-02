@@ -53,22 +53,34 @@ function endHung(run) {
   for (const pid of [...children, run.pid]) try { process.kill(pid, "SIGKILL"); } catch { /* it is gone */ }
 }
 
-/** One start of Chrome: { at, close }, where `at` is the address that it listens at, or null when it did not name one within `ms`. Then it is ended already.
- *  close() ends it by force when it is still there after `answersIn`. */
+/** Whether a program is over `ms` from now. `over` is kept once it is. */
+const isOver = (over, ms) => { let clock; return Promise.race([over.then(() => true), new Promise((ok) => { clock = setTimeout(ok, ms, false); })]).finally(() => clearTimeout(clock)); };
+/** Ends Chrome, by force when it is still there after `ms`, or at once for 0: its profile is thrown away, so nothing is lost. One that waits inside the system, as for a disk that gives no
+ *  answer, ends only when the system lets it go. So no test waits for that longer than `more`, and the answer is whether it is gone. */
+export async function end(run, over, ms, more = 5000) {
+  if (ms) run.kill();
+  if (ms && await isOver(over, ms)) return true;
+  endHung(run);
+  const gone = await isOver(over, more);
+  if (!gone) run.unref();
+  return gone;
+}
+
+/** One start of Chrome: { at, close }, where `at` is the address that it listens at, or null when it did not name one within `ms`. Then it is ended already. */
 async function start(ms, answersIn) {
   const profile = tempDir("sia-chrome-");
   const [program, ...before] = silently(CHROME);
   const run = spawn(program, [...before, "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-sync", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const over = new Promise((ok) => run.once("exit", ok));
-  const gone = async () => { run.stderr.destroy(); await over; await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+  const close = async (ms) => { run.stderr.destroy(); if (await end(run, over, ms)) await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
   let said = "", clock;
   const at = await new Promise((ok, no) => {
     run.stderr.on("data", (d) => { const m = /ws:\/\/\S+/.exec((said += d)); if (m) ok(m[0]); });
     over.then(() => no(new Error(`Chrome did not start: ${said}`)));
     clock = setTimeout(() => ok(null), ms);
   }).finally(() => clearTimeout(clock));
-  if (!at) { endHung(run); await gone(); }
-  return { at, close: () => { run.kill(); const force = setTimeout(endHung, answersIn, run); return gone().finally(() => clearTimeout(force)); } };
+  if (!at) await close(0);
+  return { at, close: () => close(Math.min(answersIn, 10_000)) };
 }
 
 /**
