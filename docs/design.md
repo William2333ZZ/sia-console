@@ -1253,6 +1253,10 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 
 **Today.** One screen that shows the whole factory. Its order and its look are in `DESIGN.md`, under Layout.
 
+- Before the first wish it is a question and one button (`firstWish()` in `src/today.js`), and `wishSays()` in `src/parts.js` says what becomes of a wish, from
+  `merges`, `autopilot` and `closed` of the project. That is so only while it is known that there was never anything (`nothingYet()`): every issue of every
+  project was read, the older closed ones too, each Run that SIA has on record is in `work` and there is none, and SIA decided nothing. As soon as one
+  of these is not so, or not known, Today is the whole factory.
 - The hour of a Line on Today comes from the same function as on its own page (`drawn()` in `src/lines.js`), with `reach` 1: always one hour.
   From 960 px of content the axis of each Line gives way to one axis for all of them and for the meters. That is only a matter of styles: the
   HTML is the same for every width.

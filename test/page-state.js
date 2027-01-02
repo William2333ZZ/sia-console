@@ -81,6 +81,8 @@ const FULL = {
 /** As the store gives it: with the person's moves on top, and when it was read. */
 export const stateOf = (more = {}, { moves = [], asOf = NOW } = {}) => ({ ...after({ ...FULL, ...more }, moves), asOf });
 export const empty = (more = {}) => stateOf({ ...EMPTY, ...more });
+/** A home with these projects, and it is known that nobody asked for anything yet. */
+export const fresh = (projects = [project("my-app", { closedSince: null })], more = {}) => empty({ projects, ...more });
 /** Before anything was read: what is empty in it is not known. */
 export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, loggedOut: false, held: null, lastVisit: null, plan: null }, home: null, meters: null, ...more }, { asOf: null });
 

@@ -80,10 +80,10 @@ Today, the page of the project and the page of the issue say so, and one click a
 top of yours. Where you changed the same lines since, the page names the change and its files. **Ask for It Again…** has SIA make it
 anew from your files as they are now, and **Leave It Out** has it offer the old one no more. A project on GitHub needs none of this.
 
-**Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
-for SIA itself. "Let SIA Write It" makes a full issue of your words, often in less than a minute, or asks you something first. You can
-change the issue and say what should be different before you send it. That uses some of the plan that SIA works with. Nothing else on
-the page calls a model.
+**Ask for Something…** takes what you want in your own words. Until you asked for something once, Today has only that question, and says
+what becomes of a wish. **Ask for a Change to This Line…**, on the page of a Line, does the same for SIA itself. "Let SIA Write It" makes a
+full issue of your words, often in less than a minute, or asks you something first. You can change the issue and say what should be
+different before you send it. That uses some of the plan that SIA works with. Nothing else on the page calls a model.
 
 **Tell Me When Something Waits**, in the SIA menu, is off until you click it. Your browser then asks whether the page may show notices. From
 then on you get one when something new waits for you, or a change is ready for your folder, while you do not see the page and for as long as it

@@ -436,6 +436,12 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 .calm h2 { font: var(--t-goal); }
 .calm p { color: var(--ink-2); margin-top: var(--s-xxs); }
 
+/* ---- Before the first wish */
+.wish { max-width: 42rem; padding-top: var(--s-xl); }
+.wish h2 { font: var(--t-issue); text-wrap: balance; overflow-wrap: anywhere; }
+.wish .btn { margin-block: var(--s-lg); }
+.wish p { font: var(--t-lead); color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
+
 /* ---- A project */
 .goaltext { font: var(--t-goal); max-width: 42rem; text-wrap: pretty; overflow-wrap: anywhere; }
 .goal { margin-bottom: var(--s-xl); }

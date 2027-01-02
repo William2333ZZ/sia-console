@@ -43,6 +43,21 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     assert.deepEqual([p.calls(), p.faults], [[], []]);
   });
 
+  await it("before the first wish Today asks for it, its button opens the form for that project, and with the wish Today is the whole factory", async () => {
+    const p = await begin({ config: { projects: { shop: { repo: "local/shop" } } }, issues: [] });
+    await p.sees("What should SIA do for shop?");
+    assert.equal(await p.evaluate(`document.querySelector(".monitor")`), null);
+    await p.click("main [data-do=ask]");
+    await p.isFor("shop");
+    await p.type("A bill on one page");
+    await p.sees("SIA Also Gets");
+    await p.click("[data-do=askSend]");
+    await p.until(`document.querySelector(".monitor")`);
+    await p.gone("What should SIA do for shop?");
+    await p.ran("order add --project=shop --title=A bill on one page");
+    assert.deepEqual(p.faults, []);
+  });
+
   await it("a project without tests asks for its first ones in a click: the words are there, and once they are sent its card says so", async () => {
     const p = await begin({ hash: "#/p/shop", config: { projects: { ...PROJECTS, shop: { repo: "local/shop", check: ["true"] } } } }), sheet = `[document.querySelector("#asktext").value, ...[...document.querySelectorAll('[data-in="askWhen"]')].map((e) => e.value)]`;
     await p.click("text=Ask SIA for Tests…");

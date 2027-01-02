@@ -1,10 +1,12 @@
 // Today, the one page that shows the whole factory: how it stands, what waits for the person, the last hour of each station and of what the work
 // uses, and what happened. On a wide screen all of it is in sight at once. Pure functions from the state to HTML, as in src/views.js.
-import { needsYou, knowsWaits, working, queued, news } from "./work.js";
+import { needsYou, knowsWaits, working, queued, suggested, news } from "./work.js";
 import { knowsWork, linesOf, roundNow } from "./floor.js";
-import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, notBegun, awaitsFolder, waitsOutside, triedInVain } from "./parts.js";
+import { esc, inline, many, link, project, connected, ownLook, ago, age, when, icon, wordOf, plain, asks, isAsked, reasonOf, goalWords, goesOn, reviewOf, isLate, stepNow, attrs, waits, waitWords, button, moveButton, moveSays, closedCard, closedNote, testsCard, bringCard, folderCard, connectNew, workRow, inLine, cut, headline, wouldSay, answersTo, notBegun, awaitsFolder, waitsOutside, triedInVain, wishSays } from "./parts.js";
 import { movesOf, closedFor, advised, needsLook, together, canFollow, may, brief } from "./buttons.js";
 import { BESIDE, axis, lineToday } from "./lines.js";
+import { takers } from "./over.js";
+import { SIA_ITSELF } from "./projects.js";
 import { channels, isShort, moment, week } from "./meters.js";
 import { disclose, firstUse, hasProject, isRead, list, lower, passedSays, sec, signeds, unread } from "./views.js";
 
@@ -14,9 +16,11 @@ const jump = (to, words, kind = "") => `<button type="button" class="jump ${kind
 export function today(s, ui) {
   if (!isRead(s)) return unread(s, "Today");
   if (!hasProject(s) && !s.issues.length && !s.home?.viewOnly) return firstUse(s);
+  const asks = nothingYet(s) ? takers(s).filter((p) => p.id !== SIA_ITSELF) : [];
+  if (asks.length) return firstWish(s, asks);
   const needs = needsYou(s), going = working(s), lines = linesOf(s).map((l) => lineToday(s, ui, l)), busy = lines.filter((l) => l.lanes);
   const names = Math.min(12.5, Math.max(6.75, 0.75 + 0.5 * Math.max(0, ...s.lines.flatMap((l) => l.steps.map((x) => x.name.length)).filter((n) => n <= BESIDE)))); // rem: the column of the stations' names, as wide as the longest one asks
-  const inTheWay = s.projects.flatMap((p) => [p.closed?.settledBy && closedCard(s, p, { short: true }), triedInVain(p) && testsCard(s, p, { short: true })]).filter(Boolean), outside = s.projects.flatMap((p) => [bringCard(s, ui, p), awaitsFolder(p) && folderCard(p)]).filter(Boolean);
+  const inTheWay = stopCards(s), outside = s.projects.flatMap((p) => [bringCard(s, ui, p), awaitsFolder(p) && folderCard(p)]).filter(Boolean);
   const atRest = !going.length && needs.length > 2, cards = inTheWay.length + outside.length, above = ABOVE + BANNER * (Math.min(3, s.trouble.length) + [goesOn(s) || s.settings.paused, s.settings.held?.length, s.home?.viewOnly, s.home?.setup].filter(Boolean).length);
   const full = needs.map((i) => waitRow(s, ui, i)), free = room(ui, atRest, full, above, [...inTheWay, ...outside]);
   const lost = going.filter((i) => !s.lines.some((l) => l.id === i.line)); // on no Line that the data describes
@@ -26,6 +30,16 @@ export function today(s, ui) {
     <div class="rec" style="--above:${above}rem;--lanes:${Math.max(1, busy.reduce((n, l) => n + l.lanes, 0))};--over:${lines.reduce((n, l) => n + 1.75 + l.over, 0)}rem;--names:${names.toFixed(2)}rem">${busy.length || s.meters?.value ? `${axis(s, { hours: 1 })}<div class="moment" data-key="moment">${moment(s, ui)}</div>` : ""}
       ${[...busy, ...lines.filter((l) => !l.lanes)].map((l) => l.html).join("")}${!s.lines.length ? `<p class="none">SIA’s data does not describe its Lines.</p>` : ""}${sec("In Work", list(lost.map((i) => workRow(s, i))))}${channels(s)}</div>
     <div class="also">${beside(s, ui, going, free.rest)}</div></div>` };
+}
+
+/** What stands in the way of a project, a card for each. */
+const stopCards = (s) => s.projects.flatMap((p) => [p.closed?.settledBy && closedCard(s, p, { short: true }), triedInVain(p) && testsCard(s, p, { short: true })]).filter(Boolean);
+/** Whether it is known that nobody ever asked for anything here and that SIA never worked. What could not be read may hold something. */
+const nothingYet = (s) => !s.issues.length && knowsWaits(s) && s.workWhole && !s.work.length && !s.decided.length && connected(s).every((p) => p.whole && p.closedSince === null && !p.bring);
+/** Before the first wish: what to do next, and what becomes of it. There is no work to show yet, so nothing else of the factory stands here. `asks`: the projects of the person's that can take one. */
+function firstWish(s, asks) {
+  const stops = stopCards(s), p = asks.length === 1 && asks[0], isFree = !stops.length && !asks.some((x) => x.closed || x.folderGone); // else something else comes first
+  return { title: "Today", body: `${stops.join("")}<section class="wish"><h2>What should SIA do${p ? ` for ${esc(p.name)}` : ""}?</h2>${button("Ask for Something…", "ask", { kind: isFree ? "solid" : "" })}<p>${p ? wishSays(p) : "SIA makes the change in its own copy of the project and checks it there."}</p></section>` };
 }
 
 /** What happened since the person looked last, as links to where each of it stands. */
@@ -154,6 +168,6 @@ function standing(s, p) {
 /** Nothing waits: what comes to an end next, or that one can ask for something. What could not be read is said above, and then nobody knows whether something waits. */
 function calm(s, going) {
   const first = going[0], ends = first && ((!first.touches && { sia: "SIA puts it in by itself.", copy: "You bring it into your folder when it is finished." }[project(s, first.project).merges]) || "You decide on it when it is finished.");
-  const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>. ${ends}` : s.projects.some((p) => may(p, "ask")) ? "Ask for something new, or start something that SIA suggested." : "";
+  const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>. ${ends}` : s.projects.some((p) => may(p, "ask")) ? `Ask for something new${suggested(s).some((i) => i.from.who === "sia") ? ", or start something that SIA suggested" : ""}.` : "";
   return `<section class="calm"><h2>${knowsWaits(s) ? "Nothing Waits for You" : "Not Known What Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}</section>`;
 }

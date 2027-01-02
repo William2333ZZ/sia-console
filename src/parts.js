@@ -143,6 +143,12 @@ const MERGES = { sia: "SIA puts it in when it has passed every station.", copy: 
 export const levelName = (p) => STARTS[p.autopilot]?.[0] ?? "";
 export const mergesSay = (p) => MERGES[p.merges] ?? "";
 export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when that has passed every station.", copy: "SIA puts a change into its own copy when that has passed every station, and you bring it into your folder.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
+/** What becomes of a wish for this project, to somebody who never asked for anything: where SIA works on it, and what is left to them. */
+export function wishSays(p) {
+  if (p.closed) return `SIA takes no issues for ${esc(p.name)} now. What you ask for waits until it does.`;
+  const rest = [p.autopilot && "SIA also starts work here by itself", { copy: "your folder stays as it is until you bring a change in with one click", ask: "you see each change before it goes in" }[p.merges]].filter(Boolean).join(", and ");
+  return `SIA makes the change in its own copy of ${esc(p.name)}${p.merges === "sia" ? ", checks it there, and puts it in by itself" : " and checks it there"}.${rest && ` ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`}`;
+}
 
 // ---- SIA signs what it decided alone. The name says why, and offers the way back.
 export const keyOf = (d) => `${d.key ?? d.project ?? ""}-${d.at}-${d.text.length}`;

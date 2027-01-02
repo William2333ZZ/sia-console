@@ -720,7 +720,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("It passed. Its last lines: # tests 0 A command that finds no tests can pass too.");
     assert.deepEqual([p.looked().at(-1), p.tried().length, p.projects()["my-app"].check], [`${FOLDER} --name=my-app --check=npm test --json`, 2, ["npm", "test"]]);
     await p.click("text=Open my-app");
-    await p.sees("What do you want from my-app?");
+    await p.sees("What is the goal of my-app?");
     assert.doesNotMatch(await p.says(), /The Tests of This Project/);
   });
 
