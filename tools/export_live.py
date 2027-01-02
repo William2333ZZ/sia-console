@@ -599,7 +599,7 @@ def run_list(runs, segs, releases, cfg, start, nowi, line_of):
         elif r["reason"] and (none or state in ("failed", "abandoned")):  # why nothing came of it
             result = short(r["reason"], 600)
         else:
-            word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Abandoned"}.get(state, "Ended")
+            word = {"succeeded": "Done", "failed": "Failed", "stopped": "Stopped", "abandoned": "Given up"}.get(state, "Ended")
             result = short(word + (f": {r['last']}" if r["last"] else ""), 240)
         return {"id": a, "category": r["category"], "line": line_of(r), "line_copy": r["line_copy"], "item": r["item"], "order": r["order"],
                 "ref": ticket_url(cfg, r["agency"] or "sia", r["order"]),
@@ -988,7 +988,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
                                      "summary": short(r["title"], TITLE_MAX), "run": a, "seat": r["seat"], "link": r["left"]["url"]})
             if r["category"] != "picking":
                 feed.append({"at": t, "seat": r["seat"], "kind": "end",
-                             "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "abandoned"}.get(r["state"], "ended")})
+                             "text": f"{r['order'] or a} " + {"succeeded": "done", "failed": "failed", "abandoned": "given up"}.get(r["state"], "ended")})
         elif k == "segment_ended":
             r = run(a)
             feed.append({"at": t, "seat": r["seat"], "kind": "review", "text": short(reason(e), 60)})

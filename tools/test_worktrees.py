@@ -534,6 +534,15 @@ class ThePersonsFolder(Case):
         put(self.home, {"kernel/kernels/current.json": json.dumps({"current": "k-1"})})
         self.assertIsNone(self.look(project="sia")["own"])
 
+    def test_an_sia_that_was_installed_has_no_clone(self):
+        """Its installer keeps no history. A person who has their whole home in git is not told of that repository here."""
+        installed = self.mine / ".local" / "share" / "sia"
+        put(installed, {"bin/sia": ""})
+        put(self.home, {"kernel/kernels/current.json": json.dumps({"current": "k-1", "repo": str(installed)})})
+        self.assertIsNone(self.look(project="sia")["own"])
+        shutil.rmtree(self.mine / ".git")
+        self.assertIsNone(self.look(project="sia")["own"])
+
 
 if __name__ == "__main__":
     unittest.main()
