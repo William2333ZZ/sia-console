@@ -21,6 +21,8 @@ test("a Chrome that hangs at its start is ended with its child, and the next one
   assert.throws(() => process.kill(child, 0), { code: "ESRCH" });
 });
 
+const isOver = (pid) => { try { return /[EXZ]/.test(execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })); } catch { return true; } };
+
 test("a Chrome that stops at work ends the wait for it with an error, and is ended all the same", { skip: !CHROME && "there is no Chrome here" }, async () => {
   const program = join(tempDir("sia-chrome-stops-"), "chrome");
   await writeFile(program, `#!/bin/sh\necho $$ > "$0.pid"\nexec "${CHROME}" "$@"\n`);
@@ -33,7 +35,7 @@ test("a Chrome that stops at work ends the wait for it with an error, and is end
   process.kill(pid, "SIGSTOP");
   await assert.rejects(page.evaluate("1 + 1"), /^Error: Chrome gave no answer to Runtime\.evaluate within 2 seconds\.$/);
   await browser.close();
-  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  assert.ok(isOver(pid), "it is gone, or at its end and only the system has not let it go yet");
 });
 
 test("a Chrome that the system does not let go holds no test up, and one that ends by itself is not ended by force", async () => {
