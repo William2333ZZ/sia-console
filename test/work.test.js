@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { short } from "../src/parts.js";
-import { FIRST_TESTS, after, askedAgain, askedNext, comesAfter, doingNow, done, draft, find, goalOf, nameOf, needsYou, news, nextStep, onceMore, progress, queued, search, since, stepsAfter, suggested, testsAsked, working } from "../src/work.js";
+import { FIRST_TESTS, after, askedAgain, askedNext, comesAfter, doingNow, done, draft, find, goalOf, nameOf, needsYou, neverIn, news, nextStep, onceMore, progress, queued, search, since, stepsAfter, suggested, testsAsked, working } from "../src/work.js";
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change." }, { id: "review", does: "Reads it." }, { id: "land", does: null }] };
@@ -55,6 +55,11 @@ test("of an issue for a folder on this computer no station says that it goes to 
   const s = stateOf([], { lines: [{ ...LINE, steps }], projects: [{ id: "app", merges: "ask" }, { id: "garden", merges: "copy" }] }), says = (project) => doingNow(s, issue(1, "working", { step: 2, project }));
   assert.deepEqual([says("app"), says("gone"), says("garden")], [steps[2].does, steps[2].does, "Merges it into SIA's copy of the project. Your own folder stays as it is until you bring the change in."]);
   assert.equal(doingNow(s, issue(1, "working", { step: 1, project: "garden" })), "Reads it.");
+});
+
+test("nothing of a project came into the person's folder yet: only what is sure of that counts", () => {
+  const of = (ins, more) => neverIn({ projects: [{ id: "my-app", whole: true, closedSince: null, ...more }], issues: [...ins.map((inFolder) => ({ project: "my-app", inFolder })), { project: "other", inFolder: true }] }, "my-app");
+  assert.deepEqual([of([]), of([null, false]), of([false, true]), of([false], { whole: false }), of([false], { closedSince: 1 }), neverIn({ projects: [], issues: [] }, "my-app")], [true, true, false, false, false, false]);
 });
 
 test("words find projects and issues, and what somebody typed becomes an issue that serves the goal", () => {

@@ -580,7 +580,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it
     "closed": null,                     // { since, repo, why, settledBy }: SIA takes no issues for it ("Projects that SIA takes no issues for"). null:
                                         // it does, or this SIA does not say
-    "can": ["ask", "pause", "unpause", "connect"]   // "later" as well where asking starts the work, so that keeping it for later is a choice
+    "can": ["ask", "pause", "unpause", "connect"]   // "later" as well where asking starts the work, so that keeping it for later is a choice, and
+                                        // "open" where the computer can show the person's folder of it
   }],
   "issues": [{
     "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
@@ -881,6 +882,25 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
 - **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it, and finished work waited there. Then no issue
   is said to be in the folder or not in it. The page of the project, that of each such issue, and Today have the card with "Choose Its Folder…".
 
+### Opening the person's folder
+
+A browser cannot show a folder of the computer, so the page names the project in `POST /api/connect/open`, and the server shows the folder that the home's
+settings have for it (`server/opener.py`). It takes no folder from a request: whoever could name one could have any place of the computer opened.
+
+- **On macOS it is `open -a Finder <folder>`.** `open <folder>` alone would start a folder whose name ends in `.app` as a program. For such a name it is
+  `open -R`, which only points at the folder. On Linux it is `xdg-open`, where there is a screen, by the same rule as the window for choosing a
+  folder. Where the computer has neither, no project has "open" in `can`, and the page no button.
+- **The folder is opened, and never a file in it.** What a finished change put there can be a program, and to start that is the person's choice.
+- **The button stands where the page says that a change is in the folder**: in the card that says so after "Bring It In", beside the proof on the page of a
+  finished issue, and under "Connected to SIA". While the folder is on another branch only the last one has it, because the folder does not show the change
+  then.
+- **When it opens, the page says nothing**, because the person sees it. When it does not, `ui.opened` has why, and the page says it where the click was, with
+  the path. A program that still runs after five seconds has its window open. It goes on when the server ends.
+
+The first time that a change comes into the folder of a project, the card also says that it is on this computer only, and that SIA publishes nothing:
+who asked for a page can think that others see it now. `neverIn()` in `src/work.js` says at the click whether it is the first time. Where SIA's
+records do not go back far enough to say so, nothing is said.
+
 ### The programs that get no new work
 
 SIA stops giving work to a program that failed several times in a row, that reached the limit of its plan, or whose login does not work. The same answer
@@ -1066,6 +1086,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | Request | Body | Answer |
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
+| `/api/connect/open` | `{ name }` | nothing but 200, once the computer shows the person's folder of this project (["Opening the person's folder"](#opening-the-persons-folder)) |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
 | `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries, saves }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests. `saves`: it asks for a first version of the folder here, and will save the later ones by itself, as `sia project try --help` names that command |
 | `/api/connect/commit` | the same with `holds` | `{ made, says }`, once SIA made the first commit of the folder |

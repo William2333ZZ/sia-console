@@ -426,15 +426,17 @@ test("the tests of a project that did not pass yet, for every page alike, and wh
   assert.deepEqual([none.tests, none.check], [null, "true"], "an older SIA says that this passed, and it is no test");
   assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
   assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
+  assert.deepEqual(of({ able: { open: true } }).map((p) => p.can), [["open"], []], "its folder can be shown also where SIA's own program is not there, and SIA's own is not theirs");
 });
 
 test("the person's folder is gone: the project says so, until SIA works on another one", () => {
   const own = { folder: "/me/my-app", problem: "This folder is no longer there.", gone: true, more: 0, trees: [] };
-  const of = (folder, look = own) => { const s = stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }); return [s.projects[0].folderGone, s.trouble]; };
+  const of = (folder, look = own) => { const s = stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }); return [s.projects[0].folderGone, s.trouble]; }, opens = (folder, look) => stateOf({ able: { open: true }, home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }).projects[0].can;
   assert.deepEqual(of("/me/my-app"), [true, [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }]]);
   assert.deepEqual(of("/me/moved"), [null, []], "the look is older than the choice");
   assert.deepEqual(stateOf({ trees: { sia: { answer: { runs: [], own: { ...own, folder: "/me/sia" } }, error: null, at: NOW } } }).trouble.map((t) => t.text), ["SIA itself: This folder is no longer there."]);
   assert.deepEqual([of("/me/my-app", { ...own, problem: null, gone: false }), of(null, null), stateOf().projects[0].folderGone], [[false, []], [null, []], null]);
+  assert.deepEqual([opens("/me/my-app", own), opens("/me/moved", own), opens("/me/my-app", { ...own, gone: false }), opens(null, null)], [[], ["open"], ["open"], []], "and it is not offered to be opened");
 });
 
 /** A home that keeps its own issues, with my-app connected from the folder /me/my-app. `bring`: what SIA says is not in that folder yet. */

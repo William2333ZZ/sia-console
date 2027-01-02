@@ -37,6 +37,8 @@ export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serve
 /** Whether the person keeps it for later: they took it out of the line, or asked for it and did not start it. Nobody suggested it to them then. */
 export const isKept = (i) => i.state === "suggested" && (i.held !== null || (i.from.who === "you" && i.unsure === null));
 export const done = of("done", (a, b) => b.doneAt - a.doneAt);
+/** Whether nothing that SIA made for this project came into the person's folder yet. Where older issues are not here, one of them can have. */
+export const neverIn = (s, id) => s.projects.some((p) => p.id === id && p.whole && p.closedSince === null) && !s.issues.some((i) => i.project === id && i.inFolder);
 /** Whether it is finished and not in the person's folder, where only they bring it. It is no question, and nothing stands still for it. */
 export const isOutside = (i) => i.state === "done" && i.inFolder === false && !i.leftOut;
 

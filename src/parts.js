@@ -255,6 +255,14 @@ export function toBring({ bring }) {
 export const lastClick = (ui, p) => (ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {});
 /** What that click did, where a card says it: "left" out is a change, and that can be undone there, or all that fits "came" in. "" else. */
 export const didOf = ({ act, all, undoes }) => ((act === "leaveOut" && all) || undoes ? "left" : act === "bring" && all ? "came" : "");
+/** Opens the person's own folder of a project on their computer, and above the button stands why it did not. A page can have the button in two places: `at` is which one was clicked. ["", ""] where the page cannot do it. */
+export function openIt(ui, p, at) {
+  if (!may(p, "open")) return ["", ""];
+  const last = ui.opened?.name === p.id && ui.opened.at === at ? ui.opened : {};
+  return [last.error ? `<div class="wrong" role="alert" data-key="openNot">${icon("failed")}<div><p>${inline(last.error)}</p></div></div>` : "", button("Open the Folder", "openFolder", { data: `data-name="${esc(p.id)}" data-at="${at}" ${last.going ? `aria-disabled="true"` : ""}` })]; // a button that is disabled loses the focus
+}
+/** Said the first time that something came into the person's folder of a project: who asked for it may think that others see it now. */
+export const HERE_ONLY = "What came in is on this computer only. SIA publishes nothing.";
 /** Said once work came in that nobody tested together with what else is in the folder. */
 export const TRIES_NOW = "SIA tries the tests now with all of this together, and says on Today when they do not pass.";
 /** The same where that click was, and then what came of the try. SIA keeps nothing of one that broke off, so what it says of the tests is from before the click. */
@@ -307,8 +315,9 @@ export function bringCard(s, ui, p, i = null) {
     return card("stuck", "failed", `${many(apart.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `${says}<ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
   }
   const did = didOf(last), title = did === "left" ? "Left out" : !last.brought ? "Nothing to bring in" : branch ? `In your branch ${esc(branch)}` : "In your folder";
-  const undo = did === "left" ? actsOf(does(p, last, "Undo", "Undoing…", "offer", last.run, { name: "Undo leaving it out" })) : "";
-  return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}${triedTogether(last, p, i)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
+  const [openNot, open] = last.brought && !branch ? openIt(ui, p, "came") : ["", ""]; // on another branch the folder does not show it
+  const undo = did === "left" ? actsOf(does(p, last, "Undo", "Undoing…", "offer", last.run, { name: "Undo leaving it out" })) : open && openNot + actsOf(open);
+  return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}${last.brought && last.first ? `<p>${HERE_ONLY}</p>` : ""}${triedTogether(last, p, i)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
 }
 const NOW = { working: "is in work", queued: "is up next", needs: "waits for you", done: "is done" };
 /** Where an issue that is not dropped stands now, as the end of a sentence that names it. */

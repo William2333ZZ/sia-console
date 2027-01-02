@@ -83,6 +83,7 @@ const ROUTES = {
   "order/first": { order: "#4", digest: "x" },
   pause: { paused: true },
   "connect/folder": {},
+  "connect/open": { name: "my-app" },
   "connect/repositories": {},
   "connect/look": { target: "/p/my-app", check: "true" },
   "connect/commit": { target: "/p/my-app" },

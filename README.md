@@ -79,6 +79,7 @@ deletes nothing. An older SIA cannot connect a project from here. The page then 
 Today, the page of the project and the page of the issue say so, and one click adds all that is finished, each change as a commit on
 top of yours. Where you changed the same lines since, the page names the change and its files. **Ask for It Again…** has SIA make it
 anew from your files as they are now, and **Leave It Out** has it offer the old one no more. A project on GitHub needs none of this.
+**Open the Folder** shows you the folder on your computer once a change is in it, and at any time on the page of the project.
 
 **Ask for Something…** takes what you want in your own words. Until you asked for something once, Today has only that question, and says
 what becomes of a wish. **Ask for a Change to This Line…**, on the page of a Line, does the same for SIA itself. "Let SIA Write It" makes a
@@ -129,6 +130,7 @@ It works without some programs:
 |---|---|
 | `gh` | Projects on GitHub: the list of your repositories, and the issues that you keep there. |
 | A window to choose a folder (`zenity` or `kdialog` on Linux) | Choosing the folder of a project. You can write its path. |
+| A program that shows a folder (`xdg-open` on Linux) | **Open the Folder**. The page still says where the folder is. |
 
 ## Troubleshooting
 

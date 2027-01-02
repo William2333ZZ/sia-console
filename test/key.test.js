@@ -58,6 +58,7 @@ const DATA = [
   ["POST", "/api/order/first", { order: "#4", digest: "x" }],
   ["POST", "/api/pause", { paused: true }],
   ["POST", "/api/connect/folder", {}],
+  ["POST", "/api/connect/open", { name: "planted" }],
   ["POST", "/api/connect/repositories", {}],
   ["POST", "/api/connect/look", { target: "/p/planted", check: "true" }],
   ["POST", "/api/connect/commit", { target: "/p/planted" }],

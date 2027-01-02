@@ -858,6 +858,41 @@ test("what nobody had tested together is tried after that click, and the card sa
   assert.deepEqual([tests(false, "x"), tests(true)].map((known) => ["#/", "#/p/my-app", "#/i/#1"].map((hash) => leads(known, hash))), [[1, 0, 1], [0, 0, 0]], "from everywhere else to what SIA found, once");
 });
 
+test("the person's folder opens from the page: where a change is in it, and on the project's page", () => {
+  const OPEN = { can: ["ask", "later", "connect", "open"], merges: "copy" }, of = (more, issues = [done(1, { inFolder: true })]) => stateOf({ issues, projects: [project("my-app", { ...OPEN, ...more })] });
+  const s = of(), came = { all: true, brought: true, says: "#1 is in /home/me/my-app now." }, count = (html) => html.match(/data-do="openFolder"/g)?.length ?? 0, last = (at, more) => ({ opened: { name: "my-app", at, ...more } });
+  assert.match(button(at(s, "#/i/#1").html, "Open the Folder"), /class="btn " data-do="openFolder" +data-name="my-app" data-at="side"/);
+  assert.match(at(s, "#/i/#1").says, /In your folder \/home\/me\/my-app Open the Folder/);
+  assert.match(at(s, "#/p/my-app").says, /Connected to SIA SIA works on its own copy of \/home\/me\/my-app, and tests each change with npm test\. Open the Folder Change the Command… Take It Off SIA…/);
+  for (const [hash, n] of [["#/", 1], ["#/p/my-app", 2], ["#/i/#1", 1]]) {
+    const page = at(s, hash, broughtIn(s, came));
+    assert.match(page.says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\. Open the Folder/, hash);
+    assert.equal(count(page.html), n, hash);
+  }
+  // it is said where the click was that it did not open, and nothing is said of a click that showed the folder
+  const NOT = "Your folder did not open. It is at /home/me/my-app.";
+  const card = at(s, "#/p/my-app", { ...broughtIn(s, came), ...last("came", { error: NOT }) }), own = at(s, "#/p/my-app", { ...broughtIn(s, came), ...last("connection", { error: NOT }) });
+  assert.match(card.says, /is in \/home\/me\/my-app now\. Your folder did not open\. It is at \/home\/me\/my-app\. Open the Folder/);
+  assert.match(own.says, /npm test\. Your folder did not open\. It is at \/home\/me\/my-app\. Open the Folder/);
+  assert.match(at(s, "#/i/#1", last("side", { error: NOT })).says, /In your folder \/home\/me\/my-app Your folder did not open\. It is at \/home\/me\/my-app\. Open the Folder/);
+  for (const { html } of [card, own]) assert.equal(html.match(/role="alert"/g)?.length, 1);
+  assert.doesNotMatch(at(s, "#/p/my-app", { opened: { name: "other", at: "connection", error: NOT } }).says, /did not open/);
+  assert.match(button(at(s, "#/p/my-app", last("connection", { going: true })).html, "Open the Folder"), /aria-disabled="true"/);
+  // and nowhere else
+  const other = of({ bring: { changes: [], along: [], stuck: [], branch: "main", command: "" } });
+  for (const [page, n, why] of [[at(other, "#/i/#1"), 0, "on another branch the folder does not show the change"], [at(other, "#/p/my-app", broughtIn(other, { ...came, says: "#1 is in the branch main of /home/me/my-app now." })), 1, "the folder itself can be opened all the same"],
+    [at(s, "#/", broughtIn(s, { all: true, brought: false, says: "There is nothing to bring in." })), 0, "nothing came in"], [at(s, "#/", broughtIn(s, { act: "leave-out", run: "a-0001", all: true, says: "#1 is left out." })), 0, "left out"],
+    [at(of({ can: ["ask", "connect"] }), "#/i/#1"), 0, "a page that cannot"], [at(of({ can: [] }), "#/p/my-app"), 0, "a page that can only show"], [at(of({}, [done(1, { inFolder: false })]), "#/i/#1"), 0, "it is not in there"]]) assert.equal(count(page.html), n, why);
+});
+
+test("the first time that a change comes into the person's folder the page says who sees it: nobody but them", () => {
+  const ONLY = "What came in is on this computer only. SIA publishes nothing.", s = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] });
+  const says = (more) => at(s, "#/", broughtIn(s, { all: true, brought: true, says: "#1 is in /home/me/my-app now.", first: true, ...more })).says;
+  assert.match(says({}), new RegExp(`In your folder “ Title 1 ” is in /home/me/my-app now\\. ${ONLY}`));
+  assert.match(says({ tries: true }), new RegExp(`${ONLY} SIA could not find out`));
+  for (const more of [{ first: false }, { brought: false, says: "There is nothing to bring in." }, { all: false, brought: false, says: "Nothing changed in your folder." }, { going: true, all: false, brought: false }]) assert.doesNotMatch(says(more), /on this computer only/, JSON.stringify(more));
+});
+
 test("where a page can only show, it has the command in place of the button, and a project on GitHub has nothing of this", () => {
   const s = stateOf({ issues: [done(1, { inFolder: false })], projects: [project("my-app", { ...toBring([1]), can: [] })], home: { ...stateOf().home, command: "~/sia --home /h" } });
   assert.match(at(s, "#/p/my-app").says, /This command adds it to \/home\/me\/my-app, as a commit on top of yours\. Title 1 ~\/sia --home \/h project bring my-app Copy/);

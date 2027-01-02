@@ -33,22 +33,33 @@ SCREEN = re.compile(r"DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRES
 NO_SCREEN = re.compile(r"\bdisplay\b", re.I)
 
 
-class Chooser:
-    """One window at a time. `held` are the programs that end with the server."""
+class OnScreen:
+    """What a program of this computer shows the person: the first of these that it has. `mac` and `linux` have the arguments of each, as a function of a
+    folder. On Linux there is none without a screen."""
+
+    def __init__(self, env, mac, linux, *, screen, platform):
+        self._mac, shown = platform == "darwin", {k: v for k, v in screen.items() if SCREEN.fullmatch(k)}
+        self._env = {**env, **shown}
+        self._programs = mac if self._mac else linux if shown.get("DISPLAY") or shown.get("WAYLAND_DISPLAY") else {}
+
+    def _program(self):
+        return next((name for name in self._programs if has_program(name, self._env)), None)
+
+    def can(self):
+        return self._program() is not None
+
+
+class Chooser(OnScreen):
+    """One window at a time. `held` are the programs that end with the server. After one that did not open it can no more, and the page has a field for the path."""
 
     def __init__(self, env, held, *, screen=os.environ, platform=sys.platform):
-        self._env, self._held, self._mac = env, held, platform == "darwin"
-        self._shown = {k: v for k, v in screen.items() if SCREEN.fullmatch(k)}
-        self._programs = MAC if self._mac else LINUX if self._shown.get("DISPLAY") or self._shown.get("WAYLAND_DISPLAY") else {}
+        super().__init__(env, MAC, LINUX, screen=screen, platform=platform)
+        self._held = held
         self._one = threading.Lock()  # who opens the window has it until the window is closed
         self._broken = False
 
     def _program(self):
-        return None if self._broken else next((name for name in self._programs if has_program(name, self._env)), None)
-
-    def can(self):
-        """Whether this computer has such a window. After one that did not open it is False, and the page has a field for the path."""
-        return self._program() is not None
+        return None if self._broken else super()._program()
 
     def _failed(self, why):
         self._broken = True
@@ -67,7 +78,7 @@ class Chooser:
 
     def _opened(self, name, gone):
         try:
-            window = self._held.start([name, *self._programs[name](self._env.get("HOME", "/"))], env={**self._env, **self._shown})
+            window = self._held.start([name, *self._programs[name](self._env.get("HOME", "/"))], env=self._env)
         except OSError as e:
             return self._failed(why_not_started(e, name))
         closed = threading.Event()

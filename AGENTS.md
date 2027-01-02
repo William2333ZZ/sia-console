@@ -15,8 +15,9 @@ what it does, `DESIGN.md` for how the page looks and behaves, and `docs/design.m
   `gh-script.json` they answer from, and put it first on `PATH`.
 - Tests use only the fakes in `test/fakes/`, never the real `gh` or `sia`, also when the console is cloned beside
   SIA. A test that needs the server starts it with `test/start.js`, on a temporary home. No test opens a window of the computer:
-  `test/start.js` puts `test/fakes/chooser.cjs` before the programs that a person chooses a folder with. None gives the browser the
-  permission for notices either: `test/tell-page.test.js` puts a stand-in in place of `Notification` before the page loads.
+  `test/start.js` puts `test/fakes/chooser.cjs` before the programs that a person chooses a folder with, and `test/fakes/opener.cjs` before
+  those that show one. A new program of this kind gets its stand-in there first. None gives the browser the permission for notices
+  either: `test/tell-page.test.js` puts a stand-in in place of `Notification` before the page loads.
 - `test/page.test.js` drives the page in a headless Chrome of its own, on the real server. It is skipped where there is no
   Chrome; `CHROME` names one in another place. A change to `src/main.js` is not tested without it.
 - `node tools/pictures.js <folder>` takes the pictures of SIA's README again, light and dark, on a made-up project. Look at each
@@ -74,6 +75,9 @@ Only by a real click or key (`isTrusted`), and only in these ways:
    `sia project saves <name> yes|no`. SIA then makes a commit in the person's own folder each time before it uses what is there, or makes none.
 7. **"Give It a Goal…"** and **"Change the Goal…"**, on the page of a project: `sia project goal`, with the words that the person wrote.
 8. **"Take It Off SIA…"**, on the page of a project: `sia project remove`, behind a second click in a sheet that says what stays.
+9. **"Open the Folder"**, where a change is in the person's folder and on the page of a project ([how](docs/design.md#opening-the-persons-folder)):
+   `server/opener.py` shows that folder in the computer's file manager, and changes nothing. The page names the project and never a folder, and
+   nothing that lies in the folder is opened or started.
 
 - **Only the person's own click or key approves an Order**, and only the text that the page showed them. The last yes to a change
   of SIA's own Kernel is not given here: the page shows the command to type. The console changes the Kernel's config only by
