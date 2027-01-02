@@ -254,13 +254,13 @@ test("ready to judge: a change to the Kernel, and a pull request that SIA left t
   const [one, other] = [by(s, "#5"), by(s, "#6")];
   assert.deepEqual([one.state, one.need.kind, one.need.text, one.can, one.touches, one.result.says, one.line, one.step, one.since], ["needs", "review", "Read the summary in a terminal.", [], "SIA's own Kernel", "It is quicker.", "kernel", 3, ms("9:20")]);
   assert.match(s.lines.find((l) => l.id === "kernel").unsure, /does not describe this Line/);
-  assert.deepEqual([other.state, other.need.kind, other.need.pull, other.can, other.unsure, other.doneAt], ["needs", "review", { name: "pull request #12", url: pull.url }, [], "Whether you merged it already is not known.", null]);
+  assert.deepEqual([other.state, other.need.kind, other.need.pull, other.can, other.unsure, other.doneAt], ["needs", "review", { name: "pull request #12", url: pull.url, fits: null, checks: null }, [], "Whether you merged it already is not known.", null]);
 });
 
 test("a pull request that SIA left to the person: it waits while it is open, and is over when it was merged or closed", () => {
   const url = "https://github.com/me/my-app/pull/12";
   const left = run(6, "#6", "succeeded", ["implement 9:00 9:10", "review 9:10 9:20"], { to_merge: { number: 12, url } });
-  const told = (pulls) => stateOf({ issues: [closed(6)], approvals: approve(6), live: liveOf({ runs: [left] }), pulls: { [url]: pulls } });
+  const told = (pulls) => stateOf({ issues: [closed(6)], approvals: approve(6), live: liveOf({ runs: [left] }), pulls: { known: { [url]: pulls }, error: null, at: null } });
   const facts = (s) => { const i = by(s, "#6"); return [i.state, i.unsure, i.since, i.doneAt, i.need?.kind ?? null, i.log.at(-1).text]; };
 
   assert.deepEqual(facts(told({ state: "open", at: null })), ["needs", null, ms("9:20"), null, "review", "Closed."]);
@@ -278,7 +278,7 @@ test("whose change the page can show: the Run that delivered, or left its pull r
   const of = (issues, runs, more = {}) => by(stateOf({ issues, approvals: approve(6), live: liveOf({ runs }), ...more }), "#6").changedBy;
   assert.equal(of([closed(6)], [run(5, "#6", "failed", went), run6()]), "a-0006");
   assert.equal(of([closed(6)], [run6({ no_delivery: "unchanged" })]), null, "nothing was delivered");
-  for (const [state, whose] of [["open", "a-0006"], ["merged", "a-0006"], ["closed", null]]) assert.equal(of([closed(6)], [run6({ to_merge: { number: 12, url } })], { pulls: { [url]: { state, at: null } } }), whose, state);
+  for (const [state, whose] of [["open", "a-0006"], ["merged", "a-0006"], ["closed", null]]) assert.equal(of([closed(6)], [run6({ to_merge: { number: 12, url } })], { pulls: { known: { [url]: { state, at: null } }, error: null, at: null } }), whose, state);
   for (const state of ["running", "failed", "stopped"]) assert.equal(of([issue(6)], [run(6, "#6", state, went)]), null, state);
   assert.equal(of([issue(6)], [run(6, "#6", "waiting", [...went, "wait 9:20"], { category: "kernel", kernel_waiting: "Read it in a terminal." })]), null, "a change to the Kernel is read where it is decided");
   assert.equal(of([issue(6)], []), null);
@@ -801,6 +801,9 @@ test("what could not be read is said, with since when, and nothing is made up fo
   assert.deepEqual(old.trouble.map((t) => [t.what, t.project, t.since]), [["runs", null, ms("11:40")], ["issues", null, ms("11:30")], ["folders", "my-app", null]]);
   assert.equal(old.trouble[0].text, "No news of SIA's work has come for a while.", "the page adds since when");
   assert.equal(old.trouble[1].text, "The issues of my-app and SIA itself could not be read: gh does not answer.");
+  const pulls = (why) => ({ known: {}, error: `The pull requests of me/my-app could not be read: ${why}`, at: ms("11:40") });
+  assert.deepEqual(stateOf({ pulls: pulls("no route") }).trouble.at(-1), { what: "pulls", project: null, text: "The pull requests of me/my-app could not be read: no route.", since: ms("11:40") }, "what the page says of them is from then");
+  assert.deepEqual(stateOf({ list: { error: "no route" }, pulls: pulls("no route") }).trouble.filter((t) => t.text.includes("no route")).map((t) => t.what), ["issues"], "one reason is said once");
   assert.equal(old.issues.length, 2, "what was read before stays");
   const own = { folder: "/me/my-app", problem: "It did not answer in time.", more: 0, trees: [] };
   assert.deepEqual(stateOf({ trees: { "my-app": { answer: { runs: [], own }, error: null, at: NOW } } }).trouble, [{ what: "folders", project: "my-app", text: "my-app: It did not answer in time.", since: null }]);

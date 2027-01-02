@@ -21,7 +21,7 @@ export const viewOf = (live, clock) => live && buildConsole({ ...live, older_run
 
 /**
  * The Runs by id: what model.js says of each, with the facts that it leaves out. `toMerge`, the pull request that a Run left to the person,
- * gets what became of it from `pulls`: { name, url, state: "open" | "merged" | "closed" | null, at }. Until then it waited for them.
+ * gets what became of it from `pulls`: { name, url, state: "open" | "merged" | "closed" | null, at, fits, checks }. Until then it waited for them.
  */
 export function runsIn(live, vm, pulls = {}) {
   const raw = new Map([...list(live?.desk?.runs), ...list(live?.older_runs), ...list(live?.runs)].map((r) => [r?.id, r]));

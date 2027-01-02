@@ -120,17 +120,20 @@ class Issues:
         return before[2]
 
     def pulls(self, live, unseen=False):
-        """What became of the pull requests left to the person, by their address: { state, at }. One that was merged stays merged, so it is asked about
-        once. What GitHub does not say is not there, and the page says that it does not know."""
-        known = {}
+        """What became of the pull requests left to the person, by their address: { state, at, fits, checks }. One that was merged stays merged, so it is
+        asked about once. What GitHub does not say is not there, and the page says that it does not know. Where it does not answer any more,
+        the error says so, with the time of the oldest answer that is still shown."""
+        known, old = {}, []
         for repo, numbers in pulls_left(live).items():
             source = self._source(self._pulls, repo)
             told = source.heard.value or {}
             still = sorted((n for n in numbers if told.get(n, {}).get("state") != "merged"), reverse=True)[:PULLS_MAX]
             if still:
                 source.look(lambda repo=repo, still=still, told=told: {**told, **patiently(lambda: self._fetch_pulls(repo, still, self._env), self._again)}, unseen=unseen)
+                if source.heard.error:
+                    old.append((source.heard.at, f"The pull requests of {repo} could not be read: {source.heard.error}"))
             known.update({f"https://github.com/{repo}/pull/{n}": told[n] for n in sorted(numbers) if n in told})
-        return Heard(known)
+        return Heard(known, min((at for at, _ in old if at is not None), default=None), ". ".join(why for _, why in old) or None)
 
     def digest_now(self, queue, n, *, patient=True):
         """The digest of one issue, read again: None when it is not there. Raises with the reason."""

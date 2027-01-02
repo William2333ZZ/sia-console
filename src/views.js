@@ -10,6 +10,7 @@ import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
 import { copyOf, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
+import { and } from "./desk-issue.js";
 import { NO_TESTS, isFolder, isOwn, isRepo, shellWord } from "./waiting.js";
 
 /** A part of a view under a heading of its own. */
@@ -193,6 +194,12 @@ export const passedSays = (t, all = "all") => `${t.failed === 0 && t.passed > 1 
 const testNote = (i) => { const t = i.result?.tests; return !t ? "" : verdict(t.failed ? "failed" : "done", t.failed ? "bad" : "ok", t.failed ? `${many(t.failed, "test")} failed, ${t.passed} passed` : passedSays(t, "All"), t.added ? `<p>${many(t.added, "test")} ${t.added === 1 ? "is" : "are"} new, for this change.</p>` : ""); };
 /** Where the change itself is: a pull request, or the version of SIA that it became. */
 const outNote = (i) => { const to = i.need?.pull ?? i.result?.link, name = esc(to?.name ?? to?.text); return to ? verdict("tree", "", "The change itself", `<p>${to.url ? `<a href="${esc(to.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : name}</p>`) : ""; };
+const CHECKS_SAY = { failed: ["failed", "bad", "Its checks on GitHub failed"], passed: ["done", "ok", "Its checks on GitHub passed"], running: ["working", "", "Its checks on GitHub are not over"], unread: ["none", "", "Not known what its checks on GitHub say"] }, MOST_CHECKS = 3;
+/** What GitHub says of a pull request that the person is to merge: that it does not go in any more, and how the checks that the repository has there ended. Without such checks there is nothing to say. */
+function pullNote(i) {
+  const { fits = null, checks = null } = i.need?.pull ?? {}, said = CHECKS_SAY[checks?.says], failed = (checks?.failed ?? []).filter(Boolean).map(esc), more = failed.length - MOST_CHECKS;
+  return `${fits === false ? verdict("failed", "bad", "Does not merge any more", "<p>Something else went in at the same place since. GitHub shows where.</p>") : ""}${said ? verdict(...said, failed.length ? `<p>${and(more > 0 ? [...failed.slice(0, MOST_CHECKS), `${more} more`] : failed)}.</p>` : "") : ""}`;
+}
 /** Where a finished change is, by what is known of the person's folder. One that is not there yet has a card of its own, and so has a folder that SIA cannot look into. */
 function whereNote(s, ui, i, p) {
   const branch = esc(p.bring?.branch ?? ""), folder = `<code>${esc(p.target)}</code>`, said = didOf(lastClick(ui, p)), [not, open] = branch ? ["", ""] : openIt(ui, p, "side"); // `said`: then a card of its own says it
@@ -289,7 +296,7 @@ function review(s, ui, i, p) {
   // What nobody knows weighs as much as what speaks against it, so it stands above what speaks for it.
   const gaps = `${r.tests ? "" : verdict("none", "", "No test results", `<p>SIA has none on record for this change.</p>`)}${r.care == null ? verdict("none", "", "Not known what is left open", `<p>${r.note ? "SIA could not read it in the note." : "SIA has nothing on record about it."}</p>`) : ""}`;
   return { head: `${adviceCard(s, i)}${fold(ui, `q${i.key}`, i.need.text ?? "", r.says ? "" : "lead", 280)}${summary(s, i)}${bare ? asked(ui, i) : ""}`,
-    side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${agreed(s, i)}${testNote(i)}${outNote(i)}`,
+    side: `${leftOpen(r)}${i.touches ? verdict("lock", "care", `Touches ${esc(i.touches)}`, `<p>That is why only you can let it in.</p>`) : ""}${gaps}${pullNote(i)}${agreed(s, i)}${testNote(i)}${outNote(i)}`,
     tail: `${changed(ui, i)}${tryIt(ui, i)}${bare ? "" : asked(ui, i)}${itsWay(s, i, p)}${r.says ? noteOf(s, ui, i) : ""}${files(i)}${past(s, i)}` };
 }
 /** What SIA would answer and why, signed. It stands right above what the person can answer. Why SIA left an issue to them stands with the question already. */

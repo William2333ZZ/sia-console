@@ -155,7 +155,8 @@ function advisedRow(s, ui, i) {
 }
 /** What speaks against a finished change and then what speaks for it, in one line. What was not recorded is not claimed. */
 function evidence(s, i) {
-  const { tests: t = null, care = null } = i.result ?? {}, says = [i.touches && `touches ${i.touches}`, care && "something is left open", t && (t.failed ? `${many(t.failed, "test")} failed` : passedSays(t)), i.review && `it passed ${reviewOf(s, i)}`].filter(Boolean).join(", ");
+  const { tests: t = null, care = null } = i.result ?? {}, { fits = null, checks = null } = i.need?.pull ?? {};
+  const says = [fits === false && "does not merge any more", checks?.says === "failed" && "its checks on GitHub failed", i.touches && `touches ${i.touches}`, care && "something is left open", t && (t.failed ? `${many(t.failed, "test")} failed` : passedSays(t)), i.review && `it passed ${reviewOf(s, i)}`].filter(Boolean).join(", ");
   return [says && `${says.charAt(0).toUpperCase() + says.slice(1)}.`, !t && "No tests on record.", t && care === null && "What is left open is not on record."].filter(Boolean).join(" ");
 }
 

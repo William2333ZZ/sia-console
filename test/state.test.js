@@ -46,6 +46,8 @@ test("what could not be read is said with since when, and what was known of it b
   assert.deepEqual([again.projects[0].folder, again.trouble[0].since], ["/me/my-app", NOW - 5000]);
   const issues = of({ "issues:sia": part(PARTS["issues:sia"].value, { at: NOW - 5000, error: "no route" }) });
   assert.deepEqual([issues.issues.length, troubles(issues)], [1, [["issues", NOW - 5000]]]);
+  const pulls = of({ pulls: part({}, { at: NOW - 5000, error: "The pull requests of me/my-app could not be read: no route" }) });
+  assert.deepEqual(troubles(pulls), [["pulls", NOW - 5000]]);
   const waits = { items: [{ n: 14, kind: "question", approval: null, run: "a-0002", order: "#2", about: "", text: "Which?", change: null, triage: "", marked: false, damaged: false, digest: "x" }], handedUp: [], advice: [] };
   assert.equal(of({ inbox: part(waits) }).issues[0].state, "needs");
   const inbox = of({ inbox: part(waits, { at: NOW - 5000, error: "disk full" }) });

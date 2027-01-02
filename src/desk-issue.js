@@ -83,7 +83,7 @@ const leftToYou = ({ by, why }) => ({ ...NO_NEED, ...MAY_START, kind: "question"
  *  changes that were not its own before one of them began, or null. */
 function askedByRun({ state, why }, run, tried, byHand) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
-  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
+  if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url, fits: run.toMerge.fits ?? null, checks: run.toMerge.checks ?? null } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
   return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried, handsOn: Boolean(run?.handsOn), byHand };
 }

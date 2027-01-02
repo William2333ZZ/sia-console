@@ -147,11 +147,43 @@ def fetch_issues(repo, env):
     return {"issues": [_from_github(n, repo) for n in [*opened["nodes"], *closed["nodes"]]], "whole": has_all(opened), "closedSince": None if has_all(closed) else closed["nodes"][-1]["updatedAt"]}
 
 
+FITS = {"MERGEABLE": True, "CONFLICTING": False}  # else GitHub has not worked it out yet
+CHECKS = {None: "none", "SUCCESS": "passed", "FAILURE": "failed", "ERROR": "failed"}  # else they run, or GitHub waits for them
+NOT_PASSED = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED")
+UNREAD = {"says": "unread", "failed": []}
+# Of the newest commit, as that one is merged. A check is a run of GitHub's own or the word of another service
+CHECKS_OF = """fragment checks on PullRequest { commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { nodes {
+  ... on CheckRun { name conclusion } ... on StatusContext { name: context conclusion: state }
+} } } } } } }"""
+
+
+def _checks(pull):
+    commit = _get(next(iter(_list(_get(pull, "commits", "nodes"))), None), "commit")
+    if commit is None:
+        return UNREAD
+    said = _get(commit, "statusCheckRollup")
+    failed = list(dict.fromkeys(_text(_get(c, "name"))[:LABEL_MAX] for c in _list(_get(said, "contexts", "nodes")) if _get(c, "conclusion") in NOT_PASSED))
+    says = CHECKS.get(_get(said, "state"), "running")
+    says = "failed" if failed and says == "running" else says  # one of them is over, and that is enough to know
+    return {"says": says, "failed": failed if says == "failed" else []}
+
+
 def fetch_pulls(repo, numbers, env):
-    """What became of pull requests of one repository: { number: { state: "open" | "merged" | "closed", at } }, `at` being when it was over."""
-    each = " ".join(f"p{n}: pullRequest(number: {n}) {{ state mergedAt closedAt }}" for n in numbers)
-    said = _graphql(repo, f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {each} }} }}", env)
-    return {n: {"state": said[f"p{n}"]["state"].lower(), "at": said[f"p{n}"]["mergedAt"] or said[f"p{n}"]["closedAt"]} for n in numbers}
+    """What became of pull requests of one repository: { number: { state: "open" | "merged" | "closed", at, fits, checks } }, `at` being when it was
+    over. Whether it `fits`, so that it merges, is None while GitHub does not know. What the repository's own checks say of an open one is
+    { says: "none" | "passed" | "failed" | "running" | "unread", failed: [name] }, and None of any other."""
+    def ask(more="", fragment=""):
+        each = " ".join(f"p{n}: pullRequest(number: {n}) {{ state mergedAt closedAt mergeable{more} }}" for n in numbers)
+        said = _graphql(repo, f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {each} }} }}{fragment}", env)
+        return {n: said[f"p{n}"] for n in numbers}
+
+    try:
+        pulls, checks = ask(" ...checks", f"\n{CHECKS_OF}"), _checks
+    except GitHubFailed as e:
+        if e.late or e.passes or e.signed_out:
+            raise
+        pulls, checks = ask(), lambda pull: UNREAD  # a login can be allowed to read a pull request and not its checks
+    return {n: {"state": p["state"].lower(), "at": p["mergedAt"] or p["closedAt"], "fits": FITS.get(p["mergeable"]), "checks": checks(p) if p["state"] == "OPEN" else None} for n, p in pulls.items()}
 
 
 REPOSITORIES_MAX = 200

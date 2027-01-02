@@ -66,7 +66,7 @@ test("text of others is text: nothing in it becomes a part of the page", () => {
   const s = stateOf({
     here: { "#5": news({ going: [step("searches", 2, bad), step("runs", 1, bad)], last: ["reads", "changes", "runs", "waits", "searches"].map((does) => step(does, 3, bad)), todo: [{ text: bad, state: "now" }] }) },
     projects: [project("my-app", { name: bad, what: bad, goal: { text: bad, repo: null, groups: [], conditions: [] }, worktrees: [tree({ branch: bad, folder: bad, changed: 1, last: { at: NOW, says: bad } }), copy(5, { from: bad, folder: `${bad}5` }), copy(9, { folder: `${bad}9` })], place: { id: "my-app", where: bad } })],
-    issues: [question(1, { text: bad, why: bad, options: [bad, "B"], whole: bad, marked: true }, i), mayStart(2, { ...i, ...advice("yes", { why: bad }) }), mayStart(12, { ...i, ...advice("no", { why: bad }) }), mayStart(13, { ...i, ...advice("yes", { why: bad, alone: bad }) }), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}` } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, ...advice("yes", { why: bad }), need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, { ...i, ...advice("no", { why: bad }) }), done(10, i), dropped(11, i)],
+    issues: [question(1, { text: bad, why: bad, options: [bad, "B"], whole: bad, marked: true }, i), mayStart(2, { ...i, ...advice("yes", { why: bad }) }), mayStart(12, { ...i, ...advice("no", { why: bad }) }), mayStart(13, { ...i, ...advice("yes", { why: bad, alone: bad }) }), review(3, { text: bad, pull: { name: bad, url: `https://x/${bad}`, fits: false, checks: { says: "failed", failed: [bad, bad, bad, bad] } } }, { ...i, result: { says: bad, tests: null, try: bad, care: bad, note: bad, link: { text: bad, url: "" } } }), failed(4, { ...i, ...advice("yes", { why: bad }), need: { ...failed(4).need, text: bad, tried: [bad] } }), working(5, i), queued(6, i), suggested(8, { ...i, ...advice("no", { why: bad }) }), done(10, i), dropped(11, i)],
     decided: [{ at: NOW, project: "my-app", n: 6, key: "#6", text: bad, why: bad, back: null, taken: false }], trouble: [{ what: "inbox", project: null, text: bad, since: null }],
     work: stateOf().work.map((w) => ({ ...w, title: bad, why: bad })), settings: { ...stateOf().settings, paused: { by: "you", since: NOW, why: bad } }, home: { command: bad, setup: { text: bad, command: bad }, local: true, viewOnly: bad },
   });
@@ -1975,6 +1975,21 @@ test("a question that takes no answer here says what one can do", () => {
   const page = (i) => at(stateOf({ issues: [i] }), `#/i/#${i.n}`);
   assert.match(page(question(1, { options: [], item: null }, { can: [] })).says, /SIA takes no answer to this here\. You can only read it\./);
   assert.match(page(question(1, { options: [], item: null }, { can: [], url: "https://github.com/me/x/issues/1" })).says, /You can open it on GitHub\./);
+});
+
+test("of a pull request that waits to be merged the page says whether it still goes in, and how its checks on GitHub ended", () => {
+  const says = (more) => { const s = stateOf({ issues: [review(1, { text: "SIA left pull request #12 to you to merge.", pull: { name: "pull request #12", url: "https://github.com/me/my-app/pull/12", fits: true, checks: null, ...more } })] }); return [at(s, "#/i/#1").says, at(s, "#/").says]; };
+  const [page, today] = says({ fits: false, checks: { says: "failed", failed: ["build", "lint", "", "docs", "deploy", "e2e"] } });
+  assert.match(page, /Does not merge any more Something else went in at the same place since\. GitHub shows where\. Its checks on GitHub failed build, lint, docs and 2 more\. Passed/, "above what speaks for it");
+  assert.match(today, /Does not merge any more, its checks on GitHub failed, all 12 tests passed/);
+  assert.match(says({ checks: { says: "failed", failed: ["build", "lint"] } })[0], /Its checks on GitHub failed build and lint\. Passed/);
+  assert.match(says({ checks: { says: "failed", failed: [] } })[0], /Its checks on GitHub failed Passed/, "GitHub did not say which");
+  for (const [word, line] of [["passed", "Its checks on GitHub passed"], ["running", "Its checks on GitHub are not over"], ["unread", "Not known what its checks on GitHub say"]]) {
+    const [on, over] = says({ checks: { says: word, failed: [] } });
+    assert.ok(on.includes(line), on);
+    assert.match(over, / All 12 tests passed/, "nothing against it");
+  }
+  for (const checks of [null, { says: "none", failed: [] }]) for (const text of says({ fits: null, checks })) assert.doesNotMatch(text, /checks on GitHub|merge any more/);
 });
 
 test("a finished change: what speaks against it and what nobody knows stand above what speaks for it", () => {
