@@ -435,6 +435,8 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 .calm { padding: var(--s-md) 0 var(--s-xl); }
 .calm h2 { font: var(--t-goal); }
 .calm p { color: var(--ink-2); margin-top: var(--s-xxs); }
+.calm .offer { margin-top: var(--s-lg); }
+.calm .acts { margin-top: var(--s-md); }
 
 /* ---- Before the first wish */
 .wish { max-width: 42rem; padding-top: var(--s-xl); }

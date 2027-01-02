@@ -124,11 +124,44 @@ test("the browser tells of what waits", { skip: !CHROME && "there is no Chrome h
       assert.deepEqual([await mark(), await p.evaluate(`document.cookie.includes("sia-tell=on")`)], ["true", true]);
       await turn(p);
       await p.sees("SIA does not tell you any more");
-      assert.deepEqual([await mark(), await p.evaluate(`document.cookie.includes("sia-tell")`)], ["false", false]);
+      assert.deepEqual([await mark(), await p.evaluate(`document.cookie.includes("sia-tell=on")`)], ["false", false]);
       await see(p, false);
       says(p, { items: [QUESTION, START] });
       await p.until(`document.title === "(3) Today · SIA"`);
       assert.deepEqual(await told(p), []);
+    }),
+    t.test("offered once while something that they asked for is in work: a no lasts, a yes turns it on, and the menu has it after both", async () => {
+      const offer = `document.querySelector(".offer")?.innerText.replace(/\\s+/g, " ") ?? null`, OFFER = "You need not watch this page. Leave it open in a tab, and SIA can tell you. Tell Me When Something Waits Don’t Tell Me";
+      const begin = async () => { const p = await open({ first: AWAY, sia: { items: [] }, runs: [run(1, 1, "running")] }); await p.until(offer); assert.equal(await p.evaluate(offer), OFFER); return p; };
+      const again = async (p) => { await p.evaluate("{ window.old = true; location.reload(); }"); await p.until(`!window.old && document.querySelector(".calm")`); return p.evaluate(offer); }; // as another tab, or later
+      const no = await begin();
+      await no.evaluate(`document.querySelector("[data-do=tellNot]").click()`); // a script is no person
+      assert.equal(await no.evaluate(offer), OFFER);
+      await no.click("text=Don’t Tell Me");
+      await no.sees("SIA does not tell you The SIA menu has this whenever you want it.");
+      assert.notEqual(await no.evaluate("document.activeElement.tagName"), "BODY", "who came with the keys goes on from there");
+      assert.deepEqual([await no.evaluate(offer), await again(no), await no.evaluate("asked")], [null, null, 0], "the browser is not asked for a no");
+      await turn(no);
+      await no.sees("SIA tells you when something waits");
+
+      const yes = await begin();
+      await yes.evaluate(`answers = "default"`);
+      await yes.click("text=Tell Me When Something Waits");
+      await yes.sees("Not turned on Your browser asked you and got no answer.");
+      assert.equal(await yes.evaluate(offer), OFFER, "nobody answered, so it stands there still");
+      await yes.evaluate(`answers = "granted"`);
+      await yes.click("text=Tell Me When Something Waits");
+      await yes.sees("SIA tells you when something waits It works while this page is open in a tab.");
+      assert.deepEqual([await yes.evaluate(offer), await again(yes)], [null, null]);
+      await turn(yes);
+      await yes.sees("SIA does not tell you any more");
+      assert.equal(await again(yes), null, "who turned it off is not asked again");
+
+      const barred = await begin();
+      await barred.evaluate(`answers = "denied"`);
+      await barred.click("text=Tell Me When Something Waits");
+      await barred.sees("Not turned on Your browser does not let this page show notices.");
+      assert.equal(await barred.evaluate(offer), null);
     }),
     t.test("what changed while nobody saw the page takes no click in the first half second after they are back", async () => {
       const p = await open({ first: AWAY, hash: "#/i/%233" }), button = `document.querySelector(".toolbar [data-do=hold]")`;

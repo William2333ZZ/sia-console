@@ -22,10 +22,10 @@ export function today(s, ui) {
   const names = Math.min(12.5, Math.max(6.75, 0.75 + 0.5 * Math.max(0, ...s.lines.flatMap((l) => l.steps.map((x) => x.name.length)).filter((n) => n <= BESIDE)))); // rem: the column of the stations' names, as wide as the longest one asks
   const inTheWay = stopCards(s), outside = s.projects.flatMap((p) => [bringCard(s, ui, p), awaitsFolder(p) && folderCard(p)]).filter(Boolean);
   const atRest = !going.length && needs.length > 2, cards = inTheWay.length + outside.length, above = ABOVE + BANNER * (Math.min(3, s.trouble.length) + [goesOn(s) || s.settings.paused, s.settings.held?.length, s.home?.viewOnly, s.home?.setup].filter(Boolean).length);
-  const full = needs.map((i) => waitRow(s, ui, i)), free = room(ui, atRest, full, above, [...inTheWay, ...outside]);
+  const isCalm = !needs.length && !cards, offer = isCalm && mayOffer(s, ui) ? OFFER : "", full = needs.map((i) => waitRow(s, ui, i)), free = room(ui, atRest, full, above, [...inTheWay, ...outside, offer].filter(Boolean));
   const lost = going.filter((i) => !s.lines.some((l) => l.id === i.line)); // on no Line that the data describes
   return { title: "Today", sub: s.settings.lastVisit ? sinceThen(s, ui, needs) : "", body: `<div class="monitor ${atRest ? "at-rest" : ""}">${howItStands(s, needs, going)}
-    <div class="you">${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", full.map((row, k) => (k < free.whole ? row : waitLine(s, needs[k]))), free.most)}</ul>`, { kind: "waiting", act: answers(s, needs) }) : cards ? "" : calm(s, going)}${outside.join("")}
+    <div class="you">${inTheWay.join("")}${needs.length ? sec("Waiting for You", `<ul class="rows box">${cut(ui, "waits", full.map((row, k) => (k < free.whole ? row : waitLine(s, needs[k]))), free.most)}</ul>`, { kind: "waiting", act: answers(s, needs) }) : isCalm ? calm(s, going, offer) : ""}${outside.join("")}
       ${hasProject(s) || s.home?.viewOnly ? "" : sec("Connect a Project", `<div class="invite"><p>SIA works only on itself here.</p>${connectNew(s)}</div>`)}</div>
     <div class="rec" style="--above:${above}rem;--lanes:${Math.max(1, busy.reduce((n, l) => n + l.lanes, 0))};--over:${lines.reduce((n, l) => n + 1.75 + l.over, 0)}rem;--names:${names.toFixed(2)}rem">${busy.length || s.meters?.value ? `${axis(s, { hours: 1 })}<div class="moment" data-key="moment">${moment(s, ui)}</div>` : ""}
       ${[...busy, ...lines.filter((l) => !l.lanes)].map((l) => l.html).join("")}${!s.lines.length ? `<p class="none">SIA’s data does not describe its Lines.</p>` : ""}${sec("In Work", list(lost.map((i) => workRow(s, i))))}${channels(s)}</div>
@@ -41,6 +41,11 @@ function firstWish(s, asks) {
   const stops = stopCards(s), p = asks.length === 1 && asks[0], isFree = !stops.length && !asks.some((x) => x.closed || x.folderGone); // else something else comes first
   return { title: "Today", body: `${stops.join("")}<section class="wish"><h2>What should SIA do${p ? ` for ${esc(p.name)}` : ""}?</h2>${button("Ask for Something…", "ask", { kind: isFree ? "solid" : "" })}<p>${p ? wishSays(p) : "SIA makes the change in its own copy of the project and checks it there."}</p></section>` };
 }
+
+/** Whether to offer to tell the person: only while something that they asked for is not over, and only until they said yes or no once. */
+const mayOffer = (s, ui) => ui.tell === "open" && knowsWaits(s) && [...working(s), ...queued(s)].some((i) => i.from.who === "you");
+/** It does what the entry of the SIA menu does, in the same words, so that they find it there later. */
+const OFFER = `<div class="offer"><p>You need not watch this page. Leave it open in a tab, and SIA can tell you.</p><div class="acts">${button("Tell Me When Something Waits", "tell")}${button("Don’t Tell Me", "tellNot")}</div></div>`;
 
 /** What happened since the person looked last, as links to where each of it stands. */
 function sinceThen(s, ui, needs) {
@@ -166,8 +171,8 @@ function standing(s, p) {
 }
 
 /** Nothing waits: what comes to an end next, or that one can ask for something. What could not be read is said above, and then nobody knows whether something waits. */
-function calm(s, going) {
+function calm(s, going, offer) {
   const first = going[0], ends = first && ((!first.touches && { sia: "SIA puts it in by itself.", copy: "You bring it into your folder when it is finished." }[project(s, first.project).merges]) || "You decide on it when it is finished.");
   const says = first ? `Nearest to its end is <a href="${link(first)}">${inline(first.title)}</a>. ${ends}` : s.projects.some((p) => may(p, "ask")) ? `Ask for something new${suggested(s).some((i) => i.from.who === "sia") ? ", or start something that SIA suggested" : ""}.` : "";
-  return `<section class="calm"><h2>${knowsWaits(s) ? "Nothing Waits for You" : "Not Known What Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}</section>`;
+  return `<section class="calm"><h2>${knowsWaits(s) ? "Nothing Waits for You" : "Not Known What Waits for You"}</h2>${says ? `<p>${says}</p>` : ""}${offer}</section>`;
 }

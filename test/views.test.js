@@ -1422,6 +1422,22 @@ test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [], decided: [], trouble: [{ what: "decided", project: null, text: "Not in the data.", since: null }] }), "#/").says, /What SIA decided alone could not be read/);
 });
 
+test("while something that they asked for is not over, the person is offered once to be told, beside that nothing waits", () => {
+  const YOURS = { from: { ...suggested(1).from, who: "you" } }, page = (more, ui = {}) => at(stateOf({ issues: [working(5, YOURS)], ...more }), "#/", { tell: "open", ...ui });
+  assert.match(page().says, /Nothing Waits for You Nearest to its end is Title 5\. .* You need not watch this page\. Leave it open in a tab, and SIA can tell you\. Tell Me When Something Waits Don’t Tell Me/);
+  assert.match(button(page().html, "Tell Me When Something Waits"), /class="btn " data-do="tell"/);
+  assert.match(button(page().html, "Don’t Tell Me"), /data-do="tellNot"/);
+  const has = (...of) => /You need not watch this page/.test(page(...of).says);
+  assert.ok(has({ issues: [queued(5, YOURS)] }), "in line");
+  for (const [is, ...of] of [["they said no, or had it", {}, { tell: "off" }], ["it is on", {}, { tell: "on" }], ["the browser does not let it", {}, { tell: "barred" }], ["the browser has no notices", {}, { tell: null }], ["a page that can only show", { home: { ...stateOf().home, viewOnly: "It only shows." } }],
+    ["SIA's own idea is in work", { issues: [working(5)] }], ["what they asked for is over", { issues: [done(5, YOURS)] }], ["they have to say yes to it first", { issues: [suggested(5, YOURS)] }], ["something waits for them", { issues: [working(5, YOURS), question(1)] }], ["something is ready for their folder", { issues: [working(5, YOURS), done(1, { inFolder: false })], projects: [project("my-app", toBring([1]))] }],
+    ["it is not known what waits", { trouble: [{ what: "inbox", project: null, text: "No.", since: 0 }] }]]) assert.ok(!has(...of), is);
+  for (const hash of ["#/p/my-app", "#/i/#5", "#/next", "#/projects"]) assert.doesNotMatch(at(stateOf({ issues: [working(5, YOURS)] }), hash, { tell: "open" }).says, /You need not watch/, "in one place only");
+  const beside = (tell, ...also) => [44, 48, 52, 56, 60].reduce((n, high) => n + at(stateOf({ issues: [working(5, YOURS), ...also, ...[1, 2, 3, 4, 5, 6, 7].map((n) => done(10 + n))] }), "#/", { tell, room: "mac", across: 120, high }).html.match(/data-key="n#\d+"/g).length, 0);
+  assert.ok(beside("open") < beside("off"), "what is new beside it gets less room, so that all of it stays in sight");
+  assert.equal(beside("open", question(1)), beside("off", question(1)), "and as much as ever where it is not offered");
+});
+
 test("where nothing waits, a suggestion is named only when SIA has one", () => {
   const rest = (...issues) => inMain(at(stateOf({ issues: [done(10), ...issues], decided: [] }), "#/").html);
   assert.match(rest(), /Nothing Waits for You Ask for something new\. /);

@@ -86,9 +86,10 @@ what becomes of a wish. **Ask for a Change to This Line…**, on the page of a L
 full issue of your words, often in less than a minute, or asks you something first. You can change the issue and say what should be
 different before you send it. That uses some of the plan that SIA works with. Nothing else on the page calls a model.
 
-**Tell Me When Something Waits**, in the SIA menu, is off until you click it. Your browser then asks whether the page may show notices. From
-then on you get one when something new waits for you, or a change is ready for your folder, while you do not see the page and for as long as it
-is open in a tab. A click on the notice opens the issue. In the title of the tab stands how many things wait, with or without this.
+**Tell Me When Something Waits**, in the SIA menu, is off until you click it. While SIA works on something that you asked for, Today offers
+it too, until you said yes or no once. Your browser then asks whether the page may show notices. From then on you get one when something new
+waits for you, or a change is ready for your folder, while you do not see the page and for as long as it is open in a tab. A click on the
+notice opens the issue. In the title of the tab stands how many things wait, with or without this.
 
 `⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause, and Stop SIA or Start SIA. The page
 is light or dark as your system is, unless you choose one there.

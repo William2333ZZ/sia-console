@@ -1333,26 +1333,29 @@ it. An empty one is for the project of the page that it is opened on, or for the
 that: words about a folder on this computer would else go to GitHub without a word. When its project is gone, "Choose a project" stands
 there and the wish waits. A sheet has "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
-**What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its permission. With
-that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a read: what waits for the person
-now, and what they neither saw nor were told. Finished work that is not in their folder is told too, as most people wait for just that: once, whether it
-fits there or not. What waited when the page was loaded is not told, and nothing is while the page is seen. When the page could not read then what is
-finished, work from before that time is not new later either (`since`). `whatWaits()` tells one thing from another, and neither a later advice of SIA nor
-another text of the issue makes another one of it. What could not be read may wait as before, so it is neither over nor new later; all else is told
-meanwhile. An issue of which it is not known whether it waits, with `unsure`, is told once that is known. The notice stands for all that came since they saw
-the page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that the person sees tells the others over a
-`BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each address, so on a new one the menu says
-that it is off.
+**What comes while nobody sees the page.** "Tell Me When Something Waits" asks the browser for its permission, and nothing else does. It is in SIA's menu.
+Most people never look there, so Today offers it once, beside "Nothing Waits for You" (`mayOffer()` in `src/today.js`): while something that the person
+asked for is in line or in work, and until they said yes or no. Turning it off in the menu is a no too. When the browser asked and got no answer, nobody
+said anything, and the offer stays. With the permission and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds
+something new after a read: what waits for the person now, and what they neither saw nor were told. Finished work that is not in their folder is told too,
+as most people wait for just that: once, whether it fits there or not. What waited when the page was loaded is not told, and nothing is while the page is
+seen. When the page could not read then what is finished, work from before that time is not new later either (`since`). `whatWaits()` tells one thing from
+another, and neither a later advice of SIA nor another text of the issue makes another one of it. What could not be read may wait as before, so it is
+neither over nor new later; all else is told meanwhile. An issue of which it is not known whether it waits, with `unsure`, is told once that is known. The
+notice stands for all that came since they saw the page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that
+the person sees tells the others over a `BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each
+address, so on a new one the menu says that it is off.
 
-**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
-with a storage of its own, so what should last is in four cookies, which every port of this computer gets. Nothing in them is secret:
-`sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (the page tells of what waits), and `sia-visit` (when this visit began to count
-as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
-then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the goals that were not saved, the wishes and the moves
-that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them. The talk
-with SIA about a wish stays with it. A tab that goes leaves its wishes in `localStorage` (`leave()` in `src/kept.js`), because SIA's app opens a new tab at each
-click. The next tab takes them out of there and offers them, and a tab that is loaded again finds only its own. A browser that is ended by force leaves
-nothing, and a server at another port is another address. The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
+**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address with a storage of
+its own, so what should last is in four cookies, which every port of this computer gets. Nothing in them is secret: `sia-theme` (light or dark; none
+follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (`on`: the page tells of what waits; `off`: the person said no; none: they never said,
+so it is offered), and `sia-visit` (when this visit began to count as new, and when the person last looked). A look after half an hour is a new visit. A
+browser that was never here has the last day as new, and Today says "In the last day" then, or nothing where nothing is new. All homes on one computer
+share them. The words that were not sent, the goals that were not saved, the wishes and the moves that are not over are in `sessionStorage`, for each home
+by itself: they outlive a reload of the tab, and no other program gets them. The talk with SIA about a wish stays with it. A tab that goes leaves its
+wishes in `localStorage` (`leave()` in `src/kept.js`), because SIA's app opens a new tab at each click. The next tab takes them out of there and offers
+them, and a tab that is loaded again finds only its own. A browser that is ended by force leaves nothing, and a server at another port is another address.
+The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
 
 ## Let SIA Write It
 

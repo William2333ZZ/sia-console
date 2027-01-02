@@ -102,6 +102,16 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
     await p.evaluate(`document.querySelectorAll(".also details").forEach((e) => { e.open = false; })`);
   });
 
+  await t.test("the offer to be told has its room on the screen too", async () => {
+    p.tell.runs(RUNS); // nothing waits
+    await p.evaluate(`{ Object.defineProperty(Notification, "permission", { configurable: true, get: () => "default" }); document.dispatchEvent(new Event("visibilitychange")); }`); // one that was never asked
+    await p.until(`document.querySelector(".offer")`);
+    for (const height of [1080, 810]) {
+      await fits(1920, height);
+      assert.deepEqual(await p.evaluate(CUT), FINE, `${height}`);
+    }
+  });
+
   await t.test("a click on a part of the sentence opens the fold that it tells of, and new numbers leave that open", async () => {
     const isOpen = `document.querySelector("details[data-key=sAlsoNew]")?.open`;
     await fits(1920, 500);

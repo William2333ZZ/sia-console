@@ -730,12 +730,14 @@ const DO = {
   takeOffAsk: (e) => { ui.takeOff = { name: e.dataset.name, going: false, said: "" }; open("takeOff"); }, takeOff: () => takeOff(),
   theme: (e) => { ui.theme = e.dataset.theme; const v = ui.theme === "system" ? null : ui.theme; keep("sia-theme", v); if (v) root.dataset.theme = v; else delete root.dataset.theme; },
   tell: async () => { // the browser is asked only here, for a click
-    if (ui.tell === "on") { keep("sia-tell", null); return say("SIA does not tell you any more"); }
+    if (ui.tell === "on") { keep("sia-tell", "off"); return say("SIA does not tell you any more"); }
     const lets = await Notification.requestPermission();
+    if (lets === "granted") keep("sia-tell", "on");
+    draw(); // without the offer
     if (lets !== "granted") return say("Not turned on", { more: lets === "denied" ? over.NOT_LET : "Your browser asked you and got no answer." });
-    keep("sia-tell", "on");
     say("SIA tells you when something waits", { more: "It works while this page is open in a tab." });
   },
+  tellNot: () => { keep("sia-tell", "off"); draw(); say("SIA does not tell you", { more: "The SIA menu has this whenever you want it." }); },
   skip: () => document.querySelector("h1").focus(),
 };
 /** Opens the sheet for a wish with words of the page's own in it, which the person can change before they send them. */
