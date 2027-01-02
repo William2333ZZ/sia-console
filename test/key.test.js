@@ -35,6 +35,12 @@ const listening = (server, port, host) =>
   });
 const keyOf = (s) => new URL(s.link).hash.slice("#key=".length);
 const portOf = (s) => Number(new URL(s.link).port);
+const isFree = (port) => new Promise((ok) => { const s = net.createServer().on("error", () => ok(false)).listen(port, "127.0.0.1", () => s.close(() => ok(true))); });
+
+/** The first of three free ports in a row, from where no system and no other test takes one without naming it. */
+async function threeFree() {
+  for (let from = 20_000 + 3 * (process.pid % 3000); ; from += 3) if (await isFree(from) && await isFree(from + 1) && await isFree(from + 2)) return from;
+}
 
 // Everything but the page itself, as the page asks for it
 const DATA = [
@@ -169,10 +175,7 @@ test("each start has an address nobody could name before, and a named port is ke
 });
 
 test("of the ports that no agent can take, a home has the same one at each start, another while that is taken, and any address when all are", async () => {
-  const root = tempDir();
-  const free = await boot();
-  const from = Math.min(portOf(free), 65533);
-  await free.close();
+  const root = tempDir(), from = await threeFree();
   const again = async () => portOf(await boot({ root, argv: ["--ports", `${from}-${from + 2}`] }));
   const kept = (port) => port >= from && port <= from + 2;
 
