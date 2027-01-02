@@ -390,9 +390,12 @@ def is_agents(path):
 
 def recorded_folder(home, project):
     """The person's folder of this project, or None when the home records none. It is in the project's registration, where
-    `sia project folder` or connecting the folder puts it; for SIA itself it is the clone that the home's Kernel came from."""
+    `sia project folder` or connecting the folder puts it; for SIA itself it is the clone that the home's Kernel came from. An SIA that
+    its installer put there is no clone. There git would speak of whatever repository is above it, or of none."""
     if project == "sia":
         folder = (read_json(os.path.join(home, "kernel", "kernels", "current.json")) or {}).get("repo")
+        if isinstance(folder, str) and os.path.isdir(folder) and not os.path.lexists(os.path.join(folder, ".git")):
+            return None
     else:
         projects = (read_json(os.path.join(home, "kernel", "config.json")) or {}).get("projects")
         registration = projects.get(project) if isinstance(projects, dict) else None
