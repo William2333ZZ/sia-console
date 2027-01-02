@@ -309,6 +309,11 @@ ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merg
 # How the Kernel says that a project's check failed, now and in older records: the command, the exit code, then what the check printed
 CHECK_FAILED = re.compile(r"(?:The project's check|项目的检查) ?[(（]`(?:.*?`[)）] ?(?:failed with exit code|没通过，退出码) ?(-?\d+))?", re.S)
 CHECK_SAYS = re.compile(r"The project's check \(`.*?`\) (?:failed with exit code -?\d+\. Its last output: (.*)|(ran \d+ seconds .*))", re.S)
+# What stands after that when the change is not delivered: how often the station repaired it, and what becomes of the project, which the page says in a place of its own
+REPAIRED = re.compile(r" ?\(sent back to Implement (\d+) times, and not sent back again\)")
+NOT_IN = re.compile(r"\. So nothing was delivered; the project repo \S+ stays as it is\.\s*")
+# A line that a program draws between two parts of what it prints. The Kernel keeps the last lines of that, one behind the other
+DRAWN = re.compile(r"(?<!\S)([-=_*~#.─━═])\1{4,}(?!\S)\s*")
 # What sent finished work back although its review had passed it: the station that it was at, and why, in words of our own. SIA's own reason says more where
 # the event has one. It can quote a path, or what a program printed, so only the person's own page has it.
 MEANWHILE = "Another change went in meanwhile, in the same place."
@@ -345,6 +350,15 @@ def check_secrets(commands):
     return found
 
 
+def not_passed(check):
+    """What a person reads of it when the tests of their project did not pass: the sentence first, and what the tests printed in a paragraph of its own."""
+    if check[2]:
+        return f"The project's tests {check[2]}"
+    again, printed = REPAIRED.search(check[1]), DRAWN.sub("", REPAIRED.sub("", check[1])).strip()
+    after = "" if not again else f", also after SIA repaired it {'once' if again[1] == '1' else f'{again[1]} times'}"
+    return f"The project's tests did not pass with this change{after}.\n\nThey printed{f': {printed}' if printed and printed != '(no output)' else ' nothing.'}"
+
+
 def tellers(cfg, own=False):
     """(hide, reason): what to do with words that may quote a project's check command. A command may hold a secret, and live.json is shown to
     others too. hide(text) takes out the arguments that may be one, and nothing else; it is for what agents and people wrote, never for
@@ -360,9 +374,10 @@ def tellers(cfg, own=False):
         return secrets.sub("…", str(text or ""))
 
     def reason(e):
-        text = str(e.get("reason") or "")
+        text, *more = NOT_IN.split(str(e.get("reason") or ""), maxsplit=1) if own else [str(e.get("reason") or "")]
         if own and (m := CHECK_SAYS.match(text)):
-            return hide(f"The project's tests {m[2]}" if m[2] else f"The project's tests did not pass. They printed: {m[1]}")
+            return hide("\n\n".join(filter(None, [not_passed(m), *more])))
+        text = ". ".join([text, *more]).rstrip() if any(more) else f"{text}." if more else text
         in_a_terminal = f"In a terminal, sia status {e.get('attempt') or '--all'} shows"
         if m := CHECK_FAILED.match(text):
             return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. {in_a_terminal} what it printed."

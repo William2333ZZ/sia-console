@@ -304,6 +304,9 @@ they do not say.
   Run that failed at the check, which quotes the command and what it printed. The data says that it failed, the exit code, and
   that `sia status` shows the rest, under the Run's name. Any other reason of a failed Run that quotes a registered command is not exported either.
   With `--desk` both are there, for the person's own page: somebody who uses only the page has no terminal to read them in.
+  They are in words for that person then (`not_passed()`): that the tests did not pass with this change, how often SIA repaired
+  it, and what the tests printed, without the lines that a program only draws. That the project stays as it was is left out,
+  because the page says it in a place of its own.
 - In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
   for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
   like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:

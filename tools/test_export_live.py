@@ -1270,10 +1270,10 @@ class HomeLines(ExportCase):
         """Somebody who uses only the page has no terminal to read it in. What may be a secret in the command stays out there too."""
         argv = ["./check.sh", "--password", "correcthorsebatterystaple"]
         told = f"The project's check (`{' '.join(argv)}`) failed with exit code 1. Its last output: correcthorsebatterystaple: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
-        said = "The project's tests did not pass. They printed: …: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
+        said = "The project's tests did not pass with this change, also after SIA repaired it 2 times.\n\nThey printed: …: Ran 3 tests FAILED"
         back = {"event": "project_check_handed_back", "reason": told}
-        r = self.checked(argv, {"event": "candidate_checks_started"}, back, {"event": "attempt_ended", "status": "failed", "reason": told}, own=True)
-        self.assertEqual((r["result"], r["stations"][-1]["why"]), (said, said))
+        r = self.checked(argv, {"event": "candidate_checks_started"}, back, {"event": "attempt_ended", "status": "failed", "reason": f"{told}. So nothing was delivered; the project repo local/my-app stays as it is."}, own=True)
+        self.assertEqual((r["result"], r["stations"][-1]["why"]), (said, said.replace("\n\n", " ")))
         self.assertNotIn("correcthorse", json.dumps(self.d))
         r = self.checked(argv, {"event": "candidate_checks_started"}, back)
         self.assertEqual(r["stations"][-1]["why"], "A check of the project did not pass.", "a page for others has none of it")
@@ -1281,6 +1281,23 @@ class HomeLines(ExportCase):
                              ("项目的检查（`make`）没通过，退出码 2，最后的输出是： x。所以没有交付", "The project's check failed with exit code 2. In a terminal, sia status a-0001 shows what it printed."),
                              ("It ran `make`: 1", "It ran `make`: 1"), ("No room on the disk.", "No room on the disk.")):
             self.assertEqual(self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": reason}, own=True)["result"], says)
+
+    def test_why_a_change_did_not_pass_is_said_for_a_person(self):
+        """The lines that a program draws say nothing, and what becomes of the project stands elsewhere on the page. What SIA could not do for it stays."""
+        says = lambda reason, **more: self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": reason}, **more)["result"]
+        kept, check = ". So nothing was delivered; the project repo local/my-app stays as it is.", "The project's check (`make`) failed with exit code 1. Its last output: "
+        plain = "The project's tests did not pass with this change"
+        for printed, told in ((f"{'-' * 70} Ran 4 tests in 0.000s FAILED (failures=1)", "They printed: Ran 4 tests in 0.000s FAILED (failures=1)"),
+                              (f"{'=' * 9} 1 failed, 3 passed in 0.05s {'=' * 9}", "They printed: 1 failed, 3 passed in 0.05s"),
+                              ("a ----- is no line -- and a---------b neither", "They printed: a is no line -- and a---------b neither"),
+                              ("(no output)", "They printed nothing."), ("-" * 70, "They printed nothing.")):
+            self.assertEqual(says(check + printed + kept, own=True), f"{plain}.\n\n{told}")
+        once = f"{check}x (sent back to Implement 1 times, and not sent back again){kept}"
+        self.assertEqual(says(once, own=True), f"{plain}, also after SIA repaired it once.\n\nThey printed: x")
+        self.assertEqual(says(f"{once} SIA could not close its pull request.", own=True), f"{plain}, also after SIA repaired it once.\n\nThey printed: x\n\nSIA could not close its pull request.")
+        self.assertEqual(says(f"The merge with main has conflicts{kept}", own=True), "The merge with main has conflicts.")
+        self.assertEqual(says(f"The merge with main has conflicts{kept} Close it.", own=True), "The merge with main has conflicts. Close it.")
+        self.assertEqual(says(f"The merge with main has conflicts{kept}"), f"The merge with main has conflicts{kept}", "others read where the project is")
 
     def test_a_failed_check_is_told_without_its_command_and_what_it_printed(self):
         """live.json is shown to others too (tools/serve.py), and either may hold a secret."""
