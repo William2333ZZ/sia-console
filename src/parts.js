@@ -55,10 +55,11 @@ const PATHS = {
 export const icon = (k, more = "") => `<svg class="icon ${more}" viewBox="0 0 16 16" aria-hidden="true">${PATHS[k]}</svg>`;
 
 // ---- What an issue is, in a word and a shape. A colour never says it alone.
-export const wordOf = (i) => (isReady(i) ? "Ready" : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
+const ofSuggested = (i) => (halted(i) ? "Stopped" : i.held !== null ? "Kept for later" : i.from.who === "you" ? "Not started" : STATE_WORDS.suggested);
+export const wordOf = (i) => (isReady(i) ? "Ready" : i.state === "suggested" ? ofSuggested(i) : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
 export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}">${icon(kindOf(i))}${word}</span>`;
-/** Work that stands part-way because the person stopped it. SIA keeps what was changed so far. */
-export const halted = (i) => i.state === "suggested" && i.held !== null && i.partWay !== null;
+/** Work that stands part-way because the person stopped it, also while SIA is still stopping it. SIA keeps what was changed so far. */
+export const halted = (i) => i.state === "suggested" && i.held !== null && (i.partWay !== null || (i.move?.name === "hold" && i.move.was?.state === "working"));
 /** The first paragraph of a longer text as one line, without the marks of Markdown. */
 export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.replace(/^(?:\s|#+\s|[-*]\s|[>│])+/, "").replace(/\n│ ?/g, " ").replace(new RegExp(BOLD, "g"), "$1").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
 /** What a waiting issue says, in one line. SIA does not record it for every one. */

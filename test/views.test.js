@@ -8,7 +8,7 @@ import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain, FIND_APP } from "../src/parts.js";
-import { FIRST_TESTS, nextStep, sawOf } from "../src/work.js";
+import { FIRST_TESTS, after, nextStep, sawOf } from "../src/work.js";
 import { wishOf } from "../src/writer.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
 import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
@@ -1505,6 +1505,22 @@ test("up next: the line in its order, what each one waits for, and what the pers
   const { says } = at(stateOf({ issues: [queued(6), queued(7, { waitsFor: "Waits for #6, Title 6" }), suggested(9, { held: min(9) }), suggested(8)] }), "#/next");
   assert.match(says, /1 Title 6 .*2 Title 7 my-app\. Waits for #6, Title 6 .*You Kept These for Later Title 9 .*Suggested for my-app Title 8/);
   assert.match(at(stateOf({ issues: [] }), "#/next").says, /Nothing waits in line\./);
+});
+
+test("what does not go on is called a suggestion only where SIA suggested it", () => {
+  const YOU = { ...suggested(8).from, who: "you" }, mine = suggested(8, { from: YOU }), kept = suggested(8, { held: min(9) }), stopped = suggested(8, { from: YOU, held: min(9), since: min(9), partWay: 315 });
+  const stopping = after(stateOf({ issues: [working(8, { from: YOU })] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: working(8, { from: YOU }) }]).issues[0];
+  const keeps = after(stateOf({ issues: [queued(8)] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: queued(8) }]).issues[0];
+  for (const [i, word, under, heading] of [
+    [suggested(8), "Suggested", "", "Suggested"], [mine, "Not started", "You asked for this", "Suggested"], [kept, "Kept for later", "You kept this for later", "You Kept These for Later"],
+    [stopped, "Stopped", "You stopped this 9 min ago, and what was changed so far is kept", "You Kept These for Later"],
+    [stopping, "Stopped", "You stopped this just now, and what was changed so far is kept", "You Kept These for Later"],
+    [keeps, "Kept for later", "You kept this for later", "You Kept These for Later"]]) {
+    const s = stateOf({ issues: [i] });
+    assert.equal(words(/<span class="state[^>]*>.*?<\/span>/s.exec(at(s, "#/i/#8").html)[0]), word);
+    assert.match(at(s, "#/p/my-app").says, new RegExp(`${heading} Title 8 ${under}`), word);
+  }
+  assert.doesNotMatch(at(stateOf({ issues: [stopped] }), "#/p/my-app").says, /Suggested/);
 });
 
 // ---------- the Lines ----------
