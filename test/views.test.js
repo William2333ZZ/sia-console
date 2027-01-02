@@ -2444,7 +2444,7 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.match(html, /data-do="stopAsk"/);
   assert.doesNotMatch(html, /data-do="stop"/);
   assert.match(sound(over.stop(stateOf(), uiOf())), /data-do="stop"/);
-  assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. It works only when there is something to do\. When you stop it, all work stops where it is\./);
+  assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. While this computer sleeps, the work waits, and then it goes on\. SIA works only when there is something to do, and costs nothing until then\. When you stop it, all work stops where it is\./);
   assert.match(words(over.stop(stateOf({ projects: [project("my-app"), project("other", { autopilot: true })] }), uiOf())), /only when there is something to do, and it also finds work by itself\. When you stop it/);
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], work: null }), uiOf())), /Running, not known what is in work Runs on Cursor/);
