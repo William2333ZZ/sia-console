@@ -47,7 +47,7 @@ Then open the link that it prints.
 
 | View | What is on it |
 |---|---|
-| Today | The whole factory on one screen. What happened at the stations of each Line in the last hour, and below that the tokens, the processor and the memory that it took. Beside it stands what waits for you, with what SIA would answer and why, what SIA decided alone, and what is new since you were last here. |
+| Today | The whole factory on one screen. What happened at the stations of each Line in the last hour, and below that the tokens, the processor and the memory that it took. Beside it stands what waits for you, with what SIA would answer and why, what SIA decided alone, and what is new since you were last here: of what is finished, also what it does now. |
 | Up Next | What SIA does next, in order, and what it suggests. |
 | Lines | Each Line with its stations: which issue is at which one, what comes next and what came off. |
 | A Line | How its last issues did, the last hours at each station, how long each one usually takes, and what did not pass there. |

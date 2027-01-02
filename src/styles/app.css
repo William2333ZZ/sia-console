@@ -428,6 +428,7 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 .sig:hover { background: var(--fill-2); }
 .news li, .trees li { padding: var(--s-snug) 0; }
 .news small, .trees small { display: block; }
+.news .so { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trees code { overflow-wrap: anywhere; }
 [data-room=phone] :is(.signeds, .news, .trees) { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-xs) var(--s-lg); }
 

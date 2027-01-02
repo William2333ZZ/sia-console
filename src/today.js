@@ -101,18 +101,20 @@ function room(ui, atRest, rows, above, cards) {
 }
 /** What is good to know, one part after the other. A part that has no room now is one line, and a click opens it. */
 function beside(s, ui, going, free) {
-  const n = news(s), next = queued(s), line = (i, text) => `<li data-key="n${esc(i.key)}" data-glide="n${esc(i.key)}"><a href="${link(i)}">${inline(i.title)}</a><small>${text}</small></li>`, FEW = 3;
+  const n = news(s), next = queued(s), line = (i, text, says) => `<li data-key="n${esc(i.key)}" data-glide="n${esc(i.key)}"><a href="${link(i)}">${inline(i.title)}</a>${says ? `<small class="so">${inline(says)}</small>` : ""}<small>${text}</small></li>`, FEW = 3;
   const ends = (i) => `<b class="k-done">Finished</b> ${ago(s, i.doneAt)}, ${esc(project(s, i.project).name)}${i.leftOut ? ", not in your folder" : i.inFolder === false ? ", not brought in" : ""}`, closed = connected(s).filter((p) => p.closed).length;
+  const PARTS = 5, TOLD = 4, came = n.finished.length + (n.suggested.length > 0);
+  const tells = n.finished.some((i) => i.result?.says) && free - HEAD * PARTS >= TOLD * came; // what is so now stands under each title only where the whole list has room with it: no title gives way to it
   // Each part: its title, how many it has, their list with the first `most` of them, and how high one of these is. The first ones here get the room first.
   const parts = [
-    ["Also New", n.finished.length + (n.suggested.length > 0), (most) => `<ul class="news">${cut(ui, "finished", n.finished.map((i) => line(i, ends(i))), most)}${n.suggested.length ? `<li data-key="ideas"><a href="#/next">${many(n.suggested.length, "new suggestion")} from SIA</a></li>` : ""}</ul>`, 2.9],
+    ["Also New", came, (most) => `<ul class="news">${cut(ui, "finished", n.finished.map((i) => line(i, ends(i), tells && i.result?.says)), most)}${n.suggested.length ? `<li data-key="ideas"><a href="#/next">${many(n.suggested.length, "new suggestion")} from SIA</a></li>` : ""}</ul>`, tells ? TOLD : 2.9],
     ["Decided by SIA Alone", s.decided.length, (most) => signeds(s, ui, s.decided, "alone", { most }), 5.6],
     ["Tokens of the Week", 0, null, 10],
     ["Up Next", next.length, (most) => `<ul class="news">${cut(ui, "nexts", next.map((i) => line(i, `${esc(project(s, i.project).name)}${inLine(i) ? `, ${inline(lower(inLine(i)))}` : ""}`)), most)}</ul>`, 2.9],
     ["Projects", connected(s).length, () => connected(s).map((p) => standing(s, p)).join(""), 4.5],
   ];
   const out = new Map();
-  let left = free - HEAD * parts.length;
+  let left = free - HEAD * PARTS;
   for (const [title, count, inside, each] of parts) {
     if (!inside) { const days = left >= each ? week(s) : ""; out.set(title, days); if (days) left -= each; continue; }
     const has = count || title === "Decided by SIA Alone" ? Math.max(1, count) : 0, fit = Math.floor(left / each), opens = has > 0 && (fit >= has || (fit > 2 && title !== "Projects"));

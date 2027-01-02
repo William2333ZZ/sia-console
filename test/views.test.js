@@ -634,7 +634,7 @@ test("finished work waits for the person on every page: the start has it with it
   const today = at(s, "#/"), page = at(s, "#/p/my-app");
   assert.match(today.says, /1 finished change is not in your folder yet SIA made it in its own copy of my-app\. .* Title 1 Bring It In/);
   assert.doesNotMatch(today.says, /Nothing Waits for You|to bring in/);
-  assert.match(today.says, /Title 1 Finished 1 min ago, my-app, not brought in Title 2 Finished 2 min ago, my-app Title 3 Finished 3 min ago, my-app, not in your folder /);
+  assert.match(today.says, /Title 1 The list is sorted by date\. Finished 1 min ago, my-app, not brought in Title 2 The list is sorted by date\. Finished 2 min ago, my-app Title 3 The list is sorted by date\. Finished 3 min ago, my-app, not in your folder /);
   assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Nothing waits Nothing in work, 1 finished change to bring in\./);
   assert.match(page.says, /Done 3 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
   const away = stateOf({ issues: [done(1, { inFolder: false, stuck: true })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), apart = at(away, "#/");
@@ -1420,6 +1420,21 @@ test("nothing waits, and not known what waits, are two things", () => {
   assert.match(blind, /Not Known What Waits for You/);
   assert.doesNotMatch(blind, /Nothing Waits/);
   assert.match(at(stateOf({ issues: [], decided: [], trouble: [{ what: "decided", project: null, text: "Not in the data.", since: null }] }), "#/").says, /What SIA decided alone could not be read/);
+});
+
+test("Today says of each finished issue what is so now, in one line under its title, where all of them have room for it", () => {
+  const LONG = "The list shows the day of each entry, and puts those of today first, and " + "everybody who reads it ".repeat(20) + "sees that.", of = (says, n = 3) => stateOf({ issues: Array.from({ length: n }, (_, k) => done(10 + k, { result: { ...done(1).result, says } })) }), on = (high) => ({ room: "mac", across: 120, high });
+  const told = (page) => page.html.match(/<small class="so">/g)?.length ?? 0, titles = (page) => page.html.match(/data-key="n#\d+"/g).length;
+  assert.match(at(of("The list is sorted by date."), "#/").says, /Also New Title 10 The list is sorted by date\. Finished 10 min ago, my-app Title 11 The list/);
+  assert.match(at(of("<b>It</b> has *two* `a < b`."), "#/").html, /<small class="so">&#60;b&#62;It&#60;\/b&#62; has /);
+  assert.ok(at(of(LONG), "#/").says.includes(LONG), "the look cuts it, and the issue has all of it");
+  for (const says of [null, ""]) assert.equal(told(at(of(says), "#/")), 0, "the note has no such sentence");
+  assert.equal(told(at(stateOf({ issues: [done(1), done(2, { result: { ...done(1).result, says: null } })] }), "#/")), 1);
+  const heights = [36, 40, 44, 48, 52, 56, 60, 64, 68, 72], both = heights.map((high) => [at(of("It is so.", 6), "#/", on(high)), at(of(null, 6), "#/", on(high))]);
+  assert.deepEqual(both.map(([a]) => titles(a)), both.map(([, b]) => titles(b)), "no title gives way to it");
+  assert.deepEqual([...new Set(both.map(([a]) => told(a)))], [0, 6], "all of them or none");
+  const below = (says) => heights.reduce((sum, high) => sum + titles(at(stateOf({ issues: [1, 2, 3].map((n) => done(n, { result: { ...done(1).result, says } })).concat([11, 12, 13, 14, 15, 16, 17, 18].map((n) => queued(n))) }), "#/", on(high))), 0);
+  assert.ok(below("It is so.") < below(null), "the lists below it make room for it, and only where it stands");
 });
 
 test("while something that they asked for is not over, the person is offered once to be told, beside that nothing waits", () => {
