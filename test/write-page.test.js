@@ -274,7 +274,7 @@ test("SIA writes an issue from the person's words, in a browser", { skip: !CHROM
     const p = await wish("week numbers", { says: [{ why: "Its plan is used up until 18:00." }] });
     await p.writes();
     await p.sees("Its plan is used up until 18:00. Let SIA Write It Again");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     p.script({ items: [], write: { says: [DRAFT] } });
     await p.writes();
     await p.sees("SIA Wrote This");

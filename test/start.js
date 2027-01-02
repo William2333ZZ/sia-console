@@ -1,5 +1,5 @@
 // Starts the server as `npm start` does, through the command line's own options, on a temporary home. HOME, SIA_HOME and
-// ~/.sia-console of this computer are out of reach, and so is the window in which a person chooses a folder.
+// ~/.sia-console of this computer are out of reach, and so are the windows in which a person chooses a folder and looks into one.
 import { spawn } from "node:child_process";
 import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,27 +23,28 @@ export function put(file, content) {
   return file;
 }
 
-const CHOOSER = tempDir("sia-chooser-");
-export const CHOOSERS = ["osascript", "zenity", "kdialog"];
-for (const name of CHOOSERS) {
-  copyFileSync(new URL("./fakes/chooser.cjs", import.meta.url), join(CHOOSER, name));
-  chmodSync(join(CHOOSER, name), 0o755);
+const WINDOWS = tempDir("sia-windows-");
+/** Puts stand-ins with these names there. Returns what a test says to them and asks of them: `does` what they do from now on, `calls` how often they were started. */
+function standIns(kind, names) {
+  const [script, calls] = [`${kind}-script.json`, `${kind}-calls.jsonl`].map((f) => join(WINDOWS, f));
+  for (const name of names) {
+    copyFileSync(new URL(`./fakes/${kind}.cjs`, import.meta.url), join(WINDOWS, name));
+    chmodSync(join(WINDOWS, name), 0o755);
+  }
+  return { names, does: (what) => writeFileSync(script, JSON.stringify(what)), calls: () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []), fresh: () => [script, calls].forEach((f) => rmSync(f, { force: true })) };
 }
-/** The window in which a person chooses a folder: what they do there (test/fakes/chooser.cjs), and how often it was opened. */
-export const chooser = {
-  bin: CHOOSER,
-  does: (script) => writeFileSync(join(CHOOSER, "chooser-script.json"), JSON.stringify(script)),
-  calls: () => (existsSync(join(CHOOSER, "chooser-calls.jsonl")) ? readFileSync(join(CHOOSER, "chooser-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []),
-  fresh: () => ["chooser-script.json", "chooser-calls.jsonl"].forEach((f) => rmSync(join(CHOOSER, f), { force: true })),
-};
+/** The window in which a person chooses a folder (test/fakes/chooser.cjs). */
+export const chooser = standIns("chooser", ["osascript", "zenity", "kdialog"]);
+/** The computer's file manager, which shows a folder (test/fakes/opener.cjs). */
+export const opener = standIns("opener", ["open", "xdg-open"]);
 
 /**
- * Runs this Python program with the stand-ins for that window first on its PATH, so that no test opens a real one. Its HOME is `root`.
+ * Runs this Python program with the stand-ins for those windows first on its PATH, so that no test opens a real one. Its HOME is `root`.
  * Every test that starts the server does it by this.
  */
 export function python(args, { root, stdio }) {
-  const { SIA_HOME, INIT_CWD, ...env } = process.env, path = [CHOOSER, env.PATH].join(delimiter);
-  for (const name of CHOOSERS) accessSync(join(path.split(delimiter)[0], name), constants.X_OK);
+  const { SIA_HOME, INIT_CWD, ...env } = process.env, path = [WINDOWS, env.PATH].join(delimiter);
+  for (const name of [...chooser.names, ...opener.names]) accessSync(join(path.split(delimiter)[0], name), constants.X_OK);
   return spawn(PYTHON, ["-B", ...args], { cwd: root, env: { ...env, PATH: path, HOME: root }, stdio });
 }
 

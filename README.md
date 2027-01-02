@@ -47,7 +47,7 @@ Then open the link that it prints.
 
 | View | What is on it |
 |---|---|
-| Today | The whole factory on one screen. What happened at the stations of each Line in the last hour, and below that the tokens, the processor and the memory that it took. Beside it stands what waits for you, with what SIA would answer and why, what SIA decided alone, and what is new since you were last here. |
+| Today | The whole factory on one screen. What happened at the stations of each Line in the last hour, and below that the tokens, the processor and the memory that it took. Beside it stands what waits for you, with what SIA would answer and why, what SIA decided alone, and what is new since you were last here: of what is finished, also what it does now. |
 | Up Next | What SIA does next, in order, and what it suggests. |
 | Lines | Each Line with its stations: which issue is at which one, what comes next and what came off. |
 | A Line | How its last issues did, the last hours at each station, how long each one usually takes, and what did not pass there. |
@@ -79,15 +79,17 @@ deletes nothing. An older SIA cannot connect a project from here. The page then 
 Today, the page of the project and the page of the issue say so, and one click adds all that is finished, each change as a commit on
 top of yours. Where you changed the same lines since, the page names the change and its files. **Ask for It Again…** has SIA make it
 anew from your files as they are now, and **Leave It Out** has it offer the old one no more. A project on GitHub needs none of this.
+**Open the Folder** shows you the folder on your computer once a change is in it, and at any time on the page of the project.
 
-**Ask for Something…** takes what you want in your own words. **Ask for a Change to This Line…**, on the page of a Line, does the same
-for SIA itself. "Let SIA Write It" makes a full issue of your words, often in less than a minute, or asks you something first. You can
-change the issue and say what should be different before you send it. That uses some of the plan that SIA works with. Nothing else on
-the page calls a model.
+**Ask for Something…** takes what you want in your own words. Until you asked for something once, Today has only that question, and says
+what becomes of a wish. **Ask for a Change to This Line…**, on the page of a Line, does the same for SIA itself. "Let SIA Write It" makes a
+full issue of your words, often in less than a minute, or asks you something first. You can change the issue and say what should be
+different before you send it. That uses some of the plan that SIA works with. Nothing else on the page calls a model.
 
-**Tell Me When Something Waits**, in the SIA menu, is off until you click it. Your browser then asks whether the page may show notices. From
-then on you get one when something new waits for you while you do not see the page, for as long as it is open in a tab. A click on the notice
-opens the issue. In the title of the tab stands how many things wait, with or without this.
+**Tell Me When Something Waits**, in the SIA menu, is off until you click it. While SIA works on something that you asked for, Today offers
+it too, until you said yes or no once. Your browser then asks whether the page may show notices. From then on you get one when something new
+waits for you, or a change is ready for your folder, while you do not see the page and for as long as it is open in a tab. A click on the
+notice opens the issue. In the title of the tab stands how many things wait, with or without this.
 
 `⌘K` finds everything, `?` lists the keys, and the SIA menu at the top left has the look, a pause, and Stop SIA or Start SIA. The page
 is light or dark as your system is, unless you choose one there.
@@ -129,6 +131,7 @@ It works without some programs:
 |---|---|
 | `gh` | Projects on GitHub: the list of your repositories, and the issues that you keep there. |
 | A window to choose a folder (`zenity` or `kdialog` on Linux) | Choosing the folder of a project. You can write its path. |
+| A program that shows a folder (`xdg-open` on Linux) | **Open the Folder**. The page still says where the folder is. |
 
 ## Troubleshooting
 

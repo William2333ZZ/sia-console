@@ -228,7 +228,8 @@ shown as it is written. `src/model.js` reads it. The page needs only a part of i
                                         // Kernel's own words on it. The inbox has no item for it
     "carries_on": null,                 // a stopped Run: whether SIA carries it on, by itself or after `sia resume`, or a person has to
     "started": "…", "ended": "…",       // ended: null while it runs
-    "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included
+    "stations": [{ "station": "implement", "start": "…", "end": "…" }],   // short and zero-length steps included. One that sent back what had
+                                        // passed its review has `why` too: another change had gone in, or the checks did not pass
     "no_delivery": null,                // why a Run that succeeded delivered nothing: "unchanged", it made no change; "already",
                                         // it made one, and the same change was in place before it could deliver. `result` says more
     "to_merge": null,                   // the pull request that SIA left to the person: { "number": 4, "url": "…" }. What
@@ -266,6 +267,8 @@ shown as it is written. `src/model.js` reads it. The page needs only a part of i
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
     "handed_on": ["a-0315"],            // Runs of the lists that failed after the reviewer had judged their change (a plan is none). SIA hands that on to
                                         // a new try. Not one that another version overtook: its change could take out what came with that
+    "by_hand": { "a-0315": 1 },         // in how many files of the person's folder SIA found changes that were not its own, and saved them as a version: before
+                                        // that Run began, or before its change went in. Of two such looks the larger number. Only Runs where that happened
     "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
                                         // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
@@ -302,6 +305,10 @@ they do not say.
   agents. `live.json` is shown to others too (`tools/serve.py`), so the setting is not exported, and neither is the reason of a
   Run that failed at the check, which quotes the command and what it printed. The data says that it failed, the exit code, and
   that `sia status` shows the rest, under the Run's name. Any other reason of a failed Run that quotes a registered command is not exported either.
+  With `--desk` both are there, for the person's own page: somebody who uses only the page has no terminal to read them in.
+  They are in words for that person then (`not_passed()`): that the tests did not pass with this change, how often SIA repaired
+  it, and what the tests printed, without the lines that a program only draws. That the project stays as it was is left out,
+  because the page says it in a place of its own.
 - In what agents and people wrote (an agent's last words, a version's summary, a question, an answer, a package's words), "…" stands
   for an argument of a registered command that may be a secret: `NAME=value`, an address with a user in it, and what follows an option
   like `--password`, `--token` or `-p`; also the value alone when it is longer than five characters. Only the very same text is found:
@@ -322,7 +329,8 @@ they do not say.
 ## Worktrees
 
 A worktree is a folder of its own with a copy of the project. A project's page (`#/p/<name>`) lists two kinds: the one that each
-unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself.
+unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself. Where SIA saves the
+versions of the person's folder (`saves`), that person has no git of their own, and the list is folded.
 
 Which Runs there are, and what happens in each, comes from `live.json`. What is in the folders comes from `tools/worktrees.py`, which
 the server runs while a page that is seen asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:
@@ -577,12 +585,15 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it
     "closed": null,                     // { since, repo, why, settledBy }: SIA takes no issues for it ("Projects that SIA takes no issues for"). null:
                                         // it does, or this SIA does not say
-    "can": ["ask", "pause", "unpause", "connect"]   // "later" as well where asking starts the work, so that keeping it for later is a choice
+    "can": ["ask", "pause", "unpause", "connect"]   // "later" as well where asking starts the work, so that keeping it for later is a choice, and
+                                        // "open" where the computer can show the person's folder of it
   }],
   "issues": [{
     "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
     "label": "#4", "n": 4,              // "" and null when it has no number
     "project": "my-app", "title": "…", "url": null, "ask": "…", "askWhole": true,
+    "added": [{ "by": "you", "says": "…" }],        // what was added with a yes, by "you" or by "sia". It stands at the end of the text of the Order, and
+                                        // `ask` is without it. Empty before a yes, and where `from` is somebody else, who could have written it
     "state": "needs",                   // suggested | queued | working | needs | done | dropped
     "unsure": null,                     // what is not known about where it stands, in words
     "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
@@ -596,6 +607,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"],
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "handsOn": false,                 // of one that did not work: a new try begins with its change (`handed_on`)
+      "byHand": null,                   // the same: in how many files of the person's folder somebody changed something before one of its tries was over (`by_hand`)
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
       "change": null,                   // of a request to change an Order: [{ of, says, lines }], with the text "approved" and the one
                                         // "now". lines: { far, pieces: [{ how, text }] }. how: the words "stays", go "out" or come
@@ -623,6 +635,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "changedBy": null,                  // the Run whose change the page can ask for. Only of an issue whose change was delivered, or waits as a
                                         // pull request for the person
     "inFolder": null,                   // of a finished one: whether its change is in the person's folder. null: not known, or there is no such folder
+    "stuck": false,                     // of a finished one that is not in the folder: its change does not fit there any more
     "leftOut": false, "nothing": false, // of a finished one: SIA offers its change no more; its work changed nothing
     "untested": false,                  // its project had no tests when the Run began, so Check says "no tests to run" and not that it passed
     "review": { "says": null, "rounds": 1 },                        // it passed a review, in this round of its last Run. null: no
@@ -656,7 +669,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "from": 0, "to": null,              // to: null while it is there now
     "wait": false,                      // true: it did not work there, but waited for the person
     "out": "back",                      // how the visit ended, see below. null: it did not, or that is not known
-    "why": null }],                     // why it did not pass there, in the reviewer's own sentence. null: not recorded
+    "why": null }],                     // why it did not pass there: the reviewer's own sentence, or what SIA recorded at Check or Deliver. null: not recorded
   "workWhole": true,                    // each Run that SIA has on record is in `work`. false: older ones are not. null: `work` is not known
   "decided": [{ "at": 0, "project": "my-app", "n": 4, "key": "#4", "text": "…", "why": "…", "back": null, "taken": false }],
   "settings": { "running": true,        // null: not known
@@ -685,6 +698,10 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
 `not-approved` and `on-hold` are `suggested`, `failed` and `needs-you` are `needs`, and `closed` is `dropped`. `outside` is only counted. One that is
 `not-known` is where it does the least harm, with `unsure`: with the person when a question may wait. A Run that is not over and
 whose issue no list has is an entry too, so work is there before GitHub answered.
+
+The word for a `suggested` issue is "Suggested" only where SIA or somebody else suggested it. One that the person took out of the line, or asked for and did
+not start, is "Kept for later" (`isKept` in `src/work.js`), and one that they stopped is "Stopped", from their click on (`wordOf` and `halted` in
+`src/parts.js`). Each list and each number keeps these apart from the suggestions. Where it is not known whether the person's own one began, it is "Not certain".
 
 `work` goes back as far as the Runs that the data lists. A Run that only picked work is on no Line and not in it. How a visit ended:
 
@@ -862,14 +879,35 @@ that copy at first. The same answer of `sia status --json` lists what is, as `to
   own.
 - **The branch is named where the person would not see the change.** With `branch` the card says which one it comes into, and that their folder is on another
   one now. So does the page of an issue that is there already.
-- **It is no question**, so the number of what needs the person does not count it. Today has the card all the same, and does not say that nothing waits. The
-  lists of finished issues say "Not brought in", and the list of projects says how many there are.
+- **It is no question**, so the number of what needs the person does not count it. Today has the card all the same, and does not say that nothing waits: its
+  first sentence says how many there are, and leads to the card (`besides` in `src/today.js`). The issue itself is "Ready", or "Does not fit", and "Done"
+  only once the change is in the folder (`isOutside` in `src/work.js`). The lists of finished issues say "Not brought in", and the list of projects says how
+  many there are.
 - **In the folder is said only when it is known.** A finished issue that is in no list is there, but only when SIA was asked after its Run ended (`heard`,
   in ms). The records have only the second in which it ended, so that second has to be over. While they still have that Run at work, its change stands there
   and not among the finished ones. One that was left out is not there as SIA made it (`leftOut`), and its page says so. A project on GitHub and SIA itself have none of
   this, and a SIA without the list says nothing.
 - **`"runs": null` says that nobody can tell**, because SIA knows no folder of the project or cannot read it, and finished work waited there. Then no issue
   is said to be in the folder or not in it. The page of the project, that of each such issue, and Today have the card with "Choose Its Folder…".
+
+### Opening the person's folder
+
+A browser cannot show a folder of the computer, so the page names the project in `POST /api/connect/open`, and the server shows the folder that the home's
+settings have for it (`server/opener.py`). It takes no folder from a request: whoever could name one could have any place of the computer opened.
+
+- **On macOS it is `open -a Finder <folder>`.** `open <folder>` alone would start a folder whose name ends in `.app` as a program. For such a name it is
+  `open -R`, which only points at the folder. On Linux it is `xdg-open`, where there is a screen, by the same rule as the window for choosing a
+  folder. Where the computer has neither, no project has "open" in `can`, and the page no button.
+- **The folder is opened, and never a file in it.** What a finished change put there can be a program, and to start that is the person's choice.
+- **The button stands where the page says that a change is in the folder**: in the card that says so after "Bring It In", beside the proof on the page of a
+  finished issue, and under "Connected to SIA". While the folder is on another branch only the last one has it, because the folder does not show the change
+  then.
+- **When it opens, the page says nothing**, because the person sees it. When it does not, `ui.opened` has why, and the page says it where the click was, with
+  the path. A program that still runs after five seconds has its window open. It goes on when the server ends.
+
+The first time that a change comes into the folder of a project, the card also says that it is on this computer only, and that SIA publishes nothing:
+who asked for a page can think that others see it now. `neverIn()` in `src/work.js` says at the click whether it is the first time. Where SIA's
+records do not go back far enough to say so, nothing is said.
 
 ### The programs that get no new work
 
@@ -1056,6 +1094,7 @@ project is approved or at work. An older SIA ends with 2 too, and says on its er
 | Request | Body | Answer |
 |---|---|---|
 | `/api/connect/folder` | | `{ path }`, or null after Cancel. It opens the computer's own window (`server/chooser.py`): `osascript` on macOS, `zenity` or `kdialog` on Linux. The window closes when the page that asked is gone |
+| `/api/connect/open` | `{ name }` | nothing but 200, once the computer shows the person's folder of this project (["Opening the person's folder"](#opening-the-persons-folder)) |
 | `/api/connect/repositories` | | `{ repositories: [{ name, private, changed, project }] }` (`changed` in ms, or null) from `gh repo list`, the last changed first, without the archived ones and the one that holds SIA's own issues. `project` is the one that SIA has it as, or null. Without a login `error` comes with the `command` for it |
 | `/api/connect/look` | `{ target, from?, name?, check?, same? }` | `{ said, tries, saves }`, SIA's object. It runs with `--dry-run` and changes nothing. `tries`: SIA can try its tests. `saves`: it asks for a first version of the folder here, and will save the later ones by itself, as `sia project try --help` names that command |
 | `/api/connect/commit` | the same with `holds` | `{ made, says }`, once SIA made the first commit of the folder |
@@ -1227,8 +1266,9 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   came back to a station is there for a repair mostly, so it is measured by what came back before, and all else by the first times.
 - "Longer than usual" is said of an issue that is at its station for longer than nine in ten of the same 20 were, and for two minutes more
   than usual. "About 20 min left" counts what is left of the usual time here and at the stations after this one. Once an issue is here for
-  longer than usual, nobody knows how long that goes on, and "At least 10 min left" counts only the stations after it.
-- "Did not pass lately" names what a station sent back or what did not work there. SIA's data has no reason for it, so the page gives none.
+  longer than usual, nobody knows how long that goes on, and "At least 10 min left" counts only the stations after it. Where the usual times are not
+  known, the page says when the work began, "Started 8 min ago". "For 8 min" read like how long it takes.
+- "Did not pass lately" names what a station sent back or what did not work there, with the reason where one is recorded.
 - The page of a Line names every issue in `floorOf(s, l).here`. The hours name those with a visit that goes on in them, and one of those
   that wait for the person at a station. All others follow below by name, under their station: with no visit yet, or behind the count
   "4 more wait for you", which leads there.
@@ -1242,6 +1282,12 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 
 **Today.** One screen that shows the whole factory. Its order and its look are in `DESIGN.md`, under Layout.
 
+- Before the first wish it is a question and one button (`firstWish()` in `src/today.js`), and `wishSays()` in `src/parts.js` says what becomes of a wish, from
+  `merges`, `autopilot` and `closed` of the project. That is so only while it is known that there was never anything (`nothingYet()`): every issue of every
+  project was read, the older closed ones too, each Run that SIA has on record is in `work` and there is none, and SIA decided nothing. As soon as one
+  of these is not so, or not known, Today is the whole factory.
+- Under each finished title stands `result.says`, the first line of "What changed" in the note that was written at the review. `beside()` in `src/today.js`
+  leaves all of these lines out where the list would show fewer titles for them.
 - The hour of a Line on Today comes from the same function as on its own page (`drawn()` in `src/lines.js`), with `reach` 1: always one hour.
   From 960 px of content the axis of each Line gives way to one axis for all of them and for the meters. That is only a matter of styles: the
   HTML is the same for every width.
@@ -1253,11 +1299,13 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - A meter shows the mean of each half minute of the clock, because a step of ten seconds shows mostly noise. The value of now is that of the
   last half minute too. The bar of a half minute that still goes on, or that leaves the hour, counts only the tokens that it has. As a mean of
   one step, a single long answer would be the highest bar for a moment, and the axis would jump with each draw.
+- "Work goes on." stands beside the tokens only while an issue is in work. What was written just before that ended is "In the last half minute."
 - The verdict on the tokens compares today with a usual day, which is the mean of the days before today, once there are three. The verdict on
   the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard",
   and "mostly for other programs" where SIA's part is less than a third.
-- The first sentence says "SIA runs well." only when work goes on, SIA takes new work and holds none of it back, all of the state could be read, and
-  the computer has enough memory and room on the disk.
+- The first sentence says "SIA runs well." only when work goes on, SIA takes new work and holds none of it back, all of the state could be read,
+  the computer has enough memory and room on the disk, and nothing that did not work waits for the person. "SIA is about to start." is for the
+  moment in which the first in line begins (`aboutToStart()` in `src/work.js`). Up Next and SIA's menu go by the same.
 - `ui.at` is the moment that the person points at, in minutes ago. `pointAt()` in `src/main.js` draws only that part again. It is a slider for
   the keyboard: an arrow goes a minute, Page Up and Page Down go 15, Home goes to the beginning of the hour and End to now.
 - Without `meters`, on a page that has only the records, Today is the hour and the lists.
@@ -1276,6 +1324,12 @@ What SIA wrote, such as a question or a note, is shown as it is.
 
 A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
 when `isTrusted`, and a move only when `can` has it at that moment. The finder keeps what is chosen by what it is, not by its place.
+
+**What did not work.** The card says first what went wrong, and what the tests printed below it. Then comes what the person may not think of: that
+files in their folder had been changed by hand before SIA began (`byHand`), and which of their own words the last try had. A reason that came again
+stands there once, with how often it came (`eachOnce()` in `src/views.js`), and a number in it makes no other reason of it: tests take a
+little longer or shorter each time. SIA keeps what somebody added with a yes in the text of the issue, with a heading and a sentence for its stations.
+The page shows those words as what the person added, or what SIA did (`notesIn()` in `src/forms.js`).
 
 **Half a second.** The page changes by itself: SIA's advice comes, turns round or goes, and a new row pushes the others down. So a
 click, a key and Return count only for what the button did half a second before, and do nothing when they come sooner. `watch()` in
@@ -1296,25 +1350,29 @@ it. An empty one is for the project of the page that it is opened on, or for the
 that: words about a folder on this computer would else go to GitHub without a word. When its project is gone, "Choose a project" stands
 there and the wish waits. A sheet has "Cancel" only until SIA has begun with what it is for. After that it can be closed, and a notice says what came of it.
 
-**What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its
-permission. With that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a
-read: what waits for the person now, and what they neither saw nor were told. What waited when the page was loaded is not told, and nothing
-is while the page is seen. `whatWaits()` tells one thing from another, and neither a later advice of SIA nor another text of the issue makes
-another one of it. What could not be read may wait as before, so it is neither over nor new later; all else is told meanwhile. An issue of
-which it is not known whether it waits, with `unsure`, is told once that is known. The notice stands for all that came since they saw the
-page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that the person sees tells the others over
-a `BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each address, so on a new
-one the menu says that it is off.
+**What comes while nobody sees the page.** "Tell Me When Something Waits" asks the browser for its permission, and nothing else does. It is in SIA's menu.
+Most people never look there, so Today offers it once, beside "Nothing Waits for You" (`mayOffer()` in `src/today.js`): while something that the person
+asked for is in line or in work, and until they said yes or no. Turning it off in the menu is a no too. When the browser asked and got no answer, nobody
+said anything, and the offer stays. With the permission and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds
+something new after a read: what waits for the person now, and what they neither saw nor were told. Finished work that is not in their folder is told too,
+as most people wait for just that: once, whether it fits there or not. What waited when the page was loaded is not told, and nothing is while the page is
+seen. When the page could not read then what is finished, work from before that time is not new later either (`since`). `whatWaits()` tells one thing from
+another, and neither a later advice of SIA nor another text of the issue makes another one of it. What could not be read may wait as before, so it is
+neither over nor new later; all else is told meanwhile. An issue of which it is not known whether it waits, with `unsure`, is told once that is known. The
+notice stands for all that came since they saw the page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that
+the person sees tells the others over a `BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each
+address, so on a new one the menu says that it is off.
 
-**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
-with a storage of its own, so what should last is in four cookies, which every port of this computer gets. Nothing in them is secret:
-`sia-theme` (light or dark; none follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (the page tells of what waits), and `sia-visit` (when this visit began to count
-as new, and when the person last looked). A look after half an hour is a new visit. A browser that was never here has the last day as new, and Today says "In the last day"
-then, or nothing where nothing is new. All homes on one computer share them. The words that were not sent, the goals that were not saved, the wishes and the moves
-that are not over are in `sessionStorage`, for each home by itself: they outlive a reload of the tab, and no other program gets them. The talk
-with SIA about a wish stays with it. A tab that goes leaves its wishes in `localStorage` (`leave()` in `src/kept.js`), because SIA's app opens a new tab at each
-click. The next tab takes them out of there and offers them, and a tab that is loaded again finds only its own. A browser that is ended by force leaves
-nothing, and a server at another port is another address. The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
+**What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address with a storage of
+its own, so what should last is in four cookies, which every port of this computer gets. Nothing in them is secret: `sia-theme` (light or dark; none
+follows the system), `sia-side` (the sidebar is hidden), `sia-tell` (`on`: the page tells of what waits; `off`: the person said no; none: they never said,
+so it is offered), and `sia-visit` (when this visit began to count as new, and when the person last looked). A look after half an hour is a new visit. A
+browser that was never here has the last day as new, and Today says "In the last day" then, or nothing where nothing is new. All homes on one computer
+share them. The words that were not sent, the goals that were not saved, the wishes and the moves that are not over are in `sessionStorage`, for each home
+by itself: they outlive a reload of the tab, and no other program gets them. The talk with SIA about a wish stays with it. A tab that goes leaves its
+wishes in `localStorage` (`leave()` in `src/kept.js`), because SIA's app opens a new tab at each click. The next tab takes them out of there and offers
+them, and a tab that is loaded again finds only its own. A browser that is ended by force leaves nothing, and a server at another port is another address.
+The page of a wish has its issue's address once SIA made that, so a tab that is loaded again finds it.
 
 ## Let SIA Write It
 
@@ -1327,6 +1385,8 @@ and is sent as every wish is, with the same Undo. Their own words can always be 
 - Below SIA's draft goes, under "In my own words", what that draft does not know of (`wroteSince()`): a wish that they changed, and what they told SIA
   since.
 - Their own words go with everything that they told SIA (`ownWords()`). An answer stands below its question, which is a quote.
+- Their wish is called by its first sentence (`draft()`). A long one is cut at the end of a word, with a sign that there is more, and the person can give
+  it another name before it goes.
 - An answer that is on its way to SIA counts, and so does one that is still in the field.
 
 The page and SIA talk in one list, which the wish has in the page (`talk`, `src/writer.js`). SIA gets it whole each time, but of its own drafts only the last
@@ -1373,12 +1433,12 @@ SIA keeps nothing of the talk, and files nothing. Its limits are 20 entries and 
 python3 tools/serve.py <SIA home> --port 8080 --passcode-file <file> [--bind <address>] [--line …]
 ```
 
-It serves the same page behind a passcode, and takes no write. `POST /api/desk` is refused there with 405, so the page makes its state
-itself, of `live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are what a Run is
-at or has finished, without the text that a person wrote, and what waits is not known. The passcode file has mode 600 and
-at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no HTTPS: with `--bind` to anything
-but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode
-nowhere else.
+It serves the same page behind a passcode, and takes no write. `POST /api/desk` is refused there with 405, so the page makes its state itself, of
+`live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are what a Run is at or has finished, without
+the text that a person wrote, and what waits is not known. Why Check or Deliver sent work back stands there in words of our own, as SIA's can quote a path
+or what a program printed. The passcode file has mode 600 and at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no
+HTTPS: with `--bind` to anything but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode nowhere
+else.
 
 A login gives the browser a cookie and the page a key, and the data needs both. The cookie alone would not do: the browser
 sends it to every program that listens on that host. The cookie has the port in its name, so that two such pages on one host

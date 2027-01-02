@@ -9,8 +9,8 @@ export const NEED_WORDS = { question: "Question", review: "Ready to judge", fail
 
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
-  label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, advice: null, lastTry: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
-  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, leftOut: false, nothing: false, untested: false, review: null, result: null, log: [],
+  label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, advice: null, lastTry: null, waitsFor: null, unsure: null, added: [], askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
+  step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, stuck: false, leftOut: false, nothing: false, untested: false, review: null, result: null, log: [],
 };
 
 const MIN = 60_000;
@@ -25,14 +25,27 @@ const HOME = ["server", "settings"], ASKED = ["inbox"], WORK = ["runs", "issues"
 const isRead = (s, ...from) => !s.trouble.some((t) => from.flat().includes(t.what));
 /** Whether all that waits for the person is known. Where one of these could not be read, an empty list is not "nothing". */
 export const knowsWaits = (s) => s.asOf !== null && !s.home?.viewOnly && isRead(s, HOME, ASKED, WORK);
+/** Whether all that is finished is known. */
+export const knowsDone = (s) => isRead(s, HOME, WORK);
 /** SIA left it to the person whether this begins. It waits for them, and what they do with it is what they do with a suggestion. */
 export const isLeft = (i) => Boolean(i.need?.starts) && !i.need.item;
 /** Whether this one would be among what waits if it waited still. */
 export const wouldShow = (s, i) => isRead(s, HOME, i.need.item || isLeft(i) ? ASKED : [], i.need.item ? [] : WORK);
 export const working = of("working", (a, b) => b.step - a.step || a.since - b.since); // who is nearest to the end is first
 export const queued = of("queued", (a, b) => a.rank - b.rank);
+/** What SIA begins with in a moment: the first in line that waits for nothing, while SIA takes new work and a place is free. null: there is none, or nobody knows. */
+export function aboutToStart(s) {
+  const { running, atOnce, paused, stopped, loggedOut } = s.settings;
+  return running !== false && !paused && !stopped && !loggedOut && atOnce !== null && atOnce > working(s).length ? queued(s).find((i) => !i.waitsFor) ?? null : null;
+}
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
+/** Whether the person keeps it for later: they took it out of the line, or asked for it and did not start it. Nobody suggested it to them then. */
+export const isKept = (i) => i.state === "suggested" && (i.held !== null || (i.from.who === "you" && i.unsure === null));
 export const done = of("done", (a, b) => b.doneAt - a.doneAt);
+/** Whether nothing that SIA made for this project came into the person's folder yet. Where older issues are not here, one of them can have. */
+export const neverIn = (s, id) => s.projects.some((p) => p.id === id && p.whole && p.closedSince === null) && !s.issues.some((i) => i.project === id && i.inFolder);
+/** Whether it is finished and not in the person's folder, where only they bring it. It is no question, and nothing stands still for it. */
+export const isOutside = (i) => i.state === "done" && i.inFolder === false && !i.leftOut;
 
 /** The issue with this key, or with this number in this project. One without a number is found by its key in both places. */
 export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.key === key : i.project === project && n !== null && (i.n === n || i.key === n))) ?? null;
@@ -43,15 +56,18 @@ export const find = (s, { key, project, n }) => s.issues.find((i) => (key ? i.ke
  */
 export const sawOf = (i) => i.need?.item?.digest ?? (i.need && !isLeft(i) ? [i.key, i.digest, i.begun, i.partWay].join(" ") : i.digest ?? "");
 /** What waits, whatever SIA advises beside it and whatever the issue's text is by now: neither makes another question or another failure of it. */
-export const whatWaits = (i) => (i.need.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.partWay].join(" "));
+export const whatWaits = (i) => (i.need?.item ? `${i.need.item.n} ${i.need.whole}` : [i.key, i.begun, i.need ? i.partWay : "outside"].join(" "));
 /** The issue that a move is about. A question keeps its answer when SIA files it under another name. */
 export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.need?.item?.digest === m.body.digest)) || find(s, m);
 /** Whether the question that a move answers, or the text that it is for, stands there still. */
 export const standsFor = (i, m) => Boolean(i && m.was) && sawOf(i) === sawOf(m.was);
 
 const upTo = (n, text) => [...text].slice(0, n).join(""); // String.slice() can leave half an emoji at the end
-/** The first `n` characters, with a sign that there are more. */
-export const startOf = (text, n) => { const start = upTo(n, text); return start === text ? text : `${start.trim()}…`; };
+/** Its first `n` characters at most, up to the end of a word, with a sign that there are more. What has no spaces near there is cut where it is. */
+export function startOf(text, n) {
+  const start = upTo(n, text), at = /\s/.test(text[start.length] ?? "") ? start.length : start.search(/\s\S*$/);
+  return start === text ? text : `${(at > start.length / 2 ? start.slice(0, at) : start).replace(/[\s,;:.!?-]+$/, "")}…`;
+}
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${startOf(i.title, 40)}”`;
 
@@ -88,24 +104,24 @@ export function doingNow(s, i) {
 /** What happened since the person last looked: { finished, failed, decided, suggested }, the newest first. */
 export function news(s, project) {
   const at = s.settings.lastVisit ?? Infinity, fresh = (x) => inProject(project)(x) && (x.doneAt ?? x.since ?? x.at) > at;
-  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && i.partWay === null && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && fresh(i)) };
+  return { finished: done(s, project).filter(fresh), failed: needsYou(s, project).filter((i) => i.need.kind === "failed" && i.partWay === null && fresh(i)), decided: s.decided.filter(fresh), suggested: suggested(s, project).filter((i) => i.from.who === "sia" && !isKept(i) && fresh(i)) };
 }
 
 /** Issues and projects with these words in them, open ones first. */
 export function search(s, text) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean), order = ["needs", "working", "queued", "suggested", "done", "dropped"];
   const has = (...said) => words.every((w) => said.filter(Boolean).join(" ").toLowerCase().includes(w));
-  return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
+  return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project, ...i.added.map((n) => n.says))).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
 }
 
 const OWN_WHEN = /^[\s#*]*done when\b/im; // a text that says itself when it is done
 /** An issue once more, as a text to send: SIA made it from files that are not like that any more. Its first sentence is the title. `doneWhen` is the list at its end. null: it has none, or
- *  more stands after it. Then all of it is in the text. */
+ *  more stands after it. Then all of it is in the text. What the person added to it with a yes comes after its words. */
 export function onceMore(i) {
   const said = i.ask ?? "", at = said.search(OWN_WHEN), [rest, ...lines] = said.slice(at).replace(OWN_WHEN, "").split("\n"), items = lines.map((x) => x.trim()).filter(Boolean);
   const ends = at >= 0 && /^[:*\s]*$/.test(rest) && items.length > 0 && items.every((x) => /^[-*] /.test(x)), title = i.title.replace(/[.!?]+$/, "");
   const words = (ends ? said.slice(0, at) : said).trim(), after = words.toLowerCase().startsWith(title.toLowerCase()) ? /^[.!?]*(?:\s+(.*))?$/s.exec(words.slice(title.length)) : null;
-  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
+  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words, ...i.added.filter((n) => n.by === "you").map((n) => n.says)].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
 }
 const before = (i) => `SIA did this once (${i.label})`;
 /** What the page asks SIA for where a project has no tests: a few, and one command for them that SIA can find by itself later on. */
@@ -156,8 +172,8 @@ export function testsAsked(s, p) {
 }
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
+  const line = startOf(text.trim().split(/\n\s*\n/)[0].replace(/\s+/g, " ").split(/(?<=[.!?])\s/)[0], 100).replace(/[.!:]$/, "");
   const said = text.trim().replace(/\s+/g, " ");
-  const line = upTo(80, text.trim().split(/\n\s*\n>/)[0].replace(/\s+/g, " ").split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
   const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
   return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: OWN_WHEN.test(text) ? [] : ["It does what you wrote.", ...(s.projects.find((p) => p.id === project).check === NO_TESTS ? [] : ["A new test proves it, and all others still pass."])], serves: best?.[1] ? best[0].id : null };
@@ -196,7 +212,7 @@ export const HAS_ANSWERS = "It has all its answers, and goes on when a place is 
 const NOTHING_NOW = { need: null, advice: null, doing: null, waitsFor: null, held: null, first: null, partWay: null };
 const to = (state, more = {}) => (i, m) => ({ ...i, ...NOTHING_NOW, state, since: m.at, ...more });
 const inLine = to("queued");
-const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] } })(i, m);
+const atWork = (i, m) => to("working", { doing: { [i.step]: [HAS_ANSWERS] }, since: i.begun ?? m.at })(i, m); // the same Run goes on
 const goesOn = (i, m) => (m.was.partWay === null ? inLine : atWork)(i, m);
 /** SIA took the yes, and the records of the Run come a few seconds later: until then it reads as one that waits for the person. */
 const standsStill = (i, m) => i.partWay !== null && i.partWay === m.was.partWay;

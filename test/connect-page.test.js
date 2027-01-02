@@ -720,7 +720,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.sees("It passed. Its last lines: # tests 0 A command that finds no tests can pass too.");
     assert.deepEqual([p.looked().at(-1), p.tried().length, p.projects()["my-app"].check], [`${FOLDER} --name=my-app --check=npm test --json`, 2, ["npm", "test"]]);
     await p.click("text=Open my-app");
-    await p.sees("What do you want from my-app?");
+    await p.sees("What is the goal of my-app?");
     assert.doesNotMatch(await p.says(), /The Tests of This Project/);
   });
 
@@ -991,7 +991,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("[data-do=connectAsk]");
     await p.until(`document.querySelector("[data-in=askProject]")?.value === "shop" && document.activeElement.id === "asktext"`);
     await p.type("A calendar starts on Monday");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     assert.doesNotMatch(await p.evaluate(`document.querySelector("dialog").textContent`), /on GitHub|into your folder/, "the issue stays here, and nothing comes into a folder");
     await p.click("[data-do=askSend]");
     await p.ran("approve 7");
@@ -1190,7 +1190,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.until(`!document.querySelector("dialog")`);
     assert.deepEqual([Object.keys(JSON.parse(readFileSync(join(p.home, "kernel/config.json"), "utf8")).projects), removed().length], [["other"], 2]);
     p.tell.issues([4]);
-    await p.sees("Not connected any more, 1 suggestion.");
+    await p.sees("Not connected any more, 1 kept for later.");
     await p.evaluate(`location.hash = "#/i/%234"`);
     await p.sees("my-app is not connected any more");
     assert.doesNotMatch(await p.says(), /approve 4|SIA itself, #4/);

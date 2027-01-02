@@ -53,9 +53,11 @@ test("whether SIA saves versions of the person's folder, in a browser", { skip: 
 
   await it("where it is on it stands under what SIA is connected to, and the keyboard turns it off and on again there", async () => {
     const p = await begin({ saves: true }), focus = () => p.evaluate("document.activeElement.innerText");
-    await p.sees(`${ON} Change the Command… Stop Saving Versions Take It Off SIA…`);
+    await p.sees(`${ON} Open the Folder Change the Command… Stop Saving Versions Take It Off SIA…`);
+    assert.doesNotMatch(await p.says(), /Yours, 1 file changed/, "they are folded");
+    await p.click("details[data-key=worktreesmy-app] summary");
     await p.sees("Yours, 1 file changed.");
-    assert.doesNotMatch(await p.part("Worktrees"), /version/i);
+    assert.doesNotMatch(await p.evaluate(`document.querySelector("details[data-key=worktreesmy-app]").innerText`), /version/i);
     await p.evaluate(`document.querySelector("[data-do=saves]").focus()`);
     await p.key("Enter");
     await p.sees(OFF);
@@ -103,7 +105,7 @@ test("whether SIA saves versions of the person's folder, in a browser", { skip: 
     await p.sees("SIA saves versions of your folder of my-app");
     p.script({ items: [], stays: 1200, fail: { project: "Traceback\nOSError: Another program writes there now" } });
     await p.back();
-    assert.ok((await p.part("Connected to SIA")).includes(`${ON} Change the Command… Stop Saving Versions`));
+    assert.ok((await p.part("Connected to SIA")).includes(`${ON} Open the Folder Change the Command… Stop Saving Versions`));
     await at(p, "#/p/my-app");
     await p.click("[data-do=saves]");
     await p.away();

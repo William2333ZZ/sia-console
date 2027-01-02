@@ -132,7 +132,8 @@ const looks = (s, ui, c) => [`${which(c)}${waits("SIA looks at your project…",
 /** A field below what SIA says: what it asks for, or why what the person gave does not do. */
 const asked = (c, name, value, label, like, why) => `${c.at === "refuses" ? refused(c) : says(c)}${field(name, value, label, like, { why, refused: c.at === "refuses", told: Boolean(c.said.says) })}`;
 /** What such a command has to do. The first time SIA says it itself. */
-const CHECK_SAYS = "SIA runs it in a fresh copy of your project, so it also installs what the tests need. SIA merges nothing until it passes.";
+const TESTS_ARE = "Tests are small programs that check whether your project still works.";
+const CHECK_SAYS = `${TESTS_ARE} SIA runs this command in a fresh copy of your project, so it also installs what they need. SIA merges nothing until it passes.`;
 const size = (n) => (n < 1e3 ? many(n, "byte") : n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 /** Why SIA leaves something out of the first version: of one, and of more. */
 const OUT = { secret: ["may hold a password or a key", "may hold passwords or keys"], made: ["is made anew by a tool", "are made anew by tools"], large: ["is very large", "are very large"], link: ["is a link to something outside its folder", "are links to something outside their folders"] };
@@ -150,8 +151,8 @@ function first(s, c) {
   going ? button("Saving…", "connectCommit", { kind: "solid", data: "disabled" }) : button("Save First Version", "connectCommit", { kind: "solid" })];
 }
 const ASKS = {
-  check: (s, c) => [`${asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : `${c.said.found?.check === c.gave.check ? `SIA suggests this command, going by <code>${esc(c.said.found.where)}</code>. ` : ""}${CHECK_SAYS}`)}${s.projects.find((p) => p.id === c.of)?.check === NO_TESTS ? "" : `<div class="acts">${button("It Has No Tests Yet", "connectNoTests", { kind: "plain" })}</div>`}`, goOn("Continue", !c.gave.check.trim())],
-  tests: () => [`<div class="how"><p id="connecttests">Does your project have tests?</p><p class="note">Tests are small programs that check whether your project still works. SIA runs them on each change, and a change that does not pass stays out.</p></div>
+  check: (s, c) => [`${asked(c, "connectCheck", c.gave.check, "The command that runs its tests", "npm ci &amp;&amp; npm test", c.at === "asks" && c.said.says ? "" : `${c.said.found?.check === c.gave.check ? `SIA suggests this command, going by <code>${esc(c.said.found.where)}</code>. When you do not know what to write here, leave it as it is. ` : ""}${CHECK_SAYS}`)}${s.projects.find((p) => p.id === c.of)?.check === NO_TESTS ? "" : `<div class="acts">${button("It Has No Tests Yet", "connectNoTests", { kind: "plain" })}</div>`}`, goOn("Continue", !c.gave.check.trim())],
+  tests: () => [`<div class="how"><p id="connecttests">Does your project have tests?</p><p class="note">${TESTS_ARE} SIA runs them on each change, and a change that does not pass stays out.</p></div>
     <div class="choices" role="group" aria-labelledby="connecttests"><button type="button" class="choice no" data-do="connectNoTests"><b>It Has No Tests Yet</b><small>Or none that you know of. ${UNTESTED} You can give SIA a command later.</small></button>
     <button type="button" class="choice no" data-do="connectHasTests"><b>It Has Tests</b><small>You write the command that runs them, such as <code>npm test</code>.</small></button></div>`, ""],
   name: (s, c, none = !slug(c.target)) => [`${asked(c, "connectName", c.gave.name, `${none ? "A" : "Another"} name for this project`, none ? "my-app" : "my-app-2")}${whose(s, c)}`, goOn("Continue", !c.gave.name.trim())],

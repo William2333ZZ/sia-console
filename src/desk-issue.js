@@ -1,7 +1,7 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { findingsOf, noteOf, proposalOf, questionOf, requestOf, servesOf } from "./forms.js";
+import { findingsOf, noteOf, notesIn, proposalOf, questionOf, requestOf, servesOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS, orderOf } from "./work.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -45,7 +45,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, byHand: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
@@ -79,12 +79,13 @@ export function handedUpAs({ text, marked }) {
 /** Of an issue that SIA left to the person: whether it may start, and why SIA did not say so itself. The reason is an agent's when the keeper gave it. */
 const leftToYou = ({ by, why }) => ({ ...NO_NEED, ...MAY_START, kind: "question", starts: true, why: !why ? "SIA left it to you." : by === "keeper" ? `SIA left it to you. Its reason:\n│ ${why}` : `SIA left it to you. ${why}`, marked: true });
 
-/** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. */
-function askedByRun({ state, why }, run, tried) {
+/** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. `byHand`: in how many files of the person's folder SIA found
+ *  changes that were not its own before one of them began, or null. */
+function askedByRun({ state, why }, run, tried, byHand) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
   if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
-  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried, handsOn: Boolean(run?.handsOn) };
+  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried, handsOn: Boolean(run?.handsOn), byHand };
 }
 
 /**
@@ -179,9 +180,10 @@ function logOf({ issue, state, from, runs, need, line, reviews, copy }) {
   add(toMs(issue.opened), from.who, from.who === "sia" ? came.replace(/^SIA (.)/, (_, c) => c.toUpperCase()) : came, "state"); // the page names SIA before it
   for (const r of runs) {
     add(r.startMs, "sia", "Started.", "state");
-    for (const { station, start, end } of r.visits.filter((v) => v.end && isStep(v))) {
-      const name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
-      add(toMs(end), null, `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
+    for (const visit of r.visits.filter((v) => v.end && isStep(v))) {
+      const { station, start, end, why } = visit, name = line.steps.find((s) => s.id === station)?.name ?? stationLabel(station);
+      const back = visit === r.visits.at(-1) ? "" : " sent it back"; // after the last time there is no way back, and the Run ends there
+      add(toMs(end), null, why ? `${name}${back}: ${why}` : `${name}: ${formatSpan(toMs(end) - toMs(start))}.`, reviews.includes(station) ? "review" : "step");
     }
     if (OVER.includes(r.state)) add(r.endMs, "sia", lastWords(r, copyFor(r, copy)), "state");
     if (r.toMerge?.at) add(toMs(r.toMerge.at), null, r.toMerge.state === "merged" ? `Merged ${r.toMerge.name}.` : `Closed ${r.toMerge.name} without merging it.`, "state");
@@ -197,7 +199,7 @@ const STANDS_STILL = { answered: HAS_ANSWERS, paused: "It stopped, and SIA carri
  * One issue of src/issues.js as the page shows it. `item` is what waits in the inbox about it, or undefined, and `left` what the inbox says of an
  * issue that SIA left to the person. Of the whole: `runs` by id,
  * `lines` of linesOf(), `facts` the exporter's `desk`, `look` at the project's folders, `able` as desk() has it, with `resume`,
- * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, out } of desk(), or null.
+ * nameOf(order), an Order with its title, `off`: SIA takes no issues for the project now, and `copy`: { heard, left, stuck, out } of desk(), or null.
  */
 export function issueView({ project, issue, item, left, runs, lines, facts, look, able, nameOf, off, copy }) {
   const { stands } = issue;
@@ -212,7 +214,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const tried = tries !== null && earlier.length === tries - 1 ? earlier.map((r) => r.result) : null; // a page must not show some of them as all
   const isLeft = state === "needs" && !item && stands.why === "left";
   const asked = item ? toMs(facts?.asked?.[item.n]) : isLeft ? toMs(left.at) : null;
-  const need = state !== "needs" ? null : item ? askedBy(item) : isLeft ? leftToYou(left) : askedByRun(stands, run, tried);
+  const need = state !== "needs" ? null : item ? askedBy(item) : isLeft ? leftToYou(left) : askedByRun(stands, run, tried, mine.findLast((r) => r?.byHand)?.byHand ?? null);
   const partWay = partWayOf(stands, issue.run);
   // The try that did not work, while SIA tries once more by itself
   const failedOnce = (["queued", "working"].includes(state) && mine.find((r) => r?.id === issue.again)) || null;
@@ -225,6 +227,8 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, its = copyFor(run, copy), leftOut = its?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
+  // Somebody else can end their issue with the same words that SIA writes around a person's, so there they stay in the text
+  const asks = issue.body && (issue.approved || issue.run) && from.who !== "other" ? notesIn(issue.body) : { text: issue.body, notes: [] };
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
   return {
     key: issue.order ?? `run:${issue.run.id}`,
@@ -245,7 +249,8 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     waitsFor: item ? null : off && state === "queued" && stands.why !== "project" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
     unsure,
     from,
-    ask: issue.body,
+    ask: asks.text,
+    added: asks.notes,
     askWhole: issue.whole,
     doneWhen: null,
     serves: project === SIA_ITSELF ? servesOf(issue.body) : null,
@@ -262,6 +267,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     changedBy,
     // The records have the whole second in which a Run ended. What SIA said before that second was over says nothing of its change.
     inFolder: !its?.left || !changedBy || leftOut ? null : its.left.includes(changedBy) ? false : (run ? run.endMs + 1000 : 0) <= its.heard || null,
+    stuck: !leftOut && (its?.stuck.includes(changedBy) ?? false),
     leftOut,
     nothing,
     untested: Boolean(run?.untested),

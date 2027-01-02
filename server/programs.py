@@ -117,9 +117,15 @@ def run(args, *, env, seconds, most=8 * MB, **how):
     return Program(args, env=env, **how).read(seconds, most)
 
 
-def outlives(args, *, env):
-    """The exit code of a program that may end this server and go on. So it has a session of its own, and what it prints goes nowhere."""
-    return subprocess.Popen([_argument(a) for a in args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).wait()
+def outlives(args, *, env, seconds=None):
+    """The exit code of a program that may end this server and go on, or None while it still runs after so long. So it has a session of its own, and what
+    it prints goes nowhere."""
+    child = subprocess.Popen([_argument(a) for a in args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        return child.wait(seconds)
+    except subprocess.TimeoutExpired:
+        threading.Thread(target=child.wait, daemon=True).start()  # nothing is left of it once it ends
+        return None
 
 
 def why_not_started(e, name):

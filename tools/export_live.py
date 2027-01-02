@@ -308,6 +308,19 @@ def number_in(path: Path, name):
 ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merge|^This Run's changes are all in version \d+ already|改动已经都在第 ?\d+ ?版里|已经是这次的改动，没有要合并")
 # How the Kernel says that a project's check failed, now and in older records: the command, the exit code, then what the check printed
 CHECK_FAILED = re.compile(r"(?:The project's check|项目的检查) ?[(（]`(?:.*?`[)）] ?(?:failed with exit code|没通过，退出码) ?(-?\d+))?", re.S)
+CHECK_SAYS = re.compile(r"The project's check \(`.*?`\) (?:failed with exit code -?\d+\. Its last output: (.*)|(ran \d+ seconds .*))", re.S)
+# What stands after that when the change is not delivered: how often the station repaired it, and what becomes of the project, which the page says in a place of its own
+REPAIRED = re.compile(r" ?\(sent back to Implement (\d+) times, and not sent back again\)")
+NOT_IN = re.compile(r"\. So nothing was delivered; the project repo \S+ stays as it is\.\s*")
+# A line that a program draws between two parts of what it prints. The Kernel keeps the last lines of that, one behind the other
+DRAWN = re.compile(r"(?<!\S)([-=_*~#.─━═])\1{4,}(?!\S)\s*")
+# What sent finished work back although its review had passed it: the station that it was at, and why, in words of our own. SIA's own reason says more where
+# the event has one. It can quote a path, or what a program printed, so only the person's own page has it.
+MEANWHILE = "Another change went in meanwhile, in the same place."
+WENT_BACK = {"merge_conflict": ("land", MEANWHILE), "project_merge_conflict": ("land", MEANWHILE),
+             "overwrite_handed_back": ("land", "It would have taken back a part of another change that went in meanwhile."),
+             "merged_checks_failed": ("check", "A check did not pass once it was together with what went in meanwhile."), "project_check_handed_back": ("check", "A check of the project did not pass."),
+             "kernel_files_handed_back": ("land", "It changed files of SIA's Kernel."), "project_shape_handed_back": ("land", "It holds something that SIA does not deliver.")}
 SECRET_NAME = re.compile(r"passw|passphrase|pwd|token|secret|credential|api_?key|(?:^|[-_])(?:p|pw|pass|key|auth)(?:$|[-_])", re.I)
 SHORT_VALUE = 5  # a value up to this long may be any word or number
 
@@ -337,11 +350,21 @@ def check_secrets(commands):
     return found
 
 
-def tellers(cfg):
+def not_passed(check):
+    """What a person reads of it when the tests of their project did not pass: the sentence first, and what the tests printed in a paragraph of its own."""
+    if check[2]:
+        return f"The project's tests {check[2]}"
+    again, printed = REPAIRED.search(check[1]), DRAWN.sub("", REPAIRED.sub("", check[1])).strip()
+    after = "" if not again else f", also after SIA went back to it {'once' if again[1] == '1' else f'{again[1]} times'}"
+    return f"The project's tests did not pass with this change{after}.\n\nThey printed{f': {printed}' if printed and printed != '(no output)' else ' nothing.'}"
+
+
+def tellers(cfg, own=False):
     """(hide, reason): what to do with words that may quote a project's check command. A command may hold a secret, and live.json is shown to
     others too. hide(text) takes out the arguments that may be one, and nothing else; it is for what agents and people wrote, never for
     an Order's title. reason(event) is the Kernel's reason; that a check failed is said in words of our own, without the
-    command and what it printed. `sia status <Run>` prints that one's whole reason."""
+    command and what it printed. `sia status <Run>` prints that one's whole reason. On the person's own page (`own`) it has what the check
+    printed, because somebody who uses only the page has no other way to it."""
     commands = [[a for a in ([c] if isinstance(c, str) else c if isinstance(c, list) else []) if isinstance(a, str)]
                 for p in (cfg.get("projects") or {}).values() if isinstance(p, dict) for c in [p.get("check")]]
     secrets = exact(check_secrets(commands))
@@ -351,11 +374,14 @@ def tellers(cfg):
         return secrets.sub("…", str(text or ""))
 
     def reason(e):
-        text = str(e.get("reason") or "")
+        text, *more = NOT_IN.split(str(e.get("reason") or ""), maxsplit=1) if own else [str(e.get("reason") or "")]
+        if own and (m := CHECK_SAYS.match(text)):
+            return hide("\n\n".join(filter(None, [not_passed(m), *more])))
+        text = ". ".join([text, *more]).rstrip() if any(more) else f"{text}." if more else text
         in_a_terminal = f"In a terminal, sia status {e.get('attempt') or '--all'} shows"
         if m := CHECK_FAILED.match(text):
             return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. {in_a_terminal} what it printed."
-        if e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
+        if not own and e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
             return f"The reason quotes the project's check command. {in_a_terminal} it."
         return hide(text)
     return hide, reason
@@ -560,10 +586,10 @@ def run_stations(run_segs):
     out = []
     for s in sorted(run_segs, key=lambda x: x["start"]):
         p = out[-1] if out else None
-        if p and p["station"] == s["station"] and p["end"] == s["start"]:
+        if p and p["station"] == s["station"] and p["end"] == s["start"] and "why" not in p:
             p["end"] = s["end"]
             continue
-        out.append({"station": s["station"], "start": s["start"], "end": s["end"]})
+        out.append({"station": s["station"], "start": s["start"], "end": s["end"], **({"why": s["why"]} if s.get("why") else {})})
     return out
 
 
@@ -774,9 +800,20 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
             "notes": {a: hide(n) for a, n in notes.items() if n},
             "sent_back": {a: whys for a, whys in back.items() if any(whys)},
             "handed_on": [a for a, (_, on) in reviews.items() if on and runs[a]["state"] == "failed"],
+            "by_hand": by_hand(ev, runs),
             "untested": [a for a, r in runs.items() if (a in last or not r["ended"]) and had_no_tests(home, a)],
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
+
+
+def by_hand(ev, runs):
+    """{Run: in how many files of the person's folder SIA found changes that were not its own}. SIA looks before a Run begins and again
+    before its change goes in, and a file can be among both. So the larger number counts."""
+    found = {}
+    for e in ev:
+        if e["event"] == "project_saved" and e.get("attempt") in runs and isinstance(e.get("files"), int):
+            found[e["attempt"]] = max(e["files"], found.get(e["attempt"], 0))
+    return found
 
 
 def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk=False):
@@ -799,7 +836,7 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
     if sia_repo:
         cfg["_sia_repo"] = sia_repo
     slots = seat_programs(cfg, warnings)
-    hide, reason = tellers(cfg)
+    hide, reason = tellers(cfg, desk)
     projects = sorted(k for k in (cfg.get("projects") or {}).keys() if k != "sia")  # sia is SIA itself, not a project
     now = now or datetime.now().astimezone()
     start = now - timedelta(minutes=window_min)
@@ -904,7 +941,11 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
         elif k == "candidate_checks_passed":
             if a in open_seg:
                 open_seg[a]["done"] = True
-        elif k in ("merge_conflict", "overwrite_handed_back"):
+        elif k in WENT_BACK:
+            station, why = WENT_BACK[k]
+            said = desk and short(reason(e), 400)
+            begin(a, station, t)
+            open_seg[a].update(done=True, why=why if not said else f"It {said}" if k == "project_shape_handed_back" else said)  # that one begins with its verb
             run(a)["self_check"] = False
         elif k in ("landing_queued", "landing_turn"):
             begin(a, "land", t)

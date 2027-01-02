@@ -16,7 +16,8 @@ test("a cookie is found by its whole name, and what is no choice counts as none"
 test("the page tells of what waits where the person chose it and the browser lets it, and says when the browser does not", () => {
   const on = "a=1; sia-tell=on";
   assert.deepEqual(["granted", "default", "denied", undefined].map((lets) => tellIn(on, lets)), ["on", "off", "barred", null]);
-  assert.deepEqual(["granted", "default", "denied", undefined].map((lets) => tellIn("", lets)), ["off", "off", "barred", null]);
+  assert.deepEqual(["granted", "default", "denied", undefined].map((lets) => tellIn("", lets)), ["open", "open", "barred", null], "nobody said yet whether they want it");
+  assert.deepEqual(["granted", "default", "denied", undefined].map((lets) => tellIn("sia-tell=off", lets)), ["off", "off", "barred", null]);
 });
 
 test("what was not sent comes back in the same tab, and a tab that keeps nothing or something else has none", () => {

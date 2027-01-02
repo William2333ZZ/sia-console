@@ -14,7 +14,7 @@ export const project = (id, more = {}) => ({
 });
 /** What SIA found when it tried the tests of a project. */
 export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false, passed, says, notes: [], at: min(12), ...more } });
-export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
+export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, added: [], state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
 /** A project that is a folder of the person's, with these finished issues that are not in it yet. `branch`: the one that they come into where that folder is on another one. */
 export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), along: [], stuck: [], branch: null, command: "sia project bring my-app", ...more } });
@@ -26,7 +26,7 @@ export const builtOn = (n, ...ns) => ({ ...stuck(n, "a.js"), buildsOn: ns.map((x
 /** The text of a question as SIA gives it to a program: its own lines, and the agent's words with a border (its kernel/inbox.py). */
 export const asSiaAsks = (words, run = "Run 5", about = "#5") => [`Answer this question about ${about}? “${words.split("\n")[0]}”`, `Why you are asked: ${run} cannot go on without your answer.`, `If you answer: ${run} goes on with your words.`,
   `Until you answer: ${run} waits. Waiting uses no time and no plan usage.`, "", "The whole question. The text with a border was written by AI, not by the Kernel.", ...words.split("\n").map((l) => `│ ${l}`)].join("\n");
-const need = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const need = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, byHand: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 /** What waits, one of each kind. */
 export const question = (n, more = {}, i = {}) => issue(n, "needs", { begun: min(30), can: ["answer", "drop"], ...i, need: { ...need, kind: "question", text: "Which format?", options: ["Text", "JSON"], why: "Both are easy.", whole: "Which format?\n\nBoth are easy.\n\nChoices:\n- Text\n- JSON", item: { n, digest: `i${n}`, takes: ["answer"] }, ...more } });
 export const mayStart = (n, i = {}) => question(n, { starts: true, text: "May SIA start this?", options: ["Start it", "Do not start it"], why: "Why you are asked: SIA proposed it.", whole: "Why you are asked: SIA proposed it.", item: { n, digest: `i${n}`, takes: ["accept", "reject"] } }, { begun: null, ...i });
@@ -81,11 +81,13 @@ const FULL = {
 /** As the store gives it: with the person's moves on top, and when it was read. */
 export const stateOf = (more = {}, { moves = [], asOf = NOW } = {}) => ({ ...after({ ...FULL, ...more }, moves), asOf });
 export const empty = (more = {}) => stateOf({ ...EMPTY, ...more });
+/** A home with these projects, and it is known that nobody asked for anything yet. */
+export const fresh = (projects = [project("my-app", { closedSince: null })], more = {}) => empty({ projects, ...more });
 /** Before anything was read: what is empty in it is not known. */
 export const unread = (more = {}) => stateOf({ ...EMPTY, now: 0, work: null, workWhole: null, settings: { running: null, atOnce: null, programs: null, paused: null, stopped: null, loggedOut: false, held: null, lastVisit: null, plan: null }, home: null, meters: null, ...more }, { asOf: null });
 
 /** What this window knows. */
 export const uiOf = (hash = "#/", more = {}) => ({
   route: { view: hash.split("/")[1] ?? "", a: hash.split("/").slice(2).join("/") }, room: "mac", high: 120, across: 120, at: null, side: true, theme: "system", lock: null, first: false, open: new Set(), seen: new Set(), changes: new Map(), drafts: {}, here: null, behind: null, dialog: null, pop: null, wrong: null,
-  find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "" }, stopping: false, connect: null, brought: null, saves: null, goals: {}, goalOf: "my-app", giving: new Set(), takeOff: { name: "my-app", going: false, said: "" }, repositories: null, notice: null, undo: null, redo: null, ...more,
+  find: { text: "", pick: null }, asides: [], ask: { id: "a", text: "", project: "" }, stopping: false, connect: null, brought: null, saves: null, opened: null, goals: {}, goalOf: "my-app", giving: new Set(), takeOff: { name: "my-app", going: false, said: "" }, repositories: null, notice: null, undo: null, redo: null, ...more,
 });

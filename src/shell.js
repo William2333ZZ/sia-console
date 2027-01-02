@@ -62,11 +62,19 @@ function notRunning(s, { start }) {
   if (!runsIt(s)) return [says];
   return [start && !now ? inline(start) : why ? says : `${says} Once started, it works in the background, and is back when you log in after a restart, until you stop it.`, button(now ? "Starting…" : "Start SIA", "start", { data: now ? "disabled" : "" })];
 }
+// SIA's own sentence for a pause after failures (kernel/gates.py). It names each of these Runs by a number, which says nothing to a person.
+const IN_A_ROW = /^the last (\d+) Runs with (.+?)(?: \(Runs [\d, ]+\))? all failed( or stopped without their model service)?\.?$/i;
+/** Why SIA gives out no new work after failures, and what opens it again. `part`: whether other work goes on, so that the name of the program matters. */
+function inARow(why, part = false) {
+  const [all, n, program, lost] = IN_A_ROW.exec(why ?? "") ?? [];
+  if (!all) return why ? inline(sentence(why)) : "Its last tries all failed.";
+  return `${part ? "The" : "Its"} last ${Number(n) === 1 ? "try" : `${n} tries`}${part ? ` with ${esc(program)}` : ""} did not work${lost ? " or lost their connection to the model. It goes on by itself once one of them works" : ""}.${part || lost ? "" : " See why before you start it again."}`;
+}
 /** The programs that get no new work until the person does something: one whose login does not work, and one of several whose work failed again and again.
  *  SIA says why in its own words, which name the program. */
 function heldBack(s, goOn) {
   return (s.settings.held ?? []).map((h, k) => h.kind === "login" ? one(`login${k}`, "failed", `<b>${inline(sentence(h.why))}</b> Type this in a terminal. Once the login works, what waits for it goes on by itself.${typed(sia(s, h.settledBy))}`)
-    : h.kind === "failures" && !s.settings.paused ? one(`part${k}`, "queued", `<b>SIA paused a part of its work.</b> ${inline(sentence(h.why))} The rest goes on.`, goOn) : "").join("");
+    : h.kind === "failures" && !s.settings.paused ? one(`part${k}`, "queued", `<b>SIA paused a part of its work.</b> ${inARow(h.why, true)} The rest goes on.`, goOn) : "").join("");
 }
 const MOST = 2;
 /** The person's folder of a project is not there any more. */
@@ -87,7 +95,7 @@ export function banners(s, ui) {
     stopped ? one("stopped", "queued", `<b>${inline(sentence(stopped.why))}</b> Everything waits where it is and goes on by itself at ${esc(stopped.until)}. You can still decide, ask and sort.`) : "",
     ...trouble.slice(0, trouble.length > MOST + 1 && !ui.open.has("trouble") ? MOST : undefined),
     trouble.length > MOST + 1 && !ui.open.has("trouble") ? `<p class="rest" data-key="trouble">${button(`Show ${many(trouble.length - MOST, "More Thing")} That Could Not Be Read`, "open", { kind: "plain", data: `data-open="trouble"` })}</p>` : "",
-    paused && !stopped ? one("paused", "queued", paused.by === "sia" ? `<b>SIA paused itself.</b> ${paused.why ? inline(sentence(paused.why)) : "Its last tries all failed."} ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
+    paused && !stopped ? one("paused", "queued", paused.by === "sia" ? `<b>SIA paused itself.</b> ${inARow(paused.why)} ${still}` : `<b>You paused SIA${paused.since ? ` ${when(s, paused.since)}` : ""}.</b> ${paused.why ? `“${inline(paused.why)}” ` : ""}${still}`, goOn) : "",
   ].join("");
 }
 

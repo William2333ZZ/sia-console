@@ -15,7 +15,7 @@ export const mayAny = (s, move) => s.projects.some((p) => may(p, move));
 
 const move = (act, label, key, more = {}) => ({ act, label, key, ...more });
 const drop = move("drop", "Drop", "x", { tip: "Close it without doing it" });
-const later = (label = "Keep for Later") => move("hold", label, "l", { tip: "Put it among the suggestions" });
+const later = (label = "Keep for Later") => move("hold", label, "l", { tip: "Keep it, and start nothing yet" });
 
 /**
  * What following SIA's advice on it does: [the move, its words]. The reason of a no is SIA's own, and says so. null: SIA advises nothing, or this is
@@ -56,7 +56,7 @@ const MOVES = {
   suggested: (i) => ({ main: orFollow(i, "yes", i.partWay !== null ? move("accept", "Go On", "a", { tip: "Go on from where it stopped" }) : move("accept", "Do It", "a", { tip: "Put it in line" })), side: [orFollow(i, "no", move("dismiss", "Dismiss", "d", { tip: "SIA does not suggest it again" }))] }),
   // What is not in the person's folder is not taken back there. Its page leaves it out, or brings it in. Nor is there anything to take back where nothing was changed.
   done: (i) => ({ side: i.leftOut || i.inFolder === false || i.nothing ? [] : [move("takeBack", "Take Back…", "t", { tip: "Ask SIA to undo this change in the project" })] }),
-  dropped: () => ({ main: move("restore", "Bring Back", "b", { tip: "Put it among the suggestions" }) }),
+  dropped: () => ({ main: move("restore", "Bring Back", "b", { tip: "Take it back, and start nothing yet" }) }),
 };
 
 // A move that only opens a field is named here by what it leads to. To take a change back is something that one asks for.

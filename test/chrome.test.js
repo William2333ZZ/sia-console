@@ -1,10 +1,10 @@
 // The tool that gives the tests their browser. A Chrome that hangs must not become a test that hangs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CHROME, silently } from "./chrome.js";
+import { CHROME, end, silently } from "./chrome.js";
 import { PYTHON } from "./python.js";
 import { tempDir } from "./start.js";
 
@@ -21,6 +21,8 @@ test("a Chrome that hangs at its start is ended with its child, and the next one
   assert.throws(() => process.kill(child, 0), { code: "ESRCH" });
 });
 
+const isOver = (pid) => { try { return /[EXZ]/.test(execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })); } catch { return true; } };
+
 test("a Chrome that stops at work ends the wait for it with an error, and is ended all the same", { skip: !CHROME && "there is no Chrome here" }, async () => {
   const program = join(tempDir("sia-chrome-stops-"), "chrome");
   await writeFile(program, `#!/bin/sh\necho $$ > "$0.pid"\nexec "${CHROME}" "$@"\n`);
@@ -33,7 +35,16 @@ test("a Chrome that stops at work ends the wait for it with an error, and is end
   process.kill(pid, "SIGSTOP");
   await assert.rejects(page.evaluate("1 + 1"), /^Error: Chrome gave no answer to Runtime\.evaluate within 2 seconds\.$/);
   await browser.close();
-  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  assert.ok(isOver(pid), "it is gone, or at its end and only the system has not let it go yet");
+});
+
+test("a Chrome that the system does not let go holds no test up, and one that ends by itself is not ended by force", async () => {
+  const said = [], run = (pid) => ({ pid, kill: () => said.push("asked"), unref: () => said.push("left") }), forced = spawn("sleep", ["600"]), over = new Promise((ok) => forced.once("exit", ok));
+  assert.equal(await end(run(forced.pid), new Promise(() => {}), 20, 20), false);
+  assert.deepEqual(said.splice(0), ["asked", "left"]);
+  await over; // it was ended by force all the same
+  assert.equal(await end(run(process.pid), Promise.resolve(), 20, 20), true);
+  assert.deepEqual(said, ["asked"]);
 });
 
 test("macOS does not hear of it when the tests' Chrome crashes, so it shows no window", { skip: process.platform !== "darwin" && "that window is one of macOS" }, () => {

@@ -75,6 +75,15 @@ test("each issue is in one state of the page, whatever SIA calls it", () => {
   assert.deepEqual(s.issues.filter((i) => i.can.length).map((i) => [i.key, ...i.can]).sort(), [["#1", "accept"], ["#2", "accept"], ["#6", "retry"]], "a SIA without the moves on an Order takes a yes, and sorts and stops nothing from a page");
 });
 
+test("what was added with a yes stands apart from the text of an issue that had one, and the same words in any other are its text", () => {
+  const text = "Mint tea.", body = `${text}\n\n## Note from the approval\n\nSmall.\n\n(The decision maker wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
+  const s = stateOf({ issues: [1, 2, 3, 4].map((n) => issue(n, { body })), approvals: approve(2), live: liveOf({ runs: [run(3, "#3", "failed"), run(4, "#4", "running", ["implement 11:00"])] }) });
+  const added = [{ by: "you", says: "Small." }];
+  assert.deepEqual([1, 2, 3, 4].map((n) => pick(by(s, `#${n}`), "state", "ask", "added")), [{ state: "suggested", ask: body, added: [] }, { state: "queued", ask: text, added }, { state: "needs", ask: text, added }, { state: "working", ask: text, added }]);
+  const guests = stateOf({ queue: { repo: "me/orders", trusted: ["me", "friend"] }, issues: [issue(2, { body }), issue(3, { body })], authors: { 2: "friend", 3: "me" }, approvals: approve(2, 3) });
+  assert.deepEqual(["#2", "#3"].map((key) => pick(by(guests, key), "ask", "added")), [{ ask: body, added: [] }, { ask: text, added }], "a guest's issue has the words of the guest");
+});
+
 test("one at work: its station, since when, and what it changed so far", () => {
   const live = liveOf({ runs: [run(5, "#5", "running", ["implement 11:00 11:20", "review 11:20 11:25", "implement 11:25"])] });
   const look = { runs: [{ run: "a-0005", folder: "/w/a-0005", files: { count: 3, whole: true, list: [["M", "a.js"], ["A", "b.js"], ["D", "c.js"]] }, problem: null }], own: null };
@@ -131,7 +140,7 @@ test("a question about an issue: the question, why, the choices and what a click
   const one = by(s, "#5");
   assert.deepEqual(pick(one, "state", "since", "can", "step", "doing"), { state: "needs", since: ms("11:21"), can: ["answer"], step: 0, doing: null });
   assert.deepEqual(one.need, {
-    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], tried: null, handsOn: false, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
+    kind: "question", text: "Which day starts a week?", options: ["Monday", "Sunday"], tried: null, handsOn: false, byHand: null, suggest: null, change: null, parts: [], marked: false, pull: null, own: ["Until you answer: Run 5 waits."],
     whole: "Which day starts a week?\n\nSaved lists keep theirs.\n\nChoices:\n- Monday\n- Sunday",
     why: "Saved lists keep theirs.\n\nSIA would say: Monday. Most lists do.",
     starts: false, item: { n: 14, digest: "d14", takes: ["answer"] },
@@ -193,6 +202,7 @@ test("what waits and belongs to no issue stands alone, with a name of its own", 
     { key: "item:18", label: "#77", n: 77, project: "sia", title: "Item 18", state: "needs", since: null, can: ["answer"], unsure: "Which project this belongs to is not known." },
     { key: `matter:3:${at("9:00")}`, label: "", n: null, project: "sia", title: "Please look at this.", state: "needs", since: ms("9:00"), can: [], unsure: null },
   ]);
+  assert.deepEqual(s.issues.map((i) => i.added), [[], [], [], []], "nobody added anything to them");
   assert.deepEqual([s.issues[0].need.why, s.issues[3].need.why, s.issues[3].need.whole], ["Why: both are open.", "The list is old.", "Please look at this.\nThe list is old."]);
   assert.deepEqual(s.projects.map((p) => p.id), ["my-app", "sia"]);
 });
@@ -281,6 +291,7 @@ test("did not work: what the Run said last, what the ones before it said, and th
   assert.deepEqual([failed().since, failed().can, failed().tries], [ms("9:10"), ["retry"], 2], "SIA starts it again only after a new yes");
   assert.equal(failed({ desk: { whose: { "a-0003": "#5", "a-0004": "#5", "a-0005": "#5" } } }).need.tried, null, "an older one is not in the data: some of them are not all");
   assert.deepEqual([["a-0005"], ["a-0004"], []].map((ids) => failed({ desk: { handed_on: ids } }).need.handsOn), [true, false, false], "a new try begins with the change of the last one");
+  assert.deepEqual([{ "a-0004": 2 }, { "a-0004": 2, "a-0005": 1 }, { "a-0009": 3 }, undefined].map((files) => failed({ desk: { by_hand: files } }).need.byHand), [2, 1, null, null], "what somebody changed by hand before any of its tries, the newest time");
 
   const stopped = (more) => by(stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [run(5, "#5", "stopped", ["implement 9:00 9:10"], { result: "You stopped SIA." })], ...more }) }), "#5");
   assert.deepEqual([stopped().need.text, stopped().partWay, stopped().need.tried, stopped().can], ["You stopped SIA.", 5, [], ["retry"]]);
@@ -426,15 +437,17 @@ test("the tests of a project that did not pass yet, for every page alike, and wh
   assert.deepEqual([none.tests, none.check], [null, "true"], "an older SIA says that this passed, and it is no test");
   assert.deepEqual(pick(of()[0], "target", "check"), { target: "/me/my-app", check: "npm test" });
   assert.deepEqual(of({ able: { connect: true } }).map((p) => p.can), [["connect"], []]);
+  assert.deepEqual(of({ able: { open: true } }).map((p) => p.can), [["open"], []], "its folder can be shown also where SIA's own program is not there, and SIA's own is not theirs");
 });
 
 test("the person's folder is gone: the project says so, until SIA works on another one", () => {
   const own = { folder: "/me/my-app", problem: "This folder is no longer there.", gone: true, more: 0, trees: [] };
-  const of = (folder, look = own) => { const s = stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }); return [s.projects[0].folderGone, s.trouble]; };
+  const of = (folder, look = own) => { const s = stateOf({ home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }); return [s.projects[0].folderGone, s.trouble]; }, opens = (folder, look) => stateOf({ able: { open: true }, home: { local: true, about: { "my-app": { goal: null, branch: "main", repo: "local/my-app", folder } } }, trees: { "my-app": { answer: { runs: [], own: look }, error: null, at: NOW } } }).projects[0].can;
   assert.deepEqual(of("/me/my-app"), [true, [{ what: "folders", project: "my-app", text: "my-app: This folder is no longer there.", since: null }]]);
   assert.deepEqual(of("/me/moved"), [null, []], "the look is older than the choice");
   assert.deepEqual(stateOf({ trees: { sia: { answer: { runs: [], own: { ...own, folder: "/me/sia" } }, error: null, at: NOW } } }).trouble.map((t) => t.text), ["SIA itself: This folder is no longer there."]);
   assert.deepEqual([of("/me/my-app", { ...own, problem: null, gone: false }), of(null, null), stateOf().projects[0].folderGone], [[false, []], [null, []], null]);
+  assert.deepEqual([opens("/me/my-app", own), opens("/me/moved", own), opens("/me/my-app", { ...own, gone: false }), opens(null, null)], [[], ["open"], ["open"], []], "and it is not offered to be opened");
 });
 
 /** A home that keeps its own issues, with my-app connected from the folder /me/my-app. `bring`: what SIA says is not in that folder yet. */
@@ -451,7 +464,7 @@ test("finished work that is only in SIA's copy: what it is, what does not fit th
   assert.deepEqual(at([entry({ runs: ["a-0001", "a-0099", "a-0002"] })]).projects[0].bring.changes, [{ key: "#1", title: "T1" }, { key: null, title: null }, { key: "#2", title: "T2" }], "one that the page does not have is counted");
   const stuck = [{ run: "a-0001", files: ["src/list.js"], buildsOn: ["a-0002", "a-0098"], command: "sia project leave-out my-app 1" }, { run: "a-0099", files: [], buildsOn: [], command: "sia project leave-out my-app 9" }], apart = at([entry({ stuck })]);
   assert.deepEqual(apart.projects[0].bring.stuck, [{ key: "#1", title: "T1", ...stuck[0], buildsOn: [{ key: "#2", title: "T2" }, { key: null, title: null }] }, { key: null, title: null, ...stuck[1] }]);
-  assert.deepEqual(["#1", "#2"].map((key) => by(apart, key).inFolder), [false, false], "it is not in the folder either");
+  assert.deepEqual(["#1", "#2"].map((key) => [by(apart, key).inFolder, by(apart, key).stuck]), [[false, true], [false, false]], "it is not in the folder either");
   const same = at([entry({ along: ["a-0001"] })]);
   assert.deepEqual([same.projects[0].bring.changes, same.projects[0].bring.along, by(same, "#1").inFolder], [[{ key: "#2", title: "T2" }], [{ key: "#1", title: "T1" }], false], "nor is one that another one of them makes too");
   const left = at([entry({ runs: [], leftOut: ["a-0002"] })]);
@@ -614,6 +627,20 @@ test("the way of an issue: why Review sent it back stands at that visit, and now
   assert.deepEqual(whys("failed", ["Two dates are refused.", "One date is."]), [null, "Two dates are refused.", null, null, null, null, "One date is."]);
   assert.deepEqual(whys("failed", ["Two dates are refused."])[1], "Two dates are refused.", "the last review broke off and said nothing");
   for (const said of [["One.", "Two."], [], undefined, "One."]) assert.deepEqual(whys("succeeded", said).filter(Boolean), [], JSON.stringify(said));
+});
+
+test("the way of an issue: what sent finished work back is said where it was then, and is no word of the review", () => {
+  const meanwhile = "Another change went in meanwhile, in the same place.", visits = ["implement 9:00 9:10", "review 9:10 9:20", "implement 9:20 9:25", "review 9:25 9:30", "land 9:30 9:30", "implement 9:30 9:40", "review 9:40 9:45", "land 9:45 9:46"];
+  const mine = run(5, "#5", "succeeded", visits);
+  mine.stations[4].why = meanwhile;
+  const s = stateOf({ issues: [closed(5)], live: liveOf({ runs: [mine], desk: { sent_back: { "a-0005": ["Two dates are refused."] } } }) });
+  assert.deepEqual(told(s).filter((w) => !w.endsWith(" on")), ["Review 9:10 9:20 back", "Deliver 9:30 9:30 back"], "the second review passed it");
+  assert.deepEqual(s.work.map((w) => w.why).filter(Boolean), ["Two dates are refused.", meanwhile]);
+  assert.ok(s.issues[0].log.some((l) => l.text === `Deliver sent it back: ${meanwhile}`), JSON.stringify(s.issues[0].log.map((l) => l.text)));
+  const last = run(5, "#5", "failed", visits.slice(0, 5));
+  last.stations[4].why = meanwhile;
+  const ended = stateOf({ issues: [issue(5)], approvals: approve(5), live: liveOf({ runs: [last] }) }).issues[0].log.map((l) => l.text);
+  assert.ok(ended.includes(`Deliver: ${meanwhile}`) && !ended.some((x) => x.includes("sent it back")), `after the last time there is no way back: ${ended}`);
 });
 
 test("the way of an issue: a station that sent it back, and only that one", () => {

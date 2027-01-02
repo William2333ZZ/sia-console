@@ -24,6 +24,7 @@ from server.home import read_home, setup_needed
 from server.inbox import OldSia, click_problem, read_inbox
 from server.issues import Issues, order_name
 from server.meters import Meters
+from server.opener import Opener
 from server.orders import Orders
 from server.programs import Held, child_env, has_program
 from server.records import Records
@@ -48,7 +49,7 @@ LOAD_AGAIN = "SIA's page was updated. Load it again to go on; what you wrote sta
 
 PAGE_FILE = re.compile(r"/src/(?:styles/)?[a-z0-9-]+\.(?:js|css)")
 COMMAND = re.compile(r"/api/(?:waiting/(answer|accept|reject|stop|start|resume|order)|order/(approve|drop|hold|back|first)|(pause))")
-CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|commit|try|goal|bring|saves|remove))?")
+CONNECT = re.compile(r"/api/(connect)(?:/(folder|repositories|look|commit|try|goal|bring|saves|remove|open))?")
 WRITTEN = re.compile(r"/api/write/([A-Za-z0-9-]{1,80})")
 JSON_TYPE = re.compile(r"application/json\b")
 
@@ -129,6 +130,7 @@ class App:
         self._desk = Desk(records=self._records, issues=self._issues, orders=self._orders, folders=self._folders, doing=doing, meters=self._meters)
         self._changes = Changes()
         self._chooser = Chooser(self._env, self._held, screen=env, platform=platform)
+        self._opener = Opener(self._env, screen=env, platform=platform)
         self._connector = Connector(env.get("HOME") or os.path.expanduser("~"), self._held, doing.anew, seconds=seconds, hold=hold)
         self._writer = Writer(self._held, seconds=seconds, clock=clock)
         self._in_turn = Line()  # a page that closes sends all its moves at once
@@ -248,7 +250,7 @@ class App:
         known = self._known()
         if asked.get("back") is True:
             self._desk.back(known)
-        parts = self._desk.parts(known, chooser=self._chooser.can(), trying=self._connector.trying(), unseen=asked.get("unseen") is True)
+        parts = self._desk.parts(known, chooser=self._chooser.can(), opens=self._opener.can(), trying=self._connector.trying(), unseen=asked.get("unseen") is True)
         return say(200, {
             "now": round(time.time() * 1000), "page": self._page, "parts": told(parts, have),
             **({"became": self._ends.of(moves)} if isinstance(moves, list) else {}), **({"endsUnused": True} if self.unused else {}),
@@ -351,6 +353,8 @@ class App:
     def _connect(self, what, body, gone):
         if what == "folder":
             said = self._chooser.choose(gone)
+        elif what == "open":
+            said = self._opener.open(self._known(), body)
         elif what == "repositories":
             said = self._repositories()
         elif what == "try":

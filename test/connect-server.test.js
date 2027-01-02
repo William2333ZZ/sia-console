@@ -1,11 +1,11 @@
-// What the server does when a person connects a project on the page. `sia`, `gh` and the window for choosing a folder are stand-ins.
+// What the server does when a person connects a project on the page. `sia`, `gh`, the window for choosing a folder and the one that shows a folder are stand-ins.
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
 import { request, stateOn } from "./request.js";
-import { chooser, put, start, tempDir } from "./start.js";
+import { chooser, opener, put, start, tempDir } from "./start.js";
 
 const BIN = tempDir("sia-fakes-");
 for (const name of ["gh", "sia"]) {
@@ -25,6 +25,7 @@ beforeEach(() => {
   sia({});
   gh({});
   chooser.fresh();
+  opener.fresh();
 });
 
 const closing = [];
@@ -584,4 +585,20 @@ test("who is not signed in to GitHub gets the line that signs in, and any other 
   assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read, because this computer is not signed in to GitHub.", command: "gh auth login" });
   gh({ mineError: "HTTP 502: Bad gateway" });
   assert.deepEqual(await s.post("repositories"), { status: 502, error: "Your repositories could not be read: HTTP 502: Bad gateway. You can still write owner/name." });
+});
+
+test("a click shows the person's folder: the one that the home has for the project, and no other that a request names", async () => {
+  const folder = join(tempDir(), "My App"), s = await boot({ config: { github: { kind: "local" }, projects: { "my-app": { repo: "local/my-app", check: ["make"], folder } } } }), NONE = "SIA has no project of this name.";
+  const opens = async () => (await s.desk()).projects.filter((p) => p.can.includes("open")).map((p) => p.id);
+  assert.deepEqual(await opens(), ["my-app"]);
+  assert.deepEqual(await s.post("open", { name: "my-app" }), { status: 409, error: `There is no folder at ${folder} any more.` });
+  mkdirSync(folder);
+  for (const body of [{}, { name: "other" }, { name: folder }, { name: ["my-app"] }, { folder }]) assert.deepEqual(await s.post("open", body), { status: 409, error: NONE }, JSON.stringify(body));
+  assert.deepEqual(opener.calls(), []);
+  assert.deepEqual(await s.post("open", { name: "my-app", folder: "/etc", path: "/etc" }), { status: 200 });
+  opener.does({ fails: "no window server" });
+  assert.deepEqual(await s.post("open", { name: "my-app" }), { status: 502, error: `Your folder did not open. It is at ${folder}.` });
+  assert.deepEqual(await opens(), ["my-app"], "the next click tries again");
+  assert.deepEqual(opener.calls().map((c) => [c.name, c.argv]), Array(2).fill(["open", ["-a", "Finder", folder]]));
+  assert.deepEqual(asked(), [], "and SIA is asked for nothing");
 });

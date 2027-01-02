@@ -8,10 +8,10 @@ import { COMMANDS, STARTS, canFollow } from "../src/buttons.js";
 import { FROM_SIA, askedBy } from "../src/desk-issue.js";
 import { SIA_ITSELF } from "../src/projects.js";
 import { icon, inline, md, plain, FIND_APP } from "../src/parts.js";
-import { FIRST_TESTS, nextStep, sawOf } from "../src/work.js";
+import { FIRST_TESTS, after, nextStep, sawOf } from "../src/work.js";
 import { wishOf } from "../src/writer.js";
 import { answered, begin, given, heard, isOpen, known, next, rewrite, takes, unheard, written } from "../src/connect.js";
-import { NOW, min, asSiaAsks, stateOf, empty, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
+import { NOW, min, asSiaAsks, stateOf, empty, fresh, unread, uiOf, line, STEPS, wayOf, works, news, step, project, tests, toBring, stuck, builtOn, issue, question, mayStart, left, review, failed, advice, working, queued, suggested, done, dropped, meters } from "./page-state.js";
 
 const DOES = new Set(readFileSync(new URL("../src/main.js", import.meta.url), "utf8").split("const DO = {")[1].split("\n};")[0].match(/(?<=^|[ ,{])\w+(?=: )/gm));
 const words = (html) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, " ").replace(/ ([.,?!…])/g, "$1").trim();
@@ -57,7 +57,7 @@ const button = (html, label) => [...html.matchAll(/<(?:button|a)\b[^>]*>(.*?)<\/
 const VIEWS = ["#/", "#/projects", "#/p/my-app", "#/p/other", "#/next", "#/lines", "#/line/default", "#/line/own", "#/line/none", ...Array.from({ length: 11 }, (_, k) => `#/i/#${k + 1}`)];
 
 test("every view draws in every state, on every width", () => {
-  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), toBring: stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: true })], projects: [project("my-app", toBring([1, 10])), project("other", toBring([2], { changes: [{ key: null, title: null }], stuck: [stuck(2, "a.js"), { ...stuck(3), key: null, title: null }] }))] }), unknownFolder: stateOf({ projects: [project("my-app", toBring([], { changes: null })), project("other")] }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
+  const all = { full: stateOf(), closed: shut(PUBLIC), silent: shut(SILENT), fresh: fresh(), atWork: stateOf({ here: { "#5": news({ todo: PLAN }) } }), toBring: stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: true })], projects: [project("my-app", toBring([1, 10])), project("other", toBring([2], { changes: [{ key: null, title: null }], stuck: [stuck(2, "a.js"), { ...stuck(3), key: null, title: null }] }))] }), unknownFolder: stateOf({ projects: [project("my-app", toBring([], { changes: null })), project("other")] }), finished: stateOf({ issues: [review(3, {}, { changedBy: "a-0003" }), done(10, { changedBy: "a-0010" })] }), empty: empty(), unread: unread(), bare: stateOf({ lines: [], work: null, decided: [], settings: { atOnce: null, programs: null, paused: null, stopped: null, lastVisit: null, plan: null }, home: null }), advised: stateOf({ issues: ADVISED }), stopped: stateOf({ settings: { atOnce: 2, programs: ["Cursor"], paused: { by: "sia", since: null, why: null }, stopped: { why: "The plan of Cursor is used up.", until: "18:00" }, lastVisit: NOW, plan: { used: 100, resets: "18:00", program: "Cursor" } } }) };
   for (const s of Object.values(all)) for (const hash of [...VIEWS, "#/p/none", "#/i/none", "#/nowhere"]) for (const has of [CHANGE, null, NOT_KNOWN]) at(s, hash, { changes: new Map(["a-0003", "a-0010"].map((run) => [run, has])), open: new Set(["a-0003.0", "a-0010.0"]) });
 });
 
@@ -122,6 +122,56 @@ test("a home where SIA works only on itself offers to connect a project beside t
   const { says } = at(stateOf({ projects: [project(SIA_ITSELF, { name: "SIA itself", goal: { text: null, repo: null, groups: [], conditions: [] } })], issues: [question(1, {}, { project: SIA_ITSELF })] }), "#/");
   assert.match(says, /Connect a Project SIA works only on itself here\. Connect a Project…/);
   assert.match(says, /Which format\?/);
+});
+
+// ---------- before the first wish ----------
+
+const begun = (more = {}, of = {}) => fresh([project("my-app", { closedSince: null, ...more }), project(SIA_ITSELF, { name: "SIA itself", closedSince: null })], of);
+
+test("before the first wish Today asks for it and says what becomes of it, and has nothing else", () => {
+  for (const [more, then] of [
+    [{}, "SIA makes the change in its own copy of my-app and checks it there. You see each change before it goes in."],
+    [{ merges: "copy" }, "SIA makes the change in its own copy of my-app and checks it there. Your folder stays as it is until you bring a change in with one click."],
+    [{ merges: "sia" }, "SIA makes the change in its own copy of my-app, checks it there, and puts it in by itself."],
+    [{ merges: "sia", autopilot: true }, "SIA makes the change in its own copy of my-app, checks it there, and puts it in by itself. SIA also starts work here by itself."],
+    [{ merges: "copy", autopilot: true }, "SIA makes the change in its own copy of my-app and checks it there. SIA also starts work here by itself, and your folder stays as it is until you bring a change in with one click."],
+    [{ merges: null, autopilot: null }, "SIA makes the change in its own copy of my-app and checks it there."],
+  ]) {
+    const { html } = at(begun(more), "#/"), says = inMain(html);
+    assert.equal(says, `What should SIA do for my-app? Ask for Something… ${then}`);
+    assert.match(button(html.split("<main")[1], "Ask for Something…"), /class="btn solid" data-do="ask"/);
+  }
+});
+
+test("before the first wish for one of several projects the question names none, and a name is only a name", () => {
+  const two = fresh([project("my-app", { closedSince: null }), project("other", { closedSince: null })]);
+  assert.equal(inMain(at(two, "#/").html), "What should SIA do? Ask for Something… SIA makes the change in its own copy of the project and checks it there.");
+  assert.match(inMain(at(begun({ name: "<b>Tea</b> & Cake ".repeat(20).trim() }), "#/").html), /^What should SIA do for <b>Tea<\/b> & Cake .* in its own copy of <b>Tea<\/b> & Cake /);
+});
+
+test("what nobody knows may be work, so Today is the whole factory until it is known that there was none", () => {
+  const ways = wayOf(7, ["0 9 5 on"], { key: null });
+  const not = { "one is suggested": begun({}, { issues: [suggested(1)] }), "one is dropped": begun({}, { issues: [dropped(1)] }), "its issues could not be read": begun({ whole: null }), "only some of its issues are known": begun({ whole: false }), "older issues of it are not here": begun({ closedSince: min(9999) }),
+    "the issues of SIA itself could not be read": fresh([project("my-app", { closedSince: null }), project(SIA_ITSELF, { closedSince: null, whole: null })]), "no Run is known": begun({}, { work: null, workWhole: null }), "older Runs are not known": begun({}, { workWhole: false }), "a Run is there without its issue": begun({}, { work: ways }),
+    "SIA decided something": begun({}, { decided: stateOf().decided }), "finished work is not in the folder": begun(toBring([1])), "what waits could not be read": begun({}, { trouble: [{ what: "inbox", project: null, text: "No.", since: null }] }), "the page can only show": begun({}, { home: { ...empty().home, viewOnly: "No server." } }), "nobody can ask here": begun({ can: [] }) };
+  for (const [why, s] of Object.entries(not)) {
+    const { says } = at(s, "#/");
+    assert.doesNotMatch(says, /What should SIA do/, why);
+    assert.match(says, /Decided by SIA Alone/, why);
+  }
+});
+
+test("before the first wish what stands in the way keeps its place above it, and then the button does not stand out", () => {
+  const gone = { what: "folders", project: "my-app", text: "The folder of my-app is not there.", since: null };
+  for (const [s, first] of [[begun(tests(false, "1 failed")), /^The Tests of my-app They did not pass .* Try Again What should SIA do for my-app\?/], [begun({ closed: PUBLIC }), /^SIA takes no issues for my-app .* See what to do What should SIA do for my-app\? Ask for Something… SIA takes no issues for my-app now\. What you ask for waits until it does\.$/],
+    [begun({ closed: SILENT }), /^What should SIA do for my-app\? .* SIA takes no issues for my-app now\./], [begun({ folderGone: true }, { trouble: [gone] }), /^The folder of my-app is not there\. Choose Its Folder… What should SIA do for my-app\?/]]) {
+    const { html } = at(s, "#/");
+    assert.match(inMain(html), first);
+    assert.match(button(html.split("<main")[1], "Ask for Something…"), /class="btn " data-do="ask"/, String(first));
+  }
+  const paused = at(begun({}, { settings: { ...empty().settings, paused: { by: "you", since: min(5), why: "" } } }), "#/").html;
+  assert.match(inMain(paused), /^You paused SIA .* Start Again What should SIA do for my-app\?/);
+  assert.match(button(paused.split("<main")[1], "Ask for Something…"), /class="btn solid"/, "a wish can be written while SIA is paused");
 });
 
 // ---------- connecting a project ----------
@@ -212,7 +262,7 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   const no = connectAt(heard(written, SAID({ needs: "check", says: "It cannot run." })));
   assert.match(no.html, /role="alert">.*It cannot run\..*<input[^>]* value="make &#39;all&#39;"/s, "a refusal looks like one, and the field has what it is about");
   assert.doesNotMatch(connectAt(rewrite(written, "check")).says, /Again\./, "from the plan nothing was refused");
-  assert.match(no.html, /id="connectsays" role="alert".*aria-describedby="connectsays connectwhy".*<p class="note" id="connectwhy">SIA runs it in a fresh copy of your project, so it also installs what the tests need\. SIA merges nothing until it passes\.<\/p>/s, "where SIA's own words on it are gone");
+  assert.match(no.html, /id="connectsays" role="alert".*aria-describedby="connectsays connectwhy".*<p class="note" id="connectwhy">Tests are small programs that check whether your project still works\. SIA runs this command in a fresh copy of your project, so it also installs what they need\. SIA merges nothing until it passes\.<\/p>/s, "where SIA's own words on it are gone");
   assert.match(connectAt(rewrite(written, "check")).html, /aria-describedby="connectwhy"/);
   const commit = connectAt(heard(FOLDER, SAID({ needs: "commit", says: "It has no commit.", command: "git commit" })));
   assert.match(commit.says, /It has no commit\. Type this in a terminal, and then look again: git commit Copy Choose Another Look Again$/);
@@ -255,7 +305,7 @@ test("where SIA found no command, whether there are tests is a question with two
 
 test("the command that SIA found stands in the field with where it was, and it is the person's once they changed it", () => {
   const c = heard(FOLDER, SAID({ needs: "check", says: "SIA tests each change.", found: { check: "npm ci && npm test", where: "package.json" } })), { says, html, off } = connectAt(c);
-  assert.match(says, /\/My App The command that runs its tests SIA suggests this command, going by package\.json\. SIA runs it in a fresh copy of your project, .* until it passes\. It Has No Tests Yet Choose Another Continue$/);
+  assert.match(says, /\/My App The command that runs its tests SIA suggests this command, going by package\.json\. When you do not know what to write here, leave it as it is\. Tests are small programs .* until it passes\. It Has No Tests Yet Choose Another Continue$/);
   assert.match(html, /aria-describedby="connectwhy".*value="npm ci &#38;&#38; npm test"/s);
   assert.deepEqual([off, c.at], [[], "asks"]);
   const other = { ...c, gave: { ...c.gave, check: "make" } };
@@ -557,7 +607,7 @@ test("finished work that is not in the person's folder yet: one card on the proj
   assert.match(single.says, /One click adds it to \/home\/me\/my-app, as a commit on top of yours\. Bring It In Leave It Out/);
   const saved = (ns, hash) => at(stateOf({ ...of(ns), projects: [project("my-app", { ...toBring(ns), saves: true })] }), hash).says;
   assert.match(saved([1, 2], "#/p/my-app"), /One click adds them to \/home\/me\/my-app\. What you changed there stays\. Title 1 Title 2 Bring In Both/, "a person whose folder SIA saves needs no word of git");
-  assert.match(saved([1], "#/i/#1"), /One click adds it to \/home\/me\/my-app\. What you changed there stays\. Bring It In Leave It Out/);
+  assert.match(saved([1], "#/i/#1"), /Ready my-app, #1, finished .* One click adds it to \/home\/me\/my-app\. What you changed there stays\. Bring It In Leave It Out/, "it is done only once the person has it");
   assert.match(saved([1, 2], "#/i/#1"), /One click adds it to \/home\/me\/my-app, and with it 1 more that is finished: Title 2 Bring In Both/);
   assert.match(button(single.html, "Leave It Out"), /data-do="leaveOut" .*data-name="my-app" data-run="a-0001"/);
   assert.match(at(of([1]), "#/i/#3").says, /In your folder \/home\/me\/my-app/);
@@ -584,17 +634,20 @@ test("finished work waits for the person on every page: the start has it with it
   const today = at(s, "#/"), page = at(s, "#/p/my-app");
   assert.match(today.says, /1 finished change is not in your folder yet SIA made it in its own copy of my-app\. .* Title 1 Bring It In/);
   assert.doesNotMatch(today.says, /Nothing Waits for You|to bring in/);
-  assert.match(today.says, /Title 1 Finished 1 min ago, my-app, not brought in Title 2 Finished 2 min ago, my-app Title 3 Finished 3 min ago, my-app, not in your folder /);
+  assert.match(today.says, /Title 1 The list is sorted by date\. Finished 1 min ago, my-app, not brought in Title 2 The list is sorted by date\. Finished 2 min ago, my-app Title 3 The list is sorted by date\. Finished 3 min ago, my-app, not in your folder /);
   assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Nothing waits Nothing in work, 1 finished change to bring in\./);
   assert.match(page.says, /Done 3 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
-  const apart = at(stateOf({ issues: [done(1, { inFolder: false })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), "#/");
+  const away = stateOf({ issues: [done(1, { inFolder: false, stuck: true })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), apart = at(away, "#/");
+  const signOf = (state, hash) => { const [, kind, sign, word] = /<span class="state (k-[a-z]+)"><svg.*?>(.*?)<\/svg>(.*?)<\/span>/s.exec(at(state, hash).html); return [word, kind, sign === signOf.failed]; };
+  [, signOf.failed] = /class="state k-failed"><svg.*?>(.*?)<\/svg>/s.exec(at(stateOf(), "#/i/#4").html);
+  assert.deepEqual([signOf(s, "#/i/#1"), signOf(away, "#/i/#1"), signOf(s, "#/i/#2"), signOf(s, "#/i/#3")], [["Ready", "k-done", false], ["Does not fit", "k-failed", true], ["Done", "k-done", false], ["Done", "k-done", false]]);
   assert.match(apart.says, /1 finished change does not fit your folder any more .* Leave It Out/);
   assert.doesNotMatch(apart.says, /Nothing Waits for You/);
   assert.match(at(stateOf({ issues: [done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] }), "#/").says, /Nothing Waits for You/);
 });
 
 test("work that does not fit the person's folder any more stands apart, with where and a button that leaves it out, and what fits still comes with one click", () => {
-  const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2, "a.js")], ...more }), ...can })] });
+  const of = (more, can) => stateOf({ issues: [1, 2, 3].map((n) => done(n, { inFolder: false, stuck: n < 3 })), projects: [project("my-app", { ...toBring([3], { stuck: [stuck(1, "src/list.js", "README.md"), stuck(2, "a.js")], ...more }), ...can })] });
   const own = at(of(), "#/p/my-app");
   assert.match(own.says, /1 finished change is not in your folder yet .* Title 3 Bring It In 2 finished changes do not fit your folder any more Your files are not as they were when SIA changed them, and SIA goes on from yours\. Ask for them again, or take over by hand what you still want of them\. Then leave them out\. You can still read them here\. Title 1 In src\/list\.js and README\.md Ask for It Again… Leave It Out Title 2 In a\.js Ask for It Again… Leave It Out/);
   assert.match(button(own.html, "Leave It Out"), /data-do="leaveOut" aria-label="Leave out: Title 1".* data-name="my-app" data-run="a-0001"/);
@@ -708,9 +761,11 @@ test("what was asked for again says so in place of the button, with what that on
   const again = (n, state, more) => issue(n, state, { ask: "SIA did this once (#1), and that change does not fit my files any more.", ...more });
   const of = (...others) => stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: false, ask: "SIA did this once (#1)." , project: "other" }), ...others], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js"), ...apart] })), project("other")] });
   let apart = [];
-  for (const [state, words] of [["suggested", "is suggested"], ["queued", "is up next"], ["working", "is in work"], ["done", "is done"]]) for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
-    const { says } = at(of(again(4, state)), hash);
-    assert.match(says, new RegExp(`You asked for it again: Title 4, which ${words}\\. Leave It Out`), `${state} ${hash}`);
+  const from = { who: "you" };
+  for (const [state, words, more] of [["suggested", "which is suggested"], ["suggested", "which is kept for later", { from }], ["suggested", "which is stopped", { from, held: min(3), partWay: 9 }], ["suggested", "and it is not known where that one stands", { from, unsure: "It may be in work." }],
+    ["queued", "which is up next"], ["working", "which is in work"], ["done", "which is done"]]) for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
+    const { says } = at(of(again(4, state, more)), hash);
+    assert.match(says, new RegExp(`You asked for it again: Title 4, ${words}\\. Leave It Out`), `${words} ${hash}`);
     assert.doesNotMatch(says, /Ask for It Again/);
   }
   assert.match(at(of(again(4, "suggested"), again(5, "working")), "#/p/my-app").says, /asked for it again: Title 5, which is in work/, "the newest");
@@ -725,7 +780,7 @@ test("a project gets its goal where the goal stands, and the sheet for it says w
   const of = (text, more = {}) => at(stateOf({ projects: [project("my-app", { goal: { text, repo: null, groups: [], conditions: [] }, ...more })] }), "#/p/my-app"), about = (html, label) => assert.match(button(html, label), /data-do="goalAsk"[^>]*data-name="my-app"/);
   const none = of(""), has = of("A calendar for everybody.");
   about(none.html, "Give It a Goal…");
-  assert.match(none.says, /What do you want from my-app\? .*Give It a Goal…/);
+  assert.match(none.says, /What is the goal of my-app\? .*Give It a Goal…/);
   assert.doesNotMatch(none.html, /project goal|SIA has no goal for it yet/, "no terminal is needed");
   about(has.html, "Change the Goal…");
   assert.match(has.says, /A calendar for everybody\. .*Change the Goal…/);
@@ -735,7 +790,7 @@ test("a project gets its goal where the goal stands, and the sheet for it says w
 test("the sheet for a goal has what SIA has now, or the person's own words, and says before these take the place of a goal that they did not see", () => {
   const sheet = (wrote, { goal = "A calendar.", going = false, about = {}, ...more } = {}) => sound(over.goal(stateOf({ projects: [project("my-app", { goal: { text: goal, repo: null, groups: [], conditions: [] }, ...about })], issues: [], ...more }), uiOf("#/p/my-app", { goals: wrote ? { "my-app": { had: "A calendar.", ...wrote } } : {}, giving: new Set(going ? ["my-app"] : []) })));
   const field = (html) => /<textarea[^>]*data-value="([^"]*)"/.exec(html)[1], saves = (html, label = "Save") => !/disabled/.test(button(html, label)), mine = { text: "A calendar for everybody." };
-  assert.match(words(sheet()), /^What do you want from my-app\? A calendar\. SIA reads it before it works on an issue, and before it says what it thinks of one\. A goal alone starts no work\. Cancel Save$/);
+  assert.match(words(sheet()), /^What is the goal of my-app\? A calendar\. SIA reads it before it works on an issue, and before it says what it thinks of one\. A goal alone starts no work\. Cancel Save$/);
   assert.match(words(sheet(null, { issues: [working(5)] })), /A goal alone starts no work\. What is in work already goes on as it began\. Cancel/);
   assert.match(words(sheet(null, { goal: "", about: { autopilotWithGoal: true } })), /thinks of one\. Once it has a goal, SIA also starts work here by itself, on what it finds while it works\. Cancel/, "where the settings let it");
   assert.deepEqual([null, { text: " \n" }, { text: " A calendar.\n" }, mine].map((wrote) => saves(sheet(wrote))), [false, false, false, true], "what it is already, nothing, that again, and something new");
@@ -801,6 +856,41 @@ test("what nobody had tested together is tried after that click, and the card sa
   for (const known of [tests(true), tests(false, "x")]) assert.doesNotMatch(of(known, { tries: false })("#/p/my-app").says, /all of this together/, "no try began with this click");
   const leads = (known, hash) => (of(known)(hash).html.match(/href="#\/p\/my-app">See what SIA found/g) ?? []).length;
   assert.deepEqual([tests(false, "x"), tests(true)].map((known) => ["#/", "#/p/my-app", "#/i/#1"].map((hash) => leads(known, hash))), [[1, 0, 1], [0, 0, 0]], "from everywhere else to what SIA found, once");
+});
+
+test("the person's folder opens from the page: where a change is in it, and on the project's page", () => {
+  const OPEN = { can: ["ask", "later", "connect", "open"], merges: "copy" }, of = (more, issues = [done(1, { inFolder: true })]) => stateOf({ issues, projects: [project("my-app", { ...OPEN, ...more })] });
+  const s = of(), came = { all: true, brought: true, says: "#1 is in /home/me/my-app now." }, count = (html) => html.match(/data-do="openFolder"/g)?.length ?? 0, last = (at, more) => ({ opened: { name: "my-app", at, ...more } });
+  assert.match(button(at(s, "#/i/#1").html, "Open the Folder"), /class="btn " data-do="openFolder" +data-name="my-app" data-at="side"/);
+  assert.match(at(s, "#/i/#1").says, /In your folder \/home\/me\/my-app Open the Folder/);
+  assert.match(at(s, "#/p/my-app").says, /Connected to SIA SIA works on its own copy of \/home\/me\/my-app, and tests each change with npm test\. Open the Folder Change the Command… Take It Off SIA…/);
+  for (const [hash, n] of [["#/", 1], ["#/p/my-app", 2], ["#/i/#1", 1]]) {
+    const page = at(s, hash, broughtIn(s, came));
+    assert.match(page.says, /In your folder “ Title 1 ” is in \/home\/me\/my-app now\. Open the Folder/, hash);
+    assert.equal(count(page.html), n, hash);
+  }
+  // it is said where the click was that it did not open, and nothing is said of a click that showed the folder
+  const NOT = "Your folder did not open. It is at /home/me/my-app.";
+  const card = at(s, "#/p/my-app", { ...broughtIn(s, came), ...last("came", { error: NOT }) }), own = at(s, "#/p/my-app", { ...broughtIn(s, came), ...last("connection", { error: NOT }) });
+  assert.match(card.says, /is in \/home\/me\/my-app now\. Your folder did not open\. It is at \/home\/me\/my-app\. Open the Folder/);
+  assert.match(own.says, /npm test\. Your folder did not open\. It is at \/home\/me\/my-app\. Open the Folder/);
+  assert.match(at(s, "#/i/#1", last("side", { error: NOT })).says, /In your folder \/home\/me\/my-app Your folder did not open\. It is at \/home\/me\/my-app\. Open the Folder/);
+  for (const { html } of [card, own]) assert.equal(html.match(/role="alert"/g)?.length, 1);
+  assert.doesNotMatch(at(s, "#/p/my-app", { opened: { name: "other", at: "connection", error: NOT } }).says, /did not open/);
+  assert.match(button(at(s, "#/p/my-app", last("connection", { going: true })).html, "Open the Folder"), /aria-disabled="true"/);
+  // and nowhere else
+  const other = of({ bring: { changes: [], along: [], stuck: [], branch: "main", command: "" } });
+  for (const [page, n, why] of [[at(other, "#/i/#1"), 0, "on another branch the folder does not show the change"], [at(other, "#/p/my-app", broughtIn(other, { ...came, says: "#1 is in the branch main of /home/me/my-app now." })), 1, "the folder itself can be opened all the same"],
+    [at(s, "#/", broughtIn(s, { all: true, brought: false, says: "There is nothing to bring in." })), 0, "nothing came in"], [at(s, "#/", broughtIn(s, { act: "leave-out", run: "a-0001", all: true, says: "#1 is left out." })), 0, "left out"],
+    [at(of({ can: ["ask", "connect"] }), "#/i/#1"), 0, "a page that cannot"], [at(of({ can: [] }), "#/p/my-app"), 0, "a page that can only show"], [at(of({}, [done(1, { inFolder: false })]), "#/i/#1"), 0, "it is not in there"]]) assert.equal(count(page.html), n, why);
+});
+
+test("the first time that a change comes into the person's folder the page says who sees it: nobody but them", () => {
+  const ONLY = "What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.", s = stateOf({ issues: [done(1, { inFolder: true })], projects: [project("my-app", { merges: "copy" })] });
+  const says = (more) => at(s, "#/", broughtIn(s, { all: true, brought: true, says: "#1 is in /home/me/my-app now.", first: true, ...more })).says;
+  assert.match(says({}), new RegExp(`In your folder “ Title 1 ” is in /home/me/my-app now\\. ${ONLY}`));
+  assert.match(says({ tries: true }), new RegExp(`${ONLY} SIA could not find out`));
+  for (const more of [{ first: false }, { brought: false, says: "There is nothing to bring in." }, { all: false, brought: false, says: "Nothing changed in your folder." }, { going: true, all: false, brought: false }]) assert.doesNotMatch(says(more), /on this computer only/, JSON.stringify(more));
 });
 
 test("where a page can only show, it has the command in place of the button, and a project on GitHub has nothing of this", () => {
@@ -907,9 +997,14 @@ test("the first sentence says whether SIA runs well, and then what is in work an
   const set = (more) => ({ settings: { ...stateOf().settings, ...more } }), quiet = { issues: [done(9)], work: [] }, short = (more) => ({ meters: meters(more) }), slow = { lines: [line("default", { steps: STEPS.map((x) => ({ ...x, usual: 5, long: 9 })) })] };
   const says = (more) => /<p class="stands">.*?<\/p>/s.exec(at(stateOf(more), "#/").html)[0], work = "1 issue is in work, and 4 things wait for you.";
   for (const [more, sentence, sign] of [
-    [{}, `SIA runs well. ${work}`, "k-done"],
+    [{}, `SIA is at work. ${work}`, ""],
+    [{ issues: [working(5), question(1)] }, "SIA runs well. 1 issue is in work, and 1 thing waits for you.", "k-done"],
+    [{ issues: [working(5), failed(4)] }, "SIA is at work. 1 issue is in work, and 1 thing waits for you.", ""],
     [quiet, "SIA has nothing to do. Nothing is in work, and nothing waits for you.", ""],
-    [{ issues: [queued(6), queued(7)], work: [] }, "SIA is at rest. Nothing is in work, 2 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6), queued(7)], work: [] }, "SIA is about to start. Nothing is in work, 2 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6)], work: [], settings: { ...stateOf().settings, loggedOut: true, held: [{ name: "cursor", kind: "login", why: "The login of Cursor does not work", until: null, settledBy: "login" }] } }, "SIA stands still. Nothing is in work, 1 up next, and nothing waits for you.", "k-failed"],
+    [{ issues: [queued(6, { waitsFor: "Waits for #3" })], work: [] }, "SIA is at rest. Nothing is in work, 1 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6)], work: [], ...set({ atOnce: null }) }, "SIA is at rest. Nothing is in work, 1 up next, and nothing waits for you.", ""],
     [{ issues: [question(1)], work: [] }, "SIA waits for you. Nothing is in work, and 1 thing waits for you.", ""],
     [set({ running: false }), "SIA stands still. 1 issue is in work and goes on when SIA runs, and 4 things wait for you.", "k-failed"],
     [set({ stopped: { why: "The plan is used up.", until: "18:00" } }), "SIA stands still. 1 issue is in work and goes on at 18:00, and 4 things wait for you.", "k-failed"],
@@ -918,11 +1013,34 @@ test("the first sentence says whether SIA runs well, and then what is in work an
     [set({ held: [{ kind: "failures", why: "Three tries failed.", settledBy: "" }] }), `SIA works, and a part of its work is held back. ${work}`, ""],
     [short({ disk: { free: 6e9, size: 994e9 } }), `This computer has too little room on the disk. ${work}`, "k-failed"],
     [{ trouble: [{ what: "meters", project: null, text: "Some of it could not be read.", since: null }] }, `Not all of SIA is known now. ${work}`, "k-failed"],
-    [{ trouble: [{ what: "server", project: null, text: "This page has lost its server.", since: min(5) }] }, `Not known how SIA does now. ${work}`, "k-failed"],
+    [{ trouble: [{ what: "server", project: null, text: "This page has lost its server.", since: min(5) }] }, "Not known how SIA does now. 1 issue is in work, 4 things wait for you, and it is not known what else waits for you.", "k-failed"],
     [{ issues: [], work: null, workWhole: null }, "SIA has nothing to do. Not known what is in work, and nothing waits for you.", ""],
     [{ ...slow, issues: [working(5)], work: wayOf(5, ["0 30 now"]) }, "SIA runs well. 1 issue is in work, for longer than usual, and nothing waits for you.", "k-done"],
     [{ ...slow, issues: [working(5), working(6)], work: works(wayOf(5, ["0 30 now"]), wayOf(6, ["0 4 now"])) }, "SIA runs well. 2 issues are in work, 1 of them for longer than usual, and nothing waits for you.", "k-done"],
   ]) { const html = says(more); assert.equal(words(html), sentence); assert.equal(/class="icon ([^"]*)"/.exec(html)[1].trim(), sign, sentence); }
+});
+
+test("the first sentence does not say that nothing waits while something has a card on Today, and leads to that card", () => {
+  const NO_INBOX = { what: "inbox", project: null, text: "No answer.", since: null }, app = (more) => project("my-app", more), ready = done(9, { inFolder: false }), calm = (projects, ...issues) => ({ issues: [done(8), ...issues], work: [], projects });
+  for (const [more, sentence] of [
+    [calm([app(toBring([9]))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder yet."],
+    [calm([app(toBring([9])), project("other", toBring([6, 7]))], ready), "SIA waits for you. Nothing is in work, and 3 finished changes are not in your folder yet."],
+    [calm([app(toBring([9]))], ready, question(1)), "SIA waits for you. Nothing is in work, 1 thing waits for you, and 1 finished change is not in your folder yet."],
+    [{ ...calm([app(toBring([9]))], ready, working(5)), work: wayOf(5, ["0 4 now"]) }, "SIA runs well. 1 issue is in work, and 1 finished change is not in your folder yet."],
+    [calm([app(toBring([], { stuck: [stuck(9, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder."],
+    [calm([app(toBring([], { stuck: [stuck(7, "a.js")] })), project("other", toBring([9], { stuck: [stuck(6, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 3 finished changes are not in your folder yet."],
+    [{ ...calm([app(toBring([9]))], ready), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, 1 finished change is not in your folder yet, and it is not known what else waits for you."],
+    [{ ...calm([app(toBring([9]))], ready, failed(4)), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, 1 thing waits for you, 1 finished change is not in your folder yet, and it is not known what else waits for you."],
+    [{ ...calm([app(toBring([]))]), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, and it is not known what waits for you."],
+    [calm([app(toBring([9])), project("other", { closed: PUBLIC })], ready), "SIA waits for you. Nothing is in work, 1 finished change is not in your folder yet, and other needs your look."],
+    [calm([app(tests(false, "It broke.")), project("other", { closed: PUBLIC })]), "SIA waits for you. Nothing is in work, and 2 projects need your look."],
+    [calm([app(toBring([], { changes: null, command: "" }))]), "SIA waits for you. Nothing is in work, and my-app needs your look."],
+    [calm([app(toBring([]))]), "SIA has nothing to do. Nothing is in work, and nothing waits for you."],
+  ]) {
+    const { html } = at(stateOf(more), "#/"), stands = /<p class="stands">.*?<\/p>/s.exec(html)[0];
+    assert.equal(words(stands), sentence);
+    for (const [, to] of stands.matchAll(/data-to="([^"]+)"/g)) assert.ok(html.includes(`data-key="${to}"`), `${to}: ${sentence}`);
+  }
 });
 
 test("with little room the first of what waits says all, and each of the others is a line that leads to its answers", () => {
@@ -945,7 +1063,7 @@ test("a part that has no room is folded to its title and its number, and none is
 });
 
 test("what needs the person stands first when many things come together: a closed project, tests that do not pass, what waits, and finished work", () => {
-  const s = stateOf({ issues: [question(1), done(9, { inFolder: false })], projects: [project("my-app", toBring([9])), project("other", { closed: PUBLIC }), project("third", tests(false, "It broke."))] }), { says } = at(s, "#/"), order = ["SIA takes no issues for other", "The Tests of third", "Waiting for You", "is not in your folder yet", "Default Line", "Decided by SIA Alone"].map((x) => says.indexOf(x));
+  const s = stateOf({ issues: [question(1), done(9, { inFolder: false })], projects: [project("my-app", toBring([9])), project("other", { closed: PUBLIC }), project("third", tests(false, "It broke."))] }), { says } = at(s, "#/"), order = ["SIA takes no issues for other", "The Tests of third", "Waiting for You", "is not in your folder yet SIA made it", "Default Line", "Decided by SIA Alone"].map((x) => says.indexOf(x));
   assert.ok(order.every((x, k) => x > 0 && (!k || x > order[k - 1])), `${order} in: ${says.slice(0, 1500)}`);
 });
 
@@ -1086,8 +1204,8 @@ test("on its page the advice stands signed right above the choices, and the choi
   const s = stateOf({ issues: ADVISED }), page = (n) => at(s, `#/i/#${n}`);
   assert.match(page(1).says, /SIA would say yes\. SIA says yes to this for a plain reason\. SIA 3 min ago Start it SIA would take this\. Do not start it…/);
   assert.match(page(2).says, /SIA would say no\. .* SIA 3 min ago Start it Do not start it SIA would take this, and its reason goes along\./);
-  assert.match(page(3).says, /SIA would say yes\. .* SIA 3 min ago Try Again SIA would take this\. Or in your own words/);
-  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Try Again Drop SIA would take this, and its reason goes along\. Or in your own words/, "following a no stands among the choices");
+  assert.match(page(3).says, /SIA would say yes\. .* SIA 3 min ago Try Again SIA would take this\. Or say what it should do instead/);
+  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Try Again Drop SIA would take this, and its reason goes along\. Or say what it should do instead/, "following a no stands among the choices");
   assert.match(page(5).says, /SIA would say yes\. .* Needs your own look\. It changes who may approve\. SIA 3 min ago Start it SIA would take this\./, "here the person looks, so here a click follows");
   assert.doesNotMatch(page(6).html, /data-do="follow"/);
   assert.match(page(8).says, /SIA would say no\. .* SIA 3 min ago/);
@@ -1303,10 +1421,52 @@ test("a first look that is under way is said without a warning, and a look that 
 
 test("nothing waits, and not known what waits, are two things", () => {
   assert.match(at(stateOf({ issues: [working(5)] }), "#/").says, /Nothing Waits for You Nearest to its end is Title 5/);
+  const circles = (...visits) => at(stateOf({ issues: [working(5)], work: wayOf(5, visits) }), "#/").says;
+  assert.match(circles("0 30 20 on", "1 20 12 back", "0 12 now"), /Nearest to its end is Title 5\. It went back to be repaired\. You decide/);
+  assert.match(circles("0 60 50 on", "1 50 40 back", "0 40 30 on", "1 30 20 back", "0 20 now"), /Nearest to its end is Title 5\. It went back twice to be repaired\. You decide/);
+  assert.doesNotMatch(circles("0 30 20 on", "1 20 now"), /went back/);
   const blind = at(stateOf({ issues: [], trouble: [{ what: "inbox", project: null, text: "What waits for you could not be read: no", since: null }] }), "#/").says;
   assert.match(blind, /Not Known What Waits for You/);
   assert.doesNotMatch(blind, /Nothing Waits/);
   assert.match(at(stateOf({ issues: [], decided: [], trouble: [{ what: "decided", project: null, text: "Not in the data.", since: null }] }), "#/").says, /What SIA decided alone could not be read/);
+});
+
+test("Today says of each finished issue what is so now, in one line under its title, where all of them have room for it", () => {
+  const LONG = "The list shows the day of each entry, and puts those of today first, and " + "everybody who reads it ".repeat(20) + "sees that.", of = (says, n = 3) => stateOf({ issues: Array.from({ length: n }, (_, k) => done(10 + k, { result: { ...done(1).result, says } })) }), on = (high) => ({ room: "mac", across: 120, high });
+  const told = (page) => page.html.match(/<small class="so">/g)?.length ?? 0, titles = (page) => page.html.match(/data-key="n#\d+"/g).length;
+  assert.match(at(of("The list is sorted by date."), "#/").says, /Also New Title 10 The list is sorted by date\. Finished 10 min ago, my-app Title 11 The list/);
+  assert.match(at(of("<b>It</b> has *two* `a < b`."), "#/").html, /<small class="so">&#60;b&#62;It&#60;\/b&#62; has /);
+  assert.ok(at(of(LONG), "#/").says.includes(LONG), "the look cuts it, and the issue has all of it");
+  for (const says of [null, ""]) assert.equal(told(at(of(says), "#/")), 0, "the note has no such sentence");
+  assert.equal(told(at(stateOf({ issues: [done(1), done(2, { result: { ...done(1).result, says: null } })] }), "#/")), 1);
+  const heights = [36, 40, 44, 48, 52, 56, 60, 64, 68, 72], both = heights.map((high) => [at(of("It is so.", 6), "#/", on(high)), at(of(null, 6), "#/", on(high))]);
+  assert.deepEqual(both.map(([a]) => titles(a)), both.map(([, b]) => titles(b)), "no title gives way to it");
+  assert.deepEqual([...new Set(both.map(([a]) => told(a)))], [0, 6], "all of them or none");
+  const below = (says) => heights.reduce((sum, high) => sum + titles(at(stateOf({ issues: [1, 2, 3].map((n) => done(n, { result: { ...done(1).result, says } })).concat([11, 12, 13, 14, 15, 16, 17, 18].map((n) => queued(n))) }), "#/", on(high))), 0);
+  assert.ok(below("It is so.") < below(null), "the lists below it make room for it, and only where it stands");
+});
+
+test("while something that they asked for is not over, the person is offered once to be told, beside that nothing waits", () => {
+  const YOURS = { from: { ...suggested(1).from, who: "you" } }, page = (more, ui = {}) => at(stateOf({ issues: [working(5, YOURS)], ...more }), "#/", { tell: "open", ...ui });
+  assert.match(page().says, /Nothing Waits for You Nearest to its end is Title 5\. .* You need not watch this page\. Leave it open in a tab, and SIA can tell you\. Tell Me When Something Waits Don’t Tell Me/);
+  assert.match(button(page().html, "Tell Me When Something Waits"), /class="btn " data-do="tell"/);
+  assert.match(button(page().html, "Don’t Tell Me"), /data-do="tellNot"/);
+  const has = (...of) => /You need not watch this page/.test(page(...of).says);
+  assert.ok(has({ issues: [queued(5, YOURS)] }), "in line");
+  for (const [is, ...of] of [["they said no, or had it", {}, { tell: "off" }], ["it is on", {}, { tell: "on" }], ["the browser does not let it", {}, { tell: "barred" }], ["the browser has no notices", {}, { tell: null }], ["a page that can only show", { home: { ...stateOf().home, viewOnly: "It only shows." } }],
+    ["SIA's own idea is in work", { issues: [working(5)] }], ["what they asked for is over", { issues: [done(5, YOURS)] }], ["they have to say yes to it first", { issues: [suggested(5, YOURS)] }], ["something waits for them", { issues: [working(5, YOURS), question(1)] }], ["something is ready for their folder", { issues: [working(5, YOURS), done(1, { inFolder: false })], projects: [project("my-app", toBring([1]))] }],
+    ["it is not known what waits", { trouble: [{ what: "inbox", project: null, text: "No.", since: 0 }] }]]) assert.ok(!has(...of), is);
+  for (const hash of ["#/p/my-app", "#/i/#5", "#/next", "#/projects"]) assert.doesNotMatch(at(stateOf({ issues: [working(5, YOURS)] }), hash, { tell: "open" }).says, /You need not watch/, "in one place only");
+  const beside = (tell, ...also) => [44, 48, 52, 56, 60].reduce((n, high) => n + at(stateOf({ issues: [working(5, YOURS), ...also, ...[1, 2, 3, 4, 5, 6, 7].map((n) => done(10 + n))] }), "#/", { tell, room: "mac", across: 120, high }).html.match(/data-key="n#\d+"/g).length, 0);
+  assert.ok(beside("open") < beside("off"), "what is new beside it gets less room, so that all of it stays in sight");
+  assert.equal(beside("open", question(1)), beside("off", question(1)), "and as much as ever where it is not offered");
+});
+
+test("where nothing waits, a suggestion is named only when SIA has one", () => {
+  const rest = (...issues) => inMain(at(stateOf({ issues: [done(10), ...issues], decided: [] }), "#/").html);
+  assert.match(rest(), /Nothing Waits for You Ask for something new\. /);
+  assert.match(rest(suggested(9, { held: min(9), from: { ...FROM_SIA, who: "you" } })), /Nothing Waits for You Ask for something new\. /);
+  assert.match(rest(suggested(8)), /Nothing Waits for You Ask for something new, or start something that SIA suggested\. /);
 });
 
 test("what decides whether something waits could not be read: nothing is said to wait for nobody", () => {
@@ -1327,6 +1487,14 @@ test("a project's worktrees: whose each is, for which issue, and what not to do 
     /Worktrees main Yours, no changes\. \/me\/my-app Title 5 SIA’s, 2 files changed\. \/h\/work\/a-0005\/impl impl SIA’s\. \/h\/work\/a-0009\/impl .*start nothing there, and no git either/);
   assert.doesNotMatch(page([tree()]), /start nothing there/);
   for (const none of [[], null]) assert.doesNotMatch(page(none), /Worktrees/);
+});
+
+test("a project's worktrees are folded for whom SIA saves versions, because they have no git of their own", () => {
+  const trees = [{ branch: "main", folder: "/me/my-app", changed: 0, yours: true, issue: null }], folded = (saves, more) => /<details class="fold" data-key="worktreesmy-app" ><summary>.*?<\/summary>/s.exec(at(stateOf({ projects: [project("my-app", { worktrees: trees, saves })] }), "#/p/my-app", more).html);
+  assert.equal(words(folded(true)[0]), "Worktrees 1");
+  for (const other of [false, null]) assert.equal(folded(other), null);
+  assert.equal(folded(true, { saves: { at: "trees", on: true, going: false, error: null } }), null, "what the person just clicked there stays in sight");
+  assert.ok(folded(true, { saves: { at: "connection", on: true, going: false, error: null } }));
 });
 
 test("whether SIA saves versions of the person's folder stands in one place, with the way to change it, and nothing is said where nobody knows", () => {
@@ -1366,10 +1534,10 @@ test("on the page of a project that has nothing yet the next step is to ask for 
   const { html } = of({ ...none, can: ["ask"] }), main = html.split("<main")[1];
   assert.match(button(main, "Ask for Something…"), /class="btn solid" data-do="ask"/);
   assert.equal(main.split("SIA has no goal for it yet").length, 2, "said once");
-  assert.match(main, /What do you want from my-app\?.*Ask for Something….*<details class="fold" data-key="goalmy-app" ><summary>.*Give It a Goal.*project goal my-app/s);
+  assert.match(main, /What is the goal of my-app\?.*Ask for Something….*<details class="fold" data-key="goalmy-app" ><summary>.*Give It a Goal.*project goal my-app/s);
   for (const [why, view] of Object.entries({ "it has an issue": of({ ...none, can: ["ask"] }, [queued(1)]), "SIA takes none": of({ ...none, can: ["ask"], closed: PUBLIC }), "it takes no ask": of({ ...none, can: [] }), "its issues could not be read": of({ ...none, can: ["ask"], whole: null }) })) {
     assert.equal(button(view.html.split("<main")[1], "Ask for Something…"), null, why);
-    assert.match(view.html, /What do you want from my-app\?.*<div class="invite"><p>SIA has no goal for it yet/s, why);
+    assert.match(view.html, /What is the goal of my-app\?.*<div class="invite"><p>SIA has no goal for it yet/s, why);
   }
 });
 
@@ -1484,8 +1652,29 @@ test("the conditions of a goal are text, however long and in whatever language, 
 
 test("up next: the line in its order, what each one waits for, and what the person kept", () => {
   const { says } = at(stateOf({ issues: [queued(6), queued(7, { waitsFor: "Waits for #6, Title 6" }), suggested(9, { held: min(9) }), suggested(8)] }), "#/next");
-  assert.match(says, /1 Title 6 .*2 Title 7 my-app\. Waits for #6, Title 6 .*You Kept These for Later Title 9 .*Suggested for my-app Title 8/);
+  assert.match(says, /1 Title 6 .*2 Title 7 my-app\. Waits for #6, Title 6 .*Kept for Later Title 9 .*Suggested for my-app Title 8/);
   assert.match(at(stateOf({ issues: [] }), "#/next").says, /Nothing waits in line\./);
+});
+
+test("what does not go on is called a suggestion only where SIA suggested it", () => {
+  const YOU = { ...suggested(8).from, who: "you" }, mine = suggested(8, { from: YOU }), unsure = suggested(8, { from: YOU, unsure: "It may be in work." }), kept = suggested(8, { held: min(9) }), stopped = suggested(8, { from: YOU, held: min(9), since: min(9), partWay: 315 });
+  const stopping = after(stateOf({ issues: [working(8, { from: YOU })] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: working(8, { from: YOU }) }]).issues[0];
+  const keeps = after(stateOf({ issues: [queued(8)] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: queued(8) }]).issues[0];
+  for (const [i, word, under, heading] of [
+    [suggested(8), "Suggested", "", "Suggested"], [mine, "Kept for later", "You asked for this", "Kept for Later"], [unsure, "Not certain", "It may be in work", "Suggested"], [suggested(8, { unsure: "It may be in work." }), "Not certain", "It may be in work", "Suggested"], [kept, "Kept for later", "You kept this for later", "Kept for Later"],
+    [stopped, "Stopped", "You stopped this 9 min ago, and what was changed so far is kept", "Kept for Later"],
+    [stopping, "Stopped", "You stopped this just now, and what was changed so far is kept", "Kept for Later"],
+    [keeps, "Kept for later", "You kept this for later", "Kept for Later"]]) {
+    const s = stateOf({ issues: [i] });
+    assert.equal(words(/<span class="state[^>]*>.*?<\/span>/s.exec(at(s, "#/i/#8").html)[0]), word);
+    assert.match(at(s, "#/p/my-app").says, new RegExp(`${heading} Title 8 ${under}`), word);
+    assert.match(at(s, "#/next").says, new RegExp(`${heading}( for my-app)? Title 8`), word);
+  }
+  for (const i of [mine, stopped]) assert.doesNotMatch(["#/p/my-app", "#/next", "#/projects", "#/"].map((hash) => at(stateOf({ issues: [i] }), hash).says).join(" "), /Suggested|suggestion/);
+  const all = stateOf({ issues: [mine, suggested(9), suggested(10), suggested(11, { held: min(9) })] });
+  for (const hash of ["#/projects", "#/"]) assert.match(at(all, hash).says, /2 suggestions, 2 kept for later/, hash);
+  const s = { ...stateOf({ issues: [suggested(9), suggested(10, { held: min(2) })] }), settings: { ...stateOf().settings, lastVisit: min(99) } };
+  assert.match(at(s, "#/").says, /1 new suggestion from SIA/, "the other one is new, and the person kept it since");
 });
 
 // ---------- the Lines ----------
@@ -1751,7 +1940,7 @@ test("a change to SIA itself is decided in a terminal, and one button shows the 
 test("a yes to a suggestion and another try take one click", () => {
   const s = stateOf({ issues: [suggested(8), failed(4)] }), page = (n) => at(s, `#/i/#${n}`);
   assert.match(button(page(8).html, "Do It"), /data-do="accept"/);
-  assert.match(page(4).says, /Try Again Or in your own words Try This/);
+  assert.match(page(4).says, /Try Again Or say what it should do instead Try This/);
   for (const n of [4, 8]) assert.doesNotMatch(page(n).says, /terminal/);
 });
 
@@ -1759,6 +1948,30 @@ test("one that did not work says that a new try begins with its change, once Rev
   const says = (need) => at(stateOf({ issues: [failed(4, { files: null, filesWhole: null, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
   assert.match(says({ handsOn: true }), /Nothing of this went in\. SIA kept the change, and a new try begins with it\. /);
   assert.match(says({}), /Nothing of this went in\. (?!SIA kept)/);
+});
+
+test("one that did not work says the same thing once, however often it happened", () => {
+  const ran = (seconds) => `The tests did not pass with this change.\n\nThey printed: Ran 5 tests in ${seconds}s FAILED`, says = (need) => at(stateOf({ issues: [failed(4, { need: { ...failed(4).need, ...need } })] }), "#/i/#4");
+  const same = says({ text: ran("0.002"), tried: [ran("0.001"), ran("0.000"), ran("0.001")] });
+  assert.match(same.html, /class="text lead [^"]*" data-key="tq#4"><p>The tests did not pass with this change\.<\/p><\/div><div class="text why [^"]*"[^>]*><p>They printed: Ran 5 tests in 0\.002s FAILED<\/p>/, "the sentence leads, and the rest stands below it");
+  assert.match(same.says, /What It Tried The 3 tries before this one ended the same way\./, "how long the tests took makes no other reason of it");
+  assert.match(says({ text: ran("0.002"), tried: [ran("0.001").replace("FAILED", "ERROR")] }).says, /What It Tried The tests did not pass with this change\. They printed: Ran 5 tests in 0\.001s ERROR/, "what they printed then was something else");
+  const other = says({ text: "test_case_7: expected 200, got 500", tried: ["test_case_1: expected 200, got 404", "test_case_2: expected 200, got 403"] }).says;
+  assert.match(other, /What It Tried test_case_1: expected 200, got 404 test_case_2: expected 200, got 403/, "another test, and another answer");
+  assert.match(says({ text: "No room.", tried: ["No room."] }).says, /What It Tried The try before this one ended the same way\./);
+  assert.match(says({ text: "No room.", tried: ["No room.", "No room."] }).says, /What It Tried The 2 tries before this one ended the same way\./);
+  assert.match(says({ text: "No room.", tried: ["No answer.", "No room.", "No room."] }).says, /What It Tried No answer\. No room\. 2 times/);
+  assert.match(says({ text: null, tried: [] }).says, /SIA did not record why\./);
+});
+
+test("one that did not work says what was in the person's folder before, and which of their words that try had", () => {
+  const page = (need, added = []) => at(stateOf({ issues: [failed(4, { added, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
+  assert.match(page({ byHand: 1 }), /1 file in your folder was changed by hand\. SIA’s change has to go with that\. If what you asked for does not, say which of the two counts\. Try Again/);
+  assert.match(page({ byHand: 3 }), /3 files in your folder were changed by hand/);
+  assert.doesNotMatch(page({}), /changed by hand|had your words/);
+  const twice = page({}, [{ by: "sia", says: "Small." }, { by: "you", says: "Keep the order." }, { by: "you", says: "The new order counts. Change the test for it." }]);
+  assert.match(twice, /This try had your words: “The new order counts\. Change the test for it\.” Try Again/);
+  assert.match(twice, /What SIA Proposed What 4 is about\. What SIA Added With Its Yes Small\. What You Added Keep the order\. What You Added The new order counts\. Change the test for it\./);
 });
 
 test("what SIA tries once more by itself says why the last try did not work, and asks nothing", () => {
@@ -1822,9 +2035,14 @@ test("why SIA proposes something stands under its title, and is not said again b
 });
 
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
-  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\..*For 8 min Started 8 min ago\. On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
+  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\. Started 8 min ago On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
+  const begun = (since) => at(stateOf({ issues: [working(5, { since })] }), "#/i/#5").says;
+  assert.match(begun(NOW - 20_000), /Started just now On Default Line, /);
+  assert.match(at(stateOf({ issues: [working(5, { since: NOW - 20_000 })] }), "#/p/my-app").says, /In Work Title 5 .*Started just now/);
+  assert.doesNotMatch(begun(NOW - 20_000), /[Uu]nder a minute/, "that reads like how long it takes");
+  assert.doesNotMatch(begun(null), /Started/);
 });
 
 test("Today says what goes on at each station and what it uses, and nothing where nothing is known", () => {
@@ -2011,14 +2229,47 @@ test("above every page: a login that does not work, with the command of this hom
   for (const hash of ["#/", "#/next", "#/lines", "#/p/my-app"]) {
     const { says, html } = at(and({ held: [LOGIN, FAILED] }), hash);
     assert.match(says, /The login of Cursor does not work: "the key was refused" \(12:05\)\. Type this in a terminal\. Once the login works, what waits for it goes on by itself\. ?sia --home ~\/sia-home cursor-login Copy/, hash);
-    assert.match(says, /SIA paused a part of its work\. The last 5 Runs with Codex all failed\. The rest goes on\. Start Again/, hash);
+    assert.match(says, /SIA paused a part of its work\. The last 5 tries with Codex did not work\. The rest goes on\. Start Again/, hash);
     assert.equal(html.match(/data-to="unpause"/g).length, 1, "a login is not repaired by starting again");
     assert.doesNotMatch(says, /SIA paused itself/);
   }
   const all = at(and({ held: [LOGIN, FAILED], paused: { by: "sia", since: null, why: FAILED.why } }), "#/").says;
-  assert.match(all, /The login of Cursor does not work.*SIA paused itself\. The last 5 Runs with Codex all failed\. What is in work goes on, and nothing new starts\. Start Again/);
+  assert.match(all, /The login of Cursor does not work.*SIA paused itself\. Its last 5 tries did not work\. See why before you start it again\. What is in work goes on, and nothing new starts\. Start Again/);
   assert.doesNotMatch(all, /a part of its work/, "it is said once");
   assert.doesNotMatch(at(and({ held: [{ ...LOGIN, kind: "quota", settledBy: "" }] }), "#/").says, /The login of Cursor/, "what opens by itself is said only when everything waits for it");
+});
+
+test("up next says whether something starts in a moment, waits for a place, or waits for something else", () => {
+  const says = (...issues) => at(stateOf({ issues }), "#/next").says, waits = { waitsFor: "Waits for #3" };
+  assert.match(says(queued(6, waits), queued(7)), /A place is free\. The first one that waits for nothing starts in a moment\./);
+  assert.match(says(queued(6, waits), queued(7, waits)), /A place is free, but each of these waits for something\./);
+  assert.match(says(working(4), working(5), queued(6)), /2 at once\. The first one starts when a place is free\./);
+});
+
+test("how to try a finished change says to bring it in first, while the person's folder does not have it and can take it", () => {
+  const first = /How to Try It Your folder does not have it yet\. Bring it in first\. /, says = (more, bring = toBring([1])) => at(stateOf({ issues: [done(1, more)], projects: [project("my-app", bring)] }), "#/i/#1").says;
+  assert.match(says({ inFolder: false }), first);
+  for (const more of [{ inFolder: true }, { inFolder: null }, { inFolder: null, leftOut: true }]) assert.match(says(more), /How to Try It (?!Your folder)/);
+  assert.match(says({ inFolder: false, stuck: true }, toBring([], { stuck: [stuck(1, "a.js")] })), /How to Try It (?!Your folder)/);
+});
+
+test("who has no git of their own reads where a picture for a wish has to be, and nobody else does", () => {
+  const sheet = (more) => words(over.ask(stateOf({ projects: [project("my-app", more)] }), uiOf("#/", { ask: { id: "a", text: "A photo", project: "my-app" } })));
+  assert.match(sheet({ saves: true }), /SIA works with what is in your folder\. A picture or a file for this has to be in there first\./);
+  for (const more of [{ saves: false }, { saves: null }, {}]) assert.doesNotMatch(sheet(more), /has to be in there first/);
+});
+
+test("above every page: why SIA paused itself after failures, in words that need no number of a Run", () => {
+  const says = (why, held) => at(stateOf({ settings: { ...stateOf().settings, ...(held ? { held: [{ name: "x", kind: "failures", why, until: null, settledBy: "unpause" }] } : { paused: { by: "sia", since: null, why } }) } }), "#/").says;
+  const all = "the last 5 Runs with Claude Code (Runs 2, 3, 4, 5, 6) all failed", lost = `${all} or stopped without their model service`;
+  assert.match(says(all), /SIA paused itself\. Its last 5 tries did not work\. See why before you start it again\. What is in work goes on/);
+  assert.match(says(lost), /SIA paused itself\. Its last 5 tries did not work or lost their connection to the model\. It goes on by itself once one of them works\. What is in work goes on/);
+  assert.match(says(all, true), /SIA paused a part of its work\. The last 5 tries with Claude Code did not work\. The rest goes on/);
+  const one = "The last 1 Runs with Claude Code (Runs 6) all failed"; // where the home is set to pause after one
+  assert.match(says(one), /SIA paused itself\. Its last try did not work\. See why/);
+  assert.match(says(one, true), /The last try with Claude Code did not work\. The rest goes on/);
+  assert.match(says(lost, true), /The last 5 tries with Claude Code did not work or lost their connection to the model\. It goes on by itself once one of them works\. The rest goes on/);
+  assert.match(says("The last two of its own picks failed"), /SIA paused itself\. The last two of its own picks failed\. What is in work goes on/, "what it does not know it says as SIA does");
 });
 
 test("above every page: the pause, and since when things are not known; many are folded", () => {
@@ -2139,7 +2390,8 @@ test("what is in work for such a project says that it does not go in yet, and so
 
 test("asking for something stays: it is filed and waits, and the sheet says why SIA does not start it yet", () => {
   const says = (closed) => sound(over.ask(shut(closed), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
-  assert.match(words(says(PUBLIC)), /SIA takes no issues for my-app now\. This one waits among the suggestions until it does\. See why .*Send$/);
+  assert.match(words(says(PUBLIC)), /SIA takes no issues for my-app now\. This one is kept for later until it does\. See why .*Send$/);
+  assert.match(says(PUBLIC), /data-do="askSend"[^>]*Keep it for later/, "what the click does");
   assert.match(says(PUBLIC), /<a href="#\/p\/my-app" data-do="shut">See why<\/a>/);
   assert.doesNotMatch(says(PUBLIC), /approve| disabled/);
   assert.doesNotMatch(words(says(null)), /takes no issues/);
@@ -2150,7 +2402,7 @@ test("asking for something stays: it is filed and waits, and the sheet says why 
 test("asking: words first, then the project; what would be sent is in sight before it is", () => {
   const s = stateOf(), html = sound(over.ask(s, uiOf("#/", { ask: { text: "Sort the list by date. It is a mess.", project: "my-app" } })));
   assert.ok(html.indexOf('id="asktext"') < html.indexOf('data-in="askProject"'));
-  assert.match(words(html), /What SIA Gets In short Sort the list by date Done when/);
+  assert.match(words(html), /SIA Also Gets In short Sort the list by date Done when/);
   assert.match(sound(over.ask(s, uiOf())), /data-do="askSend"[^>]* disabled/);
   assert.match(words(over.ask(s, uiOf("#/", { ask: { text: "", project: "" } }))), /Choose a project/);
 });
@@ -2163,24 +2415,26 @@ test("a wish that repeats an open issue names it, the closest one, and two words
   assert.equal(says("Put the whole bill onto one page"), "The bill is on one page");
   assert.equal(says("A new page tells what the shop is, and its total number of visitors last month"), null, "it shares “total”, “last” and “month” with the third");
   assert.equal(says("Print the address label"), null, "that one is done, and the other is about another project");
+  const like = (more) => words(over.ask(stateOf({ issues: [suggested(1, { title: "Print the address label", ...more })] }), uiOf("#/", { ask: { text: "Print the address label", project: "my-app" } }))).match(/This looks like .*?\./)?.[0];
+  assert.deepEqual([like({}), like({ from: { who: "you" } }), like({ state: "dropped" })], ["This looks like Print the address label, which is suggested.", "This looks like Print the address label, which is kept for later.", undefined]);
 });
 
 test("SIA writes the issue: that is offered where there are words and a project, and what it says stands in the sheet with the field to answer", () => {
   const s = stateOf(), html = (a = {}) => sound(over.ask(s, uiOf("#/", { ask: { id: "a", text: "Sort it", project: "my-app", ...a } }))), says = (a) => words(html(a)), off = (a) => /data-do="write"[^>]*disabled/.test(html(a));
   const wish = { text: "Sort it" }, question = { question: "By which date?\n\n- **made**\n- changed" }, draft = { title: "Sort by date", body: "All of it" };
-  assert.match(says(), /Let SIA Write It It makes a full issue of your words\. This uses some of your plan\. What SIA Gets/);
+  assert.match(says(), /Let SIA Write It It makes a full issue of your words, and asks you when something is open\. You read it first\. This uses some of your plan\. SIA Also Gets/);
   assert.deepEqual([{}, { text: " " }, { project: "" }].map(off), [false, true, true], "without a project it would be about SIA itself");
   const writes = { writes: { id: "w", at: 0, text: "Sort it", seconds: 14 } };
-  assert.match(says(writes), /SIA is writing… 14 s What SIA Gets/);
+  assert.match(says(writes), /SIA is writing… 14 s SIA Also Gets/);
   assert.match(html(writes), /role="status"[^>]*>SIA is writing…<\/p>[^]*aria-hidden="true">14 s</, "nobody is told each second");
   assert.match(says({ why: "Its plan is used up. `sia limit` says until when" }), /used up\. sia limit says until when Let SIA Write It Again It makes/);
-  assert.match(says({ talk: [wish, question] }), /By which date\? made changed Your answer to SIA Tell SIA What SIA Gets/);
+  assert.match(says({ talk: [wish, question] }), /By which date\? made changed Your answer to SIA Tell SIA SIA Also Gets/);
   assert.match(html({ talk: [wish, question] }), /role="status"[^>]*>SIA asks: By which date\? made - changed<\/p>/, "all of it is heard");
   assert.match(says({ talk: [wish, question, { text: "made" }, draft] }), /What should be different\? Tell SIA SIA Wrote This In short Sort by date The issue All of it Use My Own Words Instead/);
   assert.match(says({ talk: [wish, draft, { text: "shorter" }, question] }), /By which date\? made changed Your answer to SIA Tell SIA SIA Wrote This In short Sort by date/, "a draft stays while SIA asks about it");
   assert.match(says({ talk: [wish, draft], reply: "shorter", why: "It did not answer." }), /It did not answer\. What should be different\? shorter Tell SIA SIA Wrote This/, "their words are still there, to send them again");
   const full = { talk: Array(10).fill([wish, question]).flat() };
-  assert.match(says(full), /changed Let SIA Write It Again It makes .*What SIA Gets/, "SIA takes no more of this talk");
+  assert.match(says(full), /changed Let SIA Write It Again It makes .*SIA Also Gets/, "SIA takes no more of this talk");
   assert.match(says({ ...full, reply: "made" }), /changed Your answer to SIA made Let SIA Write It Again It makes/, "what they write there stays");
   assert.match(html({ ...full, reply: "made" }), /data-in="askReply" data-send="write"/, "and Return does what the button does");
   assert.doesNotMatch(html({ talk: [wish, { question: "<b>?" }] }), /<b>\?/);
@@ -2211,7 +2465,7 @@ test("what the person and SIA wrote for a wish is all there: words since the dra
   assert.equal(over.asking(s, { ...a, own: true }).ask, "Sort it, please");
   const says = (ask, asides = []) => words(sound(over.ask(s, uiOf("#/", { ask, asides }))));
   assert.match(says(a), /Your words Sort it, please What you wrote after SIA wrote this goes along, below the issue\. Use My Own Words Instead/);
-  assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*What SIA Gets/);
+  assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*SIA Also Gets/);
   assert.match(says(a, [{ id: "b", text: "A red\nbutton" }, { ...a, id: "c" }]), /You did not send “A red button” yet\. Open It Throw It Away You did not send “Sort by date” yet\./);
   for (const kept of [{ text: "", talk: a.talk }, { text: "", writes: { id: "w", at: 0, text: "x" } }, { text: "", reply: "by date" }]) assert.equal(over.hasWords(kept), true);
 });
@@ -2223,7 +2477,7 @@ test("everything that the person told SIA goes along, each answer below its ques
   assert.equal(of({ talk: [wish, asks] }).ask, "week numbers", "a question alone is not the person's");
   assert.equal(of({ talk: [wish, asks], reply: " Monday " }).ask, own, "it is still in the field");
   const answers = of({ talk: [wish, asks], reply: "Monday", writes: { id: "w", at: 0, text: "Monday" } });
-  assert.deepEqual([answers.ask, /What SIA Gets .*Your words From which day on\? Monday Sunday Monday Done when/.test(answers.says)], [own, true], answers.says);
+  assert.deepEqual([answers.ask, /SIA Also Gets .*Your words From which day on\? Monday Sunday Monday Done when/.test(answers.says)], [own, true], answers.says);
   const all = { talk: [wish, asks, { text: "Monday" }, draft, { text: "Smaller" }, small, { text: "10 px" }, { ...draft, body: "Small." }], own: true, reply: "And red" }, told = of(all);
   assert.equal(told.ask, `${own}\n\nSmaller\n\n> How small?\n\n10 px\n\nAnd red`);
   assert.match(told.says, /Your words From which day on\? Monday Sunday Monday Smaller How small\? 10 px Done when/, "what is in the field stands there already");
@@ -2256,13 +2510,19 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.match(html, /data-do="stopAsk"/);
   assert.doesNotMatch(html, /data-do="stop"/);
   assert.match(sound(over.stop(stateOf(), uiOf())), /data-do="stop"/);
+  assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. While this computer sleeps, the work waits, and then it goes on\. SIA works only when there is something to do, and costs nothing until then\. When you stop it, all work stops where it is\./);
+  assert.match(words(over.stop(stateOf({ projects: [project("my-app"), project("other", { autopilot: true })] }), uiOf())), /only when there is something to do, and it also finds work by itself\. When you stop it/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /About to start Runs on Cursor/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], settings: { ...stateOf().settings, loggedOut: true } }), uiOf())), /Running, with nothing in work Runs on Cursor/, "without a login nothing starts");
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6, { waitsFor: "Waits for #3" })] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], work: null }), uiOf())), /Running, not known what is in work Runs on Cursor/);
 });
 
 test("the SIA menu tells you when something waits, or says that the browser does not let it", () => {
   const of = (tell, s = stateOf()) => sound(over.POPS.app(s, uiOf("#/", { tell }))), entry = (html) => /<button[^>]*data-do="tell".*?<\/button>/s.exec(html)?.[0] ?? null;
   for (const [tell, checked] of [["on", true], ["off", false], ["barred", false]]) assert.match(entry(of(tell)), new RegExp(`^<button type="button" role="menuitemcheckbox" aria-checked="${checked}" tabindex="-1"  data-do`), tell);
   assert.deepEqual(["on", "off"].map((tell) => words(entry(of(tell)))), ["Tell Me When Something Waits", "Tell Me When Something Waits"]);
-  assert.equal(words(entry(of("barred"))), "Tell Me When Something Waits Your browser does not let this page show notices. You can change that in its settings for this page.");
+  assert.equal(words(entry(of("barred"))), "Tell Me When Something Waits Your browser does not let this page show notices. You can change that in its settings for this page, which most browsers have behind the sign to the left of the address.");
   assert.equal(entry(of(null)), null, "a browser without notices");
   assert.equal(entry(of("off", stateOf({ home: { ...stateOf().home, viewOnly: true } }))), null, "SIA asks somebody else");
 });

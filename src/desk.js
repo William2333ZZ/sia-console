@@ -59,7 +59,7 @@ const placed = (project) => (project ? { project } : { project: SIA_ITSELF, unsu
  *   doing   { at, runs, closed, tests, held, bring, heard }, what goes on in each Run at work, when SIA was asked for that, the projects of which it
  *           takes no issues now, what came of the tests of the others, the programs that get no new work, the finished Runs whose change is not in
  *           the person's folder yet, and when it said all but the first, in ms (server/doing.py)
- *   able    what the console can have this home's SIA do: { ask, answer, order, connect }. What is not in it is in no `can`
+ *   able    what the console can have this home's SIA do, { ask, answer, order, connect }, and `open`, whether it can show a folder. What is not in it is in no `can`
  *   visit   when the person looked last, now: both in ms
  */
 export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause = null, able = {}, doing = { at: null, runs: {}, closed: null, tests: null, held: null, bring: null, heard: null }, visit = null, now }) {
@@ -77,12 +77,12 @@ export function desk({ issues, live, inbox, trees = {}, pulls = {}, home, pause 
   /** Whether this project is a folder on this computer: its settings say so. Of one that SIA has no settings of any more, the home's own issues do. */
   const isFolderHere = (id, repo = home.about?.[id]?.repo) => id !== SIA_ITSELF && (repo ? isHere(repo) : home.local === true);
   /** Where a change of this project goes when that is no pull request and not SIA itself: into SIA's own copy, and from there into the person's folder. `left`: the
-   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. `out`: those whose change is not there as SIA
+   *  Runs whose change is not in that folder. null: SIA does not say, or knows no folder, or cannot read it. `stuck`: those of them that do not fit there any more. `out`: those whose change is not there as SIA
    *  made it, and SIA offers it no more. null: it goes elsewhere. */
   const copyOf = (id) => {
     if (!isFolderHere(id)) return null;
     const { runs, along, stuck, leftOut } = toBring(id) ?? { runs: [], along: [], stuck: [], leftOut: [] }, known = doing.bring && runs && isFolder(home.about?.[id]?.folder ?? "");
-    return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, out: known ? leftOut : [] };
+    return { heard: doing.heard, left: known ? [...runs, ...along, ...stuck.map((x) => x.run)] : null, stuck: known ? stuck.map((x) => x.run) : [], out: known ? leftOut : [] };
   };
   const open = new Set(inbox.items ?? []), handedUp = list(inbox.handedUp), leftOf = (order) => order && handedUp.find((m) => m.order === order);
   const shown = all.map(({ project, issue }) => {
@@ -170,6 +170,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderH
     const line = lines.settings(lines.forProject(id));
     const about = home.about?.[id]; // SIA itself has none: its settings do not name its folder, and its goal is in the goal repository
     const look = trees[id]?.answer;
+    const folderGone = look?.own && look.own.folder === (about?.folder ?? null) ? look.own.gone === true : null; // a look at the one from before says nothing
     const place = list(home.places).find((p) => p.id === id), closed = closedOf(id), tests = testsOf(id), trying = list(home.trying).includes(id), bring = bringOf(id);
     return {
       id,
@@ -177,7 +178,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderH
       connected: isConnected(id),
       what: null,
       folder: look?.own?.folder ?? null,
-      folderGone: look?.own && look.own.folder === (about?.folder ?? null) ? look.own.gone === true : null, // a look at the one from before says nothing
+      folderGone,
       branch: about?.branch ?? null,
       repo: read?.repo ?? null,
       target: about ? targetOf(about, isFolderHere(id)) : null,
@@ -203,7 +204,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderH
       at: toMs(read?.at),
       place: place ? { id: place.id, where: place.where } : null,
       closed: closed && { since: closed.since, repo: closed.repo, why: closed.why, settledBy: closed.settledBy },
-      can: [...(place && able.ask ? ["ask", ...(able.answer && !closed ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : []), ...(about && able.connect ? ["connect"] : [])],
+      can: [...(place && able.ask ? ["ask", ...(able.answer && !closed ? ["later"] : [])] : []), ...(able.order ? ["pause"] : []), ...(able.answer ? ["unpause"] : []), ...(about && able.connect ? ["connect"] : []), ...(about?.folder && able.open && !folderGone ? ["open"] : [])],
     };
   });
 }

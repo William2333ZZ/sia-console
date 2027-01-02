@@ -128,6 +128,17 @@ export function noteOf(note) {
   return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !leftNothing(text)).join("\n\n") : null, note };
 }
 
+// A yes can have a note, and so can another try. SIA puts it at the end of the text, in a section of its own with a sentence around it for its stations (kernel/desks.py, with_note).
+// One that stands before other text came with that text, as a part of an older issue does.
+const LAST_NOTE = /\n*^## Note from the approval\n\n((?:(?!^## Note from the approval$)[\s\S])+?)\n\n\((The decision maker|SIA) wrote this when approving the Order\.[^\n]*\)\s*(?![\s\S])/m;
+/** The text of an issue that had a yes without these notes, and the notes in the order they came: { text, notes: [{ by: "you" | "sia", says }] }. Before a yes nobody added any. */
+export function notesIn(body) {
+  const notes = [];
+  let text = String(body ?? "").replace(/\r\n/g, "\n"); // as GitHub's editor ends a line
+  for (let last; (last = LAST_NOTE.exec(text)); text = text.slice(0, last.index)) notes.unshift({ by: last[2] === "SIA" ? "sia" : "you", says: last[1] });
+  return { text, notes };
+}
+
 /** An issue that SIA proposed: { why, rest }, the reason that it begins with and the text without it. `why` is null when it gives none. A "Why" further down is of another issue, which the text copies in. */
 export function proposalOf(text) {
   const [before, why, after] = around(text ?? "", "Why") ?? [[], [], []];

@@ -25,7 +25,7 @@ export const viewOf = (live, clock) => live && buildConsole({ ...live, older_run
  */
 export function runsIn(live, vm, pulls = {}) {
   const raw = new Map([...list(live?.desk?.runs), ...list(live?.older_runs), ...list(live?.runs)].map((r) => [r?.id, r]));
-  const more = (r) => ({ visits: list(r.stations), whys: list(live?.desk?.sent_back?.[r.id]), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, untested: list(live?.desk?.untested).includes(r.id), handsOn: list(live?.desk?.handed_on).includes(r.id), kernelChange: isKernelChange(r) });
+  const more = (r) => ({ visits: list(r.stations), whys: list(live?.desk?.sent_back?.[r.id]), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, untested: list(live?.desk?.untested).includes(r.id), handsOn: list(live?.desk?.handed_on).includes(r.id), byHand: live?.desk?.by_hand?.[r.id] ?? null, kernelChange: isKernelChange(r) });
   return new Map((vm?.runs ?? []).map((r) => {
     const facts = more(raw.get(r.id) ?? {}), toMerge = r.toMerge && { ...r.toMerge, state: null, at: null, ...pulls[r.toMerge.url] };
     if (toMerge?.at) facts.visits = [...facts.visits, { station: "wait", start: facts.visits.at(-1)?.end, end: toMerge.at }];
@@ -49,8 +49,8 @@ export function visitsOf(run, steps) {
     if (from === null) continue;
     if (isStep(v)) station = v.station;
     const last = way.at(-1);
-    if (last && !last.wait && !wait && last.station === station && last.to === from) last.to = to; // SIA looked for an answer itself, or found it
-    else way.push({ station, step: placeOf(steps, station), wait, from, to, out: null, why: null });
+    if (last && !last.wait && !wait && last.station === station && last.to === from && !last.why) last.to = to; // SIA looked for an answer itself, or found it
+    else way.push({ station, step: placeOf(steps, station), wait, from, to, out: null, why: orNull(v.why) });
   }
   let behind = []; // the stations that it came through since it was sent back last
   way.forEach((v, k) => {
@@ -67,8 +67,8 @@ export function visitsOf(run, steps) {
       if (v.out === "back") behind = behind.slice(0, behind.indexOf(next.station));
     }
   });
-  // SIA has the reasons in order, but not at which visit. They belong together only where there are as many, but for a last visit that broke off.
-  const sent = way.filter((v) => returned(v) && !v.wait && steps[v.step]?.judges), whys = run.whys ?? [];
+  // SIA has the reasons of a review in order, but not at which visit. They belong together only where there are as many, but for a last visit that broke off.
+  const sent = way.filter((v) => returned(v) && !v.wait && !v.why && steps[v.step]?.judges), whys = run.whys ?? [];
   if (whys.length === sent.length || (whys.length === sent.length - 1 && sent.at(-1).out === "failed")) whys.forEach((why, k) => { sent[k].why = orNull(why); });
   return way;
 }

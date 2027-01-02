@@ -70,21 +70,21 @@ class Desk:
         self._doing.look(known.sia)
         self._waited = False
 
-    def _able(self, known):
-        return {"ask": True, "answer": True, "order": self._orders.able(known.sia), "connect": True} if known.sia else {"ask": True}
+    def _able(self, known, opens):
+        return {"ask": True, "open": opens, **({"answer": True, "order": self._orders.able(known.sia), "connect": True} if known.sia else {})}
 
     def _waits(self, known):
         """The inbox after the question that is under way: what a person has just answered must not show again."""
         return self._inbox.wait() if known.sia else NO_SIA
 
-    def parts(self, known, *, chooser, trying, unseen=False):
-        """Each part by its name, as a Heard. `chooser`: whether this computer has a window for choosing a folder. `trying`: the projects whose tests
-        are tried now. `unseen`: for a page that nobody sees, which only has to know what waits. SIA and GitHub are asked for it once SIA wrote
+    def parts(self, known, *, chooser, opens, trying, unseen=False):
+        """Each part by its name, as a Heard. `chooser`: whether this computer has a window for choosing a folder. `opens`: whether it
+        can show one. `trying`: the projects whose tests are tried now. `unseen`: for a page that nobody sees, which only has to know what waits. SIA and GitHub are asked for it once SIA wrote
         something, and else every ten minutes (source.py), as somebody can also do something on GitHub. What goes on and the folders are as they were."""
         home = known.home
         about = {**{k: home[k] for k in ("error", "local", "about", "queues")}, "places": known.places, "goalRepo": known.goal_repo, "command": known.typed, "setup": known.setup, "chooser": chooser, "trying": trying}
         if home["error"]:
-            return {"home": Heard({**about, "able": self._able(known), "pause": None})}
+            return {"home": Heard({**about, "able": self._able(known, opens), "pause": None})}
         if unseen:
             before, self._wrote = self._wrote, _written(home["dir"])
             if self._wrote != before:
@@ -94,7 +94,7 @@ class Desk:
         if not self._waited:
             self._doing.wait(self._first)
             self._waited = True
-        able, inbox, live = self._able(known), self._waits(known), self._records.heard()
+        able, inbox, live = self._able(known, opens), self._waits(known), self._records.heard()
         folders = self._folders.look([p for q in home["queues"] for p in q["projects"]], live.value, unseen)
         return {
             "home": Heard({**about, "able": able, "pause": _pause(home["dir"])}),

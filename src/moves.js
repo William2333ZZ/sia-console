@@ -39,10 +39,10 @@ const MOVES = {
   retry: [start, (i) => startSaid(i, `${nameOf(i)} is tried again`)],
   dismiss: [drop, (i) => `Dismissed ${nameOf(i)}`],
   drop: [drop, (i) => `Dropped ${nameOf(i)}`],
-  hold: [(i) => ["order/hold", ofOrder(i)], (i) => `${nameOf(i)} waits among the suggestions`],
-  restore: [(i) => ["order/back", ofOrder(i)], (i) => `${nameOf(i)} is back among the suggestions`],
+  hold: [(i) => ["order/hold", ofOrder(i)], (i) => `${nameOf(i)} is ${i.state === "working" ? "stopped, and " : ""}kept for later`],
+  restore: [(i) => ["order/back", ofOrder(i)], (i) => `${nameOf(i)} is back, and ${i.from.who === "you" ? "kept for later" : "among the suggestions"}`],
   first: [(i) => ["order/first", ofOrder(i)], (i) => `${nameOf(i)} goes to the front`],
-  ask: [ask, (project, args) => `“${args.title}” is ${starts(project, args) ? "up next" : "saved among the suggestions"}`],
+  ask: [ask, (project, args) => `It is ${starts(project, args) ? "up next" : "kept for later"}`],
   pause: [(_, { text }) => ["pause", { paused: true, ...(text && { why: text }) }], () => "Paused"],
   unpause: [() => ["pause", { paused: false }], () => "SIA starts new work again"],
 };

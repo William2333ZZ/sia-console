@@ -1,14 +1,17 @@
-// A person gets finished work into their folder with one click, in a real browser. `sia` and the window for choosing a folder are stand-ins.
+// A person gets finished work into their folder with one click, in a real browser. `sia`, the window for choosing a folder and the one that shows a folder are stand-ins.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { CHROME } from "./chrome.js";
+import { opener, tempDir } from "./start.js";
 import { at, issue, line, open, run } from "./window.js";
 
 const FOLDER = "/Users/ann/My App";
 /** A home that keeps its own issues, with my-app connected from a folder. #1 and #2 are finished, and `bring` is what the stand-in for SIA says is not in that folder yet. */
-const begin = ({ bring = { runs: ["a-0001", "a-0002"] }, hash = "#/p/my-app", sia = {}, ...more } = {}) => open({
+const begin = ({ bring = { runs: ["a-0001", "a-0002"] }, hash = "#/p/my-app", sia = {}, folder = FOLDER, ...more } = {}) => open({
   sia: { items: [], bring: { "my-app": bring }, ...sia }, hash, lines: [line("default", ["my-app"], { delivers: "copy" })],
-  config: { projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder: FOLDER, goal: "A calendar for everybody." } } },
+  config: { projects: { "my-app": { repo: "local/my-app", branch: "main", check: ["make"], folder, goal: "A calendar for everybody." } } },
   issues: [1, 2].map((n) => issue(n, { state: "closed", state_reason: "completed", closed_at: new Date(Date.now() - 3e5).toISOString() })), runs: [run(1, 1, "succeeded"), run(2, 2, "succeeded")], ...more,
 });
 const brought = (p) => p.asked("project").filter((a) => /^project (bring|leave-out|offer) /.test(a));
@@ -34,6 +37,45 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
     await p.sees("Connected to SIA");
     assert.doesNotMatch(await p.says(), /In your folder|finished change/);
     assert.deepEqual([brought(p), p.faults], [["project bring my-app --json"], []]);
+  });
+
+  await it("what came in can be looked at with one more click, and only the first time the page says that nobody else sees it", async () => {
+    const folder = join(tempDir(), "My App"), ONLY = "What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.";
+    mkdirSync(folder);
+    opener.fresh();
+    const p = await begin({ folder, hash: "#/i/%231", bring: { runs: ["a-0001"], out: ["a-0002"] } });
+    await p.click("text=Bring It In");
+    await p.sees(`“Order 1” is in ${folder} now.`);
+    await p.sees(ONLY);
+    await p.evaluate(`document.querySelector("main [data-do=openFolder]").click()`); // a script is no person
+    await p.click("main [data-do=openFolder]");
+    await p.until(`!document.querySelector("main [aria-disabled]")`);
+    assert.deepEqual(opener.calls().map((c) => c.argv.at(-1)), [folder], "one click, one window");
+    assert.ok(!/did not open/.test(await p.says()) && await p.evaluate(`document.activeElement.dataset.do === "openFolder"`), "nothing is said, and the button keeps the focus");
+    opener.does({ fails: "no window server" });
+    await p.key("Enter");
+    await p.sees(`Your folder did not open. It is at ${folder}.`);
+    await p.evaluate(`location.hash = "#/p/my-app"`);
+    await p.sees("Connected to SIA");
+    assert.doesNotMatch(await p.says(), /did not open|on this computer only/, "that was said of the click");
+    rmSync(folder, { recursive: true });
+    await p.click("main [data-do=openFolder]");
+    await p.sees(`There is no folder at ${folder} any more.`);
+    mkdirSync(folder);
+    opener.does({ fails: "no window server", takes: 1500 });
+    const before = opener.calls().length;
+    await p.click("main [data-do=openFolder]");
+    await p.until(`document.querySelector("main [data-do=openFolder][aria-disabled]")`);
+    await p.click("main [data-do=openFolder]");
+    await p.evaluate(`location.hash = "#/i/%232"`);
+    await p.sees("Not in your folder as SIA made it");
+    await p.sees(`Not opened Your folder did not open. It is at ${folder}.`);
+    assert.equal(opener.calls().length, before + 1, "a second click while it opens asks for nothing");
+    await p.click("text=Bring It In…");
+    await p.click("text=Bring It In");
+    await p.sees(`“Order 2” is in ${folder} now.`);
+    assert.ok(!(await p.says()).includes(ONLY), "the second time they know it");
+    assert.deepEqual(p.faults.filter((f) => !/status of (409|502)/.test(f)), []);
   });
 
   await it("the same button on an issue's page brings in the others too, and says so before", async () => {
@@ -183,11 +225,11 @@ test("getting finished work into the folder in a browser", { skip: !CHROME && "t
   });
 
   await it("who goes on to another page while SIA brings it in hears by a notice what came of it", async () => {
-    const p = await begin({ bring: { runs: ["a-0001"], takes: 1500 } });
-    await p.click("text=Bring It In");
-    await p.sees("Bringing It In…");
+    const p = await begin({ bring: { runs: ["a-0001", "a-0002"], takes: 1500 } });
+    await p.click("text=Bring In Both");
+    await p.sees("Bringing Them In…");
     await p.evaluate(`location.hash = "#/"`);
-    await p.sees("What was finished for my-app is in your folder");
+    await p.sees("What was finished for my-app is in your folder now What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.");
   });
 
   const TRIES = "SIA tries the tests now with all of this together, and says on Today when they do not pass.", tried = (p) => p.asked("project").filter((a) => /^project try my-app/.test(a));

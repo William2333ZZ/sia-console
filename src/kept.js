@@ -11,9 +11,12 @@ export const cookieOf = (name, value) => `${name}=${value ?? ""}; Path=/; Max-Ag
 /** "light" or "dark" when the person chose one, else "system". theme-init.js has the same rule, for the moment before the first paint. */
 export const themeIn = (cookies) => { const v = cookieIn(cookies, "sia-theme"); return ["light", "dark"].includes(v) ? v : "system"; };
 
-/** Whether the page tells the person of what waits while they do not see it: "on", "off", or "barred" where the browser does not let it. null: this
- *  browser has no notices. `lets` is Notification.permission, which each address of the page has for itself. */
-export const tellIn = (cookies, lets) => (lets === undefined ? null : lets === "denied" ? "barred" : lets === "granted" && cookieIn(cookies, "sia-tell") === "on" ? "on" : "off");
+/** Whether the page tells the person of what waits while they do not see it: "on", "off", or "barred" where the browser does not let it. "open": off, and
+ *  the person never said whether they want it. null: this browser has no notices. `lets` is Notification.permission, which each address of the page has for itself. */
+export function tellIn(cookies, lets) {
+  const said = cookieIn(cookies, "sia-tell");
+  return lets === undefined ? null : lets === "denied" ? "barred" : said === null ? "open" : said === "on" && lets === "granted" ? "on" : "off";
+}
 
 /** The wishes among these, also those of an older page. What this one cannot read must not stop it. */
 const wishesIn = (all) => all.filter((a) => typeof a?.id === "string" && typeof a.text === "string").map(({ card, asked, ...a }) => (card ? { ...a, talk: [{ text: asked ?? a.text.trim() }, { title: card.title, body: card.body }] } : a));

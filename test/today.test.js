@@ -102,6 +102,18 @@ test("Today in a browser", { skip: !CHROME && "there is no Chrome here", timeout
     await p.evaluate(`document.querySelectorAll(".also details").forEach((e) => { e.open = false; })`);
   });
 
+  await t.test("what each finished issue did stands in one line under its title, and the offer to be told beside it, and all of it is in sight", async () => {
+    const note = `# What changed\n\nThe page names the days on which it is closed, ${"takes them from one list, ".repeat(9)}and says so.\n`;
+    p.tell.runs(RUNS, undefined, null, { desk: { asked: {}, alone: [], runs: [], notes: Object.fromEntries(RUNS.map((r) => [r.id, note])), whose: Object.fromEntries(RUNS.map((r) => [r.id, r.order])) } }); // nothing waits
+    await p.evaluate(`{ Object.defineProperty(Notification, "permission", { configurable: true, get: () => "default" }); document.dispatchEvent(new Event("visibilitychange")); }`); // one that was never asked
+    await p.until(`document.querySelector(".offer") && document.querySelectorAll(".so").length === 3`);
+    for (const height of [1080, 810]) {
+      await fits(1920, height);
+      assert.deepEqual(await p.evaluate(`[...document.querySelectorAll(".so")].map((e) => e.scrollWidth > e.clientWidth && e.offsetHeight < 20)`), [true, true, true], "one line, cut at its end");
+      assert.deepEqual(await p.evaluate(CUT), FINE, `${height}`);
+    }
+  });
+
   await t.test("a click on a part of the sentence opens the fold that it tells of, and new numbers leave that open", async () => {
     const isOpen = `document.querySelector("details[data-key=sAlsoNew]")?.open`;
     await fits(1920, 500);

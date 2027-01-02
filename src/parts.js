@@ -1,5 +1,5 @@
 // The small parts that every view is made of: words, times, symbols, rows.
-import { NEED_WORDS, STATE_WORDS, sawOf, startOf, stepsOf, progress, doingNow, since, askedAgain, testsAsked } from "./work.js";
+import { NEED_WORDS, STATE_WORDS, isKept, isOutside, sawOf, startOf, stepsOf, progress, doingNow, since, suggested, askedAgain, testsAsked } from "./work.js";
 import { kindOf, movesOf, needsLook, closedFor, decidedOn, decisionOn, wayBack, may, sia } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { roundNow } from "./floor.js";
@@ -55,10 +55,18 @@ const PATHS = {
 export const icon = (k, more = "") => `<svg class="icon ${more}" viewBox="0 0 16 16" aria-hidden="true">${PATHS[k]}</svg>`;
 
 // ---- What an issue is, in a word and a shape. A colour never says it alone.
-export const wordOf = (i) => (i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
-export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}">${icon(kindOf(i))}${word}</span>`;
-/** Work that stands part-way because the person stopped it. SIA keeps what was changed so far. */
-export const halted = (i) => i.state === "suggested" && i.held !== null && i.partWay !== null;
+const ofSuggested = (i) => (halted(i) ? "Stopped" : isKept(i) ? "Kept for later" : i.unsure !== null ? "Not certain" : STATE_WORDS.suggested);
+export const wordOf = (i) => (isOutside(i) ? (i.stuck ? "Does not fit" : "Ready") : i.state === "suggested" ? ofSuggested(i) : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
+/** The shape and the colour of it. Finished work that does not fit the folder has those of its card, and not the tick. */
+export const signOf = (i) => (isOutside(i) && i.stuck ? "failed" : kindOf(i));
+export const state = (i, word = wordOf(i)) => `<span class="state k-${signOf(i)}">${icon(signOf(i))}${word}</span>`;
+/** What could begin in a project, in numbers: what was suggested to the person, and what they keep for later. "" for none. */
+export function notBegun(s, p) {
+  const all = suggested(s, p.id), kept = all.filter(isKept).length, ideas = all.length - kept;
+  return [ideas && many(ideas, "suggestion"), kept && `${kept} kept for later`].filter(Boolean).join(", ");
+}
+/** Work that stands part-way because the person stopped it, also while SIA is still stopping it. SIA keeps what was changed so far. */
+export const halted = (i) => i.state === "suggested" && i.held !== null && (i.partWay !== null || (i.move?.name === "hold" && i.move.was?.state === "working"));
 /** The first paragraph of a longer text as one line, without the marks of Markdown. */
 export const plain = (text) => String(text ?? "").split(/\n\s*\n/).map((x) => x.replace(/^(?:\s|#+\s|[-*]\s|[>│])+/, "").replace(/\n│ ?/g, " ").replace(new RegExp(BOLD, "g"), "$1").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
 /** What a waiting issue says, in one line. SIA does not record it for every one. */
@@ -122,8 +130,10 @@ export function timing(s, i) {
     if (left > 0) return `About ${span(Math.max(1, left + later))} left`;
     if (later >= 1) return `At least ${span(later)} left`;
   }
-  return `For ${age(s, i.since)}`;
+  return begun(s, i); // and not "For 8 min", which reads like how long it takes
 }
+/** When work on it began. "" when that is not known. */
+export const begun = (s, i) => (i.since === null ? "" : `Started ${ago(s, i.since)}`);
 /** The copy of the project that it is worked on in. null: nobody looked yet, or it has none. */
 export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.issue === i.key) ?? null;
 
@@ -133,6 +143,12 @@ const MERGES = { sia: "SIA puts it in when it has passed every station.", copy: 
 export const levelName = (p) => STARTS[p.autopilot]?.[0] ?? "";
 export const mergesSay = (p) => MERGES[p.merges] ?? "";
 export const levelSays = (p) => [STARTS[p.autopilot]?.[1], { sia: "It puts a change in when that has passed every station.", copy: "SIA puts a change into its own copy when that has passed every station, and you bring it into your folder.", ask: "You see each change before it goes in." }[p.merges]].filter(Boolean).join(" ") || "How far SIA goes alone here is not known.";
+/** What becomes of a wish for this project, to somebody who never asked for anything: where SIA works on it, and what is left to them. */
+export function wishSays(p) {
+  if (p.closed) return `SIA takes no issues for ${esc(p.name)} now. What you ask for waits until it does.`;
+  const rest = [p.autopilot && "SIA also starts work here by itself", { copy: "your folder stays as it is until you bring a change in with one click", ask: "you see each change before it goes in" }[p.merges]].filter(Boolean).join(", and ");
+  return `SIA makes the change in its own copy of ${esc(p.name)}${p.merges === "sia" ? ", checks it there, and puts it in by itself" : " and checks it there"}.${rest && ` ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`}`;
+}
 
 // ---- SIA signs what it decided alone. The name says why, and offers the way back.
 export const keyOf = (d) => `${d.key ?? d.project ?? ""}-${d.at}-${d.text.length}`;
@@ -225,7 +241,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
 function untested(s, p) {
   const i = testsAsked(s, p), data = `data-name="${esc(p.id)}"`, asks = !i && may(p, "ask"), gives = may(p, "connect") && p.target;
   const acts = `${asks ? button("Ask SIA for Tests…", "askTests", { data }) : ""}${gives ? button("Give It a Command…", "connectChange", { kind: asks ? "plain" : "", data }) : ""}`;
-  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? ` ${i.inFolder ? "They are in your folder now. Give" : "Once they are in your project, give"} SIA their command, and it runs them on each change.` : ""}</p>` : "";
+  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, ${whereNow(i)}.${i.state === "done" ? ` ${i.inFolder ? "They are in your folder now. Give" : "Once they are in your project, give"} SIA their command, and it runs them on each change.` : ""}</p>` : "";
   return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>${i?.inFolder ? "SIA does not run this project’s tests yet" : "This project has no tests yet"}</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
@@ -239,6 +255,14 @@ export function toBring({ bring }) {
 export const lastClick = (ui, p) => (ui.brought?.name === p.id && (ui.brought.going || ui.brought.saw === JSON.stringify(p.bring)) ? ui.brought : {});
 /** What that click did, where a card says it: "left" out is a change, and that can be undone there, or all that fits "came" in. "" else. */
 export const didOf = ({ act, all, undoes }) => ((act === "leaveOut" && all) || undoes ? "left" : act === "bring" && all ? "came" : "");
+/** Opens the person's own folder of a project on their computer, and above the button stands why it did not. A page can have the button in two places: `at` is which one was clicked. ["", ""] where the page cannot do it. */
+export function openIt(ui, p, at) {
+  if (!may(p, "open")) return ["", ""];
+  const last = ui.opened?.name === p.id && ui.opened.at === at ? ui.opened : {};
+  return [last.error ? `<div class="wrong" role="alert" data-key="openNot">${icon("failed")}<div><p>${inline(last.error)}</p></div></div>` : "", button("Open the Folder", "openFolder", { data: `data-name="${esc(p.id)}" data-at="${at}" ${last.going ? `aria-disabled="true"` : ""}` })]; // a button that is disabled loses the focus
+}
+/** Said the first time that something came into the person's folder of a project: who asked for it may think that others see it now. */
+export const HERE_ONLY = "What came in is on this computer only. SIA publishes nothing. When others should see it, publish it the way you always do.";
 /** Said once work came in that nobody tested together with what else is in the folder. */
 export const TRIES_NOW = "SIA tries the tests now with all of this together, and says on Today when they do not pass.";
 /** The same where that click was, and then what came of the try. SIA keeps nothing of one that broke off, so what it says of the tests is from before the click. */
@@ -279,7 +303,7 @@ export function bringCard(s, ui, p, i = null) {
     const one = apart.length === 1, them = one ? "it" : "them", name = (c) => (c.key ? titled(c) : "an older change"), where = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`)), [is, it] = i && apart[0].files.length > 1 ? ["are", "they were when SIA changed them"] : ["is", "it was when SIA changed it"];
     const named = (c, words) => (i ? {} : { name: `${words}: ${c.title ?? "an older change"}` }), next = (c) => { const x = find(s, c.key); return x && askedAgain(s, x); }, open = (c) => !next(c) || next(c).leftOut; // whether it is still to be asked for again
     const again = (c) => (c.key && open(c) && may(p, "ask") ? button("Ask for It Again…", "askAgain", { ...named(c, "Ask again for"), data: `data-id="${esc(c.key)}"` }) : "");
-    const anew = (c) => { const x = next(c); return x ? `<p>You asked for it again: ${titled(x)}, which ${x.leftOut ? "is not in your folder either" : NOW[x.state]}.</p>` : ""; };
+    const anew = (c) => { const x = next(c); return x ? `<p>You asked for it again: ${titled(x)}, ${x.leftOut ? "which is not in your folder either" : whereNow(x)}.</p>` : ""; };
     const on = ({ buildsOn: xs }) => `${and(xs.map(name))}, which ${xs.length === 1 ? "is" : "are"} not in your folder`, made = apart.every((c) => c.buildsOn.length);
     const out = (c) => (clicks ? actsOf(`${again(c)}${does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", c.run, named(c, "Leave out"))}`) : `${again(c) && actsOf(again(c))}${typed(sia(s, c.command.slice(4)))}`);
     const why = made ? `${one ? "It builds" : "They build"} on ${i ? on(apart[0]) : "work that is not in your folder"}. Bring that in too, and ${one ? "it fits" : "they fit"}.`
@@ -291,11 +315,13 @@ export function bringCard(s, ui, p, i = null) {
     return card("stuck", "failed", `${many(apart.length, "finished change")} ${one ? "does" : "do"} not fit your folder any more`, `${says}<ul class="each">${cut(ui, `stuck${p.id}`, list, 5)}</ul>`);
   }
   const did = didOf(last), title = did === "left" ? "Left out" : !last.brought ? "Nothing to bring in" : branch ? `In your branch ${esc(branch)}` : "In your folder";
-  const undo = did === "left" ? actsOf(does(p, last, "Undo", "Undoing…", "offer", last.run, { name: "Undo leaving it out" })) : "";
-  return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}${triedTogether(last, p, i)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
+  const [openNot, open] = last.brought && !branch ? openIt(ui, p, "came") : ["", ""]; // on another branch the folder does not show it
+  const undo = did === "left" ? actsOf(does(p, last, "Undo", "Undoing…", "offer", last.run, { name: "Undo leaving it out" })) : open && openNot + actsOf(open);
+  return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}${last.brought && last.first ? `<p>${HERE_ONLY}</p>` : ""}${triedTogether(last, p, i)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
 }
-/** What an issue is at now, as the end of a sentence. */
-export const NOW = { working: "is in work", queued: "is up next", needs: "waits for you", suggested: "is suggested", done: "is done" };
+const NOW = { working: "is in work", queued: "is up next", needs: "waits for you", done: "is done" };
+/** Where an issue that is not dropped stands now, as the end of a sentence that names it. */
+export const whereNow = (i) => (i.state !== "suggested" ? `which ${NOW[i.state]}` : i.unsure !== null && !isKept(i) ? "and it is not known where that one stands" : `which is ${ofSuggested(i).toLowerCase()}`);
 /** Chooses the folder of a project that SIA works on. "" with a SIA that cannot connect one. */
 export const chooseFolder = (p) => (may(p, "connect") ? button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` }) : "");
 /** Opens the sheet that takes a project off SIA. */
