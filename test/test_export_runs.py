@@ -244,7 +244,7 @@ class OlderRuns(unittest.TestCase):
         self.assertEqual((old["item"], old["title"], old["agency"], old["state"], old["seat"]), (1, "Order 1", "console", "abandoned", 1))
         self.assertEqual((old["started"], old["ended"]), (self.ago(30, 20), self.ago(30)))
         self.assertEqual([s["station"] for s in old["stations"]], ["implement", "review"])
-        self.assertEqual(old["result"], "Abandoned: All good.")
+        self.assertEqual(old["result"], "Given up: All good.")
         self.assertEqual(old["ref"], "https://github.com/owner/console/issues/1")
 
     def test_only_the_last_ones_to_end_and_the_timeline_stays_as_it_was(self):
