@@ -23,7 +23,7 @@ test("an issue is found by its number or its key, and one without a number by it
   const s = stateOf([issue(4, "queued"), issue(4, "queued", { key: "other#4", project: "other" }), issue(null, "needs", { key: "item:16", label: "", title: "Which plan comes first, the one for phones or the other?" })]);
   assert.deepEqual([find(s, { project: "other", n: 4 }).key, find(s, { key: "#4" }).project, find(s, { key: "item:16" }).n, find(s, { project: "app", n: "item:16" }).n], ["other#4", "app", null, null]);
   assert.deepEqual([find(s, { project: "app", n: null }), find(s, { project: "app" }), find(s, { key: "#9" })], [null, null, null]);
-  assert.deepEqual([nameOf(s.issues[0]), nameOf(s.issues[2])], ["#4", "“Which plan comes first, the one for phon…”"]);
+  assert.deepEqual([nameOf(s.issues[0]), nameOf(s.issues[2])], ["#4", "“Which plan comes first, the one for…”"]);
 });
 
 test("what is not known is never taken for good news", () => {
@@ -73,9 +73,16 @@ test("words find projects and issues, and what somebody typed becomes an issue t
   assert.deepEqual([goalOf(unknown, "app"), draft(unknown, "app", "x").serves], [{ text: "Lists.", met: null, total: null, conditions: null }, null], "not known is not none");
 });
 
-test("a long text is cut between two characters, and never through the middle of an emoji", () => {
-  const asks = "Please add a small picture to the calendar so that each day shows the mood of i😀 and more of it";
-  assert.equal(draft(stateOf(), "app", asks).title, "Please add a small picture to the calendar so that each day shows the mood of i😀");
+test("a wish is called by its first sentence, and by the beginning of that with a sign that there is more when it is long", () => {
+  const called = (text) => draft(stateOf(), "app", text).title, hours = "please write on my page when we are open: Monday to Saturday from 9:00 to 18:00, closed on Sunday.";
+  assert.equal(called(hours), "Please write on my page when we are open: Monday to Saturday from 9:00 to 18:00, closed on Sunday", "nothing of it is missing where there is room");
+  assert.equal(called("Show the teas. They should all be there."), "Show the teas");
+  assert.equal(called(`${hours.slice(0, -1)}, and from June on also from 19:00 to 22:00 in the garden.`), "Please write on my page when we are open: Monday to Saturday from 9:00 to 18:00, closed on Sunday…", "the end of a word, and no comma after it");
+  assert.equal(called("Change these:\n\n- the colour\n- the size"), "Change these", "a list after it is not part of its name");
+  assert.equal(called("\u8336".repeat(120)), `${"\u8336".repeat(100)}…`, "a text without spaces");
+});
+
+test("a long text is cut at the end of a word or between two characters, and never through the middle of an emoji", () => {
   const name = (title) => nameOf(issue(null, "needs", { label: "", title }));
   assert.deepEqual([name(`${"x".repeat(39)}😀 and more`), name("😀".repeat(40)), short(`${"x".repeat(79)}😀 and more`)], [`“${"x".repeat(39)}😀…”`, `“${"😀".repeat(40)}”`, `${"x".repeat(79)}😀…`]);
 });

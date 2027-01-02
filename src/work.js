@@ -52,8 +52,11 @@ export const issueOf = (s, m) => (m.name === "answer" && s.issues.find((i) => i.
 export const standsFor = (i, m) => Boolean(i && m.was) && sawOf(i) === sawOf(m.was);
 
 const upTo = (n, text) => [...text].slice(0, n).join(""); // String.slice() can leave half an emoji at the end
-/** The first `n` characters, with a sign that there are more. */
-export const startOf = (text, n) => { const start = upTo(n, text); return start === text ? text : `${start.trim()}…`; };
+/** Its first `n` characters at most, up to the end of a word, with a sign that there are more. What has no spaces near there is cut where it is. */
+export function startOf(text, n) {
+  const start = upTo(n, text), at = /\s/.test(text[start.length] ?? "") ? start.length : start.search(/\s\S*$/);
+  return start === text ? text : `${(at > start.length / 2 ? start.slice(0, at) : start).replace(/[\s,;:.!?-]+$/, "")}…`;
+}
 /** What a person calls it: its number, or its first words. */
 export const nameOf = (i) => i.label || `“${startOf(i.title, 40)}”`;
 
@@ -158,8 +161,8 @@ export function testsAsked(s, p) {
 }
 /** What somebody typed, as an issue that SIA could work on. The condition of the goal it serves is the one with the most words in common. */
 export function draft(s, project, text) {
+  const line = startOf(text.trim().split(/\n\s*\n/)[0].replace(/\s+/g, " ").split(/(?<=[.!?])\s/)[0], 100).replace(/[.!:]$/, "");
   const said = text.trim().replace(/\s+/g, " ");
-  const line = upTo(80, text.trim().split(/\n\s*\n>/)[0].replace(/\s+/g, " ").split(/(?<=[.!?])\s/)[0].replace(/[.!]$/, ""));
   const words = new Set(said.toLowerCase().match(/[a-z]{4,}/g) ?? []);
   const best = (goalOf(s, project).conditions ?? []).map((c) => [c, (c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1])[0];
   return { project, title: line.charAt(0).toUpperCase() + line.slice(1), ask: text.trim(), doneWhen: OWN_WHEN.test(text) ? [] : ["It does what you wrote.", ...(s.projects.find((p) => p.id === project).check === NO_TESTS ? [] : ["A new test proves it, and all others still pass."])], serves: best?.[1] ? best[0].id : null };

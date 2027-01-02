@@ -991,7 +991,7 @@ test("connecting a project in a browser", { skip: !CHROME && "there is no Chrome
     await p.click("[data-do=connectAsk]");
     await p.until(`document.querySelector("[data-in=askProject]")?.value === "shop" && document.activeElement.id === "asktext"`);
     await p.type("A calendar starts on Monday");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     assert.doesNotMatch(await p.evaluate(`document.querySelector("dialog").textContent`), /on GitHub|into your folder/, "the issue stays here, and nothing comes into a folder");
     await p.click("[data-do=askSend]");
     await p.ran("approve 7");

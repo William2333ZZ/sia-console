@@ -71,7 +71,7 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("n");
     await p.isFor("shop");
     await p.type("A bill on one page");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     await p.key("Escape");
     await p.closed();
     await p.go("#/p/my-app", "Up Next");
@@ -86,7 +86,7 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await p.until(`document.querySelector("[data-in=askProject]")?.selectedOptions[0]?.text === "Choose a project"`);
     assert.deepEqual(await p.evaluate(`[document.querySelector("#asktext").value, document.querySelector("[data-do=askSend]").disabled]`), ["A bill on one page", true]);
     await p.choose("garden");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     await p.click("[data-do=askSend]");
     await p.closed();
     await p.ran("approve 7");
@@ -98,7 +98,7 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("n");
     await p.isFor("garden");
     await p.type("Tomatoes in my garden");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     await p.key("Escape");
     await p.closed();
     put(join(p.records, "../config.json"), { ...ON_GITHUB, projects: { shop: ON_GITHUB.projects.shop } });
@@ -117,7 +117,7 @@ test("asking for something in a browser", { skip: !CHROME && "there is no Chrome
     await p.key("n");
     await p.isFor("shop");
     await p.type("A bill on one page");
-    await p.sees("What SIA Gets");
+    await p.sees("SIA Also Gets");
     await p.click("[data-do=askSend]");
     await p.closed();
     await p.click(`main a[href^="#/i/ask"]`);

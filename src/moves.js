@@ -42,7 +42,7 @@ const MOVES = {
   hold: [(i) => ["order/hold", ofOrder(i)], (i) => `${nameOf(i)} waits among the suggestions`],
   restore: [(i) => ["order/back", ofOrder(i)], (i) => `${nameOf(i)} is back among the suggestions`],
   first: [(i) => ["order/first", ofOrder(i)], (i) => `${nameOf(i)} goes to the front`],
-  ask: [ask, (project, args) => `“${args.title}” is ${starts(project, args) ? "up next" : "saved among the suggestions"}`],
+  ask: [ask, (project, args) => `It is ${starts(project, args) ? "up next" : "saved among the suggestions"}`],
   pause: [(_, { text }) => ["pause", { paused: true, ...(text && { why: text }) }], () => "Paused"],
   unpause: [() => ["pause", { paused: false }], () => "SIA starts new work again"],
 };

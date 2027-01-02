@@ -2169,7 +2169,7 @@ test("asking for something stays: it is filed and waits, and the sheet says why 
 test("asking: words first, then the project; what would be sent is in sight before it is", () => {
   const s = stateOf(), html = sound(over.ask(s, uiOf("#/", { ask: { text: "Sort the list by date. It is a mess.", project: "my-app" } })));
   assert.ok(html.indexOf('id="asktext"') < html.indexOf('data-in="askProject"'));
-  assert.match(words(html), /What SIA Gets In short Sort the list by date Done when/);
+  assert.match(words(html), /SIA Also Gets In short Sort the list by date Done when/);
   assert.match(sound(over.ask(s, uiOf())), /data-do="askSend"[^>]* disabled/);
   assert.match(words(over.ask(s, uiOf("#/", { ask: { text: "", project: "" } }))), /Choose a project/);
 });
@@ -2187,19 +2187,19 @@ test("a wish that repeats an open issue names it, the closest one, and two words
 test("SIA writes the issue: that is offered where there are words and a project, and what it says stands in the sheet with the field to answer", () => {
   const s = stateOf(), html = (a = {}) => sound(over.ask(s, uiOf("#/", { ask: { id: "a", text: "Sort it", project: "my-app", ...a } }))), says = (a) => words(html(a)), off = (a) => /data-do="write"[^>]*disabled/.test(html(a));
   const wish = { text: "Sort it" }, question = { question: "By which date?\n\n- **made**\n- changed" }, draft = { title: "Sort by date", body: "All of it" };
-  assert.match(says(), /Let SIA Write It It makes a full issue of your words\. This uses some of your plan\. What SIA Gets/);
+  assert.match(says(), /Let SIA Write It It makes a full issue of your words, and asks you when something is open\. You read it first\. This uses some of your plan\. SIA Also Gets/);
   assert.deepEqual([{}, { text: " " }, { project: "" }].map(off), [false, true, true], "without a project it would be about SIA itself");
   const writes = { writes: { id: "w", at: 0, text: "Sort it", seconds: 14 } };
-  assert.match(says(writes), /SIA is writing… 14 s What SIA Gets/);
+  assert.match(says(writes), /SIA is writing… 14 s SIA Also Gets/);
   assert.match(html(writes), /role="status"[^>]*>SIA is writing…<\/p>[^]*aria-hidden="true">14 s</, "nobody is told each second");
   assert.match(says({ why: "Its plan is used up. `sia limit` says until when" }), /used up\. sia limit says until when Let SIA Write It Again It makes/);
-  assert.match(says({ talk: [wish, question] }), /By which date\? made changed Your answer to SIA Tell SIA What SIA Gets/);
+  assert.match(says({ talk: [wish, question] }), /By which date\? made changed Your answer to SIA Tell SIA SIA Also Gets/);
   assert.match(html({ talk: [wish, question] }), /role="status"[^>]*>SIA asks: By which date\? made - changed<\/p>/, "all of it is heard");
   assert.match(says({ talk: [wish, question, { text: "made" }, draft] }), /What should be different\? Tell SIA SIA Wrote This In short Sort by date The issue All of it Use My Own Words Instead/);
   assert.match(says({ talk: [wish, draft, { text: "shorter" }, question] }), /By which date\? made changed Your answer to SIA Tell SIA SIA Wrote This In short Sort by date/, "a draft stays while SIA asks about it");
   assert.match(says({ talk: [wish, draft], reply: "shorter", why: "It did not answer." }), /It did not answer\. What should be different\? shorter Tell SIA SIA Wrote This/, "their words are still there, to send them again");
   const full = { talk: Array(10).fill([wish, question]).flat() };
-  assert.match(says(full), /changed Let SIA Write It Again It makes .*What SIA Gets/, "SIA takes no more of this talk");
+  assert.match(says(full), /changed Let SIA Write It Again It makes .*SIA Also Gets/, "SIA takes no more of this talk");
   assert.match(says({ ...full, reply: "made" }), /changed Your answer to SIA made Let SIA Write It Again It makes/, "what they write there stays");
   assert.match(html({ ...full, reply: "made" }), /data-in="askReply" data-send="write"/, "and Return does what the button does");
   assert.doesNotMatch(html({ talk: [wish, { question: "<b>?" }] }), /<b>\?/);
@@ -2230,7 +2230,7 @@ test("what the person and SIA wrote for a wish is all there: words since the dra
   assert.equal(over.asking(s, { ...a, own: true }).ask, "Sort it, please");
   const says = (ask, asides = []) => words(sound(over.ask(s, uiOf("#/", { ask, asides }))));
   assert.match(says(a), /Your words Sort it, please What you wrote after SIA wrote this goes along, below the issue\. Use My Own Words Instead/);
-  assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*What SIA Gets/);
+  assert.match(says({ ...a, own: true }), /SIA wrote “Sort by date” for this\. Use What SIA Wrote .*SIA Also Gets/);
   assert.match(says(a, [{ id: "b", text: "A red\nbutton" }, { ...a, id: "c" }]), /You did not send “A red button” yet\. Open It Throw It Away You did not send “Sort by date” yet\./);
   for (const kept of [{ text: "", talk: a.talk }, { text: "", writes: { id: "w", at: 0, text: "x" } }, { text: "", reply: "by date" }]) assert.equal(over.hasWords(kept), true);
 });
@@ -2242,7 +2242,7 @@ test("everything that the person told SIA goes along, each answer below its ques
   assert.equal(of({ talk: [wish, asks] }).ask, "week numbers", "a question alone is not the person's");
   assert.equal(of({ talk: [wish, asks], reply: " Monday " }).ask, own, "it is still in the field");
   const answers = of({ talk: [wish, asks], reply: "Monday", writes: { id: "w", at: 0, text: "Monday" } });
-  assert.deepEqual([answers.ask, /What SIA Gets .*Your words From which day on\? Monday Sunday Monday Done when/.test(answers.says)], [own, true], answers.says);
+  assert.deepEqual([answers.ask, /SIA Also Gets .*Your words From which day on\? Monday Sunday Monday Done when/.test(answers.says)], [own, true], answers.says);
   const all = { talk: [wish, asks, { text: "Monday" }, draft, { text: "Smaller" }, small, { text: "10 px" }, { ...draft, body: "Small." }], own: true, reply: "And red" }, told = of(all);
   assert.equal(told.ask, `${own}\n\nSmaller\n\n> How small?\n\n10 px\n\nAnd red`);
   assert.match(told.says, /Your words From which day on\? Monday Sunday Monday Smaller How small\? 10 px Done when/, "what is in the field stands there already");

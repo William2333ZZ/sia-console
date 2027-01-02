@@ -1328,6 +1328,8 @@ and is sent as every wish is, with the same Undo. Their own words can always be 
 - Below SIA's draft goes, under "In my own words", what that draft does not know of (`wroteSince()`): a wish that they changed, and what they told SIA
   since.
 - Their own words go with everything that they told SIA (`ownWords()`). An answer stands below its question, which is a quote.
+- Their wish is called by its first sentence (`draft()`). A long one is cut at the end of a word, with a sign that there is more, and the person can give
+  it another name before it goes.
 - An answer that is on its way to SIA counts, and so does one that is still in the field.
 
 The page and SIA talk in one list, which the wish has in the page (`talk`, `src/writer.js`). SIA gets it whole each time, but of its own drafts only the last
