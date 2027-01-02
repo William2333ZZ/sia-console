@@ -55,9 +55,11 @@ const PATHS = {
 export const icon = (k, more = "") => `<svg class="icon ${more}" viewBox="0 0 16 16" aria-hidden="true">${PATHS[k]}</svg>`;
 
 // ---- What an issue is, in a word and a shape. A colour never says it alone.
-const ofSuggested = (i) => (halted(i) ? "Stopped" : isKept(i) ? "Kept for later" : i.from.who === "you" ? "Not certain" : STATE_WORDS.suggested);
+const ofSuggested = (i) => (halted(i) ? "Stopped" : isKept(i) ? "Kept for later" : i.unsure !== null ? "Not certain" : STATE_WORDS.suggested);
 export const wordOf = (i) => (isOutside(i) ? (i.stuck ? "Does not fit" : "Ready") : i.state === "suggested" ? ofSuggested(i) : i.state !== "needs" ? STATE_WORDS[i.state] : i.partWay !== null ? "Stopped" : NEED_WORDS[i.need.kind]);
-export const state = (i, word = wordOf(i)) => `<span class="state k-${kindOf(i)}">${icon(kindOf(i))}${word}</span>`;
+/** The shape and the colour of it. Finished work that does not fit the folder has those of its card, and not the tick. */
+export const signOf = (i) => (isOutside(i) && i.stuck ? "failed" : kindOf(i));
+export const state = (i, word = wordOf(i)) => `<span class="state k-${signOf(i)}">${icon(signOf(i))}${word}</span>`;
 /** What could begin in a project, in numbers: what was suggested to the person, and what they keep for later. "" for none. */
 export function notBegun(s, p) {
   const all = suggested(s, p.id), kept = all.filter(isKept).length, ideas = all.length - kept;
@@ -233,7 +235,7 @@ export function testsCard(s, p, { short = false, kind = "" } = {}) {
 function untested(s, p) {
   const i = testsAsked(s, p), data = `data-name="${esc(p.id)}"`, asks = !i && may(p, "ask"), gives = may(p, "connect") && p.target;
   const acts = `${asks ? button("Ask SIA for Tests…", "askTests", { data }) : ""}${gives ? button("Give It a Command…", "connectChange", { kind: asks ? "plain" : "", data }) : ""}`;
-  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, which ${NOW[i.state]}.${i.state === "done" ? ` ${i.inFolder ? "They are in your folder now. Give" : "Once they are in your project, give"} SIA their command, and it runs them on each change.` : ""}</p>` : "";
+  const asked = i ? `<p>You asked SIA for the first ones: <a href="${link(i)}">${inline(i.title)}</a>, ${whereNow(i)}.${i.state === "done" ? ` ${i.inFolder ? "They are in your folder now. Give" : "Once they are in your project, give"} SIA their command, and it runs them on each change.` : ""}</p>` : "";
   return `<section class="verdict closed" data-key="tests${esc(p.id)}">${icon("none")}<div><h2>${i?.inFolder ? "SIA does not run this project’s tests yet" : "This project has no tests yet"}</h2><p>${UNTESTED}</p>${asked}${acts && `<div class="acts">${acts}</div>`}</div></section>`;
 }
 /** Whether something is finished that waits for the person before it is in their folder: to be brought in, or to be settled because it does not fit there. */
@@ -287,7 +289,7 @@ export function bringCard(s, ui, p, i = null) {
     const one = apart.length === 1, them = one ? "it" : "them", name = (c) => (c.key ? titled(c) : "an older change"), where = (c) => and(c.files.map((f) => `<code>${esc(f)}</code>`)), [is, it] = i && apart[0].files.length > 1 ? ["are", "they were when SIA changed them"] : ["is", "it was when SIA changed it"];
     const named = (c, words) => (i ? {} : { name: `${words}: ${c.title ?? "an older change"}` }), next = (c) => { const x = find(s, c.key); return x && askedAgain(s, x); }, open = (c) => !next(c) || next(c).leftOut; // whether it is still to be asked for again
     const again = (c) => (c.key && open(c) && may(p, "ask") ? button("Ask for It Again…", "askAgain", { ...named(c, "Ask again for"), data: `data-id="${esc(c.key)}"` }) : "");
-    const anew = (c) => { const x = next(c); return x ? `<p>You asked for it again: ${titled(x)}, which ${x.leftOut ? "is not in your folder either" : NOW[x.state]}.</p>` : ""; };
+    const anew = (c) => { const x = next(c); return x ? `<p>You asked for it again: ${titled(x)}, ${x.leftOut ? "which is not in your folder either" : whereNow(x)}.</p>` : ""; };
     const on = ({ buildsOn: xs }) => `${and(xs.map(name))}, which ${xs.length === 1 ? "is" : "are"} not in your folder`, made = apart.every((c) => c.buildsOn.length);
     const out = (c) => (clicks ? actsOf(`${again(c)}${does(p, last, "Leave It Out", "Leaving It Out…", "leaveOut", c.run, named(c, "Leave out"))}`) : `${again(c) && actsOf(again(c))}${typed(sia(s, c.command.slice(4)))}`);
     const why = made ? `${one ? "It builds" : "They build"} on ${i ? on(apart[0]) : "work that is not in your folder"}. Bring that in too, and ${one ? "it fits" : "they fit"}.`
@@ -302,8 +304,9 @@ export function bringCard(s, ui, p, i = null) {
   const undo = did === "left" ? actsOf(does(p, last, "Undo", "Undoing…", "offer", last.run, { name: "Undo leaving it out" })) : "";
   return [did && card("came", "done", title, `<div role="status">${saidOf(s, last.says)}${triedTogether(last, p, i)}</div>${undo}`), at === "alone" && !awaitsFolder(p) && card("alone", "bring", last.says ? "Nothing changed" : "SIA did not finish", no), fit?.length && fits(), apart.length && stands()].filter(Boolean).join("");
 }
-/** What an issue is at now, as the end of a sentence. */
-export const NOW = { working: "is in work", queued: "is up next", needs: "waits for you", suggested: "is suggested", done: "is done" };
+const NOW = { working: "is in work", queued: "is up next", needs: "waits for you", done: "is done" };
+/** Where an issue that is not dropped stands now, as the end of a sentence that names it. */
+export const whereNow = (i) => (i.state !== "suggested" ? `which ${NOW[i.state]}` : i.unsure !== null && !isKept(i) ? "and it is not known where that one stands" : `which is ${ofSuggested(i).toLowerCase()}`);
 /** Chooses the folder of a project that SIA works on. "" with a SIA that cannot connect one. */
 export const chooseFolder = (p) => (may(p, "connect") ? button("Choose Its Folder…", "connectFolder", { data: `data-name="${esc(p.id)}"` }) : "");
 /** Opens the sheet that takes a project off SIA. */

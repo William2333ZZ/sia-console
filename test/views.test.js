@@ -588,8 +588,9 @@ test("finished work waits for the person on every page: the start has it with it
   assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Nothing waits Nothing in work, 1 finished change to bring in\./);
   assert.match(page.says, /Done 3 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
   const away = stateOf({ issues: [done(1, { inFolder: false, stuck: true })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), apart = at(away, "#/");
-  const signOf = (state, hash) => words(/<span class="state[^>]*>.*?<\/span>/s.exec(at(state, hash).html)[0]);
-  assert.deepEqual([signOf(s, "#/i/#1"), signOf(away, "#/i/#1"), signOf(s, "#/i/#2"), signOf(s, "#/i/#3")], ["Ready", "Does not fit", "Done", "Done"]);
+  const signOf = (state, hash) => { const [, kind, sign, word] = /<span class="state (k-[a-z]+)"><svg.*?>(.*?)<\/svg>(.*?)<\/span>/s.exec(at(state, hash).html); return [word, kind, sign === signOf.failed]; };
+  [, signOf.failed] = /class="state k-failed"><svg.*?>(.*?)<\/svg>/s.exec(at(stateOf(), "#/i/#4").html);
+  assert.deepEqual([signOf(s, "#/i/#1"), signOf(away, "#/i/#1"), signOf(s, "#/i/#2"), signOf(s, "#/i/#3")], [["Ready", "k-done", false], ["Does not fit", "k-failed", true], ["Done", "k-done", false], ["Done", "k-done", false]]);
   assert.match(apart.says, /1 finished change does not fit your folder any more .* Leave It Out/);
   assert.doesNotMatch(apart.says, /Nothing Waits for You/);
   assert.match(at(stateOf({ issues: [done(2, { inFolder: true })], projects: [project("my-app", toBring([]))] }), "#/").says, /Nothing Waits for You/);
@@ -710,9 +711,11 @@ test("what was asked for again says so in place of the button, with what that on
   const again = (n, state, more) => issue(n, state, { ask: "SIA did this once (#1), and that change does not fit my files any more.", ...more });
   const of = (...others) => stateOf({ issues: [done(1, { inFolder: false }), done(10, { inFolder: false, ask: "SIA did this once (#1)." , project: "other" }), ...others], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js"), ...apart] })), project("other")] });
   let apart = [];
-  for (const [state, words] of [["suggested", "is suggested"], ["queued", "is up next"], ["working", "is in work"], ["done", "is done"]]) for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
-    const { says } = at(of(again(4, state)), hash);
-    assert.match(says, new RegExp(`You asked for it again: Title 4, which ${words}\\. Leave It Out`), `${state} ${hash}`);
+  const from = { who: "you" };
+  for (const [state, words, more] of [["suggested", "which is suggested"], ["suggested", "which is kept for later", { from }], ["suggested", "which is stopped", { from, held: min(3), partWay: 9 }], ["suggested", "and it is not known where that one stands", { from, unsure: "It may be in work." }],
+    ["queued", "which is up next"], ["working", "which is in work"], ["done", "which is done"]]) for (const hash of ["#/", "#/p/my-app", "#/i/#1"]) {
+    const { says } = at(of(again(4, state, more)), hash);
+    assert.match(says, new RegExp(`You asked for it again: Title 4, ${words}\\. Leave It Out`), `${words} ${hash}`);
     assert.doesNotMatch(says, /Ask for It Again/);
   }
   assert.match(at(of(again(4, "suggested"), again(5, "working")), "#/p/my-app").says, /asked for it again: Title 5, which is in work/, "the newest");
@@ -920,7 +923,7 @@ test("the first sentence says whether SIA runs well, and then what is in work an
     [set({ held: [{ kind: "failures", why: "Three tries failed.", settledBy: "" }] }), `SIA works, and a part of its work is held back. ${work}`, ""],
     [short({ disk: { free: 6e9, size: 994e9 } }), `This computer has too little room on the disk. ${work}`, "k-failed"],
     [{ trouble: [{ what: "meters", project: null, text: "Some of it could not be read.", since: null }] }, `Not all of SIA is known now. ${work}`, "k-failed"],
-    [{ trouble: [{ what: "server", project: null, text: "This page has lost its server.", since: min(5) }] }, `Not known how SIA does now. ${work}`, "k-failed"],
+    [{ trouble: [{ what: "server", project: null, text: "This page has lost its server.", since: min(5) }] }, "Not known how SIA does now. 1 issue is in work, 4 things wait for you, and it is not known what else waits for you.", "k-failed"],
     [{ issues: [], work: null, workWhole: null }, "SIA has nothing to do. Not known what is in work, and nothing waits for you.", ""],
     [{ ...slow, issues: [working(5)], work: wayOf(5, ["0 30 now"]) }, "SIA runs well. 1 issue is in work, for longer than usual, and nothing waits for you.", "k-done"],
     [{ ...slow, issues: [working(5), working(6)], work: works(wayOf(5, ["0 30 now"]), wayOf(6, ["0 4 now"])) }, "SIA runs well. 2 issues are in work, 1 of them for longer than usual, and nothing waits for you.", "k-done"],
@@ -937,6 +940,7 @@ test("the first sentence does not say that nothing waits while something has a c
     [calm([app(toBring([], { stuck: [stuck(9, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 1 finished change is not in your folder."],
     [calm([app(toBring([], { stuck: [stuck(7, "a.js")] })), project("other", toBring([9], { stuck: [stuck(6, "a.js")] }))], ready), "SIA waits for you. Nothing is in work, and 3 finished changes are not in your folder yet."],
     [{ ...calm([app(toBring([9]))], ready), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, 1 finished change is not in your folder yet, and it is not known what else waits for you."],
+    [{ ...calm([app(toBring([9]))], ready, failed(4)), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, 1 thing waits for you, 1 finished change is not in your folder yet, and it is not known what else waits for you."],
     [{ ...calm([app(toBring([]))]), trouble: [NO_INBOX] }, "Not all of SIA is known now. Nothing is in work, and it is not known what waits for you."],
     [calm([app(toBring([9])), project("other", { closed: PUBLIC })], ready), "SIA waits for you. Nothing is in work, 1 finished change is not in your folder yet, and other needs your look."],
     [calm([app(tests(false, "It broke.")), project("other", { closed: PUBLIC })]), "SIA waits for you. Nothing is in work, and 2 projects need your look."],
@@ -1516,7 +1520,7 @@ test("the conditions of a goal are text, however long and in whatever language, 
 
 test("up next: the line in its order, what each one waits for, and what the person kept", () => {
   const { says } = at(stateOf({ issues: [queued(6), queued(7, { waitsFor: "Waits for #6, Title 6" }), suggested(9, { held: min(9) }), suggested(8)] }), "#/next");
-  assert.match(says, /1 Title 6 .*2 Title 7 my-app\. Waits for #6, Title 6 .*You Kept These for Later Title 9 .*Suggested for my-app Title 8/);
+  assert.match(says, /1 Title 6 .*2 Title 7 my-app\. Waits for #6, Title 6 .*Kept for Later Title 9 .*Suggested for my-app Title 8/);
   assert.match(at(stateOf({ issues: [] }), "#/next").says, /Nothing waits in line\./);
 });
 
@@ -1525,10 +1529,10 @@ test("what does not go on is called a suggestion only where SIA suggested it", (
   const stopping = after(stateOf({ issues: [working(8, { from: YOU })] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: working(8, { from: YOU }) }]).issues[0];
   const keeps = after(stateOf({ issues: [queued(8)] }), [{ id: 1, name: "hold", key: "#8", at: NOW, phase: "sent", was: queued(8) }]).issues[0];
   for (const [i, word, under, heading] of [
-    [suggested(8), "Suggested", "", "Suggested"], [mine, "Kept for later", "You asked for this", "You Kept These for Later"], [unsure, "Not certain", "It may be in work", "Suggested"], [kept, "Kept for later", "You kept this for later", "You Kept These for Later"],
-    [stopped, "Stopped", "You stopped this 9 min ago, and what was changed so far is kept", "You Kept These for Later"],
-    [stopping, "Stopped", "You stopped this just now, and what was changed so far is kept", "You Kept These for Later"],
-    [keeps, "Kept for later", "You kept this for later", "You Kept These for Later"]]) {
+    [suggested(8), "Suggested", "", "Suggested"], [mine, "Kept for later", "You asked for this", "Kept for Later"], [unsure, "Not certain", "It may be in work", "Suggested"], [suggested(8, { unsure: "It may be in work." }), "Not certain", "It may be in work", "Suggested"], [kept, "Kept for later", "You kept this for later", "Kept for Later"],
+    [stopped, "Stopped", "You stopped this 9 min ago, and what was changed so far is kept", "Kept for Later"],
+    [stopping, "Stopped", "You stopped this just now, and what was changed so far is kept", "Kept for Later"],
+    [keeps, "Kept for later", "You kept this for later", "Kept for Later"]]) {
     const s = stateOf({ issues: [i] });
     assert.equal(words(/<span class="state[^>]*>.*?<\/span>/s.exec(at(s, "#/i/#8").html)[0]), word);
     assert.match(at(s, "#/p/my-app").says, new RegExp(`${heading} Title 8 ${under}`), word);
@@ -2198,6 +2202,7 @@ test("what is in work for such a project says that it does not go in yet, and so
 test("asking for something stays: it is filed and waits, and the sheet says why SIA does not start it yet", () => {
   const says = (closed) => sound(over.ask(shut(closed), uiOf("#/", { ask: { text: "Sort it", project: "my-app" } })));
   assert.match(words(says(PUBLIC)), /SIA takes no issues for my-app now\. This one is kept for later until it does\. See why .*Send$/);
+  assert.match(says(PUBLIC), /data-do="askSend"[^>]*Keep it for later/, "what the click does");
   assert.match(says(PUBLIC), /<a href="#\/p\/my-app" data-do="shut">See why<\/a>/);
   assert.doesNotMatch(says(PUBLIC), /approve| disabled/);
   assert.doesNotMatch(words(says(null)), /takes no issues/);
@@ -2221,6 +2226,8 @@ test("a wish that repeats an open issue names it, the closest one, and two words
   assert.equal(says("Put the whole bill onto one page"), "The bill is on one page");
   assert.equal(says("A new page tells what the shop is, and its total number of visitors last month"), null, "it shares “total”, “last” and “month” with the third");
   assert.equal(says("Print the address label"), null, "that one is done, and the other is about another project");
+  const like = (more) => words(over.ask(stateOf({ issues: [suggested(1, { title: "Print the address label", ...more })] }), uiOf("#/", { ask: { text: "Print the address label", project: "my-app" } }))).match(/This looks like .*?\./)?.[0];
+  assert.deepEqual([like({}), like({ from: { who: "you" } }), like({ state: "dropped" })], ["This looks like Print the address label, which is suggested.", "This looks like Print the address label, which is kept for later.", undefined]);
 });
 
 test("SIA writes the issue: that is offered where there are words and a project, and what it says stands in the sheet with the field to answer", () => {

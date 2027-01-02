@@ -1311,12 +1311,13 @@ there and the wish waits. A sheet has "Cancel" only until SIA has begun with wha
 **What comes while nobody sees the page.** "Tell Me When Something Waits" in SIA's menu is the only place that asks the browser for its permission. With
 that and `sia-tell` the page shows a notice of the browser when `whatIsNew()` in `src/tell.js` finds something new after a read: what waits for the person
 now, and what they neither saw nor were told. Finished work that is not in their folder is told too, as most people wait for just that: once, whether it
-fits there or not. What waited when the page was loaded, or may have, is not told, and nothing is while the page is seen. `whatWaits()` tells one thing from
-another, and neither a later advice of SIA nor another text of the issue makes another one of it. What could not be read may wait as before, so it is
-neither over nor new later; all else is told meanwhile. An issue of which it is not known whether it waits, with `unsure`, is told once that is known. The
-notice stands for all that came since they saw the page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that
-the person sees tells the others over a `BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each
-address, so on a new one the menu says that it is off.
+fits there or not. What waited when the page was loaded is not told, and nothing is while the page is seen. When the page could not read then what is
+finished, work from before that time is not new later either (`since`). `whatWaits()` tells one thing from another, and neither a later advice of SIA nor
+another text of the issue makes another one of it. What could not be read may wait as before, so it is neither over nor new later; all else is told
+meanwhile. An issue of which it is not known whether it waits, with `unsure`, is told once that is known. The notice stands for all that came since they saw
+the page, and its `tag` names that, so two open tabs that have the same to tell show it once. The tab that the person sees tells the others over a
+`BroadcastChannel` what stands there, and none of them tells it any more. The browser keeps the permission for each address, so on a new one the menu says
+that it is off.
 
 **What the browser keeps.** The key is in `localStorage` ([why](#the-key-and-the-address)). A start of the server can be a new address
 with a storage of its own, so what should last is in four cookies, which every port of this computer gets. Nothing in them is secret:

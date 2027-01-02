@@ -1276,7 +1276,7 @@ class HomeLines(ExportCase):
         self.assertEqual((r["result"], r["stations"][-1]["why"]), (said, said))
         self.assertNotIn("correcthorse", json.dumps(self.d))
         r = self.checked(argv, {"event": "candidate_checks_started"}, back)
-        self.assertEqual(r["stations"][-1]["why"], "The project's tests did not pass.", "a page for others has none of it")
+        self.assertEqual(r["stations"][-1]["why"], "A check of the project did not pass.", "a page for others has none of it")
         for reason, says in (("The project's check (`make`) ran 600 seconds and had not finished, so the Kernel counts it as a fail", "The project's tests ran 600 seconds and had not finished, so the Kernel counts it as a fail"),
                              ("项目的检查（`make`）没通过，退出码 2，最后的输出是： x。所以没有交付", "The project's check failed with exit code 2. In a terminal, sia status a-0001 shows what it printed."),
                              ("It ran `make`: 1", "It ran `make`: 1"), ("No room on the disk.", "No room on the disk.")):

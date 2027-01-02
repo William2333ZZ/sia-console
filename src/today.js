@@ -42,7 +42,7 @@ function howItStands(s, needs, going) {
     : short.length ? ["failed", "k-failed", `This computer has too little ${short.join(" and ")}.`] : held?.length ? ["queued", "", "SIA works, and a part of its work is held back."]
     : s.trouble.some((t) => !t.soon) ? ["failed", "k-failed", "Not all of SIA is known now."] : running === null ? ["queued", "", "Not known whether SIA runs."] : going.length ? ["check", "k-done", "SIA runs well."] : ["queued", "", next ? "SIA is at rest." : needs.length + also.length ? "SIA waits for you." : "SIA has nothing to do."];
   const work = going.length ? `${many(going.length, "issue")} ${going.length === 1 ? "is" : "are"} in work${until ? ` and ${going.length === 1 ? "goes" : "go"} on ${esc(until)}` : late ? `, ${late === going.length ? "" : `${late} of them `}for longer than usual` : ""}` : !knowsWork(s) ? "not known what is in work" : `nothing is in work${next ? `, ${next} up next` : ""}`;
-  const unknown = !needs.length && !knowsWaits(s) && `it is not known what ${also.length ? "else " : ""}waits for you`;
+  const unknown = !knowsWaits(s) && `it is not known what ${needs.length + also.length ? "else " : ""}waits for you`;
   const you = [needs.length && jump("sWaitingforYou", waits(waitWords(needs.length, "thing"))), ...also, unknown].filter(Boolean), last = you.pop() ?? "nothing waits for you";
   return `<p class="stands">${icon(sign, kind)}<span><b>${says}</b> ${[first(work), ...you].join(", ")}, and ${last}.</span></p>`;
 }

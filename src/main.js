@@ -127,13 +127,13 @@ const isCalm = () => ![ui.dialog, ui.pop, asking, document.querySelector("[role=
   && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && s.moves.every((m) => m.phase === "failed") && ![...ui.connects.values()].some(isOpen)
   && performance.now() - touched > CALM[document.visibilityState];
 function renew() {
-  history.replaceState({ ...history.state, was: { spot: scrollY, open: [...ui.open], seen: [...ui.seen], waits: waited.waits } }, "");
+  history.replaceState({ ...history.state, was: { spot: scrollY, open: [...ui.open], seen: [...ui.seen], waits: waited.waits, since: waited.since } }, "");
   location.reload();
 }
 
 // ---- What comes while nobody sees the page. The browser shows it in a notice of its own, until the person is back or nothing of it waits any more.
 const tabs = new BroadcastChannel("sia"); // the others that are open: the one that the person sees says what stands there, so that no other one tells it
-let waited = { ...NOTHING_YET, waits: was?.waits ?? null }, sign = null;
+let waited = { ...NOTHING_YET, waits: was?.waits ?? null, since: was?.since ?? 0 }, sign = null;
 tabs.onmessage = ({ data }) => { waited = seenThere(waited, data); unsign(); };
 function tellNew() {
   const sees = document.visibilityState === "visible";

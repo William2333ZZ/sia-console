@@ -162,9 +162,9 @@ class RunsExport(unittest.TestCase):
                 ("merge_conflict", "land", meanwhile, None, meanwhile), ("project_merge_conflict", "land", meanwhile, None, meanwhile), ("overwrite_handed_back", "land", both, None, both),
                 ("kernel_files_handed_back", "land", "It changed files of SIA's Kernel.", "It changed\n/home/me/a.py.", "It changed /home/me/a.py."),
                 ("project_shape_handed_back", "land", "It holds something that SIA does not deliver.", "has submodules (/home/me/lib)", "It has submodules (/home/me/lib)"),
-                ("merged_checks_failed", "check", "A test did not pass once it was together with what went in meanwhile.", "The candidate's own checks failed: /home/me/a.py", "The candidate's own checks failed: /home/me/a.py"),
-                ("project_check_handed_back", "check", "The project's tests did not pass.", "Remote check build failed: /home/me", "Remote check build failed: /home/me"),
-                ("project_check_handed_back", "check", "The project's tests did not pass.", None, "The project's tests did not pass.")):
+                ("merged_checks_failed", "check", "A check did not pass once it was together with what went in meanwhile.", "The candidate's own checks failed: /home/me/a.py", "The candidate's own checks failed: /home/me/a.py"),
+                ("project_check_handed_back", "check", "A check of the project did not pass.", "Remote check build failed: /home/me", "Remote check build failed: /home/me"),
+                ("project_check_handed_back", "check", "A check of the project did not pass.", None, "A check of the project did not pass.")):
             went = {"time": t(4), "event": event, "attempt": "a-0020", "paths": ["a.py"], **({"reason": says} if says else {})}
             for own, why in ((False, others), (True, mine)):
                 r = self._one_run(passed + (checks if station == "check" else []) + [went, call(4, "implementer")], own)

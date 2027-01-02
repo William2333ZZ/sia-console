@@ -314,7 +314,7 @@ CHECK_SAYS = re.compile(r"The project's check \(`.*?`\) (?:failed with exit code
 MEANWHILE = "Another change went in meanwhile, in the same place."
 WENT_BACK = {"merge_conflict": ("land", MEANWHILE), "project_merge_conflict": ("land", MEANWHILE),
              "overwrite_handed_back": ("land", "It would have taken back a part of another change that went in meanwhile."),
-             "merged_checks_failed": ("check", "A test did not pass once it was together with what went in meanwhile."), "project_check_handed_back": ("check", "The project's tests did not pass."),
+             "merged_checks_failed": ("check", "A check did not pass once it was together with what went in meanwhile."), "project_check_handed_back": ("check", "A check of the project did not pass."),
              "kernel_files_handed_back": ("land", "It changed files of SIA's Kernel."), "project_shape_handed_back": ("land", "It holds something that SIA does not deliver.")}
 SECRET_NAME = re.compile(r"passw|passphrase|pwd|token|secret|credential|api_?key|(?:^|[-_])(?:p|pw|pass|key|auth)(?:$|[-_])", re.I)
 SHORT_VALUE = 5  # a value up to this long may be any word or number

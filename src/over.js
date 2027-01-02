@@ -1,6 +1,6 @@
 // What opens above the window: sheets, menus and popovers.
 import { needsYou, working, draft, sawOf, search } from "./work.js";
-import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, mergesSay, NOW, lineName, button, tool, byHand, ownField, wroteTo, short, plain, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
+import { esc, inline, link, find, project, on, icon, many, saidOf, wordOf, signOf, mergesSay, whereNow, lineName, button, tool, byHand, ownField, wroteTo, short, plain, keyOf, keyText, verbOf, backButton, NO_REASON, fold, md, ago, answersTo, moveSays, awaitsFolder } from "./parts.js";
 import { kindOf, allMoves, movesOf, may, inRow, brief, together, shown, COMMANDS } from "./buttons.js";
 import { knowsWork, linesOf } from "./floor.js";
 import { wrong } from "./views.js";
@@ -66,7 +66,7 @@ function writer(s, a) {
 export function ask(s, ui) {
   const a = ui.ask, p = takerOf(s, a), wrote = draftOf(a), now = asking(s, a), starts = takers(s).some((x) => may(x, "later")) && (!p || may(p, "later")), off = now ? "" : "disabled";
   const wish = now && telling(`${now.title} ${a.text}`), near = (i) => saysAgain(i.title, wish);
-  const like = now && s.issues.filter((i) => i.project === p.id && NOW[i.state] && i.state !== "done" && near(i)).sort((x, y) => near(y) - near(x))[0];
+  const like = now && s.issues.filter((i) => i.project === p.id && !["done", "dropped"].includes(i.state) && near(i)).sort((x, y) => near(y) - near(x))[0];
   const asides = ui.asides.map((f) => `<p class="like" data-key="f${esc(f.id)}">You did not send “${esc(short(draftOf(f)?.title || f.text || f.title || "what you began"))}” yet. ${button("Open It", "asideUse", { kind: "small", data: `data-f="${esc(f.id)}"` })}${button("Throw It Away", "asideDrop", { kind: "plain small", data: `data-f="${esc(f.id)}"` })}</p>`).join("");
   const back = wrote && a.own ? `<p class="like">SIA wrote “${inline(wrote.title)}” for this. ${button("Use What SIA Wrote", "askOwn", { kind: "small" })}</p>` : "";
   const reading = wrote && !a.own ? `<section class="reading" data-key="card"><h3 id="wrote" tabindex="-1">SIA Wrote This</h3>${inShort(a, "cardTitle", wrote.title)}<div class="field"><span>The issue</span>${fits("cardBody", wrote.body, undefined, "The issue", 6)}</div>${alsoGoes(wroteSince(a, false))}${wroteSince(a) ? `<p class="note">What you wrote after SIA wrote this goes along, below the issue.</p>` : ""}${button("Use My Own Words Instead", "askOwn", { kind: "plain small" })}</section>`
@@ -76,9 +76,9 @@ export function ask(s, ui) {
   return sheet("ask", title, `<p class="sr" role="status" data-key="tells">${tells(a)}</p><textarea rows="3" id="asktext" data-in="askText" data-value="${esc(a.text)}" aria-label="${says}" placeholder="${how}">${esc(a.text)}</textarea>${asides}
     ${place}
     ${writer(s, a)}${back}${reading}
-    ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, which ${NOW[like.state]}.</p>` : ""}
+    ${like ? `<p class="like">This looks like <a href="${link(like)}" data-do="shut">${inline(like.title)}</a>, ${whereNow(like)}.</p>` : ""}
     ${starts ? "" : p?.closed ? `<p class="note">SIA takes no issues for ${esc(p.name)} now. This one is kept for later until it does. <a href="#/p/${esc(p.id)}" data-do="shut">See why</a></p>` : ""}${wrong(ui, "ask")}`,
-  `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)} on GitHub.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Put it among the suggestions", key: "⌘↩" })}`);
+  `<small>${p && starts ? mergesSay(p) : ""}${p?.place?.where ? ` It becomes an issue of ${esc(p.place.where)} on GitHub.` : ""}</small>${starts ? button("Keep for Later", "askLater", { data: off }) : ""}${button(starts ? "Start" : "Send", "askSend", { kind: "solid", data: off, tip: starts ? "Put it in line" : "Keep it for later", key: "⌘↩" })}`);
 }
 
 /** What fits the typed words, in groups. The `id` of a hit says what it does, so that the one that was chosen stays chosen while the list changes. */
@@ -89,7 +89,7 @@ export function found(s, ui) {
   const fits = (p) => low.split(/\s+/).every((w) => p.name.toLowerCase().includes(w)), named = r.projects.some(fits); // who types the name of a project or a Line wants that
   const L = linesOf(s).filter((l) => text && fits(l)).map((l) => ({ id: `line ${l.id}`, label: esc(l.name), small: "Line", go: `#/line/${esc(l.id)}`, sym: icon("lines") }));
   const P = r.projects.sort((a, b) => fits(b) - fits(a)).map((p) => ({ id: p.id, label: esc(p.name), small: "Project", go: `#/p/${p.id}`, sym: icon("projects") }));
-  const I = (text ? r.issues : needsYou(s)).slice(0, 7).map((i) => ({ id: i.key, label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), sym: icon(kindOf(i), `k-${kindOf(i)}`) }));
+  const I = (text ? r.issues : needsYou(s)).slice(0, 7).map((i) => ({ id: i.key, label: inline(i.title), small: `${wordOf(i)}, ${esc(project(s, i.project).name)}`, go: link(i), sym: icon(signOf(i), `k-${signOf(i)}`) }));
   return (text ? [...(named ? [["Projects", P], ["Lines", L], ["Issues", I]] : L.length ? [["Lines", L], ["Issues", I], ["Projects", P]] : [["Issues", I], ["Projects", P]]), ["Do", [...verbs, ...cmds].filter(told)], ["New", takers(s).length ? [{ id: "askThis", label: `Ask for “${esc(text)}”`, act: "askThis", sym: icon("plus") }] : []]] : [["This Issue", verbs], ["Waiting for You", I], ["Projects", P], ["Do", cmds]]).filter(([, xs]) => xs.length);
 }
 export function finder(s, ui) {

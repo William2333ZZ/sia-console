@@ -25,6 +25,8 @@ const HOME = ["server", "settings"], ASKED = ["inbox"], WORK = ["runs", "issues"
 const isRead = (s, ...from) => !s.trouble.some((t) => from.flat().includes(t.what));
 /** Whether all that waits for the person is known. Where one of these could not be read, an empty list is not "nothing". */
 export const knowsWaits = (s) => s.asOf !== null && !s.home?.viewOnly && isRead(s, HOME, ASKED, WORK);
+/** Whether all that is finished is known. */
+export const knowsDone = (s) => isRead(s, HOME, WORK);
 /** SIA left it to the person whether this begins. It waits for them, and what they do with it is what they do with a suggestion. */
 export const isLeft = (i) => Boolean(i.need?.starts) && !i.need.item;
 /** Whether this one would be among what waits if it waited still. */
