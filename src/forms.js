@@ -128,6 +128,14 @@ export function noteOf(note) {
   return { says: firstLine(section(note, "What changed")), tests: ran && testsIn(ran), try: under("How to try it"), care: left.length ? left.filter((text) => !leftNothing(text)).join("\n\n") : null, note };
 }
 
+// A yes can have a note, and so can another try. SIA puts it at the end of the text, in a section of its own with a sentence around it for its stations (kernel/desks.py, with_note).
+const NOTED = /\n*^## Note from the approval\n\n([\s\S]+?)\n\n\((The decision maker|SIA) wrote this when approving the Order\.[^\n]*\)$/gm;
+/** The text of an issue without these notes, and the notes in the order they came: { text, notes: [{ by: "you" | "sia", says }] }. */
+export function notesIn(body) {
+  const notes = [], text = String(body ?? "").replace(NOTED, (all, says, who) => { notes.push({ by: who === "SIA" ? "sia" : "you", says }); return ""; });
+  return { text, notes };
+}
+
 /** An issue that SIA proposed: { why, rest }, the reason that it begins with and the text without it. `why` is null when it gives none. A "Why" further down is of another issue, which the text copies in. */
 export function proposalOf(text) {
   const [before, why, after] = around(text ?? "", "Why") ?? [[], [], []];

@@ -25,7 +25,7 @@ export const viewOf = (live, clock) => live && buildConsole({ ...live, older_run
  */
 export function runsIn(live, vm, pulls = {}) {
   const raw = new Map([...list(live?.desk?.runs), ...list(live?.older_runs), ...list(live?.runs)].map((r) => [r?.id, r]));
-  const more = (r) => ({ visits: list(r.stations), whys: list(live?.desk?.sent_back?.[r.id]), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, untested: list(live?.desk?.untested).includes(r.id), handsOn: list(live?.desk?.handed_on).includes(r.id), kernelChange: isKernelChange(r) });
+  const more = (r) => ({ visits: list(r.stations), whys: list(live?.desk?.sent_back?.[r.id]), startMs: toMs(r.started), endMs: toMs(r.ended), waitsAs: orNull(r.kernel_waiting), carriesOn: r.carries_on, untested: list(live?.desk?.untested).includes(r.id), handsOn: list(live?.desk?.handed_on).includes(r.id), byHand: live?.desk?.by_hand?.[r.id] ?? null, kernelChange: isKernelChange(r) });
   return new Map((vm?.runs ?? []).map((r) => {
     const facts = more(raw.get(r.id) ?? {}), toMerge = r.toMerge && { ...r.toMerge, state: null, at: null, ...pulls[r.toMerge.url] };
     if (toMerge?.at) facts.visits = [...facts.visits, { station: "wait", start: facts.visits.at(-1)?.end, end: toMerge.at }];

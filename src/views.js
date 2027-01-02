@@ -1,13 +1,13 @@
 // The views: pure functions from the state to HTML. Each gives { title, sub, tools, body, bottom, back }, and src/shell.js puts them into the window.
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
-import { needsYou, isKept, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, stepsOf, stepsAfter, askedNext } from "./work.js";
+import { needsYou, isKept, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, startOf, stepsOf, stepsAfter, askedNext } from "./work.js";
 import { wayOf, roundNow } from "./floor.js";
 import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, notBegun, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, begun, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, whereNow, openIt } from "./parts.js";
 import { kindOf, movesOf, closedFor, may, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
-import { copyOf, proposalOf } from "./forms.js";
+import { copyOf, notesIn, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
 import { NO_TESTS, isFolder, isOwn, isRepo, shellWord } from "./waiting.js";
 
@@ -199,7 +199,10 @@ function textOf(ui, key, whole, most, title = "") {
   return `${title ? disclose(`all${key}`, title, lasts(text), `<div class="text">${md(text)}</div>`) : fold(ui, key, text, "", most)}${copy === null ? "" : disclose(`copy${key}`, "Copy for SIA’s Programs", "what SIA proposed, as data", `<pre data-scroll tabindex="0">${esc(copy)}</pre>`)}`;
 }
 /** What was asked. Of one that has no number, SIA has only the text that waits, and that stands on the page already. */
-const asked = (ui, i, text = i.ask) => sec(!text || (i.need?.whole && sameText(text, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed", `${textOf(ui, `ask${i.key}`, text ?? "")}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}`);
+function asked(ui, i, whole = i.ask) {
+  const { text, notes } = notesIn(whole), title = !(text || notes.length) || (i.need?.whole && sameText(whole, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed";
+  return sec(title, `${textOf(ui, `ask${i.key}`, text)}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}${notes.map((n, k) => `<h3>${n.by === "you" ? "What You Added" : "What SIA Added With Its Yes"}</h3>${textOf(ui, `added${i.key}.${k}`, n.says)}`).join("")}`);
+}
 /** The note as it was written at the review. One that says how to try the change is for whoever uses the project, and the others are for programmers. */
 const noteOf = (s, ui, i) => (i.result?.note ? sec(`What Was Written at ${esc(reviewOf(s, i).replace(/^the r/, "the R"))}`, fold(ui, `note${i.key}`, i.result.note, "", 360), { note: i.result.try ? "" : "Written for programmers" }) : "");
 /** What a finished change does, in a sentence. Where SIA could not read one in the note that was written at the review, the note itself stands in its place, open. */
@@ -222,14 +225,20 @@ function tookThere(s, i, x) {
   const took = x.rounds.map((r) => r.took).filter(Boolean), now = x.state === "now" ? roundNow(s, i) : null;
   return now && isLate(x, now) ? `<b>${span(now.took)}, usually ${span(usualFor(x, now).usual)}</b>` : took.length > 2 ? `${took.length} times, ${span(took.reduce((a, b) => a + b, 0))} in all` : took.map(span).join(", then ");
 }
+/** Each reason once, with how often it was given. A number in it, such as the seconds that a test took, makes no other reason of it. */
+function eachOnce(whys) {
+  const all = new Map();
+  for (const why of whys) { const same = why.replace(/\d+/g, "0"); all.set(same, [why, (all.get(same)?.[1] ?? 0) + 1]); }
+  return [...all.values()];
+}
 /** What happened at a station, a line for each thing: that it went back from there, that it stands still there now, that it passed. */
 function happenedAt(s, i, p, x, { held, isLast }) {
   const back = x.rounds.filter((r) => r.out === "back"), sent = back.filter((r) => !r.asked), again = back.length - sent.length, failed = x.rounds.filter((r) => r.out === "failed").length, passed = x.state === "done" && !held;
   const left = (n, verb) => (n ? `<p class="sent">${icon("sent")}<span>${wentBack(n, verb)}</span></p>` : ""), whys = sent.filter((r) => r.why), waited = x.rounds.reduce((sum, r) => sum + r.waited, 0), time = i.since === null ? "" : `, for ${age(s, i.since)}`;
-  const stillThere = i.partWay !== null ? "Stopped here" : { question: "Stands still for your answer", review: i.need?.pull ? "Left to you to merge" : "Waits for your yes" }[i.need?.kind] ?? "Did not work here";
-  return [whys.map((r) => `<p class="sent">${icon("sent")}<span>Sent back: ${inline(r.why)}</span></p>`).join(""), left(sent.length - whys.length, "Sent back"), left(again, "Went back after your answer"),
+  const stillThere = i.partWay !== null ? "Stopped here" : { question: "Stands still for your answer", review: i.need?.pull ? "Left to you to merge" : "Waits for your yes" }[i.need?.kind], since = stillThere ? `${stillThere}${time}` : `Did not work here${i.since === null ? "" : `, ${ago(s, i.since)}`}`;
+  return [eachOnce(whys.map((r) => r.why)).map(([why, n]) => `<p class="sent">${icon("sent")}<span>${wentBack(n, "Sent back")}: ${inline(why)}</span></p>`).join(""), left(sent.length - whys.length, "Sent back"), left(again, "Went back after your answer"),
     failed > (held ? 1 : 0) || (failed && !held) ? `<p>${wentBack(held && i.need.kind === "failed" ? failed - 1 : failed, "Did not work")}.</p>` : "", passed && back.length + failed ? `<p>Passed ${nth(back.length + failed + 1)}.</p>` : "",
-    x.state === "now" ? `<p>${inline(nowDoing(s, i))}</p>` : held ? `<p class="k-${kindOf(i)}">${stillThere}${time}.</p>` : passed && waited >= 1 ? `<p>It stood still for ${span(waited)}.</p>` : x.rounds.at(-1)?.out === "stopped" && i.state !== "done" ? "<p>Stopped here.</p>" : "",
+    x.state === "now" ? `<p>${inline(nowDoing(s, i))}</p>` : held ? `<p class="k-${kindOf(i)}">${since}.</p>` : passed && waited >= 1 ? `<p>It stood still for ${span(waited)}.</p>` : x.rounds.at(-1)?.out === "stopped" && i.state !== "done" ? "<p>Stopped here.</p>" : "",
     x.state === "todo" && isLast && (p.merges === "ask" || i.touches) ? "<p>Asks you first.</p>" : ""].join("");
 }
 const TO_DO = { done: ["done", "done", "done"], now: ["now", "working", "now"], later: ["todo", "none", "to come"] }, MOST_TO_DO = 7, LAST_STEPS = 5;
@@ -280,7 +289,7 @@ const adviceCard = (s, i) => { const a = i.advice, own = isLeft(i) ? "" : a?.alo
 function choices(s, ui, i, says, send, act) {
   const { main, answers: all } = movesOf(s, i), xs = all.filter((a) => a.act !== "reply"), own = all.length > xs.length, saw = esc(sawOf(i));
   return `${adviceCard(s, i)}${xs.length ? `<div class="choices" data-key="c${saw}">${xs.map((a) => `<button type="button" class="choice ${a.no ? "no" : ""}" data-do="${a.act}" ${on(i)} data-text="${esc(a.text ?? "")}" data-anchor="${a.act}${esc(i.key)}" ${hint("", a.key)}><b>${inline(a.label)}</b>${a.lean ? `<small>SIA would take this${a.act === "follow" && a.no ? ", and its reason goes along" : ""}.</small>` : ""}</button>`).join("")}</div>` : ""}
-    ${closedFor(s, i) ? closedCard(s, closedFor(s, i)) : !own ? (main?.act === "type" ? byHand(s, main) : xs.length ? "" : `<p class="note">${waitsForStart(s, i) ? START_FIRST : `SIA takes no answer to this here. ${canNow(s, ui, i)}`}</p>`) : `<div class="write" data-key="w${saw}"><label for="own">${xs.length ? "Or in your own words" : says}</label>${ownField("own", sawOf(i), wroteTo(ui, i), { more: `data-id="${esc(i.key)}" data-send="${act}"` })}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
+    ${closedFor(s, i) ? closedCard(s, closedFor(s, i)) : !own ? (main?.act === "type" ? byHand(s, main) : xs.length ? "" : `<p class="note">${waitsForStart(s, i) ? START_FIRST : `SIA takes no answer to this here. ${canNow(s, ui, i)}`}</p>`) : `<div class="write" data-key="w${saw}"><label for="own">${!xs.length ? says : act === "retryText" ? "Or say what it should do instead" : "Or in your own words"}</label>${ownField("own", sawOf(i), wroteTo(ui, i), { more: `data-id="${esc(i.key)}" data-send="${act}"` })}${button(send, act, { kind: xs.length ? "" : "solid", data: on(i), tip: "Send your words", key: "⌘↩" })}</div>`}${wrong(ui, i.key)}`;
 }
 const START_FIRST = "Start SIA first. Then it can go on with this here.";
 /** What a person can do now with something that waits and cannot be decided here. */
@@ -319,9 +328,15 @@ const stoodStill = (s, i) => { const { name } = stepNow(s, i); return i.begun ==
 /** What keeps every change of a project from being finished, whatever it changes: its tests do not pass without it either. */
 const testsFirst = (p) => (!lacksTests(p) ? "" : verdict("failed", "closed care", p.tests.passed === false ? `The tests of ${esc(p.name)} do not pass without this change either` : `Nobody has seen the tests of ${esc(p.name)} pass yet`,
   `<p>SIA finishes nothing for ${esc(p.name)} until they pass, and the test command can be the cause. <a href="#/p/${esc(p.id)}">See what SIA found, or change the command</a></p>`));
+/** What a person may not think of when a change did not work: what SIA found in their folder before it began, and which of their words the last try had. */
+function mayHelp({ need, ask }) {
+  const said = notesIn(ask).notes.findLast((n) => n.by === "you");
+  return [need.byHand && `<b>${many(need.byHand, "file")} in your folder had been changed by hand before SIA began.</b> SIA built on that. If what you asked for does not go with it, say which of the two counts.`, said && `This try had your words: “${inline(startOf(plain(said.says), 200))}”`].filter(Boolean).map((x) => `<p>${x}</p>`).join("");
+}
 function failed(s, ui, i, p) {
-  const q = i.need, way = itsWay(s, i, p);
-  return { head: `${fold(ui, `q${i.key}`, q.text ?? "SIA did not record why.", "lead", OPEN)}${testsFirst(p)}${choices(s, ui, i, "What should it do instead?", "Try This", "retryText")}${q.tried?.length ? sec("What It Tried", `<ol class="tried">${q.tried.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`) : ""}`,
+  const q = i.need, way = itsWay(s, i, p), [why, ...more] = (q.text ?? "SIA did not record why.").split(/\n\s*\n/), whole = (x) => x.replace(/\s+/g, " "), before = eachOnce((q.tried ?? []).map(whole)), same = before.length === 1 && eachOnce([before[0][0], whole(q.text ?? "")]).length === 1;
+  const tried = same ? `<p>${q.tried.length === 1 ? "The try before this one" : `The ${q.tried.length} tries before this one`} ended the same way.</p>` : `<ol class="tried">${before.map(([x, n]) => `<li>${inline(x)}${n > 1 ? ` <small>${n} times</small>` : ""}</li>`).join("")}</ol>`;
+  return { head: `${fold(ui, `q${i.key}`, why, "lead", OPEN)}${more.length ? fold(ui, `m${i.key}`, more.join("\n\n"), "why") : ""}${testsFirst(p)}${mayHelp(i)}${choices(s, ui, i, "What should it do instead?", "Try This", "retryText")}${before.length ? sec("What It Tried", tried) : ""}`,
     side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? "<p>The work so far is kept in a worktree of its own.</p>" : `<p>Nothing of this went in.${q.handsOn ? " SIA kept the change, and a new try begins with it." : ""}</p>`)}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${files(i)}${past(s, i, !q.tried?.length && !way)}` };
 }
 /** SIA tries what did not work once more by itself. The person reads why it did not, and that nothing is asked of them yet. */

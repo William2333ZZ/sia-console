@@ -165,6 +165,13 @@ test("an issue once more: its title is the first sentence, its words follow once
   for (const ask of [after, "Milk.\n\nDone when: it is so.", "Milk.\n\nDone when all of this is so:\n- It opens.", "Milk.\n\nDone when\nit is so."]) assert.deepEqual(of("A list", ask), { text: `A list.\n\n${WHY}\n\n${ask}`, doneWhen: null }, "what is no list at its end stays where it is");
 });
 
+test("an issue once more has the words that the person added with a yes, and not those of SIA", () => {
+  const note = (who, says) => `\n\n## Note from the approval\n\n${says}\n\n(${who} wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
+  const { text, doneWhen } = onceMore(issue(4, "done", { title: "Mint tea", ask: `Mint tea. It is new.\n\nDone when:\n- It is there.${note("SIA", "Small.")}${note("The decision maker", "It has no caffeine.")}` }));
+  assert.match(text, /^Mint tea\.\n\nSIA did this once [^\n]+\n\nIt is new\.\n\nIt has no caffeine\.$/);
+  assert.deepEqual(doneWhen, ["It is there."], "the list is at the end of the text that the person sent");
+});
+
 test("which issue asks for one once more: the newest of that project that was not dropped", () => {
   const first = issue(4, "done"), again = (n, state, over) => issue(n, state, { ask: onceMore(first).text, ...over }), of = (...others) => askedAgain(stateOf([first, ...others]), first)?.key ?? null;
   assert.deepEqual([of(), of(again(7, "dropped")), of(again(7, "queued", { project: "other" })), of(issue(7, "queued", { ask: "See #4." }))], [null, null, null, null]);

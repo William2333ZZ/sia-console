@@ -1199,8 +1199,8 @@ test("on its page the advice stands signed right above the choices, and the choi
   const s = stateOf({ issues: ADVISED }), page = (n) => at(s, `#/i/#${n}`);
   assert.match(page(1).says, /SIA would say yes\. SIA says yes to this for a plain reason\. SIA 3 min ago Start it SIA would take this\. Do not start it…/);
   assert.match(page(2).says, /SIA would say no\. .* SIA 3 min ago Start it Do not start it SIA would take this, and its reason goes along\./);
-  assert.match(page(3).says, /SIA would say yes\. .* SIA 3 min ago Try Again SIA would take this\. Or in your own words/);
-  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Try Again Drop SIA would take this, and its reason goes along\. Or in your own words/, "following a no stands among the choices");
+  assert.match(page(3).says, /SIA would say yes\. .* SIA 3 min ago Try Again SIA would take this\. Or say what it should do instead/);
+  assert.match(page(4).says, /SIA would say no\. .* SIA 3 min ago Try Again Drop SIA would take this, and its reason goes along\. Or say what it should do instead/, "following a no stands among the choices");
   assert.match(page(5).says, /SIA would say yes\. .* Needs your own look\. It changes who may approve\. SIA 3 min ago Start it SIA would take this\./, "here the person looks, so here a click follows");
   assert.doesNotMatch(page(6).html, /data-do="follow"/);
   assert.match(page(8).says, /SIA would say no\. .* SIA 3 min ago/);
@@ -1931,7 +1931,7 @@ test("a change to SIA itself is decided in a terminal, and one button shows the 
 test("a yes to a suggestion and another try take one click", () => {
   const s = stateOf({ issues: [suggested(8), failed(4)] }), page = (n) => at(s, `#/i/#${n}`);
   assert.match(button(page(8).html, "Do It"), /data-do="accept"/);
-  assert.match(page(4).says, /Try Again Or in your own words Try This/);
+  assert.match(page(4).says, /Try Again Or say what it should do instead Try This/);
   for (const n of [4, 8]) assert.doesNotMatch(page(n).says, /terminal/);
 });
 
@@ -1939,6 +1939,30 @@ test("one that did not work says that a new try begins with its change, once Rev
   const says = (need) => at(stateOf({ issues: [failed(4, { files: null, filesWhole: null, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
   assert.match(says({ handsOn: true }), /Nothing of this went in\. SIA kept the change, and a new try begins with it\. /);
   assert.match(says({}), /Nothing of this went in\. (?!SIA kept)/);
+});
+
+test("one that did not work says the same thing once, however often it happened", () => {
+  const ran = (seconds) => `The tests did not pass with this change.\n\nThey printed: Ran 5 tests in ${seconds}s FAILED`, says = (need) => at(stateOf({ issues: [failed(4, { need: { ...failed(4).need, ...need } })] }), "#/i/#4");
+  const same = says({ text: ran("0.002"), tried: [ran("0.001"), ran("0.000"), ran("0.001")] });
+  assert.match(same.html, /class="text lead [^"]*" data-key="tq#4"><p>The tests did not pass with this change\.<\/p><\/div><div class="text why [^"]*"[^>]*><p>They printed: Ran 5 tests in 0\.002s FAILED<\/p>/, "the sentence leads, and the rest stands below it");
+  assert.match(same.says, /What It Tried The 3 tries before this one ended the same way\./, "how long the tests took makes no other reason of it");
+  assert.match(says({ text: ran("0.002"), tried: [ran("0.001").replace("FAILED", "ERROR")] }).says, /What It Tried The tests did not pass with this change\. They printed: Ran 5 tests in 0\.001s ERROR/, "what they printed then was something else");
+  assert.match(says({ text: "No room.", tried: ["No room."] }).says, /What It Tried The try before this one ended the same way\./);
+  assert.match(says({ text: "No room.", tried: ["No room.", "No room."] }).says, /What It Tried The 2 tries before this one ended the same way\./);
+  assert.match(says({ text: "No room.", tried: ["No answer.", "No room.", "No room."] }).says, /What It Tried No answer\. No room\. 2 times/);
+  assert.match(says({ text: null, tried: [] }).says, /SIA did not record why\./);
+});
+
+test("one that did not work says what was in the person's folder before, and which of their words that try had", () => {
+  const note = (who, says) => `\n\n## Note from the approval\n\n${says}\n\n(${who} wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
+  const page = (need, ask = "What 4 is about.") => at(stateOf({ issues: [failed(4, { ask, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
+  assert.match(page({ byHand: 1 }), /1 file in your folder had been changed by hand before SIA began\. SIA built on that\. If what you asked for does not go with it, say which of the two counts\. Try Again/);
+  assert.match(page({ byHand: 3 }), /3 files in your folder had been changed by hand/);
+  assert.doesNotMatch(page({}), /changed by hand|had your words/);
+  const twice = page({}, `What 4 is about.${note("SIA", "Small.")}${note("The decision maker", "Keep the order.")}${note("The decision maker", "The new order counts. Change the test for it.")}`);
+  assert.match(twice, /This try had your words: “The new order counts\. Change the test for it\.” Try Again/);
+  assert.match(twice, /What SIA Proposed What 4 is about\. What SIA Added With Its Yes Small\. What You Added Keep the order\. What You Added The new order counts\. Change the test for it\./);
+  assert.doesNotMatch(twice, /Note from the approval|decision maker/);
 });
 
 test("what SIA tries once more by itself says why the last try did not work, and asks nothing", () => {

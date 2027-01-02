@@ -730,7 +730,7 @@ class Desk(ExportCase):
         self.assertNotIn("desk", self.build())
 
     def test_a_home_without_any_of_it_has_none_and_one_without_records_is_not_known(self):
-        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "handed_on": [], "untested": [], "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
+        self.assertEqual(self.desk(inbox=None), {"asked": {}, "alone": [], "runs": [], "notes": {}, "sent_back": {}, "handed_on": [], "by_hand": {}, "untested": [], "goal": None, "whose": {"a-0001": "#5", "a-0002": "#9", "a-0003": "#12", "a-0004": ""}})
         new = self.home(events=None)
         self.assertEqual(export_live.build(new, 60, now=NOW, desk=True)["desk"]["whose"], {}, "SIA has done nothing yet")
         (new / "kernel/records").mkdir()
@@ -781,6 +781,10 @@ class Desk(ExportCase):
         records["a-0001"] = judged  # at each station twice, and still at work
         twice = [{"event": "call_started", "attempt": "a-0001", "role": role, "time": f"2026-12-05T11:5{n}:00+08:00"} for n, role in enumerate(("implementer", "reviewer") * 2)]
         self.assertEqual(sorted(self.desk(*twice, *runs, attempts=records)["handed_on"]), ["a-0005", "a-0008"])
+
+    def test_how_many_files_somebody_had_changed_by_hand_before_a_run_began(self):
+        saved = lambda run, **more: {"event": "project_saved", "attempt": run, "time": "2026-12-05T11:50:00+08:00", "commit": "c" * 40, **more}
+        self.assertEqual(self.desk(saved("a-0001", files=1), saved("a-0002", files=3), saved(None, files=9), saved("a-0003"), saved("a-0777", files=2))["by_hand"], {"a-0001": 1, "a-0002": 3})
 
     def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
         of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}

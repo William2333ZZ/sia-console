@@ -1,5 +1,6 @@
 // What an issue is, what a page asks of the state that src/desk.js makes, and what a move makes of that state. Pure functions.
 // null is "not known"; [] and "" are "none". docs/design.md has the shape of the state and the life of a move.
+import { notesIn } from "./forms.js";
 import { DELIVER_DOES } from "./model.js";
 import { NO_TESTS } from "./waiting.js";
 
@@ -111,12 +112,12 @@ export function search(s, text) {
 
 const OWN_WHEN = /^[\s#*]*done when\b/im; // a text that says itself when it is done
 /** An issue once more, as a text to send: SIA made it from files that are not like that any more. Its first sentence is the title. `doneWhen` is the list at its end. null: it has none, or
- *  more stands after it. Then all of it is in the text. */
+ *  more stands after it. Then all of it is in the text. What the person added to it with a yes comes after its words. */
 export function onceMore(i) {
-  const said = i.ask ?? "", at = said.search(OWN_WHEN), [rest, ...lines] = said.slice(at).replace(OWN_WHEN, "").split("\n"), items = lines.map((x) => x.trim()).filter(Boolean);
+  const { text: said, notes } = notesIn(i.ask), at = said.search(OWN_WHEN), [rest, ...lines] = said.slice(at).replace(OWN_WHEN, "").split("\n"), items = lines.map((x) => x.trim()).filter(Boolean);
   const ends = at >= 0 && /^[:*\s]*$/.test(rest) && items.length > 0 && items.every((x) => /^[-*] /.test(x)), title = i.title.replace(/[.!?]+$/, "");
   const words = (ends ? said.slice(0, at) : said).trim(), after = words.toLowerCase().startsWith(title.toLowerCase()) ? /^[.!?]*(?:\s+(.*))?$/s.exec(words.slice(title.length)) : null;
-  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
+  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words, ...notes.filter((n) => n.by === "you").map((n) => n.says)].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
 }
 const before = (i) => `SIA did this once (${i.label})`;
 /** What the page asks SIA for where a project has no tests: a few, and one command for them that SIA can find by itself later on. */

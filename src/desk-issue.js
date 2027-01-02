@@ -45,7 +45,7 @@ function waitsFor({ state, why, on }, nameOf) {
 
 // ---------- what waits for the person ----------
 
-const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
+const NO_NEED = { starts: false, text: null, options: [], why: null, own: [], tried: null, handsOn: false, byHand: null, suggest: null, whole: null, change: null, parts: [], marked: false, item: null, pull: null };
 const STARTS_WORK = ["order", "follow_up"];
 
 /** What SIA asks in a request, without the Order that it names after it: the page shows that one. Another Order that it names stays. */
@@ -79,12 +79,13 @@ export function handedUpAs({ text, marked }) {
 /** Of an issue that SIA left to the person: whether it may start, and why SIA did not say so itself. The reason is an agent's when the keeper gave it. */
 const leftToYou = ({ by, why }) => ({ ...NO_NEED, ...MAY_START, kind: "question", starts: true, why: !why ? "SIA left it to you." : by === "keeper" ? `SIA left it to you. Its reason:\n│ ${why}` : `SIA left it to you. ${why}`, marked: true });
 
-/** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. */
-function askedByRun({ state, why }, run, tried) {
+/** What a Run asks of the person when no item of the inbox does. `tried`: what the ones before it said last, or null. `byHand`: in how many files of the person's folder SIA found
+ *  changes that were not its own before one of them began, or null. */
+function askedByRun({ state, why }, run, tried, byHand) {
   if (state === "not-known") return { ...NO_NEED, kind: "question" };
   if (state === "done") return { ...NO_NEED, kind: "review", text: `SIA left ${run.toMerge.name} to you to merge.`, pull: { name: run.toMerge.name, url: run.toMerge.url } };
   if (why === "kernel-change") return { ...NO_NEED, kind: "review", text: run?.waitsAs ?? null };
-  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried, handsOn: Boolean(run?.handsOn) };
+  return { ...NO_NEED, kind: "failed", text: orNull(run?.result), tried, handsOn: Boolean(run?.handsOn), byHand };
 }
 
 /**
@@ -213,7 +214,7 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const tried = tries !== null && earlier.length === tries - 1 ? earlier.map((r) => r.result) : null; // a page must not show some of them as all
   const isLeft = state === "needs" && !item && stands.why === "left";
   const asked = item ? toMs(facts?.asked?.[item.n]) : isLeft ? toMs(left.at) : null;
-  const need = state !== "needs" ? null : item ? askedBy(item) : isLeft ? leftToYou(left) : askedByRun(stands, run, tried);
+  const need = state !== "needs" ? null : item ? askedBy(item) : isLeft ? leftToYou(left) : askedByRun(stands, run, tried, mine.findLast((r) => r?.byHand)?.byHand ?? null);
   const partWay = partWayOf(stands, issue.run);
   // The try that did not work, while SIA tries once more by itself
   const failedOnce = (["queued", "working"].includes(state) && mine.find((r) => r?.id === issue.again)) || null;

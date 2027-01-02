@@ -755,6 +755,7 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .verdict .acts { margin-top: var(--s-md); }
 .projects + .acts { margin-top: var(--s-lg); }
 .sec > .text + .acts { margin-top: var(--s-md); }
+.sec > h3 { font: var(--t-strong); margin: var(--s-lg) 0 var(--s-xs); } /* what somebody added to what was asked */
 :is(.connection, .trees) .acts { margin-top: var(--s-md); }
 :is(.connection p, .trees small) + p { margin-top: var(--s-sm); }
 .verdict :is(p, li) { color: var(--ink-2); }

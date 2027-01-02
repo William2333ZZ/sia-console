@@ -267,6 +267,8 @@ shown as it is written. `src/model.js` reads it. The page needs only a part of i
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
     "handed_on": ["a-0315"],            // Runs of the lists that failed after the reviewer had judged their change (a plan is none). SIA hands that on to
                                         // a new try. Not one that another version overtook: its change could take out what came with that
+    "by_hand": { "a-0315": 1 },         // in how many files of the person's folder SIA found changes that were not its own when it took the folder's state in for
+                                        // that Run, and saved them as a version. Only Runs where that happened
     "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
                                         // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
@@ -603,6 +605,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"],
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "handsOn": false,                 // of one that did not work: a new try begins with its change (`handed_on`)
+      "byHand": null,                   // the same: in how many files of the person's folder somebody had changed something before one of its tries (`by_hand`)
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
       "change": null,                   // of a request to change an Order: [{ of, says, lines }], with the text "approved" and the one
                                         // "now". lines: { far, pieces: [{ how, text }] }. how: the words "stays", go "out" or come
@@ -1318,6 +1321,12 @@ What SIA wrote, such as a question or a note, is shown as it is.
 
 A button, a key and a menu entry name what they do (`data-do`), and `DO` in `src/main.js` is the one list of it. A click counts only
 when `isTrusted`, and a move only when `can` has it at that moment. The finder keeps what is chosen by what it is, not by its place.
+
+**What did not work.** The card says first what went wrong, and what the tests printed below it. Then comes what the person may not think of: that
+files in their folder had been changed by hand before SIA began (`byHand`), and which of their own words the last try had. A reason that came again
+stands there once, with how often it came (`eachOnce()` in `src/views.js`), and a number in it makes no other reason of it: tests take a
+little longer or shorter each time. SIA keeps what somebody added with a yes in the text of the issue, with a heading and a sentence for its stations.
+The page shows those words as what the person added, or what SIA did (`notesIn()` in `src/forms.js`).
 
 **Half a second.** The page changes by itself: SIA's advice comes, turns round or goes, and a new row pushes the others down. So a
 click, a key and Return count only for what the button did half a second before, and do nothing when they come sooner. `watch()` in

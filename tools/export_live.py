@@ -800,6 +800,7 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
             "notes": {a: hide(n) for a, n in notes.items() if n},
             "sent_back": {a: whys for a, whys in back.items() if any(whys)},
             "handed_on": [a for a, (_, on) in reviews.items() if on and runs[a]["state"] == "failed"],
+            "by_hand": {e["attempt"]: e["files"] for e in ev if e["event"] == "project_saved" and e.get("attempt") in runs and isinstance(e.get("files"), int)},
             "untested": [a for a, r in runs.items() if (a in last or not r["ended"]) and had_no_tests(home, a)],
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
