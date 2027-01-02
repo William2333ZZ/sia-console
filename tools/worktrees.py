@@ -5,10 +5,11 @@ Usage: worktrees.py <sia-home> <project> [RUN ...]
   RUN: the unfinished Runs to look at, the most important first. The project "sia" is SIA itself.
 
 {"runs": [{"run", "folder", "from": {"branch", "commit"} or {"version"}, "files": {"count", "whole", "list": [["M", path], ...]}, "problem"}],
- "own": null or {"folder", "problem", "gone", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "unsaved", "gone"}]}}
+ "own": null or {"folder", "branch", "problem", "gone", "more", "trees": [{"folder", "branch", "commit", "subject", "at", "ahead", "unsaved", "gone"}]}}
 "from" is null until the project is in the folder; its "commit" is null only when the branch had none. "files" is null when they could not
 be compared, and "problem" says why. "own" is null when the home does not record the person's folder; its "folder" is null when that record
-could not be read, and "gone" says that no folder is there. "unsaved" is null when it is not known.
+could not be read, and "gone" says that no folder is there. Its "branch" is the project's own one, and "ahead" counts the commits of a
+worktree that are not in it. That and "unsaved" are null when it is not known.
 
 SIA's own copies, <home>/work/<Run>/impl, are written by agents, so nothing in them is trusted. No program runs there and none reads
 their .git: the files are compared with the baseline, the copy that the Kernel kept before any agent began, and no link is followed.
@@ -388,6 +389,12 @@ def is_agents(path):
     return any(p.name.casefold() in ("work", "run", "commands", "mcode-login") and os.path.isfile(p.parent / "kernel" / "config.json") for p in (real, *real.parents))
 
 
+def registration(home, project):
+    projects = (read_json(os.path.join(home, "kernel", "config.json")) or {}).get("projects")
+    found = projects.get(project) if isinstance(projects, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
 def recorded_folder(home, project):
     """The person's folder of this project, or None when the home records none. It is in the project's registration, where
     `sia project folder` or connecting the folder puts it; for SIA itself it is the clone that the home's Kernel came from. An SIA that
@@ -397,9 +404,7 @@ def recorded_folder(home, project):
         if isinstance(folder, str) and os.path.isdir(folder) and not os.path.lexists(os.path.join(folder, ".git")):
             return None
     else:
-        projects = (read_json(os.path.join(home, "kernel", "config.json")) or {}).get("projects")
-        registration = projects.get(project) if isinstance(projects, dict) else None
-        folder = registration.get("folder") if isinstance(registration, dict) else None
+        folder = registration(home, project).get("folder")
     return folder if isinstance(folder, str) and os.path.isabs(folder) else None
 
 
@@ -445,17 +450,37 @@ def count_unsaved(git_dir, tree, env, end):
         return None
 
 
+def own_branch(home, project, asked):
+    """The project's own branch, and the refs that it has here: the person's, and GitHub's as it was fetched last. The registration names it. SIA
+    itself has none, so there it is what its clone took for the main one of the place that it came from."""
+    at_github = "refs/remotes/origin/"
+    name = asked("for-each-ref", "--format=%(symref)", f"{at_github}HEAD").strip().removeprefix(at_github) if project == "sia" else registration(home, project).get("branch", "main")
+    if not name or not isinstance(name, str):
+        return None, []
+    refs = [f"refs/heads/{name}", at_github + name]
+    there = asked("for-each-ref", "--format=%(refname)", *refs).split("\n")
+    return shown(name), [ref for ref in refs if ref in there]
+
+
+def count_ahead(commit, refs, asked):
+    """How many commits this one has that are in none of these. None when it cannot be told."""
+    try:
+        return int(asked("rev-list", "--count", commit, "--not", *refs)) if commit and refs else None
+    except (Over, Problem):
+        return None
+
+
 def look_at_own(home, project):
     """The git worktrees of the person's folder: that folder first, then the ones with the newest commit."""
     env, end = own_env(), time.monotonic() + OWN_SECONDS
-    told = {"folder": None, "problem": None, "gone": False, "trees": [], "more": 0}
+    told = {"folder": None, "branch": None, "problem": None, "gone": False, "trees": [], "more": 0}
     try:
         told["folder"] = folder = recorded_folder(home, project)
         if folder is None:
             return None
         if not os.path.isdir(folder):
             return {**told, "problem": "This folder is no longer there.", "gone": True}
-        return {**told, **own_trees(folder, env, end)}
+        return {**told, **own_trees(folder, env, end, lambda asked: own_branch(home, project, asked))}
     except Problem as e:
         return {**told, "problem": str(e)}
     except Over:
@@ -465,7 +490,7 @@ def look_at_own(home, project):
 NOT_IN_TIME = "It did not answer in time."
 
 
-def own_trees(folder, env, end):
+def own_trees(folder, env, end, branch_of):
     here = os.path.realpath(folder)
     if is_agents(here):
         raise Problem("It is where SIA works, not a folder of your own.")
@@ -497,14 +522,16 @@ def own_trees(folder, env, end):
         when, at, subject = commits.get(f.get("HEAD"), (0, None, None))
         real = os.path.realpath(at_folder)
         tree = {"folder": folder if real == here else at_folder, "branch": shown(re.sub("^refs/heads/", "", f["branch"])) if f.get("branch") else None, "commit": f["HEAD"] if at else None, "subject": subject and shown(subject), "at": at}
-        trees.append((real == here, when, {**tree, "unsaved": None, "gone": not os.path.isdir(at_folder)}, common if i == 0 else admin.get(real)))
+        trees.append((real == here, when, {**tree, "ahead": None, "unsaved": None, "gone": not os.path.isdir(at_folder)}, common if i == 0 else admin.get(real)))
     trees.sort(key=lambda t: t[:2], reverse=True)
     more, trees = max(0, len(trees) - OWN_TREES) + unplaced, [t[2:] for t in trees[:OWN_TREES]]
+    branch, refs = branch_of(asked)
     with ThreadPoolExecutor(4) as pool:
+        apart = pool.map(lambda t: count_ahead(t[0]["commit"], refs, asked), trees)
         counts = pool.map(lambda t: None if t[0]["gone"] or not t[1] or is_agents(t[0]["folder"]) else count_unsaved(t[1], t[0]["folder"], env, end), trees)
-        for (tree, _), count in zip(trees, counts):
-            tree["unsaved"] = count
-    return {"trees": [t for t, _ in trees], "more": more}
+        for (tree, _), ahead, count in zip(trees, apart, counts):
+            tree.update(ahead=ahead, unsaved=count)
+    return {"branch": branch, "trees": [t for t, _ in trees], "more": more}
 
 
 def look(home, project, runs):
@@ -515,7 +542,7 @@ def look(home, project, runs):
     try:
         mine = own.result(timeout=max(0, start + OWN_SECONDS + 1 - time.monotonic()))
     except NotInTime:  # a disk that does not answer, such as one of another computer, holds even a program that has a time limit
-        mine = {"folder": None, "problem": NOT_IN_TIME, "gone": False, "trees": [], "more": 0}
+        mine = {"folder": None, "branch": None, "problem": NOT_IN_TIME, "gone": False, "trees": [], "more": 0}
     pool.shutdown(wait=False)
     return {"runs": told, "own": mine}
 

@@ -359,11 +359,13 @@ python3 tools/worktrees.py <SIA home> <project> [RUN ...]
   }],
   "own": {                              // null when the home does not record the person's folder
     "folder": "…",                      // null when the record of it could not be read
+    "branch": "main",                   // the project's own: as it was connected, and for SIA itself what its clone names as the main one. null: not known
     "problem": null,
     "gone": false,                      // no folder is there any more
     "more": 0,                          // how many are left out: 30 are listed, and none whose place is not known
     "trees": [{ "folder": "…", "branch": "main",    // branch: null on no branch
       "commit": "…", "subject": "…", "at": "…",     // the last commit; null when there is none
+      "ahead": 2,                       // its commits that the project's own branch does not have, here or as it was fetched last. null: not known
       "unsaved": 0,                     // files with changes in no commit. null: not known
       "gone": false }]
   }
@@ -579,7 +581,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
                                         // brings it into their folder
     "goal": { "text": "…", "repo": null, "groups": [], "conditions": [] },     // text: "" is no goal. The rest is of SIA's own goal: where
                                         // it is, and what `desk.goal` in the data says. null: its list cannot be read
-    "worktrees": [{ "branch": "main", "folder": "…", "changed": 2, "yours": true, "issue": null }],  // yours: false is a Run's, with the key of its issue
+    "worktrees": [{ "branch": "main", "from": null, "folder": "…", "changed": 2, "ahead": 0, "last": { "at": 0, "says": "…" }, "yours": true, "issue": null }],
+                                        // yours: false is a Run's, with the key of its issue. It has no branch: `from` says where it began, as "main" or "version 384"
     "outside": 0,                       // how many issues are left out, as SIA does not trust their author
     "whole": true, "closedSince": null, "at": 0,                    // as in "Issues"
     "place": { "id": "my-app", "where": null },                     // where an Order for it goes, as `POST /api/waiting/order` takes it

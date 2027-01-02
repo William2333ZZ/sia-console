@@ -179,7 +179,7 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderH
       what: null,
       folder: look?.own?.folder ?? null,
       folderGone,
-      branch: about?.branch ?? null,
+      branch: about?.branch ?? look?.own?.branch ?? null,
       repo: read?.repo ?? null,
       target: about ? targetOf(about, isFolderHere(id)) : null,
       check: about?.check ?? null,
@@ -194,8 +194,8 @@ function projectsOf({ issues, trees, home, out, lines, facts, issueOf, isFolderH
       goal: id === SIA_ITSELF ? ownGoal(facts?.goal, home.goalRepo ?? null) : { text: about ? about.goal ?? "" : null, repo: null, groups: [], conditions: [] },
       worktrees: look
         ? [
-            ...list(look.own?.trees).filter((t) => !t.gone).map((t) => ({ branch: t.branch, folder: t.folder, changed: t.unsaved, yours: true, issue: null })),
-            ...look.runs.filter((r) => r.folder).map((r) => ({ branch: null, folder: r.folder, changed: r.files?.count ?? null, yours: false, issue: issueOf(r.run)?.key ?? null })),
+            ...list(look.own?.trees).filter((t) => !t.gone).map((t) => ({ branch: t.branch, from: null, folder: t.folder, changed: t.unsaved, ahead: t.ahead ?? null, last: t.at ? { at: toMs(t.at), says: t.subject } : null, yours: true, issue: null })),
+            ...look.runs.filter((r) => r.folder).map((r) => ({ branch: null, from: r.from?.branch ?? (r.from?.version ? `version ${r.from.version}` : null), folder: r.folder, changed: r.files?.count ?? null, ahead: null, last: null, yours: false, issue: issueOf(r.run)?.key ?? null })),
           ]
         : null,
       outside: read?.issues ? read.issues.filter((i) => i.stands.state === "outside").length : null,
