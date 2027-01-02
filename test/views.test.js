@@ -525,7 +525,7 @@ test("Today and the list of projects name a project whose tests SIA tried and di
   assert.doesNotMatch(no.says, /Exit code 1|The Tests of shop/);
   for (const quiet of [{}, tests(null), tests(false, "x", { trying: true })]) assert.doesNotMatch(of(quiet).html, /data-do="connectTry"/);
   assert.match(of(tests(null, "It was not done after 900 seconds.")).says, /The Tests of my-app SIA tried them 12 min ago, and it is not known yet whether they pass\. It merges nothing until they do\. See what SIA found Try Again/);
-  for (const known of [tests(false, "x"), tests(null, "It took too long.")]) assert.match(of(known, "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Nothing waits/);
+  for (const known of [tests(false, "x"), tests(null, "It took too long.")]) assert.match(of(known, "#/projects").says, /my-app Lists that everybody can use\. Branch main, .*? Waits for you Nothing in work\. SIA asks first\. shop Lists that everybody can use\. Branch main, .*? Nothing waits/);
 });
 
 /** What this window knows of bringing finished work in, for the state that stands there now. */
@@ -635,7 +635,7 @@ test("finished work waits for the person on every page: the start has it with it
   assert.match(today.says, /1 finished change is not in your folder yet SIA made it in its own copy of my-app\. .* Title 1 Bring It In/);
   assert.doesNotMatch(today.says, /Nothing Waits for You|to bring in/);
   assert.match(today.says, /Title 1 The list is sorted by date\. Finished 1 min ago, my-app, not brought in Title 2 The list is sorted by date\. Finished 2 min ago, my-app Title 3 The list is sorted by date\. Finished 3 min ago, my-app, not in your folder /);
-  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Nothing waits Nothing in work, 1 finished change to bring in\./);
+  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Branch main, .*? Nothing waits Nothing in work, 1 finished change to bring in\./);
   assert.match(page.says, /Done 3 since .* Title 1 Not brought in Done 1 min ago Title 2 Done 2 min ago/);
   const away = stateOf({ issues: [done(1, { inFolder: false, stuck: true })], projects: [project("my-app", toBring([], { stuck: [stuck(1, "a.js")] }))] }), apart = at(away, "#/");
   const signOf = (state, hash) => { const [, kind, sign, word] = /<span class="state (k-[a-z]+)"><svg.*?>(.*?)<\/svg>(.*?)<\/span>/s.exec(at(state, hash).html); return [word, kind, sign === signOf.failed]; };
@@ -1495,6 +1495,12 @@ test("a project's worktrees: where each one began or on which branch it is, what
   for (const none of [[], null]) { const page = treesAt(none).says; assert.doesNotMatch(page, /Worktrees|Folders/); assert.match(page, /In Work Title 5 Implement Started/); }
 });
 
+test("all projects: of each one its branch, and how many worktrees SIA has there and the person has, where that is known", () => {
+  const line = (more) => /Lists that everybody can use\. (.*?) Nothing waits/.exec(`${at(stateOf({ projects: [project("my-app", more)], issues: [] }), "#/projects").says}`)?.[1] ?? "";
+  for (const [more, says] of [[{ worktrees: [tree(), tree({ branch: "a", folder: "/a" }), copy(5)] }, "Branch main, 1 worktree of SIA’s and 2 of yours"], [{ worktrees: [tree()], moreTrees: 40 }, "Branch main, 41 worktrees of yours"], [{ worktrees: [copy(5)], branch: null }, "1 worktree of SIA’s"],
+    [{ worktrees: null }, "Branch main"], [{ worktrees: [] }, "Branch main"], [{ worktrees: null, branch: null }, ""], [{ saves: true }, ""], [{ saves: false, worktrees: null }, "Branch main"]]) assert.equal(line(more), says, JSON.stringify(more));
+});
+
 test("what one of the person's worktrees has that the project's own branch has not, and what nobody knows of that", () => {
   const says = (more, project) => /\/me\/zones (.*?) SIA works on each issue/.exec(treesAt([tree({ folder: "/me/zones", branch: "zones", last: null, ...more })], project).says)?.[1];
   for (const [more, said] of [[{ changed: 2 }, "2 files not committed"], [{ ahead: 1 }, "1 commit not in main"], [{ changed: null }, "Not known what is not committed"], [{ ahead: null }, "Not known what is not in main"], [{ changed: 1, ahead: null }, "1 file not committed, not known what is not in main"],
@@ -1671,7 +1677,7 @@ test("an issue leads back to the condition that it serves, and says nothing of o
 
 test("among all projects the row of one with a list says how far it is", () => {
   const { says } = at(stateOf({ projects: [project("my-app"), asksFor(...MIXED)] }), "#/projects");
-  assert.match(says, /my-app Lists that everybody can use\. 4 issues wait for you .*SIA itself It builds itself\. 2 of 6 met Nothing waits/);
+  assert.match(says, /my-app Lists that everybody can use\. Branch main, .*? 4 issues wait for you .*SIA itself It builds itself\. 2 of 6 met Branch main, .*? Nothing waits/);
 });
 
 test("the conditions of a goal are text, however long and in whatever language, and a long list folds", () => {
@@ -2415,7 +2421,7 @@ test("Today never says that nothing waits while only the person can end it, and 
   assert.doesNotMatch(today.says, /Nothing Waits/);
   assert.match(today.html, /<p class="none">SIA takes no issues for it now\. <a href="#\/p\/my-app">See why<\/a><\/p>/);
   assert.match(today.says, /other .* Nothing in work\. Next is Title 7/);
-  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Waits for you Nothing in work\. SIA has taken no issues since \d+ \w+\. other .* Nothing waits Nothing in work\. SIA asks first\./);
+  assert.match(at(s, "#/projects").says, /my-app Lists that everybody can use\. Branch main, .*? Waits for you Nothing in work\. SIA has taken no issues since \d+ \w+\. other .* Nothing waits Nothing in work\. SIA asks first\./);
   assert.match(at(shut(PUBLIC, [failed(4)]), "#/projects").says, /1 issue waits for you Nothing in work\. SIA has taken no issues/);
   assert.doesNotMatch(at(s, "#/p/my-app").says, /Nothing starts here without your yes/, "how far SIA goes alone is not what goes on now");
 });
