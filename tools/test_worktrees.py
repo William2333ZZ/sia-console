@@ -4,6 +4,7 @@ Standard library only."""
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -331,8 +332,9 @@ class ThePersonsFolder(Case):
 
     def commit(self, folder, message, at):
         os.environ.update(GIT_AUTHOR_DATE=at, GIT_COMMITTER_DATE=at)
+        put(Path(folder), {f"notes/{re.sub('[^a-z]', '-', message.lower())}": f"{message}\n"})  # a commit without a change is in every branch already
         self.git(folder, "add", "-A")
-        self.git(folder, "commit", "-q", "--allow-empty", "-m", message)
+        self.git(folder, "commit", "-q", "-m", message)
 
     def setUp(self):
         super().setUp()
@@ -381,6 +383,19 @@ class ThePersonsFolder(Case):
         self.assertEqual(ahead(), ["main", {"my app": 0, "new": 2, "old": 0, "apart": 2}])
         self.git(self.mine, "update-ref", "refs/remotes/origin/main", "new~1")  # as it was fetched from GitHub, where one of them went in
         self.assertEqual(ahead()[1], {"my app": 0, "new": 1, "old": 0, "apart": 1})
+
+    def test_a_commit_that_went_in_under_another_name_is_in(self):
+        new = self.tree("new", "-b", "new", message="One")
+        self.commit(new, "Two", "2026-12-22T10:00:00+08:00")
+        self.commit(self.mine, "Something else", "2026-12-21T10:00:00+08:00")
+        self.project_from(self.mine)
+        ahead = lambda: {Path(t["folder"]).name: t["ahead"] for t in self.look()["own"]["trees"]}["new"]
+        self.assertEqual(ahead(), 2)
+        self.git(self.mine, "cherry-pick", "new")
+        self.assertEqual(ahead(), 1, "a rebase gives each commit a new name")
+        blob = self.git(self.mine, "rev-parse", "new:notes/two").strip()
+        (self.mine / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        self.assertEqual(ahead(), 2, "without the files it goes by the names")
 
     def test_the_projects_own_branch_is_the_one_that_it_was_connected_with(self):
         self.git(self.mine, "branch", "next")

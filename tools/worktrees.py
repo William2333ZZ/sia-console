@@ -463,9 +463,15 @@ def own_branch(home, project, asked):
 
 
 def count_ahead(commit, refs, asked):
-    """How many commits this one has that are in none of these. None when it cannot be told."""
+    """How many commits this one has that none of these has, neither by its name nor by what it changes: a rebased one went in all the same.
+    None when it cannot be told."""
+    if not commit or not refs:
+        return None
     try:
-        return int(asked("rev-list", "--count", commit, "--not", *refs)) if commit and refs else None
+        try:
+            return len(set.intersection(*(set(asked("rev-list", "--cherry-pick", "--right-only", f"{ref}...{commit}").split()) for ref in refs)))
+        except Problem:  # a clone without all files cannot compare the changes
+            return int(asked("rev-list", "--count", commit, "--not", *refs))
     except (Over, Problem):
         return None
 
