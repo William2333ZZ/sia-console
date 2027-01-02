@@ -1385,12 +1385,12 @@ SIA keeps nothing of the talk, and files nothing. Its limits are 20 entries and 
 python3 tools/serve.py <SIA home> --port 8080 --passcode-file <file> [--bind <address>] [--line …]
 ```
 
-It serves the same page behind a passcode, and takes no write. `POST /api/desk` is refused there with 405, so the page makes its state
-itself, of `live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are what a Run is
-at or has finished, without the text that a person wrote, and what waits is not known. The passcode file has mode 600 and
-at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no HTTPS: with `--bind` to anything
-but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode
-nowhere else.
+It serves the same page behind a passcode, and takes no write. `POST /api/desk` is refused there with 405, so the page makes its state itself, of
+`live.json` (`src/read-only.js`). It says so, and nothing in it can be done: every `can` is empty. The issues are what a Run is at or has finished, without
+the text that a person wrote, and what waits is not known. Why Check or Deliver sent work back stands there in words of our own, as SIA's can quote a path
+or what a program printed. The passcode file has mode 600 and at least 12 characters. Five wrong tries from one address mean a minute's wait. It has no
+HTTPS: with `--bind` to anything but 127.0.0.1 the passcode can be read on the way, so put it behind something that encrypts, and use that passcode nowhere
+else.
 
 A login gives the browser a cookie and the page a key, and the data needs both. The cookie alone would not do: the browser
 sends it to every program that listens on that host. The cookie has the port in its name, so that two such pages on one host

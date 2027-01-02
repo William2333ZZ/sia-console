@@ -309,10 +309,13 @@ ALREADY = re.compile(r"already has this Run's changes\. There is nothing to merg
 # How the Kernel says that a project's check failed, now and in older records: the command, the exit code, then what the check printed
 CHECK_FAILED = re.compile(r"(?:The project's check|项目的检查) ?[(（]`(?:.*?`[)）] ?(?:failed with exit code|没通过，退出码) ?(-?\d+))?", re.S)
 CHECK_SAYS = re.compile(r"The project's check \(`.*?`\) (?:failed with exit code -?\d+\. Its last output: (.*)|(ran \d+ seconds .*))", re.S)
-# What sent finished work back although its review had passed it: the station that it was at, and why, where the event has no reason of its own
-WENT_BACK = {"merge_conflict": ("land", "Another change went in meanwhile, in the same place."), "project_merge_conflict": ("land", "Another change went in meanwhile, in the same place."),
+# What sent finished work back although its review had passed it: the station that it was at, and why, in words of our own. SIA's own reason says more where
+# the event has one. It can quote a path, or what a program printed, so only the person's own page has it.
+MEANWHILE = "Another change went in meanwhile, in the same place."
+WENT_BACK = {"merge_conflict": ("land", MEANWHILE), "project_merge_conflict": ("land", MEANWHILE),
              "overwrite_handed_back": ("land", "It would have taken back a part of another change that went in meanwhile."),
-             "merged_checks_failed": ("check", ""), "project_check_handed_back": ("check", ""), "kernel_files_handed_back": ("land", ""), "project_shape_handed_back": ("land", "")}
+             "merged_checks_failed": ("check", "A test did not pass once it was together with what went in meanwhile."), "project_check_handed_back": ("check", "The project's tests did not pass."),
+             "kernel_files_handed_back": ("land", "It changed files of SIA's Kernel."), "project_shape_handed_back": ("land", "It holds something that SIA does not deliver.")}
 SECRET_NAME = re.compile(r"passw|passphrase|pwd|token|secret|credential|api_?key|(?:^|[-_])(?:p|pw|pass|key|auth)(?:$|[-_])", re.I)
 SHORT_VALUE = 5  # a value up to this long may be any word or number
 
@@ -358,13 +361,12 @@ def tellers(cfg, own=False):
 
     def reason(e):
         text = str(e.get("reason") or "")
-        if own:
-            m = CHECK_SAYS.match(text)
-            return hide(text if not m else f"The project's tests {m[2]}" if m[2] else f"The project's tests did not pass. They printed last: {m[1]}")
+        if own and (m := CHECK_SAYS.match(text)):
+            return hide(f"The project's tests {m[2]}" if m[2] else f"The project's tests did not pass. They printed: {m[1]}")
         in_a_terminal = f"In a terminal, sia status {e.get('attempt') or '--all'} shows"
         if m := CHECK_FAILED.match(text):
             return f"The project's check failed{f' with exit code {m[1]}' if m[1] else ''}. {in_a_terminal} what it printed."
-        if e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
+        if not own and e.get("status") == "failed" and (CHECK_FAILED.search(text) or quotes.search(text)):
             return f"The reason quotes the project's check command. {in_a_terminal} it."
         return hide(text)
     return hide, reason
@@ -915,8 +917,9 @@ def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk
                 open_seg[a]["done"] = True
         elif k in WENT_BACK:
             station, why = WENT_BACK[k]
+            said = desk and short(reason(e), 400)
             begin(a, station, t)
-            open_seg[a].update(done=True, why=why or short(reason(e), 400))
+            open_seg[a].update(done=True, why=why if not said else f"It {said}" if k == "project_shape_handed_back" else said)  # that one begins with its verb
             run(a)["self_check"] = False
         elif k in ("landing_queued", "landing_turn"):
             begin(a, "land", t)

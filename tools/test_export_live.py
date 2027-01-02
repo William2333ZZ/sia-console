@@ -1270,14 +1270,15 @@ class HomeLines(ExportCase):
         """Somebody who uses only the page has no terminal to read it in. What may be a secret in the command stays out there too."""
         argv = ["./check.sh", "--password", "correcthorsebatterystaple"]
         told = f"The project's check (`{' '.join(argv)}`) failed with exit code 1. Its last output: correcthorsebatterystaple: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
-        said = "The project's tests did not pass. They printed last: …: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
+        said = "The project's tests did not pass. They printed: …: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
         back = {"event": "project_check_handed_back", "reason": told}
         r = self.checked(argv, {"event": "candidate_checks_started"}, back, {"event": "attempt_ended", "status": "failed", "reason": told}, own=True)
         self.assertEqual((r["result"], r["stations"][-1]["why"]), (said, said))
         self.assertNotIn("correcthorse", json.dumps(self.d))
         r = self.checked(argv, {"event": "candidate_checks_started"}, back)
-        self.assertEqual(r["stations"][-1]["why"], "The project's check failed with exit code 1. In a terminal, sia status a-0001 shows what it printed.", "a page for others has none of it")
+        self.assertEqual(r["stations"][-1]["why"], "The project's tests did not pass.", "a page for others has none of it")
         for reason, says in (("The project's check (`make`) ran 600 seconds and had not finished, so the Kernel counts it as a fail", "The project's tests ran 600 seconds and had not finished, so the Kernel counts it as a fail"),
+                             ("项目的检查（`make`）没通过，退出码 2，最后的输出是： x。所以没有交付", "The project's check failed with exit code 2. In a terminal, sia status a-0001 shows what it printed."),
                              ("It ran `make`: 1", "It ran `make`: 1"), ("No room on the disk.", "No room on the disk.")):
             self.assertEqual(self.checked(["make"], {"event": "attempt_ended", "status": "failed", "reason": reason}, own=True)["result"], says)
 
