@@ -76,6 +76,7 @@ test("the tokens: what is written now, in this hour and today, and what is usual
   assert.match(says({ days: [day(2, 2e6), day(1, 4e6), day(0, 1e6)] }), /Work goes on\. .* Today 1 million written\.$/, "two days are no habit");
   for (const [today, word] of [[1e6, "A quiet day so far."], [3e6, "A usual day."], [5e6, "A busy day."]]) assert.match(says({ days: [day(3, 1e6), day(2, 3e6), day(1, 5e6), day(0, today)] }), new RegExp(`second ${word.replace(".", "\\.")} .*usually 3 million a day\\.$`));
   assert.match(says({ now: 0 }, { issues: [] }), /0 tokens a second At rest\. 324 thousand/);
+  assert.match(says({ now: 4 }, { issues: [] }), /4 tokens a second In the last half minute\. 324 thousand/, "nothing is in work any more");
   const late = (tokens, state) => channel(page({ runs: { "a-4": { tokens: 0, processor: 3 }, "a-5": { tokens, processor: 3 } } }, {}, state), "Tokens").says;
   assert.match(late(null), /324 thousand tokens in this hour Counted late\. Some are known only once a call is over\./, "the number of now says nothing while one of the stations does not tell its own");
   assert.match(late(0), /90 tokens a second Work goes on\./);

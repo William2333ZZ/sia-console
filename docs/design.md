@@ -324,7 +324,8 @@ they do not say.
 ## Worktrees
 
 A worktree is a folder of its own with a copy of the project. A project's page (`#/p/<name>`) lists two kinds: the one that each
-unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself.
+unfinished Run works in, and the git worktrees of the person's own folder. It only shows them. `#/p/sia` is SIA itself. Where SIA saves the
+versions of the person's folder (`saves`), that person has no git of their own, and the list is folded.
 
 Which Runs there are, and what happens in each, comes from `live.json`. What is in the folders comes from `tools/worktrees.py`, which
 the server runs while a page that is seen asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:
@@ -1234,7 +1235,8 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
   came back to a station is there for a repair mostly, so it is measured by what came back before, and all else by the first times.
 - "Longer than usual" is said of an issue that is at its station for longer than nine in ten of the same 20 were, and for two minutes more
   than usual. "About 20 min left" counts what is left of the usual time here and at the stations after this one. Once an issue is here for
-  longer than usual, nobody knows how long that goes on, and "At least 10 min left" counts only the stations after it.
+  longer than usual, nobody knows how long that goes on, and "At least 10 min left" counts only the stations after it. Where the usual times are not
+  known, the page says when the work began, "Started 8 min ago". "For 8 min" read like how long it takes.
 - "Did not pass lately" names what a station sent back or what did not work there, with the reason where one is recorded.
 - The page of a Line names every issue in `floorOf(s, l).here`. The hours name those with a visit that goes on in them, and one of those
   that wait for the person at a station. All others follow below by name, under their station: with no visit yet, or behind the count
@@ -1260,6 +1262,7 @@ the page has the key `ask:…` until SIA gave it a number; its address then lead
 - A meter shows the mean of each half minute of the clock, because a step of ten seconds shows mostly noise. The value of now is that of the
   last half minute too. The bar of a half minute that still goes on, or that leaves the hour, counts only the tokens that it has. As a mean of
   one step, a single long answer would be the highest bar for a moment, and the axis would jump with each draw.
+- "Work goes on." stands beside the tokens only while an issue is in work. What was written just before that ended is "In the last half minute."
 - The verdict on the tokens compares today with a usual day, which is the mean of the days before today, once there are three. The verdict on
   the memory is what the system says (`level`). Those on the processor are the page's own: from 95% "At its limit", from 60% "Works hard",
   and "mostly for other programs" where SIA's part is less than a third.

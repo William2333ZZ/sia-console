@@ -212,7 +212,7 @@ test("one question at a time, with SIA's own sentence above the field", () => {
   const no = connectAt(heard(written, SAID({ needs: "check", says: "It cannot run." })));
   assert.match(no.html, /role="alert">.*It cannot run\..*<input[^>]* value="make &#39;all&#39;"/s, "a refusal looks like one, and the field has what it is about");
   assert.doesNotMatch(connectAt(rewrite(written, "check")).says, /Again\./, "from the plan nothing was refused");
-  assert.match(no.html, /id="connectsays" role="alert".*aria-describedby="connectsays connectwhy".*<p class="note" id="connectwhy">SIA runs it in a fresh copy of your project, so it also installs what the tests need\. SIA merges nothing until it passes\.<\/p>/s, "where SIA's own words on it are gone");
+  assert.match(no.html, /id="connectsays" role="alert".*aria-describedby="connectsays connectwhy".*<p class="note" id="connectwhy">Tests are small programs that check whether your project still works\. SIA runs this command in a fresh copy of your project, so it also installs what they need\. SIA merges nothing until it passes\.<\/p>/s, "where SIA's own words on it are gone");
   assert.match(connectAt(rewrite(written, "check")).html, /aria-describedby="connectwhy"/);
   const commit = connectAt(heard(FOLDER, SAID({ needs: "commit", says: "It has no commit.", command: "git commit" })));
   assert.match(commit.says, /It has no commit\. Type this in a terminal, and then look again: git commit Copy Choose Another Look Again$/);
@@ -255,7 +255,7 @@ test("where SIA found no command, whether there are tests is a question with two
 
 test("the command that SIA found stands in the field with where it was, and it is the person's once they changed it", () => {
   const c = heard(FOLDER, SAID({ needs: "check", says: "SIA tests each change.", found: { check: "npm ci && npm test", where: "package.json" } })), { says, html, off } = connectAt(c);
-  assert.match(says, /\/My App The command that runs its tests SIA suggests this command, going by package\.json\. SIA runs it in a fresh copy of your project, .* until it passes\. It Has No Tests Yet Choose Another Continue$/);
+  assert.match(says, /\/My App The command that runs its tests SIA suggests this command, going by package\.json\. When you do not know what to write here, leave it as it is\. Tests are small programs .* until it passes\. It Has No Tests Yet Choose Another Continue$/);
   assert.match(html, /aria-describedby="connectwhy".*value="npm ci &#38;&#38; npm test"/s);
   assert.deepEqual([off, c.at], [[], "asks"]);
   const other = { ...c, gave: { ...c.gave, check: "make" } };
@@ -1348,6 +1348,14 @@ test("a project's worktrees: whose each is, for which issue, and what not to do 
   for (const none of [[], null]) assert.doesNotMatch(page(none), /Worktrees/);
 });
 
+test("a project's worktrees are folded for whom SIA saves versions, because they have no git of their own", () => {
+  const trees = [{ branch: "main", folder: "/me/my-app", changed: 0, yours: true, issue: null }], folded = (saves, more) => /<details class="fold" data-key="worktreesmy-app" ><summary>.*?<\/summary>/s.exec(at(stateOf({ projects: [project("my-app", { worktrees: trees, saves })] }), "#/p/my-app", more).html);
+  assert.equal(words(folded(true)[0]), "Worktrees 1");
+  for (const other of [false, null]) assert.equal(folded(other), null);
+  assert.equal(folded(true, { saves: { at: "trees", on: true, going: false, error: null } }), null, "what the person just clicked there stays in sight");
+  assert.ok(folded(true, { saves: { at: "connection", on: true, going: false, error: null } }));
+});
+
 test("whether SIA saves versions of the person's folder stands in one place, with the way to change it, and nothing is said where nobody knows", () => {
   const tree = (more) => ({ branch: "main", folder: "/home/me/my-app", changed: 2, yours: true, issue: null, ...more }), of = (more, last = null) => at(stateOf({ projects: [project("my-app", { worktrees: [tree()], ...more })] }), "#/p/my-app", { saves: last });
   const ON = "SIA saves a version of your folder each time before it uses the folder, so that it always works on what is there now.", UNSEEN = "SIA does not see these changes. It works from the last saved version of this folder, and can save a new one itself each time before it uses the folder.";
@@ -1857,9 +1865,14 @@ test("why SIA proposes something stands under its title, and is not said again b
 });
 
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
-  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\..*For 8 min Started 8 min ago\. On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
+  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\. Started 8 min ago On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
+  const begun = (since) => at(stateOf({ issues: [working(5, { since })] }), "#/i/#5").says;
+  assert.match(begun(NOW - 20_000), /Started just now On Default Line, /);
+  assert.match(at(stateOf({ issues: [working(5, { since: NOW - 20_000 })] }), "#/p/my-app").says, /In Work Title 5 .*Started just now/);
+  assert.doesNotMatch(begun(NOW - 20_000), /[Uu]nder a minute/, "that reads like how long it takes");
+  assert.doesNotMatch(begun(null), /Started/);
 });
 
 test("Today says what goes on at each station and what it uses, and nothing where nothing is known", () => {
@@ -2291,6 +2304,8 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.match(html, /data-do="stopAsk"/);
   assert.doesNotMatch(html, /data-do="stop"/);
   assert.match(sound(over.stop(stateOf(), uiOf())), /data-do="stop"/);
+  assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. It works only when there is something to do\. When you stop it, all work stops where it is\./);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
 });
 
 test("the SIA menu tells you when something waits, or says that the browser does not let it", () => {

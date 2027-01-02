@@ -1,7 +1,7 @@
 // The floor of the factory: each Line is one track, from what comes in over its stations to what came out. And the page of one Line.
 import { floorOf, hoursOf, isShared, knowsNext, knowsOut, knowsWork, linesOf, recordOf, roundNow, stationOf, waysOf } from "./floor.js";
 import { usesSays } from "./meters.js";
-import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, newsOf, goingOn, timing, span, usualFor, isLate, place, waits, waitWords } from "./parts.js";
+import { esc, inline, many, link, find, project, icon, attrs, button, age, ago, clock, wordOf, state, isAsked, goesOn, reports, newsOf, goingOn, timing, begun, span, usualFor, isLate, place, waits, waitWords } from "./parts.js";
 import { kindOf, may, mayAny } from "./buttons.js";
 import { NO_LINE, redoneAfter } from "./desk-lines.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -163,7 +163,7 @@ export const axis = (s, h) => `<div class="axis" aria-hidden="true">${ticks(h, s
 /** What goes on at the station right now, and how long the issue still takes, as far as both are known. */
 function goesOnThere(s, i) {
   const news = newsOf(s, i), left = timing(s, i), bare = (html) => html.replace(/<[^>]*>/g, "");
-  return [news ? bare(goingOn(s, news)) : esc(reports(s, i)), left.startsWith("For ") ? "" : bare(left)].filter(Boolean).map((x) => ` ${x}.`).join("");
+  return [news ? bare(goingOn(s, news)) : esc(reports(s, i)), left === begun(s, i) ? "" : bare(left)].filter(Boolean).map((x) => ` ${x}.`).join("");
 }
 /** How the last issues went over a Line, a mark for each and the oldest first. `says` has it in words, for who points at them or hears the page. */
 function marks(r) {

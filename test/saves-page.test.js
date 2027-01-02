@@ -54,8 +54,10 @@ test("whether SIA saves versions of the person's folder, in a browser", { skip: 
   await it("where it is on it stands under what SIA is connected to, and the keyboard turns it off and on again there", async () => {
     const p = await begin({ saves: true }), focus = () => p.evaluate("document.activeElement.innerText");
     await p.sees(`${ON} Change the Command… Stop Saving Versions Take It Off SIA…`);
+    assert.doesNotMatch(await p.says(), /Yours, 1 file changed/, "they are folded");
+    await p.click("details[data-key=worktreesmy-app] summary");
     await p.sees("Yours, 1 file changed.");
-    assert.doesNotMatch(await p.part("Worktrees"), /version/i);
+    assert.doesNotMatch(await p.evaluate(`document.querySelector("details[data-key=worktreesmy-app]").innerText`), /version/i);
     await p.evaluate(`document.querySelector("[data-do=saves]").focus()`);
     await p.key("Enter");
     await p.sees(OFF);

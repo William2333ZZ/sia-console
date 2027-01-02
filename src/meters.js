@@ -65,7 +65,7 @@ function tokens(s, m) {
   const { now, hour } = m.tokens, points = written(m), top = roundTop(Math.max(...points.map((p) => p.v ?? 0)), 200), { today, usual } = dayOf(s, m.tokens);
   const bars = points.filter((p) => p.v).map(({ t, v }) => { const x = Number(across(s, t)), y = (100 - (v / top) * 100).toFixed(1); return `M${x} 100V${y}h${Math.max(0, across(s, t + HALF) - x - 2).toFixed(1)}V100Z`; }).join("");
   const isAtWork = working(s).length > 0 && !goesOn(s), late = isAtWork && Object.values(m.runs).some((r) => r.tokens === null), inHour = `${said(hour.written)} written and ${said(hour.read)} read in this hour.`;
-  const [word, why] = late ? ["Counted late.", "Some are known only once a call is over. "] : !isAtWork && !now ? ["At rest.", ""] : usual ? [today > 1.5 * usual ? "A busy day." : today < usual / 2 ? "A quiet day so far." : "A usual day.", ""] : [now ? "Work goes on." : "A pause.", ""];
+  const [word, why] = late ? ["Counted late.", "Some are known only once a call is over. "] : !isAtWork && !now ? ["At rest.", ""] : usual ? [today > 1.5 * usual ? "A busy day." : today < usual / 2 ? "A quiet day so far." : "A usual day.", ""] : [!now ? "A pause." : isAtWork ? "Work goes on." : "In the last half minute.", ""];
   const day = `Today ${said(today)} written${usual ? `, usually ${said(usual)} a day` : ""}.`;
   return channel("Tokens", "written a second", top.toLocaleString("en-US"), drawing(`<path class="sum" d="${bars}"/>`), `Tokens that SIA wrote a second in the last hour.${most(points, (v) => `${Math.round(v)}`)} ${inHour}`,
     `${late ? figure(said(hour.written), "tokens in this hour") : figure(now.toLocaleString("en-US"), `token${now === 1 ? "" : "s"} a second`)}${verdict(word, `${why}${inHour} ${day}`)}`);
