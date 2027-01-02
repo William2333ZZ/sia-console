@@ -2,8 +2,8 @@
 // `ui` is what only this window knows: what is open, typed words, how wide it is.
 import { aboutToStart, needsYou, isKept, isLeft, knowsWaits, sawOf, working, queued, suggested, done, goalOf, news, progress, startOf, stepsOf, stepsAfter, askedNext } from "./work.js";
 import { wayOf, roundNow } from "./floor.js";
-import { copyRow, countSays, folderRow, goingRow, onOwn, treeRow, treesOf } from "./trees.js";
-import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, notBegun, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, begun, span, usualFor, isLate, reviewOf, treeOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, whereNow, openIt } from "./parts.js";
+import { copyRow, copySays, countSays, folderRow, goingRow, onOwn, pathLine, treeOf, treeRow, treesOf } from "./trees.js";
+import { esc, inline, many, link, find, project, connected, on, ownLook, ago, age, day, when, icon, state, wordOf, notBegun, halted, plain, asks, reasonOf, goalWords, NO_REASON, lineOf, lineName, stepNow, goesOn, nowDoing, newsOf, goingOn, stepSays, clock, timing, begun, span, usualFor, isLate, reviewOf, mergesSay, levelName, levelSays, signed, signedItem, attrs, place, waits, waitWords, button, moveButton, more, hint, typed, ownField, wroteTo, moveSays, closedCard, closedNote, testsCard, bringCard, actsOf, connectNew, folderCard, lacksTests, toBring, issueRow, inLine, cut, fold, lasts, md, byHand, wouldSay, lastClick, didOf, offerAgain, waitsOutside, awaitsFolder, takeItOff, triedInVain, FIND_APP, whereNow, openIt } from "./parts.js";
 import { kindOf, movesOf, closedFor, may, sameText, saysMore, settles, onward, decisionOn, sia, waitsForStart } from "./buttons.js";
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
@@ -178,7 +178,13 @@ export function issuePage(s, ui, key) {
 }
 /** A thing to know before deciding: its verdict in a few words, and what is behind it. */
 const verdict = (shape, kind, title, inside = "") => `<section class="verdict ${kind}" data-key="v${title.replace(/\W/g, "").slice(0, 12)}">${icon(shape)}<div><h2>${title}</h2>${inside}</div></section>`;
-const treeNote = (s, i) => { const w = treeOf(s, i); return w ? verdict("tree", "", "Its worktree", `<p><code>${esc(w.branch ?? w.folder)}</code></p>`) : ""; };
+/** Where the worktree of an issue began, which files are different in it by now, and where it is. */
+function treeNote(s, ui, i) {
+  const w = treeOf(s, i), plain = !!project(s, i.project).saves; // who lets SIA save the versions has no git of their own
+  const names = (i.files ?? []).map((f) => `<li data-key="${esc(f.path)}">${pathLine(f.path)}${FILE_KINDS[f.kind] ? `<small>${FILE_KINDS[f.kind]}</small>` : ""}</li>`);
+  return !w ? "" : verdict("tree", "", plain ? "Its own copy" : "Its worktree", `<p>${copySays(w, plain)}.</p>${names.length ? `<ul class="touched">${cut(ui, `files${i.key}`, names, 4)}${i.filesWhole === false ? `<li data-key="more">More are different than can be named here.</li>` : ""}</ul>` : ""}<p>${pathLine(w.folder)}</p><p>Read what is there, but start nothing, and no git either: it could run as you.</p>`);
+}
+const filesLeft = (s, i) => (treeOf(s, i) ? "" : files(i)); // where the note on its worktree stands, they are in it
 const NTH = ["first", "second", "third", "fourth"];
 const nth = (n) => (NTH[n - 1] ? `at the ${NTH[n - 1]} try` : `at try ${n}`);
 const agreed = (s, i) => { const r = i.review; return r ? verdict("done", "ok", `Passed ${esc(reviewOf(s, i))}${r.rounds > 1 ? ` ${nth(r.rounds)}` : ""}`, r.says ? `<p>${inline(r.says)}</p>` : "") : ""; };
@@ -318,7 +324,7 @@ function question(s, ui, i, p, said) {
   const parts = q.parts.map((x, k) => after(x) && isCompared(q.change) ? textOf(ui, `w${id}.${k}`, x.text, OPEN, PARTS[AFTER]) : sec(starts && !k ? "What SIA Would Do" : esc(labelOf(PARTS, x.title, x.title ?? "What You Would Accept")), textOf(ui, `w${id}.${k}`, x.text, after(x) ? Infinity : OPEN))).join("");
   return { head: `${said ? "" : fold(ui, `q${id}`, q.text ?? "", "lead", OPEN)}${reason}${q.change ? changeOf(ui, id, q.change) : ""}${whole ? sec("The Whole Question", fold(ui, `w${id}`, whole, "", OPEN, q.marked)) : parts}${starts ? asked(ui, i) : ""}
       ${choices(s, ui, i, "Your answer", "Answer", "answerText")}`,
-    side: `${starts ? goesOver(s, i) : ""}${stoodStill(s, i)}${p.closed && !starts ? atEnd(i, p) : ""}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${files(i)}${past(s, i)}` };
+    side: `${starts ? goesOver(s, i) : ""}${stoodStill(s, i)}${treeNote(s, ui, i)}${p.closed && !starts ? atEnd(i, p) : ""}${aroundIt(q)}${outNote(i)}`, tail: `${starts ? "" : asked(ui, i)}${itsWay(s, i, p)}${filesLeft(s, i)}${past(s, i)}` };
 }
 /** The stations that lie before it, once it begins. */
 const goesOver = (s, i) => { const l = lineOf(s, i), steps = stepsOf(s, i).map((x) => esc(x.name)).join(", "); return steps ? verdict("lines", "", `Goes over ${onLine(l, esc(lineName(l)))}`, `<p>${steps}.${l.usual ? ` Usually ${span(l.usual)}.` : ""}</p>`) : ""; };
@@ -340,7 +346,7 @@ function failed(s, ui, i, p) {
   const q = i.need, way = itsWay(s, i, p), [why, ...more] = (q.text ?? "SIA did not record why.").split(/\n\s*\n/), whole = (x) => x.replace(/\s+/g, " "), before = eachOnce((q.tried ?? []).map(whole)), same = before.length === 1 && eachOnce([before[0][0], whole(q.text ?? "")]).length === 1;
   const tried = same ? `<p>${q.tried.length === 1 ? "The try before this one" : `The ${q.tried.length} tries before this one`} ended the same way.</p>` : `<ol class="tried">${before.map(([x, n]) => `<li>${inline(x)}${n > 1 ? ` <small>${n} times</small>` : ""}</li>`).join("")}</ol>`;
   return { head: `${fold(ui, `q${i.key}`, why, "lead", OPEN)}${more.length ? fold(ui, `m${i.key}`, more.join("\n\n"), "why") : ""}${testsFirst(p)}${mayHelp(i)}${choices(s, ui, i, "What should it do instead?", "Try This", "retryText")}${before.length ? sec("What It Tried", tried) : ""}`,
-    side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? "<p>The work so far is kept in a worktree of its own.</p>" : `<p>Nothing of this went in.${q.handsOn ? " SIA kept the change, and a new try begins with it." : ""}</p>`)}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${files(i)}${past(s, i, !q.tried?.length && !way)}` };
+    side: `${testNote(i)}${verdict("done", "ok", "Your project is as it was", i.partWay !== null || i.files?.length ? `<p>The work so far is kept in a ${p.saves ? "copy" : "worktree"} of its own.</p>` : `<p>Nothing of this went in.${q.handsOn ? " SIA kept the change, and a new try begins with it." : ""}</p>`)}${treeNote(s, ui, i)}`, tail: `${asked(ui, i)}${way}${noteOf(s, ui, i)}${filesLeft(s, i)}${past(s, i, !q.tried?.length && !way)}` };
 }
 /** SIA tries what did not work once more by itself. The person reads why it did not, and that nothing is asked of them yet. */
 function lastTryNote(ui, { key, lastTry: last, state }) {
@@ -351,7 +357,7 @@ function lastTryNote(ui, { key, lastTry: last, state }) {
 function inWork(s, ui, i, p) {
   const l = lineOf(s, i), now = atWork(s, ui, i), way = stationsOf(s, i, p, "h2", now), takes = timing(s, i), began = begun(s, i);
   return { head: `${way || `<p class="none">SIA’s data does not say which station it is at.</p>`}${way && i.step !== null ? "" : now}`,
-    side: `${takes ? verdict("queued", "", takes, `<p>${began && takes !== began ? `${began}.` : ""} ${l.usual ? `On ${onLine(l, esc(lineName(l)))}, an issue usually takes ${span(l.usual)}.` : l.id ? `It is on ${onLine(l, esc(lineName(l)))}.` : ""}</p>`) : ""}${lastTryNote(ui, i)}${atEnd(i, p)}${treeNote(s, i)}`, tail: `${asked(ui, i)}${files(i)}${past(s, i, !way)}` };
+    side: `${takes ? verdict("queued", "", takes, `<p>${began && takes !== began ? `${began}.` : ""} ${l.usual ? `On ${onLine(l, esc(lineName(l)))}, an issue usually takes ${span(l.usual)}.` : l.id ? `It is on ${onLine(l, esc(lineName(l)))}.` : ""}</p>`) : ""}${lastTryNote(ui, i)}${atEnd(i, p)}${treeNote(s, ui, i)}`, tail: `${asked(ui, i)}${filesLeft(s, i)}${past(s, i, !way)}` };
 }
 /** What is left of a wish that was too big for one issue, with the one button that asks for the next step. Once somebody did, that issue has the list. */
 function comesNext(s, i, p) {
@@ -370,7 +376,7 @@ function waitingIdea(s, ui, i, p) {
   const way = itsWay(s, i, p), reason = reasonOf(i);
   const why = halted(i) ? lead(`You stopped it ${ago(s, i.since)}. What was changed so far is kept, and it goes on from there.${waitsForStart(s, i) ? ` ${START_FIRST}` : ""}`) : i.state !== "suggested" || i.from.who !== "sia" ? "" : reason ? fold(ui, `why${i.key}`, reason, "lead", 420) : lead(NO_REASON);
   const line = i.state !== "queued" ? "" : verdict("queued", "", `Number ${i.rank} in line`, `<p>${i.waitsFor ? inline(i.waitsFor) : goesOn(s) ? `Work goes on ${esc(goesOn(s))}.` : s.settings.paused ? "New work is paused." : "It starts when a place is free."}</p>`);
-  return { head: `${adviceCard(s, i)}${closedFor(s, i) ? closedCard(s, p) : ""}${typedYes}${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${lastTryNote(ui, i)}${treeNote(s, i)}${i.state !== "dropped" ? goesOver(s, i) : ""}`, tail: `${way}${files(i)}${past(s, i, !way)}` };
+  return { head: `${adviceCard(s, i)}${closedFor(s, i) ? closedCard(s, p) : ""}${typedYes}${why}${asked(ui, i, i.state === "suggested" && i.from.says ? proposalOf(i.ask).rest : i.ask)}`, side: `${line}${lastTryNote(ui, i)}${treeNote(s, ui, i)}${i.state !== "dropped" ? goesOver(s, i) : ""}`, tail: `${way}${filesLeft(s, i)}${past(s, i, !way)}` };
 }
 
 /** Why the last click there did nothing. It stands where the click was, and the words stay in the field. */

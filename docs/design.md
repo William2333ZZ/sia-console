@@ -342,7 +342,8 @@ unfinished Run works in, and the git worktrees of the person's own folder. It on
 Where SIA saves the versions of the person's folder (`saves`), that person has no git of their own. Their page has "In Work", and the worktrees are
 in a fold named "Folders", without a branch or a commit. Just after they turned that on beside the unsaved files, the list stays as it was. As long as
 `worktrees` is null or empty there is "In Work" too. `#/projects` says of each project its branch and how many worktrees SIA and the person have (`countSays()`), to
-nobody with `saves` either.
+nobody with `saves` either. The page of an issue has where its worktree began, its `files` and its folder, and there is no other list of these files then
+(`treeNote()` in `src/views.js`).
 
 Which Runs there are, and what happens in each, comes from `live.json`. What is in the folders comes from `tools/worktrees.py`, which
 the server runs while a page that is seen asks for the state, one project after the other and at most every 30 seconds. It is not in `live.json`:

@@ -134,8 +134,6 @@ export function timing(s, i) {
 }
 /** When work on it began. "" when that is not known. */
 export const begun = (s, i) => (i.since === null ? "" : `Started ${ago(s, i.since)}`);
-/** The copy of the project that it is worked on in. null: nobody looked yet, or it has none. */
-export const treeOf = (s, i) => project(s, i.project).worktrees?.find((w) => w.issue === i.key) ?? null;
 
 // ---- How far SIA goes alone in a project, by the two things that its records say of that.
 const STARTS = { true: ["Starts by itself", "SIA starts work here by itself."], false: ["Asks first", "Nothing starts here without your yes."] };

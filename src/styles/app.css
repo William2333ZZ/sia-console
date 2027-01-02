@@ -493,7 +493,7 @@ main:has(> .monitor) { max-width: none; display: flex; flex-direction: column; p
 [data-room=phone] .condition > :is(details, .movers) { flex: 1 0 100%; }
 [data-room=phone] .condition .under { -webkit-line-clamp: 3; }
 [data-room=phone] .movers { padding-left: calc(.75rem + var(--s-snug)); }
-.head > :is(.fold, .invite) + .sec { margin-top: var(--s-xl); }
+:is(.head, aside) > :is(.fold, .invite) + .sec { margin-top: var(--s-xl); }
 .fold > section { padding: var(--s-xs) 0 var(--s-md); }
 .fold > section > h3 { margin-bottom: var(--s-xs); }
 .fold { border-top: 1px solid var(--hairline); padding: var(--s-xs) 0; }
@@ -775,6 +775,9 @@ h1 code { font: inherit; font-family: var(--mono); font-size: 90%; } /* as high 
 .verdict :is(p, li) { color: var(--ink-2); }
 .verdict p, .verdict small, .verdict ul { display: block; margin-top: var(--s-xxs); }
 [data-room=phone] .verdict p, [data-room=phone] .verdict li { font: var(--t-small); }
+.touched li:not(.rest) { display: flex; gap: var(--s-sm); font: var(--t-small); }
+.touched .path { flex: 0 1 auto; min-width: 0; }
+.touched small { margin: 0; }
 .proof:empty { display: none; }
 [data-room=phone] .proof { background: var(--canvas); border-radius: var(--r-lg); padding: var(--s-xs) var(--s-lg); margin-top: var(--s-xl); }
 [data-room=pad] .proof { margin-top: var(--s-xl); }

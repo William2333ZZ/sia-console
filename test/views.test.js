@@ -2080,8 +2080,28 @@ test("why SIA proposes something stands under its title, and is not said again b
   assert.equal(says(queued(8, { ask, from })).length, 2, "it is there also once it is approved");
 });
 
+test("an issue says where its worktree began, the first files that are different in it, how many more, and where it is, and has no other list of them", () => {
+  const files = ["changed a/1.js", "new a/2.js", "deleted a/3.js", "changed a/4.js", "changed a/5.js", "new a/6.js"].map((f) => { const [kind, path] = f.split(" "); return { kind, path, plus: null, minus: null, what: null, diff: null }; });
+  const page = (i, worktrees = [copy(5, { changed: 6 })], more = {}, ui) => at(stateOf({ projects: [project("my-app", { worktrees, ...more })], issues: [{ files, filesWhole: true, ...i }] }), `#/i/${i.key}`, ui).says, FOLDER = "/home/me/sia-home/work/a-0005/impl", READ = "Read what is there, but start nothing, and no git either: it could run as you.";
+  const first = "a/1.js a/2.js New a/3.js Deleted a/4.js", i = working(5, { files, filesWhole: true });
+  assert.ok(page(i).includes(`Its worktree From main, 6 files changed so far. ${first} Show 2 More ${FOLDER} ${READ}`), page(i));
+  assert.ok(page(i, undefined, {}, { open: new Set(["files#5"]) }).includes(`${first} a/5.js a/6.js New ${FOLDER}`), "all of them, when they are asked for");
+  assert.match(page({ ...i, filesWhole: false }, [copy(5, { changed: 412 })]), /412 files changed so far\. .* Show 2 More More are different than can be named here\. \/home/);
+  assert.match(page({ ...i, files: null, filesWhole: null }, [copy(5, { from: "version 384", changed: null })]), /Its worktree From version 384, not known what changed\. \/home/);
+  assert.match(page({ ...i, files: [] }, [copy(5, { from: null, changed: 0 })]), /Its worktree Nothing changed yet\. \/home/);
+  assert.doesNotMatch(at(stateOf({ issues: [working(5, { files: [] })] }), "#/i/#5").html, /class="touched"/, "no list with nothing in it");
+  for (const other of [question(5, {}, { files, filesWhole: true }), failed(5, { files, filesWhole: true }), suggested(5, { files, filesWhole: true }), i]) {
+    assert.match(page(other), /Its worktree From main, 6 files changed so far/, other.state);
+    assert.doesNotMatch(page(other), /changed files/, "they stand there once");
+    assert.match(page(other, null), /6 changed files/, "where nobody saw a worktree they have their own list");
+    assert.doesNotMatch(page(other, null), /Its worktree/);
+  }
+  const plain = [i, failed(5, { files, filesWhole: true })].map((x) => page(x, undefined, { saves: true }));
+  for (const says of plain) { assert.match(says, /Its own copy 6 files changed so far\. a\/1\.js/, "who lets SIA save the versions has no git of their own"); assert.doesNotMatch(says, /worktree|branch|commit/i); }
+});
+
 test("an issue in work shows its stations, what happens at the one it is at, and where its copy is; a dropped one can come back", () => {
-  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\. Started 8 min ago On Default Line, an issue usually takes 12 min\..*Its worktree \/work\/my-app\/a-0005/);
+  assert.match(at(stateOf(), "#/i/#5").says, /Implement, now 8 min Is at Implement.*Review, to come Deliver, to come Asks you first\. Started 8 min ago On Default Line, an issue usually takes 12 min\..*Its worktree From main, 1 file changed so far\. src\/list\.js \/work\/my-app\/a-0005 Read what is there, but start nothing, and no git either: it could run as you\./);
   assert.ok(button(at(stateOf(), "#/i/#11").html, "Bring Back"));
   assert.match(at(stateOf({ issues: [working(5, { line: "none", since: null })] }), "#/i/#5").says, /SIA’s data does not say which station it is at\./);
   const begun = (since) => at(stateOf({ issues: [working(5, { since })] }), "#/i/#5").says;
