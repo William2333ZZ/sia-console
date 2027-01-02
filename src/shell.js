@@ -68,7 +68,7 @@ const IN_A_ROW = /^the last (\d+) Runs with (.+?)(?: \(Runs [\d, ]+\))? all fail
 function inARow(why, part = false) {
   const [all, n, program, lost] = IN_A_ROW.exec(why ?? "") ?? [];
   if (!all) return why ? inline(sentence(why)) : "Its last tries all failed.";
-  return `${part ? `The last ${n} tries with ${esc(program)}` : `Its last ${n} tries`} did not work${lost ? " or lost their connection to the model. It goes on by itself once one of them works" : ""}.${part || lost ? "" : " See why before you start it again."}`;
+  return `${part ? "The" : "Its"} last ${Number(n) === 1 ? "try" : `${n} tries`}${part ? ` with ${esc(program)}` : ""} did not work${lost ? " or lost their connection to the model. It goes on by itself once one of them works" : ""}.${part || lost ? "" : " See why before you start it again."}`;
 }
 /** The programs that get no new work until the person does something: one whose login does not work, and one of several whose work failed again and again.
  *  SIA says why in its own words, which name the program. */

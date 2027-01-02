@@ -782,9 +782,10 @@ class Desk(ExportCase):
         twice = [{"event": "call_started", "attempt": "a-0001", "role": role, "time": f"2026-12-05T11:5{n}:00+08:00"} for n, role in enumerate(("implementer", "reviewer") * 2)]
         self.assertEqual(sorted(self.desk(*twice, *runs, attempts=records)["handed_on"]), ["a-0005", "a-0008"])
 
-    def test_how_many_files_somebody_had_changed_by_hand_before_a_run_began(self):
+    def test_in_how_many_files_somebody_changed_something_by_hand(self):
+        """SIA looks before a Run begins and again before its change goes in."""
         saved = lambda run, **more: {"event": "project_saved", "attempt": run, "time": "2026-12-05T11:50:00+08:00", "commit": "c" * 40, **more}
-        self.assertEqual(self.desk(saved("a-0001", files=1), saved("a-0002", files=3), saved(None, files=9), saved("a-0003"), saved("a-0777", files=2))["by_hand"], {"a-0001": 1, "a-0002": 3})
+        self.assertEqual(self.desk(saved("a-0001", files=1), saved("a-0002", files=3), saved(None, files=9), saved("a-0003"), saved("a-0777", files=2), saved("a-0002", files=2))["by_hand"], {"a-0001": 1, "a-0002": 3})
 
     def test_which_runs_had_no_tests_goes_by_what_each_had_for_a_command(self):
         of = lambda *check: {"project": {"name": "my-app", "check": [*check]}}
@@ -1274,7 +1275,7 @@ class HomeLines(ExportCase):
         """Somebody who uses only the page has no terminal to read it in. What may be a secret in the command stays out there too."""
         argv = ["./check.sh", "--password", "correcthorsebatterystaple"]
         told = f"The project's check (`{' '.join(argv)}`) failed with exit code 1. Its last output: correcthorsebatterystaple: Ran 3 tests FAILED (sent back to Implement 2 times, and not sent back again)"
-        said = "The project's tests did not pass with this change, also after SIA repaired it 2 times.\n\nThey printed: …: Ran 3 tests FAILED"
+        said = "The project's tests did not pass with this change, also after SIA went back to it 2 times.\n\nThey printed: …: Ran 3 tests FAILED"
         back = {"event": "project_check_handed_back", "reason": told}
         r = self.checked(argv, {"event": "candidate_checks_started"}, back, {"event": "attempt_ended", "status": "failed", "reason": f"{told}. So nothing was delivered; the project repo local/my-app stays as it is."}, own=True)
         self.assertEqual((r["result"], r["stations"][-1]["why"]), (said, said.replace("\n\n", " ")))
@@ -1297,8 +1298,8 @@ class HomeLines(ExportCase):
                               ("(no output)", "They printed nothing."), ("-" * 70, "They printed nothing.")):
             self.assertEqual(says(check + printed + kept, own=True), f"{plain}.\n\n{told}")
         once = f"{check}x (sent back to Implement 1 times, and not sent back again){kept}"
-        self.assertEqual(says(once, own=True), f"{plain}, also after SIA repaired it once.\n\nThey printed: x")
-        self.assertEqual(says(f"{once} SIA could not close its pull request.", own=True), f"{plain}, also after SIA repaired it once.\n\nThey printed: x\n\nSIA could not close its pull request.")
+        self.assertEqual(says(once, own=True), f"{plain}, also after SIA went back to it once.\n\nThey printed: x")
+        self.assertEqual(says(f"{once} SIA could not close its pull request.", own=True), f"{plain}, also after SIA went back to it once.\n\nThey printed: x\n\nSIA could not close its pull request.")
         self.assertEqual(says(f"The merge with main has conflicts{kept}", own=True), "The merge with main has conflicts.")
         self.assertEqual(says(f"The merge with main has conflicts{kept} Close it.", own=True), "The merge with main has conflicts. Close it.")
         self.assertEqual(says(f"The merge with main has conflicts{kept}"), f"The merge with main has conflicts{kept}", "others read where the project is")

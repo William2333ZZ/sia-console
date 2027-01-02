@@ -14,7 +14,7 @@ export const project = (id, more = {}) => ({
 });
 /** What SIA found when it tried the tests of a project. */
 export const tests = (passed, says = "", more = {}) => ({ tests: { trying: false, passed, says, notes: [], at: min(12), ...more } });
-export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
+export const issue = (n, state, more = {}) => ({ ...BLANK, key: `#${n}`, label: `#${n}`, n, project: "my-app", title: `Title ${n}`, ask: `What ${n} is about.`, added: [], state, since: min(n), from: SIA, line: "default", digest: `d${n}`, ...more });
 
 /** A project that is a folder of the person's, with these finished issues that are not in it yet. `branch`: the one that they come into where that folder is on another one. */
 export const toBring = (ns, more = {}) => ({ merges: "copy", bring: { changes: ns.map((n) => ({ key: `#${n}`, title: `Title ${n}` })), along: [], stuck: [], branch: null, command: "sia project bring my-app", ...more } });

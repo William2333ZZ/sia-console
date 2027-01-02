@@ -129,10 +129,13 @@ export function noteOf(note) {
 }
 
 // A yes can have a note, and so can another try. SIA puts it at the end of the text, in a section of its own with a sentence around it for its stations (kernel/desks.py, with_note).
-const NOTED = /\n*^## Note from the approval\n\n([\s\S]+?)\n\n\((The decision maker|SIA) wrote this when approving the Order\.[^\n]*\)$/gm;
-/** The text of an issue without these notes, and the notes in the order they came: { text, notes: [{ by: "you" | "sia", says }] }. */
+// One that stands before other text came with that text, as a part of an older issue does.
+const LAST_NOTE = /\n*^## Note from the approval\n\n((?:(?!^## Note from the approval$)[\s\S])+?)\n\n\((The decision maker|SIA) wrote this when approving the Order\.[^\n]*\)\s*(?![\s\S])/m;
+/** The text of an issue that had a yes without these notes, and the notes in the order they came: { text, notes: [{ by: "you" | "sia", says }] }. Before a yes nobody added any. */
 export function notesIn(body) {
-  const notes = [], text = String(body ?? "").replace(NOTED, (all, says, who) => { notes.push({ by: who === "SIA" ? "sia" : "you", says }); return ""; });
+  const notes = [];
+  let text = String(body ?? "").replace(/\r\n/g, "\n"); // as GitHub's editor ends a line
+  for (let last; (last = LAST_NOTE.exec(text)); text = text.slice(0, last.index)) notes.unshift({ by: last[2] === "SIA" ? "sia" : "you", says: last[1] });
   return { text, notes };
 }
 

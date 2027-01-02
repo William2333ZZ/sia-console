@@ -8,7 +8,8 @@ test("what somebody added with a yes stands apart from the text of an issue, in 
   const note = (who, says) => `\n\n## Note from the approval\n\n${says}\n\n(${who} wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
   const text = "Mint tea on the page.\n\n## Done when\n- It is there.";
   assert.deepEqual(notesIn(`${text}${note("SIA", "Small.")}${note("The decision maker", "## Not that\n\nThe new order counts.")}`), { text, notes: [{ by: "sia", says: "Small." }, { by: "you", says: "## Not that\n\nThe new order counts." }] });
-  for (const same of [text, "", `${text}\n\n## Note from the approval\n\nWithout SIA's sentence below it`]) assert.deepEqual(notesIn(same), { text: same, notes: [] }, "nothing is taken out that SIA did not put there");
+  assert.deepEqual(notesIn(`${text}${note("The decision maker", "Small.")}\n`.replace(/\n/g, "\r\n")), { text, notes: [{ by: "you", says: "Small." }] }, "somebody changed the text on GitHub since");
+  for (const same of [text, "", `${text}\n\n## Note from the approval\n\nWithout SIA's sentence below it`, `An older one said:${note("The decision maker", "Small.")}\n\nDo that for the coffee too.`]) assert.deepEqual(notesIn(same), { text: same, notes: [] }, "nothing is taken out that SIA did not put there");
   assert.deepEqual(notesIn(null), { text: "", notes: [] });
 });
 

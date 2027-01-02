@@ -75,6 +75,15 @@ test("each issue is in one state of the page, whatever SIA calls it", () => {
   assert.deepEqual(s.issues.filter((i) => i.can.length).map((i) => [i.key, ...i.can]).sort(), [["#1", "accept"], ["#2", "accept"], ["#6", "retry"]], "a SIA without the moves on an Order takes a yes, and sorts and stops nothing from a page");
 });
 
+test("what was added with a yes stands apart from the text of an issue that had one, and the same words in any other are its text", () => {
+  const text = "Mint tea.", body = `${text}\n\n## Note from the approval\n\nSmall.\n\n(The decision maker wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
+  const s = stateOf({ issues: [1, 2, 3, 4].map((n) => issue(n, { body })), approvals: approve(2), live: liveOf({ runs: [run(3, "#3", "failed"), run(4, "#4", "running", ["implement 11:00"])] }) });
+  const added = [{ by: "you", says: "Small." }];
+  assert.deepEqual([1, 2, 3, 4].map((n) => pick(by(s, `#${n}`), "state", "ask", "added")), [{ state: "suggested", ask: body, added: [] }, { state: "queued", ask: text, added }, { state: "needs", ask: text, added }, { state: "working", ask: text, added }]);
+  const guests = stateOf({ queue: { repo: "me/orders", trusted: ["me", "friend"] }, issues: [issue(2, { body }), issue(3, { body })], authors: { 2: "friend", 3: "me" }, approvals: approve(2, 3) });
+  assert.deepEqual(["#2", "#3"].map((key) => pick(by(guests, key), "ask", "added")), [{ ask: body, added: [] }, { ask: text, added }], "a guest's issue has the words of the guest");
+});
+
 test("one at work: its station, since when, and what it changed so far", () => {
   const live = liveOf({ runs: [run(5, "#5", "running", ["implement 11:00 11:20", "review 11:20 11:25", "implement 11:25"])] });
   const look = { runs: [{ run: "a-0005", folder: "/w/a-0005", files: { count: 3, whole: true, list: [["M", "a.js"], ["A", "b.js"], ["D", "c.js"]] }, problem: null }], own: null };
@@ -193,6 +202,7 @@ test("what waits and belongs to no issue stands alone, with a name of its own", 
     { key: "item:18", label: "#77", n: 77, project: "sia", title: "Item 18", state: "needs", since: null, can: ["answer"], unsure: "Which project this belongs to is not known." },
     { key: `matter:3:${at("9:00")}`, label: "", n: null, project: "sia", title: "Please look at this.", state: "needs", since: ms("9:00"), can: [], unsure: null },
   ]);
+  assert.deepEqual(s.issues.map((i) => i.added), [[], [], [], []], "nobody added anything to them");
   assert.deepEqual([s.issues[0].need.why, s.issues[3].need.why, s.issues[3].need.whole], ["Why: both are open.", "The list is old.", "Please look at this.\nThe list is old."]);
   assert.deepEqual(s.projects.map((p) => p.id), ["my-app", "sia"]);
 });

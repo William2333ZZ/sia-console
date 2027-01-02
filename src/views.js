@@ -7,7 +7,7 @@ import { kindOf, movesOf, closedFor, may, sameText, saysMore, settles, onward, d
 import { SIA_ITSELF } from "./projects.js";
 import { comparisonOf } from "./change.js";
 import { changeSays, filesOf, whyNone } from "./files.js";
-import { copyOf, notesIn, proposalOf } from "./forms.js";
+import { copyOf, proposalOf } from "./forms.js";
 import { labelOf } from "./model.js";
 import { NO_TESTS, isFolder, isOwn, isRepo, shellWord } from "./waiting.js";
 
@@ -199,9 +199,9 @@ function textOf(ui, key, whole, most, title = "") {
   return `${title ? disclose(`all${key}`, title, lasts(text), `<div class="text">${md(text)}</div>`) : fold(ui, key, text, "", most)}${copy === null ? "" : disclose(`copy${key}`, "Copy for SIA’s Programs", "what SIA proposed, as data", `<pre data-scroll tabindex="0">${esc(copy)}</pre>`)}`;
 }
 /** What was asked. Of one that has no number, SIA has only the text that waits, and that stands on the page already. */
-function asked(ui, i, whole = i.ask) {
-  const { text, notes } = notesIn(whole), title = !(text || notes.length) || (i.need?.whole && sameText(whole, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed";
-  return sec(title, `${textOf(ui, `ask${i.key}`, text)}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}${notes.map((n, k) => `<h3>${n.by === "you" ? "What You Added" : "What SIA Added With Its Yes"}</h3>${textOf(ui, `added${i.key}.${k}`, n.says)}`).join("")}`);
+function asked(ui, i, text = i.ask) {
+  const title = !(text || i.added.length) || (i.need?.whole && sameText(text, i.need.whole)) ? "" : i.from.who === "you" ? "What You Asked For" : i.from.who === "other" ? "What Was Asked For" : "What SIA Proposed";
+  return sec(title, `${textOf(ui, `ask${i.key}`, text ?? "")}${i.askWhole === false ? `<p class="note">The end is cut off here.</p>` : ""}${i.added.map((n, k) => `<h3>${n.by === "you" ? "What You Added" : "What SIA Added With Its Yes"}</h3>${textOf(ui, `added${i.key}.${k}`, n.says)}`).join("")}`);
 }
 /** The note as it was written at the review. One that says how to try the change is for whoever uses the project, and the others are for programmers. */
 const noteOf = (s, ui, i) => (i.result?.note ? sec(`What Was Written at ${esc(reviewOf(s, i).replace(/^the r/, "the R"))}`, fold(ui, `note${i.key}`, i.result.note, "", 360), { note: i.result.try ? "" : "Written for programmers" }) : "");
@@ -225,10 +225,11 @@ function tookThere(s, i, x) {
   const took = x.rounds.map((r) => r.took).filter(Boolean), now = x.state === "now" ? roundNow(s, i) : null;
   return now && isLate(x, now) ? `<b>${span(now.took)}, usually ${span(usualFor(x, now).usual)}</b>` : took.length > 2 ? `${took.length} times, ${span(took.reduce((a, b) => a + b, 0))} in all` : took.map(span).join(", then ");
 }
-/** Each reason once, with how often it was given. A number in it, such as the seconds that a test took, makes no other reason of it. */
+const TOOK = /\b\d+\.\d+ ?(?:ms|s|secs?|seconds?)\b|\b\d+ ?ms\b|\bduration_ms:? [\d.]+/g;
+/** Each reason once, with how often it was given. How long the tests took makes no other reason of it, and any other number does. */
 function eachOnce(whys) {
   const all = new Map();
-  for (const why of whys) { const same = why.replace(/\d+/g, "0"); all.set(same, [why, (all.get(same)?.[1] ?? 0) + 1]); }
+  for (const why of whys) { const same = why.replace(TOOK, "0 s"); all.set(same, [why, (all.get(same)?.[1] ?? 0) + 1]); }
   return [...all.values()];
 }
 /** What happened at a station, a line for each thing: that it went back from there, that it stands still there now, that it passed. */
@@ -328,10 +329,10 @@ const stoodStill = (s, i) => { const { name } = stepNow(s, i); return i.begun ==
 /** What keeps every change of a project from being finished, whatever it changes: its tests do not pass without it either. */
 const testsFirst = (p) => (!lacksTests(p) ? "" : verdict("failed", "closed care", p.tests.passed === false ? `The tests of ${esc(p.name)} do not pass without this change either` : `Nobody has seen the tests of ${esc(p.name)} pass yet`,
   `<p>SIA finishes nothing for ${esc(p.name)} until they pass, and the test command can be the cause. <a href="#/p/${esc(p.id)}">See what SIA found, or change the command</a></p>`));
-/** What a person may not think of when a change did not work: what SIA found in their folder before it began, and which of their words the last try had. */
-function mayHelp({ need, ask }) {
-  const said = notesIn(ask).notes.findLast((n) => n.by === "you");
-  return [need.byHand && `<b>${many(need.byHand, "file")} in your folder had been changed by hand before SIA began.</b> SIA built on that. If what you asked for does not go with it, say which of the two counts.`, said && `This try had your words: “${inline(startOf(plain(said.says), 200))}”`].filter(Boolean).map((x) => `<p>${x}</p>`).join("");
+/** What a person may not think of when a change did not work: that somebody changed their folder too, and which of their words the last try had. */
+function mayHelp({ need, added }) {
+  const said = added.findLast((n) => n.by === "you");
+  return [need.byHand && `<b>${many(need.byHand, "file")} in your folder ${need.byHand === 1 ? "was" : "were"} changed by hand.</b> SIA’s change has to go with that. If what you asked for does not, say which of the two counts.`, said && `This try had your words: “${inline(startOf(plain(said.says), 200))}”`].filter(Boolean).map((x) => `<p>${x}</p>`).join("");
 }
 function failed(s, ui, i, p) {
   const q = i.need, way = itsWay(s, i, p), [why, ...more] = (q.text ?? "SIA did not record why.").split(/\n\s*\n/), whole = (x) => x.replace(/\s+/g, " "), before = eachOnce((q.tried ?? []).map(whole)), same = before.length === 1 && eachOnce([before[0][0], whole(q.text ?? "")]).length === 1;

@@ -1,6 +1,5 @@
 // What an issue is, what a page asks of the state that src/desk.js makes, and what a move makes of that state. Pure functions.
 // null is "not known"; [] and "" are "none". docs/design.md has the shape of the state and the life of a move.
-import { notesIn } from "./forms.js";
 import { DELIVER_DOES } from "./model.js";
 import { NO_TESTS } from "./waiting.js";
 
@@ -10,7 +9,7 @@ export const NEED_WORDS = { question: "Question", review: "Ready to judge", fail
 
 /** An issue of which nothing is known and nothing is there yet, for one that no list has. docs/design.md has what each of these means. */
 export const BLANK = {
-  label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, advice: null, lastTry: null, waitsFor: null, unsure: null, askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
+  label: "", n: null, url: null, begun: null, doneAt: null, can: [], digest: null, partWay: null, need: null, advice: null, lastTry: null, waitsFor: null, unsure: null, added: [], askWhole: true, doneWhen: null, serves: null, meets: null, touches: null,
   step: 0, stepSince: null, doing: null, rank: null, held: null, first: null, tries: null, files: [], filesWhole: true, changedBy: null, inFolder: null, stuck: false, leftOut: false, nothing: false, untested: false, review: null, result: null, log: [],
 };
 
@@ -36,8 +35,8 @@ export const working = of("working", (a, b) => b.step - a.step || a.since - b.si
 export const queued = of("queued", (a, b) => a.rank - b.rank);
 /** What SIA begins with in a moment: the first in line that waits for nothing, while SIA takes new work and a place is free. null: there is none, or nobody knows. */
 export function aboutToStart(s) {
-  const { running, atOnce, paused, stopped } = s.settings;
-  return running !== false && !paused && !stopped && atOnce !== null && atOnce > working(s).length ? queued(s).find((i) => !i.waitsFor) ?? null : null;
+  const { running, atOnce, paused, stopped, loggedOut } = s.settings;
+  return running !== false && !paused && !stopped && !loggedOut && atOnce !== null && atOnce > working(s).length ? queued(s).find((i) => !i.waitsFor) ?? null : null;
 }
 export const suggested = of("suggested", (a, b) => (b.serves ? 1 : 0) - (a.serves ? 1 : 0) || b.since - a.since); // what serves the goal is first
 /** Whether the person keeps it for later: they took it out of the line, or asked for it and did not start it. Nobody suggested it to them then. */
@@ -112,17 +111,17 @@ export function news(s, project) {
 export function search(s, text) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean), order = ["needs", "working", "queued", "suggested", "done", "dropped"];
   const has = (...said) => words.every((w) => said.filter(Boolean).join(" ").toLowerCase().includes(w));
-  return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
+  return { projects: s.projects.filter((p) => has(p.name, p.what)), issues: s.issues.filter((i) => has(i.label, i.title, i.ask, i.project, ...i.added.map((n) => n.says))).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)) };
 }
 
 const OWN_WHEN = /^[\s#*]*done when\b/im; // a text that says itself when it is done
 /** An issue once more, as a text to send: SIA made it from files that are not like that any more. Its first sentence is the title. `doneWhen` is the list at its end. null: it has none, or
  *  more stands after it. Then all of it is in the text. What the person added to it with a yes comes after its words. */
 export function onceMore(i) {
-  const { text: said, notes } = notesIn(i.ask), at = said.search(OWN_WHEN), [rest, ...lines] = said.slice(at).replace(OWN_WHEN, "").split("\n"), items = lines.map((x) => x.trim()).filter(Boolean);
+  const said = i.ask ?? "", at = said.search(OWN_WHEN), [rest, ...lines] = said.slice(at).replace(OWN_WHEN, "").split("\n"), items = lines.map((x) => x.trim()).filter(Boolean);
   const ends = at >= 0 && /^[:*\s]*$/.test(rest) && items.length > 0 && items.every((x) => /^[-*] /.test(x)), title = i.title.replace(/[.!?]+$/, "");
   const words = (ends ? said.slice(0, at) : said).trim(), after = words.toLowerCase().startsWith(title.toLowerCase()) ? /^[.!?]*(?:\s+(.*))?$/s.exec(words.slice(title.length)) : null;
-  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words, ...notes.filter((n) => n.by === "you").map((n) => n.says)].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
+  return { text: [title === i.title ? `${title}.` : i.title, `${before(i)}, and that change does not fit my files any more. Do it again, from the project as it is now.`, after ? after[1] : words, ...i.added.filter((n) => n.by === "you").map((n) => n.says)].filter(Boolean).join("\n\n"), doneWhen: ends ? items.map((x) => x.slice(2).trim()) : null };
 }
 const before = (i) => `SIA did this once (${i.label})`;
 /** What the page asks SIA for where a project has no tests: a few, and one command for them that SIA can find by itself later on. */

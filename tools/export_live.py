@@ -355,7 +355,7 @@ def not_passed(check):
     if check[2]:
         return f"The project's tests {check[2]}"
     again, printed = REPAIRED.search(check[1]), DRAWN.sub("", REPAIRED.sub("", check[1])).strip()
-    after = "" if not again else f", also after SIA repaired it {'once' if again[1] == '1' else f'{again[1]} times'}"
+    after = "" if not again else f", also after SIA went back to it {'once' if again[1] == '1' else f'{again[1]} times'}"
     return f"The project's tests did not pass with this change{after}.\n\nThey printed{f': {printed}' if printed and printed != '(no output)' else ' nothing.'}"
 
 
@@ -800,10 +800,20 @@ def desk_facts(home: Path, ev, runs, listed, more, inbox, hide, warnings):
             "notes": {a: hide(n) for a, n in notes.items() if n},
             "sent_back": {a: whys for a, whys in back.items() if any(whys)},
             "handed_on": [a for a, (_, on) in reviews.items() if on and runs[a]["state"] == "failed"],
-            "by_hand": {e["attempt"]: e["files"] for e in ev if e["event"] == "project_saved" and e.get("attempt") in runs and isinstance(e.get("files"), int)},
+            "by_hand": by_hand(ev, runs),
             "untested": [a for a, r in runs.items() if (a in last or not r["ended"]) and had_no_tests(home, a)],
             "goal": goal_of(home, hide),
             "whose": {a: "picking" if r["category"] == "picking" else r["order"] for a, r in runs.items()}}
+
+
+def by_hand(ev, runs):
+    """{Run: in how many files of the person's folder SIA found changes that were not its own}. SIA looks before a Run begins and again
+    before its change goes in, and a file can be among both. So the larger number counts."""
+    found = {}
+    for e in ev:
+        if e["event"] == "project_saved" and e.get("attempt") in runs and isinstance(e.get("files"), int):
+            found[e["attempt"]] = max(e["files"], found.get(e["attempt"], 0))
+    return found
 
 
 def build(home: Path, window_min: int, sia_repo=None, now=None, lines=None, desk=False):

@@ -267,8 +267,8 @@ shown as it is written. `src/model.js` reads it. The page needs only a part of i
                                         // Only Runs of the lists that failed or were at a station twice, and that have such a sentence
     "handed_on": ["a-0315"],            // Runs of the lists that failed after the reviewer had judged their change (a plan is none). SIA hands that on to
                                         // a new try. Not one that another version overtook: its change could take out what came with that
-    "by_hand": { "a-0315": 1 },         // in how many files of the person's folder SIA found changes that were not its own when it took the folder's state in for
-                                        // that Run, and saved them as a version. Only Runs where that happened
+    "by_hand": { "a-0315": 1 },         // in how many files of the person's folder SIA found changes that were not its own, and saved them as a version: before
+                                        // that Run began, or before its change went in. Of two such looks the larger number. Only Runs where that happened
     "untested": ["a-0315"],             // the Runs that are not over, and the newest ones of closed Orders, whose project had no tests when
                                         // they began. Their Check ran nothing
     "goal": {                           // SIA's own. null: the version of SIA in use has no list that can be read
@@ -592,6 +592,8 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
     "key": "#4",                        // names it once and for all: its Order, `run:a-0315`, `item:14` or `matter:3:…`
     "label": "#4", "n": 4,              // "" and null when it has no number
     "project": "my-app", "title": "…", "url": null, "ask": "…", "askWhole": true,
+    "added": [{ "by": "you", "says": "…" }],        // what was added with a yes, by "you" or by "sia". It stands at the end of the text of the Order, and
+                                        // `ask` is without it. Empty before a yes, and where `from` is somebody else, who could have written it
     "state": "needs",                   // suggested | queued | working | needs | done | dropped
     "unsure": null,                     // what is not known about where it stands, in words
     "since": 0, "begun": 0, "doneAt": null,         // since when it is in this state; when its newest Run started, and delivered
@@ -605,7 +607,7 @@ All times are in ms. **`null` is not known. `[]` and `""` are none.** What could
       "options": ["…"],
       "tried": null, "suggest": null,   // tried: what the earlier Runs said last. null unless all of them are known
       "handsOn": false,                 // of one that did not work: a new try begins with its change (`handed_on`)
-      "byHand": null,                   // the same: in how many files of the person's folder somebody had changed something before one of its tries (`by_hand`)
+      "byHand": null,                   // the same: in how many files of the person's folder somebody changed something before one of its tries was over (`by_hand`)
       "whole": "…", "marked": true,     // all that it says, to show before a click counts; marked: as in "The inbox"
       "change": null,                   // of a request to change an Order: [{ of, says, lines }], with the text "approved" and the one
                                         // "now". lines: { far, pieces: [{ how, text }] }. how: the words "stays", go "out" or come

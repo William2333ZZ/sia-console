@@ -6,7 +6,7 @@ import { FIRST_TESTS, after, askedAgain, askedNext, comesAfter, doingNow, done, 
 
 const NOW = 100 * 3600_000;
 const LINE = { id: "default", steps: [{ id: "implement", does: "Writes the change." }, { id: "review", does: "Reads it." }, { id: "land", does: null }] };
-const issue = (n, state, over = {}) => ({ key: `#${n}`, label: `#${n}`, n, project: "app", title: `T${n}`, ask: "", state, since: n, doneAt: null, step: 0, stepSince: null, line: "default", need: null, waitsFor: null, held: null, first: null, partWay: null, digest: `d${n}`, serves: null, touches: null, doing: null, from: { who: "you" }, can: ["x"], ...over });
+const issue = (n, state, over = {}) => ({ key: `#${n}`, label: `#${n}`, n, project: "app", title: `T${n}`, ask: "", added: [], state, since: n, doneAt: null, step: 0, stepSince: null, line: "default", need: null, waitsFor: null, held: null, first: null, partWay: null, digest: `d${n}`, serves: null, touches: null, doing: null, from: { who: "you" }, can: ["x"], ...over });
 const stateOf = (issues = [], over = {}) => ({ now: NOW, projects: [{ id: "app", name: "app", what: null, lines: ["default"], goal: { text: null, conditions: [] } }], lines: [LINE], work: null, decided: [], trouble: [], issues, settings: { paused: false, lastVisit: null }, ...over });
 const keys = (issues) => issues.map((i) => i.key);
 
@@ -166,8 +166,7 @@ test("an issue once more: its title is the first sentence, its words follow once
 });
 
 test("an issue once more has the words that the person added with a yes, and not those of SIA", () => {
-  const note = (who, says) => `\n\n## Note from the approval\n\n${says}\n\n(${who} wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
-  const { text, doneWhen } = onceMore(issue(4, "done", { title: "Mint tea", ask: `Mint tea. It is new.\n\nDone when:\n- It is there.${note("SIA", "Small.")}${note("The decision maker", "It has no caffeine.")}` }));
+  const { text, doneWhen } = onceMore(issue(4, "done", { title: "Mint tea", ask: "Mint tea. It is new.\n\nDone when:\n- It is there.", added: [{ by: "sia", says: "Small." }, { by: "you", says: "It has no caffeine." }] }));
   assert.match(text, /^Mint tea\.\n\nSIA did this once [^\n]+\n\nIt is new\.\n\nIt has no caffeine\.$/);
   assert.deepEqual(doneWhen, ["It is there."], "the list is at the end of the text that the person sent");
 });

@@ -1,7 +1,7 @@
 // Pure functions: one issue as desk.js shows it, and what waits for the person. docs/design.md has the shape.
 import { NO_DELIVERY, formatSpan, stationLabel, toMs } from "./model.js";
 import { takesOf } from "./waiting.js";
-import { findingsOf, noteOf, proposalOf, questionOf, requestOf, servesOf } from "./forms.js";
+import { findingsOf, noteOf, notesIn, proposalOf, questionOf, requestOf, servesOf } from "./forms.js";
 import { KERNEL_LINE, NO_LINE, OVER, isStep, stepOf, visitsOf } from "./desk-lines.js";
 import { BLANK, HAS_ANSWERS, orderOf } from "./work.js";
 import { SIA_ITSELF } from "./projects.js";
@@ -227,6 +227,8 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
   const nothing = Boolean(run?.noDelivery), changedBy = need?.pull || (state === "done" && !nothing) ? issue.run?.id ?? null : null, its = copyFor(run, copy), leftOut = its?.out.includes(changedBy) ?? false;
   const at = stepOf(run, line), reviews = lines.reviewsOn(line.id);
   const judged = need?.kind === "review";
+  // Somebody else can end their issue with the same words that SIA writes around a person's, so there they stay in the text
+  const asks = issue.body && (issue.approved || issue.run) && from.who !== "other" ? notesIn(issue.body) : { text: issue.body, notes: [] };
   if (state === "done" || judged) Object.assign(at, { step: Math.max(0, line.steps.length - (judged ? 1 : 0)), stepSince: null });
   return {
     key: issue.order ?? `run:${issue.run.id}`,
@@ -247,7 +249,8 @@ export function issueView({ project, issue, item, left, runs, lines, facts, look
     waitsFor: item ? null : off && state === "queued" && stands.why !== "project" ? `Waits until SIA takes issues for ${project} again` : waitsFor(stands, nameOf),
     unsure,
     from,
-    ask: issue.body,
+    ask: asks.text,
+    added: asks.notes,
     askWhole: issue.whole,
     doneWhen: null,
     serves: project === SIA_ITSELF ? servesOf(issue.body) : null,

@@ -1002,6 +1002,7 @@ test("the first sentence says whether SIA runs well, and then what is in work an
     [{ issues: [working(5), failed(4)] }, "SIA is at work. 1 issue is in work, and 1 thing waits for you.", ""],
     [quiet, "SIA has nothing to do. Nothing is in work, and nothing waits for you.", ""],
     [{ issues: [queued(6), queued(7)], work: [] }, "SIA is about to start. Nothing is in work, 2 up next, and nothing waits for you.", ""],
+    [{ issues: [queued(6)], work: [], settings: { ...stateOf().settings, loggedOut: true, held: [{ name: "cursor", kind: "login", why: "The login of Cursor does not work", until: null, settledBy: "login" }] } }, "SIA stands still. Nothing is in work, 1 up next, and nothing waits for you.", "k-failed"],
     [{ issues: [queued(6, { waitsFor: "Waits for #3" })], work: [] }, "SIA is at rest. Nothing is in work, 1 up next, and nothing waits for you.", ""],
     [{ issues: [queued(6)], work: [], ...set({ atOnce: null }) }, "SIA is at rest. Nothing is in work, 1 up next, and nothing waits for you.", ""],
     [{ issues: [question(1)], work: [] }, "SIA waits for you. Nothing is in work, and 1 thing waits for you.", ""],
@@ -1955,6 +1956,8 @@ test("one that did not work says the same thing once, however often it happened"
   assert.match(same.html, /class="text lead [^"]*" data-key="tq#4"><p>The tests did not pass with this change\.<\/p><\/div><div class="text why [^"]*"[^>]*><p>They printed: Ran 5 tests in 0\.002s FAILED<\/p>/, "the sentence leads, and the rest stands below it");
   assert.match(same.says, /What It Tried The 3 tries before this one ended the same way\./, "how long the tests took makes no other reason of it");
   assert.match(says({ text: ran("0.002"), tried: [ran("0.001").replace("FAILED", "ERROR")] }).says, /What It Tried The tests did not pass with this change\. They printed: Ran 5 tests in 0\.001s ERROR/, "what they printed then was something else");
+  const other = says({ text: "test_case_7: expected 200, got 500", tried: ["test_case_1: expected 200, got 404", "test_case_2: expected 200, got 403"] }).says;
+  assert.match(other, /What It Tried test_case_1: expected 200, got 404 test_case_2: expected 200, got 403/, "another test, and another answer");
   assert.match(says({ text: "No room.", tried: ["No room."] }).says, /What It Tried The try before this one ended the same way\./);
   assert.match(says({ text: "No room.", tried: ["No room.", "No room."] }).says, /What It Tried The 2 tries before this one ended the same way\./);
   assert.match(says({ text: "No room.", tried: ["No answer.", "No room.", "No room."] }).says, /What It Tried No answer\. No room\. 2 times/);
@@ -1962,15 +1965,13 @@ test("one that did not work says the same thing once, however often it happened"
 });
 
 test("one that did not work says what was in the person's folder before, and which of their words that try had", () => {
-  const note = (who, says) => `\n\n## Note from the approval\n\n${says}\n\n(${who} wrote this when approving the Order. Where it narrows the scope or adds facts, this section counts.)`;
-  const page = (need, ask = "What 4 is about.") => at(stateOf({ issues: [failed(4, { ask, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
-  assert.match(page({ byHand: 1 }), /1 file in your folder had been changed by hand before SIA began\. SIA built on that\. If what you asked for does not go with it, say which of the two counts\. Try Again/);
-  assert.match(page({ byHand: 3 }), /3 files in your folder had been changed by hand/);
+  const page = (need, added = []) => at(stateOf({ issues: [failed(4, { added, need: { ...failed(4).need, ...need } })] }), "#/i/#4").says;
+  assert.match(page({ byHand: 1 }), /1 file in your folder was changed by hand\. SIA’s change has to go with that\. If what you asked for does not, say which of the two counts\. Try Again/);
+  assert.match(page({ byHand: 3 }), /3 files in your folder were changed by hand/);
   assert.doesNotMatch(page({}), /changed by hand|had your words/);
-  const twice = page({}, `What 4 is about.${note("SIA", "Small.")}${note("The decision maker", "Keep the order.")}${note("The decision maker", "The new order counts. Change the test for it.")}`);
+  const twice = page({}, [{ by: "sia", says: "Small." }, { by: "you", says: "Keep the order." }, { by: "you", says: "The new order counts. Change the test for it." }]);
   assert.match(twice, /This try had your words: “The new order counts\. Change the test for it\.” Try Again/);
   assert.match(twice, /What SIA Proposed What 4 is about\. What SIA Added With Its Yes Small\. What You Added Keep the order\. What You Added The new order counts\. Change the test for it\./);
-  assert.doesNotMatch(twice, /Note from the approval|decision maker/);
 });
 
 test("what SIA tries once more by itself says why the last try did not work, and asks nothing", () => {
@@ -2264,6 +2265,9 @@ test("above every page: why SIA paused itself after failures, in words that need
   assert.match(says(all), /SIA paused itself\. Its last 5 tries did not work\. See why before you start it again\. What is in work goes on/);
   assert.match(says(lost), /SIA paused itself\. Its last 5 tries did not work or lost their connection to the model\. It goes on by itself once one of them works\. What is in work goes on/);
   assert.match(says(all, true), /SIA paused a part of its work\. The last 5 tries with Claude Code did not work\. The rest goes on/);
+  const one = "The last 1 Runs with Claude Code (Runs 6) all failed"; // where the home is set to pause after one
+  assert.match(says(one), /SIA paused itself\. Its last try did not work\. See why/);
+  assert.match(says(one, true), /The last try with Claude Code did not work\. The rest goes on/);
   assert.match(says(lost, true), /The last 5 tries with Claude Code did not work or lost their connection to the model\. It goes on by itself once one of them works\. The rest goes on/);
   assert.match(says("The last two of its own picks failed"), /SIA paused itself\. The last two of its own picks failed\. What is in work goes on/, "what it does not know it says as SIA does");
 });
@@ -2509,6 +2513,7 @@ test("the SIA menu: how SIA does, the theme as one choice of three, and Stop beh
   assert.match(words(over.stop(stateOf(), uiOf())), /Stop SIA\? You can leave it on, also when you close this page\. While this computer sleeps, the work waits, and then it goes on\. SIA works only when there is something to do, and costs nothing until then\. When you stop it, all work stops where it is\./);
   assert.match(words(over.stop(stateOf({ projects: [project("my-app"), project("other", { autopilot: true })] }), uiOf())), /only when there is something to do, and it also finds work by itself\. When you stop it/);
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)] }), uiOf())), /About to start Runs on Cursor/);
+  assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], settings: { ...stateOf().settings, loggedOut: true } }), uiOf())), /Running, with nothing in work Runs on Cursor/, "without a login nothing starts");
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6, { waitsFor: "Waits for #3" })] }), uiOf())), /Running, with nothing in work Runs on Cursor/);
   assert.match(words(over.POPS.app(stateOf({ issues: [queued(6)], work: null }), uiOf())), /Running, not known what is in work Runs on Cursor/);
 });
